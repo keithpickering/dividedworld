@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WHERE, whereOfEnv, whereOfRuntime } from './where.ts';
 
 test('WHERE is dev under the test runner, so a flagged server path is lit in its own tests', () => {
@@ -22,7 +21,7 @@ test('whereOfRuntime: Deno is governed by KAYFABB_WHERE alone; Node by the test 
 });
 
 test('poison: outside the test runner WHERE is deployed, so the test-runner leg is what lights it', () => {
-  const url = pathToFileURL(fileURLToPath(new URL('./where.ts', import.meta.url))).href;
+  const url = new URL('./where.ts', import.meta.url).href;
   const read = (extra: Record<string, string>) => {
     const env: Record<string, string | undefined> = { ...process.env, ...extra };
     delete env.NODE_TEST_CONTEXT;

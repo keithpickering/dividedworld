@@ -390,5 +390,5 @@ one plan, or one PR of it, reviews it and owns its PR. The owner merges, except 
   issue as its spec: no design session, plan or acceptance pack, but the builder's own tests first with their red run, a
   root cause before the fix, and both reviewers. The issue says what the fix is and what it leaves alone. A fix that
   turns out to need any of those goes back to the owner as a design, and the issue says so. A small fix to code a plan's
-  flag still covers reads the flag through the registry and merges as a dark PR, and the plan's lifting PR lifts it. Its
-  PR merges as Merging allows.
+  flag still covers reads the flag through the registry and merges as a dark PR, and the plan's lifting PR lifts it. A
+  small fix's PR merges as Merging allows.
