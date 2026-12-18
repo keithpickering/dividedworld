@@ -2654,3 +2654,47 @@ test('a rejected model answer to a pitch call leaves it open and costs the picks
   assert.equal(out.pitches![0]!.status, 'rejected');
   assert.equal(d.count('pass_pitch') + d.count('write_pitch_thread') + d.count('drop_pitch'), 0);
 });
+
+test('the pitches are taken oldest first by their time, whatever order the database lists them', async () => {
+  const d = fakeDb({ pitches: [aPitch(2, { at: '2026-11-02T09:00:00.000Z' }), aPitch(1, { at: '2026-11-01T09:00:00+00:00' }), aPitch(3, { at: '2026-11-01T10:00:00.000+02:00' })], sessions: [PITCH_SESSION] });
+  const out = await run(d, writesPitch());
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(d.of('write_pitch_thread').map((a) => a.pitch), [3, 1, 2], 'by instant, not by text');
+});
+
+test('a whitespace-only board is blank: with no fallback the pitch is dropped with no call', async () => {
+  const d = fakeDb({ pitches: [aPitch(1, { board: '  \t ' })], sessions: [PITCH_SESSION], boards: { [GENERAL]: 'elsewhere' } });
+  const m = writesPitch();
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'dropped');
+  assert.deepEqual(d.of('drop_pitch').map((a) => a.why), ['no board would take the thread']);
+  assert.equal(m.chats.filter((c) => (c.schema as any).required.includes('decision')).length, 0);
+});
+
+test('a note that fails to write keeps the record written, with why saying so', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION], failOn: { write_staff_note: 'always' } });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'T', words: 'W', reason: '', note: 'A note.' } : normal(r)));
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'written');
+  assert.equal(out.pitches![0]!.why, 'the note was not written');
+  assert.ok(out.pitches![0]!.post);
+});
+
+test('write_pitch_thread answering written with no act records failed, not dropped', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const inner = d.db.rpc;
+  d.db.rpc = (async (fn: string, args: Record<string, unknown>) => (fn === 'write_pitch_thread' ? { status: 'written', board: 'general' } : inner(fn, args))) as typeof inner;
+  const out = await run(d, writesPitch());
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'failed');
+});
+
+test('the pitch gate is open at the session\'s first instant and closed at its last', async () => {
+  const slot = 17 * 60 + 37;
+  const opens = fakeDb({ pitches: [aPitch(1)], sessions: [{ staff: CLERK, start: slot, end: slot + 30 }] });
+  assert.equal(((await run(opens, writesPitch())) as any).pitches[0].status, 'written');
+  const closes = fakeDb({ pitches: [aPitch(1)], sessions: [{ staff: CLERK, start: slot - 30, end: slot }] });
+  assert.equal(((await run(closes, writesPitch())) as any).pitches[0].status, 'waiting');
+});

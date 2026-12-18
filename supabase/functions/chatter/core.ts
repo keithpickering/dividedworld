@@ -1119,7 +1119,7 @@ async function writePitches(r: PitchesRun): Promise<PitchRecord[]> {
   if (open.length === 0) return [];
   const names = new Map((await db.rpc<{ slug: string; name: string }[]>('pitch_boards', {})).map((b) => [b.slug, b.name]));
   const records: PitchRecord[] = [];
-  for (const pitch of [...open].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id - b.id))) records.push(await onePitch(r, pitch, names));
+  for (const pitch of [...open].sort((a, b) => (Date.parse(a.at) - Date.parse(b.at) || a.id - b.id))) records.push(await onePitch(r, pitch, names));
   return records;
 }
 
@@ -1147,7 +1147,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
   if (!open) return { ...base, status: 'waiting' };
   // The fallback, chosen as a thread start's board is: a board of its beats the round lists, seeded so a rerun chooses the same.
   const fallback = beatsBoard(persona, new Set(Object.values(context.boards)), `${r.day}:${pitch.staff}:${pitch.id}`);
-  const slug = pitch.board === '' ? fallback : pitch.board;
+  const slug = pitch.board.trim() === '' ? fallback : pitch.board;
   if (slug === null) return drop('no board would take the thread');
 
   try {
@@ -1191,16 +1191,19 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     try {
       wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: answer.words, fallback });
     } catch (e) { return answered(e); }
-    if (wrote.status !== 'written' || !wrote.act) return { ...base, status: 'dropped', ...(wrote.why !== undefined ? { why: wrote.why } : {}) };
+    if (wrote.status === 'dropped') return { ...base, status: 'dropped', ...(wrote.why !== undefined ? { why: wrote.why } : {}) };
+    if (wrote.status !== 'written' || !wrote.act) return { ...base, status: 'failed', why: 'the database answered no post' };
     const post = wrote.act.id;
+    let noteLost = false;
     if (answer.note) {
       try {
         await db.rpc('write_staff_note', { staff_key: pitch.staff, post, body: answer.note });
       } catch (e) {
         if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
+        noteLost = true;
       }
     }
-    return { ...base, status: 'written', post, ...(wrote.board !== undefined ? { board: wrote.board } : {}) };
+    return { ...base, status: 'written', post, ...(wrote.board !== undefined ? { board: wrote.board } : {}), ...(noteLost ? { why: 'the note was not written' } : {}) };
   } catch (e) {
     // A non-55000 database error records `failed` and leaves the pitch open for a later round, as onePick and oneTurn do.
     if (stopsTheRun(e)) throw e;
