@@ -11,7 +11,12 @@
  * All of it runs on stores this page builds for itself, inside `StagedCtx` (../staged.ts), so a visitor can react to a post or a play,
  * open a mark's Lens and scrub a splat there with its keyboard path, as in play ("An accessible path costs what the obstacle costs"),
  * and nothing is sent anywhere: a reload brings back the thread as the instance wrote it. The postbits are not links, and there is no
- * Quote, Spin, Edit, Report, permalink, Go to post or As it landed: a sample thread has nowhere for them to go.
+ * Quote, Spin, Edit, Report, permalink or Go to post: a sample thread has nowhere for them to go.
+ *
+ * The door's moments (docs/plans/2026-12-18-front-door-moments-design.md, sections 2 and 3): every post and play has a time taken from list order (`./moments.ts`), so a thread
+ * reads over days and a post's plays land minutes apart, and each play's Lens row has As it landed. The door builds each play's moment itself (`stagedMoment`: the post and the plays
+ * listed up to that one, none with a saved state) and keeps it in the Lens store before any mark is drawn (`SeedMoments`, as the ORIGIN box keeps its page's), so pressing As it landed
+ * reads nothing and the door still calls no API method.
  * The door's post has the whole row (`usePostRow`, thread/row.tsx), as a thread's has: a card that folds the row (`CardUi.foldsRow`) draws a bar with the marks in it and the row behind,
  * for the visitor's own press to open; a card that covers it (`coversRow`) draws its `Cover` over it, and one that fills it (`fillsRow`) its effect in the row's layer. Its plays are live at the staged instant, since no clock is read.
  *
@@ -33,7 +38,8 @@ import type { EffectProps } from '../cards/types.ts';
 import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
 import { CueProvider } from '../cards/Cue.tsx';
 import type { CueMemory } from '../cards/cues.ts';
-import { LensProvider } from '../cards/Lens.tsx';
+import { LensProvider, useLensStore } from '../cards/Lens.tsx';
+import { useShownMoment } from '../cards/Moment.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
 import { createPlays, type Plays } from '../cards/plays.ts';
 import { useKayfa } from '../context.tsx';
@@ -46,21 +52,19 @@ import { Reactions } from '../reactions/Reactions.tsx';
 import { useLocation } from '../router.tsx';
 import { StagedCtx, StagedSoundCtx } from '../staged.ts';
 import { FoldedRow } from '../thread/fold.tsx';
-import { usePostRow } from '../thread/row.tsx';
+import { useMomentRow, usePostRow } from '../thread/row.tsx';
 import { createTallies, type Tallies } from '../thread/tallies.ts';
 import type { FrontDoorCharacter } from '../types.ts';
 import { PersonaMark } from '../updates/Persona.tsx';
 import './front-door.css';
 import { frontDoorId, frontDoorPlayId } from './ids.ts';
+import { STAGED_NOW, stagedMoment, stagedPlayAt, stagedPostAt } from './moments.ts';
 import { absolutePictures, absoluteSrc } from './pictures.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { PageTitle } from '../title.ts';
-
-/** The instant every staged Act and play carries: a made-up thread has no real time. */
-const STAGED_AT = '2026-01-01T00:00:00.000Z';
 
 const idOf = frontDoorId;
 
@@ -94,24 +98,43 @@ const stage = (c: FrontDoorCharacter, group: string): Character => ({
 interface Staged { readonly act: Act; readonly person: PostbitPerson | undefined }
 
 /** The stores a thread keeps beside its page, built here once for the staged thread: its plays, its counts, and the visitor's own. */
-interface Stores { readonly plays: Plays; readonly tallies: Tallies; readonly mine: Mine }
+interface Stores {
+  readonly plays: Plays; readonly tallies: Tallies; readonly mine: Mine;
+  /** Each post's play Acts, in list order (what a play's moment is built from). */
+  readonly playActs: readonly (readonly Act[])[];
+}
 
 const noSpin = () => {};
 /** A visitor has no account to remember on, so the page is the memory: every cue can show on each visit, a ✕ or a follow lasts the page, and no lesson ends them (cards/cues.ts). */
 const PAGE_MEMORY: CueMemory = { kind: 'page' };
+/** Keeps every staged play's moment in the Lens store during its own render, so it is kept before any Post below it draws a mark whose As it landed would otherwise read it. */
+function SeedMoments({ staged, stores }: { readonly staged: readonly Staged[]; readonly stores: Stores }) {
+  const lens = useLensStore();
+  useMemo(() => staged.forEach((s, i) => stores.playActs[i]!.forEach((play, j) => lens.seedMoment(play.id, stagedMoment(s.act, stores.playActs[i]!, j)))), [lens, staged, stores]);
+  return null;
+}
+
 const stagedRelease: EffectProps['release'] = async () => ({ ok: false, error: 'nothing on the front door is saved' });
 
 function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; readonly stores: Stores; readonly nameOf: (c: Id | null) => string; readonly faceOf: (c: Id | null) => string | null }) {
   const { act, person } = staged;
   const seq = act.seq!;
   const name = person?.character.name ?? 'A character';
-  const marks = <PostMarks post={act.id} plays={stores.plays} to={null} moments={false} nameOf={nameOf} faceOf={faceOf} tallies={stores.tallies} mine={stores.mine} onSpin={noSpin} />;
+  const marks = <PostMarks post={act.id} plays={stores.plays} to={null} moments nameOf={nameOf} faceOf={faceOf} tallies={stores.tallies} mine={stores.mine} onSpin={noSpin} />;
   const body = typeof act.currentPayload.body === 'string' ? act.currentPayload.body : '';
   /* A post wearing a card that folds the row is drawn as the thread draws it (thread/fold.tsx): a bar with the marks in it, and the row behind. A staged post's plays are live at the staged instant. */
   const { ui } = useKayfa();
   const ref = useRef<HTMLElement>(null);
   /* Staged stores send nothing, so a Cover's release is refused: nothing the visitor does here is saved. */
-  const { fold, cover, fill } = usePostRow({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_AT), cards: ui.cards, order: ui.rowOrder, article: ref, release: stagedRelease });
+  /* While the Lens shows a moment of a play on this post, the row is the moment's, as in a thread (thread/Post.tsx). */
+  const lens = useLensStore();
+  const shownMoment = useShownMoment(lens);
+  const ownPlays = stores.playActs[seq - 1]!;
+  const momentHere = shownMoment !== null && ownPlays.some((p) => p.id === shownMoment);
+  const keptMoment = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
+  const momentRun = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
+  const inMoment = useMomentRow(keptMoment ?? null, momentRun, shownMoment ?? undefined);
+  const { fold, cover, fill } = usePostRow({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_NOW), cards: ui.cards, order: ui.rowOrder, article: ref, release: stagedRelease, ...inMoment });
   return (
     <article
       ref={ref} id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side"
@@ -122,7 +145,7 @@ function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; rea
         {person && <Postbit person={person} layout="side" link={false} />}
         <header className="kb-act-meta">{!fold.folding && marks}<span className="kb-act-number">#{seq}</span></header>
         <div className="kb-act-main" data-kb-content-area>
-          <PostEffects plays={stores.plays} post={act} place="thread" marks={marks} nameOf={nameOf}><BbCode text={body} forged={forgedList(act.currentPayload)} /></PostEffects>
+          <PostEffects plays={stores.plays} post={act} place="thread" marks={marks} nameOf={nameOf} bodyOf={(version) => <BbCode text={typeof version.currentPayload.body === 'string' ? version.currentPayload.body : ''} forged={forgedList(version.currentPayload)} />}><BbCode text={body} forged={forgedList(act.currentPayload)} /></PostEffects>
           <Reactions act={act.id} author={act.character} authorName={name} tallies={stores.tallies} mine={stores.mine} plays={stores.plays} />
         </div>
         <WriteLateNote plays={stores.plays} post={act} />
@@ -192,7 +215,7 @@ export function FrontDoor() {
   const staged = useMemo<readonly Staged[]>(() => door.posts.map((post, i) => {
     const person = cast.get(post.by);
     const act: Act = {
-      id: idOf(String(i)), character: person?.character.id ?? null, kind: 'post', thread: idOf('thread'), targetActId: null, seq: i + 1, createdAt: STAGED_AT,
+      id: idOf(String(i)), character: person?.character.id ?? null, kind: 'post', thread: idOf('thread'), targetActId: null, seq: i + 1, createdAt: stagedPostAt(i, door.posts.length),
       payload: { body: post.body }, currentPayload: { body: fill(post.body) }, editedAt: null, shownEditedAt: null,
     };
     return { act, person };
@@ -200,17 +223,23 @@ export function FrontDoor() {
 
   /* The plays as the Acts a thread reads them from, and every count the instance starts the thread with, on the post or on a play. */
   const stores = useMemo<Stores>(() => {
+    const n = door.posts.length;
+    const playActs: Act[][] = [];
     const plays = createPlays();
     const tallies = createTallies();
     const acts: Act[] = [];
     door.posts.forEach((post, i) => {
       tallies.merge(idOf(String(i)), post.reactions);
+      const own: Act[] = [];
+      playActs.push(own);
       (post.plays ?? []).forEach((p, j) => {
         const id = frontDoorPlayId(i, j, p);
-        acts.push({
-          id, character: idOf(p.by), kind: 'card', thread: idOf('thread'), targetActId: idOf(String(i)), seq: null, createdAt: STAGED_AT,
+        const play: Act = {
+          id, character: idOf(p.by), kind: 'card', thread: idOf('thread'), targetActId: idOf(String(i)), seq: null, createdAt: stagedPlayAt(i, j, n),
           payload: { card: p.card, layer: p.layer ?? 1, config: p.config, ...(p.message === undefined ? {} : { message: p.message }) }, currentPayload: {}, editedAt: null, shownEditedAt: null,
-        });
+        };
+        acts.push(play);
+        own.push(play);
         if (p.reactions) tallies.merge(id, p.reactions);
       });
     });
@@ -219,7 +248,7 @@ export function FrontDoor() {
     door.posts.forEach((post, i) => {
       (post.plays ?? []).forEach((p, j) => {
         const id = frontDoorPlayId(i, j, p);
-        if (p.state !== undefined) plays.setStates({ [id]: { state: p.state, savedAt: STAGED_AT } });
+        if (p.state !== undefined) plays.setStates({ [id]: { state: p.state, savedAt: stagedPlayAt(i, j, n) } });
         const rules = instance.cards.find((c) => c.key === p.card);
         if (p.draws === undefined || !rules?.surface) return;
         /* A wall's draws are each its own coats (the surface's `coats` rules): a draw owns the cells it paints, ink over another's ink is paid for again, and the wall covers the sum. A draw that paints nothing is no live Act, as a thread's would not be. */
@@ -228,14 +257,14 @@ export function FrontDoor() {
           const verdict = rules.surface.validateDraw(d.draw);
           if (verdict.ok) kept.push({ by: d.by, payload: markedOnPictures(verdict.value.payload), painted: paintedCount(coatsOf(verdict.value.strokes, rules.surface.coats)) });
         }
-        const wall: SurfaceAct[] = kept.flatMap((k, n) => k.painted === 0 ? [] : [{
-          id: idOf(`draw:${i}:${j}:${n}`), character: idOf(k.by), kind: 'draw', thread: idOf('thread'), targetActId: id, seq: null, createdAt: STAGED_AT,
+        const wall: SurfaceAct[] = kept.flatMap((k, d) => k.painted === 0 ? [] : [{
+          id: idOf(`draw:${i}:${j}:${d}`), character: idOf(k.by), kind: 'draw', thread: idOf('thread'), targetActId: id, seq: null, createdAt: stagedPlayAt(i, j, n),
           payload: k.payload, currentPayload: {}, editedAt: null, shownEditedAt: null, share: k.painted, places: placesOf(k.payload, idOf(String(i))),
         }]);
-        plays.setSurfaceActs(id, kept.reduce((n, k) => n + k.painted, 0), wall);
+        plays.setSurfaceActs(id, kept.reduce((total, k) => total + k.painted, 0), wall);
       });
     });
-    return { plays, tallies, mine: createMine() };
+    return { plays, tallies, mine: createMine(), playActs };
   }, [door.posts, instance.cards]);
 
   /* Whether the door can make a sound: a staged play's card has sounds, or the instance has an interface-bus slot (a theme's toy may be on the door, and the engine does not know which). Only then is there sound to stage or to mute. */
@@ -267,6 +296,7 @@ export function FrontDoor() {
           <CueProvider memory={PAGE_MEMORY}>
             <StagedSoundCtx.Provider value={soundSwitch}>
               <LensProvider>
+                <SeedMoments staged={staged} stores={stores} />
                 <div className="kb-acts">
                   <div className="kb-acts-head" aria-hidden="true"><span>Author</span><span>Message</span></div>
                   {staged.map((s) => <Post key={s.act.id} staged={s} stores={stores} nameOf={nameOf} faceOf={faceOf} />)}

@@ -23,6 +23,7 @@ import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
 import { contentOf, type Attachment } from '../../rules/anchor.ts';
 import { frontDoorId } from '../front-door/ids.ts';
+import { MOST_POST_PLAYS } from '../front-door/moments.ts';
 import { iconNames, parse as parseProse } from '../guide/markdown.ts';
 import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
@@ -432,6 +433,16 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
     /* Where a play lands is judged as a thread would judge it: on the post's visible text, with the plays before it on the post as its effects. */
     const seen = visibleWalk(parse(post.body));
     const target: CardTarget = { reach: 'post', act: frontDoorId(String(i)), kind: 'post', length: post.body.length, text: seen.text, links: seen.links };
+    /* A stacking card's plays rise in layer in list order (the door's times follow it: front-door/moments.ts), judged against the card's play just before. */
+    const lastLayer = new Map<string, number>();
+    (post.plays ?? []).forEach((play) => {
+      if (((instance.cards ?? []).find((c) => c.key === play.card)?.stack ?? 1) <= 1) return;
+      const layer = play.layer ?? 1;
+      const before = lastLayer.get(play.card);
+      if (before !== undefined && layer <= before) out.push(`front door post ${i} plays "${play.card}" at layer ${layer} after layer ${before}; a later play stacks higher`);
+      lastLayer.set(play.card, layer);
+    });
+    if ((post.plays ?? []).length > MOST_POST_PLAYS) out.push(`front door post ${i} has ${(post.plays ?? []).length} plays; a post holds at most ${MOST_POST_PLAYS.toLocaleString('en-US')}`);
     (post.plays ?? []).forEach((play, j) => {
       if (!keys.has(play.by)) out.push(`front door post ${i} has a play by "${play.by}", who is not in the cast`);
       if (!cards.has(play.card)) out.push(`front door post ${i} plays "${play.card}", which has no CardUi`);
