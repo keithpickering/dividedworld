@@ -70,8 +70,10 @@ function Taped({ id, playedAt, at, moment, still, children }: EffectProps & { id
   /* The layer fills its slot, which is the content area's padding box (or the effect's own box where there is no area): placed from the slot's corner at the
      area's size, again whenever the area's size changes. It is drawn once the slot has come, a commit after the first. */
   useLayoutEffect(() => {
-    const el = host.current!, lay = layer.current;
-    if (!lay) return;
+    const el = host.current!, found = layer.current;
+    /* No slot yet (or none any more): no layer, so no strip to hold. */
+    if (!found) { el.style.removeProperty('--dw-tm-strip'); return; }
+    const lay = found;
     /* The area is found afresh each time (a takeover may move it), and watched while it is the one found. */
     let watched: HTMLElement | null = null;
     const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
@@ -83,12 +85,12 @@ function Taped({ id, playedAt, at, moment, still, children }: EffectProps & { id
         watched = area;
       }
       const box = bodyBox(el, area);
-      placeLayer(lay!, { left: 0, top: 0, w: box.w, h: box.h });
+      placeLayer(lay, { left: 0, top: 0, w: box.w, h: box.h });
       /* The streaks travel the area's whole width (time-machine.css). */
-      lay!.style.setProperty('--dw-tm-w', `${box.w}px`);
+      lay.style.setProperty('--dw-tm-w', `${box.w}px`);
       /* The band drifts the area's whole height, by transform (time-machine.css), so the drift costs no layout. */
-      lay!.style.setProperty('--dw-tm-h', `${box.h}px`);
-      stripOf(el, lay!);
+      lay.style.setProperty('--dw-tm-h', `${box.h}px`);
+      stripOf(el, lay);
     }
     size?.observe(el);
     fit();
@@ -114,25 +116,27 @@ function Taped({ id, playedAt, at, moment, still, children }: EffectProps & { id
       {children as ReactNode}
       {date !== '' && <span className="kb-visually-hidden">Showing this post as it was on {date}</span>}
       {slot && createPortal(
-      <div ref={layer} className="dw-tm-layer" aria-hidden="true">
-        <div className="dw-tm-scan" />
-        {!reduced && <div className="dw-tm-track" />}
-        <div className="dw-tm-foot" />
-        <div className="dw-tm-snow" />
-        {fresh && !reduced && (
-          <div className="dw-tm-streaks">
-            {Array.from({ length: STREAKS }, (_, i) => (
-              <div key={i} className="dw-tm-streak" data-tm-streak="" style={{ top: `${6 + i * 13}%`, width: `${35 + ((i * 37) % 50)}%`, animationDelay: `${(i * 23) % 120}ms`, animationDuration: `${STREAK_MS - ((i * 23) % 120)}ms` }} />
-            ))}
-          </div>
-        )}
-        {osd && (
-          <div className="dw-tm-readout" aria-hidden="true">
-            <span className="dw-tm-osd"><Arrow mark={osd.mark} />{osd.word}</span>
-            {osd.date !== null && <span className="dw-tm-osd">{osd.date}</span>}
-          </div>
-        )}
-      </div>, slot)}
+        <div ref={layer} className="dw-tm-layer" aria-hidden="true">
+          <div className="dw-tm-scan" />
+          {!reduced && <div className="dw-tm-track" />}
+          <div className="dw-tm-foot" />
+          <div className="dw-tm-snow" />
+          {fresh && !reduced && (
+            <div className="dw-tm-streaks">
+              {Array.from({ length: STREAKS }, (_, i) => (
+                <div key={i} className="dw-tm-streak" data-tm-streak="" style={{ top: `${6 + i * 13}%`, width: `${35 + ((i * 37) % 50)}%`, animationDelay: `${(i * 23) % 120}ms`, animationDuration: `${STREAK_MS - ((i * 23) % 120)}ms` }} />
+              ))}
+            </div>
+          )}
+          {osd && (
+            <div className="dw-tm-readout" aria-hidden="true">
+              <span className="dw-tm-osd"><Arrow mark={osd.mark} />{osd.word}</span>
+              {osd.date !== null && <span className="dw-tm-osd">{osd.date}</span>}
+            </div>
+          )}
+        </div>,
+        slot,
+      )}
     </div>
   );
 }

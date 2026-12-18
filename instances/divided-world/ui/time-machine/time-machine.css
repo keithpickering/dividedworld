@@ -1,8 +1,8 @@
 /*
  * Time Machine's tape (Effect.tsx, docs/plans/2026-11-21-time-machine-design.md, section 4.6; docs/plans/2026-12-13-time-machine-tape-design.md): one layer over the
  * post's content area, border to border, drawn in the area's `screen` band (engine/ui/cards/effect-bands.ts), the top band, over the words and every other
- * card's piece, and placed from the band slot's corner by `placeLayer` (the page allows no inline style sheet). The layer clips what it holds, so nothing is drawn outside the area, and every part of it takes no pointer. Its 100% size is only the
- * fallback for the moment before the first measure. Colors are literals, as the instance's CSS is not held to the engine's tokens.
+ * card's piece, and placed from the band slot's corner by `placeLayer` (the page allows no inline style sheet). The layer clips what it holds, so nothing is
+ * drawn outside the area, and every part of it takes no pointer. Its 100% size is only the fallback for the moment before the first measure. Colors are literals, as the instance's CSS is not held to the engine's tokens.
  *
  * The strip: `.dw-tm` pads 26 px at the top so the words begin under the read-out (more where the read-out's boxes wrap onto a second row: Effect.tsx measures their
  * bottom edge into `--dw-tm-strip`, so the strip always holds them), and 6 px at the bottom for the foot's noise. No animation here moves a box. The band's drift is a
