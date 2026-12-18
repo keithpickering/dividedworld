@@ -25,7 +25,7 @@ import { actLoader } from '../thread/locate.tsx';
 import { Mini } from '../mini.tsx';
 import { Link } from '../router.tsx';
 import { Video } from './Video.tsx';
-import { useCoverPieces, type CoveredRange } from './cover.tsx';
+import { useCoverPieces, type CoverState, type CoveredRange } from './cover.tsx';
 import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import { usePictureLoading } from '../pictures.ts';
 import './bbcode.css';
@@ -104,7 +104,7 @@ interface Layered {
   readonly markAt: readonly number[];
   readonly markLeading: ReadonlySet<number>;
   /** The covered words (cover.tsx), or null while no cover is registered: then no piece is tagged and none is cut for it, and the post is drawn exactly as a post with layers always was. */
-  readonly cover: readonly CoveredRange[] | null;
+  readonly cover: Pick<CoverState, 'covered' | 'unread'> | null;
 }
 
 /** The index of the first span that ends at or after `o`, in spans that are ascending and do not overlap (the walk's own order), or their count when none does. */
@@ -203,23 +203,44 @@ function isCoveredAt(ranges: readonly CoveredRange[], o: number): boolean {
   return r !== undefined && r[0] <= o;
 }
 
-/** Where a piece from `from` to `to` is cut: every offset inside it that a standing trail, a mark or a covered range's end falls at, ascending, then `to` itself. */
+/** The offsets a covered range of `ranges` starts or ends at inside `from` to `to` (exclusive of both), ascending. */
+function rangeCuts(ranges: readonly CoveredRange[], from: number, to: number): number[] {
+  const found: number[] = [];
+  for (let i = firstCoveredAfter(ranges, from); i < ranges.length && ranges[i]![0] < to; i++) {
+    if (ranges[i]![0] > from) found.push(ranges[i]![0]);
+    if (ranges[i]![1] < to) found.push(ranges[i]![1]);
+  }
+  return found;
+}
+
+/** Where a piece from `from` to `to` is cut: every offset inside it that a standing trail, a mark or a covered range's end (of either judgment) falls at, ascending, then `to` itself. */
 function cutsOf(layered: Layered, from: number, to: number, stands: boolean): number[] {
   const inner = stands ? cutsBetween(layered, from, to) : [];
-  const ranges = layered.cover;
-  if (ranges !== null) {
-    const found: number[] = [];
-    for (let i = firstCoveredAfter(ranges, from); i < ranges.length && ranges[i]![0] < to; i++) {
-      if (ranges[i]![0] > from) found.push(ranges[i]![0]);
-      if (ranges[i]![1] < to) found.push(ranges[i]![1]);
-    }
+  const cover = layered.cover;
+  if (cover !== null) {
+    const found = rangeCuts(cover.covered, from, to);
+    // One array when no cover has its own `reading`: its cuts are not found twice.
+    if (cover.unread !== cover.covered) found.push(...rangeCuts(cover.unread, from, to));
     if (found.length > 0) return [...new Set([...inner, ...found])].sort((p, q) => p - q).concat(to);
   }
   return [...inner, to];
 }
 
-/** What a covered piece carries: hidden from a screen reader, from a quote (`data-kb-quotable`), and (bbcode.css) from a selection. */
-const COVERED_ATTRS = { 'data-kb-covered': '', 'aria-hidden': true, 'data-kb-quotable': 'hidden' } as const;
+/**
+ * What a piece at `o` carries, by the two judgments (cover.tsx). Covered for a selection (`at`): `data-kb-covered` (bbcode.css leaves it out of a selection) and `data-kb-quotable="hidden"`. Covered for Tab and a screen reader
+ * (`reading`): `data-kb-unread` and `aria-hidden`, and where it is open for a selection, `data-kb-quotable="shown"`, so a quote or a copy of clearing words is not emptied by the `aria-hidden`
+ * (the copy walk applies its own judgment of `at` when the copy is made, shown.ts).
+ */
+function coverAttrs(cover: Pick<CoverState, 'covered' | 'unread'>, o: number): Record<string, string | boolean> | null {
+  const selectable = !isCoveredAt(cover.covered, o);
+  const unread = isCoveredAt(cover.unread, o);
+  if (selectable && !unread) return null;
+  return {
+    ...(selectable ? null : { 'data-kb-covered': '' }),
+    ...(unread ? { 'data-kb-unread': '', 'aria-hidden': true } : null),
+    'data-kb-quotable': selectable ? 'shown' : 'hidden',
+  };
+}
 
 /**
  * A text piece's words as the engine finds them again: inside a span that says the piece's offset into the visible text, and, where the piece lies in a covered range, hidden from a screen reader, a quote and a selection.
@@ -229,7 +250,7 @@ const COVERED_ATTRS = { 'data-kb-covered': '', 'aria-hidden': true, 'data-kb-quo
  * draws is not the words it stands for, so the engine judges the picture's box as one unit spanning the codeword's offsets (judge.ts), and the words either side keep offsets that match the
  * visible text, where the codeword is its text. A covered picture is hidden as covered words are.
  */
-function piecesAt(words: string, at: number, cover: readonly CoveredRange[], secrets: ReadonlyMap<string, SecretEntry>): ReactNode {
+function piecesAt(words: string, at: number, cover: Pick<CoverState, 'covered' | 'unread'>, secrets: ReadonlyMap<string, SecretEntry>): ReactNode {
   const pieces = splitSecrets(words, secrets);
   if (pieces.length === 1 && typeof pieces[0] === 'string') return pieceAt(words, at, cover);
   const out: ReactNode[] = [];
@@ -237,7 +258,7 @@ function piecesAt(words: string, at: number, cover: readonly CoveredRange[], sec
   for (const p of pieces) {
     if (typeof p === 'string') { out.push(pieceAt(p, o, cover)); o += p.length; continue; }
     out.push(
-      <span key={`at${o}`} data-kb-at={o} data-kb-at-end={o + p.codeword.length} {...(isCoveredAt(cover, o) ? COVERED_ATTRS : null)}>
+      <span key={`at${o}`} data-kb-at={o} data-kb-at-end={o + p.codeword.length} {...coverAttrs(cover, o)}>
         <SecretGlyph codeword={p.codeword} entry={p.entry} />
       </span>,
     );
@@ -247,8 +268,8 @@ function piecesAt(words: string, at: number, cover: readonly CoveredRange[], sec
 }
 
 /** One piece of words, tagged with its offset (and hidden where it is covered). */
-function pieceAt(words: string, at: number, cover: readonly CoveredRange[]): ReactNode {
-  return <span key={`at${at}`} data-kb-at={at} {...(isCoveredAt(cover, at) ? COVERED_ATTRS : null)}>{words}</span>;
+function pieceAt(words: string, at: number, cover: Pick<CoverState, 'covered' | 'unread'>): ReactNode {
+  return <span key={`at${at}`} data-kb-at={at} {...coverAttrs(cover, at)}>{words}</span>;
 }
 
 /** Whether a run draws a standing trail. */
@@ -303,7 +324,7 @@ function layeredText(n: Extract<BbNode, { type: 'text' | 'noparse' | 'autolink' 
       const stood = st.run.render({ text: layered.text.slice(st.start, st.end), key: `${st.run.key}@${st.start}` });
       // A replace stretch is one unit: one span at its start, which says where the stretch ends (what it draws is not the words it stands for), covered when its start is.
       out.push(layered.cover
-        ? <span key={`at${st.start}`} data-kb-at={st.start} data-kb-at-end={st.end} {...(isCoveredAt(layered.cover, st.start) ? COVERED_ATTRS : null)}>{stood}</span>
+        ? <span key={`at${st.start}`} data-kb-at={st.start} data-kb-at-end={st.end} {...coverAttrs(layered.cover, st.start)}>{stood}</span>
         : stood);
       // A leading trail is drawn at its own node's start, so the replace stretch passing over it does not draw it too.
       if (cuts) {
@@ -488,6 +509,6 @@ export const BbCode = memo(function BbCode({ text, quoteHead, mention, forged }:
   }, [walk, anyStands, anyMarks]);
   const standing = useMemo(() => (!walk ? null : spans && anyStands ? standingTrails(walk.text.length, runs, spans) : NO_STANDING), [walk, spans, anyStands, runs]);
   const marked = useMemo(() => (!walk ? null : spans && anyMarks ? markPlaces(walk.text.length, runs, spans) : NO_MARKS), [walk, spans, anyMarks, runs]);
-  const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked, cover: cover.on ? cover.covered : null } : undefined;
+  const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked, cover: cover.on ? cover : null } : undefined;
   return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets, mention, loading })}</div>;
 });

@@ -794,6 +794,91 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     mount();
     expect(measured).toEqual([]);
   });
+
+  /*
+   * A cover with its own `reading` (Hot Box's): Tab and a screen reader are judged by `reading`, a selection (like a press) by `at`, and a press judges `at` again with its own timeStamp.
+   * `reading` covers every word; `at` covers "shut" and "words" (x in [100, 300)), or, once a press's stamp is given, what `moved.to` says.
+   */
+  describe('a cover that has its own reading', () => {
+    const moved = { to: [100, 300] as [number, number] };
+    const Hot = ({ children, obscure }: EffectProps): ReactNode => {
+      useEffect(() => {
+        obscure({ at: (x, _y, press) => { const [lo, hi] = press === undefined ? [100, 300] : moved.to; return x >= lo && x < hi; }, reading: () => true, version: 1 });
+      }, [obscure]);
+      return <>{children}</>;
+    };
+    const Plain = ({ children, obscure }: EffectProps): ReactNode => {
+      useEffect(() => { obscure({ at: (x) => x >= 100 && x < 300, version: 1 }); }, [obscure]);
+      return <>{children}</>;
+    };
+    const TEXT = 'open shut words more';
+    const mountWith = (Effect: (p: EffectProps) => ReactNode) => {
+      const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect })], glass: {} }, settings: {} } as unknown as Kayfa;
+      const store = createPlays();
+      store.add([play('hot', 1)]);
+      return render(
+        <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+          <article className="kb-act">
+            <button type="button" className="kb-mark" data-kb-card="hot">mark</button>
+            <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={TEXT} /></PostEffects>
+          </article>
+        </RouterProvider></PlayerProvider></KayfaProvider>,
+      );
+    };
+    const texts = (container: HTMLElement, sel: string) => [...container.querySelectorAll(sel)].map((e) => e.textContent);
+    const press = (container: HTMLElement) => {
+      const box = container.querySelector('[data-kb-words-box]')!;
+      const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 0, clientY: 5 });
+      box.dispatchEvent(down);
+      return down;
+    };
+
+    test('words open by `at` are selectable and still hidden from Tab and a screen reader; words covered by `at` are not selectable', async () => {
+      stub();
+      moved.to = [100, 300];
+      const { container } = mountWith(Hot);
+      await waitFor(() => expect(container.querySelector('[data-kb-unread]')).not.toBeNull());
+      expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+      expect(texts(container, '[data-kb-unread]').join('').replace(/\s+/g, ' ').trim()).toBe('open shut words more');
+      const open = container.querySelector('[data-kb-at="0"]')!;
+      expect(open.hasAttribute('data-kb-covered')).toBe(false);
+      expect(open.getAttribute('aria-hidden')).toBe('true');
+      expect(open.getAttribute('data-kb-quotable')).toBe('shown');
+      expect(container.querySelector('[data-kb-covered]')!.getAttribute('data-kb-quotable')).toBe('hidden');
+    });
+
+    test('a press judges `at` again with its own timeStamp, and the words are drawn before the press goes on', async () => {
+      stub();
+      moved.to = [100, 300];
+      const { container } = mountWith(Hot);
+      await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+      moved.to = [300, 400];
+      const down = press(container);
+      expect(down.defaultPrevented).toBe(false);
+      expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+    });
+
+    test('a drag sends no pointerdown, so nothing re-judges `at` mid-drag', async () => {
+      stub();
+      moved.to = [100, 300];
+      const { container } = mountWith(Hot);
+      await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+      moved.to = [300, 400];
+      container.querySelector('[data-kb-words-box]')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 0, clientY: 5 }));
+      expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+    });
+
+    test('a cover with no reading is judged once, and a press measures nothing', async () => {
+      stub();
+      const { container } = mountWith(Plain);
+      await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+      expect(texts(container, '[data-kb-unread]')).toEqual(['shut words']);
+      await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+      const settled = measured.length;
+      press(container);
+      expect(measured.length).toBe(settled);
+    });
+  });
 });
 
 describe('an effect is given the post\'s counts (EffectProps.tally)', () => {

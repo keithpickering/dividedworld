@@ -6,7 +6,9 @@
  * text piece it lays inside a `<span data-kb-at={offset}>` (so the engine can find the words again), and a piece that lies in a covered range inside a span that is also hidden from a screen
  * reader, a quote and a selection. `on` says a cover is registered at all; with it off the renderer draws exactly as it did before this existed.
  *
- * `covered` is in offsets into the post's visible text (engine/bbcode/visible.ts), sorted, not overlapping, and word-aligned: the engine produces it that way and the renderer trusts it.
+ * Two judgments are carried, because a cover may say it covers differently for a selection and for Tab and a screen reader (`Obscured.reading`): `covered` is what a press and a selection are judged by
+ * (`Obscured.at`), and `unread` is what Tab and a screen reader are judged by (`reading ?? at`). A cover with no `reading` has one judgment, and the two are then the same array.
+ * Both are in offsets into the post's visible text (engine/bbcode/visible.ts), sorted, not overlapping, and word-aligned: the engine produces them that way and the renderer trusts them.
  */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
@@ -15,17 +17,20 @@ export type CoveredRange = readonly [number, number];
 
 export interface CoverState {
   readonly on: boolean;
+  /** Covered for a press and a selection (`Obscured.at`): drawn `data-kb-covered`, which leaves the words out of a selection. */
   readonly covered: readonly CoveredRange[];
+  /** Covered for Tab and a screen reader (`Obscured.reading ?? at`): drawn `data-kb-unread` and `aria-hidden`. The same array as `covered` while no cover has its own `reading`. */
+  readonly unread: readonly CoveredRange[];
 }
 
 /** What a post with no cover has: nothing is tagged, nothing is cut. */
-export const COVER_OFF: CoverState = { on: false, covered: [] };
+export const COVER_OFF: CoverState = { on: false, covered: [], unread: [] };
 
 const CoverCtx = createContext<CoverState>(COVER_OFF);
 
-/** Gives the BBCode renderer inside `children` the covered words of its post. The value is kept while `on` and `covered` are the same objects, so a render of the provider alone redraws nothing. */
-export function CoverPieces({ on, covered, children }: { readonly on: boolean; readonly covered: readonly CoveredRange[]; readonly children: ReactNode }) {
-  const value = useMemo<CoverState>(() => (on ? { on, covered } : COVER_OFF), [on, covered]);
+/** Gives the BBCode renderer inside `children` the covered words of its post. The value is kept while `on`, `covered` and `unread` are the same objects, so a render of the provider alone redraws nothing. */
+export function CoverPieces({ on, covered, unread, children }: { readonly on: boolean; readonly covered: readonly CoveredRange[]; /** Absent means the same as `covered` (no cover has its own `reading`). */ readonly unread?: readonly CoveredRange[]; readonly children: ReactNode }) {
+  const value = useMemo<CoverState>(() => (on ? { on, covered, unread: unread ?? covered } : COVER_OFF), [on, covered, unread]);
   return <CoverCtx.Provider value={value}>{children}</CoverCtx.Provider>;
 }
 

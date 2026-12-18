@@ -32,7 +32,7 @@
  * strip where the moment is drawn (`onView`), so its mark and Lens speak in the moment. `EffectProps.still` is now History's alone (`VersionEffects`, through `StillEffect`): a
  * writing card's tail drawn whole from one version's rows, with no input.
  */
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Act, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct } from '../data/api.ts';
@@ -59,7 +59,7 @@ import { usePressGate } from './press-gate.ts';
 import { judgeWords, reachable } from './judge.ts';
 import { markOf } from './marks.ts';
 import { CoverPieces, type CoveredRange } from '../bbcode/cover.tsx';
-import { WORDS_BOX } from './body.ts';
+import { liftedOver, WORDS_BOX } from './body.ts';
 import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
@@ -470,8 +470,8 @@ function ComposeSlot({ composing, Compose, post, play, body, children }: {
   );
 }
 
-/** What judging a post's words found: whether a cover is registered at all, and the covered stretches of the visible text. */
-interface Judged { readonly on: boolean; readonly covered: readonly CoveredRange[] }
+/** What judging a post's words found: whether a cover is registered at all, the stretches covered for a press and a selection (`Obscured.at`), and those covered for Tab and a screen reader (`reading ?? at`; the same array while no cover has its own `reading`). */
+interface Judged { readonly on: boolean; readonly covered: readonly CoveredRange[]; readonly unread: readonly CoveredRange[] }
 
 const NO_RANGES: readonly CoveredRange[] = [];
 const sameRanges = (a: readonly CoveredRange[], b: readonly CoveredRange[]): boolean => a === b || (a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]));
@@ -486,15 +486,25 @@ const WINDOW_MOST = 4;
 /**
  * The covered words of a post, judged (judge.ts) against the covers its cards have said (obscure.ts), for the BBCode renderer inside `box` (cover.tsx), and Tab and focus kept in step ("An obstacle blocks only what it sits on").
  *
+ * Two judgments are made where a cover has its own `reading`: `unread`, by `reading ?? at`, is what Tab and a screen reader follow (`aria-hidden`, `reachable`), and `covered`, by `at`, is what a selection follows (`user-select: none`).
+ * Where no cover has its own `reading` they are one judgment, made once and given as one array.
+ *
  * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver), when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
  * the renderer cutting its own spans changes none, so its own redrawing never wakes it) and when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
+ * The one other time is a press (`pointerdown`), and only while a cover with its own `reading` is registered: `covered` is judged again with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press (press-gate.ts).
+ * It is drawn at once (`flushSync`), inside the listener, before the press's `mousedown` starts the selection; a drag sends no `pointerdown`, so nothing is drawn again while one is under way, which would replace the text nodes the selection lives on.
  * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
  * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
  */
 function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   const now = useSyncExternalStore(covers.subscribe, covers.snapshot, covers.snapshot);
   const on = now.covers.length > 0;
+  const split = now.covers.some((c) => c.reading !== undefined);
   const [covered, setCovered] = useState<readonly CoveredRange[]>(NO_RANGES);
+  const [unread, setUnread] = useState<readonly CoveredRange[]>(NO_RANGES);
+  /* What is drawn now, for a press to compare with without a new listener for each judgment. */
+  const drawn = useRef(covered);
+  drawn.current = covered;
   /* The words as they were when last judged: a mutation that leaves the text alone is the renderer's own cutting (or a card's drawing around the words), and is not a reason to measure. */
   const judgedText = useRef<string | null>(null);
   /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
@@ -503,12 +513,31 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   const judge = useCallback(() => {
     if (!box) return;
     judgedText.current = box.textContent;
-    const found = covers.all().length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES;
-    setCovered((was) => (sameRanges(was, found) ? was : found));
+    const all = covers.all();
+    const read = all.length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES;
+    /* With no `reading` anywhere the two judgments are one: not measured twice. */
+    const selectable = all.some((c) => c.reading !== undefined) ? judgeWords(box, 'data-kb-at', (x, y) => all.some((c) => c.at(x, y))) : read;
+    setUnread((was) => (sameRanges(was, read) ? was : read));
+    setCovered((was) => (sameRanges(was, selectable) ? was : selectable));
   }, [box, covers, isCovered]);
 
   /* On the covers' version (and when a cover first comes or the last goes). */
   useLayoutEffect(() => { judge(); }, [judge, on, now.version]);
+
+  /* On a press: the `at` judgment again, as the cover stands just before the press (see above). Not while no cover has its own `reading`, which has nothing to judge differently. */
+  useEffect(() => {
+    if (!box || !split) return undefined;
+    const onDown = (event: Event) => {
+      const down = event as PointerEvent;
+      if (liftedOver(down.target, box)) return;
+      const found = judgeWords(box, 'data-kb-at', (x, y) => covers.all().some((c) => c.at(x, y, down.timeStamp)));
+      if (sameRanges(drawn.current, found)) return;
+      /* Synchronously: the press's `mousedown` follows this event at once and starts the selection, so the words must already be drawn as this press leaves them. A render left to React would come after it. */
+      flushSync(() => setCovered((was) => (sameRanges(was, found) ? was : found)));
+    };
+    box.addEventListener('pointerdown', onDown, { capture: true, passive: true });
+    return () => box.removeEventListener('pointerdown', onDown, true);
+  }, [box, split, covers]);
 
   /* On the box's size, on the words drawn again and on a picture loading: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
   useLayoutEffect(() => {
@@ -548,9 +577,9 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const keyed = covers.keyed();
     const card = (keyed.find(([, c]) => (c.reading ?? c.at)(at.left + at.width / 2, at.top + at.height / 2)) ?? keyed[0])?.[0];
     if (card !== undefined) markOf(box, card)?.focus({ preventScroll: true });
-  }, [box, covers, isCovered, on, covered, now.version]);
+  }, [box, covers, isCovered, on, unread, now.version]);
 
-  return { on, covered };
+  return { on, covered, unread };
 }
 
 /**
@@ -565,7 +594,7 @@ export function WordsBox({ covers, settles, seat, children }: { readonly covers:
   useCopyGate(box, covers);
   useEffect(() => (box ? registerCovers(box, covers) : undefined), [box, covers]);
   const judged = useJudgedWords(box, covers);
-  return <div {...{ [WORDS_BOX]: '' }} ref={keep}><CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces></div>;
+  return <div {...{ [WORDS_BOX]: '' }} ref={keep}><CoverPieces on={judged.on} covered={judged.covered} unread={judged.unread}>{children}</CoverPieces></div>;
 }
 
 /** The post's words inside the compose's own body element, wherever in the tree the layers put it: the element is the slot's, so it never changes. */
@@ -579,7 +608,7 @@ function WordsIn({ el, covers, settles, seat, children }: { readonly el: HTMLDiv
   useLayoutEffect(() => { const h = host.current; if (h && el.parentNode !== h) h.appendChild(el); });
   /* After the layout effect that puts the element in the page, so its content area is found. */
   useSettlingMark(el, settles);
-  return <><div ref={host} className="kb-compose-body" />{createPortal(<CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces>, el)}</>;
+  return <><div ref={host} className="kb-compose-body" />{createPortal(<CoverPieces on={judged.on} covered={judged.covered} unread={judged.unread}>{children}</CoverPieces>, el)}</>;
 }
 
 /** What the store takes from a draw or a wash that landed: the cells now covered and the live ids, and the live Acts read again where they are wanted. */

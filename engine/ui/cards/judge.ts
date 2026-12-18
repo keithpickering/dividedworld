@@ -9,7 +9,7 @@
  * `data-kb-measure="skip"` (a secret emoji's tip, which stands off its picture). A unit whose picture has not loaded, or has no box, is covered while a cover is registered: its box is not yet the picture's.
  *
  * `reachable` takes the focusables the covered words leave behind out of the Tab order (`tabindex="-1"`) and puts them back when they are open again. It writes only what it found and only
- * undoes what it wrote: what it replaced is kept in a WeakMap, and a tabindex the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly covered but not in tagged pieces (a `[url]`'s) is also hidden from a screen reader, a quote and a selection (`aria-hidden`, `data-kb-covered`, `data-kb-quotable`),
+ * undoes what it wrote: what it replaced is kept in a WeakMap, and a tabindex the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly covered but not in tagged pieces (a `[url]`'s) is also hidden from a screen reader, a quote and a selection (`aria-hidden`, `data-kb-covered`, `data-kb-quotable`; here Tab's judgment and the selection's are one, so such a link's words are out of a selection even where `at` would leave them open),
  * which is put back as it was. What a card lifted over its own cover (`[data-kb-over-ink]`) is never touched.
  *
  * Neither reads who owns what: the covers are models of the picture alone.
@@ -190,8 +190,8 @@ function textCovered(el: Element, root: Element, isCovered: CoveredAt): { readon
     const parent = node.parentElement;
     const piece = parent?.closest('[data-kb-at]');
     if (piece) {
-      // The piece's own mark, never one this function put on `el` (a link marked covered would otherwise hold its own open words shut).
-      if (!piece.hasAttribute('data-kb-covered') || !root.contains(piece)) return { covered: false, untagged };
+      // The piece's own mark, never one this function put on `el` (a link marked covered would otherwise hold its own open words shut). Tab follows `reading`, so it is the piece's `data-kb-unread` that is asked, not `data-kb-covered` (the selection's).
+      if (!piece.hasAttribute('data-kb-unread') || !root.contains(piece)) return { covered: false, untagged };
       continue;
     }
     untagged = true;

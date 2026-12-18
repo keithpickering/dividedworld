@@ -169,7 +169,7 @@ describe('judgeWords', () => {
 });
 
 describe('reachable', () => {
-  const covered = '<span data-kb-at="0" data-kb-covered="" aria-hidden="true">covered words</span>';
+  const covered = '<span data-kb-at="0" data-kb-unread="" aria-hidden="true">covered words</span>';
   const open = '<span data-kb-at="20">open words</span>';
 
   test('a link whose words are all covered gets tabindex -1, and its own back once it is open', () => {
@@ -177,9 +177,15 @@ describe('reachable', () => {
     const link = root.querySelector('a')!;
     expect(reachable(root, () => false)).toEqual([link]);
     expect(link.getAttribute('tabindex')).toBe('-1');
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('Tab follows `reading`: a link whose words are covered only for a selection (data-kb-covered, not data-kb-unread) stays in the Tab order', () => {
+    const root = mount('<a href="/x"><span data-kb-at="0" data-kb-covered="" data-kb-quotable="hidden">selection-covered words</span></a>');
+    expect(reachable(root, () => false)).toEqual([]);
+    expect(root.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
   });
 
   test('a link with one open word keeps its tabindex', () => {
@@ -193,7 +199,7 @@ describe('reachable', () => {
     const link = root.querySelector('a')!;
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('-1');
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('0');
   });
@@ -203,13 +209,13 @@ describe('reachable', () => {
     const link = root.querySelector('a')!;
     reachable(root, () => false);
     link.setAttribute('tabindex', '3');
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('3');
   });
 
   test('a mention\'s link, as the renderer draws it, is taken out of the Tab order when its name is covered and kept when clear of the cover', () => {
-    const link = (id: string, at: number, covers: boolean) => `<strong class="kb-mention"><span class="kb-who"><a href="/c/${id}" class="kb-who-link"><span class="kb-mini" aria-hidden="true"></span><span class="kb-who-name"><span data-kb-at="${at}"${covers ? ' data-kb-covered="" aria-hidden="true"' : ''}>@Name</span></span></a></span></strong>`;
+    const link = (id: string, at: number, covers: boolean) => `<strong class="kb-mention"><span class="kb-who"><a href="/c/${id}" class="kb-who-link"><span class="kb-mini" aria-hidden="true"></span><span class="kb-who-name"><span data-kb-at="${at}"${covers ? ' data-kb-unread="" aria-hidden="true"' : ''}>@Name</span></span></a></span></strong>`;
     const root = mount(`${link('a', 0, true)} ${link('b', 20, false)}`);
     const [a, b] = [...root.querySelectorAll('a')];
     expect(reachable(root, () => false)).toEqual([a]);
@@ -240,7 +246,7 @@ describe('reachable', () => {
     const root = mount(`<a href="/x" tabindex="-1">${covered}</a>`);
     const link = root.querySelector('a')!;
     expect(reachable(root, () => false)).toEqual([]);
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('-1');
   });

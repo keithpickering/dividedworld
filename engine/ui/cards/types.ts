@@ -221,9 +221,9 @@ export type Written = { readonly text: string } | { readonly waiting: true } | {
  * section 5). It is a model of the cover, never the engine's gate: the engine holds the press gate, the judging of the words, Tab and focus and the copy filter, and a card supplies only this.
  */
 export interface Obscured {
-  /** Covered now at this point (viewport px), for a press, a copy or a quote. Given a press's `timeStamp`, what that press itself opened is left out. */
+  /** Covered now at this point (viewport px), for a press, a selection, a copy or a quote. Given a press's `timeStamp`, what that press itself opened is left out. */
   readonly at: (x: number, y: number, press?: number) => boolean;
-  /** Covered for Tab and a screen reader. Absent means `at`. */
+  /** Covered for Tab and a screen reader. Absent means `at`. A selection is judged by `at`, not this. */
   readonly reading?: (x: number, y: number) => boolean;
   /** Bumped when `reading` may have changed, so the engine judges the words again. */
   readonly version: number;
