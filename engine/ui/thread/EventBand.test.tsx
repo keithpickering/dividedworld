@@ -341,6 +341,17 @@ describe('the air', () => {
     await elapse(300 + END + 200);
     expect(ink()).toBe('#c02040');
   });
+
+  test('stays the house\'s when a new key arrives for a band whose pane was never shown, until that key plays', async () => {
+    const view = draw();
+    report(windows()[0]!, true, true);
+    await elapse(5);
+    expect(ink()).toBe('#204060');
+    view.rerender(<RouterProvider><KayfaProvider value={airy}>{<EventBand key="a" id="b" card={card()} name="Mara" star={<i />} meta={<a href="#x">#3</a>} className={classes} date={(iso) => iso} />}</KayfaProvider></RouterProvider>);
+    await elapse(5);
+    expect(windows()[0]).toHaveAttribute('data-kb-phase', 'waiting');
+    expect(ink()).toBe('#204060');
+  });
 });
 
 describe('leaving the line', () => {

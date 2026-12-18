@@ -5,13 +5,12 @@
  *
  * Two layers, both made for one landing and gone when it ends, both children of the post's row, both aria-hidden and taking no press: the card's, over the whole row and over every
  * layer and cover the row draws (its level is the host's, from `rowZ`), and the flood's, the row's padding box too, one level under the card's, so it is over every cover, layer and ink
- * the row draws (docs/plans/2026-12-17-landing-row-design.md). The host moves them with the Web Animations API and leaves nothing on the row or the area: the room the layers need is given by the rules here.
+ * the row draws (docs/plans/2026-12-17-landing-row-design.md). The flood is a row layer (`data-kb-row-layer`), so it is cut to the row's corners (fold.css); the card's layer is not marked, because the card leaves the row. The host moves them with the Web Animations API and leaves nothing on the row or the area: the room the layers need is given by the rules here.
  */
 /* world: glass */
 
-/* The row is the layers' box while a layer or the flood is in it (a row with a cover or a fill is positioned already, fold.css). */
-[data-kb-post-row]:has(> .kb-landing-layer),
-[data-kb-post-row]:has(> .kb-landing-flood) {
+/* The row is the card's layer's box while it is in it (the flood is a marked layer, which positions the row: fold.css). */
+[data-kb-post-row]:has(> .kb-landing-layer) {
   position: relative;
 }
 

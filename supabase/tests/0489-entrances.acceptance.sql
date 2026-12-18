@@ -229,7 +229,7 @@ begin
   -- The same page for another caller, and nothing else of a person or the page is changed: the keys are the ones the page had.
   if (as_ann -> 'people') is distinct from (as_cy -> 'people') then raise exception 'the people differ by caller'; end if;
   if (select array_agg(x order by x) from jsonb_object_keys(page) x) is distinct from
-     array['above', 'acts', 'board', 'boardCards', 'counts', 'cut', 'faces', 'following', 'kept', 'mine', 'myBallots', 'page', 'people', 'plays', 'polls', 'presence', 'reading', 'releases', 'rewinds', 'spent', 'spun', 'states', 'summary', 'surfaces', 'tallies', 'under', 'unread', 'veiled', 'visits', 'voterCast', 'voters', 'votersMore']::text[] then
+     array['above', 'acts', 'board', 'boardCards', 'counts', 'cut', 'faces', 'following', 'kept', 'mine', 'moves', 'myBallots', 'page', 'people', 'plays', 'polls', 'presence', 'reading', 'releases', 'rewinds', 'spent', 'spun', 'states', 'summary', 'surfaces', 'tallies', 'under', 'unread', 'veiled', 'visits', 'voterCast', 'voters', 'votersMore']::text[] then
     raise exception 'the page holds other keys than it had: %', (select array_agg(x order by x) from jsonb_object_keys(page) x);
   end if;
   for person in select * from jsonb_array_elements(page -> 'people') loop

@@ -1,7 +1,7 @@
 /** What a post reads of the thread it is in. */
 import { createContext, useContext } from 'react';
 import type { PronounSet } from '../../rules/pronouns.ts';
-import type { Act, Id, PageOrigin, ThreadSummary, Visit } from '../data/api.ts';
+import type { Act, BoardName, Id, MoveNow, PageOrigin, ThreadSummary, Visit } from '../data/api.ts';
 import type { Plays } from '../cards/plays.ts';
 import type { Mine } from '../reactions/mine.ts';
 import type { Polls } from '../polls/store.ts';
@@ -45,6 +45,10 @@ export interface ThreadContext {
    * so only this says it is theirs: read it through `ownerOf`, never by comparing `act.character`. Absent where a post is drawn outside the thread screen (a story's lone post).
    */
   readonly veiled?: ReadonlyMap<Id, Veiled>;
+  /** The moves the pages shown carry (`ThreadPage.moves`), by the move's id, with what a live end or keep has set: what a move's band and the strips of its end and keep draw from. Absent outside the thread screen. */
+  readonly moves?: ReadonlyMap<Id, MoveNow>;
+  /** The boards' names, which a move's sentence names its boards by. Absent outside the thread screen. */
+  readonly boardNames?: readonly BoardName[];
   /** A character's name as the thread knows it, for a card tag's caster: "A character" where it could not be read, The System's for none. */
   readonly nameOf: (character: Id | null) => string;
   /** Whether a character is the stand-in a card's veil shows for a withheld author (office `anonymous`), as the thread knows it: false for none or one it could not read. An instance's effect reads it to tell a post still drawn under the stand-in from one that has its true character back. */

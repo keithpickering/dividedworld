@@ -133,3 +133,62 @@ describe('As it landed plays the landing', () => {
     expect(drawn()).toBe(true);
   });
 });
+
+/*
+ * The hung tag's place (`useRing`'s measure, Moment.tsx): jsdom has no layout, so the elements are given one. Each element's layout is read from its data attributes
+ * (l: offsetLeft, t: offsetTop, w: offsetWidth, ct: clientTop; none is 0), and the tag, which the moment draws itself, is 10 tall. Every offsetParent is null, so
+ * `layoutOffset` is the element's own offset.
+ */
+describe('the hung tag stands on the date, and stops short of the first thing to its right on the bar', () => {
+  const readNum = (el: HTMLElement, key: string) => Number(el.dataset[key] ?? 0);
+  const getters: [string, (el: HTMLElement) => number][] = [
+    ['offsetLeft', (el) => readNum(el, 'l')], ['offsetTop', (el) => readNum(el, 't')], ['offsetWidth', (el) => readNum(el, 'w')],
+    ['clientTop', (el) => readNum(el, 'ct')], ['clientLeft', () => 0], ['offsetHeight', (el) => (el.hasAttribute('data-kb-hung') ? 10 : readNum(el, 'h'))],
+  ];
+  const saved = getters.map(([name]) => [name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)] as const);
+  beforeEach(() => {
+    for (const [name, get] of getters) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return get(this); } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => null });
+  });
+  afterEach(() => {
+    for (const [name, d] of saved) { if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]; }
+    delete (HTMLElement.prototype as unknown as Record<string, unknown>)['offsetParent'];
+  });
+
+  /* The post: a date bar (100 left, 400 wide) holding the date at 130 and the given items, then the body (40 down, a 1 px border) holding the moment. */
+  async function hung(items: readonly { readonly l: number; readonly w: number }[]) {
+    vi.spyOn(world, 'playMoment').mockResolvedValue(moment);
+    const kayfa = { api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {} }, settings: instance.settings } as unknown as Kayfa;
+    render(
+      <KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}>
+        <article data-kb-post-row>
+          <div className="kb-act-meta" data-l="100" data-w="400"><time data-l="130" data-w="60">then</time>{items.map((i) => <a key={i.l} href="#x" data-l={i.l} data-w={i.w}>x</a>)}</div>
+          <div data-kb-content-area data-t="40" data-ct="1">
+            <MomentView play={play} place="thread" nameOf={() => ''} onView={() => {}} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />
+          </div>
+        </article>
+      </CueProvider></LensProvider></KayfaProvider>,
+    );
+    await screen.findByRole('button', { name: 'Reset' });
+    return document.querySelector<HTMLElement>('.kb-moment-tag')!;
+  }
+
+  test('with nothing else on the bar: from the date, to the bar\'s right edge less the gap, its foot on the body\'s top edge', async () => {
+    const tag = await hung([]);
+    expect(tag).toHaveAttribute('data-kb-hung');
+    expect(tag.style.left).toBe('130px');
+    expect(tag.style.maxWidth).toBe('362px');
+    expect(tag.style.top).toBe('31px');
+  });
+
+  test('with a mark right of the date: it stops a gap short of the mark', async () => {
+    const tag = await hung([{ l: 300, w: 20 }]);
+    expect(tag.style.left).toBe('130px');
+    expect(tag.style.maxWidth).toBe('162px');
+  });
+
+  test('a mark left of the date, or one with no width, does not shorten it', async () => {
+    const tag = await hung([{ l: 110, w: 10 }, { l: 300, w: 0 }]);
+    expect(tag.style.maxWidth).toBe('362px');
+  });
+});

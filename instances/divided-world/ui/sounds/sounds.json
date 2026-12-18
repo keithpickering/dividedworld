@@ -432,6 +432,60 @@
     "sha256": "09fec8ee67ce29e4d066a99ac07d72d919d84cfdc1d313c3374355d0ba87c178"
   },
   {
+    "file": "event/event-hit-move-land.wav",
+    "source": "Synthesized by ui/sounds/event/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -19.6,
+    "peak": -1.1,
+    "sha256": "d51db7289bdb2487d8f07833d1edae959a52ce3fb97e22e642c9a5381fd22493"
+  },
+  {
+    "file": "event/event-hit-move-met.wav",
+    "source": "Synthesized by ui/sounds/event/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -17.7,
+    "peak": -1.5,
+    "sha256": "dceb0fd3145d936a1d6d0ff377897e8a06bbfb1730395204c8fbafe87585b9fa"
+  },
+  {
+    "file": "event/event-hit-move-drain.wav",
+    "source": "Synthesized by ui/sounds/event/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -22.6,
+    "peak": -5.4,
+    "sha256": "066bc7f4d560ae7340a4a08a10736b32490450e75629a313321c41c23f876cbb"
+  },
+  {
+    "file": "event/event-hit-move-struck.wav",
+    "source": "Synthesized by ui/sounds/event/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -19.2,
+    "peak": -1,
+    "sha256": "c4cf91c0dfe104e4326d5b03eca3c06feaa17f8b5f147fc991e881a24f646a51"
+  },
+  {
+    "file": "event/event-hit-move-short.wav",
+    "source": "Synthesized by ui/sounds/event/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -18,
+    "peak": -1.3,
+    "sha256": "aa9469b38f6e9dc27f44d39bf1da08cde5495864c9b8126d1555678b1901f572"
+  },
+  {
+    "file": "event/event-hit-move-handover.wav",
+    "source": "Synthesized by ui/sounds/event/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -22.2,
+    "peak": -4,
+    "sha256": "72536861ccc5040efe0ffde823327f993d6a5967130105aef1d5fe6d233a4734"
+  },
+  {
     "file": "glass/confirm.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",

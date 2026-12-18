@@ -336,3 +336,88 @@ test('the pictures under a shut fold load before it opens, and the row opens to 
   expect(await body(page).evaluate((g) => g.style.height)).toBe('');
   expect(Math.abs(swung - rests)).toBeLessThanOrEqual(1);
 });
+
+/*
+ * Issue #1893: a reader on a slow connection may open the fold before an `[img]` with no size has arrived. The open measures the row at the press, so the
+ * picture lands mid-swing; the swing still reaches the height the row rests at, rather than stopping short and jumping when the picture's size is known.
+ */
+test('a picture that lands while the fold opens is in the height the swing reaches', async ({ page }) => {
+  const picture = solidPng(400, 600);
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route(`${PICTURE_HOST}/**`, async (route) => {
+    await held;
+    await route.fulfill({ body: picture, contentType: 'image/png' });
+  });
+  await page.goto('/?fixture=boards&story=e2e-fold-pictured--folded');
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.evaluate(() => document.fonts.ready);
+  await settled(page, { loops: true });
+  const pictures = body(page).locator('img');
+  const late = body(page).locator(`img[src^="${PICTURE_HOST}"]`);
+  await expect(late).toHaveCount(1);
+  /* Every other picture has its size; the `[img]` is still held back, so it has none at the press. */
+  await expect.poll(() => pictures.evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).complete || (i as HTMLImageElement).naturalWidth === 0).map((i) => (i as HTMLImageElement).src)), { timeout: 5000 }).toEqual([`${PICTURE_HOST}/desk.png`]);
+  await body(page).evaluate((g) => {
+    const seen: number[] = [];
+    (window as unknown as { kbFoldSeen: number[] }).kbFoldSeen = seen;
+    const tick = () => { if (g.style.height) seen.push(parseFloat(g.style.height)); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  await bar(page).click();
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
+  /* The picture arrives a little way into the swing. */
+  await page.waitForTimeout(120);
+  /* The swing is still running when the picture is let through, so this asks what happens mid-swing. */
+  expect(await body(page).evaluate((g) => g.style.height)).not.toBe('');
+  release();
+  await expect.poll(() => late.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await settled(page, { loops: true });
+  expect(await body(page).evaluate((g) => g.style.height)).toBe('');
+  const swung = await page.evaluate(() => Math.max(...(window as unknown as { kbFoldSeen: number[] }).kbFoldSeen));
+  const rests = await body(page).evaluate((g) => g.getBoundingClientRect().height);
+  expect(Math.abs(swung - rests)).toBeLessThanOrEqual(1);
+});
+
+/*
+ * Issue #1893, the end of the open: the turn's spring settles a little after the height reaches its mark, so a picture can land between the two. Its size is
+ * still in the height the motion ends at. The window is a frame or two wide, too narrow to time from the network, so the page's clock is stepped a frame at a
+ * time once the bar is pressed, and on the first frame the height has stopped while the row still turns, the `[img]` is made taller and its `load` fired.
+ */
+test('a picture that lands after the height has its mark, while the row still turns, is in the height the motion ends at', async ({ page }) => {
+  const picture = solidPng(400, 600);
+  await page.route(`${PICTURE_HOST}/**`, (route) => route.fulfill({ body: picture, contentType: 'image/png' }));
+  await page.clock.install();
+  await page.goto('/?fixture=boards&story=e2e-fold-pictured--folded');
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.evaluate(() => document.fonts.ready);
+  const pictures = body(page).locator('img');
+  await expect.poll(() => pictures.evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).complete || (i as HTMLImageElement).naturalWidth === 0).length), { timeout: 5000 }).toBe(0);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.clock.runFor(1000);
+  await bar(page).click();
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
+  const seen: number[] = [];
+  let last = '';
+  let landed = false;
+  for (let frame = 0; frame < 150; frame++) {
+    await page.clock.runFor(16);
+    const now = await body(page).evaluate((g) => ({ height: g.style.height, transform: g.style.transform }));
+    if (now.height) seen.push(parseFloat(now.height));
+    /* The height has stopped where it rose to, not at the 0 it starts from: the window is at the end of the swing. */
+    if (!landed && now.transform !== '' && now.height !== '' && now.height === last && parseFloat(now.height) > 0) {
+      await body(page).evaluate((g, host) => {
+        const img = g.querySelector<HTMLImageElement>(`img[src^="${host}"]`)!;
+        img.style.height = `${img.getBoundingClientRect().height + 300}px`;
+        img.dispatchEvent(new Event('load'));
+      }, PICTURE_HOST);
+      landed = true;
+    }
+    last = now.height;
+    if (landed && now.height === '') break;
+  }
+  expect(landed, 'the picture landed while the row still turned').toBe(true);
+  expect(await body(page).evaluate((g) => g.style.height)).toBe('');
+  const rests = await body(page).evaluate((g) => g.getBoundingClientRect().height);
+  expect(Math.abs(Math.max(...seen) - rests)).toBeLessThanOrEqual(1);
+});

@@ -12,6 +12,10 @@
  *   event-empty.wav       the low sub (80 Hz to 28, 1.4 s) and the 61 Hz steel
  *   event-hit-debut.wav   the debut's hit, a hit with no class: the bench's open fifth (docs/research/2026-12-15-debut-band/bench.html, "Open fifth"), D A D with no third, the
  *                         same voices and room as a class's hit (docs/plans/2026-12-15-debut-band-plan.md, Task 6)
+ *   event-hit-move-<story>.wav  the move band's six (docs/plans/2026-12-17-move-band-design.md, section 6; shapes from docs/research/2026-12-17-move-band/bench.html, `HITS`), each with no third so none
+ *                         is heard as a class's chord, written by the same `hit`: land (a power chord on D), met (rising, D G A D), drain (the bench's `expired`: falling and fading),
+ *                         struck (one heavy D over its octave), short (a minor-second clang), handover (two soft strikes). The landing's strikes are the bench's levels
+ *                         times 0.75: at the bench's, it was louder than the Heel's hit, and the one scale would have changed the other twelve files' bytes
  *   event-hit-<class>.wav the class's shape struck in steel on D3 over the sub, with its chord struck together in glass, an octave up, one beat
  *                         after the last strike (docs/research/2026-12-15-class-chords/bench.html, its steel panel with "Over the steel" set to
  *                         the chord struck together); the file starts on the first strike, so the hit is at 0
@@ -74,6 +78,13 @@ const CLASSES = {
 const SHAPES = {
   ...CLASSES,
   debut: { tones: [0, 7, 12], strikes: [[0, 0, 1], [1, 7, 0.85], [2.2, 12, 1.1]], gap: 1.1, ring: 1.3, body: 1.1, bright: 1 },
+  /** The move band's six, at the bench's levels (none is the loudest file, so the other twelve keep their bytes; the landing's strikes are the bench's levels times 0.75, because at the bench's levels, and still at 0.8, it was louder than the Heel's hit, the loudest of the twelve, and the script's one scale would have moved all of theirs). */
+  'move-land': { tones: [0, 7, 12], strikes: [[0, 0, 0.9], [0, 7, 0.675], [0, -12, 0.75]], gap: 1, ring: 1.3, body: 1.35, bright: 1.1 },
+  'move-met': { tones: [0, 5, 7, 12], strikes: [[0, 0, 1], [1, 5, 0.8], [2, 7, 0.85], [3, 12, 1.15]], gap: 0.9, ring: 1.2, body: 1, bright: 1.3 },
+  'move-drain': { tones: [0, 7], strikes: [[0, 12, 0.55], [1.4, 7, 0.45], [3, 0, 0.4]], gap: 1.3, ring: 1.6, body: 0.25, bright: 0.5 },
+  'move-struck': { tones: [0, 12], strikes: [[0, 0, 1.25], [0, -12, 1.05]], gap: 1, ring: 1.4, body: 1.4, bright: 1.1 },
+  'move-short': { tones: [0, 1], strikes: [[0, 0, 1.1], [0, 1, 0.9], [1.3, -12, 1]], gap: 1, ring: 1.2, body: 1.2, bright: 1.4 },
+  'move-handover': { tones: [0, 7], strikes: [[0, 7, 0.6], [1.6, 0, 0.6]], gap: 1.2, ring: 1.3, body: 0.2, bright: 0.6 },
 };
 
 /* ---- filters, by the Web Audio specification's formulas ---- */

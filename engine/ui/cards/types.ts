@@ -628,6 +628,11 @@ export interface CardUi {
    */
   readonly fillsRow?: true;
   /**
+   * The card's effect is drawn past the row's edge on purpose, so its row layer (`fillsRow`) or cover (`coversRow`) is not cut to the row's corners (`data-kb-leaves`, fold.css), and the card draws its own edge. It means nothing on a card
+   * that neither covers nor fills the row, and `rowOrderProblems` refuses it there.
+   */
+  readonly leavesRow?: true;
+  /**
    * Whether this card's `Effect` is still drawn for a play of it that has been opened (`CardPlay.opened`) on this reader's screen: the author who opened a box sees what became of it, in the effect, though the box
    * itself is over. The engine asks for each opened play of the card on a post; the effect keeps its own memory of what it was asked to show, per backend (`api`) and account.
    */
