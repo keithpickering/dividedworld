@@ -79,17 +79,24 @@ test('engineFlags is a frozen registry with no names', () => {
 
 /* ---- whereOf, WHERE ---- */
 
-test('whereOf: deployed exactly when PROD is true and MODE is not e2e; dev otherwise, undefined included', () => {
+test('whereOf: dev exactly when there is no env or MODE is development, test or e2e; deployed otherwise, whatever PROD says', () => {
+  assert.equal(whereOf(undefined), 'dev');
+  assert.equal(whereOf({ MODE: 'development' }), 'dev');
+  assert.equal(whereOf({ PROD: false, MODE: 'development' }), 'dev');
+  assert.equal(whereOf({ PROD: true, MODE: 'development' }), 'dev');
+  assert.equal(whereOf({ PROD: false, MODE: 'test' }), 'dev');
+  assert.equal(whereOf({ PROD: true, MODE: 'e2e' }), 'dev');
+  assert.equal(whereOf({ MODE: 'e2e' }), 'dev');
   assert.equal(whereOf({ PROD: true }), 'deployed');
   assert.equal(whereOf({ PROD: true, MODE: 'production' }), 'deployed');
-  assert.equal(whereOf({ PROD: true, MODE: 'e2e' }), 'dev');
-  assert.equal(whereOf({ PROD: false }), 'dev');
-  assert.equal(whereOf({ PROD: false, MODE: 'production' }), 'dev');
-  assert.equal(whereOf({}), 'dev');
-  assert.equal(whereOf({ MODE: 'production' }), 'dev');
-  assert.equal(whereOf(undefined), 'dev');
-  assert.equal(whereOf(any({ PROD: 'true' })), 'dev');
-  assert.equal(whereOf(any({ PROD: 1 })), 'dev');
+  assert.equal(whereOf({ PROD: false, MODE: 'production' }), 'deployed');
+  assert.equal(whereOf({ MODE: 'production' }), 'deployed');
+  assert.equal(whereOf({ PROD: false }), 'deployed');
+  assert.equal(whereOf({}), 'deployed');
+  assert.equal(whereOf({ MODE: 'staging' }), 'deployed');
+  assert.equal(whereOf({ MODE: 'Development' }), 'deployed');
+  assert.equal(whereOf({ MODE: 'e2e ' }), 'deployed');
+  assert.equal(whereOf(any({ MODE: 1 })), 'deployed');
 });
 
 test('WHERE is whereOf of import.meta.env, and loading the module under Node does not throw', () => {

@@ -1,12 +1,17 @@
 import type { Where } from '../flags.ts';
 
+/** The Vite modes that are never deployed: the dev server, the unit tests and the e2e build. */
+const DEV_MODES: readonly string[] = Object.freeze(['development', 'test', 'e2e']);
+
 /**
- * Deployed exactly when Vite builds for production and not for e2e; dev otherwise, and where there is no `import.meta.env`
- * (Node). The web build (`build:web`) runs in Vite's default production mode, so a deployed bundle reads deployed. A build
- * run in any other non-production mode (`--mode development`) reads dev and lights every flag, so it is never deployed.
+ * Dev exactly when there is no `import.meta.env` (Node) or Vite's MODE is one of the dev modes; deployed otherwise. MODE
+ * decides, not PROD: Vite sets PROD from NODE_ENV, so a production-mode build run with any other NODE_ENV would read
+ * PROD false (#1930). A build in a mode this list does not name, or with no MODE, is deployed, so an unknown build is
+ * dark.
  */
 export function whereOf(env: { PROD?: boolean; MODE?: string } | undefined): Where {
-  return env?.PROD === true && env.MODE !== 'e2e' ? 'deployed' : 'dev';
+  if (env === undefined) return 'dev';
+  return typeof env.MODE === 'string' && DEV_MODES.includes(env.MODE) ? 'dev' : 'deployed';
 }
 
 export const WHERE: Where = whereOf((import.meta as { env?: { PROD?: boolean; MODE?: string } }).env);
