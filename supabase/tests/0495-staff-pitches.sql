@@ -152,3 +152,101 @@ begin
     'staff_notes_recent lost its grants');
   perform pg_temp.expect(has_function_privilege('service_role', 'apply_meeting(bigint, jsonb)', 'execute') and not has_function_privilege('authenticated', 'apply_meeting(bigint, jsonb)', 'execute'), 'apply_meeting lost its grants');
 end $$;
+
+-- ---- The one-way trigger holds every word of a pitch against the statement that ends it (the quality review's breaks) ----
+do $$
+declare
+  p bigint;
+  col text;
+  setters text[] := array[
+    'subject = ''Changed''', 'board = ''pt-other''', 'staff = ''pb-mod''', 'meeting = (select min(id) from meetings where id not in (select meeting from staff_pitches))',
+    'at = now() - interval ''1 day''', 'interest = ''changed''', 'source_kind = ''day''', 'source_text = ''changed text'''];
+  s text;
+begin
+  foreach s in array setters loop
+    -- A fresh open row with a source, so that the source's columns can change without breaking the pair check.
+    insert into staff_pitches (meeting, staff, board, subject, interest, source_kind, source_text) values (pg_temp.newm(), 'pb-mem', '', 'Ending', 'kept', 'feed', 'a headline') returning id into p;
+    perform pg_temp.newm();
+    perform pg_temp.expect(pg_temp.coded(format('update staff_pitches set state = ''passed'', why = ''x'', ended_at = now(), %s where id = %s', s, p)) is not null,
+      'a statement that ended a pitch and changed a word was accepted: ' || s);
+    perform pg_temp.expect((select state = 'open' from staff_pitches where id = p), 'the refused statement ended the pitch: ' || s);
+    -- And the same row ends cleanly when only its state moves.
+    perform pg_temp.expect(pg_temp.coded(format('update staff_pitches set state = ''passed'', why = ''x'', ended_at = now() where id = %s', p)) is null, 'a pitch could not end with its words kept: ' || s);
+  end loop;
+end $$;
+
+-- ---- The trigger fires in replica mode too (enable always): a restore with triggers off still cannot rewrite a pitch ----
+do $$
+declare
+  p bigint;
+  said text;
+begin
+  insert into staff_pitches (meeting, staff, board, subject) values (pg_temp.newm(), 'pb-mem', '', 'Replica') returning id into p;
+  set local session_replication_role = replica;
+  said := pg_temp.coded(format('update staff_pitches set state = ''passed'', why = ''x'', ended_at = now(), subject = ''Rewritten'' where id = %s', p));
+  set local session_replication_role = origin;
+  perform pg_temp.expect(said is not null, 'a pitch''s words were rewritten in replica mode');
+  perform pg_temp.expect((select state = 'open' and subject = 'Replica' from staff_pitches where id = p), 'the replica-mode statement changed the pitch');
+end $$;
+
+-- ---- An interest that is not text is stored as no interest ----
+do $$
+declare
+  v text;
+  m bigint;
+begin
+  foreach v in array array['5', '{"a": 1}', '[1]', 'true', 'null'] loop
+    m := pg_temp.newm();
+    perform pg_temp.apply(m, jsonb_build_object('pitch', jsonb_build_object('staff', 'pb-mem', 'subject', 'Odd interest', 'interest', v::jsonb)));
+    perform pg_temp.expect((select interest = '' from staff_pitches where meeting = m), format('an interest of %s was stored as %L', v, (select interest from staff_pitches where meeting = m)));
+  end loop;
+end $$;
+
+-- ---- digest_pitches: the window's end, and only posts ----
+do $$
+declare
+  until_ timestamptz := now() + interval '1 minute';
+  me uuid := (select id from characters where name = 'Pb Ann');
+  th uuid := tests.thread('Pb digest thread');
+  p1 uuid := tests.post(me, th, 'First.');
+  p2 uuid := tests.post(me, th, 'Reply.');
+  ed uuid;
+  late bigint; w bigint;
+  l jsonb;
+  e jsonb;
+begin
+  -- A move of the Boss's in the thread: an Act that shows in it with a number of its own and is not a post (and an edit, which has none).
+  insert into move_kinds (key, structural, shapes_board, lasting) values ('createBoard', true, true, true) on conflict (key) do nothing;
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  insert into acts (character, kind, thread, payload) values ((select id from characters where staff = 'pb-boss'), 'move', th, jsonb_build_object('kind', 'createBoard', 'params', '{}'::jsonb, 'body', 'landed')) returning id into ed;
+  perform set_config('kayfabb.staff_writer', '', true);
+  perform tests.act(me, 'edit', th, '{"body": "Reply, edited."}', p2);
+  perform pg_temp.expect((select seq from acts where id = ed) is not null, 'the fixture move has no number in the thread');
+  -- A reaction tally on the move (a non-post Act of the thread) and one on the reply.
+  insert into reaction_tallies (act, kind, count) values (ed, 'up', 7), (p2, 'up', 2);
+  delete from staff_pitches where true;
+  insert into staff_pitches (meeting, staff, board, subject, state, thread, post, at, ended_at) values (pg_temp.newm(), 'pb-mem', '', 'Written in window', 'written', th, p1, until_ - interval '1 day', until_ - interval '1 day' + interval '1 hour') returning id into w;
+  -- A pitch made after the window ends.
+  insert into staff_pitches (meeting, staff, board, subject, at) values (pg_temp.newm(), 'pb-mem', '', 'After the window', until_ + interval '1 hour') returning id into late;
+  l := digest_pitches(until_ - interval '7 days', until_) -> 'list';
+  perform pg_temp.expect(jsonb_array_length(l) = 1 and (l -> 0 ->> 'id')::bigint = w, 'a pitch dated after until is in the digest: ' || l::text);
+  e := l -> 0;
+  perform pg_temp.expect((e ->> 'replies')::integer = 1, 'a non-post Act of the thread counted in replies: ' || e::text);
+  perform pg_temp.expect((e ->> 'reactions')::integer = 2, 'a reaction on a non-post Act counted in reactions: ' || e::text);
+end $$;
+
+-- ---- staff_notes_recent: a pass and a note at one instant keep the note before the pass, whatever their ids say ----
+do $$
+declare
+  t0 timestamptz := now();
+  post_id uuid := (write_staff_thread('pb-mem', 'general', 'Tie post', 'Words.') -> 'act' ->> 'id')::uuid;
+  note text := 'A note at the instant.';
+  line text := 'I passed on a thread about "Tie": Same time.';
+begin
+  -- The note's id is the larger, so a tie broken by id alone puts the pass first and keeps the note when one is asked for.
+  alter table staff_notes alter column id restart with 900000;
+  insert into staff_notes (staff, act, body, at) values ('pb-mem', post_id, note, t0);
+  insert into staff_pitches (meeting, staff, board, subject, state, why, at, ended_at) values (pg_temp.newm(), 'pb-mem', '', 'Tie', 'passed', 'Same time.', t0 - interval '1 hour', t0);
+  perform pg_temp.expect(staff_notes_recent('pb-mem', null, 10) = jsonb_build_array(note, line), 'a note and a pass at one instant are not note then pass: ' || staff_notes_recent('pb-mem', null, 10)::text);
+  perform pg_temp.expect(staff_notes_recent('pb-mem', null, 1) = jsonb_build_array(line), 'of a note and a pass at one instant the pass is not the one kept: ' || staff_notes_recent('pb-mem', null, 1)::text);
+end $$;
