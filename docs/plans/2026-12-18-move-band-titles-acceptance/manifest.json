@@ -1,0 +1,15 @@
+{
+  "plan": "docs/plans/2026-12-18-move-band-titles-plan.md",
+  "boundary": {
+    "1": ["engine/system/moves.ts", "engine/ui/board/move-words.ts"],
+    "2": ["engine/ui/thread/move-card.ts", "engine/ui/thread/MoveFace.tsx"]
+  },
+  "files": [
+    { "source": "files/engine/system/moves.ts.patch", "target": "engine/system/moves.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/ui/board/move-words.ts.patch", "target": "engine/ui/board/move-words.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/system/move-titles.acceptance.test.ts", "target": "engine/system/move-titles.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/thread/move-card.ts.patch", "target": "engine/ui/thread/move-card.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/engine/ui/thread/move-card-title.acceptance.test.ts", "target": "engine/ui/thread/move-card-title.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/thread/MoveFace-title.acceptance.test.tsx", "target": "engine/ui/thread/MoveFace-title.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}
