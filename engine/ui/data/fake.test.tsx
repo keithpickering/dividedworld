@@ -2652,6 +2652,18 @@ describe('moves, a staff member and the admin queue', () => {
     expect((await fake.board('general'))).toMatchObject({ name: 'General', moveAct: null });
   });
 
+  test('a move that ended unmet leaves force and shows where an ended move does: the admin ended list and its staff log row', async () => {
+    const { fake, move, admin } = world();
+    fake.signInAs(admin);
+    expect((await fake.adminQueue()).inForce.map((m) => m.act)).toContain(move);
+    fake.seed.endMove(move, { why: 'unmet', by: 'check' });
+    const queue = await fake.adminQueue();
+    expect(queue.inForce.map((m) => m.act)).not.toContain(move);
+    expect(queue.ended.map((e) => e.act)).toContain(move);
+    expect((await fake.board('general'))?.moveAct).toBeNull();
+    expect((await fake.movesLog('director')).rows.find((r) => r.act === move)?.end).toMatchObject({ why: 'unmet', by: 'check' });
+  });
+
   test('a move\'s notice has its top three reactions and the demand\'s progress, counting characters and never a staff member', async () => {
     const { fake, move } = world();
     const notice = await fake.moveNotice(move);

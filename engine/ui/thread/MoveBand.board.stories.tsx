@@ -13,7 +13,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { LoadedThread } from '../loaded.tsx';
-import type { Id } from '../data/api.ts';
 import type { World } from '../story.tsx';
 import { storyWork } from '../story-moves.ts';
 
@@ -22,16 +21,17 @@ const HOUR = 3_600_000;
 
 type Ending = 'inForce' | 'met' | 'expired' | 'reversed' | 'overturned' | 'unmet' | 'superseded' | 'spent' | 'kept' | 'bundle';
 
-/** The thread each story's world made, found by the move's Act: the title of a move's thread is the instance's, so a story names the Act and not the words. */
-const threads = new Map<Ending, Promise<Id>>();
-
-/** The move's thread, when the world has made it; a world that made none says so on the page. */
+/** The move's thread, found as a reader would: the one thread on the system board (Staff Announcements), where every move's thread is made; a world that made none says so on the page. */
 function MoveThread({ ending }: { readonly ending: Ending }) {
   const { api } = useKayfa();
   const [id, setId] = useState<string | null | 'missing'>(null);
   useEffect(() => {
     let live = true;
-    void storyWork((threads.get(ending) ?? Promise.resolve('missing' as const)).then((t) => { if (live) setId(t); }));
+    void storyWork((async () => {
+      const board = (await api.boards()).find((b) => b.isSystem);
+      const found = board ? (await api.threads(board.id, { offset: 0, limit: 200 })).threads[0] : undefined;
+      if (live) setId(found ? found.id : 'missing');
+    })());
     return () => { live = false; };
   }, [api, ending]);
   if (id === 'missing') return <p role="alert">The story's world made no move's thread.</p>;
@@ -78,7 +78,6 @@ function world(ending: Ending): World {
         break;
       default: break;
     }
-    threads.set(ending, fake.actsById([made]).then((a) => a[0]!.thread));
     fake.signInAs(me);
   };
 }

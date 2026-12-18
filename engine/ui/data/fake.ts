@@ -691,7 +691,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const describes: { board: Id; moveAct: Id | null; text: string }[] = [];
   /** The apologies barred characters wrote (`apologies`, 0129). */
   const apologies: { move: Id; apology: Id; character: Id; state: 'pending' | 'accepted' | 'rejected' | 'returned'; at: number }[] = [];
-  const moveEnds = new Map<Id, { why: 'met' | 'expired' | 'reversed' | 'superseded' | 'spent' | 'overturned'; by: string; at: number }>();
+  const moveEnds = new Map<Id, { why: 'met' | 'expired' | 'reversed' | 'superseded' | 'spent' | 'unmet' | 'overturned'; by: string; at: number }>();
   const careers = new Map<string, Career>();
   const staffSessions: { staff: string; startsAt: number; endsAt: number }[] = [];
   const staffCrowds = new Map<string, { slot: number; counts: CrowdCounts; outcome: 'written' | 'quiet' | 'failed'; stance: Stance | null; about: { act: Id; thread: Id; seq: number } | null; reason: string | null }[]>();
@@ -5046,7 +5046,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         ...[...moveEnds.entries()].filter(([, e]) => e.at >= since).map(([id, e]): MoveEnded => {
           const a = acts.get(id)!;
           const { q, staff, boss, bossPronouns } = rowOf(a);
-          return { how: e.why, by: e.by, at: iso(e.at), act: id, id: q?.id ?? null, staff, boss, bossPronouns, kind: String(a.payload['kind']), params: (a.payload['params'] ?? {}) as Record<string, unknown>, demand: demandOf(id), why: q?.why ?? null, landedAt: iso(a.at), ...bundleOf(q) };
+          return { how: e.why === 'unmet' ? 'held' : e.why, by: e.by, at: iso(e.at), act: id, id: q?.id ?? null, staff, boss, bossPronouns, kind: String(a.payload['kind']), params: (a.payload['params'] ?? {}) as Record<string, unknown>, demand: demandOf(id), why: q?.why ?? null, landedAt: iso(a.at), ...bundleOf(q) };
         }),
         ...[...acts.values()].filter((e) => e.kind === 'card_end' && e.target !== null && e.at >= since).map((e): MoveEnded => {
           const play = acts.get(e.target!)!;
@@ -7132,8 +7132,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (moveEnds.has(act)) throw new Error('that move has ended');
       const at = end.at ?? now();
       const by = end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'overturned' ? 'appeal' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick');
-      /* The admin log's own list (`moveEnds`) has no row for `unmet`: only the Act says it, which is what the thread's band reads. */
-      if (end.why !== 'unmet') moveEnds.set(act, { why: end.why, by, at });
+      moveEnds.set(act, { why: end.why, by, at });
       const ended = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: endPayload(a, end.why, by), at });
       sendSelfFor(ended);
       return ended.id;

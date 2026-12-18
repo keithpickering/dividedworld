@@ -4,8 +4,9 @@ Record, written 2026-12-18. These are the pictures the move band's PR shows (doc
 `engine/ui/thread/MoveBand.board.stories.tsx` (Boards / 31 Move band) in the end-to-end build, under reduced motion, UTC, a device scale of 2 and the real thread page
 (full page). The ended looks are also the strips' pictures: each ended or kept thread ends in its strip. Colors are quantized to 96 to keep the folder small.
 
-Not the full matrix: every look is taken at 1440 light and 390 dark, plus 1440 dark and 390 light for each look, and high contrast and smoke off are taken for the band in
-force (and high contrast for the met look) at 1440 dark and 390 light only.
+Every look (in force, met, drain, struck, short, handover, kept, bundle) is taken at 1440 and 390 on light and dark. High contrast is taken only for in force and met, and smoke off only
+for in force, each at 1440 dark and 390 light. `overturned` and `spent` share `struck`'s and `handover`'s looks and have no pictures of their own. Both strips appear at the foot of each
+ended or kept picture. `e2e/a11y.spec.ts` sweeps every `*.board.stories.tsx` by glob, so the move stories are swept without an edit.
 
 - `bundle-1440-dark.png`: a bundle of three moves in one thread, 1440px wide, dark board.
 - `bundle-1440-light.png`: a bundle of three moves in one thread, 1440px wide, light board.
