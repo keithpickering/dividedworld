@@ -2526,7 +2526,11 @@ describe('the author airs it out', () => {
     pass(0.5 * DAY + 1000, 60_000);
     expect(canvas(s)).toBeNull();
     expect(s.show).toHaveBeenLastCalledWith(null);
-  });
+  /*
+   * Its time is the half day of timers, not the steps: the page's rest repaint fires every 50 ms of it (some 860,000 times), and one step of the whole half day takes as long as 720 steps of a minute (about 3.2 s against
+   * 4.1 s here). Under a mutation run's instrumentation that is past the default 30 s, so it is given its own.
+   */
+  }, 60_000);
 
   test('the smoke that stays wakes the screen no more once it is at its floor', () => {
     const m = { mouse: null, touch: null, rest: [], trail: [], moves: [], mover: null, sweep: null, said: 0, wavedAt: null, sweepTrail: [] };
