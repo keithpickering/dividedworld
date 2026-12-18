@@ -36,6 +36,7 @@ import { GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { light as pageLight, type Light, type LightWrite } from '../glass/light.ts';
 import { useFeel } from '../glass/motion.ts';
+import { useFloat } from '../glass/useFloat.ts';
 import { play, type MoveName } from '../glass/moves.ts';
 import { Pane } from '../glass/Pane.tsx';
 import { Seam } from '../glass/Seam.tsx';
@@ -167,6 +168,7 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
   const sound = useSound();
   const player = useSmokeLevel();
   const root = useRef<HTMLDivElement>(null);
+  useFloat(root);
   const pane = useRef<HTMLDivElement>(null);
   /* The key the band was mounted at. A later key is a turnover. */
   const [first] = useState(id);
