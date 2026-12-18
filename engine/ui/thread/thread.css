@@ -502,9 +502,15 @@
   padding: 0.5em 1%;
 }
 
-/* Two more steps of specificity than the frame's corner rules (here and on the Phone board), so the band at either end of a page is never cut by them. */
+/*
+ * Two more steps of specificity than the frame's corner rules (here and on the Phone board), so the band at either end of a page is never cut by
+ * them. It sets the row's four corners, not its radius, so the clip it publishes for the layers over it is as square as the band.
+ */
 .kb-acts > .kb-act[data-kb-event]:is(:first-child, :last-child, .kb-acts-head + .kb-act) > .kb-act-grid {
-  border-radius: 0;
+  --kb-row-corner-tl: 0px;
+  --kb-row-corner-tr: 0px;
+  --kb-row-corner-br: 0px;
+  --kb-row-corner-bl: 0px;
 }
 
 /*

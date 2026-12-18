@@ -281,6 +281,24 @@ for (const c of FRAME_CASES) {
   });
 }
 
+/**
+ * A band (`data-kb-event`) at either end of the frame is square, and so is what it publishes for the layers over it: its four corner
+ * properties are 0px, so its `--kb-row-clip` cuts nothing that its own square edge does not (thread.css, the band's rule).
+ */
+test('frame corners, a band first and last: the row and its clip are square', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const band = (id: string) => post(id).replace('data-kb-kind="post"', 'data-kb-kind="post" data-kb-event=""');
+  await page.setContent(`<!doctype html><style>${foldFirst}:root{--kb-radius:8px}</style><body>${frame(band('a'), post('m'), band('b'))}</body>`);
+  const got = await page.evaluate(() => ['#a-grid', '#b-grid'].map((s) => {
+    const cs = getComputedStyle(document.querySelector(s)!);
+    return { radius: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].join(' '), corners: ['tl', 'tr', 'br', 'bl'].map((k) => cs.getPropertyValue(`--kb-row-corner-${k}`).trim()).join(' ') };
+  }));
+  for (const g of got) {
+    expect.soft(g.radius).toBe('0px 0px 0px 0px');
+    expect.soft(g.corners).toBe('0px 0px 0px 0px');
+  }
+});
+
 for (const open of [false, true]) {
   test(`a phone's banner with the nav ${open ? 'open' : 'closed'}: ${open ? 'the nav takes the bottom' : 'the banner stands alone, all four corners'}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
