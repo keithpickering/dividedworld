@@ -66,6 +66,15 @@ function dropNamespaceLinks(raw: string): string {
   return out;
 }
 
+/** The person a death line is about: the link at its start, else the words before the first comma; never a later link. */
+function deathName(raw: string): string[] {
+  const t = dropNamespaceLinks(raw).trim().replace(/^'{2,5}/, '');
+  const link = /^\[\[([^\]|]+)/.exec(t);
+  if (link) return [(link[1] ?? '').split('#')[0]!.trim()].filter(Boolean);
+  const name = cleanWikitext(t.split(',')[0] ?? '');
+  return name ? [name] : [];
+}
+
 /** Link targets of the raw wikitext, in order, with a section anchor dropped and files and categories left out. */
 function linkTargets(rawText: string): string[] {
   const raw = dropNamespaceLinks(rawText);
@@ -212,12 +221,14 @@ function sectionOf(heading: string): Section | null {
   if (/^events$/.test(h)) return 'events';
   if (/^business/.test(h)) return 'business';
   if (/lawsuits|^legal/.test(h)) return 'legal';
-  if (/^deaths?$/.test(h)) return 'deaths';
-  if (/releas/.test(h)) return 'releases';
+  if (/^(?:notable )?deaths?$/.test(h)) return 'deaths';
+  if (/releas/.test(h) && !/film|television/.test(h)) return 'releases';
   return null;
 }
 
-const BULLET_RE = new RegExp(`^\\*+\\s*\\[{0,2}(${MONTH_RE})\\.?\\s+(\\d{1,2})\\]{0,2}(?:${DASH}\\d{1,2})?\\s*${DASH}\\s*(.*)$`, 'i');
+// "Month D", "Month D–D", either with ", YYYY" after the day, or "D Month" / "D–D Month"; then a dash before the text.
+const YEAR = '(?:,?\\s*\\d{4})?';
+const BULLET_RE = new RegExp(`^\\*+\\s*(?:\\[{0,2}(${MONTH_RE})\\.?\\s+(\\d{1,2})\\]{0,2}(?:${DASH}\\d{1,2})?${YEAR}|(\\d{1,2})(?:${DASH}\\d{1,2})?\\s+\\[{0,2}(${MONTH_RE})\\]{0,2}${YEAR})\\s*${DASH}\\s*(.*)$`, 'i');
 
 export function yearFacts(wikitext: string, year: number): Fact[] {
   const source = `Wikipedia: ${year} in video games`;
@@ -249,7 +260,7 @@ export function yearFacts(wikitext: string, year: number): Fact[] {
         if (!text) continue;
         const names = linkTargets(eventRaw);
         if (kind === 'legal') mk('legal', day, names, text);
-        else if (kind === 'deaths') mk('memorial', day, names.slice(0, 1), text);
+        else if (kind === 'deaths') mk('memorial', day, deathName(eventRaw), text);
         else if (kind === 'business') mk('business', day, names, text);
         else mk(BUSINESS_RE.test(text) ? 'business' : 'event', day, names, text);
       }
@@ -274,16 +285,16 @@ export function yearFacts(wikitext: string, year: number): Fact[] {
     }
     const m = BULLET_RE.exec(line.replace(/'{2,}/g, ''));
     if (!m) continue;
-    const day = dayString(monthNumber(m[1]!), Number(m[2]));
+    const day = m[1] ? dayString(monthNumber(m[1]), Number(m[2])) : dayString(monthNumber(m[4]!), Number(m[3]));
     if (!day) continue;
-    const raw = m[3] ?? '';
+    const raw = m[5] ?? '';
     const text = cleanWikitext(raw);
     switch (section.kind) {
       case 'events': mk('event', day, linkTargets(raw), text); break;
       case 'events-table': mk(BUSINESS_RE.test(text) ? 'business' : 'event', day, linkTargets(raw), text); break;
       case 'business': mk('business', day, linkTargets(raw), text); break;
       case 'legal': mk('legal', day, linkTargets(raw), text); break;
-      case 'deaths': mk('memorial', day, linkTargets(raw).slice(0, 1), text); break;
+      case 'deaths': mk('memorial', day, deathName(raw), text); break;
       default: break;
     }
   }

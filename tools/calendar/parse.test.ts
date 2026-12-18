@@ -93,10 +93,10 @@ test('yearFacts: event bullets name every distinct link target, skipping files a
   assert.deepEqual(yearFacts(text, 1995)[0]!.names, ['E3', 'Sega']);
 });
 
-test('yearFacts: a Deaths bullet with no link has no names', () => {
-  const facts = yearFacts('== Deaths ==\n* June 2 – An unlinked person, 90.\n', 1995);
+test('yearFacts: a Deaths bullet with no link at its start names the words before the first comma', () => {
+  const facts = yearFacts('== Deaths ==\n* June 2 – An unlinked person, 90, maker of [[A Game]].\n', 1995);
   assert.equal(facts.length, 1);
-  assert.deepEqual(facts[0]!.names, []);
+  assert.deepEqual(facts[0]!.names, ['An unlinked person']);
 });
 
 test('yearFacts: the bankrupt prefix and word forms, not other words, make a business', () => {
@@ -206,4 +206,52 @@ test('yearFacts: a header row with one ! cell per line, and header cells with at
   assert.equal(facts.length, 1);
   assert.equal(facts[0]!.day, '01-12');
   assert.deepEqual(facts[0]!.names, ['Saturn']);
+});
+
+// ---- real page shapes (lines taken from the pages' wikitext)
+
+test('yearFacts reads a "Notable deaths" heading and a "Month D, YYYY –" date, naming the person and never a later game', () => {
+  const text = `==Notable deaths==
+<!-- All deaths must be either a blue-linked article -->
+* January 25, 2015 – Colin Wyckoff, 20, ''[[Garry's Mod]]'' YouTuber known online as kitty0706.<ref>{{Cite web |date=2015-01-29 |title=Fans Pay Tribute}}</ref>
+* February 1, 2015 – [[Monty Oum]], 33, animator for [[Midway Games]] and ''[[Afro Samurai (video game)|Afro Samurai]]''.
+`;
+  const facts = yearFacts(text, 2015);
+  assert.deepEqual(facts.map((f) => `${f.kind} ${f.day}`), ['memorial 01-25', 'memorial 02-01']);
+  assert.deepEqual(facts[0]!.names, ['Colin Wyckoff']);
+  assert.deepEqual(facts[1]!.names, ['Monty Oum']);
+});
+
+test('yearFacts reads a "D Month –" date, with no space after the star, and a hyphen separator', () => {
+  const text = `==Business==
+*15 July – [[Tom Kalinske]] announces he will leave his position.<ref name="x"/>
+*7 September - [[Sega]] opens [[SegaWorld London]].
+* 1 October – A third.
+`;
+  assert.deepEqual(yearFacts(text, 1996).map((f) => f.day), ['07-15', '09-07', '10-01']);
+  assert.equal(yearFacts(text, 1996)[0]!.text, 'Tom Kalinske announces he will leave his position.');
+});
+
+test('yearFacts reads a "Month D–D, YYYY –" range', () => {
+  const text = '==Events==\n* May 11–13, 1995 – A show.\n';
+  assert.deepEqual(yearFacts(text, 1995).map((f) => `${f.day} ${f.text}`), ['05-11 A show.']);
+});
+
+test('yearFacts still gives nothing for a month-only or season-only line in any of the new forms', () => {
+  const text = '==Notable deaths==\n* March – Someone, 50.\n==Events==\n* Summer 1995 – A thing.\n* 1995 – A year.\n*May – Month only.\n';
+  assert.deepEqual(yearFacts(text, 1995), []);
+});
+
+test('yearFacts gives nothing for undated Lawsuits bullets, as the pages list them', () => {
+  const text = `===Lawsuits===
+* Nintendo vs [[Prima Publishing]]: Nintendo sues Prima over copyrights to maps.
+* [[Uri Geller]] v. Nintendo; Geller sues Nintendo.
+`;
+  assert.deepEqual(yearFacts(text, 1997), []);
+});
+
+test('yearFacts reads release headings as the pages word them, and not a film and television release list', () => {
+  const t = (heading: string) => `==${heading}==\n{|\n! Month !! Day !! Title !! Platform\n|-\n| May || 1 || [[G]] || NES\n|}\n`;
+  for (const h of ['Notable releases', 'Notable releases in 1994', 'Game releases', 'Game releases in 2007']) assert.equal(yearFacts(t(h), 1994).length, 1, h);
+  assert.deepEqual(yearFacts(t('Video game-based film and television releases'), 1994), []);
 });
