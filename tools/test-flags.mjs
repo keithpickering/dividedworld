@@ -74,6 +74,24 @@ try {
   }
   check('a plan with no PR lines is judged on any task', run({ [ENGINE]: registry({ cool: PLAN }), [PLAN]: plan({ flags: 'cool', tasks: [{ lifts: 'cool' }, {}] }) }).length === 0);
 
+  check('a plan written with CRLF line endings is read like one with LF', run({ [ENGINE]: registry({ cool: PLAN }), [PLAN]: GOOD.replace(/\n/g, '\r\n') }).length === 0);
+  {
+    const got = run({ [ENGINE]: registry({ cool: PLAN }), [PLAN]: plan({ flags: 'cool', tasks: [{ pr: '1' }, { pr: 'two', lifts: 'cool' }] }) });
+    check('a lift missed because a PR: line did not parse says which line', got.length === 1 && got[0].includes('cool') && got[0].includes('PR:'), JSON.stringify(got));
+  }
+  {
+    const files = { [ENGINE]: registry({ cool: PLAN }), [PLAN]: GOOD };
+    const root = path.join(scratch, String(n++));
+    for (const [f, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+      fs.writeFileSync(path.join(root, f), text);
+    }
+    fs.mkdirSync(path.join(root, 'instances/odd/flags.ts'), { recursive: true });
+    let got;
+    try { got = checkFlags(root); } catch (e) { got = [`threw ${e.code ?? e}`]; }
+    check('an instance whose flags.ts is a directory is a problem naming it, not a crash', got.length === 1 && got[0].includes('instances/odd/flags.ts') && !got[0].startsWith('threw'), JSON.stringify(got));
+  }
+
   const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const real = checkFlags(here);
   check('checkFlags is green on this repository', real.length === 0, real.join('|'));

@@ -12,3 +12,7 @@ test('whereOf is deployed only for a production build that is not the e2e build'
 test('WHERE loads under Node, where there is no import.meta.env, as dev', () => {
   assert.equal(WHERE, 'dev');
 });
+
+test('whereOf with no env at all is dev', () => {
+  assert.equal(whereOf(undefined), 'dev');
+});

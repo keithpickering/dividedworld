@@ -55,7 +55,10 @@ export function checkFlags(root) {
   const instances = path.join(root, 'instances');
   if (fs.existsSync(instances)) {
     for (const d of fs.readdirSync(instances).sort()) {
-      if (fs.existsSync(path.join(instances, d, 'flags.ts'))) registries.push(`instances/${d}/flags.ts`);
+      const f = path.join(instances, d, 'flags.ts');
+      if (!fs.existsSync(f)) continue;
+      if (fs.statSync(f).isFile()) registries.push(`instances/${d}/flags.ts`);
+      else problems.push(`instances/${d}/flags.ts: is not a file, so it cannot hold a registry`);
     }
   }
   const entries = [];
@@ -82,7 +85,7 @@ export function checkFlags(root) {
     const lines = text.split(/\r?\n/);
     if (!lines.some((l) => l.startsWith('Flags:') && list(l, 'Flags:').includes(name))) problems.push(`${at}: ${plan} has no "Flags:" line naming it`);
 
-    const { prs } = planPrs(text);
+    const { prs, problems: prProblems } = planPrs(text);
     const last = prs.length ? prs[prs.length - 1] : undefined;
     let lifted = false;
     let current;
@@ -90,7 +93,10 @@ export function checkFlags(root) {
       if (l.startsWith('## ')) current = /^## Task\b/.test(l) ? taskId(l) : undefined;
       else if (current !== undefined && last?.tasks.includes(current) && l.startsWith('Lifts:') && list(l, 'Lifts:').includes(name)) lifted = true;
     }
-    if (!lifted) problems.push(`${at}: no task of the last PR of ${plan} has a "Lifts:" line naming it`);
+    if (!lifted) {
+      const why = prProblems.length ? ` (its PR: lines did not all parse: ${prProblems.join('; ')})` : '';
+      problems.push(`${at}: no task of the last PR of ${plan} has a "Lifts:" line naming it${why}`);
+    }
   }
   return problems;
 }
