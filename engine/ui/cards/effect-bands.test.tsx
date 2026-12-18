@@ -73,6 +73,13 @@ describe('slots', () => {
     expect(names(area, 'air')).toEqual(['c', 'a', 'a/lid', 'b']);
   });
 
+  test('a slot isolates, so a z-index inside a piece never reaches past its slot: slot order is paint order', () => {
+    const area = div();
+    const slot = bandSlot(area, 'surface', { play: 'a', at: '2026-01-01' });
+    expect(slot.style.isolation).toBe('isolate');
+    expect(slot.style.zIndex).toBe('');
+  });
+
   test('an absent piece goes before an empty-named one, asked in either order', () => {
     for (const first of [{ piece: '' }, {}]) {
       const area = div();

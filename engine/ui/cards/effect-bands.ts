@@ -9,7 +9,7 @@
  * number it carries. A piece in a layer of the area is never inside another card's wrap, so no card's CSS can trap it.
  *
  * A layer is made when its first slot is asked for and taken away with its last, so a post with no effect outside its words has none.
- * Slots carry no z-index: their order in the layer is their paint order (`beneath` first, then the play's `playedAt`, its id, the
+ * Slots carry no z-index and each isolates, so nothing inside one reaches past it: their order in the layer is their paint order (`beneath` first, then the play's `playedAt`, its id, the
  * piece's name). Asking again for the same band, play and piece returns the same slot and counts a hold; each `dropSlot` gives one back.
  * Nothing is kept on the area itself: a slot's key and holds live in WeakMaps here, and the layer is found by its `data-kb-band`.
  * The hook that finds the area for a card's host is `useBand` (Task 2); this file touches no card and no instance.
@@ -86,6 +86,9 @@ export function bandSlot(area: HTMLElement, band: EffectBand, key: SlotKey): HTM
   slot.setAttribute('data-kb-play', key.play);
   if (key.piece !== undefined) slot.setAttribute('data-kb-piece', key.piece);
   overlay(slot);
+  /* A slot is a stacking context of its own (with no z-index), so a z-index a card sets inside its piece (Whoops!'s ink, the engine's `data-kb-effect-ink`
+     lift, a chair over a chair) orders that piece's parts and never reaches past its slot: the slots' order in the layer is their paint order. */
+  slot.style.isolation = 'isolate';
   keys.set(slot, key);
   holds.set(slot, 1);
   layer.insertBefore(slot, after);
