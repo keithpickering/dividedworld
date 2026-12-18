@@ -1,0 +1,51 @@
+diff --git a/engine/ui/data/fake.ts b/engine/ui/data/fake.ts
+index e7cba07c..9c491b5f 100644
+--- a/engine/ui/data/fake.ts
++++ b/engine/ui/data/fake.ts
+@@ -58,7 +58,7 @@ import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-pag
+ import type {
+   SurfaceLogRow,
+   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
+-  AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
++  AdminJob, AdminJobs, AdminQueue, BoardName, LinksPage, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
+   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
+   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
+@@ -464,6 +464,10 @@ export interface Fake extends KayfaApi {
+   emailOf(account: Id): string;
+   /** The `next` the last code was asked with, null where none was. */
+   lastNext(): string | null;
++  /** STUB (one-account acceptance pack, Task 6): the `door` the last code was asked with; undefined until a call carries one. The build records it. */
++  readonly lastDoor?: { readonly shownFor: number; readonly website: string };
++  /** STUB (one-account acceptance pack, Task 8): sets what `linksPage` answers. The build writes the real one, with the closes it makes. */
++  setLinks(page: LinksPage | null): void;
+   readonly clock: { now(): number; advance(ms: number): void };
+   readonly broadcast: {
+     /** Every event the server would have sent, held or not. */
+@@ -588,7 +592,7 @@ const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set',
+  */
+ type WriteName = { [K in keyof KayfaApi]: KayfaApi[K] extends (...a: never[]) => Promise<infer R> ? (R extends Answer<unknown> ? K : never) : never }[keyof KayfaApi] | 'markRead' | 'signOut';
+ const WRITES: ReadonlySet<string> = new Set(Object.keys({
+-  requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
++  closeLinkFlag: true, removeKnownLink: true, requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
+   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
+   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
+   setPreferences: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
+@@ -6113,6 +6117,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
+       };
+     },
+     jobStatus(): readonly JobRow[] { return jobRowsNow(); },
++    linksPage(): LinksPage | null { return null; },
++    closeLinkFlag() { return ok(null); },
++    removeKnownLink() { return ok(null); },
+     adminJobs(): AdminJobs | null {
+       if (!core.isAdmin()) return null;
+       return {
+@@ -7442,6 +7449,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
+     },
+     emailOf: (account: Id) => accounts.get(account)!.email,
+     lastNext: () => lastNextAsked,
++    setLinks: () => {},
+     clock: { now, advance: (ms: number) => { offset += ms; } },
+     broadcast: {
+       log,

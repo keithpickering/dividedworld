@@ -1,0 +1,24 @@
+diff --git a/web/src/data/supabase.ts b/web/src/data/supabase.ts
+index a7880104..79210033 100644
+--- a/web/src/data/supabase.ts
++++ b/web/src/data/supabase.ts
+@@ -48,7 +48,7 @@ import type { Career } from '../../../engine/system/career.ts';
+ import type { HandoffFacts } from '../../../engine/system/meeting.ts';
+ import type {
+   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
+-  AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
++  AdminJob, AdminJobs, AdminQueue, Apology, LinksPage, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
+   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
+   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
+@@ -2489,6 +2489,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
+     async jobStatus(): Promise<readonly JobRow[]> {
+       return rowsOf((await read(() => client.rpc('job_status'))).data).map(toJobRow);
+     },
++    /* STUB (one-account acceptance pack, Task 8): the build reads admin_links, and closes and removes through the two functions. */
++    async linksPage(): Promise<LinksPage | null> { return null; },
++    async closeLinkFlag(): Promise<Answer<null>> { return { ok: true, value: null }; },
++    async removeKnownLink(): Promise<Answer<null>> { return { ok: true, value: null }; },
+     async adminJobs(): Promise<AdminJobs | null> {
+       /* A caller who is not an admin has no page (admin_jobs would refuse them); is_admin is the one way to ask. */
+       if ((await read(() => client.rpc('is_admin'))).data !== true) return null;
