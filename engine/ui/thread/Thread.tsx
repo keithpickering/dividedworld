@@ -101,7 +101,6 @@ function loadedFrom(page: ThreadPage, perPage: number, back: ThreadReturn | null
 
 const keyOf = (l: { query: URLSearchParams; hash: string }) => `${l.query.toString() ? `?${l.query.toString()}` : ''}${l.hash ? `#${l.hash}` : ''}`;
 
-
 function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: ThreadPage }) {
   const { api, settings, ui, instance } = useKayfa();
   const P = settings.postsPerPage;
