@@ -42,7 +42,17 @@ function dist(name, files) {
   }
   return dir;
 }
-const run = (dir) => spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
+const run = (dir, instances) => spawnSync(process.execPath, [script, dir, ...(instances ? [instances] : [])], { encoding: 'utf8' });
+/** A scratch instances/ folder: each name to the entries of its system/calendar.json. */
+function instancesDir(name, calendars) {
+  const dir = path.join(root, name);
+  for (const [inst, entries] of Object.entries(calendars)) {
+    fs.mkdirSync(path.join(dir, inst, 'system'), { recursive: true });
+    fs.writeFileSync(path.join(dir, inst, 'system', 'calendar.json'), JSON.stringify(entries));
+  }
+  return dir;
+}
+const entries = [{ day: '01-01', year: 1905, line: 'Zed Quux is born.' }, { day: '12-31', year: 1999, line: "Quux's Quest ships." }];
 
 try {
   /* ---- the plan's poisons ---- */
@@ -79,6 +89,28 @@ try {
     const r = bundleFaults(dir);
     const c = run(dir);
     check('a build without the marker (a near miss included) is clean and reads every file', r.carrying.length === 0 && r.files.length === 3 && c.status === 0, JSON.stringify(r));
+  }
+
+  /* ---- the staff meeting's calendar stays on the server (tools/server-only.mjs) ---- */
+  {
+    const inst = instancesDir('inst', { alpha: entries, beta: [] });
+    const dir = dist('with-calendar', { 'assets/index.js': `var t=${JSON.stringify(entries)};`, 'assets/other.js': 'x' });
+    const r = bundleFaults(dir, inst);
+    check('a bundle holding an instance calendar is named, with the instance', r.calendar.length === 1 && r.calendar[0].file === 'assets/index.js' && r.calendar[0].instance === 'alpha', JSON.stringify(r));
+    const c = run(dir, inst);
+    check('and the command exits 1 and says so', c.status === 1 && c.stderr.includes('assets/index.js') && /calendar/.test(c.stderr), `${c.status} ${c.stderr}`);
+  }
+  {
+    const inst = instancesDir('inst2', { alpha: entries });
+    const dir = dist('with-apostrophe', { 'assets/index.js': 'a="Quux\'s Quest ships."' });
+    check('a line written with an escaped quote is found too', bundleFaults(dir, inst).calendar.length === 1);
+  }
+  {
+    const inst = instancesDir('inst3', { alpha: entries });
+    const dir = dist('without-calendar', { 'assets/index.js': 'var t=[];' });
+    const r = bundleFaults(dir, inst);
+    const c = run(dir, inst);
+    check('a bundle without the calendar is clean', r.calendar.length === 0 && c.status === 0, c.stderr);
   }
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

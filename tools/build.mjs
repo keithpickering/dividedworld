@@ -145,6 +145,7 @@ export const STEPS = [
   'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/check-bar-face.mjs',
   'node tools/test-theme.mjs',
   'node tools/check-theme.mjs',
+  'node tools/test-server-only.mjs',
   'node tools/test-theme-preview.mjs',
   'node tools/check-theme-preview.mjs',
   'node tools/test-guide.mjs',
