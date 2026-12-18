@@ -2334,6 +2334,14 @@ test('a bundle_place beside a bundle that was dropped whole records nothing', ()
   assert.deepEqual(r.trims.filter((t) => t.path === 'bundle_place'), []);
 });
 
+test('a bundle_place that is no text, beside no bundle of its own, records nothing', () => {
+  const none = placed({ moves: [], bundle_place: 7 });
+  assert.deepEqual(none.trims.filter((t) => t.path === 'bundle_place'), []);
+  const dropped = placed({ moves: [], bundle: { name: 'Story', parts: [] }, bundle_place: { thread: 1 } });
+  assert.equal(dropped.bundles.length, 0);
+  assert.deepEqual(dropped.trims.filter((t) => t.path === 'bundle_place'), []);
+});
+
 test('a request\'s place that is no text is no place (isPlace), at the index the request had as given', () => {
   const c = requestsCtx();
   const r = repairAnswer({ moves: [], requests: [{ id: 99, ruling: 'reject', line: 'No.' }, { ...grant(7), place: 5 }] }, c);

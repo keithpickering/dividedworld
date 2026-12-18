@@ -1141,11 +1141,8 @@ function readLooseFields(raw: unknown): {
     return out;
   };
   const value: Record<string, unknown> = { ...a };
-  // The bundle's place likewise: not text, it is no place, and the answer is never lost to it (recorded here, whether or not a bundle of its own was answered).
-  if (a['bundle_place'] !== undefined && a['bundle_place'] !== null && typeof a['bundle_place'] !== 'string') {
-    delete value['bundle_place'];
-    trims.push({ path: 'bundle_place', predicate: 'isShownThread', before: 1, after: 0 });
-  }
+  // The bundle's place likewise: not text, it is left out so the answer is never lost to it. It is recorded only beside a bundle of its own (`repairAnswer` reads it as given).
+  if (a['bundle_place'] !== undefined && a['bundle_place'] !== null && typeof a['bundle_place'] !== 'string') delete value['bundle_place'];
   if (Array.isArray(a['moves'])) value['moves'] = a['moves'].map((m, i) => readMove(m, `moves[${i}]`, refused, i, false));
   // A request's move is read as a move is: only its kind's own params, and a wrong type in one refuses the move by name (its fulfill then becomes a reject).
   if (Array.isArray(a['requests'])) {
@@ -1620,7 +1617,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     const paid = parts.slice(0, room);
     if (paid.length < parts.length) trims.push({ path: 'bundle.parts', predicate: 'withinBank', before: parts.length, after: paid.length });
     if (paid.length > 0) {
-      bundles.push({ name: own.name, beat: null, parts: paid, cost: paid.length, place: placeOf(a['bundle_place'], 'bundle_place') });
+      bundles.push({ name: own.name, beat: null, parts: paid, cost: paid.length, place: placeOf(record(raw)['bundle_place'], 'bundle_place') });
       composedCost = paid.length;
     }
   }
