@@ -46,19 +46,27 @@ export function landingPlace(frame: LandingFrame): LandingPlace {
   const x = ox + area.width / 2;
   const y = oy + CENTER_Y * area.height;
 
-  // The flood must reach the row's farthest corner, so it takes the greatest distance to the four corners of the padding box.
-  const corners = [
-    [0, 0],
-    [rowInner.width, 0],
-    [0, rowInner.height],
-    [rowInner.width, rowInner.height],
-  ] as const;
-  let farthest = 0;
-  for (const [cx, cy] of corners) farthest = Math.max(farthest, Math.hypot(cx - x, cy - y));
-
   return {
     card: { left: x - cardWidth / 2, top: y - 0.75 * cardWidth, width: cardWidth },
     origin: { x, y },
-    radius: Math.ceil(farthest) + 2,
+    radius: reachOf({ x, y }, rowInner),
   };
+}
+
+/**
+ * The flood's radius from `origin` to the farthest corner of a padding box `inner` wide and high, both in the row's padding box: the distance rounded up, plus
+ * 2 px. `landingPlace` takes it as the run starts, and the host again from the same center whenever the row is resized under the flood (issue #1940: a row
+ * that grew while the landing played was left with its lower corners bare).
+ */
+export function reachOf(origin: { readonly x: number; readonly y: number }, inner: { readonly width: number; readonly height: number }): number {
+  // The flood must reach the row's farthest corner, so it takes the greatest distance to the four corners of the padding box.
+  const corners = [
+    [0, 0],
+    [inner.width, 0],
+    [0, inner.height],
+    [inner.width, inner.height],
+  ] as const;
+  let farthest = 0;
+  for (const [cx, cy] of corners) farthest = Math.max(farthest, Math.hypot(cx - origin.x, cy - origin.y));
+  return Math.ceil(farthest) + 2;
 }
