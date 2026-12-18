@@ -129,6 +129,12 @@ test('both premises tell the persona to use the pronouns written beside each cha
   for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Each character\'s pronouns are written beside its name; use them.'));
 });
 
+/** The paragraph #1898 gives, word for word as the owner approved it. */
+const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character worn as a mask, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about who is behind the mask, and a bit that touches the never-amplify subjects is left alone like anything else.';
+test('every office\'s premise ends with the paragraph on playing along with a bit (#1898)', () => {
+  for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.endsWith(`\n\n${BITS_PARAGRAPH}`), office);
+});
+
 test('every standing order has a stock line', () => {
   for (const k of STOCK_LINE_KEYS) assert.ok(system.stockLines[k].length >= 1, k);
 });
