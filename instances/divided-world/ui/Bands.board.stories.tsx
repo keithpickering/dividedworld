@@ -5,12 +5,13 @@
  *
  * - `PresentSmokeOverSplat`: a Whoops! on the post, then a Present For You on it, opened on a salty gift. Check: the puff of smoke from the box's mouth is drawn over the splat's ink, not under it.
  * - `ChairOverSplat`: Steel Chair played, then Whoops!. Check: the chair on the floor stands in front of the ink, though the ink was played later.
- * - `SignThenSplat`, `SplatThenSign`: Kick Me and Whoops! in both orders. Check: the later of the two is on top, the sign over the ink in the first and the ink over the sign in the second.
+ * - `SignThenSplat`, `SplatThenSign`: Kick Me and Whoops! in both orders. Both use a Whoops! seed (44) whose ink runs over the top edge where the sign hangs. Check: the later of the two is on top, the ink over the sign in the first and the sign over the ink in the second.
  * - `TapeOverSmoke`: a Present opened on a salty gift, then a Time Machine on the post. Check: the tape's strip, snow and read-out are over the puff of smoke.
  * - `FoilUnderEverything`: Feelin' Fab, Whoops!, Steel Chair and a Glitter Bomb on the post's author together. Check: the foil is under the words and under the ink and the chair; the glitter and the chair are over the ink.
  * - `CurtainOverAll`: the same post with It's Curtains shut over it. Check: the curtain covers everything, foil, ink, chair and words.
  * - `InOrigin`: Feelin' Fab, Whoops! and Steel Chair on the one post in a spun thread's ORIGIN box, shown live. Check: the bands fill the box's content area, border to border, in the same order.
  *
+ * The puff of a Present's salty open is not held by any story hook (`Puff` has none; reduced motion draws none), so in `PresentSmokeOverSplat` and `TapeOverSmoke` it shows for about 5 s after load: reload to replay it. A picture taken after that shows the opened box's gift and no smoke.
  * Nothing about a post with one card alone should differ from before the bands (Present.board.stories.tsx, Whoops!'s, Kick Me's and Steel Chair's own stories show that).
  * The plays are seeded as plays (`fake.seed.card`) in the order they are listed, so a later one has the higher layer; the Present and the Time Machine are played through the fake's
  * own `playCard`, as their own stories do, and a Present is opened by the story's press on its box once it is drawn.
@@ -66,7 +67,8 @@ const worldOf = (shown: Case): World => (fake, instance) => {
   const thread = fake.seed.thread(board, author, 'Season Two', 'The thread the effects are on.', { at: now - 4 * DAY });
   const post = fake.seed.post(thread.thread, author, WORDS, { at: now - 3 * DAY });
   const key = (k: string): string => cardOf(instance.cards, k).key;
-  const whoops = (layer: number) => fake.seed.card(caster, post, key('whoops'), { layer, live: true, config: { color: CYAN, seed: 2591 }, message: 'cyan, obviously' });
+  /* Seed 44's ink covers the whole stretch of the post's top edge where Kick Me's sign hangs (found with `covers` over the content area), so the order of the two shows; 2591's has a notch there. */
+  const whoops = (layer: number, seed = 2591) => fake.seed.card(caster, post, key('whoops'), { layer, live: true, config: { color: CYAN, seed }, message: 'cyan, obviously' });
   const chair = (layer: number) => fake.seed.card(caster, post, key('steel-chair'), { layer, live: true, config: {}, message: 'Steel Chair', id: CHAIR });
   const sign = (layer: number) => fake.seed.card(caster, post, key('kick-me'), { layer, live: true, config: {}, message: 'Kick me' });
   const fab = (layer: number) => fake.seed.card(caster, post, key('feelin-fab'), { layer, live: true, config: {}, message: 'Fab' });
@@ -82,8 +84,8 @@ const worldOf = (shown: Case): World => (fake, instance) => {
     };
     if (shown === 'present-splat') { whoops(1); await wrap(); }
     else if (shown === 'chair-splat') { chair(1); whoops(2); }
-    else if (shown === 'sign-splat') { sign(1); whoops(2); }
-    else if (shown === 'splat-sign') { whoops(1); sign(2); }
+    else if (shown === 'sign-splat') { sign(1); whoops(2, 44); }
+    else if (shown === 'splat-sign') { whoops(1, 44); sign(2); }
     else if (shown === 'tape-smoke') {
       fake.seed.edit(post, author, 'The words as they stand now, after the edit.', { at: now - 2 * DAY });
       await wrap();
