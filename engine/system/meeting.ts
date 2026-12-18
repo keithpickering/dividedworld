@@ -710,7 +710,7 @@ function pitchText(f: PromptFacts): string {
   const left = f.pitchesLeft ?? 0;
   const sources = f.sources ?? [];
   return [
-    `Pitch. You may pitch at most one thread for a persona to start in its next session; the week has room for ${left} more. Pitch only a subject that falls in the persona's own interests (its temperament, its hobby, its beats) and that the persona could speak about in its own voice without making light of what deserves care. If no persona fits, pitch nothing. The persona may decline. Give it in "pitch": {staff (its key), board (one slug of the list below), subject (the thread's subject, one line, at most ${PITCH_SUBJECT_MOST} characters), interest (which of the persona's interests the subject comes from, at most ${PITCH_INTEREST_MOST} characters), source (the id of an Outside or On this day item, when the pitch is about one${sources.length ? `; shown: ${sources.join(', ')}` : ''}; blank for none)}.`,
+    `Pitch. You may pitch at most one thread for a persona to start in its next session; the week has room for ${left} more. Pitch only a subject that falls in the persona's own interests (its temperament, its hobby, its beats) and that the persona could speak about in its own voice without making light of what deserves care. If no persona fits, pitch nothing. The persona may decline. An On this day item about a death is pitched only to a persona whose temperament can speak of it with care, and when in doubt nothing is pitched. Give it in "pitch": {staff (its key), board (one slug of the list below), subject (the thread's subject, one line, at most ${PITCH_SUBJECT_MOST} characters), interest (which of the persona's interests the subject comes from, at most ${PITCH_INTEREST_MOST} characters), source (the id of an Outside or On this day item, when the pitch is about one${sources.length ? `; shown: ${sources.join(', ')}` : ''}; blank for none)}.`,
     'The personas that may take a pitch:',
     ...f.posting.filter((p) => p.pitchable === true).map((p) => `- ${p.key}: ${oneLineText(p.name, 64)}. Hobby: ${p.hobby ? oneLineText(p.hobby, 120) : 'none yet'}. Beats: ${(p.beats ?? []).length ? (p.beats ?? []).map((b) => oneLineText(b, 64)).join(', ') : 'none'}`),
     'The boards a pitch may name:',
@@ -1734,7 +1734,8 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
   let pitch: PlannedPitch | null = null;
   {
     const given = record(a['pitch']);
-    const text = (k: (typeof PITCH_FIELDS)[number]): string => (typeof given[k] === 'string' ? (given[k] as string).trim() : '');
+    // One line: a run of whitespace is one space, so a subject, an interest or a board never carries a break.
+    const text = (k: (typeof PITCH_FIELDS)[number]): string => (typeof given[k] === 'string' ? (given[k] as string).replace(/\s+/g, ' ').trim() : '');
     if (PITCH_FIELDS.some((k) => text(k) !== '')) {
       const staff = text('staff');
       let subject = text('subject');

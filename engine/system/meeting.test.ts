@@ -2262,3 +2262,33 @@ test('the pitch prompt tells the meeting what to pitch and for whom, and names t
   assert.ok(off.includes('Do not answer with a pitch.') && !off.includes('at most one thread') && !off.includes('Hobby:'));
   assert.ok(off.includes('the "staff" part (orders, patrols, points)'));
 });
+
+/* ------------------------------------------------------------------ the pitch, review fixes ---- */
+
+test('the pitch prompt cares for a death on this day and pitches nothing in doubt', () => {
+  const posting = [{ key: 'fan', name: 'Fan', pronouns: PRONOUN_PRESETS.she, office: 'member', temperament: 'earnest', day: null, mood: null, hobby: null, beats: [], pitchable: true }];
+  const text = meetingSystemPrompt({ ...bossFacts, posting, pitchesLeft: 1, pitchBoards: [], sources: [] } as never);
+  assert.ok(text.includes('An On this day item about a death is pitched only to a persona whose temperament can speak of it with care, and when in doubt nothing is pitched.'));
+});
+
+test('the pitch list clips a name, a hobby and a beat, and a pitch with no sources names none', () => {
+  const posting = [{ key: 'fan', name: 'N'.repeat(100), pronouns: PRONOUN_PRESETS.she, office: 'member', temperament: 'earnest', day: null, mood: null, hobby: `h${' '.repeat(3)}${'H'.repeat(200)}`, beats: ['B'.repeat(100), 'x\ny'], pitchable: true }];
+  const text = meetingSystemPrompt({ ...bossFacts, posting, pitchesLeft: 1, pitchBoards: [{ slug: 'g', name: 'G'.repeat(100) }], sources: [] } as never);
+  assert.ok(text.includes(`- fan: ${'N'.repeat(64)}. Hobby: h ${'H'.repeat(118)}. Beats: ${'B'.repeat(64)}, x y`), text);
+  assert.ok(text.includes(`- g: ${'G'.repeat(64)}\n`) || text.includes(`- g: ${'G'.repeat(64)}`));
+  assert.ok(!text.includes('shown:') && text.includes('when the pitch is about one; blank for none'));
+});
+
+test('a pitch with a bad persona, a blank subject and no room in the week records only that the week has no room', () => {
+  const r = pitched({ ...PITCH, staff: 'nobody', subject: ' ' }, { pitchesLeft: 0 });
+  assert.equal(r.pitch, null);
+  assert.deepEqual(r.trims.filter((t) => t.path.startsWith('pitch')).map((t) => `${t.path}:${t.predicate}`), ['pitch:weekHasRoom']);
+});
+
+test('a subject, an interest and a board are one line: whitespace runs become one space before the trims', () => {
+  const r = pitched({ ...PITCH, subject: 'a\n\n  b\tc', interest: 'x \n y', board: ' games\n' });
+  assert.deepEqual(r.pitch, { ...PITCH, subject: 'a b c', interest: 'x y', board: 'games' });
+  const long = pitched({ ...PITCH, subject: `${'abcd\n'.repeat(45)}abcde` });
+  assert.ok(long.pitch!.subject.length <= 200 && !long.pitch!.subject.includes('\n'));
+  assert.ok(long.trims.some((t) => t.path === 'pitch.subject' && t.before === 230));
+});
