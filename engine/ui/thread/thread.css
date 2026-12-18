@@ -893,3 +893,19 @@
     padding-inline: 3%;
   }
 }
+
+/*
+ * A floating piece (engine/ui/glass/float-driver.ts) trails the page's scroll by a few px while it settles, and is marked for that while. Lifted only while marked, so it stands over the
+ * post's reactions strip (15, thread.css) that its offset can meet; the post that holds it is raised to 4 so a neighbor, which paints over it in the page's order, does not cover
+ * it. `.kb-act` is raised only while it holds a marked piece (a strip sits inside its own post), and stays under the frame's fixed layers (toolbar, Lens, a card's glass host).
+ */
+.kb-event-window[data-kb-floating],
+.kb-move-strip[data-kb-floating] {
+  position: relative;
+  z-index: 16;
+}
+
+.kb-act:has([data-kb-floating]) {
+  position: relative;
+  z-index: 4;
+}
