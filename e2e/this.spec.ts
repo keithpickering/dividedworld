@@ -94,7 +94,10 @@ const read = (page: Page, scope = '.dw-this'): Promise<Reading[]> => page.evalua
       for (const r of range.getClientRects()) if (r.width > 0) words.push({ text: m[0], r });
     }
   }
-  return [...host.querySelectorAll<HTMLElement>('[data-dw-this-note]')].map((note): Reading => {
+  /* The notes are pieces in the `surface` band of the content area `.dw-this` stands in (engine/ui/cards/effect-bands.ts, e2e/bands.ts), and in `.dw-this` itself where it stands in none. */
+  const area = host.closest('[data-kb-content-area]');
+  const notes = [...(area?.querySelectorAll<HTMLElement>(':scope > [data-kb-band="surface"] [data-dw-this-note]') ?? []), ...host.querySelectorAll<HTMLElement>('[data-dw-this-note]')];
+  return notes.map((note): Reading => {
     const id = note.dataset['dwThisNote']!;
     const gap = host.querySelector<HTMLElement>(`[data-dw-this-gap="${id}"]`)!;
     let before: Node | null = gap.previousSibling;
@@ -295,7 +298,8 @@ for (const size of SIZES) {
         const host = document.querySelector<HTMLElement>('.dw-this')!;
         const bad: string[] = [];
         const check = (n: number) => {
-          const note = host.querySelector<HTMLElement>('.dw-this-note')!;
+          /* The note is a piece in the `surface` band of the content area `.dw-this` stands in (e2e/bands.ts). */
+          const note = host.closest('[data-kb-content-area]')!.querySelector<HTMLElement>(':scope > [data-kb-band="surface"] .dw-this-note')!;
           const gap = host.querySelector<HTMLElement>('[data-dw-this-gap]');
           const nb = note.getBoundingClientRect();
           const visible = getComputedStyle(note).visibility === 'visible';
