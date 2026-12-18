@@ -1,0 +1,14 @@
+{
+  "plan": "docs/plans/2026-12-18-front-door-moments-plan.md",
+  "boundary": {
+    "1": ["engine/ui/front-door/moments.ts", "engine/ui/tips/problems.ts"],
+    "2": ["engine/ui/front-door/FrontDoor.tsx", "engine/ui/front-door/moments.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/front-door/moments.ts", "target": "engine/ui/front-door/moments.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/front-door/moments.acceptance.test.ts", "target": "engine/ui/front-door/moments.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/tips/front-door-layers.acceptance.test.ts", "target": "engine/ui/tips/front-door-layers.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/test-world.tsx.patch", "target": "engine/ui/test-world.tsx", "task": "2", "kind": "stub-patch" },
+    { "source": "files/engine/ui/front-door/FrontDoor.moments.acceptance.test.tsx", "target": "engine/ui/front-door/FrontDoor.moments.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}
