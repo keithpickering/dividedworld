@@ -2285,6 +2285,8 @@ describe('the ORIGIN box draws the post\'s row', () => {
     expect(within(box).queryByTestId('cover')).toBeNull();
     await landedAgain(box);
     expect(await within(box).findByTestId('cover'), 'the replay starts with the curtain shut').toBeInTheDocument();
+    /* A replay shown anew is no Reset: the frame says nothing of "As it landed again". */
+    expect(within(box).getByRole('status', { hidden: true }).textContent).toBe('');
   });
 
   test('a fold opened in a live box\'s As it landed is folded again when As it landed is shown again (#1941)', async () => {
