@@ -61,6 +61,29 @@ who builds it (`docs/plans/2026-11-03-thin-orchestrator-design.md`):
 - `sonnet` where the task needs judgment inside what the plan decided: most tasks.
 - `inline` where briefing a subagent would cost more than the work: a few lines in one or two files.
 
+A plan that lands in more than one PR marks them, and keeps what a player could reach dark until its last PR
+(`docs/plans/2026-12-18-smaller-prs-design.md`; CLAUDE.md, "A half-built feature is dark"):
+- A `PR:` line beside each task's `Model:` line: `PR: 2`, `PR: 3, after 1` or `PR: 4, after none`. `PR: <n>` alone
+  follows PR n-1; `after` names the PRs it follows instead, and `after none` none, so PRs that do not touch each other
+  build at once. The tasks of one PR are contiguous and carry the same line, PRs are numbered from 1 in task order, and
+  `after` names only lower numbers. A plan with no `PR:` line is one PR; a plan with any has one on every task.
+  `tools/check-acceptance.mjs` holds these.
+- One task a PR is the default. Tasks are grouped only where one cannot stand on main without the other: a migration and
+  the function that is its only caller, or a stub and the code that replaces it in the same file (design, section 2.1).
+- A `Flags: <name>[, <name>]` line near the plan's top, and a `Lifts: <name>` line on one task of the plan's last PR for
+  each. A plan needs a flag where an earlier PR would put something a player can reach on main, since main deploys
+  daily. A flag lives in `engine/flags.ts`'s registry or an instance's own, and is lit only in tests, stories, the dev
+  server and the e2e build; every deployed build is dark. The lifting task deletes the registry entry, so the type check
+  finds each read left behind (design, sections 2.2 and 2.4).
+- What a dark PR leaves out on the server: no grant to `anon` or `authenticated`, no policy, no trigger on an existing
+  table and no cron schedule, so new code stays out of reach until the lift, and a new edge-function path refuses while
+  its flag is dark. A change to something players already reach stands complete on its own, or waits for the lifting PR
+  (design, section 2.3).
+- Where the plan may cut. A cut between PRs never puts a state in one PR and its way out in a later one, even behind a
+  flag, since a test instance or the dev server shows the state. The design says, for each cut, what its flag covers. A
+  PR that reaches nothing a player can see (tools, a pure rules module nothing calls yet, an ungranted function) needs
+  no flag (design, section 2.5).
+
 Each task also carries its acceptance (`docs/plans/2026-12-09-acceptance-tests-design.md`; CLAUDE.md, "Built means the
 plan's tests pass"), for every plan dated 2026-12-11 or later, one task to a `## Task` section:
 - A `Boundary:` line and a `Spec:` block for a task with tests, settled with the owner: the modules the acceptance tests
@@ -71,8 +94,10 @@ plan's tests pass"), for every plan dated 2026-12-11 or later, one task to a `##
   visual task.
 - The test-writer: a fresh Sonnet subagent briefed with the plan's `Boundary:` lines and `Spec:` blocks alone, the
   boundary's files as they stand on main, `[holds]` (a case that guards what already works, which passes on the base),
-  the rules `tools/check-acceptance.mjs` holds (boundary imports only, no mock of a repository module) and the pack's
-  shape. It writes the tests and the stubs they import, and reports every case the spec does not decide. Those cases go
+  the rules `tools/check-acceptance.mjs` holds (boundary imports only, no mock of a repository module), the plan's `PR:`
+  lines, so that each case belongs to the task that turns it green (a case that went green when an earlier PR merged
+  fails the red proof of the PR that lays it), and the pack's shape. The lifting task's case runs with `where`
+  `'deployed'` and sees the feature reachable. It writes the tests and the stubs they import, and reports every case the spec does not decide. Those cases go
   to the owner and back into the spec, never into a guess.
 - The pack, `docs/plans/<date>-<slug>-acceptance/`: `manifest.json`, the files under `files/` and an empty
   `amendments/`. The session reads the tests against the spec, shows the red run with
@@ -83,4 +108,6 @@ one line for each risk the design can name but its tests cannot settle before th
 to Acts an instance already holds, a cost that grows with a busy instance, a path a second run, a retry or another
 player could take, a way a mask could slip), for the final reviewer's charter in the build-session skill.
 
-Its PR is the design and plan alone. The owner merges it, then starts a build session on the plan.
+Its PR is the design and plan alone. The owner, or the coordinating session under CLAUDE.md's "Merging", merges it. The
+coordinating session then dispatches one build session for each PR of the plan, in its `after` order; the owner may
+start one instead.

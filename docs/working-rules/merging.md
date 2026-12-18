@@ -34,3 +34,14 @@ Incident. Extended on 2026-12-10. A plan's acceptance tests are frozen once laid
 becomes an amendment, or an empty one that removes it. Nothing red stops that PR, so the bullet says it waits on the
 owner: weakening a test must never pass by the coordinating session's merge alone
 (`docs/plans/2026-12-09-acceptance-tests-design.md`, sections 4 and 7).
+
+Incident. Extended on 2026-12-18, in the design session for smaller PRs
+(`docs/plans/2026-12-18-smaller-prs-design.md`, section 2.6). A plan now lands in several PRs, and a PR with a by-eye
+or by-ear check reaches dw.gripe in the next daily release once it merges. The session asked whether, with no flags, such
+a PR should wait on the owner's look. The owner reversed an earlier skip of the flags because of that case. A PR whose
+plan's flag still covers what it changes changes nothing a player sees, so it merges once it is green, without waiting
+on its checks, and fixes from the look go into a later PR of the chain. The plan's lifting PR waits until every by-eye
+and by-ear check of the plan is answered.
+
+The owner's words. "if the recommendations were made around the idea of including flags, then we can go ahead and
+include them anyway. The case you mention is reason enough to have them" (the owner, 2026-12-18).
