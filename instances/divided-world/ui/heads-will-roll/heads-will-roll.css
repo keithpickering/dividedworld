@@ -1,9 +1,9 @@
 /*
  * Heads Will Roll (Effect.tsx): the space ground and its starfield fill the post's content area border to border, under the words; the heads lie over the same box and take
- * the pointer themselves, the layer around them none, so a link or a button in the words stays pressable. Both layers are placed in px from the host by Effect.tsx (the box is the
- * content area's), and a head is moved by `transform` alone: its size is laid out when its mass changes, never in a frame. A head is its emoji alone, with no container drawn around it.
+ * the pointer themselves, the layer around them none, so a link or a button in the words stays pressable. The ground is in the content area's `ground` band and the heads' layer in its
+ * `thrown` band (engine/ui/cards/effect-bands.ts), whose slots fill the area; both layers are placed in px at the slot's corner by Effect.tsx (the box is the content area's), and a head is moved by `transform` alone: its size is laid out when its mass changes, never in a frame. A head is its emoji alone, with no container drawn around it.
  *
- * Painting the body (`data-kb-bleed`) the host is no stacking context of its own: the ground lies at the bottom of the body's, the words at its level, the heads over both.
+ * Painting the body (`data-kb-bleed`) the host is no stacking context of its own: the words stand at the body's level, the bands' order puts the ground under them and the heads over both.
  */
 .dw-hwr {
   position: relative;
@@ -18,7 +18,6 @@
   left: 0;
   width: 100%;
   height: 100%;
-  z-index: 0;
   pointer-events: none;
   overflow: hidden;
   /* The sky: space.webp over the navy, which stays as the color until the picture loads. */
@@ -49,9 +48,6 @@
   from { transform: translateX(0); }
   to { transform: translateX(-177.7778cqh); }
 }
-.dw-hwr[data-kb-bleed] > .dw-hwr-ground {
-  z-index: -1;
-}
 .dw-hwr-words {
   position: relative;
   z-index: 1;
@@ -69,14 +65,15 @@
  * The layer is `data-kb-over-ink` (Effect.tsx, "Over ink"), and the engine lifts what carries that mark into a chip in the flow (`[data-kb-content-area] [data-kb-over-ink]`,
  * engine/ui/thread/thread.css: position relative, width fit-content); this selector is stronger (three to two), so the layer stays the absolute box over the content area at the same level.
  */
-.dw-hwr.dw-hwr > .dw-hwr-heads {
+.dw-hwr-heads.dw-hwr-heads.dw-hwr-heads {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   max-width: none;
   height: 100%;
-  z-index: 2;
+  /* A stacking context of its own, so the heads' ranks (z-index, set inline) order the heads among themselves only. */
+  z-index: 0;
   pointer-events: none;
   overflow: hidden;
 }

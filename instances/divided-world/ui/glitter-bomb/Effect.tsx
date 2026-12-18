@@ -40,17 +40,19 @@
  * board that cannot be read draws nothing and leaves the words bare, and is read again at the next setup or board change. That
  * change also asks for one more draw by itself, since a board can change while the loop sleeps.
  *
- * Where. The glitter covers the post, not only its words (2026-11-06: "the card effect should apply to the entire post in all cases"):
- * the three canvases stand on one surface, an element placed inline over the box the effect paints (engine/ui/cards/body.ts): in the
- * thread the post body's padding box (`.kb-act-main`, bar to bar), in the ORIGIN box the box's area (`.kb-origin-area`, under its band, border
- * to border), and only where there is no content area (Stick Around's view) the host's own. The nearest area is the one it paints. A pointer
+ * Where. The glitter covers the post, not only its words (2026-11-06: "the card effect should apply to the entire post in all cases"): it
+ * is drawn in two bands of the content area (engine/ui/cards/effect-bands.ts, `useBand`; docs/plans/2026-12-18-effect-bands-design.md). The
+ * settled flakes (the under and lit canvases and the burst point) stand on one surface in the `ground` band, the burst's canvas in the `air`
+ * band over everything solid. Each band's slot fills the area's padding box (engine/ui/cards/body.ts): in the thread the post body's (`.kb-act-main`,
+ * bar to bar), in the ORIGIN box the box's area (`.kb-origin-area`, under its band, border to border), and only where there is no content area
+ * (Stick Around's view) the host's own. The nearest area is the one it paints. The surface is placed at its slot's corner, inline, over the box
+ * the effect paints. A pointer
  * over what the engine lifts over the ink inside that area is the lifted thing's, not the glitter's; so the opening post's glitter
  * ignores a pointer in the ORIGIN box, which is lifted whole over it, while the box's own glitter hears a pointer in its area. That
  * check is the host's `refuses` on its cling registration, asked of every pickup, the first over the host and each the page-wide layer hears
  * after it (flakes.ts `onMove`); flakes already carried ride the pointer wherever it goes.
- * The surface is what cling knows, so a flake can land anywhere on the post, in the surface's px. Painting the body, the host
- * marks itself `data-kb-bleed` and glitter.css puts the flakes under everything in the body (its reactions, its signature, an ORIGIN
- * box above the words), not only under the words. The host watches the body's size as well as its own.
+ * The surface is what cling knows, so a flake can land anywhere on the post, in the surface's px (the `air` canvas is the same box). Painting the
+ * body, the host marks itself `data-kb-bleed`, which glitter.css reads for the words. The host watches the body's size as well as its own.
  *
  * How often. The body changes more of the screen in a draw than the words did, so it is redrawn at the share of the loop's rate that
  * keeps the screen area it changes a second to what the words' box changed (engine/ui/cards/body.ts `paintShare`, issue #304), and a
@@ -66,9 +68,11 @@
  * stops once the burst has fired.
  */
 import { useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motionReduced, useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { seeded } from '../seeded.ts';
 import { bodyBox, bodyOf, liftedOver, paintScale, paintShare, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
@@ -100,6 +104,10 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
   const mark = useRef<HTMLDivElement>(null);
   const play = plays[0]!;
   const seed = `${play.id}:${post.id}`;
+  /* The settled flakes (the base, the lit flakes and the loose glitter) lie in the content area's `ground` band, under the words; the flakes in the air, the burst, in its `air` band, over everything solid (engine/ui/cards/effect-bands.ts). A redrawn post draws neither. */
+  const key = redrawn ? null : { play: play.id, at: play.playedAt };
+  const groundSlot = useBand(host, 'ground', key);
+  const airSlot = useBand(host, 'air', key);
   /* A redrawn post (Console Slog) is sparkled in its terminal instead: the same seed (public ids), still under reduced motion. */
   const reduced = useMotionReduced();
   const sparkle = useMemo<Sparkle>(() => ({ glyphs: "*+.'", density: 0.025, seed: Math.floor(seeded(seed)() * 2147483647), still: reduced }), [seed, reduced]);
@@ -271,6 +279,7 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
       heard = on;
     };
     let found = false;
+    /* Both layers lie in slots that fill the content area's padding box (the host's, where there is no area), so the box is the body's padding box in size, placed at the slot's own corner. */
     const measure = (): BodyBox => {
       const now = bodyOf(el);
       if (now !== body || !found) {
@@ -283,7 +292,8 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
         rewatch();
         el.toggleAttribute('data-kb-bleed', body !== null);
       }
-      return bodyBox(el, body);
+      const m = bodyBox(el, body);
+      return { left: 0, top: 0, w: m.w, h: m.h };
     };
     const setup = (): void => {
       band = readBand();
@@ -337,18 +347,19 @@ export function GlitterBombEffect({ post, plays, kept, covered, redrawn, childre
       hear(null);
       el.removeAttribute('data-kb-bleed');
     };
-  }, [seed, !!redrawn]); // eslint-disable-line react-hooks/exhaustive-deps -- a release builds the canvases again
+  }, [seed, !!redrawn, groundSlot, airSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- a release builds the canvases again
 
   return (
     <div ref={host} className="dw-glitter" data-kb-glitter="">
-      {redrawn ? null : (
+      {redrawn || !groundSlot ? null : createPortal(
         <div ref={surface} className="dw-glitter-surface">
           <canvas ref={under} className="dw-glitter-under" aria-hidden="true" />
           <canvas ref={flash} className="dw-glitter-flash" aria-hidden="true" />
-          <canvas ref={over} className="dw-glitter-over" aria-hidden="true" />
           <div ref={mark} className="dw-glitter-origin" aria-hidden="true" />
-        </div>
+        </div>,
+        groundSlot,
       )}
+      {redrawn || !airSlot ? null : createPortal(<canvas ref={over} className="dw-glitter-over" aria-hidden="true" />, airSlot)}
       <div className="dw-glitter-words">{redrawn ? <GroundLayer sparkle={sparkle}>{children}</GroundLayer> : children}</div>
     </div>
   );

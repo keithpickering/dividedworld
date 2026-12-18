@@ -1,6 +1,6 @@
 /*
- * Glitter Bomb (Effect.tsx): three canvases go around the words. Under them, one holds the settled flakes unlit and the one over it
- * what the light changes (the lit flakes, the flares and the loose glitter); over the words, one holds the burst while it flies. All
+ * Glitter Bomb (Effect.tsx): three canvases go around the words (in two bands). Under them, one holds the settled flakes unlit and the one over it
+ * what the light changes (the lit flakes, the flares and the loose glitter); over the words, one holds the burst while it flies. The first two
  * stand on one surface that takes no pointer and no room, so the post reads and lays out as it would bare. The surface is placed and
  * sized in CSS px by Effect.tsx, inline, over the box it paints (engine/ui/cards/body.ts): in the thread the post's whole body, in
  * the ORIGIN box the box's area under its band, only where there is no content area the host; the rules here are the host's box, for
@@ -9,10 +9,11 @@
  * flakes' inks are in Effect.tsx and every pixel is held in the board's readable band by the engine, but the dark board's few
  * glints (shine design section 5). The words keep a text shadow in the board's ground.
  *
- * The surface makes no stacking context, so its canvases stack with the words. Painting the body (`data-kb-bleed`), the host is no
- * stacking context either, so the settled flakes lie in the body's (thread.css's `.kb-act-main`, isolated) under everything in it, the
- * reactions, the signature and an ORIGIN box too, and over only the body's own ground; the words stand at the body's level and the
- * burst over them, still under what the engine lifts over a post's ink (in the ORIGIN box's area, its History button and panel).
+ * The surface and the over canvas are not in the host but in two bands of the content area (engine/ui/cards/effect-bands.ts): the surface, with
+ * the settled flakes, in `ground`, under everything in the body, the reactions, the signature and an ORIGIN box too, and over only the body's own
+ * ground; the over canvas, with the burst, in `air`, over every solid thing, still under what the engine lifts over a post's ink (in the ORIGIN box's
+ * area, its History button and panel). Their order is the bands', so no z-index between them is set here. The surface makes no stacking context. Painting
+ * the body (`data-kb-bleed`), the host is no stacking context either, and the words stand at the body's level.
  */
 .dw-glitter {
   position: relative;
@@ -39,10 +40,6 @@
   height: 100%;
   pointer-events: none;
 }
-.dw-glitter-under,
-.dw-glitter-flash {
-  z-index: 0;
-}
 /* The point the burst watches (Effect.tsx): one px on the burst point, placed there inline; the middle until the flakes are made. */
 .dw-glitter-origin {
   position: absolute;
@@ -57,19 +54,10 @@
   z-index: 1;
   text-shadow: 0 0 2px var(--kb-bg), 0 0 6px var(--kb-bg);
 }
-.dw-glitter-over {
-  z-index: 2;
-}
 /* Brighter effects (docs/plans/2026-11-08-brighter-effects-design.md, section 1): the flakes are free of the band, so the words keep the board's ink with a firmer halo in the board's ground. */
 :root[data-kb-effects="bright"] .dw-glitter-words {
   text-shadow: 0 0 1px var(--kb-bg), 0 0 2px var(--kb-bg), 0 0 3px var(--kb-bg), 0 0 6px var(--kb-bg), 0 0 10px var(--kb-bg);
 }
-.dw-glitter[data-kb-bleed] > .dw-glitter-surface > :is(.dw-glitter-under, .dw-glitter-flash) {
-  z-index: -1;
-}
 .dw-glitter[data-kb-bleed] > .dw-glitter-words {
   z-index: 0;
-}
-.dw-glitter[data-kb-bleed] > .dw-glitter-surface > .dw-glitter-over {
-  z-index: 1;
 }

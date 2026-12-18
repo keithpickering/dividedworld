@@ -696,8 +696,31 @@ describe('Console Slog in its monitor', () => {
       expect(layer(n), n).toHaveAttribute('aria-hidden', 'true');
       expect(layer(n).children.length, `${n} holds nothing a reader could reach`).toBe(0);
     }
-    const order = [...document.querySelector('.dw-slog')!.children].map((c) => [...c.classList].find((k) => /^dw-slog-(ground|corners|glow|term|scan|glass|bezel|badge|drive)$/u.test(k))?.slice(8));
-    expect(order).toEqual(['ground', 'corners', 'glow', 'term', 'scan', 'glass', 'bezel', 'badge', 'drive']);
+    const name = (c: Element) => [...c.classList].find((k) => /^dw-slog-(ground|corners|glow|term|scan|glass|bezel|badge|drive)$/u.test(k))?.slice(8);
+    /* The ground, the corners and the glow are the terminal's own layers under the redrawn words: they lie in one slot of the `ground` band (the host's first child where there is no area), in that order. The words (the terminal) stand in the flow, and the layers over them stay in the host. */
+    const host = [...document.querySelector('.dw-slog')!.children];
+    expect(host.map((c) => c.getAttribute('data-kb-band') ?? name(c))).toEqual(['ground', 'term', 'scan', 'glass', 'bezel', 'badge', 'drive']);
+    expect([...host[0]!.querySelectorAll('[data-kb-band-slot] > *')].map(name)).toEqual(['ground', 'corners', 'glow']);
+  });
+
+  test('the terminal\'s ground, corners and glow lie in the ground band of the content area, the layers over the words stay in the host, and the post makes no other band', () => {
+    sized();
+    mount({ area: true });
+    const area = document.querySelector('[data-kb-content-area]') as HTMLElement;
+    const ground = area.querySelector(':scope > [data-kb-band="ground"]')!;
+    for (const n of ['ground', 'corners', 'glow']) expect(ground.contains(layer(n)), n).toBe(true);
+    const host = document.querySelector('.dw-slog')!;
+    for (const n of ['scan', 'glass', 'bezel', 'badge', 'drive']) expect(host.contains(layer(n)), n).toBe(true);
+    expect(area.querySelectorAll('[data-kb-band]')).toHaveLength(1);
+    expect(host).toHaveAttribute('data-kb-bleed');
+  });
+
+  test('a terminal that is no longer drawn gives its slot and layer back', () => {
+    sized();
+    const view = mount({ area: true });
+    expect(document.querySelector('[data-kb-band="ground"]')).not.toBeNull();
+    view.unmount();
+    expect(document.querySelector('[data-kb-band]')).toBeNull();
   });
 
   test('the terminal\'s four paddings are set from screenPads, and the layers are placed by the same measure: the bezel on the whole box, the screen\'s layers inside it, the badge centered on the box, the lamp on its well', () => {
