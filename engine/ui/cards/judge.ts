@@ -11,9 +11,12 @@
  * `reachable` takes the focusables the unread words leave behind out of the Tab order (`tabindex="-1"`) and puts them back when they are open again. It writes only what it found and only
  * undoes what it wrote: what it replaced is kept in a WeakMap, and an attribute the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly unread but not in tagged pieces (a `[url]`'s)
  * is also hidden from a screen reader (`aria-hidden`, `data-kb-unread`), and its words are judged for a selection by their own judge (`at`, the second argument): wholly covered by it they are out of a selection and a quote (`data-kb-covered`,
- * `data-kb-quotable="hidden"`), otherwise they are selectable and `data-kb-quotable="shown"`, as a tagged piece's open words are. `reselect` judges that side again at a press. What a card lifted over its own cover (`[data-kb-over-ink]`) is never touched.
+ * `data-kb-quotable="hidden"`), otherwise they are selectable and `data-kb-quotable="shown"`, as a tagged piece's open words are. `reselect` judges that side again at a press or a selection's start. What a card lifted over its own cover (`[data-kb-over-ink]`) is never touched.
  *
- * Neither reads who owns what: the covers are models of the picture alone.
+ * `heldStretch`, `keepHeld` and `selectionTouches` are what lets a judgment be drawn while a selection lies on some of the words (Effects.tsx): the stretch of pieces the selection lies on, the ranges drawn with that stretch kept as
+ * it was, and whether the selection lies on a link.
+ *
+ * None of them reads who owns what: the covers are models of the picture alone.
  */
 import type { CoveredRange } from '../bbcode/cover.tsx';
 
@@ -236,9 +239,10 @@ function textCovered(el: Element, root: Element, isCovered: CoveredAt, mark: str
  * reader follow), or with no text whose box's center is covered (a box with no size is not judged). With no cover (`null`) every one is given back. Returns the elements it has just taken out, so the caller can move focus off one.
  *
  * The words of a link are not tagged by the renderer, so the link holds them: unread, it is `aria-hidden` and `data-kb-unread`; and by `selecting` (what a selection follows, `Obscured.at`; `isCovered` where none is given), wholly covered
- * it is also `data-kb-covered` and `data-kb-quotable="hidden"`, and open it is `data-kb-quotable="shown"`, so a copy or a quote does not skip it for its `aria-hidden` (shown.ts judges each word again by `at` when it is made). `holdSelection` leaves the selection side as it is (a selection is under way); `reselect`, or a later call without it, judges it again.
+ * it is also `data-kb-covered` and `data-kb-quotable="hidden"`, and open it is `data-kb-quotable="shown"`, so a copy or a quote does not skip it for its `aria-hidden` (shown.ts judges each word again by `at` when it is made). A link `holdSelection` names keeps its
+ * selection side as it is (a selection lies on its words, and rewriting it would change what that selection holds); `reselect`, or a later call that does not name it, judges it again.
  */
-export function reachable(root: HTMLElement, isCovered: CoveredAt | null, selecting: CoveredAt | null = isCovered, holdSelection = false): HTMLElement[] {
+export function reachable(root: HTMLElement, isCovered: CoveredAt | null, selecting: CoveredAt | null = isCovered, holdSelection: (el: HTMLElement) => boolean = () => false): HTMLElement[] {
   const hid: HTMLElement[] = [];
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el.closest('[data-kb-over-ink]')) continue;
@@ -263,7 +267,7 @@ export function reachable(root: HTMLElement, isCovered: CoveredAt | null, select
       if (hide) {
         write(el, rec, 'aria-hidden', 'true');
         write(el, rec, 'data-kb-unread', '');
-        if (!holdSelection) writeSelection(el, rec, selecting !== null && (selecting === isCovered ? true : textCovered(el, root, selecting, 'data-kb-covered')?.covered === true));
+        if (!holdSelection(el)) writeSelection(el, rec, selecting !== null && (selecting === isCovered ? true : textCovered(el, root, selecting, 'data-kb-covered')?.covered === true));
       }
     } else if (rec) {
       found.delete(el);
@@ -278,12 +282,63 @@ export function reachable(root: HTMLElement, isCovered: CoveredAt | null, select
 }
 
 /**
- * Judges again, by `selecting`, the selection side of each link `reachable` has hidden the words of (a press: the cover as it stood just before it). Writes only what `reachable` would, and touches no tabindex.
+ * Judges again, by `selecting`, the selection side of each link `reachable` has hidden the words of (a press, or a selection starting: the cover as it stood just before it). Writes only what `reachable` would, and touches no tabindex.
+ * A link `holdSelection` names is left as it is, as `reachable` leaves it.
  */
-export function reselect(root: HTMLElement, selecting: CoveredAt): void {
+export function reselect(root: HTMLElement, selecting: CoveredAt, holdSelection: (el: HTMLElement) => boolean = () => false): void {
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     const rec = found.get(el);
-    if (!rec || !('aria-hidden' in rec.wrote) || el.closest('[data-kb-over-ink]')) continue;
+    if (!rec || !('aria-hidden' in rec.wrote) || el.closest('[data-kb-over-ink]') || holdSelection(el)) continue;
     writeSelection(el, rec, textCovered(el, root, selecting, 'data-kb-covered')?.covered === true);
   }
+}
+
+/**
+ * The ranges to draw while a selection lies on the stretch `held` of the words (`heldStretch`): `drawn`, the ranges drawn now, inside it, and `latest`, the newest judgment, outside it. A range across either edge is split there, so a
+ * piece is cut at both edges and none inside the stretch is cut differently: the pieces the selection lies on are drawn with the same offsets, words and marks, and React keeps their text nodes (Effects.tsx). Sorted and not
+ * overlapping, as both lists are; the edges are piece edges (the selection's pieces' own), so cutting at them cuts no piece that was whole.
+ */
+export function keepHeld(drawn: readonly CoveredRange[], latest: readonly CoveredRange[], held: readonly [number, number]): readonly CoveredRange[] {
+  const [a, b] = held;
+  const out: CoveredRange[] = [];
+  for (const r of latest) if (r[0] < a) out.push([r[0], Math.min(r[1], a)]);
+  for (const r of drawn) { const s = Math.max(r[0], a), e = Math.min(r[1], b); if (s < e) out.push([s, e]); }
+  for (const r of latest) if (r[1] > b) out.push([Math.max(r[0], b), r[1]]);
+  return out;
+}
+
+/** Each range of `sel` that lies in the words: all of them while it is not collapsed, and a collapsed one (a caret) only when `caret` says so (a press is down, so it is a drag's anchor). */
+function rangesOf(sel: Selection | null, caret: boolean): Range[] {
+  if (!sel || sel.rangeCount === 0 || (sel.isCollapsed && !caret)) return [];
+  const out: Range[] = [];
+  for (let i = 0; i < sel.rangeCount; i++) out.push(sel.getRangeAt(i));
+  return out;
+}
+
+/**
+ * The stretch of the visible text that the selection `sel` lies on in the words under `root`, in the offsets of the pieces the renderer tagged (`[data-kb-at]`): from the start of the first piece it touches to the end of the last
+ * (a piece's `-end`, or its start and its words' length). From 0 where it starts before `root`, and to the end (`Infinity`) where it ends after it. Null when it touches no piece: nothing need be held. A caret counts only when
+ * `caret` says so (see `rangesOf`).
+ */
+export function heldStretch(root: HTMLElement, sel: Selection | null, caret: boolean): readonly [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const range of rangesOf(sel, caret)) {
+    if (!range.intersectsNode(root)) continue;
+    if (!root.contains(range.startContainer)) lo = 0;
+    if (!root.contains(range.endContainer)) hi = Infinity;
+    for (const piece of Array.from(root.querySelectorAll<HTMLElement>('[data-kb-at]'))) {
+      if (!range.intersectsNode(piece)) continue;
+      const start = Number(piece.getAttribute('data-kb-at'));
+      const end = piece.getAttribute('data-kb-at-end');
+      lo = Math.min(lo, start);
+      hi = Math.max(hi, end === null ? start + (piece.textContent?.length ?? 0) : Number(end));
+    }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/** Whether the selection `sel` lies on `el`, wholly or partly (a caret counts only when `caret` says so, as in `heldStretch`): a link whose words the selection lies on keeps its selection side while it does (Effects.tsx). */
+export function selectionTouches(el: Node, sel: Selection | null, caret: boolean): boolean {
+  return rangesOf(sel, caret).some((r) => r.intersectsNode(el));
 }

@@ -104,7 +104,7 @@ interface Layered {
   readonly markAt: readonly number[];
   readonly markLeading: ReadonlySet<number>;
   /** The covered words (cover.tsx), or null while no cover is registered: then no piece is tagged and none is cut for it, and the post is drawn exactly as a post with layers always was. */
-  readonly cover: Pick<CoverState, 'covered' | 'unread'> | null;
+  readonly cover: Pick<CoverState, 'covered' | 'unread' | 'cuts'> | null;
 }
 
 /** The index of the first span that ends at or after `o`, in spans that are ascending and do not overlap (the walk's own order), or their count when none does. */
@@ -213,7 +213,7 @@ function rangeCuts(ranges: readonly CoveredRange[], from: number, to: number): n
   return found;
 }
 
-/** Where a piece from `from` to `to` is cut: every offset inside it that a standing trail, a mark or a covered range's end (of either judgment) falls at, ascending, then `to` itself. */
+/** Where a piece from `from` to `to` is cut: every offset inside it that a standing trail, a mark, a covered range's end (of either judgment) or a held stretch's edge (`cuts`) falls at, ascending, then `to` itself. */
 function cutsOf(layered: Layered, from: number, to: number, stands: boolean): number[] {
   const inner = stands ? cutsBetween(layered, from, to) : [];
   const cover = layered.cover;
@@ -221,6 +221,7 @@ function cutsOf(layered: Layered, from: number, to: number, stands: boolean): nu
     const found = rangeCuts(cover.covered, from, to);
     // One array when no cover's `reading` is a judgment of its own: its cuts are not found twice.
     if (cover.unread !== cover.covered) found.push(...rangeCuts(cover.unread, from, to));
+    for (const c of cover.cuts) if (c > from && c < to) found.push(c);
     if (found.length > 0) return [...new Set([...inner, ...found])].sort((p, q) => p - q).concat(to);
   }
   return [...inner, to];

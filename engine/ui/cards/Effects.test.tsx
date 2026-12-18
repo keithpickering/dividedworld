@@ -812,7 +812,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       return <>{children}</>;
     };
     const TEXT = 'open shut words more';
-    const mountWith = (Effect: (p: EffectProps) => ReactNode) => {
+    const mountWith = (Effect: (p: EffectProps) => ReactNode, text = TEXT) => {
       const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect })], glass: {} }, settings: {} } as unknown as Kayfa;
       const store = createPlays();
       store.add([play('hot', 1)]);
@@ -820,7 +820,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
           <article className="kb-act">
             <button type="button" className="kb-mark" data-kb-card="hot">mark</button>
-            <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={TEXT} /></PostEffects>
+            <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={text} /></PostEffects>
           </article>
         </RouterProvider></PlayerProvider></KayfaProvider>,
       );
@@ -940,7 +940,27 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       const release = () => { window.getSelection()!.removeAllRanges(); act(() => { document.dispatchEvent(new Event('selectionchange')); }); };
       afterEach(() => { window.getSelection()?.removeAllRanges(); });
 
-      test('a version bump while a selection lies in the box changes nothing drawn; letting the selection go draws it', async () => {
+      /* The link's own words: the selection lies on its first text node. */
+      const selectLink = (container: HTMLElement) => {
+        const text = link(container).firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+      };
+
+      test('a link the selection lies on keeps its selection side while a version bump draws the pieces clear of the selection at once; letting go draws it', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        selectLink(container);
+        range.at = [100, 300];
+        act(() => bump());
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual([]);
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        release();
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      });
+
+      test('a link the selection does not lie on has its selection side written at once', async () => {
         stub();
         range.at = [400, 500]; range.press = null; range.reading = null;
         const { container } = mountLinked();
@@ -948,20 +968,17 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         select(container);
         range.at = [100, 300];
         act(() => bump());
-        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
-        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
-        release();
-        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual([]);
         expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
       });
 
-      test('a link a version bump newly covers leaves Tab and a screen reader at once, though its selection side waits for the hold to end', async () => {
+      test('a link a version bump newly covers leaves Tab and a screen reader at once, though its selection side waits while the selection lies on it', async () => {
         stub();
         range.at = [400, 500]; range.press = null; range.reading = null; range.reading = [400, 500];
         const { container } = mountLinked();
         await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
         expect(link(container).hasAttribute('tabindex')).toBe(false);
-        select(container);
+        selectLink(container);
         range.at = [100, 300]; range.reading = [100, 300];
         act(() => bump());
         expect(link(container).getAttribute('tabindex')).toBe('-1');
@@ -986,17 +1003,24 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
       });
 
-      test('a version bump while a press is down is held until pointerup', async () => {
+      /* A press down with its caret (a drag's anchor) in the first piece: that piece waits until the press is up, and the rest is drawn at once. */
+      const caretFirst = (container: HTMLElement) => {
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+      };
+
+      test('a version bump while a press is down holds the caret\'s piece until pointerup', async () => {
         stub();
         range.at = [400, 500]; range.press = null; range.reading = null;
         const { container } = mountLinked();
         await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
         press(container);
-        range.at = [300, 400];
+        caretFirst(container);
+        range.at = [0, 100];
         act(() => bump());
-        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual([]);
         act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
-        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['open']);
       });
 
       test('a press that is cancelled lets the judgment go too', async () => {
@@ -1005,10 +1029,12 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         const { container } = mountLinked();
         await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
         press(container);
-        range.at = [300, 400];
+        caretFirst(container);
+        range.at = [0, 100];
         act(() => bump());
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual([]);
         act(() => { document.dispatchEvent(new Event('pointercancel', { bubbles: true })); });
-        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['open']);
       });
 
       test('a press with shift extends a selection: it does not judge again, and holds nothing', async () => {
@@ -1021,6 +1047,132 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         range.at = [300, 400];
         act(() => bump());
         expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+    });
+
+    /*
+     * Only the words the selection lies on wait (#1949, 3): a re-cut replaces the text nodes of the pieces it changes, so the pieces the selection touches keep their cuts and their marks, and every other piece is drawn at once.
+     * "alpha" 0-100, "beta" 100-200, "gamma" 200-300, "delta" 300-400. `at` and `reading` each cover the words whose x is in one of their intervals.
+     */
+    describe('only the words the selection lies on wait', () => {
+      const FOUR = 'alpha beta gamma delta';
+      const cover = { at: [[100, 200]] as [number, number][], reading: [[100, 200]] as [number, number][] };
+      let bumpFour: () => void = () => {};
+      const within = (list: [number, number][], x: number) => list.some(([lo, hi]) => x >= lo && x < hi);
+      const Four = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        bumpFour = () => set((v) => v + 1);
+        useEffect(() => { obscure({ at: (x) => within(cover.at, x), reading: (x) => within(cover.reading, x), version }); }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const mountFour = () => mountWith(Four, FOUR);
+      const box = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-kb-words-box]')!;
+      /* Each piece's words and how it is drawn: c for a selection's cover, u for unread (with aria-hidden). */
+      const drawn = (container: HTMLElement) => [...box(container).querySelectorAll('[data-kb-at]')].map((e) =>
+        `${e.textContent}${e.hasAttribute('data-kb-covered') ? ':c' : ''}${e.hasAttribute('data-kb-unread') && e.getAttribute('aria-hidden') === 'true' ? ':u' : ''}`);
+      const release = () => { window.getSelection()!.removeAllRanges(); act(() => { document.dispatchEvent(new Event('selectionchange')); }); };
+      const settle = async (container: HTMLElement) => { await waitFor(() => expect(drawn(container)).toEqual(['alpha ', 'beta:c:u', ' gamma delta'])); };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); }); cover.at = [[100, 200]]; cover.reading = [[100, 200]]; });
+
+      test('a version bump during a selection draws every piece clear of it at once, and keeps the pieces it lies on as they were', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        const said = window.getSelection()!.toString();
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta ', 'gamma:u', ' ', 'delta:c']);
+        /* The selection's own text node was never replaced. */
+        expect(box(container).contains(anchor)).toBe(true);
+        expect(window.getSelection()!.anchorNode).toBe(anchor);
+        expect(window.getSelection()!.toString()).toBe(said);
+      });
+
+      test('once the selection is let go, the pieces it lay on catch up', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        release();
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      test('a selection that runs on past the box holds from its first piece to the end', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const last = container.querySelector('[data-kb-at="10"]')!.firstChild!;
+        const after = document.createElement('p');
+        after.textContent = 'after the post';
+        document.body.append(after);
+        window.getSelection()!.setBaseAndExtent(last, 2, after.firstChild!, 2);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta', ' gamma delta']);
+        after.remove();
+      });
+
+      test('a select-all holds the whole post, which is the whole of what it selects', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        window.getSelection()!.selectAllChildren(document.body);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta:c:u', ' gamma delta']);
+        release();
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      test('a press down with a caret holds only the caret\'s piece', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        press(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' ', 'beta:c:u', ' ', 'gamma:u', ' ', 'delta:c']);
+        expect(box(container).contains(caret)).toBe(true);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      test('a caret with no press down holds nothing', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      test('the selection\'s changes measure nothing, whether a judgment is owed or not', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        let before = measured.length;
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        expect(measured.length).toBe(before);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        before = measured.length;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 5);
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        release();
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+        expect(measured.length).toBe(before);
       });
     });
 

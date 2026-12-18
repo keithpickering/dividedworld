@@ -732,6 +732,27 @@ describe('the cover (cover.tsx): a post whose words a card covers part of', () =
     expect(out().textContent).toBe('the quick brown');
   });
 
+  /* A held stretch's edges (Effects.tsx): offsets a piece is cut at though no range starts or ends there, so the pieces a selection lies on keep their offsets while a range beside them goes. */
+  describe('the cuts kept for a held stretch', () => {
+    const cut = (text: string, ranges: readonly (readonly [number, number])[], cuts: readonly number[]) =>
+      render(<RouterProvider><div data-testid="out"><TextLayer runs={[]}><CoverPieces on covered={ranges} unread={ranges} cuts={cuts}><BbCode text={text} /></CoverPieces></TextLayer></div></RouterProvider>);
+
+    test('a piece is cut at each cut inside it, and drawn plain where no range covers it', () => {
+      cut('the quick brown', [], [4, 9]);
+      expect(pieces().map((p) => [p.getAttribute('data-kb-at'), p.textContent, p.hasAttribute('data-kb-covered')])).toEqual([['0', 'the ', false], ['4', 'quick', false], ['9', ' brown', false]]);
+    });
+
+    test('a cut at a piece\'s own edge, or past the text, cuts nothing', () => {
+      cut('the quick brown', [[4, 9]], [0, 4, 15, Infinity]);
+      expect(pieces().map((p) => p.textContent)).toEqual(['the ', 'quick', ' brown']);
+    });
+
+    test('with cuts as with none, a piece is marked by the ranges alone', () => {
+      cut('the quick brown', [[4, 9]], [2]);
+      expect(pieces().map((p) => [p.textContent, p.hasAttribute('data-kb-covered')])).toEqual([['th', false], ['e ', false], ['quick', true], [' brown', false]]);
+    });
+  });
+
   describe('the two range lists: `covered` (at) and `unread` (reading)', () => {
     const two = (text: string, at: readonly (readonly [number, number])[], reading: readonly (readonly [number, number])[]) =>
       render(<RouterProvider><div data-testid="out"><TextLayer runs={[]}><CoverPieces on covered={at} unread={reading}><BbCode text={text} /></CoverPieces></TextLayer></div></RouterProvider>);
