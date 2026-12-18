@@ -7,8 +7,8 @@
 -- array, never SQL null. It reads threads and boards by primary key alone (the thread by its id, its board by the
 -- board's id), so its cost grows with the length of the list and not with how many threads or Acts an instance holds.
 -- Security definer, stable, the service role alone (the pool runs as it); anon and authenticated cannot execute it.
--- It is named on_system_board, not for its file, because system_threads() (0407) is another set: the threads the
--- instance's settings name.
+-- It is named on_system_board, not for its file, because system_threads() (0407, 0437) is another set: the threads the
+-- instance's settings and seasons name, and every staff thread.
 --
 -- Masks: the answer is computed from a thread's board alone, which is public; nothing here reads a caller, a
 -- character's owner, a class or who reacted. Ways out: it has no state, so there is no way out to name.
