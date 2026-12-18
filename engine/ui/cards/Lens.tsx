@@ -100,7 +100,10 @@ export interface LensStore {
    * change of the open Lens (another strip's, or closed) clears it.
    */
   moment(): Id | null;
-  /** Show this play's moment in its post's body, in place of another's; null shows the post as it is now (Back to now). */
+  /**
+   * Show this play's moment in its post's body, in place of another's; null shows the post as it is now (Back to now). A moment newly shown starts a run of its own (`run`), so each As it landed
+   * plays from the moment's states, never from what the reader opened in the last one (#1941).
+   */
   showMoment(play: Id | null): void;
   /**
    * The rewind play whose post the page shows as it is now (Return to present, Time Machine design, 4.5), or null. It shares the one shown view with the moment: showing one clears the other, and `moment()`
@@ -121,7 +124,10 @@ export interface LensStore {
    * already kept, and it wakes no one: it is called before the readers of the key are drawn, so none has seen the key unkept.
    */
   seedMoment(key: Id, moment: PlayMoment | null): void;
-  /** How many times a moment has been reset (0 until it is): each run of the moment's effects is keyed by it, so a Reset starts them all again. The moment is keyed as `readMoment` keys it. */
+  /**
+   * How many times a moment has been started again (0 until it is): by a Reset, or by `showMoment` showing it anew. Each run of the moment's effects and its row's state (what the reader folded open or
+   * opened) is keyed by it, so either starts them all from the moment's states. The moment is keyed as `readMoment` keys it.
+   */
   run(key: Id): number;
   /** Start the moment's effects again from the moment's states (Reset): adds one to its run and wakes. The read moment is kept. */
   reset(key: Id): void;
@@ -151,7 +157,13 @@ function createLensStore(): LensStore {
     select(card) { if (open && open.card !== card) set({ ...open, card }); },
     close() { set(null); },
     moment: () => (presenting ? null : shown),
-    showMoment(play) { if (play !== shown || presenting) { shown = play; presenting = false; wake(); } },
+    showMoment(play) {
+      if (play === shown && !presenting) return;
+      shown = play;
+      presenting = false;
+      if (play !== null) runs.set(play, (runs.get(play) ?? 0) + 1);
+      wake();
+    },
     present: () => (presenting ? shown : null),
     showPresent(play) {
       if (play === null) { if (presenting) { shown = null; presenting = false; wake(); } return; }

@@ -2268,6 +2268,37 @@ describe('the ORIGIN box draws the post\'s row', () => {
     await waitFor(() => expect(within(box).queryByTestId('cover')).toBeNull());
   });
 
+  /* #1941: a replay starts from the play's landing state each time it is shown, not from what the reader opened in the last one. */
+  const landedAgain = async (box: HTMLElement) => {
+    await userEvent.click(within(box).getByRole('button', { name: 'Back to now' }));
+    await waitFor(() => expect(within(box).queryByRole('group', { name: /^As it landed/u, hidden: true })).toBeNull());
+    /* The Lens stays open through Back to now; it is opened again from the mark only where it closed. */
+    if (screen.queryByRole('dialog', { name: 'Cards on this post' }) === null) await userEvent.click(await within(box).findByRole('button', { name: /^hold, 1 play/u }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Cards on this post' })).getByRole('button', { name: 'As it landed' }));
+    await within(box).findByRole('group', { name: /^As it landed/u, hidden: true });
+  };
+
+  test('a curtain opened in a live box\'s As it landed is shut again when As it landed is shown again (#1941)', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'curtain');
+    await userEvent.click(await within(box).findByRole('button', { name: 'open the curtain' }));
+    expect(within(box).queryByTestId('cover')).toBeNull();
+    await landedAgain(box);
+    expect(await within(box).findByTestId('cover'), 'the replay starts with the curtain shut').toBeInTheDocument();
+    /* A replay shown anew is no Reset: the frame says nothing of "As it landed again". */
+    expect(within(box).getByRole('status', { hidden: true }).textContent).toBe('');
+  });
+
+  test('a fold opened in a live box\'s As it landed is folded again when As it landed is shown again (#1941)', async () => {
+    const w = threadWorld(3);
+    const { box } = await landedLive(w, 'folder');
+    const bar = () => within(box).findByRole('button', { name: /^(Show|Hide) post #2 by Pipewrench/u });
+    await userEvent.click(await bar());
+    expect(await bar()).toHaveAttribute('aria-expanded', 'true');
+    await landedAgain(box);
+    expect(await bar(), 'the replay starts folded').toHaveAttribute('aria-expanded', 'false');
+  });
+
   test('a live box opened to As it landed with a Below the Fold moment draws the fold\'s bar in the box', async () => {
     const w = threadWorld(3);
     const { box } = await landedLive(w, 'folder');
