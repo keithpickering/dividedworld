@@ -3,11 +3,11 @@
  * live reaction tiles come loose and orbit inside its content area, and to react a reader catches one. The orbit (orbit.ts) is the physics; this is the screen.
  *
  * Where. The space fills the post's content area border to border (a post's body in a thread, the ORIGIN box's area in the box: engine/ui/cards/body.ts `bodyOf`, as Feelin' Fab's
- * foil), the sky (a ground and a starfield that drifts while the heads move) in the area's `ground` band under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer in its `thrown`
+ * foil), the sky (a ground and a starfield that drifts while the heads move) in the area's `ground` band under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer in its `reach`
  * band, in front of the post (engine/ui/cards/effect-bands.ts, `useBand`): both are portaled into slots that fill the area's padding box, so they are placed at the slot's own corner. The layer takes no pointer but its heads
  * (their own `pointer-events`, since a slot and its layer take none), so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits every path to the box at its far point.
  *
- * Over ink. The heads are the post's reactions row, loose, and they stand in the area's `thrown` band slot, in front of the post and after its words and signature in the DOM (the order `useBand` gives), so
+ * Over ink. The heads are the post's reactions row, loose, and they stand in the area's `reach` band slot, in front of the post and after its words and signature in the DOM (the order `useBand` gives), so
  * no card's words hold them and none that makes its words inert while they are covered (Whoops!'s ink) takes their presses, and the layer carries
  * `data-kb-over-ink`, so another card's ink lies under them and a press on a head starts no scrub there. The layer takes no pointer itself, so a press beside every head is the ink's.
  *
@@ -26,7 +26,7 @@
  * the picker's dimmed page comes up under the finger and the release would land on it and close it (a touch held long enough to send no click was the only way it stayed open).
  *
  * A reel lets go when the post is covered (`covered` turns true), when its head's kind leaves the post, and when the post goes; going off screen does not cancel it.
- * Focus. The heads are in the `thrown` band's layer, which follows the post's words in the area, so they are reached after the words and the signature, in their own order (heaviest first). The heads are drawn in tab order, so a change of counts reorders them. A browser drops focus from a node that is moved, and React puts it back on the focused node when it commits (its own selection restore), so a keyboard reader stays on their head; a test holds it.
+ * Focus. The heads are in the `reach` band's layer, which follows the post's words in the area, so they are reached after the words and the signature, in their own order (heaviest first). The heads are drawn in tab order, so a change of counts reorders them. A browser drops focus from a node that is moved, and React puts it back on the focused node when it commits (its own selection restore), so a keyboard reader stays on their head; a test holds it.
  *
  * The author's screen (`canReact` false): the heads still orbit but are plain. Each is an image labeled with its emoji and count (and "an Overreaction" for a local kind), takes no press, and has no
  * React head, so a reader's keys have nothing to land on and nothing says to press.
@@ -81,11 +81,12 @@ export function HeadsWillRollEffect({ post, plays, reactions: deck, still, momen
   const ground = useRef<HTMLDivElement>(null);
   const starfield = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
-  /* The sky lies in the content area's `ground` band, under the words, and the heads in its `thrown` band, in front of the post (engine/ui/cards/effect-bands.ts). Both slots fill the area's padding box. */
+  /* The sky lies in the content area's `ground` band, under the words, and the heads in its `reach` band, in front of the post and of all the engine lifts (engine/ui/cards/effect-bands.ts). Both slots fill the area's padding box. */
   const first = plays[0];
   const slotKey = { play: first?.id ?? post.id, at: first?.playedAt ?? post.createdAt };
   const groundSlot = useBand(host, 'ground', redrawn ? null : slotKey);
-  const thrownSlot = useBand(host, 'thrown', slotKey);
+  /* The heads are what a reader catches, so they are drawn in `reach`: over a spun thread's ORIGIN box when the post is its opening post, and under the tape (#1911). */
+  const reachSlot = useBand(host, 'reach', slotKey);
   const nodes = useRef(new Map<string, HTMLElement>());
   const ranks = useRef(new Map<string, number>());
   const sizes = useRef(new Map<string, number>());
@@ -187,7 +188,7 @@ export function HeadsWillRollEffect({ post, plays, reactions: deck, still, momen
     resize?.observe(el);
     measure();
     return () => { resize?.disconnect(); el.removeAttribute('data-kb-bleed'); };
-  }, [orbit, place, !!redrawn, groundSlot, thrownSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- a release draws the starfield, which is placed here
+  }, [orbit, place, !!redrawn, groundSlot, reachSlot]); // eslint-disable-line react-hooks/exhaustive-deps -- a release draws the starfield, which is placed here
 
   /* The heads change (a kind joined, a count moved): they are put where the orbit has them before the browser paints. */
   useLayoutEffect(() => { place(); }, [place, specs, orbitSettings]);
@@ -325,7 +326,7 @@ export function HeadsWillRollEffect({ post, plays, reactions: deck, still, momen
     <div ref={host} className="dw-hwr" data-kb-hwr="">
       {redrawn || !groundSlot ? null : createPortal(<div ref={ground} className="dw-hwr-ground" aria-hidden="true"><div ref={starfield} className="dw-hwr-stars" /></div>, groundSlot)}
       <div className="dw-hwr-words">{redrawn ? <GroundLayer sparkle={stars}>{children}</GroundLayer> : children}</div>
-      {thrownSlot && createPortal(
+      {reachSlot && createPortal(
       <div ref={layer} className="dw-hwr-heads" data-kb-over-ink="" data-kb-obstacle="">
         {deck && order.map((p) => {
           const chip = p.react ? null : chips.find((c) => kindId(c.key) === p.id);
@@ -366,7 +367,7 @@ export function HeadsWillRollEffect({ post, plays, reactions: deck, still, momen
           );
         })}
         <p className="dw-hwr-note" role="status">{deck?.refusal ?? reelNote}</p>
-      </div>, thrownSlot)}
+      </div>, reachSlot)}
     </div>
   );
 }

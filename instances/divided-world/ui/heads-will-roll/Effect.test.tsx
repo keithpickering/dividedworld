@@ -535,14 +535,15 @@ describe('Heads Will Roll: where it fills', () => {
     expect(document.querySelector('[data-kb-hwr]')!.hasAttribute('data-kb-bleed')).toBe(true);
   });
 
-  test('the sky is in the ground band and the heads in the thrown band of the content area, and the post makes no other', () => {
+  test('the sky is in the ground band and the heads in the reach band of the content area (over a spun thread\'s ORIGIN box: #1911), and the post makes no other', () => {
     places('kb-act-main');
     renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} /></div>);
     const area = document.querySelector('.kb-act-main')!;
     expect(area.querySelector(':scope > [data-kb-band="ground"] .dw-hwr-ground')).not.toBeNull();
-    const thrown = area.querySelector(':scope > [data-kb-band="thrown"]')!;
-    expect(thrown.querySelector('.dw-hwr-heads')).not.toBeNull();
-    expect(thrown.querySelectorAll('button.dw-hwr-head')).toHaveLength(heads().length);
+    const reach = area.querySelector(':scope > [data-kb-band="reach"]')!;
+    expect(reach, 'a reach layer').not.toBeNull();
+    expect(reach.querySelector('.dw-hwr-heads')).not.toBeNull();
+    expect(reach.querySelectorAll('button.dw-hwr-head')).toHaveLength(heads().length);
     expect(area.querySelectorAll('[data-kb-band]')).toHaveLength(2);
     expect(document.querySelector('[data-kb-hwr]')!.querySelector('.dw-hwr-ground, .dw-hwr-heads'), 'nothing of either is left in the host').toBeNull();
   });
@@ -554,7 +555,7 @@ describe('Heads Will Roll: where it fills', () => {
     expect(css.match(/\.dw-hwr-heads(?:\.dw-hwr-heads)*\s*\{[^}]*\}/u)![0]).toMatch(/pointer-events:\s*none/u);
     expect(css.match(/\.dw-hwr-head\s*\{[^}]*\}/u)![0]).toMatch(/pointer-events:\s*auto/u);
     /* The slot is the engine's, and takes none. */
-    expect((document.querySelector('[data-kb-band="thrown"] [data-kb-band-slot]') as HTMLElement).style.pointerEvents).toBe('none');
+    expect((document.querySelector('[data-kb-band="reach"] [data-kb-band-slot]') as HTMLElement).style.pointerEvents).toBe('none');
   });
 
   test('the heads come after the post\'s words in the document, so Tab reaches the words first', () => {

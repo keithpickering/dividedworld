@@ -1,7 +1,7 @@
 /*
  * Heads Will Roll (Effect.tsx): the space ground and its starfield fill the post's content area border to border, under the words; the heads lie over the same box and take
  * the pointer themselves, the layer around them none, so a link or a button in the words stays pressable. The ground is in the content area's `ground` band and the heads' layer in its
- * `thrown` band (engine/ui/cards/effect-bands.ts), whose slots fill the area; both layers are placed in px at the slot's corner by Effect.tsx (the box is the content area's), and a head is moved by `transform` alone: its size is laid out when its mass changes, never in a frame. A head is its emoji alone, with no container drawn around it.
+ * `reach` band (engine/ui/cards/effect-bands.ts), whose slots fill the area; both layers are placed in px at the slot's corner by Effect.tsx (the box is the content area's), and a head is moved by `transform` alone: its size is laid out when its mass changes, never in a frame. A head is its emoji alone, with no container drawn around it.
  *
  * Painting the body (`data-kb-bleed`) the host is no stacking context of its own: the words stand at the body's level, the bands' order puts the ground under them and the heads over both.
  */

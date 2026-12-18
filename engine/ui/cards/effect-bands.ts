@@ -1,7 +1,9 @@
 /**
  * The bands a card's pieces are drawn in (docs/plans/2026-12-18-effect-bands-design.md, section 3). A piece that is drawn outside the
- * words (a head, a sign, a splat, a curtain) lies in one of five bands, bottom to top: `ground` under the words, then `surface`,
- * `thrown`, `air` and `screen` over them. The words themselves are the content area's own flow, between `ground` and `surface`.
+ * words (a head, a sign, a splat, a curtain) lies in one of six bands, bottom to top: `ground` under the words, then `surface`,
+ * `thrown`, `air`, `reach` and `screen` over them. The words themselves are the content area's own flow, between `ground` and `surface`.
+ * `reach` holds what a reader catches or presses on the post, over everything the engine lifts, a spun thread's ORIGIN box among it
+ * (thread.css, 35), and under the tape: a piece a reader must reach is never under something else on the post (the owner, #1911).
  *
  * The engine owns one layer for each band in each content area (the box `body.ts` finds), and a slot in the layer for each piece; the
  * card renders its piece into its slot. A z-index on each piece cannot do this: a wrap above a piece that starts a stacking context of
@@ -19,12 +21,12 @@ import type { Id } from '../data/api.ts';
 import { bodyOf } from './body.ts';
 
 /** The bands an effect's piece can be drawn in, bottom to top. The words are the content area's own flow, between `ground` and `surface`. */
-export type EffectBand = 'ground' | 'surface' | 'thrown' | 'air' | 'screen';
+export type EffectBand = 'ground' | 'surface' | 'thrown' | 'air' | 'reach' | 'screen';
 
-export const EFFECT_BANDS: readonly EffectBand[] = ['ground', 'surface', 'thrown', 'air', 'screen'];
+export const EFFECT_BANDS: readonly EffectBand[] = ['ground', 'surface', 'thrown', 'air', 'reach', 'screen'];
 
 /** Each band layer's z-index in its content area. */
-export const BAND_Z: Readonly<Record<EffectBand, number>> = { ground: -1, surface: 10, thrown: 20, air: 30, screen: 40 };
+export const BAND_Z: Readonly<Record<EffectBand, number>> = { ground: -1, surface: 10, thrown: 20, air: 30, reach: 37, screen: 40 };
 
 /** Which piece a slot is for: the play (its id and its `playedAt`), the piece's name where one play draws two pieces in one band, and `beneath` for a card drawn lowest in its band. */
 export interface SlotKey {

@@ -29,7 +29,9 @@ Three questions the build raised were answered by the owner and built in the sam
 - #1911: what the engine lifts over the ink (`data-kb-over-ink`) stands at z-index 15, between `surface` and `thrown`;
   a moment's ring, tag and list at 16. The ORIGIN box, asked after separately, stands at 35, over `air` and under
   `screen`: falling effects on the opening post pass under it (`engine/ui/thread/thread.css`; `e2e/origin-effects.spec.ts`
-  test 11).
+  test 11). What a reader catches stands over the box in a sixth band, `reach`, at 37 under `screen`, and Heads Will
+  Roll's heads are drawn there (test 11b). Task 1's `EFFECT_BANDS` and `BAND_Z` name six bands, by the acceptance
+  amendment `amendments/01-effect-bands.acceptance.test.tsx`.
 - #1912: one slot shared by all of a card's plays on a post, keyed by the earliest and kept for the effect's life, is an
   engine ability, `useSharedBand`. Steel Chair is its first user.
 
@@ -49,7 +51,7 @@ Spec:
 import type { Id } from '../data/api.ts';
 /** The bands an effect's piece can be drawn in, bottom to top. The words are the content area's own flow, between `ground` and `surface`. */
 export type EffectBand = 'ground' | 'surface' | 'thrown' | 'air' | 'screen';
-export const EFFECT_BANDS: readonly EffectBand[]; // exactly ['ground', 'surface', 'thrown', 'air', 'screen']
+export const EFFECT_BANDS: readonly EffectBand[]; // exactly ['ground', 'surface', 'thrown', 'air', 'screen'] (six since the amendment: 'reach' between 'air' and 'screen')
 /** Each band layer's z-index in its content area. */
 export const BAND_Z: Readonly<Record<EffectBand, number>>; // exactly { ground: -1, surface: 10, thrown: 20, air: 30, screen: 40 }
 /** Which piece a slot is for: the play (its id and its `playedAt`), the piece's name where one play draws two pieces in one band, and `beneath` for a card drawn lowest in its band. */

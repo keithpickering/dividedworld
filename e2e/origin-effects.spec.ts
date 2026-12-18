@@ -765,6 +765,58 @@ test('11. under a glittered opening post the box is painted over the settled and
   expect(await carried(), 'further moves over the opening post\'s own words pick more up').toBeGreaterThan(held);
 });
 
+/* ------------------------------------------------------------------------------------------ 11b. heads over the box ------- */
+
+/**
+ * 11b. Heads Will Roll played on a spun thread's opening post: its heads are the post's reactions row while it is on, and they orbit the area's center, where the box
+ * stands. They are drawn in the `reach` band (engine/ui/cards/effect-bands.ts), over the box (z-index 35) and under the tape: the owner's answer on #1911, so a head
+ * passing over the box is on top there, a press there catches it, and a head reached by keys over the box is on top with its ring.
+ * Poison: the heads drawn in `thrown` again (instances/divided-world/ui/heads-will-roll/Effect.tsx): the box is then over them, and a press at a head's center lands in the box.
+ */
+test('11b. Heads Will Roll on the opening post: a head over the box is on top of it, a press there catches it, and one reached by Tab over the box is on top and reels in with Enter', async ({ page }) => {
+  const heads = page.locator('article:has(.kb-origin) .dw-hwr-head');
+  await open(page, 'heads-over-box', { frozen: true, ready: async () => { await expect(heads.first(), "the opening post's heads").toBeAttached({ timeout: 15_000 }); } });
+  /* The reader is Kooper, not the spinner whose post the opening post is, so every head is a button to catch: one for each kind (thumbs-up, fire) and the React head. */
+  await expect(heads).toHaveCount(3);
+  expect(await heads.evaluateAll((all) => all.every((h) => h.tagName === 'BUTTON')), 'every head is a button').toBe(true);
+  /* A head whose center is inside the box, a few px in from its edges, and what is on top at that center. */
+  const overBox = (want?: string) => page.evaluate((only) => {
+    const b = document.querySelector('.kb-origin')!.getBoundingClientRect();
+    for (const h of document.querySelectorAll<HTMLElement>('article:has(.kb-origin) .dw-hwr-head')) {
+      const name = h.getAttribute('data-head') ?? '';
+      if (h.closest('.kb-origin') || (only !== undefined && name !== only)) continue;
+      const r = h.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+      if (x < b.left + 4 || x > b.right - 4 || y < b.top + 4 || y > b.bottom - 4) continue;
+      const hit = document.elementFromPoint(x, y);
+      return { head: name, x, y, top: hit?.closest('.dw-hwr-head')?.getAttribute('data-head') ?? (hit?.closest('.kb-origin') ? 'the box' : hit?.tagName ?? 'nothing') };
+    }
+    return null;
+  }, want);
+  /* The clock is stopped, so the heads stand still; it is run in short steps until one stands over the box. */
+  let at = await overBox();
+  for (let i = 0; i < 300 && at === null; i++) { await run(page, 50); at = await overBox(); }
+  expect(at, 'a head passes over the box').not.toBeNull();
+  expect(at!.top, `the head over the box is on top at its center (${JSON.stringify(at)})`).toBe(at!.head);
+  const pressed = page.locator(`article:has(.kb-origin) .dw-hwr-head[data-head="${at!.head}"]`);
+  await page.mouse.click(at!.x, at!.y);
+  await expect(pressed, 'the press over the box caught the head: it is pending').toHaveAttribute('data-pending', '');
+  /* By keys: Tab to the first head, run the clock until it stands over the box, then it is on top there with its focus ring, and Enter reels it in. */
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  let focused = '';
+  for (let i = 0; i < 160 && focused === ''; i++) {
+    await page.keyboard.press('Tab');
+    focused = await page.evaluate(() => { const a = document.activeElement; return a?.classList.contains('dw-hwr-head') && !a.closest('.kb-origin') ? (a.getAttribute('data-head') ?? '') : ''; });
+  }
+  expect(focused, 'a Tab reached one of the opening post\'s heads').not.toBe('');
+  let keyed = await overBox(focused);
+  for (let i = 0; i < 300 && keyed === null; i++) { await run(page, 50); keyed = await overBox(focused); }
+  expect(keyed, 'the head reached by Tab passes over the box').not.toBeNull();
+  expect(keyed!.top, `the focused head over the box is on top, its ring with it (${JSON.stringify(keyed)})`).toBe(focused);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-head')), 'the head kept the focus').toBe(focused);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('article:has(.kb-origin) .dw-hwr-reel'), 'Enter reels the head in: a bar shows the reel').toBeVisible();
+});
+
 /* ------------------------------------------------------------------------------------------ 12 to 14. the cost ---- */
 
 /** Waits for a number of animation frames in the page. */

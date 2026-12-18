@@ -20,9 +20,9 @@ const names = (area: HTMLElement, band: EffectBand) =>
   });
 
 describe('bands', () => {
-  test('the five bands and their z-indexes', () => {
-    expect([...EFFECT_BANDS]).toEqual(['ground', 'surface', 'thrown', 'air', 'screen']);
-    expect({ ...BAND_Z }).toEqual({ ground: -1, surface: 10, thrown: 20, air: 30, screen: 40 });
+  test('the six bands and their z-indexes', () => {
+    expect([...EFFECT_BANDS]).toEqual(['ground', 'surface', 'thrown', 'air', 'reach', 'screen']);
+    expect({ ...BAND_Z }).toEqual({ ground: -1, surface: 10, thrown: 20, air: 30, reach: 37, screen: 40 });
   });
 });
 
@@ -479,6 +479,11 @@ describe('what the engine lifts over the ink, among the bands (#1911)', () => {
     const box = z(threadCss, '[data-kb-content-area] :where(.kb-origin)[data-kb-over-ink]');
     expect(box).toBeGreaterThan(BAND_Z.air);
     expect(box).toBeLessThan(BAND_Z.screen);
+  });
+  test('what a reader catches or presses (`reach`) stands over the ORIGIN box and under the tape: a head passing over the box is on top of it (the owner, #1911)', () => {
+    const box = z(threadCss, '[data-kb-content-area] :where(.kb-origin)[data-kb-over-ink]');
+    expect(BAND_Z.reach).toBeGreaterThan(box);
+    expect(BAND_Z.reach).toBeLessThan(BAND_Z.screen);
   });
   test("the moment's ring, its tag and its list stand just over what is lifted, and under thrown too", () => {
     const lifted = z(threadCss, '[data-kb-content-area] [data-kb-over-ink]');

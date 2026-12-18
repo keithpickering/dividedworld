@@ -12,11 +12,11 @@ const T1 = '2026-01-01T00:00:00Z';
 const k = (play: string, at = T1, extra: Partial<SlotKey> = {}): SlotKey => ({ play, at, ...extra });
 
 describe('names', () => {
-  test('EFFECT_BANDS is the five bands, bottom to top', () => {
-    expect([...EFFECT_BANDS]).toEqual(['ground', 'surface', 'thrown', 'air', 'screen']);
+  test('EFFECT_BANDS is the six bands, bottom to top', () => {
+    expect([...EFFECT_BANDS]).toEqual(['ground', 'surface', 'thrown', 'air', 'reach', 'screen']);
   });
   test('BAND_Z is exactly the z-index of each band', () => {
-    expect({ ...BAND_Z }).toEqual({ ground: -1, surface: 10, thrown: 20, air: 30, screen: 40 });
+    expect({ ...BAND_Z }).toEqual({ ground: -1, surface: 10, thrown: 20, air: 30, reach: 37, screen: 40 });
   });
 });
 
@@ -31,7 +31,7 @@ describe('the layer', () => {
   });
 
   test('has the inline style of an overlay, with each side set one by one to 0px', () => {
-    for (const band of ['ground', 'surface', 'thrown', 'air', 'screen'] as const) {
+    for (const band of ['ground', 'surface', 'thrown', 'air', 'reach', 'screen'] as const) {
       const area = div();
       bandSlot(area, band, k('p1'));
       const layer = layerOf(area, band)[0]!;
