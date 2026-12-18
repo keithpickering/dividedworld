@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAcceptance, ACCEPTANCE_FROM } from './check-acceptance.mjs';
+import { planPrs, taskId } from './acceptance.mjs';
 
 let pass = 0;
 const failures = [];
@@ -200,6 +201,56 @@ try {
   check('vi.useFakeTimers() is green', green(mk({ testText: 'vi.useFakeTimers();\nmock.timers.enable();\n' })));
   check('an e2e acceptance test is read for mocks', redNaming(mk({ extra: { 'e2e/flow.acceptance.spec.ts': "vi.mock('../src/level.ts');\n" } }), 'e2e/flow.acceptance.spec.ts'));
   check('an e2e acceptance test is not read for imports', green(mk({ extra: { 'e2e/flow.acceptance.spec.ts': "import { helper } from '../src/helper.ts';\n" } })));
+}
+
+/* A plan's PR: lines: planPrs, and checkAcceptance reporting what it finds. */
+{
+  const tasksFrom = (first) => (...lines) => '# Plan\n\n' + lines.map((l, i) => `## Task ${i + first}. A thing\n\n${l === undefined ? '' : l + '\n'}Acceptance: by eye: look\n\n`).join('');
+  const tasks = tasksFrom(1);
+  /* The scratch pack lays a test for Task 1, so a plan judged as a whole by checkAcceptance numbers its tasks from 5. */
+  const tasks5 = tasksFrom(5);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const forms = planPrs(tasks('PR: 1', 'PR: 1', 'PR: 2', 'PR: 3, after 1', 'PR: 4,after none', 'PR: 5 , after 3 ,1, 3'));
+  check(
+    'planPrs: the forms give their after, and a PR keeps its tasks in order',
+    same(forms, { prs: [{ pr: 1, after: [], tasks: ['1', '2'] }, { pr: 2, after: [1], tasks: ['3'] }, { pr: 3, after: [1], tasks: ['4'] }, { pr: 4, after: [], tasks: ['5'] }, { pr: 5, after: [1, 3], tasks: ['6'] }], problems: [] }),
+    JSON.stringify(forms),
+  );
+  check('planPrs: no PR line is one PR of every task', same(planPrs(tasks(undefined, undefined)), { prs: [{ pr: 1, after: [], tasks: ['1', '2'] }], problems: [] }));
+  check('planPrs: no task section is nothing', same(planPrs('# P\n\nPR: 1\n'), { prs: [], problems: [] }));
+  const bad = planPrs(tasks('PR: 1', 'PR: 2, after oops', 'PR: 2'));
+  check('planPrs: a malformed line is a problem with the task id and the whole line, and the rest still parse', bad.problems.length === 1 && bad.problems[0].includes('task 2') && bad.problems[0].includes('PR: 2, after oops') && same(bad.prs.map((p) => p.tasks), [['1'], ['3']]), JSON.stringify(bad));
+  for (const text of ['0', '01', '+1', '-1', '1, After none', '1, after none, 2', '1, after', '1 after none', '1, after 0', '1, after 1,', '']) {
+    check(`planPrs: "PR: ${text}" is a problem`, planPrs(tasks(`PR: ${text}`)).problems.length === 1);
+  }
+  const some = planPrs(tasks('PR: 1', undefined, undefined));
+  check('planPrs: a task without a line where others have one is a problem each', some.problems.length === 2 && some.problems[0].includes('task 2') && some.problems[1].includes('task 3'), JSON.stringify(some));
+  check('planPrs: a first task not in PR 1 is a problem', planPrs(tasks('PR: 2', 'PR: 2')).problems.length === 1);
+  check('planPrs: a PR that skips one is a problem', planPrs(tasks('PR: 1', 'PR: 3')).problems.length === 1);
+  check('planPrs: tasks of one PR not together are a problem', planPrs(tasks('PR: 1', 'PR: 2', 'PR: 1')).problems.length === 1);
+  check('planPrs: a line differing in its PR is a problem', planPrs(tasks('PR: 1', 'PR: 2, after none', 'PR: 2')).problems.length === 1);
+  check('planPrs: an after not below its PR is a problem', planPrs(tasks('PR: 1', 'PR: 2, after 2')).problems.length === 1 && planPrs(tasks('PR: 1, after 1')).problems.length === 1);
+  check('planPrs: two lines in a task are a problem', planPrs(tasks('PR: 1\nPR: 1')).problems.length === 1);
+  check('planPrs: an indented or bulleted line is no line', same(planPrs(tasks('  PR: 3', '- PR: 3')), { prs: [{ pr: 1, after: [], tasks: ['1', '2'] }], problems: [] }));
+  const noId = planPrs('## Task\n\nPR: 1\n\n## Task 7. Real\n\nPR: 1\n');
+  check('planPrs: a heading with no id is a problem and no task', noId.problems.length === 1 && same(noId.prs, [{ pr: 1, after: [], tasks: ['7'] }]), JSON.stringify(noId));
+  let threw = false;
+  try {
+    for (const t of ['', '## Task\nPR:', '## Task 1\nPR: ' + '9'.repeat(5000), '## Task 1\r\nPR: 1\r\n']) planPrs(t);
+  } catch {
+    threw = true;
+  }
+  check('planPrs never throws', !threw);
+  check('taskId reads a heading the way checkPlan does', taskId('## Task 3. A title') === '3' && taskId('## Task 4: x') === '4' && taskId('## Task') === undefined);
+
+  const planOf = (body) => ({ planDate: ACCEPTANCE_FROM, plan: body });
+  const prefixed = (root) => run(root).filter((p) => p.startsWith(`docs/plans/${ACCEPTANCE_FROM}-demo-plan.md: `));
+  const lacking = '# Plan\n\n## Task 5. One\n\nPR: 1\nAcceptance: by eye: x\n\n## Task 6. Two\n\nAcceptance: by eye: x\n';
+  check('poison: a plan whose second task lacks its PR: line is red, naming the plan and the task', prefixed(mk(planOf(lacking))).some((p) => p.includes('task 6')), run(mk(planOf(lacking))).join('|'));
+  check('checkAcceptance: every planPrs problem is carried, prefixed', prefixed(mk(planOf(tasks5('PR: 2', 'PR: 2, after oops')))).length === planPrs(tasks5('PR: 2', 'PR: 2, after oops')).problems.length);
+  check('checkAcceptance: a plan with no PR line adds none', green(mk(planOf(tasks5(undefined, undefined)))));
+  check('checkAcceptance: a plan with good PR lines is green', green(mk(planOf(tasks5('PR: 1', 'PR: 2')))));
+  check('checkAcceptance: a plan before ACCEPTANCE_FROM is not held to PR lines', green(mk({ planDate: dayBefore(ACCEPTANCE_FROM), plan: lacking })));
 }
 
 /* A bad manifest. */
