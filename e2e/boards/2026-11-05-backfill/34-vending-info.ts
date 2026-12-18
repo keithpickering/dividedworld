@@ -19,8 +19,9 @@
  *  - The title is the frame's heading in the glass's display face at 52px, as the play form's is, where the board draws 60px (see above for where its size is held).
  *  - The frame's bar holds the eyebrow, the title and Close at the top and the body (the face beside the price and the rules) starts under it, so the face stands
  *    where the bar ends and not beside the eyebrow as the board draws it: `BAR` and `FACE`.
- *  - The rules are the instance's own sentence, which says what the board's two paragraphs say in one (the long post's cost last); the board's words are found
- *    as the build's by `buildName`, and only the rules' place is held.
+ *  - The rules' prose is gone: the card info draws a facts table (its rows) and, under an EFFECT heading, the effect, where the board draws the rules' paragraphs
+ *    (docs/plans/2026-12-17-card-info-plan.md, Task 5). The board's rules column is matched to the table's first row ("Rarity Common"), which stands where the rules'
+ *    first line stood, and only its place is held; the effect under the table has no part on the board.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
 
@@ -38,9 +39,6 @@ const part = (id: string, role: string, name: string, more: Partial<Landmark> = 
 const BAR = { x: -308, y: -6 } as const;
 const FACE = { x: 8, y: 103 } as const;
 
-/** The instance's rules for Whoops!, in its own words (instances/divided-world/ui/cards.ts), where the board draws two shorter paragraphs. */
-const RULES = "A Salty card. It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. Playing it on a long post costs 0.25 more for every 500 characters, 2.00 at most.";
-
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/34-vending-info',
   size: { width: 1440, height: 1000 },
@@ -56,7 +54,7 @@ const manifest: BoardManifest = {
      * The face and the rules stand a `2xl` step apart, 48px where the board draws 40 (docs/plans/2026-12-03-glass-language-design.md section 10), so the column of the words begins 8px further right (16px in all with the shift above).
      */
     part('price', 'text', '1.00 to buy · more to play on a long post', { buildShift: { x: 16, y: -2 } }),
-    part('rules', 'text', "It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink.", { buildShift: { x: 16, y: -11 }, buildName: RULES }),
+    part('rules', 'text', "It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink.", { buildRole: 'row', buildName: 'Rarity Common', buildShift: { x: 16, y: -11 } }),
   ],
 };
 

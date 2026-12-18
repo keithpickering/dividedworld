@@ -57,13 +57,14 @@
 
 .kb-facts-effect-head {
   margin: var(--kb-glass-space-m) 0 var(--kb-glass-space-2xs);
+  font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
   color: var(--kb-glass-ready-text);
 }
-.kb-facts-effect { margin: 0; line-height: var(--kb-glass-leading-open); color: var(--kb-glass-text); }
+.kb-facts-effect { margin: 0; font-family: var(--kb-glass-font-body); line-height: var(--kb-glass-leading-open); color: var(--kb-glass-text); }
 
 /* At a phone's width a row's label stands over its value, and nothing scrolls sideways. */
 @media (max-width: 600px) {
