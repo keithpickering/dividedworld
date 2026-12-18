@@ -907,12 +907,14 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     const canvas = sudsEl;
     const host = sudsHost.current;
     if (!near || !built || !fixed) return;
-    if (!canvas || !sudsSpan) {
+    if (!sudsSpan) {
       /* No band near: no canvas is mounted, so what was in the air goes and a brush's suds are thrown to nothing. */
       if (sudsLive.current) suds.unregister(host);
       sudsLive.current = false;
       return;
     }
+    /* A band is near but the canvas is not there: it is moving to another play's slot (a play was added or the top one ended), which arrives a render on. The suds in the air stay, and are registered with the new canvas when it comes. */
+    if (!canvas) return;
     suds.register(host, canvas, box, sudsDpr, topInk, sudsTop);
     sudsLive.current = true;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the span is its top and height

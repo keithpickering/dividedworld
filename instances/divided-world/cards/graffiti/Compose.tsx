@@ -28,6 +28,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { forgedList, forgedSet } from '../../../../engine/bbcode/quoted.ts';
 import { contentOf } from '../../../../engine/rules/anchor.ts';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
@@ -471,6 +472,10 @@ export function Compose({ post, box, under, submit, cancel, hold, ready, childre
     return () => watch.disconnect();
   }, [under, box]);
   const size = cell && cell.w > 0 && cell.h > 0 ? { w: cell.w, h: cell.h } : box && box.w > 0 && box.h > 0 ? box : null;
+  /* The draft belongs with the wall: in the `surface` band, lowest in it (`beneath`), as the wall's own slot is (Effect.tsx), so a band over it is a splat's or a sign's and never the draft's own band. The slot fills the area's padding box, the box the drawing is sized to, so it is placed from the slot's corner. */
+  const underRef = useRef<HTMLElement | null>(null);
+  underRef.current = under;
+  const slot = useBand(underRef, 'surface', under && size ? { play: post.id, at: '', piece: 'draft', beneath: true } : null);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !size) return;
@@ -479,13 +484,13 @@ export function Compose({ post, box, under, submit, cancel, hold, ready, childre
     canvas.height = Math.ceil(size.h * q);
     const ctx = canvas.getContext('2d');
     if (ctx) paintWall(ctx, size, dpr, draft ? [draft] : NO_ACTS);
-  }, [draft, size, dpr]);
+  }, [draft, size, dpr, slot]);
 
   const onBox: CSSProperties = size ? { left: cell ? cell.left : 0, top: cell ? cell.top : 0, width: size.w, height: size.h } : {};
   return (
     <>
       <Marked post={post}>{children}</Marked>
-      {under && size && createPortal(<canvas ref={canvasRef} className="kb-graffiti-ink" data-kb-effect-ink aria-hidden="true" style={onBox} />, under)}
+      {slot && size && createPortal(<canvas ref={canvasRef} className="kb-graffiti-ink" data-kb-effect-ink aria-hidden="true" style={{ left: 0, top: 0, width: size.w, height: size.h }} />, slot)}
       <DrawMode
         box={size} post={post} covered={0 /* a play makes its own wall: a post holds one live wall at a time (stack 1), so a new wall covers nothing; a Draw on a wall that is there is DrawMode with its `covered` */} most={most} dockHost={dockHost} dockPending={dockHost === null} asks={false}
         submit={(first) => submit({}, first)} cancel={cancel} hold={hold} onDraft={setDraft} overlayStyle={onBox} overlayHost={under}

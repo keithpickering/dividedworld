@@ -202,15 +202,22 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
       else shown.add(play.id);
     }
     /* The note lies in a slot that fills the area's padding box, and is placed against `.dw-this`: its corner from the slot's, and its width. This is written before the note's height is read, so the height is the one at `.dw-this`'s width and not the area's. */
-    const fit = (note: HTMLElement) => {
-      const slot = note.parentElement!.getBoundingClientRect();
+    const fit = (note: HTMLElement, rects: ReadonlyMap<HTMLElement, DOMRect>) => {
+      const slot = rects.get(note.parentElement!)!;
       const left = `${Math.round((box.left - slot.left) * 100) / 100}px`, width = `${box.width}px`;
       if (note.style.left !== left) note.style.left = left;
       if (note.style.right !== 'auto') note.style.right = 'auto';
       if (note.style.width !== width) note.style.width = width;
       return slot;
     };
-    for (const id of shown) fit(noteOf.get(id)!);
+    /* A slot's rect is read once for a pass, before the pass writes: the notes are absolute in it, so what is written moves nothing of it, and a read after each write would be a layout each. */
+    const rectsOf = (ids: Iterable<string>) => {
+      const rects = new Map<HTMLElement, DOMRect>();
+      for (const id of ids) { const slot = noteOf.get(id)!.parentElement!; if (!rects.has(slot)) rects.set(slot, slot.getBoundingClientRect()); }
+      return rects;
+    };
+    const widthPass = rectsOf(shown);
+    for (const id of shown) fit(noteOf.get(id)!, widthPass);
     const read = (): Spot[] => wedges.flatMap(({ play }): Spot[] => {
       const gap = gapOf.get(play.id), note = noteOf.get(play.id);
       if (!gap || !note || !shown.has(play.id)) return [];
@@ -238,9 +245,10 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
     }
     /* A height written moves every line below it; the tops are read again, and the heights, which do not depend on them, come out the same. */
     if (wrote) laid = layOut(read(), box.width);
+    const topPass = rectsOf(laid.map((l) => l.id));
     for (const l of laid) {
       const note = noteOf.get(l.id)!;
-      const slot = fit(note);
+      const slot = fit(note, topPass);
       const top = `${Math.round((l.noteTop + box.top - slot.top) * 100) / 100}px`;
       if (note.style.top !== top) note.style.top = top;
       const path = note.querySelector('path');
