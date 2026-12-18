@@ -10,6 +10,7 @@
  * never in the roster.
  */
 import type { SystemContent } from '../../../engine/rules/types.ts';
+import { calendar } from './calendar.ts';
 import { deepFreeze } from '../../../engine/rules/instance.ts';
 import { fangame } from './personas/fangame.ts';
 import { ontopic } from './personas/ontopic.ts';
@@ -45,6 +46,7 @@ export const system: SystemContent = Object.freeze({
   realWorld,
   scrubWords,
   wheelhouse,
+  calendar,
   nameStyle,
   nameStyleBrief,
 });
