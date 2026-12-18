@@ -16,7 +16,7 @@ pages, by hand; nothing in the build fetches.
 before the functions deploy (the release-order design, D3), so the new functions meet a row that holds it, and the old
 functions drop a field they do not know (D4). The migration's `apply_meeting` takes a payload with or without `pitch`,
 so the minutes between the schema job and the functions job need nothing. The migration is numbered above main's newest
-when the build begins (the pack names it `0493`; if main has moved past it, the build renumbers the migration and lays its test under the
+when the build begins (the pack names it `0494`; if main has moved past it, the build renumbers the migration and lays its test under the
 new number by an amendment, as `docs/plans/2026-12-13-outbox-kick-acceptance/amendments/` did, and the PR waits on the
 owner for it).
 
@@ -147,13 +147,13 @@ Acceptance: `instances/divided-world/pitches-weekly.acceptance.test.ts`
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0493_staff_pitches.sql` (new; its header lists what it adds, its masks and its ways out,
-as 0477's does), `supabase/tests/0493-staff-pitches.sql` (the builder's tests). Everything in the Spec. `apply_meeting`
+**Files:** `supabase/migrations/0494_staff_pitches.sql` (new; its header lists what it adds, its masks and its ways out,
+as 0477's does), `supabase/tests/0494-staff-pitches.sql` (the builder's tests). Everything in the Spec. `apply_meeting`
 is redefined from 0477's text with the pitch added and nothing else changed; `staff_notes_recent` from 0085's;
 `setting_pool` from 0421's. `DIGEST_PARTS` (`engine/system/digest.ts`) gains `{ key: 'pitches', fn: 'digest_pitches' }`
 in Task 4, so the part's SQL is here and its reading there.
 
-Boundary: supabase/migrations/0493_staff_pitches.sql
+Boundary: supabase/migrations/0494_staff_pitches.sql
 
 Spec:
 
@@ -242,7 +242,7 @@ Every new function is `security definer`, revoked from `public, anon, authentica
 | `digest_pitches` | a written pitch with its thread's title, replies and reactions; a passed one with its `why` and nulls |
 | `setting_pool` with `pitchesWeekly` 7, 8, absent | null, a problem naming it, null |
 
-Acceptance: `supabase/tests/0493-staff-pitches.acceptance.sql`
+Acceptance: `supabase/tests/0494-staff-pitches.acceptance.sql`
 
 ## Task 4. The meeting asks for a pitch, and the digest shows its material
 
@@ -341,7 +341,7 @@ Spec: in a meeting that is held (`status: 'ok'`):
   source_kind, source_text}`: a source `fN` is `'feed'` with that title as shown, a source `dN` is `'day'` with
   `<year>: <line>`, no source is both null. No pitch: `pitch` is left out of the payload.
 - **The outcome.** `ok` gains `pitch: 'stored' | 'none' | string` as `apply_meeting` returned it (`'none'` where the
-  database said nothing, a database before 0493).
+  database said nothing, a database before 0494).
 - A read of `pitches_left` or `pitch_boards` that fails costs the meeting its pitch only: `pitchesLeft` 0, a note on
   the outcome's `notes` naming the read; the meeting goes on. A transport failure stops the run as everywhere.
 

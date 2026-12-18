@@ -1,4 +1,4 @@
--- Staff pitches (docs/plans/2026-12-18-staff-pitches-plan.md, Task 3; boundary supabase/migrations/0493_staff_pitches.sql): the staff_pitches table, the week's
+-- Staff pitches (docs/plans/2026-12-18-staff-pitches-plan.md, Task 3; boundary supabase/migrations/0494_staff_pitches.sql): the staff_pitches table, the week's
 -- count (pitches_left), the boards a pitch may name (pitch_boards), apply_meeting's pitch, open_pitches, write_pitch_thread, pass_pitch, drop_pitch, the passes
 -- in staff_notes_recent, the digest's part digest_pitches, setting_pool's pitchesWeekly, and the doors of every new function. One file, one case: it raises an
 -- exception when a check fails.

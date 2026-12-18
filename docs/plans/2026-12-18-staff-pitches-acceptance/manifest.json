@@ -11,7 +11,7 @@
       "instances/divided-world/index.ts"
     ],
     "3": [
-      "supabase/migrations/0493_staff_pitches.sql"
+      "supabase/migrations/0494_staff_pitches.sql"
     ],
     "4": [
       "engine/system/meeting.ts",
@@ -76,14 +76,14 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0493_staff_pitches.sql",
-      "target": "supabase/migrations/0493_staff_pitches.sql",
+      "source": "files/supabase/migrations/0494_staff_pitches.sql",
+      "target": "supabase/migrations/0494_staff_pitches.sql",
       "task": "3",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0493-staff-pitches.acceptance.sql",
-      "target": "supabase/tests/0493-staff-pitches.acceptance.sql",
+      "source": "files/supabase/tests/0494-staff-pitches.acceptance.sql",
+      "target": "supabase/tests/0494-staff-pitches.acceptance.sql",
       "task": "3",
       "kind": "test"
     },

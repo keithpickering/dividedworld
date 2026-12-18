@@ -36,7 +36,7 @@ const memory = (hobby: string) => ({ hobby: { name: hobby, since: '2026-12-01', 
 interface Fake {
   pitchesLeft?: number;
   boards?: { slug: string; name: string }[];
-  /** What apply_meeting returns for `pitch`; absent: it says nothing of one (a database before 0493). */
+  /** What apply_meeting returns for `pitch`; absent: it says nothing of one (a database before 0494). */
   applyPitch?: string;
   /** A read that fails: the function's name and the error it raises. */
   fails?: Record<string, Error>;
