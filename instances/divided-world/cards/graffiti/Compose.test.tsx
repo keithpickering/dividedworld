@@ -153,7 +153,8 @@ describe('Compose, on the post a card is played on', () => {
     const slot = draft.closest('[data-kb-band-slot]')!;
     expect(slot.parentElement!.firstElementChild, 'lowest in its band').toBe(slot);
     /* Paint already on the wall (a play before now) lies under the draft; a splat or a sign (not `beneath`) lies over it. */
-    const wall = bandSlot(area, 'surface', { play: 'w1', at: '2026-01-01T00:00:00.000Z', beneath: true });
+    /* A wall played by a server whose clock is ahead of this reader's (or written with an offset, not a Z) still lies under the draft. */
+    const wall = bandSlot(area, 'surface', { play: 'w1', at: '2999-01-01T00:00:00+00:00', beneath: true });
     const splat = bandSlot(area, 'surface', { play: 's1', at: '2026-01-01T00:00:00.000Z' });
     expect(Array.from(slot.parentElement!.children), 'the wall, the draft, then the splat').toEqual([wall, slot, splat]);
     expect([draft.style.left, draft.style.top], 'placed from the slot\'s corner').toEqual(['0px', '0px']);

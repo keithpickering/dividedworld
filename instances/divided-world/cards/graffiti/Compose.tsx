@@ -475,9 +475,9 @@ export function Compose({ post, box, under, submit, cancel, hold, ready, childre
   /* The draft belongs with the wall: in the `surface` band among the `beneath` slots, as the wall's own slot is (Effect.tsx), over the paint already there, so a band over it is a splat's or a sign's and never the draft's own band. The slot fills the area's padding box, the box the drawing is sized to, so it is placed from the slot's corner. */
   const underRef = useRef<HTMLElement | null>(null);
   underRef.current = under;
-  /* The draft is newer than any paint already on the wall, so it sorts after the wall's plays among the `beneath` slots: its time is when draw mode opened. */
-  const [opened] = useState(() => new Date().toISOString());
-  const slot = useBand(underRef, 'surface', under && size ? { play: post.id, at: opened, piece: 'draft', beneath: true } : null);
+  /* The draft is newer than any paint already on the wall, so it sorts after the wall's plays among the `beneath` slots. Its `at` is no time but a string after
+     every time however written (slots compare `at` as a string), so neither a server clock ahead of this reader's nor an offset written `+00:00` puts it under the wall. */
+  const slot = useBand(underRef, 'surface', under && size ? { play: post.id, at: '\uffff', piece: 'draft', beneath: true } : null);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !size) return;

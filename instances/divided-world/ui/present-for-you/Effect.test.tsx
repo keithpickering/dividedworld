@@ -1112,6 +1112,8 @@ describe('the unwrap', () => {
         const { unmount, container } = draw({ author: true, area: true });
         expect(watched).toContain(container.querySelector('.dw-present-room'));
         expect(watched).toContain(screen.getByTestId('area'));
+        /* The words above the room, which can grow inside the post's min-height and move the room without resizing it or the area. */
+        expect(watched).toContain(screen.getByText('Hello.'));
         at.room = { left: 90, top: 250, width: 80, height: 100 };
         act(() => { for (const c of calls) c(); });
         const face = openButton()!.closest<HTMLElement>('.dw-present-face')!;

@@ -140,7 +140,7 @@ const samePlace = (a: Place, b: Place): boolean => Math.abs(a.left - b.left) < 0
 /**
  * A box drawn in its play's slot of the `surface` band (one piece for the play, so it is named by the play alone), over the room `room` holds for it in the words' flow. The slot fills the content
  * area's padding box (or the host, where there is no area), so the box is placed at the room's offset from the slot's own corner, at the room's width; the sprite's frame gives its height, which is the
- * room's. It is measured when the slot arrives and when something that moves the room changes (`className` and `roomMoved`: a fade takes the room out of the flow and into the gift's place, and a gift that landed puts it in place), and again when the room or the area is resized (the words reflowing above it); a render that changes none of these reads nothing. Until the
+ * room's. It is measured when the slot arrives and when something that moves the room changes (`className` and `roomMoved`: a fade takes the room out of the flow and into the gift's place, and a gift that landed puts it in place), and again when the room, the area or what stands above the room is resized (the words reflowing above it); a render that changes none of these reads nothing. Until the
  * first measure it is drawn hidden. The slot takes no pointer; the box sets its own (present.css).
  */
 function OnSurface({ host, room, play, at, className, roomMoved, faceRef, children }: { readonly host: RefObject<HTMLElement | null>; readonly room: () => HTMLElement | null; readonly play: Id; readonly at: string; readonly className: string; readonly roomMoved: string; readonly faceRef: (el: HTMLElement | null) => void; readonly children: ReactNode }) {
@@ -164,8 +164,11 @@ function OnSurface({ host, room, play, at, className, roomMoved, faceRef, childr
     /* The slot's layer is a child of the area (or of the host where there is none): the box the slot fills. */
     const area = into.parentElement?.parentElement;
     if (area) watch.observe(area);
+    /* What stands above the box's slot in the flow (the post's words): it can grow inside the post's min-height and move the room down without resizing the room
+       or the area. One that grows while another shrinks by as much moves nothing. */
+    for (let above = host.current?.previousElementSibling; above; above = above.previousElementSibling) watch.observe(above);
     return () => watch.disconnect();
-  }, [into, measure]);
+  }, [into, measure, host]);
   if (into === null) return null;
   const style = place === null ? { visibility: 'hidden' as const } : { left: `${place.left}px`, top: `${place.top}px`, width: `${place.width}px` };
   return createPortal(<aside ref={faceRef} className={`dw-present-face${className}`} style={style}>{children}</aside>, into);
