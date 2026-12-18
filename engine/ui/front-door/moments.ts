@@ -10,8 +10,10 @@ import type { Act, PlayMoment } from '../data/api.ts';
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
-/** The most plays a post holds: a minute for each, all before the next post's day. */
+/** The minutes a post's plays are staged in: the day before the next post. Play `j` lands at minute `j + 1`. */
 const PLAYS_IN_A_DAY = 1440;
+/** The most plays a door post holds: those whose minutes fall before the next post (`frontDoorProblems` holds the door to it). */
+export const MOST_POST_PLAYS = PLAYS_IN_A_DAY - 1;
 
 /** The door's own "now", the instant its rows, ends and effects are judged at. */
 export const STAGED_NOW = '2026-01-01T00:00:00.000Z';

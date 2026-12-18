@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { STAGED_NOW, stagedMoment, stagedPlayAt, stagedPostAt } from './moments.ts';
+import { MOST_POST_PLAYS, STAGED_NOW, stagedMoment, stagedPlayAt, stagedPostAt } from './moments.ts';
 
 const DAY = 86_400_000;
 const act = (id: string) => ({ id, createdAt: `2026-01-01T00:00:0${id.length}.000Z` }) as never;
@@ -16,6 +16,15 @@ describe('the door\'s staged times (design 2)', () => {
     assert.throws(() => stagedPostAt(Number.NaN, 3), RangeError);
     assert.throws(() => stagedPlayAt(0, Number.NaN, 3), RangeError);
   });
+  test('Infinity, negatives, fractions and places past the end are refused', () => {
+    for (const [i, n] of [[Infinity, 3], [-1, 3], [0.5, 3], [3, 3], [0, 2.5]] as const) assert.throws(() => stagedPostAt(i, n), RangeError, `post ${i} of ${n}`);
+    for (const j of [-1, 1.5, Infinity, 1440]) assert.throws(() => stagedPlayAt(0, j, 3), RangeError, `play ${j}`);
+  });
+  test('the last play a post holds lands before the next post, and the last post\'s before STAGED_NOW', () => {
+    assert.equal(MOST_POST_PLAYS, 1439);
+    assert.ok(Date.parse(stagedPlayAt(0, MOST_POST_PLAYS - 1, 2)) < Date.parse(stagedPostAt(1, 2)));
+    assert.ok(Date.parse(stagedPlayAt(1, MOST_POST_PLAYS - 1, 2)) < Date.parse(STAGED_NOW));
+  });
 });
 
 describe('stagedMoment', () => {
@@ -28,7 +37,7 @@ describe('stagedMoment', () => {
     assert.equal(m.recorded, true);
     assert.deepEqual(m.above, []);
   });
-  test('NaN is refused', () => {
-    assert.throws(() => stagedMoment(act('p'), [act('a')], Number.NaN), RangeError);
+  test('NaN, a negative, a fraction and a play past the last are refused', () => {
+    for (const j of [Number.NaN, -1, 0.5, 1]) assert.throws(() => stagedMoment(act('p'), [act('a')], j), RangeError, `play ${j}`);
   });
 });

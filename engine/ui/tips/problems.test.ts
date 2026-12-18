@@ -551,6 +551,15 @@ describe('the front door\'s stacking layers and plays in a day', () => {
   test('a stacking card whose layer does not rise names the post, card and layers', () => {
     assert.deepEqual(door2([fab(2), fab(1)]), ['front door post 0 plays "feelin-fab" at layer 1 after layer 2; a later play stacks higher']);
   });
+  test('an equal layer is no rise, and an absent layer counts as 1', () => {
+    assert.deepEqual(door2([fab(1), fab(1)]), ['front door post 0 plays "feelin-fab" at layer 1 after layer 1; a later play stacks higher']);
+    assert.deepEqual(door2([fab(), fab()]), ['front door post 0 plays "feelin-fab" at layer 1 after layer 1; a later play stacks higher']);
+  });
+  test('a non-stacking card may fall, and another card between plays is no part of the rise', () => {
+    const whoops = (layer: number) => ({ card: 'whoops', by: 'a', config: { seed: 1 }, layer });
+    assert.deepEqual(door2([whoops(2), whoops(1)]), []);
+    assert.deepEqual(door2([fab(1), whoops(5), fab(2)]), []);
+  });
   test('[holds] a rising stack raises nothing', () => {
     assert.deepEqual(door2([fab(1), fab(2)]), []);
   });

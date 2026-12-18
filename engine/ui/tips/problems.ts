@@ -23,6 +23,7 @@ import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
 import { contentOf, type Attachment } from '../../rules/anchor.ts';
 import { frontDoorId } from '../front-door/ids.ts';
+import { MOST_POST_PLAYS } from '../front-door/moments.ts';
 import { iconNames, parse as parseProse } from '../guide/markdown.ts';
 import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
@@ -389,9 +390,6 @@ function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<Inst
   return out;
 }
 
-/** The most plays a door post holds: a staged minute each, all within the day before the next post (front-door/moments.ts). */
-const MOST_DOOR_PLAYS = 1439;
-
 /** The front door held to the instance: each problem names the post by its index, and a play by its index in the post. */
 function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const door = ui.frontDoor;
@@ -444,7 +442,7 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
       if (before !== undefined && layer <= before) out.push(`front door post ${i} plays "${play.card}" at layer ${layer} after layer ${before}; a later play stacks higher`);
       lastLayer.set(play.card, layer);
     });
-    if ((post.plays ?? []).length > MOST_DOOR_PLAYS) out.push(`front door post ${i} has ${(post.plays ?? []).length} plays; a post holds at most 1,439`);
+    if ((post.plays ?? []).length > MOST_POST_PLAYS) out.push(`front door post ${i} has ${(post.plays ?? []).length} plays; a post holds at most ${MOST_POST_PLAYS.toLocaleString('en-US')}`);
     (post.plays ?? []).forEach((play, j) => {
       if (!keys.has(play.by)) out.push(`front door post ${i} has a play by "${play.by}", who is not in the cast`);
       if (!cards.has(play.card)) out.push(`front door post ${i} plays "${play.card}", which has no CardUi`);
