@@ -703,6 +703,13 @@ describe('Console Slog in its monitor', () => {
     expect([...host[0]!.querySelectorAll('[data-kb-band-slot] > *')].map(name)).toEqual(['ground', 'corners', 'glow']);
   });
 
+  test('the ground slot is the play\'s: it names the play, so a later play\'s terminal lies over an earlier one\'s', () => {
+    sized();
+    mount({ area: true });
+    const slot = document.querySelector('[data-kb-band="ground"] > [data-kb-band-slot]')!;
+    expect(slot).toHaveAttribute('data-kb-play', play.id);
+  });
+
   test('the terminal\'s ground, corners and glow lie in the ground band of the content area, the layers over the words stay in the host, and the post makes no other band', () => {
     sized();
     mount({ area: true });

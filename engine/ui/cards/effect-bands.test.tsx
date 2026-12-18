@@ -89,6 +89,14 @@ describe('slots', () => {
     }
   });
 
+  test('two named pieces of one play are ordered by name, asked in either order', () => {
+    for (const asked of [['b', 'a'], ['a', 'b']]) {
+      const area = div();
+      for (const piece of asked) bandSlot(area, 'air', { play: 'p', at: '2026-01-01', piece });
+      expect(names(area, 'air')).toEqual(['p/a', 'p/b']);
+    }
+  });
+
   test('a drop empties the layer, leaves other bands and other areas, and a repeat drop is harmless', () => {
     const area = div();
     const other = div();
@@ -219,6 +227,21 @@ describe('useBand', () => {
     dropSlot(slot);
     expect(slot.isConnected).toBe(false);
     unmount();
+  });
+
+  test('a host element replaced in the same area asks again, takes no hold of its own, and the slot goes with the component', () => {
+    function Swap(props: { id: string }) {
+      const host = useRef<HTMLDivElement>(null);
+      const slot = useBand(host, 'air', KEY);
+      return <div key={props.id} ref={host} data-testid="host">{slot ? 'in' : 'out'}</div>;
+    }
+    const { rerender, unmount } = render(inArea(<Swap id="one" />));
+    const area = screen.getByTestId('area');
+    const slot = bandLayers(area, 'air')[0]!.firstElementChild as HTMLElement;
+    rerender(inArea(<Swap id="two" />));
+    expect(bandLayers(area, 'air')[0]!.firstElementChild, 'the same slot again').toBe(slot);
+    unmount();
+    expect(slot.parentElement, 'one hold was given back on the swap, the last on unmount').toBeNull();
   });
 
   test('a host mounted after the key is given gets its slot with the next commit', () => {

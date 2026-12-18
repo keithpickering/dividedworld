@@ -49,7 +49,7 @@ const hub = vi.hoisted(() => ({
   /** What the mocked `dentImages` calls (a spy made in `beforeEach`, so the effect's arguments can be read): fixed addresses from the play's id. */
   images: undefined as unknown as import('vitest').Mock<(play: string, ...rest: unknown[]) => { bend: string; shade: string; light: string }>,
   /** The puffs the effect mounted (Puff.tsx is drawn by its own test): the props each was given, in order. */
-  puffs: [] as { key: string | null; spout: { x: number; y: number }; place: string; host: HTMLElement }[],
+  puffs: [] as { key: string | null; spout: { x: number; y: number }; place: string; host: HTMLElement; done: () => void }[],
   /** The hits the world reported (body.ts `step`), in order: the point each body hit at. */
   hits: [] as { id: number; at: { x: number; y: number } }[],
   /** The calls to chair.ts's `piecesFor`, by object: how often a piece list was built. */
@@ -115,7 +115,7 @@ vi.mock('./solid.ts', async (original) => {
 vi.mock('./Puff.tsx', async () => {
   const { createElement } = await import('react');
   return {
-    Puff: (p: { spout: { x: number; y: number }; place: string; host: HTMLElement }) => { hub.puffs.push({ key: null, spout: p.spout, place: p.place, host: p.host }); return createElement('i', { 'data-puff': '', 'data-x': p.spout.x, 'data-y': p.spout.y }); },
+    Puff: (p: { spout: { x: number; y: number }; place: string; host: HTMLElement; done: () => void }) => { hub.puffs.push({ key: null, spout: p.spout, place: p.place, host: p.host, done: p.done }); return createElement('i', { 'data-puff': '', 'data-x': p.spout.x, 'data-y': p.spout.y }); },
     forgetScratch: () => {},
   };
 });
@@ -1718,6 +1718,33 @@ describe("the extinguisher's puff", () => {
     expect(slot.closest('[data-kb-band]')!.parentElement).toBe(document.querySelector('.kb-act-main'));
     expect(document.querySelector('[data-kb-band="thrown"]'), 'the chairs are in a layer of their own').not.toBeNull();
     expect(document.querySelector('[data-kb-band="air"]')).not.toBeNull();
+  });
+
+  test('a puff that says it is done after the post has already cleared it (a curtain shut over it) clears nothing and throws nothing', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    see(true); arm();
+    settled();
+    const stale = hub.puffs.at(-1)!.done;
+    act(() => { hub.setCovered(true); });
+    expect(puffEls()).toHaveLength(0);
+    expect(() => { act(() => { stale(); }); }).not.toThrow();
+    expect(puffEls()).toHaveLength(0);
+  });
+
+  test('an older puff\'s done leaves a newer puff standing, and the newer one\'s own done clears it', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    run();
+    const older = hub.puffs.at(-1)!.done;
+    const again = lastView().controls.find((c) => c.kind === 'press')! as { run: () => void };
+    act(() => { again.run(); });
+    settled();
+    expect(puffEls()).toHaveLength(1);
+    act(() => { older(); });
+    expect(puffEls(), 'the older one\'s done does not clear the newer').toHaveLength(1);
+    act(() => { hub.puffs.at(-1)!.done(); });
+    expect(puffEls(), 'its own done does').toHaveLength(0);
   });
 
   test('a chair mounts no puff and plays no hiss', () => {

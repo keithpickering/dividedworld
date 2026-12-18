@@ -1032,6 +1032,44 @@ describe('the unwrap', () => {
       expect(bandOf(fizzle)!.parentElement).toBe(screen.getByTestId('area'));
     });
 
+    test('a piece of the box that is opened is drawn in that box\'s wrapping and at its own play\'s place, whichever box stands first', async () => {
+      const first = box({ id: 'boxA', config: wrapped, playedAt: '2026-11-27T11:00:00.000Z' });
+      const second = box({ id: 'boxB', config: { paper: 'forest', ribbon: 'violet' }, playedAt: '2026-11-27T11:30:00.000Z' });
+      const { container } = draw({ author: true, area: true, plays: [first, second] }, { open: async () => ({ ok: true as const, value: { box: 'boxB', did: 'given' as const, gift: null, why: null, inside: { card: 'good-vibes' } } }) });
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: BOX_NAME })[1]!); });
+      await later(0);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: ASK.yes })); });
+      await later(HUSH_MS);
+      expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
+      expect(mounted.lids.at(-1)).toMatchObject({ play: 'boxB', wrapping: { paper: 'forest', ribbon: 'violet' } });
+      expect(container.querySelector('[data-testid="lid"]')!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-play', 'boxB');
+    });
+
+    test('a piece that lies on is not drawn once the reader no longer acts (a still picture), and one whose play has gone from the post does not stop the others', async () => {
+      let mode: (m: { still: boolean; plays: CardPlay[] }) => void = () => {};
+      const other = box({ id: 'boxC', playedAt: '2026-11-27T11:40:00.000Z' });
+      const Host = () => {
+        const [m, set] = useState<{ still: boolean; plays: CardPlay[] }>({ still: false, plays: [withColors, other] });
+        mode = set;
+        return <div data-kb-content-area="" data-testid="area"><PresentEffect {...propsOf({ author: true, plays: m.plays, still: m.still })} /></div>;
+      };
+      let fake: Fake | undefined;
+      const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (f) => { fake = f; return f; } });
+      vi.spyOn(fake!, 'openGift').mockImplementation(sweet as never);
+      vi.spyOn(fake!, 'cardEnds').mockImplementation(async () => []);
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: BOX_NAME })[0]!); });
+      await later(0);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: ASK.yes })); });
+      await later(HUSH_MS);
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'the lid is in flight').toHaveLength(1);
+      act(() => { mode({ still: true, plays: [withColors, other] }); });
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'not drawn for a reader who does not act').toHaveLength(0);
+      act(() => { mode({ still: false, plays: [withColors, other] }); });
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'and drawn again when the reader acts').toHaveLength(1);
+      expect(() => { act(() => { mode({ still: false, plays: [other] }); }); }).not.toThrow();
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'a piece of a play the post no longer has is not drawn').toHaveLength(0);
+    });
+
     test('the puff of a salty gift is mounted with its `air` slot as its host, in the content area, and the slot goes with the puff', async () => {
       const { container } = draw({ author: true, area: true, plays: [withColors] }, { open: salty });
       await press();
