@@ -56,7 +56,7 @@ import { Loading } from './Loading.tsx';
 import { createSettling, LOAD_PREFIX, useSettle, useSettlingMark, type Settling } from './settling.ts';
 import { useCopyGate } from './copy.ts';
 import { usePressGate } from './press-gate.ts';
-import { judgeWords, reachable } from './judge.ts';
+import { judgeWords, reachable, reselect } from './judge.ts';
 import { markOf } from './marks.ts';
 import { CoverPieces, type CoveredRange } from '../bbcode/cover.tsx';
 import { liftedOver, WORDS_BOX } from './body.ts';
@@ -487,12 +487,17 @@ const WINDOW_MOST = 4;
  * The covered words of a post, judged (judge.ts) against the covers its cards have said (obscure.ts), for the BBCode renderer inside `box` (cover.tsx), and Tab and focus kept in step ("An obstacle blocks only what it sits on").
  *
  * Two judgments are made where a cover has its own `reading`: `unread`, by `reading ?? at`, is what Tab and a screen reader follow (`aria-hidden`, `reachable`), and `covered`, by `at`, is what a selection follows (`user-select: none`).
- * Where no cover has its own `reading` they are one judgment, made once and given as one array.
+ * Where no cover has its own `reading` they are one judgment, made once and given as one array. A link's words, which the renderer does not tag, are judged the same two ways by `reachable` (unread by `reading ?? at`, selectable by `at`).
  *
  * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver), when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
  * the renderer cutting its own spans changes none, so its own redrawing never wakes it) and when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
- * The one other time is a press (`pointerdown`), and only while a cover with its own `reading` is registered: `covered` is judged again with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press (press-gate.ts).
- * It is drawn at once (`flushSync`), inside the listener, before the press's `mousedown` starts the selection; a drag sends no `pointerdown`, so nothing is drawn again while one is under way, which would replace the text nodes the selection lives on.
+ * The one other time is a press (`pointerdown`, not one with Shift, which extends a selection), and only while a cover with its own `reading` is registered: `covered` (and the selection side of a link's words) is judged again with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press (press-gate.ts).
+ * It is drawn at once (`flushSync`), inside the listener, before the press's `mousedown` starts the selection.
+ *
+ * The judgment is held for a drag: drawing the ranges again replaces the text nodes a selection lives on (design 2026-11-29, section 2.3), so while the press the re-judge ran for is down (until `pointerup` or `pointercancel`), or while the document's selection is not
+ * collapsed and lies wholly or partly in `box`, `judge` sets neither list of ranges (a change to either re-cuts the text). It remembers that one is owed, and makes it when the hold ends (the press is up and no selection is left in the box, heard by `selectionchange`).
+ * Those listeners exist only while a cover is registered; with none, nothing is held, so a cover that goes is never left drawn. The cost, stated plainly: while a selection is held in a post, a line a card has newly swept is not read out of or into a screen reader's view until the selection is let go.
+ *
  * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
  * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
  */
@@ -510,8 +515,25 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
   const touched = useRef(false);
   const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
+  /* What a selection follows: `at` alone (a link's words are judged by it, as the pieces are, in `reachable`). */
+  const selecting = useCallback((x: number, y: number) => covers.all().some((c) => c.at(x, y)), [covers]);
+  /* Whether the press the pointerdown re-judge ran for is still down, and whether a judgment was asked for while the draw was held. */
+  const pressed = useRef(false);
+  const owed = useRef(false);
+  /* Counts the holds that ended, so the Tab and link judgment held with the ranges is made once the hold has ended even where the ranges came out the same. */
+  const [released, setReleased] = useState(0);
+  const held = useCallback((): boolean => {
+    if (!box || covers.all().length === 0) return false;
+    if (pressed.current) return true;
+    const sel = box.ownerDocument.getSelection();
+    if (!sel || sel.isCollapsed) return false;
+    for (let i = 0; i < sel.rangeCount; i++) if (sel.getRangeAt(i).intersectsNode(box)) return true;
+    return false;
+  }, [box, covers]);
   const judge = useCallback(() => {
     if (!box) return;
+    if (held()) { owed.current = true; return; }
+    owed.current = false;
     judgedText.current = box.textContent;
     const all = covers.all();
     const read = all.length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES;
@@ -519,7 +541,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const selectable = all.some((c) => c.reading !== undefined) ? judgeWords(box, 'data-kb-at', (x, y) => all.some((c) => c.at(x, y))) : read;
     setUnread((was) => (sameRanges(was, read) ? was : read));
     setCovered((was) => (sameRanges(was, selectable) ? was : selectable));
-  }, [box, covers, isCovered]);
+  }, [box, covers, isCovered, held]);
 
   /* On the covers' version (and when a cover first comes or the last goes). */
   useLayoutEffect(() => { judge(); }, [judge, on, now.version]);
@@ -530,14 +552,31 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const onDown = (event: Event) => {
       const down = event as PointerEvent;
       if (liftedOver(down.target, box)) return;
-      const found = judgeWords(box, 'data-kb-at', (x, y) => covers.all().some((c) => c.at(x, y, down.timeStamp)));
-      if (sameRanges(drawn.current, found)) return;
+      /* A press with Shift extends a selection that is already there, and the words it lies on are not replaced. */
+      if (down.shiftKey) return;
+      pressed.current = true;
+      const at = (x: number, y: number) => covers.all().some((c) => c.at(x, y, down.timeStamp));
+      const found = judgeWords(box, 'data-kb-at', at);
       /* Synchronously: the press's `mousedown` follows this event at once and starts the selection, so the words must already be drawn as this press leaves them. A render left to React would come after it. */
-      flushSync(() => setCovered((was) => (sameRanges(was, found) ? was : found)));
+      if (!sameRanges(drawn.current, found)) flushSync(() => setCovered((was) => (sameRanges(was, found) ? was : found)));
+      /* A link's words are not in the pieces: they are judged by the same stamp, with the pieces drawn as this press leaves them. */
+      reselect(box, at);
     };
     box.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     return () => box.removeEventListener('pointerdown', onDown, true);
   }, [box, split, covers]);
+
+  /* While a cover is registered: the end of a press and the selection's changes are what end a hold, and judge what was owed. */
+  useEffect(() => {
+    if (!box || !on) return undefined;
+    const release = () => { if (owed.current && !held()) { judge(); setReleased((n) => n + 1); } };
+    const up = () => { pressed.current = false; release(); };
+    const doc = box.ownerDocument;
+    doc.addEventListener('selectionchange', release);
+    doc.addEventListener('pointerup', up, true);
+    doc.addEventListener('pointercancel', up, true);
+    return () => { doc.removeEventListener('selectionchange', release); doc.removeEventListener('pointerup', up, true); doc.removeEventListener('pointercancel', up, true); pressed.current = false; owed.current = false; };
+  }, [box, on, held, judge]);
 
   /* On the box's size, on the words drawn again and on a picture loading: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
   useLayoutEffect(() => {
@@ -569,15 +608,17 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     if (!box) return;
     /* A post no cover has been on has nothing to take out or give back: it is not searched, on mount or on any later version. */
     if (!on && !touched.current) return;
+    /* Held with the ranges: a link's attributes are not text, but they are drawn as the ranges are, so the drawn state is one judgment until the hold ends (`released`). */
+    if (on && held()) return;
     touched.current = on;
-    const hid = reachable(box, on ? isCovered : null);
+    const hid = reachable(box, on ? isCovered : null, on ? selecting : null);
     const active = document.activeElement;
     if (!on || !(active instanceof HTMLElement) || !hid.includes(active)) return;
     const at = active.getBoundingClientRect();
     const keyed = covers.keyed();
     const card = (keyed.find(([, c]) => (c.reading ?? c.at)(at.left + at.width / 2, at.top + at.height / 2)) ?? keyed[0])?.[0];
     if (card !== undefined) markOf(box, card)?.focus({ preventScroll: true });
-  }, [box, covers, isCovered, on, unread, now.version]);
+  }, [box, covers, isCovered, selecting, on, unread, covered, now.version, released, held]);
 
   return { on, covered, unread };
 }

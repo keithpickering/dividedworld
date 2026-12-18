@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SecretGlyph } from '../emoji/SecretEmoji.tsx';
-import { judgeWords, reachable, unitCovered, wordCovered } from './judge.ts';
+import { judgeWords, reachable, reselect, unitCovered, wordCovered } from './judge.ts';
 
 const WIDTH = 100;
 let restore: (() => void) | null = null;
@@ -322,6 +322,89 @@ describe('reachable, words the renderer did not tag (a [url]\'s)', () => {
     const root = mount('<span data-kb-over-ink=""><a href="/x">link words</a></span>');
     reachable(root, () => true);
     expect(root.querySelector('a')!.hasAttribute('aria-hidden')).toBe(false);
+  });
+});
+
+describe('reachable, a link by two judgments (Tab and a screen reader by `isCovered`, a selection by `selecting`)', () => {
+  const boxes = () => {
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value() { return [{ left: 0, right: 100, top: 0, bottom: 10, width: 100, height: 10 }]; } });
+    restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+  };
+  const yes = () => true;
+  const no = () => false;
+
+  test('a link wholly unread but open by `at` is out of Tab and aria-hidden, yet selectable and quotable', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    const link = root.querySelector('a')!;
+    expect(reachable(root, yes, no)).toEqual([link]);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+    expect(link.hasAttribute('data-kb-unread')).toBe(true);
+    expect(link.hasAttribute('data-kb-covered')).toBe(false);
+    expect(link.getAttribute('data-kb-quotable')).toBe('shown');
+  });
+
+  test('a link wholly covered by both is hidden in every way', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, yes, yes);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+    expect(link.hasAttribute('data-kb-unread')).toBe(true);
+    expect(link.hasAttribute('data-kb-covered')).toBe(true);
+    expect(link.getAttribute('data-kb-quotable')).toBe('hidden');
+  });
+
+  test('with no second judge the two are one, as before', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    reachable(root, yes);
+    expect(root.querySelector('a')!.hasAttribute('data-kb-covered')).toBe(true);
+  });
+
+  test('everything written is restored when the link opens, and an attribute the page drew since is left', () => {
+    boxes();
+    const root = mount('<a href="/x" data-kb-quotable="gap">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, yes, no);
+    reachable(root, no, no);
+    expect(link.hasAttribute('tabindex')).toBe(false);
+    for (const a of ['aria-hidden', 'data-kb-unread', 'data-kb-covered']) expect(link.hasAttribute(a), a).toBe(false);
+    expect(link.getAttribute('data-kb-quotable')).toBe('gap');
+    reachable(root, yes, no);
+    link.setAttribute('data-kb-quotable', 'hidden');
+    reachable(root, no, no);
+    expect(link.getAttribute('data-kb-quotable')).toBe('hidden');
+  });
+
+  test('the selection side moves with the second judge while the link stays unread', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, yes, no);
+    reachable(root, yes, yes);
+    expect(link.hasAttribute('data-kb-covered')).toBe(true);
+    expect(link.getAttribute('data-kb-quotable')).toBe('hidden');
+    reachable(root, yes, no);
+    expect(link.hasAttribute('data-kb-covered')).toBe(false);
+    expect(link.getAttribute('data-kb-quotable')).toBe('shown');
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('`reselect` judges only the selection side again, on links already hidden', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a><a href="/y">other</a>');
+    const [a, b] = [...root.querySelectorAll('a')];
+    reachable(root, yes, no);
+    reselect(root, yes);
+    expect(a!.hasAttribute('data-kb-covered')).toBe(true);
+    expect(b!.hasAttribute('data-kb-covered')).toBe(true);
+    reselect(root, no);
+    expect(a!.hasAttribute('data-kb-covered')).toBe(false);
+    expect(a!.getAttribute('data-kb-quotable')).toBe('shown');
   });
 });
 

@@ -8,9 +8,10 @@
  * with the post's length. A piece that says where it ends (`[attr]-end`, a replace stretch: what it draws is not the words it stands for) is one unit, judged as a whole by its own boxes, leaving out a part marked
  * `data-kb-measure="skip"` (a secret emoji's tip, which stands off its picture). A unit whose picture has not loaded, or has no box, is covered while a cover is registered: its box is not yet the picture's.
  *
- * `reachable` takes the focusables the covered words leave behind out of the Tab order (`tabindex="-1"`) and puts them back when they are open again. It writes only what it found and only
- * undoes what it wrote: what it replaced is kept in a WeakMap, and a tabindex the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly covered but not in tagged pieces (a `[url]`'s) is also hidden from a screen reader, a quote and a selection (`aria-hidden`, `data-kb-covered`, `data-kb-quotable`; here Tab's judgment and the selection's are one, so such a link's words are out of a selection even where `at` would leave them open),
- * which is put back as it was. What a card lifted over its own cover (`[data-kb-over-ink]`) is never touched.
+ * `reachable` takes the focusables the unread words leave behind out of the Tab order (`tabindex="-1"`) and puts them back when they are open again. It writes only what it found and only
+ * undoes what it wrote: what it replaced is kept in a WeakMap, and an attribute the page has drawn since (React's own `tabIndex`) is never overwritten by the restore. A focusable whose words are wholly unread but not in tagged pieces (a `[url]`'s)
+ * is also hidden from a screen reader (`aria-hidden`, `data-kb-unread`), and its words are judged for a selection by their own judge (`at`, the second argument): wholly covered by it they are out of a selection and a quote (`data-kb-covered`,
+ * `data-kb-quotable="hidden"`), otherwise they are selectable and `data-kb-quotable="shown"`, as a tagged piece's open words are. `reselect` judges that side again at a press. What a card lifted over its own cover (`[data-kb-over-ink]`) is never touched.
  *
  * Neither reads who owns what: the covers are models of the picture alone.
  */
@@ -166,20 +167,42 @@ export function judgeWords(root: HTMLElement, attr: string, isCovered: CoveredAt
   return out;
 }
 
-/** What `reachable` found on an element it took out of the Tab order: its tabindex as it was (null for none), and, where its words were not tagged by the renderer, the three attributes it hid them with as they were. */
-const found = new WeakMap<Element, { readonly was: string | null; readonly hidden?: Readonly<Record<string, string | null>> }>();
-
-/** What a covered focusable's own untagged words are hidden with: from a screen reader, from a quote, and (bbcode.css) from a selection. */
-const HIDING: Readonly<Record<string, string>> = { 'aria-hidden': 'true', 'data-kb-covered': '', 'data-kb-quotable': 'hidden' };
+/** What `reachable` found on an element it took out of the Tab order or hid the words of: whether it wrote the tabindex (and what it was, null for none), and, for each attribute it wrote to hide untagged words, what it was before (`orig`) and what it wrote (`wrote`). */
+interface Found { readonly was: string | null; readonly tabbed: boolean; readonly orig: Record<string, string | null>; readonly wrote: Record<string, string> }
+const found = new WeakMap<Element, Found>();
 
 /** The tabindex the engine writes: out of the Tab order, still focusable by a script and a press. */
 const OUT = '-1';
 
+/** Writes `value` (null: give back) to `attr` of `el`, keeping what was there; an attribute the page has drawn since is the page's, and is neither overwritten nor restored. */
+function write(el: Element, rec: Found, attr: string, value: string | null): void {
+  if (value === null) {
+    if (!(attr in rec.wrote)) return;
+    if (el.getAttribute(attr) === rec.wrote[attr]) {
+      const was = rec.orig[attr] ?? null;
+      if (was === null) el.removeAttribute(attr); else el.setAttribute(attr, was);
+    }
+    delete rec.wrote[attr];
+    delete rec.orig[attr];
+    return;
+  }
+  if (attr in rec.wrote) { if (el.getAttribute(attr) !== rec.wrote[attr]) return; } else rec.orig[attr] = el.getAttribute(attr);
+  el.setAttribute(attr, value);
+  rec.wrote[attr] = value;
+}
+
+/** What the selection judges of a hidden link's untagged words: wholly covered by `at` it is out of a selection and a quote; open by `at` (though unread) it is selectable, and `shown` keeps a copy and a quote from skipping it for its `aria-hidden`. */
+function writeSelection(el: Element, rec: Found, selected: boolean): void {
+  write(el, rec, 'data-kb-covered', selected ? '' : null);
+  write(el, rec, 'data-kb-quotable', selected ? 'hidden' : 'shown');
+}
+
 /**
- * Whether the text of `el` lies wholly under the cover: it has some, and no word of it is outside. A word in a piece the renderer tagged (`[data-kb-at]`) is covered when its piece lies in a covered span (judged
- * once, by `judgeWords`); a word the renderer has no offset for (the words of a `[url]` are not in the post's visible text) is judged here by its own box, as `judgeWords` judges one. Null when `el` has no words.
+ * Whether the text of `el` lies wholly under a cover: it has some, and no word of it is outside. A word in a piece the renderer tagged (`[data-kb-at]`) is covered when the piece carries `mark` (`data-kb-unread` for Tab and a
+ * screen reader, `data-kb-covered` for a selection; each judged once, by `judgeWords`); a word the renderer has no offset for (the words of a `[url]` are not in the post's visible text) is judged here by its own box, as `judgeWords`
+ * judges one. Null when `el` has no words.
  */
-function textCovered(el: Element, root: Element, isCovered: CoveredAt): { readonly covered: boolean; readonly untagged: boolean } | null {
+function textCovered(el: Element, root: Element, isCovered: CoveredAt, mark: string): { readonly covered: boolean; readonly untagged: boolean } | null {
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let any = false;
   let untagged = false;
@@ -190,8 +213,8 @@ function textCovered(el: Element, root: Element, isCovered: CoveredAt): { readon
     const parent = node.parentElement;
     const piece = parent?.closest('[data-kb-at]');
     if (piece) {
-      // The piece's own mark, never one this function put on `el` (a link marked covered would otherwise hold its own open words shut). Tab follows `reading`, so it is the piece's `data-kb-unread` that is asked, not `data-kb-covered` (the selection's).
-      if (!piece.hasAttribute('data-kb-unread') || !root.contains(piece)) return { covered: false, untagged };
+      // The piece's own mark, never one this module put on `el` (a link marked covered would otherwise hold its own open words shut).
+      if (!piece.hasAttribute(mark) || !root.contains(piece)) return { covered: false, untagged };
       continue;
     }
     untagged = true;
@@ -209,45 +232,58 @@ function textCovered(el: Element, root: Element, isCovered: CoveredAt): { readon
 }
 
 /**
- * Takes each focusable under `root` that the cover leaves no way to out of the Tab order, and gives back each one that is open again. One is taken out when its text lies wholly in covered spans, or with no
- * text whose box's center is covered (a box with no size is not judged). With no cover (`null`) every one is given back. Returns the elements it has just taken out, so the caller can move focus off one.
+ * Takes each focusable under `root` that the cover leaves no way to out of the Tab order, and gives back each one that is open again. One is taken out when its text lies wholly in spans unread (`isCovered`: what Tab and a screen
+ * reader follow), or with no text whose box's center is covered (a box with no size is not judged). With no cover (`null`) every one is given back. Returns the elements it has just taken out, so the caller can move focus off one.
+ *
+ * The words of a link are not tagged by the renderer, so the link holds them: unread, it is `aria-hidden` and `data-kb-unread`; and by `selecting` (what a selection follows, `Obscured.at`; `isCovered` where none is given), wholly covered
+ * it is also `data-kb-covered` and `data-kb-quotable="hidden"`, and open it is `data-kb-quotable="shown"`, so a copy or a quote does not skip it for its `aria-hidden` (shown.ts judges each word again by `at` when it is made). `reselect` judges the selection side again.
  */
-export function reachable(root: HTMLElement, isCovered: CoveredAt | null): HTMLElement[] {
+export function reachable(root: HTMLElement, isCovered: CoveredAt | null, selecting: CoveredAt | null = isCovered): HTMLElement[] {
   const hid: HTMLElement[] = [];
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el.closest('[data-kb-over-ink]')) continue;
-    const words = isCovered === null ? null : textCovered(el, root, isCovered);
+    const words = isCovered === null ? null : textCovered(el, root, isCovered, 'data-kb-unread');
     let cut = words?.covered ?? false;
     if (words === null && isCovered !== null) {
       const rect = el.getBoundingClientRect();
       cut = rect.width > 0 && rect.height > 0 && isCovered(rect.left + rect.width / 2, rect.top + rect.height / 2);
     }
-    const mine = found.get(el);
+    let rec = found.get(el);
     if (cut) {
-      if (mine) continue;
       // Words the renderer did not tag (a link's) have no span to hide them, so the focusable that holds them is hidden whole.
-      const hidden = words?.untagged ? Object.fromEntries(Object.keys(HIDING).map((a) => [a, el.getAttribute(a)])) : undefined;
-      /* One the page already took out of the Tab order keeps that as it is; its untagged words are still hidden, since they are covered all the same. */
+      const hide = words?.untagged === true;
+      /* One the page already took out of the Tab order keeps that as it is; its untagged words are still hidden, since they are unread all the same. */
       const out = el.getAttribute('tabindex') === OUT;
-      if (out && !hidden) continue;
-      found.set(el, { was: el.getAttribute('tabindex'), ...(hidden ? { hidden } : null) });
-      el.setAttribute('tabindex', OUT);
-      if (hidden) for (const [a, v] of Object.entries(HIDING)) el.setAttribute(a, v);
-      if (!out) hid.push(el);
-    } else if (mine) {
+      if (!rec) {
+        if (out && !hide) continue;
+        rec = { was: el.getAttribute('tabindex'), tabbed: !out, orig: {}, wrote: {} };
+        found.set(el, rec);
+        if (!out) { el.setAttribute('tabindex', OUT); hid.push(el); }
+      }
+      if (hide) {
+        write(el, rec, 'aria-hidden', 'true');
+        write(el, rec, 'data-kb-unread', '');
+        writeSelection(el, rec, selecting !== null && (selecting === isCovered ? true : textCovered(el, root, selecting, 'data-kb-covered')?.covered === true));
+      }
+    } else if (rec) {
       found.delete(el);
       /* Only what the engine wrote is undone: a tabindex the page drew since is the page's. */
-      if (el.getAttribute('tabindex') === OUT) {
-        if (mine.was === null) el.removeAttribute('tabindex'); else el.setAttribute('tabindex', mine.was);
+      if (rec.tabbed && el.getAttribute('tabindex') === OUT) {
+        if (rec.was === null) el.removeAttribute('tabindex'); else el.setAttribute('tabindex', rec.was);
       }
-      /* The same for what it wrote to hide the words: an attribute the page has drawn since is the page's. */
-      if (mine.hidden) {
-        for (const [a, v] of Object.entries(mine.hidden)) {
-          if (el.getAttribute(a) !== HIDING[a as keyof typeof HIDING]) continue;
-          if (v === null) el.removeAttribute(a); else el.setAttribute(a, v);
-        }
-      }
+      for (const a of Object.keys(rec.wrote)) write(el, rec, a, null);
     }
   }
   return hid;
+}
+
+/**
+ * Judges again, by `selecting`, the selection side of each link `reachable` has hidden the words of (a press: the cover as it stood just before it). Writes only what `reachable` would, and touches no tabindex.
+ */
+export function reselect(root: HTMLElement, selecting: CoveredAt): void {
+  for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
+    const rec = found.get(el);
+    if (!rec || !('aria-hidden' in rec.wrote) || el.closest('[data-kb-over-ink]')) continue;
+    writeSelection(el, rec, textCovered(el, root, selecting, 'data-kb-covered')?.covered === true);
+  }
 }
