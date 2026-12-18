@@ -284,10 +284,10 @@ test('4. Feelin\' Fab fills the area at the density its words cost, and lies und
   });
   expect(want.area, 'the effect\'s body is the box\'s area').toBe(true);
   await expect.poll(() => page.evaluate(() => window.__kbOriginFab?.size(0) ?? null), { message: 'the foil\'s backing size is the area\'s at the density the words cost' }).toEqual({ w: want.w, h: want.h });
-  /* Under the words: the canvas is below them in z-order (a hit test could not say so: the foil takes no pointer). */
+  /* Under the words: the canvas is below them in z-order (a hit test could not say so: the foil takes no pointer). The canvas lies in a slot of the area's `ground` band, which isolates, so its place against the words is its band layer's (engine/ui/cards/effect-bands.ts). */
   const z = await box(page).evaluate((b) => {
-    const cv = b.querySelector<HTMLElement>('canvas.dw-fab-foil')!, w = b.querySelector<HTMLElement>('.dw-fab-words')!;
-    return { canvas: Number(getComputedStyle(cv).zIndex), words: Number(getComputedStyle(w).zIndex) };
+    const layer = b.querySelector<HTMLElement>('.kb-origin-area > [data-kb-band="ground"]:has(canvas.dw-fab-foil)')!, w = b.querySelector<HTMLElement>('.dw-fab-words')!;
+    return { canvas: Number(getComputedStyle(layer).zIndex), words: Number(getComputedStyle(w).zIndex) };
   });
   expect(z.canvas, 'the foil is under the words (z-index)').toBeLessThan(z.words);
 });
@@ -511,6 +511,8 @@ const stacking = (page: Page, x: number, y: number, within: string | null = null
   return {
     inBox: all.findIndex((e) => b.contains(e)),
     canvas: all.findIndex((e) => canvases.includes(e as HTMLElement)),
+    /* Where each canvas of a class stands at the point, the topmost of the class (-1 where none is). */
+    classed: Object.fromEntries([...new Set(canvases.map((c) => String(c.className).split(' ')[0]!))].map((k) => [k, all.findIndex((e) => canvases.includes(e as HTMLElement) && String((e as HTMLElement).className).split(' ')[0] === k)])),
     of: sel === null ? -1 : all.findIndex((e) => e.closest(sel as string) !== null && !canvases.includes(e as HTMLElement)),
     top: all.slice(0, 5).map(name).join(' < '),
   };
@@ -693,8 +695,13 @@ test.describe('9. the phone', () => {
 
 /* ------------------------------------------------------------------------------------------ 11. a glittered opening post ---- */
 
-test('11. under a glittered opening post the box is painted over the glitter, and a pointer in the box picks none of it up', async ({ page }) => {
-  /* Poison: `.kb-origin` loses its `data-kb-over-ink` mark (engine/ui/spin/Origin.tsx, as case 8): the glitter is then painted over the box, and a pointer on the box's words picks it up. */
+test('11. under a glittered opening post the box is painted over the settled and the falling glitter, and a pointer in the box picks none of it up', async ({ page }) => {
+  /*
+   * Glitter is drawn in two bands of the opening post's content area (engine/ui/cards/effect-bands.ts): the settled flakes in `ground`, under everything the area
+   * holds, the box among it, and the falling flakes in `air`, which floats in front of everything solid. The box stands over `air` and under `screen` (thread.css, z-index 35:
+   * the owner's answer on #1911 of 2026-12-18), so the falling glitter passes under it as the rest of the opening post does, and never over the box while the post's own rainbow is under it.
+   * Poison: the box's own z-index taken away (engine/ui/thread/thread.css): it then reads the lift's 15, and the falling glitter is painted over it.
+   */
   const opening = page.locator('article:has(.kb-origin)').first();
   const host = opening.locator('[data-kb-glitter]').first();
   await open(page, 'glitter-over', { frozen: true, ready: async () => {
@@ -704,12 +711,15 @@ test('11. under a glittered opening post the box is painted over the glitter, an
   /* The glitter is there: its canvases fill the opening post's body, and the box (a plain post by another character) has none of its own. */
   await fills(opening.locator('canvas.dw-glitter-under'), opening.locator('.kb-act-main').first(), 'the opening post\'s glitter');
   await expect(box(page).locator('[data-kb-glitter], canvas.dw-glitter-under'), 'the box\'s plain post has no glitter of its own').toHaveCount(0);
-  /* Painted over by the box: at each of its five points the box is painted over the opening post's canvases, glitter's over canvas among them (z-index 1, over the words); and the same read at the
-     opening post's own words finds that canvas over them (the control: a read that never met the canvas would pass). */
+  /* At each of its five points the box is painted over both the settled and the falling glitter; and the same read at the opening post's own words finds a canvas over
+     them (the control: a read that never met the canvas would pass). */
   for (const [name, p] of Object.entries(await boxPoints(page)).flatMap(([k, v]) => (v === null ? [] : [[k, v] as const]))) {
     const order = await stacking(page, p.x, p.y);
-    expect(order.canvas, `${name}: the opening post's glitter has a canvas at the point`).toBeGreaterThanOrEqual(0);
-    expect(order.inBox, `${name}: the box is painted over the glitter's canvases (box at ${order.inBox}, canvas at ${order.canvas}: ${order.top})`).toBeLessThan(order.canvas);
+    const under = order.classed['dw-glitter-under'] ?? -1, over = order.classed['dw-glitter-over'] ?? -1;
+    expect(under, `${name}: the opening post's settled glitter has a canvas at the point (${order.top})`).toBeGreaterThanOrEqual(0);
+    expect(order.inBox, `${name}: the box is painted over the settled glitter (box at ${order.inBox}, canvas at ${under}: ${order.top})`).toBeLessThan(under);
+    expect(over, `${name}: the opening post's falling glitter has a canvas at the point (${order.top})`).toBeGreaterThanOrEqual(0);
+    expect(order.inBox, `${name}: the box is painted over the falling glitter (box at ${order.inBox}, canvas at ${over}: ${order.top})`).toBeLessThan(over);
   }
   const own = await borderBox(host);
   const ownAt = await stacking(page, (own.left + own.right) / 2, (own.top + own.bottom) / 2, '[data-kb-glitter]');
@@ -753,6 +763,58 @@ test('11. under a glittered opening post the box is painted over the glitter, an
   /* And moves over the opening post's own words can: the refusal is of the box, not of the layer. */
   await sweep(own, 3);
   expect(await carried(), 'further moves over the opening post\'s own words pick more up').toBeGreaterThan(held);
+});
+
+/* ------------------------------------------------------------------------------------------ 11b. heads over the box ------- */
+
+/**
+ * 11b. Heads Will Roll played on a spun thread's opening post: its heads are the post's reactions row while it is on, and they orbit the area's center, where the box
+ * stands. They are drawn in the `reach` band (engine/ui/cards/effect-bands.ts), over the box (z-index 35) and under the tape: the owner's answer on #1911, so a head
+ * passing over the box is on top there, a press there catches it, and a head reached by keys over the box is on top with its ring.
+ * Poison: the heads drawn in `thrown` again (instances/divided-world/ui/heads-will-roll/Effect.tsx): the box is then over them, and a press at a head's center lands in the box.
+ */
+test('11b. Heads Will Roll on the opening post: a head over the box is on top of it, a press there catches it, and one reached by Tab over the box is on top and reels in with Enter', async ({ page }) => {
+  const heads = page.locator('article:has(.kb-origin) .dw-hwr-head');
+  await open(page, 'heads-over-box', { frozen: true, ready: async () => { await expect(heads.first(), "the opening post's heads").toBeAttached({ timeout: 15_000 }); } });
+  /* The reader is Kooper, not the spinner whose post the opening post is, so every head is a button to catch: one for each kind (thumbs-up, fire) and the React head. */
+  await expect(heads).toHaveCount(3);
+  expect(await heads.evaluateAll((all) => all.every((h) => h.tagName === 'BUTTON')), 'every head is a button').toBe(true);
+  /* A head whose center is inside the box, a few px in from its edges, and what is on top at that center. */
+  const overBox = (want?: string) => page.evaluate((only) => {
+    const b = document.querySelector('.kb-origin')!.getBoundingClientRect();
+    for (const h of document.querySelectorAll<HTMLElement>('article:has(.kb-origin) .dw-hwr-head')) {
+      const name = h.getAttribute('data-head') ?? '';
+      if (h.closest('.kb-origin') || (only !== undefined && name !== only)) continue;
+      const r = h.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+      if (x < b.left + 4 || x > b.right - 4 || y < b.top + 4 || y > b.bottom - 4) continue;
+      const hit = document.elementFromPoint(x, y);
+      return { head: name, x, y, top: hit?.closest('.dw-hwr-head')?.getAttribute('data-head') ?? (hit?.closest('.kb-origin') ? 'the box' : hit?.tagName ?? 'nothing') };
+    }
+    return null;
+  }, want);
+  /* The clock is stopped, so the heads stand still; it is run in short steps until one stands over the box. */
+  let at = await overBox();
+  for (let i = 0; i < 300 && at === null; i++) { await run(page, 50); at = await overBox(); }
+  expect(at, 'a head passes over the box').not.toBeNull();
+  expect(at!.top, `the head over the box is on top at its center (${JSON.stringify(at)})`).toBe(at!.head);
+  const pressed = page.locator(`article:has(.kb-origin) .dw-hwr-head[data-head="${at!.head}"]`);
+  await page.mouse.click(at!.x, at!.y);
+  await expect(pressed, 'the press over the box caught the head: it is pending').toHaveAttribute('data-pending', '');
+  /* By keys: Tab to the first head, run the clock until it stands over the box, then it is on top there with its focus ring, and Enter reels it in. */
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  let focused = '';
+  for (let i = 0; i < 160 && focused === ''; i++) {
+    await page.keyboard.press('Tab');
+    focused = await page.evaluate(() => { const a = document.activeElement; return a?.classList.contains('dw-hwr-head') && !a.closest('.kb-origin') ? (a.getAttribute('data-head') ?? '') : ''; });
+  }
+  expect(focused, 'a Tab reached one of the opening post\'s heads').not.toBe('');
+  let keyed = await overBox(focused);
+  for (let i = 0; i < 300 && keyed === null; i++) { await run(page, 50); keyed = await overBox(focused); }
+  expect(keyed, 'the head reached by Tab passes over the box').not.toBeNull();
+  expect(keyed!.top, `the focused head over the box is on top, its ring with it (${JSON.stringify(keyed)})`).toBe(focused);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-head')), 'the head kept the focus').toBe(focused);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('article:has(.kb-origin) .dw-hwr-reel'), 'Enter reels the head in: a bar shows the reel').toBeVisible();
 });
 
 /* ------------------------------------------------------------------------------------------ 12 to 14. the cost ---- */
@@ -1173,7 +1235,8 @@ test("24. Heads Will Roll: the space fills the box's area, the words are over it
   await expect(area(page).locator('.dw-hwr-head')).toHaveCount(3);
   const words = area(page).getByText('The physics in the original engine').first();
   await expect(words).toBeVisible();
-  expect(await words.evaluate((el) => { const g = el.closest('.dw-hwr')!.querySelector('.dw-hwr-ground')!; return Boolean(g.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'the words come after the ground, so they are over it').toBe(true);
+  /* The ground is a piece in the area's `ground` band (engine/ui/cards/effect-bands.ts), the area's first child, at the band's z-index under the area's flow. */
+  expect(await words.evaluate((el) => { const g = el.closest('[data-kb-content-area]')!.querySelector(':scope > [data-kb-band="ground"] .dw-hwr-ground')!; return Boolean(g.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && Number(getComputedStyle(g.closest('[data-kb-band]')!).zIndex) < 0; }), 'the words come after the ground, in its band under the area\'s flow, so they are over it').toBe(true);
   /* Sampled each frame for two seconds, in the page: every head's box is inside the area's padding box, and the heads were somewhere else by the end. */
   /* The defect (KB_POISON=season-two-head): one head held past the area's left border each frame. Fails at "no head crosses the area's borders". */
   if (POISON === 'season-two-head') { await area(page).locator('.dw-hwr-head').first().waitFor(); await page.evaluate(() => { const head = document.querySelector<HTMLElement>('.kb-origin-area .dw-hwr-head')!; const hold = () => { head.style.transform = 'translate(-60px, -10px)'; requestAnimationFrame(hold); }; requestAnimationFrame(hold); }); }
@@ -1503,9 +1566,9 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
 
 /**
  * 33d. The tag of a moment shown in a live box stands over the moment's own ring. Opened to As it landed from the box's marks, the box's area is no post's body, so no date bar lends the tag a hang:
- * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 2, under the ring's 3, which then paints its edge and glow over the tag
+ * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 15, under the ring's 16, which then paints its edge and glow over the tag
  * (and its Reset and Back to now). The tag's own rule (moment.css) holds it at the ring's level, hung or not.
- * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 2).
+ * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 15).
  */
 test("33d. curtains-landed: the unhung tag of the moment stands at or over its ring", async ({ page }) => {
   await openBox(page, 'curtains-landed');

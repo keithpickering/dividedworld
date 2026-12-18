@@ -49,7 +49,7 @@ const hub = vi.hoisted(() => ({
   /** What the mocked `dentImages` calls (a spy made in `beforeEach`, so the effect's arguments can be read): fixed addresses from the play's id. */
   images: undefined as unknown as import('vitest').Mock<(play: string, ...rest: unknown[]) => { bend: string; shade: string; light: string }>,
   /** The puffs the effect mounted (Puff.tsx is drawn by its own test): the props each was given, in order. */
-  puffs: [] as { key: string | null; spout: { x: number; y: number }; place: string }[],
+  puffs: [] as { key: string | null; spout: { x: number; y: number }; place: string; host: HTMLElement; done: () => void }[],
   /** The hits the world reported (body.ts `step`), in order: the point each body hit at. */
   hits: [] as { id: number; at: { x: number; y: number } }[],
   /** The calls to chair.ts's `piecesFor`, by object: how often a piece list was built. */
@@ -115,7 +115,7 @@ vi.mock('./solid.ts', async (original) => {
 vi.mock('./Puff.tsx', async () => {
   const { createElement } = await import('react');
   return {
-    Puff: (p: { spout: { x: number; y: number }; place: string }) => { hub.puffs.push({ key: null, spout: p.spout, place: p.place }); return createElement('i', { 'data-puff': '', 'data-x': p.spout.x, 'data-y': p.spout.y }); },
+    Puff: (p: { spout: { x: number; y: number }; place: string; host: HTMLElement; done: () => void }) => { hub.puffs.push({ key: null, spout: p.spout, place: p.place, host: p.host, done: p.done }); return createElement('i', { 'data-puff': '', 'data-x': p.spout.x, 'data-y': p.spout.y }); },
     forgetScratch: () => {},
   };
 });
@@ -545,8 +545,10 @@ describe('which plays, and what is drawn', () => {
     expect(hub.world!.width).toBeCloseTo(300 - 2 * INSET, 6);
     expect(hub.world!.height).toBeCloseTo(200 + ROOM_HEIGHT - INSET, 6);
     expect(hub.world!.floorY).toBeCloseTo(200 + ROOM_HEIGHT - INSET, 6);
-    const layer = document.querySelector<HTMLElement>('.dw-chair-layer')!;
-    expect(layer.style.height).toBe(`${200 + ROOM_HEIGHT}px`);
+    /* The chairs' layer is not placed by the effect: it is in the `thrown` slot, which the engine makes the content area's padding box. */
+    const slot = document.querySelector<HTMLElement>('.dw-chair-layer')!.parentElement!;
+    expect(slot).toHaveAttribute('data-kb-band-slot');
+    expect([slot.style.top, slot.style.right, slot.style.bottom, slot.style.left]).toEqual(['0px', '0px', '0px', '0px']);
   });
 
   test('a fourth play handed over with one ended draws three', () => {
@@ -589,20 +591,24 @@ describe('which plays, and what is drawn', () => {
 });
 
 describe('the layers and the world fill the content area', () => {
-  test('both layers are marked as ink and placed over the content area border to border, and a resize places them again', () => {
+  test('the dents\' layer is marked as ink and placed over the content area border to border, and a resize places it again; the chairs\' layer is in the `thrown` slot of the area', () => {
     mount();
     run();
-    const layers = [document.querySelector<HTMLElement>('.dw-chair-layer')!, document.querySelector<HTMLElement>('.dw-chair-dents')!];
-    for (const l of layers) {
-      expect(l).toHaveAttribute('data-kb-effect-ink');
-      expect(l).toHaveAttribute('aria-hidden', 'true');
-      expect(l.parentElement).toBe(host());
-      /* The content area starts 10 px left of and 8 px above the host, and is 300 wide and `size.h` tall. */
-      expect([l.style.left, l.style.top, l.style.width, l.style.height]).toEqual(['-10px', '-8px', '300px', '200px']);
-    }
+    const dents = document.querySelector<HTMLElement>('.dw-chair-dents')!;
+    expect(dents).toHaveAttribute('data-kb-effect-ink');
+    expect(dents).toHaveAttribute('aria-hidden', 'true');
+    expect(dents.parentElement).toBe(host());
+    /* The content area starts 10 px left of and 8 px above the host, and is 300 wide and `size.h` tall. */
+    expect([dents.style.left, dents.style.top, dents.style.width, dents.style.height]).toEqual(['-10px', '-8px', '300px', '200px']);
     size = { h: 260 };
     act(() => { for (const r of sized) r.cb(); });
-    for (const l of layers) expect([l.style.left, l.style.top, l.style.width, l.style.height]).toEqual(['-10px', '-8px', '300px', '260px']);
+    expect([dents.style.left, dents.style.top, dents.style.width, dents.style.height]).toEqual(['-10px', '-8px', '300px', '260px']);
+    const chairs = document.querySelector<HTMLElement>('.dw-chair-layer')!;
+    expect(chairs).toHaveAttribute('aria-hidden', 'true');
+    /* The slot is the area's padding box: the chairs' px are the world's px, with no placing of the effect's own. */
+    expect(chairs.parentElement).toHaveAttribute('data-kb-band-slot');
+    expect(chairs.closest('[data-kb-band]')).toHaveAttribute('data-kb-band', 'thrown');
+    expect(chairs.closest('[data-kb-band]')!.parentElement).toBe(document.querySelector('.kb-act-main'));
   });
 
   test('the content area is found with the body and watched, so a resize wakes the chairs and they come to rest on the new floor', () => {
@@ -625,7 +631,7 @@ describe('the layers and the world fill the content area', () => {
     const area = document.querySelector<HTMLElement>('.kb-origin-area')!;
     const outer = document.querySelector<HTMLElement>('.kb-act-main')!;
     const layer = document.querySelector<HTMLElement>('.dw-chair-layer')!;
-    expect([layer.style.left, layer.style.top, layer.style.width, layer.style.height], 'the layer is placed over the area').toEqual(['-10px', '-8px', '260px', '150px']);
+    expect(layer.closest('[data-kb-band="thrown"]')!.parentElement, 'the chairs are in the `thrown` layer of the box\'s area, and not of the opening post\'s body').toBe(area);
     expect(area, "the area carries the room's mark").toHaveAttribute('data-dw-chair-room');
     expect(outer, 'the outer body does not').not.toHaveAttribute('data-dw-chair-room');
     expect(host()).toHaveAttribute('data-kb-bleed');
@@ -663,7 +669,7 @@ describe('the layers and the world fill the content area', () => {
     mount({ place: 'origin', wrapped: false });
     run();
     const layer = document.querySelector<HTMLElement>('.dw-chair-layer')!;
-    expect([layer.style.left, layer.style.top, layer.style.width, layer.style.height]).toEqual(['0px', '0px', '280px', '184px']);
+    expect(layer.closest('[data-kb-band="thrown"]')!.parentElement, 'with no area the slot is made in the host').toBe(host());
     expect(groups()).toHaveLength(1);
     expectOnFloor(groups()[0]!, 184);
   });
@@ -1700,6 +1706,47 @@ describe("the extinguisher's puff", () => {
     expect(puffEls(), 'and none is drawn over the curtain after').toHaveLength(0);
   });
 
+  test('the puff is mounted with its `air` slot as its host, in the content area, keyed by the extinguisher\'s play, and the slot goes when the puff does', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    see(true); arm();
+    settled();
+    const slot = hub.puffs.at(-1)!.host;
+    expect(slot).toHaveAttribute('data-kb-band-slot');
+    expect(slot).toHaveAttribute('data-kb-play', 'play-93');
+    expect(slot.closest('[data-kb-band]')).toHaveAttribute('data-kb-band', 'air');
+    expect(slot.closest('[data-kb-band]')!.parentElement).toBe(document.querySelector('.kb-act-main'));
+    expect(document.querySelector('[data-kb-band="thrown"]'), 'the chairs are in a layer of their own').not.toBeNull();
+    expect(document.querySelector('[data-kb-band="air"]')).not.toBeNull();
+  });
+
+  test('a puff that says it is done after the post has already cleared it (a curtain shut over it) clears nothing and throws nothing', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    see(true); arm();
+    settled();
+    const stale = hub.puffs.at(-1)!.done;
+    act(() => { hub.setCovered(true); });
+    expect(puffEls()).toHaveLength(0);
+    expect(() => { act(() => { stale(); }); }).not.toThrow();
+    expect(puffEls()).toHaveLength(0);
+  });
+
+  test('an older puff\'s done leaves a newer puff standing, and the newer one\'s own done clears it', () => {
+    pin(2);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    run();
+    const older = hub.puffs.at(-1)!.done;
+    const again = lastView().controls.find((c) => c.kind === 'press')! as { run: () => void };
+    act(() => { again.run(); });
+    settled();
+    expect(puffEls()).toHaveLength(1);
+    act(() => { older(); });
+    expect(puffEls(), 'the older one\'s done does not clear the newer').toHaveLength(1);
+    act(() => { hub.puffs.at(-1)!.done(); });
+    expect(puffEls(), 'its own done does').toHaveLength(0);
+  });
+
   test('a chair mounts no puff and plays no hiss', () => {
     pin(2);
     mount({ plays: [play(1)] });
@@ -1776,6 +1823,15 @@ describe('each object is drawn as itself, in the room it needs', () => {
   describe('the can\'s lid', () => {
     const lidsNow = () => [...document.querySelectorAll<HTMLElement>('.dw-chair-layer .dw-chair-lid')];
     const canGroup = () => document.querySelector<HTMLElement>('.dw-chair-group[data-play="play-6"]')!;
+
+    test('the lid\'s group is in the `thrown` slot with the chairs, whose z-index (over every chair) is the layer\'s own', () => {
+      mount({ plays: [{ ...play(1), id: 'play-6' }] });
+      see(true); arm();
+      for (let i = 0; i < 400 && lidsNow().length === 0; i++) frame();
+      expect(lidsNow()).toHaveLength(1);
+      expect(lidsNow()[0]!.closest('[data-kb-band]')).toHaveAttribute('data-kb-band', 'thrown');
+      expect(lidsNow()[0]!.parentElement).toBe(document.querySelector('.dw-chair-layer'));
+    });
 
     test('at the hit the lid\'s group leaves the can\'s, flies on the same frame loop, and is gone after the arc\'s time, the can drawn without it', () => {
       mount({ plays: [{ ...play(1), id: 'play-6' }] });
@@ -2554,6 +2610,17 @@ describe('it says when it has settled', () => {
     expect(busyNow()).toBe(false);
   });
 
+  test('a second play arriving does not tear the run down: the first chair\'s group is the same element', () => {
+    mount();
+    run();
+    const first = groups()[0]!;
+    expect(first).toBeDefined();
+    act(() => { hub.setPlays([play(1), play(2)]); });
+    expect(first.isConnected, 'the run was not cleared and redrawn').toBe(true);
+    expect(groups()).toContain(first);
+    expect(groups().length).toBe(2);
+  });
+
   test('the post going away while a body moves leaves it not busy', () => {
     const m = mount();
     see(true); aim(true);
@@ -2602,6 +2669,17 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     run();
     expect(drawing()).toBe(want);
     expect(solidTiles().length > 0, 'the solids have a tile layer only while solid').toBe(want === 'solid');
+  });
+
+  test('the solids\' tiles are drawn in the `thrown` slot the chairs are in, not in the host', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    const tile = solidTiles()[0];
+    expect(tile, 'a tile layer is made while solid').toBeDefined();
+    expect(tile!.parentElement).toHaveAttribute('data-kb-band-slot');
+    expect(tile!.parentElement!.closest('[data-kb-band="thrown"]')).not.toBeNull();
+    expect(tile!.parentElement).toBe(layerEl().parentElement);
   });
 
   test('under forced colors it is none, and no tile layer is made', () => {

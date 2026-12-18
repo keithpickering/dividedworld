@@ -19,6 +19,7 @@ import { CANS, graffiti } from '../graffiti.ts';
 import { createPortal } from 'react-dom';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
 import { Compose, DrawMode, type DrawModeProps } from './Compose.tsx';
+import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import * as spray from './spray.ts';
 import { sentence } from '../../../../engine/ui/glass/sentence.ts';
 
@@ -140,6 +141,24 @@ describe('Compose, on the post a card is played on', () => {
     const points = first.groups[0]!.strokes[0]!.points;
     expect(points).toHaveLength(2);
     expect(points.flat().every((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-9)).toBe(true);
+  });
+
+  test('the draft is drawn in the wall\'s band: its canvas is in a surface slot, lowest of the band, not loose in the area at an ink z-index', () => {
+    const { under } = mountCompose({ words: 'The post\'s words.' });
+    const area = under.parentElement!;
+    const draft = area.querySelector<HTMLCanvasElement>('canvas.kb-graffiti-ink')!;
+    expect(draft, 'the draft canvas').not.toBeNull();
+    const layer = draft.closest('[data-kb-band="surface"]');
+    expect(layer, 'the draft is inside the surface band').not.toBeNull();
+    const slot = draft.closest('[data-kb-band-slot]')!;
+    expect(slot.parentElement!.firstElementChild, 'lowest in its band').toBe(slot);
+    /* Paint already on the wall (a play before now) lies under the draft; a splat or a sign (not `beneath`) lies over it. */
+    /* A wall played by a server whose clock is ahead of this reader's (or written with an offset, not a Z) still lies under the draft. */
+    const wall = bandSlot(area, 'surface', { play: 'w1', at: '2999-01-01T00:00:00+00:00', beneath: true });
+    const splat = bandSlot(area, 'surface', { play: 's1', at: '2026-01-01T00:00:00.000Z' });
+    expect(Array.from(slot.parentElement!.children), 'the wall, the draft, then the splat').toEqual([wall, slot, splat]);
+    expect([draft.style.left, draft.style.top], 'placed from the slot\'s corner').toEqual(['0px', '0px']);
+    expect(under.querySelector(':scope > canvas.kb-graffiti-ink'), 'none is left loose in the words\' element').toBeNull();
   });
 
   test('a stroke drawn is painted on the post as the model adds it, under what the post wears', () => {

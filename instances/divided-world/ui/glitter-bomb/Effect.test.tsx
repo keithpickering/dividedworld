@@ -82,9 +82,11 @@ const props = (kept = false): EffectProps => ({
 const moment = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), followed: vi.fn() });
 const inMoment = (spy = moment()): EffectProps => ({ ...props(), moment: { at: Date.parse('2026-11-01T12:30:00Z') }, ...spy });
 const box = () => document.querySelector('[data-kb-glitter]') as HTMLElement;
-const under = () => box().querySelector('canvas.dw-glitter-under') as HTMLCanvasElement;
-const flash = () => box().querySelector('canvas.dw-glitter-flash') as HTMLCanvasElement;
-const over = () => box().querySelector('canvas.dw-glitter-over') as HTMLCanvasElement;
+/* The settled flakes' surface is portaled into the `ground` band's slot and the burst's canvas into the `air` band's, of the content area (or of the host where there is none): found in the document, not under the host. */
+const surfaceEl = () => document.querySelector('.dw-glitter-surface') as HTMLElement;
+const under = () => document.querySelector('canvas.dw-glitter-under') as HTMLCanvasElement;
+const flash = () => document.querySelector('canvas.dw-glitter-flash') as HTMLCanvasElement;
+const over = () => document.querySelector('canvas.dw-glitter-over') as HTMLCanvasElement;
 
 let queue = new Map<number, FrameRequestCallback>();
 let nextId = 1;
@@ -170,6 +172,26 @@ afterEach(() => {
 const lastFlakes = () => makeFlakes.mock.results.at(-1)!.value as flakesModule.Flakes;
 
 describe('Glitter Bomb', () => {
+  test('the settled flakes are in the ground band of the content area and the falling flakes in its air band, each keyed by the play', () => {
+    render(<div className="kb-act-main" data-kb-content-area><GlitterBombEffect {...props()} /></div>);
+    const area = document.querySelector('.kb-act-main') as HTMLElement;
+    const ground = area.querySelector(':scope > [data-kb-band="ground"]')!;
+    const air = area.querySelector(':scope > [data-kb-band="air"]')!;
+    expect(ground.contains(under()) && ground.contains(flash()) && ground.contains(surfaceEl().querySelector('.dw-glitter-origin'))).toBe(true);
+    expect(air.contains(over())).toBe(true);
+    expect(ground.contains(over()), 'the burst is not in the ground').toBe(false);
+    expect(area.querySelectorAll('[data-kb-band]')).toHaveLength(2);
+    expect(ground.querySelector('[data-kb-band-slot]')).toHaveAttribute('data-kb-play', props().plays[0]!.id);
+    expect(box().querySelector('canvas'), 'nothing of it is left in the host').toBeNull();
+  });
+
+  test('unmounting gives both slots and both layers back', () => {
+    const r = render(<div className="kb-act-main" data-kb-content-area><GlitterBombEffect {...props()} /></div>);
+    expect(document.querySelectorAll('[data-kb-band]')).toHaveLength(2);
+    r.unmount();
+    expect(document.querySelector('[data-kb-band]')).toBeNull();
+  });
+
   test('the layout: the base and the lit canvas below the words and the over canvas above them, hidden from assistive tech, none taking the pointer', () => {
     render(<GlitterBombEffect {...props()} />);
     expect(box().querySelector('[data-kb-words]')).toHaveTextContent('Hello there.');
@@ -181,16 +203,18 @@ describe('Glitter Bomb', () => {
     for (const s of ['.dw-glitter-under', '.dw-glitter-flash', '.dw-glitter-over']) {
       expect(rule(s), s).toMatch(/pointer-events:\s*none/u);
       expect(rule(s), s).toMatch(/position:\s*absolute/u);
+      /* Their order against the words and each other is their bands', so no z-index between bands is set on them. */
+      expect(rule(s), s).not.toMatch(/z-index/u);
     }
-    expect(z('.dw-glitter-under')).toBeLessThan(z('.dw-glitter-words'));
-    expect(z('.dw-glitter-flash')).toBeLessThan(z('.dw-glitter-words'));
-    expect(z('.dw-glitter-words')).toBeLessThan(z('.dw-glitter-over'));
-    /* The same order in the document: the canvases on one surface (placed over the box the post paints) before the words; the old layer and its alpha are gone. */
-    const order = [...box().children].map((el) => el.className);
-    expect(order).toEqual(['dw-glitter-surface', 'dw-glitter-words']);
-    expect([...box().querySelector('.dw-glitter-surface')!.children].map((el) => el.className)).toEqual(['dw-glitter-under', 'dw-glitter-flash', 'dw-glitter-over', 'dw-glitter-origin']);
+    expect(z('.dw-glitter-words')).toBe(1);
+    /* The same order in the document: the settled flakes' layer (the `ground` band, the host's first child where there is no area) before the words, the burst's (`air`) after them; the old layer and its alpha are gone. */
+    const order = [...box().children].map((el) => el.getAttribute('data-kb-band') ?? el.className);
+    expect(order).toEqual(['ground', 'dw-glitter-words', 'air']);
+    expect([...surfaceEl().children].map((el) => el.className)).toEqual(['dw-glitter-under', 'dw-glitter-flash', 'dw-glitter-origin']);
+    expect(surfaceEl().closest('[data-kb-band]')).toHaveAttribute('data-kb-band', 'ground');
+    expect(over().closest('[data-kb-band]')).toHaveAttribute('data-kb-band', 'air');
     /* The point the burst watches takes no pointer and is hidden from assistive tech. */
-    expect(box().querySelector('.dw-glitter-origin')).toHaveAttribute('aria-hidden', 'true');
+    expect(surfaceEl().querySelector('.dw-glitter-origin')).toHaveAttribute('aria-hidden', 'true');
     expect(rule('.dw-glitter-origin')).toMatch(/pointer-events:\s*none/u);
     expect(rule('.dw-glitter-surface')).toMatch(/pointer-events:\s*none/u);
     expect(rule('.dw-glitter-surface')).not.toMatch(/z-index/u);
@@ -299,7 +323,7 @@ describe('Glitter Bomb', () => {
   test('the point the burst measures stands on the burst point, and the burst watches the content area', () => {
     render(<GlitterBombEffect {...props()} />);
     see(1); frames(2);
-    const spot = box().querySelector<HTMLElement>('.dw-glitter-origin')!;
+    const spot = surfaceEl().querySelector<HTMLElement>('.dw-glitter-origin')!;
     const { origin } = lastFlakes();
     expect(spot.style.left).toBe(`${origin.x}px`);
     expect(spot.style.top).toBe(`${origin.y}px`);
@@ -334,7 +358,7 @@ describe('Glitter Bomb', () => {
     expect(burstWatch()).toHaveLength(0);
     /* It still catches the cursor, and the loop draws the lit flakes. */
     expect(spies.clingRegister).toHaveBeenCalled();
-    expect(spies.clingRegister.mock.calls.at(-1)![0]).toBe(box().querySelector('.dw-glitter-surface'));
+    expect(spies.clingRegister.mock.calls.at(-1)![0]).toBe(surfaceEl());
     expect(probe.draws(box())).toBeGreaterThan(0);
     expect(over().width).toBe(0);
   });
@@ -382,7 +406,7 @@ describe('Glitter Bomb', () => {
     frames(10, 600);
     expect(drawBurst).toHaveBeenCalled();
     expect(spies.clingRegister).toHaveBeenCalled();
-    expect(spies.clingRegister.mock.calls.at(-1)![0]).toBe(box().querySelector('.dw-glitter-surface'));
+    expect(spies.clingRegister.mock.calls.at(-1)![0]).toBe(surfaceEl());
     fireEvent.pointerMove(box(), { clientX: 10, clientY: 10, pointerType: 'mouse' });
     expect(spies.clingOver).toHaveBeenCalled();
     expect(probe.draws(box())).toBeGreaterThan(0);
@@ -427,7 +451,7 @@ describe('Glitter Bomb', () => {
     render(<div><div className="kb-act-main" data-kb-content-area data-n="1"><GlitterBombEffect {...props()} /></div><div className="kb-act-main" data-kb-content-area data-n="2" /></div>);
     see(1);
     frames(2);
-    const face = box().querySelector<HTMLElement>('.dw-glitter-surface')!;
+    const face = surfaceEl();
     const [host, options] = spies.clingRegister.mock.calls.at(-1)! as [HTMLElement, { hit?: unknown }];
     expect(host).toBe(face);
     expect(options.hit).toBe(document.querySelector('.kb-act-main[data-n="1"]'));
@@ -519,9 +543,10 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
 
     test('the surface is placed over the area, not the outer body', () => {
       inBox();
-      const face = box().querySelector<HTMLElement>('.dw-glitter-surface')!;
-      /* The host is at (20, 60) and the area at (10, 40). */
-      expect([face.style.left, face.style.top, face.style.width, face.style.height], 'the surface is the area box').toEqual(['-10px', '-20px', '600px', '300px']);
+      const face = surfaceEl();
+      /* The surface lies in the ground band's slot, which fills the area's padding box: its own corner is the area's corner, at the area's size. */
+      expect([face.style.left, face.style.top, face.style.width, face.style.height], 'the surface is the area box').toEqual(['0px', '0px', '600px', '300px']);
+      expect(face.closest('[data-kb-band]')!.parentElement, 'in the ORIGIN box\'s area, not the opening post\'s body').toBe(document.querySelector('.kb-origin-area'));
     });
 
     test('the hit cling is given is the area, and with nested glitter hosts the nearest area is the one that answers', () => {
@@ -669,7 +694,7 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     fire(100);
     const first = lastFlakes();
     const canvasOver = over();
-    const face = box().querySelector<HTMLElement>('.dw-glitter-surface')!;
+    const face = surfaceEl();
     expect(first.flying).toBeGreaterThan(0);
     expect(canvasOver.width).toBe(300);
     r.unmount();
@@ -840,7 +865,7 @@ describe('Glitter Bomb holds its band and frees its canvases', () => {
     render(<GlitterBombEffect {...props()} />);
     see(1); aim(true);
     frames(60);
-    expect(box().querySelector<HTMLElement>('.dw-glitter-origin')!.style.top).not.toBe('');
+    expect(surfaceEl().querySelector<HTMLElement>('.dw-glitter-origin')!.style.top).not.toBe('');
     expect(burst).not.toHaveBeenCalled();
   });
 

@@ -60,7 +60,7 @@ const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
 const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
-interface Setup { readonly hold?: (held: boolean) => void; readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean }
+interface Setup { readonly hold?: (held: boolean) => void; readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean; /** The effect is drawn in a content area (a post's body), as in a thread, where the bands' layers are the area's children. */ readonly area?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
   post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
   show: (v: CardView | null) => { o.views?.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, holdLandings: o.hold ?? (() => {}), marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
@@ -71,7 +71,8 @@ type Fake = Parameters<NonNullable<Parameters<typeof renderInWorld>[1]>['seed'] 
 /** The effect in a world whose backend is the test's: `open` and `ends` answer as each test says. */
 function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; ends?: () => Promise<readonly Act[]> } = {}) {
   let held: Fake | undefined;
-  const effect = <PresentEffect {...propsOf(o)} />;
+  const bare = <PresentEffect {...propsOf(o)} />;
+  const effect = o.area ? <div data-kb-content-area="" data-testid="area">{bare}</div> : bare;
   const view = renderInWorld(o.marked ? <article className="kb-act"><button type="button" className="kb-mark" data-kb-card="whoops">Whoops!</button><button type="button" className="kb-mark" data-kb-card="present-for-you">Present For You</button>{effect}</article> : effect, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
   const fake = held!;
   const openGift = vi.spyOn(fake, 'openGift').mockImplementation((fakes.open ?? (async () => opening)) as never);
@@ -100,7 +101,7 @@ describe('the box\'s wrapping', () => {
     const { container } = draw({ plays: [box({ config: { paper: 'grape', ribbon: 'sky' } })] });
     await later(0);
     expect(asked).toHaveBeenCalledWith('rest', { paper: 'grape', ribbon: 'sky' });
-    expect(container.querySelector('.dw-present .dw-present-sprite')).not.toBeNull();
+    expect(container.querySelector('.dw-present-face .dw-present-sprite')).not.toBeNull();
     cleanup();
     asked.mockClear();
     draw({ plays: [box({ config: {} })] });
@@ -995,6 +996,242 @@ describe('the unwrap', () => {
     });
   });
 
+  describe('the pieces are drawn in the content area\'s bands (docs/plans/2026-12-18-effect-bands-design.md)', () => {
+    const bandOf = (el: Element | null): HTMLElement | null => el?.closest<HTMLElement>('[data-kb-band]') ?? null;
+
+    test('the lid that leaves is in a `thrown` slot of the content area, piece `lid`, and the area\'s layer is its child', async () => {
+      const { container } = draw({ author: true, area: true }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      const lid = container.querySelector('[data-testid="lid"]');
+      expect(lid).not.toBeNull();
+      const layer = bandOf(lid);
+      expect(layer).toHaveAttribute('data-kb-band', 'thrown');
+      expect(lid!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-piece', 'lid');
+      expect(lid!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-play', 'box1');
+      expect(layer!.parentElement).toBe(screen.getByTestId('area'));
+      /* Its coordinates are the area's: the layer it is drawn in is the slot, which fills the area's padding box. */
+      expect(lid!.closest('.dw-present-layer')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test('the lid is in a `thrown` slot in the slot after the words too, where there is no content area', async () => {
+      const { container } = draw({ author: true }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      expect(bandOf(container.querySelector('[data-testid="lid"]'))).toHaveAttribute('data-kb-band', 'thrown');
+      expect(bandOf(container.querySelector('[data-testid="lid"]'))!.parentElement).toBe(container.querySelector('.dw-present-slot'));
+    });
+
+    test('the fizzle of a gift that came back is in an `air` slot, piece `fizzle`', async () => {
+      const { container } = draw({ author: true, area: true }, { open: back });
+      await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
+      const fizzle = container.querySelector('.dw-present-fizzle');
+      expect(bandOf(fizzle)).toHaveAttribute('data-kb-band', 'air');
+      expect(fizzle!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-piece', 'fizzle');
+      expect(bandOf(fizzle)!.parentElement).toBe(screen.getByTestId('area'));
+    });
+
+    test('a piece of the box that is opened is drawn in that box\'s wrapping and at its own play\'s place, whichever box stands first', async () => {
+      const first = box({ id: 'boxA', config: wrapped, playedAt: '2026-11-27T11:00:00.000Z' });
+      const second = box({ id: 'boxB', config: { paper: 'forest', ribbon: 'violet' }, playedAt: '2026-11-27T11:30:00.000Z' });
+      const { container } = draw({ author: true, area: true, plays: [first, second] }, { open: async () => ({ ok: true as const, value: { box: 'boxB', did: 'given' as const, gift: null, why: null, inside: { card: 'good-vibes' } } }) });
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: BOX_NAME })[1]!); });
+      await later(0);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: ASK.yes })); });
+      await later(HUSH_MS);
+      expect(container.querySelectorAll('[data-testid="lid"]')).toHaveLength(1);
+      expect(mounted.lids.at(-1)).toMatchObject({ play: 'boxB', wrapping: { paper: 'forest', ribbon: 'violet' } });
+      expect(container.querySelector('[data-testid="lid"]')!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-play', 'boxB');
+    });
+
+    test('a piece that lies on is not drawn once the reader no longer acts (a still picture), and one whose play has gone from the post does not stop the others', async () => {
+      let mode: (m: { still: boolean; plays: CardPlay[] }) => void = () => {};
+      const other = box({ id: 'boxC', playedAt: '2026-11-27T11:40:00.000Z' });
+      const Host = () => {
+        const [m, set] = useState<{ still: boolean; plays: CardPlay[] }>({ still: false, plays: [withColors, other] });
+        mode = set;
+        return <div data-kb-content-area="" data-testid="area"><PresentEffect {...propsOf({ author: true, plays: m.plays, still: m.still })} /></div>;
+      };
+      let fake: Fake | undefined;
+      const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (f) => { fake = f; return f; } });
+      vi.spyOn(fake!, 'openGift').mockImplementation(sweet as never);
+      vi.spyOn(fake!, 'cardEnds').mockImplementation(async () => []);
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: BOX_NAME })[0]!); });
+      await later(0);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: ASK.yes })); });
+      await later(HUSH_MS);
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'the lid is in flight').toHaveLength(1);
+      act(() => { mode({ still: true, plays: [withColors, other] }); });
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'not drawn for a reader who does not act').toHaveLength(0);
+      act(() => { mode({ still: false, plays: [withColors, other] }); });
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'and drawn again when the reader acts').toHaveLength(1);
+      expect(() => { act(() => { mode({ still: false, plays: [other] }); }); }).not.toThrow();
+      expect(container.querySelectorAll('[data-testid="lid"]'), 'a piece of a play the post no longer has is not drawn').toHaveLength(0);
+    });
+
+    test('the puff of a salty gift is mounted with its `air` slot as its host, in the content area, and the slot goes with the puff', async () => {
+      const { container } = draw({ author: true, area: true, plays: [withColors] }, { open: salty });
+      await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
+      const host = mounted.puffs.at(-1)!.host as HTMLElement;
+      expect(host).toHaveAttribute('data-kb-band-slot');
+      expect(host).toHaveAttribute('data-kb-piece', 'puff');
+      expect(bandOf(host)).toHaveAttribute('data-kb-band', 'air');
+      expect(bandOf(host)!.parentElement).toBe(screen.getByTestId('area'));
+      act(() => { (mounted.puffs.at(-1)!.done as () => void)(); });
+      expect(container.querySelector('[data-kb-band="air"]')).toBeNull();
+    });
+
+    test('pepperoni draws the puff in `air` and the lid in `thrown` over the box in `surface`: three layers, in band order', async () => {
+      const { container } = draw({ author: true, area: true, plays: [withColors] }, { open: pepperoni });
+      await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
+      const area = screen.getByTestId('area');
+      const bands = [...area.querySelectorAll(':scope > [data-kb-band]')].map((l) => l.getAttribute('data-kb-band'));
+      expect(bands).toEqual(['surface', 'thrown', 'air']);
+      expect(container.querySelector('[data-kb-band="thrown"] [data-testid="lid"]')).not.toBeNull();
+    });
+
+    test('a shut box draws in the `surface` band alone: one slot for its play, with no piece, in the content area', () => {
+      const { container } = draw({ author: true, area: true });
+      const area = screen.getByTestId('area');
+      expect([...area.querySelectorAll(':scope > [data-kb-band]')].map((l) => l.getAttribute('data-kb-band'))).toEqual(['surface']);
+      const button = openButton()!;
+      const slot = button.closest('[data-kb-band-slot]')!;
+      expect(bandOf(button)).toHaveAttribute('data-kb-band', 'surface');
+      expect(bandOf(button)!.parentElement).toBe(area);
+      expect(slot).toHaveAttribute('data-kb-play', 'box1');
+      expect(slot).not.toHaveAttribute('data-kb-piece');
+      expect(container.querySelector('.dw-present-slot')!.contains(button), 'the box is not in the words\' flow').toBe(false);
+    });
+
+    test('the box is in a `surface` slot in the slot after the words, where there is no content area', () => {
+      const { container } = draw({ author: false });
+      expect(bandOf(openButton())).toHaveAttribute('data-kb-band', 'surface');
+      expect(bandOf(openButton())!.parentElement).toBe(container.querySelector('.dw-present-slot'));
+    });
+
+    test('a picture in a moment is in the `surface` band too', () => {
+      draw({ author: true, area: true, moment: { at: 0 } });
+      expect(bandOf(screen.getByRole('img', { name: BOX_NAME }))).toHaveAttribute('data-kb-band', 'surface');
+    });
+
+    test('a room the box\'s size holds its place in the words\' flow, under the words, and draws nothing', () => {
+      const { container } = draw({ author: true, area: true });
+      const room = container.querySelector('.dw-present-slot .dw-present .dw-present-room');
+      expect(room, 'the room is in the slot after the words').not.toBeNull();
+      expect(room).toHaveAttribute('aria-hidden', 'true');
+      expect(bandOf(room)).toBeNull();
+      expect(room!.childElementCount).toBe(0);
+    });
+
+    test('the box is drawn at its room\'s place, measured from its slot (the area\'s padding box) in an area set off from the host, and its room\'s width', () => {
+      /* The area's padding box (where its band slots are) at (50, 30); the room 100 px right and 300 px down in it, 96 wide. The host and the words are elsewhere. */
+      const at = { room: { left: 150, top: 330, width: 96, height: 120 } };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return this.classList.contains('dw-present-room') ? rect(at.room) : this.hasAttribute('data-kb-band-slot') ? rect({ left: 50, top: 30, width: 600, height: 500 }) : this.classList.contains('dw-present-slot') ? rect({ left: 70, top: 310, width: 560, height: 140 }) : rect({ left: 0, top: 0, width: 0 });
+      });
+      draw({ author: true, area: true });
+      const face = openButton()!.closest<HTMLElement>('.dw-present-face')!;
+      expect([face.style.left, face.style.top, face.style.width]).toEqual(['100px', '300px', '96px']);
+    });
+
+    test('the box follows its room when the room or the area is resized, and stops watching when it goes', () => {
+      const watched: Element[] = [];
+      const calls: (() => void)[] = [];
+      const gone = vi.fn();
+      vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { calls.push(cb); } observe(el: Element) { watched.push(el); } unobserve() {} disconnect() { gone(); } });
+      const at = { room: { left: 150, top: 330, width: 96, height: 120 } };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return this.classList.contains('dw-present-room') ? rect(at.room) : this.hasAttribute('data-kb-band-slot') ? rect({ left: 50, top: 30, width: 600, height: 500 }) : rect({ left: 0, top: 0, width: 0 });
+      });
+      try {
+        const { unmount, container } = draw({ author: true, area: true });
+        expect(watched).toContain(container.querySelector('.dw-present-room'));
+        expect(watched).toContain(screen.getByTestId('area'));
+        /* The words above the room, which can grow inside the post's min-height and move the room without resizing it or the area. */
+        expect(watched).toContain(screen.getByText('Hello.'));
+        at.room = { left: 90, top: 250, width: 80, height: 100 };
+        act(() => { for (const c of calls) c(); });
+        const face = openButton()!.closest<HTMLElement>('.dw-present-face')!;
+        expect([face.style.left, face.style.top, face.style.width]).toEqual(['40px', '220px', '80px']);
+        unmount();
+        expect(gone).toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    test('a render that moves nothing measures nothing: a press that is denied re-renders the effect and does not read the room again, and the fade, which moves the room, does', async () => {
+      let reads = 0;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('dw-present-room')) reads += 1;
+        return this.hasAttribute('data-kb-band-slot') ? rect({ left: 50, top: 30, width: 600, height: 500 }) : rect({ left: 0, top: 0, width: 0 });
+      });
+      draw({ author: false, area: true });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      const settled = reads;
+      expect(settled).toBeGreaterThan(0);
+      await act(async () => { fireEvent.click(openButton()!); });
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      expect(reads, 'a denied press re-rendered the effect without moving the room').toBe(settled);
+      cleanup();
+      draw({ author: true, area: true, plays: [withColors] }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      const before = reads;
+      await later(Math.ceil((manifest.sheets.open.frames * 1000) / OPEN_FPS) + HOLD_MS + 50);
+      expect(document.querySelector('.dw-present')).toHaveClass('is-fading');
+      expect(reads, 'the fade moves the room, so it is read again').toBeGreaterThan(before);
+    });
+
+    test('the box takes presses in a slot that takes none: a reader\'s press is denied, and the author\'s asks and opens as before', async () => {
+      draw({ author: false, area: true });
+      await act(async () => { fireEvent.click(openButton()!); });
+      expect(screen.getByRole('tooltip')).toHaveTextContent(onlyWords('Spritey'));
+      cleanup();
+      const { openGift } = draw({ author: true, area: true });
+      await press();
+      expect(openGift).toHaveBeenCalledWith('box1');
+      expect(bandOf(openButton())).toHaveAttribute('data-kb-band', 'surface');
+    });
+
+    test('a refusal is said under the box, in the flow, and still describes the button, which has focus back', async () => {
+      const { container } = draw({ author: true, area: true }, { open: async () => ({ ok: false, error: 'Not now.' }) });
+      await press();
+      const line = screen.getByText('Not now.');
+      expect(container.querySelector('.dw-present-slot .dw-present')!.contains(line)).toBe(true);
+      expect(openButton()).toHaveAttribute('aria-describedby', line.id);
+      expect(openButton()).toHaveFocus();
+    });
+
+    test('the lid is measured from the box where it is drawn now, in its band', async () => {
+      draw({ author: true }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      /* The sprite measured is the drawn box's, in the surface band; the room has no sprite. */
+      expect(mounted.lids.at(-1)).toMatchObject({ drawn: { left: 20, top: 100, width: 96 } });
+      expect(document.querySelectorAll('.dw-present-sprite')).toHaveLength(1);
+      expect(bandOf(document.querySelector('.dw-present-sprite'))).toHaveAttribute('data-kb-band', 'surface');
+    });
+
+    test('the box fades in its band while its room leaves the flow for the gift, and both go together', async () => {
+      const { container } = draw({ author: true, area: true, plays: [withColors] }, { open: sweet });
+      await press();
+      const frames = Math.ceil((manifest.sheets.open.frames * 1000) / OPEN_FPS);
+      await later(HUSH_MS);
+      await later(frames + HOLD_MS + 50);
+      expect(container.querySelector('.dw-present')).toHaveClass('is-fading');
+      expect(container.querySelector('.dw-present-face')).toHaveClass('is-fading');
+      expect(bandOf(container.querySelector('.dw-present-face'))).toHaveAttribute('data-kb-band', 'surface');
+      await later(FADE_MS);
+      expect(container.querySelector('.dw-present-face')).toBeNull();
+      expect(container.querySelector('.dw-present')).toBeNull();
+      expect(container.querySelector('[data-kb-band="surface"]')).toBeNull();
+    });
+  });
+
   describe('the burst follows what the open Act says was inside', () => {
     const scale = sprite.width / manifest.frame.w;
     const spout = { x: sprite.left + manifest.mouth.x * scale, y: slot.top === 100 ? 100 + manifest.mouth.y * scale : 0 };
@@ -1026,7 +1263,9 @@ describe('the unwrap', () => {
       expect(container.querySelectorAll('[data-testid="puff"]')).toHaveLength(1);
       const props = mounted.puffs.at(-1)!;
       expect(props).toMatchObject({ fadeMs: 3000, place: 'thread' });
-      expect(props.host).toBe(container.querySelector('.dw-present-slot'));
+      /* The puff's host is Present's `air` slot, which is in the slot after the words where there is no content area. */
+      expect((props.host as HTMLElement).closest('[data-kb-band="air"]')).not.toBeNull();
+      expect((props.host as HTMLElement).closest('.dw-present-slot')).toBe(container.querySelector('.dw-present-slot'));
       expect(props.spout as { x: number; y: number }).toEqual({ x: expect.closeTo(spout.x, 3), y: expect.closeTo(spout.y, 3) });
       act(() => { (props.done as () => void)(); });
       expect(container.querySelector('[data-testid="puff"]')).toBeNull();
@@ -1161,6 +1400,20 @@ describe('present.css', () => {
 
   test.each(['.dw-present-layer', '.dw-present-flying-lid', '.dw-present-fizzle', '.dw-present-fizzle::before', '.dw-present-fizzle::after'])('%s takes no pointer', (selector) => {
     expect(rulesOf(selector).some((r) => /pointer-events:\s*none/u.test(r))).toBe(true);
+  });
+
+  test('the room in the flow is the box\'s size: its width and its sprite\'s frame, so the post keeps the room it kept', () => {
+    const room = rulesOf('.dw-present-room').join(';');
+    expect(room).toMatch(/width:\s*var\(--dw-present-size\)/u);
+    expect(room).toMatch(/aspect-ratio:\s*320\s*\/\s*400/u);
+    expect(rulesOf('.dw-present-box').join(';')).toMatch(/width:\s*var\(--dw-present-size\)/u);
+    expect(rulesOf('.dw-present-sprite').join(';')).toMatch(/aspect-ratio:\s*320\s*\/\s*400/u);
+  });
+
+  test('the box drawn in its band takes presses though its slot takes none, and takes none while it fades', () => {
+    expect(rulesOf('.dw-present-face').some((r) => /position:\s*absolute/u.test(r))).toBe(true);
+    expect(rulesOf('.dw-present-face .dw-present-box').some((r) => /pointer-events:\s*auto/u.test(r))).toBe(true);
+    expect(rulesOf('.dw-present-face.is-fading .dw-present-box').some((r) => /pointer-events:\s*none/u.test(r))).toBe(true);
   });
 
   test('every part of the fizzle is over by 600 ms, so the host\'s own end is the last', () => {
@@ -1465,5 +1718,47 @@ describe('holding the post\'s landings while the box unwraps', () => {
     expect(w.held()).toBe(true);
     w.unmount();
     expect(w.held()).toBe(false);
+  });
+});
+
+describe('a Present opened on a salty gift, on a post that wears that gift\'s Whoops! (effect bands plan, Task 3)', () => {
+  /* jsdom lays nothing out: the area's client size is stubbed so Whoops! has a box to fit its ink to, and no canvas draws. */
+  const AREA = { w: 600, h: 400 };
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.hasAttribute?.('data-kb-content-area') ? AREA.w : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute?.('data-kb-content-area') ? AREA.h : 0; } });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => null) as never);
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+    delete (HTMLElement.prototype as { clientHeight?: unknown }).clientHeight;
+  });
+
+  test('the puff\'s slot is in the area\'s `air` layer and the ink in its `surface` layer, so the smoke is drawn over the splat', async () => {
+    const splat: CardPlay = { id: 'splat1', card: 'whoops', layer: 2, caster: 'giver', message: '', config: { color: '#ff2bd6', seed: 21 }, playedAt: '2026-11-27T12:00:00.000Z', post: post.id };
+    const { Effect: WhoopsEffect } = await import('../../cards/whoops/Effect.tsx');
+    const { createClaims } = await import('../../../../engine/ui/cards/claims.ts');
+    /* The engine nests a post's effects: the Present's words are the Whoops!'s effect, whose words are the post's. */
+    const words = <WhoopsEffect {...propsOf({ author: true })} obscure={() => {}} settling={() => {}} plays={[splat]} ink={createClaims().at('post:whoops', 0)}><p>Hello.</p></WhoopsEffect>;
+    let held: Fake | undefined;
+    renderInWorld(<div data-kb-content-area="" data-testid="area"><PresentEffect {...propsOf({ author: true, plays: [box()] })}>{words}</PresentEffect></div>, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+    vi.spyOn(held!, 'openGift').mockImplementation((async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: { card: 'hot-box' } } })) as never);
+    await press();
+    await later(HUSH_MS + BURST_AFTER_MS);
+    const area = screen.getByTestId('area');
+    const ink = area.querySelector('canvas.kb-whoops-ink');
+    expect(ink, 'the splat is drawn').not.toBeNull();
+    /* A band's layer is the parent of a slot (the ink's own canvases carry a `data-kb-band` of their own, the ink's strip). */
+    const layerOf = (el: Element) => el.closest('[data-kb-band-slot]')!.parentElement!;
+    expect(layerOf(ink!)).toHaveAttribute('data-kb-band', 'surface');
+    expect(layerOf(ink!).parentElement).toBe(area);
+    const host = mounted.puffs.at(-1)!.host as HTMLElement;
+    expect(layerOf(host)).toHaveAttribute('data-kb-band', 'air');
+    expect(layerOf(host).parentElement).toBe(area);
+    /* The air layer paints over the surface layer: it comes later in the area and carries the higher z-index. */
+    const layers = [...area.querySelectorAll<HTMLElement>(':scope > [data-kb-band]')];
+    const surface = layers.find((l) => l.getAttribute('data-kb-band') === 'surface')!, air = layers.find((l) => l.getAttribute('data-kb-band') === 'air')!;
+    expect(layers.indexOf(air)).toBeGreaterThan(layers.indexOf(surface));
+    expect(Number(air.style.zIndex)).toBeGreaterThan(Number(surface.style.zIndex));
   });
 });

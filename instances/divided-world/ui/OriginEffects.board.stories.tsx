@@ -69,7 +69,7 @@ declare global {
   }
 }
 
-type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over' | 'heads' | 'slog' | 'tune' | 'adflock' | 'present' | 'curtains' | 'curtains-chair' | 'fold' | 'fold-landed' | 'curtains-landed';
+type Case = 'whoops' | 'landed' | 'fab' | 'bright' | 'glitter' | 'hotbox' | 'hotbox-landed' | 'chair' | 'chair-short' | 'can' | 'extinguisher' | 'ladder' | 'mixed' | 'chair-landed' | 'chair-whoops' | 'glitter-whoops' | 'under' | 'over' | 'heads-over' | 'heads' | 'slog' | 'tune' | 'adflock' | 'present' | 'curtains' | 'curtains-chair' | 'fold' | 'fold-landed' | 'curtains-landed';
 
 const DAY = 86_400_000;
 const MINUTE = 60_000;
@@ -117,7 +117,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
     : shown === 'chair-short' ? SHORT
       : shown === 'chair-landed' ? BANG
         : shown === 'bright' ? QUOTED
-          : shown === 'under' || shown === 'over' ? PLAIN
+          : shown === 'under' || shown === 'over' || shown === 'heads-over' ? PLAIN
             : ONE;
   const post = fake.seed.post(made.thread, author, words);
   if (shown === 'whoops' || shown === 'landed') fake.seed.edit(post, author, THREE_EDITED);
@@ -125,7 +125,7 @@ const worldOf = (shown: Case): World => (fake, instance) => {
      A search over 60000 seeds for one that clears the threshold over a whole byline band and the corner at every size of that spread found none (a splat is centered, and the byline is a thin strip at the top-left), so the spec reads along the byline's own row for a run of solid ink and does not rely on one point. A splat is only where its seed put it. */
   const whoops = () => ({ layer: 1, live: true, config: { color: CYAN, seed: 2591 }, message: 'cyan, obviously' });
   fake.signInAs(player);
-  quiet = shown === 'curtains' || shown === 'curtains-landed' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' || shown === 'under' || shown === 'bright' || shown === 'chair-landed' || shown === 'chair-whoops' || shown === 'hotbox-landed' || shown === 'glitter-whoops';
+  quiet = shown === 'curtains' || shown === 'curtains-landed' || shown === 'curtains-chair' || shown === 'fold' || shown === 'fold-landed' || shown === 'under' || shown === 'bright' || shown === 'chair-landed' || shown === 'chair-whoops' || shown === 'hotbox-landed' || shown === 'glitter-whoops' || shown === 'heads-over';
   /*
    * The opening post's own plays, seeded on the spin's own Act once the spin has answered: a spun thread's opening Act is a post for every card (cards on a spun
    * thread, docs/plans/2026-11-16-cards-on-a-spun-thread-design.md), so `FabBright`'s Feelin' Fab and `Under`'s Whoops! and Hot Box on the opening post are plays the
@@ -136,6 +136,16 @@ const worldOf = (shown: Case): World => (fake, instance) => {
     if (shown === 'under') {
       fake.seed.card(caster, act, cardOf(instance.cards, 'whoops').key, { layer: 1, live: true, config: { color: '#ff2bd6', seed: 20261115 }, message: 'pink, obviously' });
       fake.seed.card(author, act, cardOf(instance.cards, 'hot-box').key, { layer: 2, live: true, config: { color: PINK }, message: 'Smoke out', ends: new Date(now + 3 * DAY).toISOString() });
+    }
+    if (shown === 'heads-over') {
+      /* Heads Will Roll on the opening post, over its reactions: the heads are its reactions row, and they orbit the area's center, where the box stands (the owner's answer on #1911: they stand over the box). */
+      (['thumbs-up', 'thumbs-up', 'fire'] as const).forEach((kind, i) => {
+        const who = fake.seed.account(`opening-reactor-${i}`);
+        fake.seed.react(who, fake.seed.character(who, `Opening Reactor ${i}`, first!.key), act, kind);
+      });
+      fake.seed.card(caster, act, cardOf(instance.cards, 'heads-will-roll').key, { layer: 1, live: true, config: {}, message: 'Heads up', id: '00000000-0000-4000-8000-000000000211' });
+      /* Read by Kooper, not by the spinner: the opening post is the spinner's, and a reader's own post draws its heads plain, to look at and not to catch. */
+      fake.signInAs(kooper);
     }
   };
   const spun = (from: string | Promise<string>, at?: string) => {
@@ -306,7 +316,9 @@ function Spun({ mode = 'light', bright = false }: Args) {
     };
     window.__kbOriginShine = {
       hosts: () => [...document.querySelectorAll('[data-kb-fab]')].map((el) => {
-        const r = (el.querySelector(':scope > canvas') ?? el).getBoundingClientRect(), o = el.getBoundingClientRect();
+        /* The box it paints is its canvas's, in the `ground` band of the content area it stands in (engine/ui/cards/effect-bands.ts), not in the host. */
+        const canvas = (el.closest('[data-kb-content-area]') ?? el).querySelector(':scope > [data-kb-band="ground"] canvas.dw-fab-foil');
+        const r = (canvas ?? el).getBoundingClientRect(), o = el.getBoundingClientRect();
         return { draws: probe.draws(el), top: r.top, bottom: r.bottom, width: r.width, own: { top: o.top, bottom: o.bottom, width: o.width }, share: probe.share(el), inBox: el.closest('.kb-origin') !== null };
       }),
       frames: probe.frames,
@@ -375,6 +387,8 @@ export const Under: Story = of('under');
  * character has a `post` Act on the page): the opening post is really glittered, and the box shows a plain post by another character, live, over it.
  */
 export const GlitterOver: Story = of('over');
+/** Heads Will Roll on the spun thread's opening post, whose heads orbit over the box, a plain post by another character shown live (e2e/origin-effects.spec.ts, case 11b). */
+export const HeadsOverBox: Story = of('heads-over');
 /** Whoops! at the phone's width. */
 export const WhoopsPhone: Story = { ...of('whoops'), globals: phone };
 /** Hot Box on a three-line post, the thread spun from the play: the box shows its moment, a smoke to clear by hand, and Reset in its head. */

@@ -5,9 +5,10 @@
  * whole body, elsewhere the host; the rules here are the host's box, for the moment before the first measure. It holds no color: the
  * foil's palette is in Effect.tsx and its band is read from the board's tokens. The words keep a text shadow in the board's ground.
  *
- * Painting the body (`data-kb-bleed`), the host is no stacking context of its own, so the foil lies in the body's (thread.css's
- * `.kb-act-main`, isolated) under everything in it, the reactions, the signature and an ORIGIN box too, and over only the body's own
- * ground; the words stand at the body's level, still under what an effect lays over them (`data-kb-effect-ink`, Whoops!'s ink).
+ * The canvas is not in the host but in the `ground` band's slot of the content area (engine/ui/cards/effect-bands.ts), which lies under everything
+ * in the body, the reactions, the signature and an ORIGIN box too, and over only the body's own ground; its order against other cards' pieces is the
+ * band's, so no z-index between bands is set here. Painting the body (`data-kb-bleed`), the host is no stacking context of its own and the words stand
+ * at the body's level, still under what an effect lays over them (`data-kb-effect-ink`, Whoops!'s ink).
  */
 .dw-fab {
   position: relative;
@@ -22,11 +23,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  z-index: 0;
   pointer-events: none;
-}
-.dw-fab[data-kb-bleed] > .dw-fab-foil {
-  z-index: -1;
 }
 .dw-fab-words {
   position: relative;

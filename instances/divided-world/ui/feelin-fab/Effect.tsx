@@ -38,15 +38,18 @@
  * element and the second hand-over is refused after the first transferred it (logged, the post bare); the app does not use
  * StrictMode.
  *
- * Where. The foil fills the post, not only its words (2026-11-06: "the card effect should apply to the entire post in all cases"): in
- * the thread the box is the post body's padding box (engine/ui/cards/body.ts, `.kb-act-main`, bar to bar), in the ORIGIN box the box's
- * area (`.kb-origin-area`, under its band, border to border), and the canvas is placed over it from the host, inline; only where there is
- * no content area (Stick Around's view) is it the host's own box. Painting the body, the
- * host marks itself `data-kb-bleed` and fab.css puts the foil under everything in the body (its reactions, its signature, an ORIGIN
- * box above the words), not only under the words. The host watches the body's size as well as its own. The foil does not ask to be
+ * Where. The foil fills the post, not only its words (2026-11-06: "the card effect should apply to the entire post in all cases"): it is
+ * drawn in the `ground` band of the content area (engine/ui/cards/effect-bands.ts, `useBand`; docs/plans/2026-12-18-effect-bands-design.md),
+ * a slot that fills the area's padding box, in the thread the post body's (engine/ui/cards/body.ts, `.kb-act-main`, bar to bar), in the ORIGIN
+ * box the box's area (`.kb-origin-area`, under its band, border to border). The canvas is portaled into that slot and placed at the slot's own
+ * corner at the body's padding-box size, inline; only where there is no content area (Stick Around's view) is the slot made in the host and the
+ * box the host's own. The layer lies under the area's words, its reactions, its signature and an ORIGIN box above the words, over only the area's
+ * own ground, and no other card's wrap can trap it. The host marks itself `data-kb-bleed` while it paints a body, which fab.css reads for the
+ * words' ink. The host watches the body's size as well as its own. The foil does not ask to be
  * bent by a dent (it carries no `data-kb-bend`, engine/ui/cards/body.ts), because bending it did not pass the gate of 10% on the 95th
  * percentile of a busy scroll's frame gap (a steady set of runs read 75% over; docs/research/2026-11-23-dent-bend/README.md); a dent's shading
- * lies over it instead.
+ * lies over it instead. The starbursts are drawn on the foil's canvas (a `lighter` composite inside it), so the band moves them with it and no CSS
+ * blend is involved.
  *
  * How often. The body changes more of the screen in a draw than the words did, so it is redrawn at the share of the loop's rate that
  * keeps the screen area it changes a second to what the words' box changed (engine/ui/cards/body.ts `paintShare`, issue #304), and a
@@ -63,6 +66,7 @@
  * foil go once (on the page, by key in the worker). An unmounted post drops its canvas, and the last drop ends the worker.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { bandFor, type Band } from '../../../../engine/ui/shine/band.ts';
 import { makeFoil, type Foil, type FoilPattern } from '../../../../engine/ui/shine/foil.ts';
 import { adoptFoil, isTransferred, offscreenFoils, type FoilHandle } from '../../../../engine/ui/shine/foilClient.ts';
@@ -71,6 +75,7 @@ import { bodyBox, bodyOf, markBrightInk, paintScale, paintShare, placeLayer, sam
 import { type Light } from '../../../../engine/ui/shine/light.ts';
 import { register, unregister, wake, type Span } from '../../../../engine/ui/shine/loop.ts';
 import { GroundLayer } from '../../../../engine/ui/cards/ground.tsx';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import '../ink/bright-ink.css';
 import './fab.css';
@@ -117,6 +122,9 @@ export function FeelinFabEffect({ post, plays, redrawn, children }: EffectProps)
   }, [redrawn]);
   const inks = useMemo(() => PALETTES[board], [board]);
   const canvas = useRef<HTMLCanvasElement>(null);
+  /* The foil and its starbursts are one canvas, one piece, in the `ground` band of the content area (engine/ui/cards/effect-bands.ts): under the words, over the area's own background. The key is the first play's: the play that put the foil up. */
+  const first = plays[0];
+  const slot = useBand(host, 'ground', redrawn ? null : { play: first?.id ?? post.id, at: first?.playedAt ?? post.createdAt });
   const level = Math.max(1, Math.min(MOST, plays.length));
   const seed = `${post.id}:${plays.map((p) => p.id).join(',')}`;
 
@@ -197,6 +205,7 @@ export function FeelinFabEffect({ post, plays, redrawn, children }: EffectProps)
       if (remote) remote.free(); else { release(); cv.width = cv.height = 0; }
       freed = true;
     };
+    /* The canvas lies in the band's slot, which fills the content area's padding box (or the host, where there is no area): the box is the body's padding box in size and the slot's own corner is its origin, so it is placed at 0, 0. */
     const measure = (): BodyBox => {
       const now = bodyOf(el);
       if (now !== body) {
@@ -206,7 +215,8 @@ export function FeelinFabEffect({ post, plays, redrawn, children }: EffectProps)
         ink();
         el.toggleAttribute('data-kb-bleed', body !== null);
       }
-      return bodyBox(el, body);
+      const m = bodyBox(el, body);
+      return { left: 0, top: 0, w: m.w, h: m.h };
     };
     const setup = (): void => {
       band = readBand();
@@ -259,13 +269,13 @@ export function FeelinFabEffect({ post, plays, redrawn, children }: EffectProps)
       markBrightInk(body, false);
       el.removeAttribute('data-kb-bleed');
     };
-  }, [level, seed, !!redrawn]); // eslint-disable-line react-hooks/exhaustive-deps -- a release builds the foil again
+  }, [level, seed, !!redrawn, slot]); // eslint-disable-line react-hooks/exhaustive-deps -- a release builds the foil again
 
   /* A redrawn post (Console Slog holds the reader) draws no foil: there is no canvas, so the effect above
      has nothing to do, and the level's palette is the ink the words are drawn in. */
   return (
     <div ref={host} className="dw-fab" data-kb-fab="" data-kb-level={level}>
-      {redrawn ? null : <canvas key={`${level}:${seed}`} ref={canvas} className="dw-fab-foil" aria-hidden="true" />}
+      {redrawn || !slot ? null : createPortal(<canvas key={`${level}:${seed}`} ref={canvas} className="dw-fab-foil" aria-hidden="true" />, slot)}
       <div className="dw-fab-words">{redrawn ? <GroundLayer inks={inks}>{children}</GroundLayer> : children}</div>
     </div>
   );

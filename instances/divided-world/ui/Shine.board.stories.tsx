@@ -61,6 +61,21 @@ declare global {
 }
 
 const SHINY = '[data-kb-fab], [data-kb-glitter]';
+/**
+ * A shiny post's own canvases, in document order: not in its host but in the band layers of the content area the host stands in (engine/ui/cards/effect-bands.ts),
+ * the foil's canvas or the glitter's surface (its under canvas first) in `ground`, the glitter's burst in `air`. Each post of this thread holds one shiny host.
+ */
+const OWN = ':scope > [data-kb-band="ground"] :is(canvas.dw-fab-foil, .dw-glitter-surface > canvas), :scope > [data-kb-band="air"] canvas.dw-glitter-over';
+function ownCanvases(el: Element): HTMLCanvasElement[] {
+  return [...(el.closest('[data-kb-content-area]') ?? el).querySelectorAll<HTMLCanvasElement>(OWN)];
+}
+/** Every canvas a shiny post holds: its own, then every other piece in its area's bands (another card's on the post, #41's Whoops! ink), then any still inside its host. */
+function allCanvases(el: Element): HTMLCanvasElement[] {
+  const own = ownCanvases(el);
+  const area = el.closest('[data-kb-content-area]') ?? el;
+  const rest = [...area.querySelectorAll<HTMLCanvasElement>(':scope > [data-kb-band] canvas'), ...el.querySelectorAll('canvas')];
+  return [...own, ...rest.filter((c, i) => !own.includes(c) && rest.indexOf(c) === i)];
+}
 /** The busy thread's first post: the fixture's #41, a Feelin' Fab, the first shiny post in document order. */
 const FIRST = 41;
 
@@ -81,8 +96,8 @@ function plant(poison: string | null): () => void {
   if (poison === 'slow') {
     const proto = HTMLCanvasElement.prototype, get = proto.getContext;
     proto.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) {
-      const host = this.closest('[data-kb-glitter]');
-      if (host !== null && host.querySelector('canvas') === this) {
+      /* A Glitter Bomb's first canvas is its surface's under canvas, drawn in the `ground` band (not in its host). */
+      if (this.matches('.dw-glitter-surface > canvas.dw-glitter-under')) {
         for (const until = performance.now() + POISON_MS; performance.now() < until;) { /* busy */ }
       }
       return get.apply(this, a);
@@ -92,7 +107,8 @@ function plant(poison: string | null): () => void {
   if (poison === 'keep') {
     /* Once the first post's foil has mounted and its canvas has been handed over, tell the worker which canvas it is. */
     return storyPoll(() => {
-      const cv = document.getElementById(`post-${FIRST}`)?.querySelector(SHINY)?.querySelector('canvas'), w = foilProbe.worker();
+      const host = document.getElementById(`post-${FIRST}`)?.querySelector(SHINY);
+      const cv = host ? ownCanvases(host)[0] : undefined, w = foilProbe.worker();
       const id = cv ? foilProbe.idOf(cv) : undefined;
       if (id === undefined || !w) return false;
       w.postMessage({ kind: 'story', what: 'poison', poison: 'keep', id } satisfies StoryAsk);
@@ -143,9 +159,9 @@ async function held(): Promise<{ top: number; bottom: number; area: number; own:
       if (foilProbe.idOf(c) !== undefined) throw new Error('a canvas handed to the foil worker is not in the worker\'s list: the buffer check would read its placeholder');
       return { w: c.width, h: c.height };
     };
-    const sizes = [...el.querySelectorAll('canvas')].map(sizeOf);
-    /* The shine effect's own canvases, without another card's drawn inside its words (#41 carries Whoops!'s ink too). */
-    const shine = [...el.querySelectorAll<HTMLCanvasElement>(':scope > canvas.dw-fab-foil, :scope > .dw-glitter-surface > canvas')].map(sizeOf);
+    const sizes = allCanvases(el).map(sizeOf);
+    /* The shine effect's own canvases, without another card's drawn inside its words. */
+    const shine = ownCanvases(el).map(sizeOf);
     const o = el.getBoundingClientRect();
     return { top: r.top, bottom: r.bottom, area: r.width * r.height, own: o.width * o.height, sizes, shine };
   });
@@ -153,7 +169,7 @@ async function held(): Promise<{ top: number; bottom: number; area: number; own:
 
 /** The box a shiny post paints, its first canvas's: the post's whole body in the thread, not the words' own box (engine/ui/cards/body.ts). */
 function painted(el: Element): DOMRect {
-  return (el.querySelector('canvas') ?? el).getBoundingClientRect();
+  return (ownCanvases(el)[0] ?? el).getBoundingClientRect();
 }
 
 interface Args { readonly reduced: boolean; readonly chair?: boolean; readonly bend?: boolean }
@@ -193,7 +209,7 @@ function Busy({ reduced, chair = false, bend = true }: Args) {
         return {
           draws: probe.draws(el), top: r.top, bottom: r.bottom, width: r.width, area: r.width * r.height * d * d,
           own: { top: o.top, bottom: o.bottom, width: o.width }, share: probe.share(el),
-          layers: [...el.querySelectorAll('canvas')].filter((c) => foilProbe.idOf(c) !== undefined || (c.width > 0 && c.height > 0)).length,
+          layers: allCanvases(el).filter((c) => foilProbe.idOf(c) !== undefined || (c.width > 0 && c.height > 0)).length,
         };
       }),
       frames: probe.frames,

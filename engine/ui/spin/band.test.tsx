@@ -72,7 +72,7 @@ describe('the ORIGIN box', () => {
   });
 
   test('the box lifted over the opening post\'s ink is as wide as its place, not as wide as its content', () => {
-    expect(rules(thread, '[data-kb-content-area] .kb-origin[data-kb-over-ink]').join(';')).toMatch(/width:\s*auto/u);
+    expect(rules(thread, '[data-kb-content-area] :where(.kb-origin)[data-kb-over-ink]').join(';')).toMatch(/width:\s*auto/u);
   });
 
   test('the History wrapper lifted over the ORIGIN area\'s ink is as wide as its place, not as wide as its content', () => {

@@ -248,7 +248,7 @@ describe('nothing inside the smoked words is lifted above the fog', () => {
   const load = (css: string) => { const s = document.createElement('style'); s.setAttribute('data-nesting', ''); s.textContent = css; document.head.appendChild(s); };
   const z = (el: Element) => getComputedStyle(el).zIndex;
 
-  test('a lifted piece computes z-index 0 while the words are smoked, and the engine\'s 2 in the read window', async () => {
+  test('a lifted piece computes z-index 0 while the words are smoked, and the engine\'s 15 in the read window', async () => {
     load(THREAD_CSS);
     load(HOT_BOX_CSS);
     const p = mount([HOT_BOX(1)]);
@@ -260,7 +260,8 @@ describe('nothing inside the smoked words is lifted above the fog', () => {
     act(() => { wave(p).start(); });
     pass(SWEEP_MS);
     expect(words(p)).not.toHaveAttribute('data-dw-smoked');
-    expect(z(standIn(p))).toBe('2');
+    /* The engine's lift (thread.css): over the `surface` band and under `thrown` (#1911). */
+    expect(z(standIn(p))).toBe('15');
     act(() => { wave(p).stop(); });
   });
 

@@ -8,9 +8,10 @@
  * The story page hands e2e/fab.spec.ts the loop's probe (`window.__kbShineDraws(n)`: how many times the loop has drawn the nth
  * Feelin' Fab on the page), the way the other board stories reach their internals; the app itself exposes nothing. The foil is drawn
  * in a worker where the browser can (engine/ui/shine/foilClient.ts), the application's own worker here, and the page cannot read a
- * transferred canvas: `window.__kbFabPixels(n)` gives the nth foil canvas's pixels as the worker holds them (or, where the browser
+ * transferred canvas: `window.__kbFabPixels(n)` gives the nth Feelin' Fab's foil canvas's pixels as the worker holds them (or, where the browser
  * draws on the page, as the canvas does), with the size they have; `window.__kbFabSize(n)` is its size from `foilProbe.sizes`, which says
- * 0 by 0 for a freed canvas where there are no pixels to read; `window.__kbFabAdopted(n)` is whether it was handed to the worker.
+ * 0 by 0 for a freed canvas where there are no pixels to read; `window.__kbFabAdopted(n)` is whether it was handed to the worker. The canvas is
+ * not in its host but in the `ground` band of the content area the host stands in (engine/ui/cards/effect-bands.ts), so the nth host's is found there.
  *
  * The Glam stories (docs/plans/2026-11-11-card-notes-part-2-plan.md, Task 9) put a Feelin' Glam on the thread. Live: it was cast a day ago and has six
  * days left, so #41 with no Fab of its own is drawn at level 1 and #42, with two Fabs, at level 3 (two and one more, up to three). Over: its week
@@ -65,14 +66,18 @@ function Fabbed({ level, mode, reduced, many = false, glam }: Args) {
   }, [mode, reduced]);
   useEffect(() => {
     window.__kbShineDraws = (nth) => probe.draws(document.querySelectorAll('[data-kb-fab]')[nth] ?? {});
+    /* The nth host's canvas, in the `ground` band's slot of the content area the host stands in (or of the host, where it stands in none). */
+    const nthCanvas = (nth: number): HTMLCanvasElement | undefined => {
+      const host = document.querySelectorAll('[data-kb-fab]')[nth];
+      return (host?.closest('[data-kb-content-area]') ?? host)?.querySelector<HTMLCanvasElement>(':scope > [data-kb-band="ground"] canvas.dw-fab-foil') ?? undefined;
+    };
     window.__kbFabPixels = async (nth) => {
-      const cv = document.querySelectorAll<HTMLCanvasElement>('[data-kb-fab] canvas.dw-fab-foil')[nth];
+      const cv = nthCanvas(nth);
       if (!cv) return null;
       if (foilProbe.idOf(cv) !== undefined) return foilProbe.pixels(cv);
       const g = cv.getContext('2d');
       return g ? { width: cv.width, height: cv.height, data: g.getImageData(0, 0, cv.width, cv.height).data } : null;
     };
-    const nthCanvas = (nth: number) => document.querySelectorAll<HTMLCanvasElement>('[data-kb-fab] canvas.dw-fab-foil')[nth];
     window.__kbFabAdopted = (nth) => { const cv = nthCanvas(nth); return cv !== undefined && foilProbe.idOf(cv) !== undefined; };
     window.__kbFabSize = async (nth) => {
       const cv = nthCanvas(nth);

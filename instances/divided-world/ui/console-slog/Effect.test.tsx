@@ -696,8 +696,38 @@ describe('Console Slog in its monitor', () => {
       expect(layer(n), n).toHaveAttribute('aria-hidden', 'true');
       expect(layer(n).children.length, `${n} holds nothing a reader could reach`).toBe(0);
     }
-    const order = [...document.querySelector('.dw-slog')!.children].map((c) => [...c.classList].find((k) => /^dw-slog-(ground|corners|glow|term|scan|glass|bezel|badge|drive)$/u.test(k))?.slice(8));
-    expect(order).toEqual(['ground', 'corners', 'glow', 'term', 'scan', 'glass', 'bezel', 'badge', 'drive']);
+    const name = (c: Element) => [...c.classList].find((k) => /^dw-slog-(ground|corners|glow|term|scan|glass|bezel|badge|drive)$/u.test(k))?.slice(8);
+    /* The ground, the corners and the glow are the terminal's own layers under the redrawn words: they lie in one slot of the `ground` band (the host's first child where there is no area), in that order. The words (the terminal) stand in the flow, and the layers over them stay in the host. */
+    const host = [...document.querySelector('.dw-slog')!.children];
+    expect(host.map((c) => c.getAttribute('data-kb-band') ?? name(c))).toEqual(['ground', 'term', 'scan', 'glass', 'bezel', 'badge', 'drive']);
+    expect([...host[0]!.querySelectorAll('[data-kb-band-slot] > *')].map(name)).toEqual(['ground', 'corners', 'glow']);
+  });
+
+  test('the ground slot is the play\'s: it names the play, so a later play\'s terminal lies over an earlier one\'s', () => {
+    sized();
+    mount({ area: true });
+    const slot = document.querySelector('[data-kb-band="ground"] > [data-kb-band-slot]')!;
+    expect(slot).toHaveAttribute('data-kb-play', play.id);
+  });
+
+  test('the terminal\'s ground, corners and glow lie in the ground band of the content area, the layers over the words stay in the host, and the post makes no other band', () => {
+    sized();
+    mount({ area: true });
+    const area = document.querySelector('[data-kb-content-area]') as HTMLElement;
+    const ground = area.querySelector(':scope > [data-kb-band="ground"]')!;
+    for (const n of ['ground', 'corners', 'glow']) expect(ground.contains(layer(n)), n).toBe(true);
+    const host = document.querySelector('.dw-slog')!;
+    for (const n of ['scan', 'glass', 'bezel', 'badge', 'drive']) expect(host.contains(layer(n)), n).toBe(true);
+    expect(area.querySelectorAll('[data-kb-band]')).toHaveLength(1);
+    expect(host).toHaveAttribute('data-kb-bleed');
+  });
+
+  test('a terminal that is no longer drawn gives its slot and layer back', () => {
+    sized();
+    const view = mount({ area: true });
+    expect(document.querySelector('[data-kb-band="ground"]')).not.toBeNull();
+    view.unmount();
+    expect(document.querySelector('[data-kb-band]')).toBeNull();
   });
 
   test('the terminal\'s four paddings are set from screenPads, and the layers are placed by the same measure: the bezel on the whole box, the screen\'s layers inside it, the badge centered on the box, the lamp on its well', () => {
@@ -717,6 +747,26 @@ describe('Console Slog in its monitor', () => {
     expect(at('badge')).toEqual(['172px', '175px', '56px', '24px']);
     /* The lamp's picture is 24 px, its middle 58 from the right and 13 from the bottom. */
     expect(at('drive')).toEqual(['330px', '175px', '24px', '24px']);
+  });
+
+  test('in a content area that lies off the host\'s corner, the ground, corners and glow are placed from the band slot\'s own corner, and the layers over the words from the host\'s', () => {
+    measure();
+    /* The host is 400 x 200; the area is 380 x 150 with its corner at (10, 40) in the host. */
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const [l, t, w, h] = this.classList.contains('dw-slog') ? [0, 0, 400, 200] : this.hasAttribute('data-kb-content-area') ? [10, 40, 380, 150] : this.classList.contains('dw-slog-bar') ? [0, 0, 100, 10] : [0, 0, 0, 0];
+      return { left: l, right: l + w, top: t, bottom: t + h, width: w, height: h, x: l, y: t, toJSON: () => ({}) };
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-content-area') ? 380 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-content-area') ? 150 : 0; });
+    mount({ area: true });
+    const at = (n: string) => ['left', 'top', 'width', 'height'].map((k) => layer(n).style[k as 'left']);
+    /* The slot fills the area, so its own corner is (0, 0); the corners and the glow lie inside the bezel (16, 16, 16, 30). */
+    expect(at('ground')).toEqual(['0px', '0px', '380px', '150px']);
+    expect(at('corners')).toEqual(['16px', '16px', '348px', '104px']);
+    expect(at('glow')).toEqual(['16px', '16px', '348px', '104px']);
+    /* The layers over the words are the host's children, so they carry the area's offset in it. */
+    expect(at('bezel')).toEqual(['10px', '40px', '380px', '150px']);
+    expect(at('scan')).toEqual(['10px', '40px', '380px', '150px']);
   });
 
   test('a press that types lights the drive lamp for 90 ms and no longer', () => {

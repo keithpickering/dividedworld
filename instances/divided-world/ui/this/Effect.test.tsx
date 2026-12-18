@@ -35,7 +35,7 @@ const postOf = (body: string) => ({ id: 'post-1', character: 'author', kind: 'po
 const playOf = (id: string, phrase: string, words = '', extra: Partial<CardPlay> = {}): CardPlay => ({ id, card: 'this', layer: 1, caster: 'c1', message: '', config: { phrase, words }, playedAt: '2026-11-13T10:01:00.000Z', post: 'post-1', ...extra }) as CardPlay;
 const A = playOf('a', 'People blame the engine', 'finally somebody said it');
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly moment?: { readonly at: number }; readonly spies?: { readonly save: ReturnType<typeof vi.fn>; readonly release: ReturnType<typeof vi.fn>; readonly followed: ReturnType<typeof vi.fn> }; readonly other?: 'autocorrect' | 'laugh-track'; readonly order?: 'this-outer' | 'this-inner'; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: (busy: boolean) => void }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly moment?: { readonly at: number }; readonly spies?: { readonly save: ReturnType<typeof vi.fn>; readonly release: ReturnType<typeof vi.fn>; readonly followed: ReturnType<typeof vi.fn> }; readonly other?: 'autocorrect' | 'laugh-track'; readonly order?: 'this-outer' | 'this-inner'; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: (busy: boolean) => void; readonly area?: boolean }
 
 let resizes: { cb: () => void; watching: Set<Element> }[] = [];
 class FakeResize {
@@ -92,7 +92,8 @@ function mount(o: Options = {}) {
       if (o.other === 'laugh-track') return <LaughTrackEffect {...propsOf(o, body, [], [{ id: 'lt1', card: 'laugh-track', layer: 1, caster: 'c2', message: '', config: { cues: [{ phrase: 'People blame the engine', sound: 'boo' }], seed: 3 }, playedAt: '2026-11-13T10:02:00.000Z', post: 'post-1' } as CardPlay])}>{kids}</LaughTrackEffect>;
       return kids;
     };
-    return o.order === 'this-inner' ? other(mine(text)) : mine(other(text));
+    const effect = o.order === 'this-inner' ? other(mine(text)) : mine(other(text));
+    return o.area ? <div data-kb-content-area>{effect}</div> : effect;
   }
   const world = renderInWorld(<Host />);
   return { ...world, views, edit: (b: string) => act(() => setBody(b)), setPlays: (p: CardPlay[]) => act(() => setPlays(p)), rerender: () => act(() => bump()), flip: () => act(() => setStill(true)), redraw: (on: boolean) => act(() => setRedrawn(on)) };
@@ -124,10 +125,24 @@ describe('THIS: a wedge', () => {
     expect(note).toHaveTextContent('THIS finally somebody said it');
     /* Outside the words, a child of the wrapper, with no stacking of its own. */
     expect(note.closest('.kb-bb')).toBeNull();
-    expect(note.parentElement).toHaveClass('dw-this');
+    /* A piece in the surface band: in its slot, in the band's layer, in the wrapper (there is no content area in this world). */
+    expect(note.parentElement).toHaveAttribute('data-kb-band-slot');
+    expect(note.parentElement!.parentElement).toHaveAttribute('data-kb-band', 'surface');
+    expect(note.parentElement!.parentElement!.parentElement).toHaveClass('dw-this');
     expect(note).not.toHaveAttribute('data-kb-over-ink');
     expect(receipts()).toHaveLength(0);
     expect(q('[role="note"]')).toHaveLength(0);
+  });
+
+  test('each play\'s note has a slot of its own in the surface layer of the content area the wrapper stands in', () => {
+    mount({ plays: [A, playOf('b', 'Stop asking for slopes', 'again')], area: true });
+    const area = document.querySelector('[data-kb-content-area]')!;
+    const layer = area.querySelector(':scope > [data-kb-band="surface"]')!;
+    expect(layer).not.toBeNull();
+    const slots = [...layer.querySelectorAll(':scope > [data-kb-band-slot]')];
+    expect(slots.map((sl) => sl.getAttribute('data-kb-play'))).toEqual(['a', 'b']);
+    expect(slots.map((sl) => sl.querySelector('.dw-this-note')?.getAttribute('data-dw-this-note'))).toEqual(['a', 'b']);
+    expect(document.querySelector('.dw-this > .dw-this-note')).toBeNull();
   });
 
   test('a bare THIS has no words, and BBCode in the words is shown as typed', () => {
@@ -373,6 +388,31 @@ describe('THIS: the measuring', () => {
 
   const placed = () => notes().map((n) => n.hasAttribute('data-placed'));
   const one = (id: string) => notes().find((n) => n.getAttribute('data-dw-this-note') === id)!;
+
+  test('the note is measured at .dw-this\'s width, not the content area\'s: a note wider than .dw-this wraps taller, and the gap reserves that height', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    /* The note's height depends on its width: 20 while it still has the slot's full width (nothing written), 60 once it is as wide as .dw-this. */
+    const standIn = (Element.prototype.getBoundingClientRect as unknown as { getMockImplementation(): (this: Element) => ReturnType<typeof box> }).getMockImplementation();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('dw-this-note')) return box(0, 0, 300, (this as HTMLElement).style.width === '300px' ? 60 : 20);
+      return standIn.call(this);
+    });
+    mount({ plays: [playOf('a', 'People blame the engine', 'one')] });
+    const word = { lineHeight: 20, noteHeight: 60, wordX: 33, piece: { left: 20, width: 130 } };
+    const want = layOut([{ ...word, id: 'a', lineTop: 40 }], 300);
+    expect(gaps().map((g) => g.style.height)).toEqual(want.map((l) => `${l.gapHeight}px`));
+  });
+
+  test('the note in its slot is placed by its left edge and width, with its right edge let go: this.css pins it at 0 for a note as wide as .dw-this, and the slot is wider', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    mount({ plays: [playOf('a', 'People blame the engine', 'one')] });
+    const note = one('a');
+    expect(note.style.right).toBe('auto');
+    expect(note.style.width).not.toBe('');
+    expect(note.style.left).not.toBe('');
+  });
 
   test('a reader released from a redrawing card has the note placed again, with no resize', () => {
     tops.clear(); unrendered.clear(); tops.set('a', 40);
