@@ -10,7 +10,7 @@ import type { MoveCard } from './move-card.ts';
 afterEach(cleanup);
 
 const card: MoveCard = {
-  state: 'ended', story: 'handover', label: 'A Moderator locked this thread', chip: { text: 'ENDS AT THE HANDOVER', meter: 0.07, lit: false }, plate: { word: 'Set aside', cap: 'hand', hollow: true },
+  state: 'ended', story: 'handover', label: 'A Moderator locked this thread', title: 'Thread locked', chip: { text: 'ENDS AT THE HANDOVER', meter: 0.07, lit: false }, plate: { word: 'Set aside', cap: 'hand', hollow: true },
   ghost: 'Set aside', sub: 'Landed Dec 10 · Ended Dec 14', said: 'A Moderator locked this thread. It has ended: it ended at the handover.', playKey: 'm:e',
 };
 const draw = (c: MoveCard = card) => render(<MoveFace card={c} star={<i />} meta={<i />} line={<i />} />).container.firstElementChild as HTMLElement;
@@ -18,6 +18,16 @@ const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)),
 const bare = css.replace(/\/\*[\s\S]*?\*\//gu, '');
 
 describe('MoveFace', () => {
+  test('the headline is the title, drawn as given, and the floor of --kb-event-word stays 1', () => {
+    const name = draw().querySelector<HTMLElement>('.kb-event-name')!;
+    expect(name.textContent).toBe('Thread locked');
+    expect(name.style.getPropertyValue('--kb-event-word')).toBe('6');
+    cleanup();
+    const empty = draw({ ...card, title: '' }).querySelector<HTMLElement>('.kb-event-name')!;
+    expect(empty.textContent).toBe('');
+    expect(empty.style.getPropertyValue('--kb-event-word')).toBe('1');
+  });
+
   test('the meter is a clean percentage, with no float tail', () => {
     expect(draw().querySelector<HTMLElement>('.kb-move-meter')!.style.getPropertyValue('--kb-move-meter')).toBe('7%');
     const at = (meter: number) => draw({ ...card, chip: { ...card.chip, meter } }).querySelector<HTMLElement>('.kb-move-meter')!.style.getPropertyValue('--kb-move-meter');

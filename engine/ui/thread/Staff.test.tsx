@@ -35,10 +35,11 @@ describe('the Boss on The System\'s board', () => {
     renderIn(fake, <LoadedThread thread={moveThread} />, { path: `/t/${moveThread}` });
     const post = (await screen.findByText(/This board has been IMPROVED/u)).closest('article')!;
     expect(post).toHaveAttribute('data-kb-kind', 'move');
-    /* The glass's label of the move is the band's before the post (the move band design, section 3); the post under it has no tag. */
+    /* The move's band stands before the post (the move band design, section 3), its headline the kind's title and its sentence the glass's label (the titles design); the post under it has no tag. */
     const band = post.previousElementSibling as HTMLElement;
     expect(band).toHaveAttribute('data-kb-move', '');
-    expect(within(band).getByText('The Boss renamed this board')).toBeInTheDocument();
+    expect(band.querySelector('.kb-event-name')).toHaveTextContent('Board renamed');
+    expect(band.querySelector('.kb-event-said')).toHaveTextContent(/^The Boss renamed this board\./u);
     expect(post.querySelector('.kb-move-tag')).toBeNull();
     expect(await within(post).findByRole('group', { name: 'About The Director' })).toHaveTextContent('Administrator');
     /* Reactions are the Act's own, like any post's. */
