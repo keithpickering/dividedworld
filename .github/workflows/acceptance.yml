@@ -5,6 +5,9 @@
 # --amended: each test as its newest amendment, the text check-acceptance holds it to, and a test whose newest amendment is
 # empty left out. A [holds] case that main broke after the pack was written can only be answered by an amendment, and an
 # amended case without [holds] must still be red on the merge base.
+# A laid pack is proved red for the tasks this PR lays, not the whole pack: `select` prints each as `<pack>:<tasks>`, those
+# strings go to laid.txt unchanged, and the check lays and judges only those tasks, so the tests an earlier PR of the plan
+# laid (already on the merge base) are neither laid again nor judged.
 # It cannot live in build:ci, which has no browser and no database (tools/build.mjs's OUTSIDE_THE_BUILD).
 #
 # There is NO paths-ignore, on purpose. A pack lives under docs/plans/, which build.yml ignores, so an ignore here would
