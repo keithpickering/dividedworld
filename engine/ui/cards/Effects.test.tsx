@@ -1812,6 +1812,40 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         }
       });
 
+      /* The stamp is for the judgment the post became split in; a later version while the same press is down is judged as on a post split from the start, with no stamp. */
+      test('a second version while the press is still down is judged as on a post split from the start', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'judged by `at` with no stamp').toEqual(['words']);
+        up();
+      });
+
+      /* A select-all holds the whole post with no cut; where the judgment drawn already equals the post's one judgment once it is unsplit, nothing is owed when the selection goes, and the hold must still end. */
+      test('a select-all that leaves a post that turned unsplit under it ends the hold, though nothing was owed', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        /* Split with the same answers: the ranges drawn stay the ones drawn before, one array for both. */
+        t.faster = false;
+        act(() => toggle());
+        window.getSelection()!.selectAllChildren(document.body);
+        t.faster = true;
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        release();
+        /* Settled: a selection in the post holds the next judgment no more (here on "more", which the next judgment covers). */
+        select(container, container.querySelectorAll('[data-kb-at]').length - 1);
+        t.at = [300, 400]; t.reading = [300, 400];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'drawn at once: nothing lingers').toEqual(['more']);
+      });
+
       test('an unsplit post judges nothing for a press: it is only noted', async () => {
         stub();
         const { container } = mountWith(Toggling);

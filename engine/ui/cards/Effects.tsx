@@ -544,7 +544,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
   const touched = useRef(false);
   const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
-  /* The stamp of the press that was down as the post became split (see `judge`): until it is up, a selection is judged as that press leaves the cover, as the press re-judge judges one on a post split from the start. */
+  /* The stamp of the press that was down as the post became split (see `judge`): the judgment made then, and the drawing of it (a link's selection side, `reachable`), are as that press leaves the cover, as the press re-judge judges one on a post split from the start. The next judgment, with the press still down or not, has no stamp, as on a post split from the start. */
   const splitIn = useRef<number | null>(null);
   /* Whether the last judgment was made split. */
   const judgedSplit = useRef(false);
@@ -608,7 +608,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const read = reuse(all.length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES, was.unread, old.unread);
     const split = all.some(splits);
     /* A post that becomes split while a press noted on it is down (Hot Box's first touch opening a clearing) is judged as that press leaves the cover, as a press re-judge would have judged it had the post been split when it landed. */
-    if (split && !judgedSplit.current && pressed.current) splitIn.current = pressedAt.current;
+    splitIn.current = split && !judgedSplit.current && pressed.current ? pressedAt.current : null;
     judgedSplit.current = split;
     /* With no cover whose `reading` is a different judgment the two are one: not measured twice, and the same array. */
     const selectable = split ? reuse(judgeWords(box, 'data-kb-at', selecting), was.covered, old.covered) : read;
@@ -707,7 +707,8 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /*
    * While the post is split, or holds a stretch it was split in: the selection's changes and the end of a press redraw what a selection held, from the latest judgment, and return at once when nothing is owed. That is range arithmetic
    * and a walk of the pieces with `intersectsNode` (`heldStretch`), with no layout measured, so a drag's stream of selection changes stays cheap. A keyboard start's caret stops holding once the selection is no longer that caret, and a
-   * link the selection has left is judged again (`released`). The end of a press noted on this box is heard by the press's own listener, which settles here too. When the covers stop being split, the stretch the selection lies on
+   * link the selection has left is judged again (`released`). The end of a press noted on this box is heard by the press's own listener (`end`), which settles here: a pointerup changes no selection, and only the end of this box's press changes
+   * what a caret holds, so nothing else here listens for one. When the covers stop being split, the stretch the selection lies on
    * waits as before, and once the selection leaves it the post settles to its one judgment and these listeners go.
    */
   useEffect(() => {
@@ -720,15 +721,14 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
         if (!sel || !sel.isCollapsed || sel.anchorNode !== key.node || sel.anchorOffset !== key.offset) keyCaret.current = null;
       }
       const was = shown.current;
-      if (was.covered !== latest.current.covered || was.unread !== latest.current.unread || was.cuts.length > 0) draw(false);
+      /* A post that lingers owes a drawing even where its ranges already equal the judgment: the drawing is what finds the selection gone and ends the hold (a select-all holds the whole post with no cut). */
+      if (was.covered !== latest.current.covered || was.unread !== latest.current.unread || was.cuts.length > 0 || lingers.current) draw(false);
       if (heldLinks.current.some((el) => !holds(el))) setReleased((n) => n + 1);
     };
     settleHeld.current = settle;
     doc.addEventListener('selectionchange', settle);
-    doc.addEventListener('pointerup', settle, true);
-    doc.addEventListener('pointercancel', settle, true);
     return () => {
-      doc.removeEventListener('selectionchange', settle); doc.removeEventListener('pointerup', settle, true); doc.removeEventListener('pointercancel', settle, true);
+      doc.removeEventListener('selectionchange', settle);
       settleHeld.current = null; keyCaret.current = null;
     };
   }, [box, holding, draw, holds]);
