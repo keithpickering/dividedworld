@@ -76,11 +76,11 @@ begin
 end $$;
 
 
--- The statement of moves_now, lifted from its own definition with `acts` given as a literal list, planned. The function has `set search_path` and is a definer, so it is not inlined and its body cannot be explained through a call.
+-- The statement of moves_now (the one `return (select ...)` of its plpgsql body), lifted from its own definition with `acts` given as a literal list, planned. The function has `set search_path` and is a definer, so it is not inlined and its body cannot be explained through a call.
 create function pg_temp.plan_of(ids uuid[]) returns jsonb language plpgsql as $$
 declare def text := pg_get_functiondef('moves_now(uuid[])'::regprocedure); stmt text; plan jsonb;
 begin
-  stmt := substring(def from '(?s)\$function\$\s*(select .*?)\s*\$function\$');
+  stmt := substring(def from '(?s)\$function\$\s*begin\s*return \((select .*?)\);\s*end\s*\$function\$');
   if stmt is null then raise exception 'moves_now is not one select that can be lifted: %', def; end if;
   stmt := replace(stmt, 'moves_now.acts', quote_literal(ids::text) || '::uuid[]');
   execute 'explain (format json) ' || stmt into plan;

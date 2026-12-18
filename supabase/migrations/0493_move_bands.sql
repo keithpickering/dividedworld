@@ -76,10 +76,12 @@ begin
   return jsonb_build_object('act', written, 'ended', true);
 end $$;
 
--- moves_now (the second change above). sql, one statement; the parameter is named `acts` (the plan's name) and so is the table, so the parameter is always written moves_now.acts.
+-- moves_now (the second change above). plpgsql returning one statement, with plan_cache_mode = force_generic_plan and jit = off, as every client read is (0320-client-reads-plan-once); the parameter is named `acts`
+-- (the plan's name) and so is the table, so the parameter is always written moves_now.acts.
 create function moves_now(acts uuid[]) returns jsonb
-language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
+language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object(
     'act', m.id,
     'seq', m.seq,
     'thread', m.thread,
@@ -100,8 +102,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
     left join lateral (select x.id, x.payload, x.created_at from acts x
                         where x.kind = 'move_end' and x.target_act_id = m.id order by x.created_at desc, x.id desc limit 1) e on true
     left join lateral (select x.id, x."character", x.created_at from acts x
-                        where x.kind = 'move_keep' and x.target_act_id = m.id order by x.created_at desc, x.id desc limit 1) k on true
-$$;
+                        where x.kind = 'move_keep' and x.target_act_id = m.id order by x.created_at desc, x.id desc limit 1) k on true);
+end $$;
 revoke execute on function moves_now(uuid[]) from public, anon;
 grant execute on function moves_now(uuid[]) to authenticated, service_role;
 
