@@ -4,7 +4,8 @@
  *
  * The play key is the card's (`moveCard`): the move's Act while it is in force, and the Act and the end's Act once it has ended. So a band whose move ends while it is mounted (an end that arrives
  * live) has a new key and is a new entrance: it is not seen, it joins the line when it has been framed for 300ms (the event band's line, one for every face) and plays its ending as a turnover, with
- * no opening, the band standing as it was. A keep changes the star, the sub line and the sentence at rest and plays nothing. A band mounted at a key this page has already played is at rest with no
+ * no opening, the band standing as it was, where the reader was shown the band's pane at the key before; where the band was still waiting for its first sight (the landing never shown), it plays the
+ * ending as a whole entrance, opening and all, and shows nothing of the ending until it starts. A keep changes the star, the sub line and the sentence at rest and plays nothing. A band mounted at a key this page has already played is at rest with no
  * sound, and a band mounted at an ended move's key with none played sounds its rest cue once when framed, as any band does.
  *
  * The air is the house's, in every story: it never turns to a color and never thickens, because a move has no class. The sound of a cue: `hit` is the instance's `moveHits` for the story, else its `hit`;

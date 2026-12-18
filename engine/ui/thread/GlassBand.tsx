@@ -15,7 +15,7 @@
  * mount and changes nothing here: every effect depends on the key alone, and what it needs of the rest it reads from a ref. Replay is the one way to play it again.
  *
  * A key that changes while the band is mounted (a move's end arriving live) is a new entrance on the band as it stands: the old key's run is cancelled, the band stays drawn (it is not hidden to
- * wait, as a first sight is), and the new key is not seen, so it joins the line when it has been framed for 300ms and plays the timeline as a turnover, with no opening, where the reader was shown the pane at the key before; where the band never showed its pane (it was still waiting for its first sight) it is a whole entrance, opening and all, from the pane's waiting look. A key that changes again
+ * wait, as a first sight is), and the new key is not seen, so it joins the line when it has been framed for 300ms and plays the timeline as a turnover, with no opening, where the reader was shown the pane at the key before (its entrance began, or it was revealed at rest, however it came to rest); where the band never showed its pane (it was still waiting for its first sight) it is a whole entrance, opening and all, from the pane's waiting look. A key that changes again
  * before then (an end, then a reversal) takes the first's place: the line holds the band once, and the one that plays is the last.
  *
  * One at a time. `waiting` and `running` are a module-level queue, one for every face: a band's turn comes when the one before it ends, a band that leaves the view while it waits leaves the line,
@@ -190,7 +190,8 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
   const keys = useMemo(() => {
     if (played && id === first) return [];
     const { timeline: tl, soundKey: key, restCue: rest } = latest.current;
-    const cues = entrance ? tl(1, id !== first).stings.map((x) => x.cue) : [rest];
+    /* A key after the first may play as a turnover, or whole where the band never showed its pane: both timelines' cues are warmed. */
+    const cues = entrance ? [...tl(1, false).stings, ...(id !== first ? tl(1, true).stings : [])].map((x) => x.cue) : [rest];
     return [...new Set(cues.map(key))].filter((k): k is string => k !== undefined);
     /* The cues are a function of the key, the face's `cueKey` and the instance's sounds; the functions are read from the latest render. */
   }, [entrance, played, id, first, cueKey, ui.eventBand]);
@@ -209,7 +210,7 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
     const el = root.current;
     const box = pane.current;
     if (!el || !box) return;
-    /* A key that is not the one this band was last set up at: a new entrance on a band that is already drawn. Its first run is a turnover. */
+    /* A key that is not the one this band was last set up at: a new entrance on a band that is already drawn. Its first run is a turnover where the reader was shown the pane, else a whole entrance. */
     const changed = mountedAt.current !== null && mountedAt.current !== id;
     mountedAt.current = id;
     /* A key that follows one the reader was shown (its entrance began, or it rested seen) is a turnover; one that follows a key never shown is a whole entrance, opening and all. */
@@ -238,7 +239,8 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
       const key = keyOf(cue);
       if (key !== undefined) void s.play(key);
     };
-    const reveal = (): void => latest.current.onReveal?.(id);
+    /* The pane is shown to the reader from here, whether its entrance plays or the band rests: a later key's entrance is judged against it. */
+    const reveal = (): void => { shown = true; latest.current.onReveal?.(id); };
     const settle = (): void => {
       const waited = inLine;
       reveal();

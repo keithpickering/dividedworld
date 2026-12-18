@@ -212,6 +212,28 @@ describe('an end that arrives before the landing was framed', () => {
   });
 });
 
+describe('an end that arrives after the landing was framed but not played', () => {
+  test('is a turnover with no window when the band left the view and rested, shown, behind another band', async () => {
+    const view = render(bands(band('a'), mband(inForce)));
+    await unlock();
+    frameAll();
+    await elapse(400);
+    const [first, second] = windows();
+    expect(windowOpens(first!)).toHaveLength(1);
+    /* Framed past 300ms, waiting its turn; the reader scrolls away, and the band rests, shown. */
+    for (const p of panes()) if (p.closest('.kb-event-window') === second) report(p, false);
+    expect(second).toHaveAttribute('data-kb-phase', 'rest');
+    await elapse(END_EVENT + 200);
+    expect(heard).not.toContain('hit-land');
+    view.rerender(bands(band('a'), mband(aMove({ end: ended('e1', 'met') }))));
+    expect(second).toHaveAttribute('data-kb-phase', 'rest');
+    frameAll();
+    await elapse(300 + END_MET + 400);
+    expect(windowOpens(second!)).toHaveLength(0);
+    expect(heard.filter((k) => k === 'hit-met')).toHaveLength(1);
+  });
+});
+
 describe('a play key that changes while it is mounted', () => {
   test('is one more entrance, framed for 300ms, with no window beat, and a remount at that key plays nothing', async () => {
     const view = render(bands(mband(inForce)));
@@ -374,6 +396,20 @@ describe('the face while an ending waits', () => {
     frameAll();
     await elapse(300 + 10);
     expect(plate()).not.toBeNull();
+  });
+});
+
+describe('what is warmed', () => {
+  test('a key that may play whole warms the opening\'s sound, as well as the turnover\'s', async () => {
+    const view = render(bands(mband(inForce)));
+    await unlock();
+    resetSound({ makeContext, fetchBytes, now: () => 0 });
+    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    fetched = [];
+    await unlock();
+    view.rerender(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    await elapse(10);
+    expect([...new Set(fetched)]).toContain('/open.mp3');
   });
 });
 
