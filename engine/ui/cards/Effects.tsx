@@ -573,6 +573,29 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     return () => box.removeEventListener('pointerdown', onDown, true);
   }, [box, split, covers]);
 
+  /*
+   * On a selection starting anywhere in the document (`selectstart`: a drag begun in another post or outside this one, a select-all, a keyboard start), while the post is split: `covered` (and the selection side of a link's words)
+   * is judged again as the cover stands now, plain `at` with no press's stamp, so a clearing that closed since this post's last press or version leaves its words out of the selection that forms. It is drawn at once (`flushSync`), before the
+   * selection forms. Not for the selectstart of a press this box already judged and that is still down: that press was judged against the cover as it stood before it, and a re-cut now would replace the node its anchor was just placed in.
+   * Nor for a selection started from a caret inside this box and aimed inside it (a keyboard start from there, Shift with an arrow): it extends from that caret, which a re-cut would take from under it. That leaves such a selection judged
+   * as this post's last press or version left it, as a selection begun by a press was before this listener existed. A select-all is aimed at the document's root, not inside the box, and replaces the selection whole, so it is judged.
+   */
+  useEffect(() => {
+    if (!box || !split) return undefined;
+    const doc = box.ownerDocument;
+    const onStart = (event: Event) => {
+      if (pressed.current) return;
+      const sel = doc.getSelection();
+      if (sel && sel.rangeCount > 0 && sel.isCollapsed && box.contains(sel.anchorNode) && event.target instanceof Node && box.contains(event.target)) return;
+      const at = (x: number, y: number) => covers.all().some((c) => selectionAt(c, x, y));
+      const found = judgeWords(box, 'data-kb-at', at);
+      if (!sameRanges(drawn.current, found)) flushSync(() => setCovered((was) => (sameRanges(was, found) ? was : found)));
+      reselect(box, at);
+    };
+    doc.addEventListener('selectstart', onStart, { capture: true, passive: true });
+    return () => doc.removeEventListener('selectstart', onStart, true);
+  }, [box, split, covers]);
+
   /* While the post is split: the end of a press and the selection's changes are what end a hold, and judge what was owed. When the covers stop being split the cleanup owes nothing, and the version change that did it judges at once (`held` is then false). */
   useEffect(() => {
     if (!box || !split) return undefined;

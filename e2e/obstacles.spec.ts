@@ -194,6 +194,30 @@ test('Hot Box: a drag that starts in the mouse\'s clearing selects the words it 
 });
 
 /**
+ * Hot Box, a mouse, a select-all (issue #1949, 2): a press judges a selection against the clearing it lands in, and that judgment is not left standing once the clearing has closed. A selection begun any other way (here
+ * Ctrl+A, long after the press) is judged again as it starts, so the smoke that has rolled back over the word keeps it out of the selection.
+ * Unpoisoned, it is red on the defect itself: with no judgment at a selection's start, the word's piece stays selectable from the press.
+ */
+test('Hot Box: a select-all once the mouse\'s clearing has closed leaves the smoke-covered word out of the selection', async ({ page }) => {
+  await open(page, [HOT_BOX], SMOKE_WORDS, DESK);
+  const p = await wordPoint(page, 'contest');
+  await settled(page, { loops: true });
+  /* The mouse rests on the word and presses there without dragging: the press is judged in its clearing, so the word is drawn selectable. */
+  await page.mouse.move(p.x - 30, p.y, { steps: 4 });
+  await page.mouse.move(p.x, p.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.down();
+  await page.mouse.up();
+  expect((await pieceAt(page, p)).unselectable, 'the press drew the word in its clearing selectable').toBe(false);
+  /* The clearing goes: the pointer leaves the row while the mouse stays where it is, and the clearing and its wake roll shut (as the link case does). */
+  await article(page).locator('.kb-act-grid').first().evaluate((grid) => { grid.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); });
+  await page.waitForTimeout(SMOKE.roll + SMOKE.wake + 500);
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  await page.keyboard.press('Control+a');
+  expect((await pieceAt(page, p)).unselectable, 'a select-all made once the clearing has closed leaves the word under the smoke out').toBe(true);
+});
+
+/**
  * Hot Box on a phone, a selection (issue #1936): a long-press that lands in a clearing an earlier touch left open is judged when it lands, so the words there are selectable when the browser's own selection
  * begins, and a word under the smoke is not. A headless Chromium makes no selection from a long-press at all (with no cover either), so this reads what the renderer drew once the second touch landed, which is what the
  * browser's selection then follows; dragging a selection's handles is checked on a device.

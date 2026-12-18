@@ -1024,6 +1024,92 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       });
     });
 
+    /* A selection begun any way at all (a drag from another post, a select-all, the keyboard) is judged against the cover as it stands, not as it stood at this post's last press or version. */
+    describe('a selection that starts judges the selection side again', () => {
+      const selectstart = (target: EventTarget = document.body) => {
+        const e = new Event('selectstart', { bubbles: true, cancelable: true });
+        target.dispatchEvent(e);
+        return e;
+      };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); }); });
+
+      test('a selectstart anywhere in the document draws `covered` by plain `at` before the selection forms', async () => {
+        stub();
+        range.at = [400, 500]; range.press = [100, 300]; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        range.at = [300, 400];
+        const e = selectstart(container.querySelector('.kb-mark')!);
+        expect(e.defaultPrevented).toBe(false);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        range.at = [100, 300];
+        selectstart();
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+      });
+
+      test('the selectstart of a press this box already judged, still down, judges nothing again', async () => {
+        stub();
+        range.at = [400, 500]; range.press = [300, 400]; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        press(container);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        const before = measured.length;
+        selectstart(container.querySelector('[data-kb-at="0"]')!);
+        expect(measured.length).toBe(before);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
+      test('a selectstart from a caret inside the box judges nothing again', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+        range.at = [300, 400];
+        const before = measured.length;
+        selectstart(text);
+        expect(measured.length).toBe(before);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
+      });
+
+      /* A select-all is aimed at the document's root, not at the caret: it replaces the selection whole, so the caret's node may be cut. */
+      test('a selectstart aimed outside the box, with a caret inside it, judges again', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+        range.at = [300, 400];
+        selectstart(document.body);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
+      test('a post that is not split hears no selectstart', async () => {
+        stub();
+        const { container } = mountWith(Plain);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const before = measured.length;
+        selectstart();
+        expect(measured.length).toBe(before);
+      });
+
+      test('the listener goes with the post', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container, unmount } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        unmount();
+        const before = measured.length;
+        selectstart();
+        expect(measured.length).toBe(before);
+      });
+    });
+
     test('a collapsed selection inside the words holds nothing: a version bump redraws at once', async () => {
       stub();
       range.at = [400, 500]; range.press = null; range.reading = null;
