@@ -256,6 +256,17 @@ describe('the card dialog\'s price line', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(within(list()).getByRole('button', { name: /^Card 00,/u })).toHaveFocus();
   });
+
+  test('Close puts focus back on the card\'s button even when the press that opened it did not focus it', async () => {
+    open();
+    const card = await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u });
+    expect(card).not.toHaveFocus();
+    fireEvent.click(card);
+    const dialog = await screen.findByRole('dialog', { name: 'Card 00' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(card).toHaveFocus());
+  });
 });
 
 describe('the phone board\'s row', () => {

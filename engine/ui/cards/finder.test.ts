@@ -61,6 +61,13 @@ describe('finderQuery', () => {
 });
 
 describe('findCards', () => {
+  test('the searched fields are separate words: a query never runs one field into the next', () => {
+    const two = [card({ key: 'n', name: 'Ink', tag: 'Sweet', tagline: 'Wash', summary: 'Dries' })];
+    assert.deepEqual(keys(findCards(two, finder({ q: 'ink sweet' }))), ['n']);
+    assert.deepEqual(keys(findCards(two, finder({ q: 'inksweet' }))), []);
+    assert.deepEqual(keys(findCards(two, finder({ q: 'sweetcast' }))), []);
+    assert.deepEqual(keys(findCards(two, finder({ q: 'washdries' }))), []);
+  });
   const cards = [
     card({ key: 'z', name: 'Zed', alignment: 'salty', tag: 'Salty', rarity: 'rare', play: 'use', kind: 'Use', tagline: 'last', facts: { rows: [], effect: 'splat the ink' } }, false),
     card({ key: 'a', name: 'alpha', summary: 'ink and splat' }),
