@@ -14,12 +14,14 @@ node --experimental-strip-types tools/calendar/extract.ts \
   fetched once and kept there; a page already in the cache is not fetched again, so a rerun costs nothing.
 - `--out` is where the facts are written, as a JSON array sorted by day, year and kind.
 - `--platforms` keeps a release only when one of the listed names appears in its platform cell (whole word, any case).
-  Left out, every release is kept. Each game then keeps only its earliest release among the platforms kept.
+  Left out, every release is kept. The first-release rule runs first, over every release in the years asked for, and the
+  platform filter after it: a release is kept only when it is its game's first release, and on a listed platform.
 
 ## Its pace
 
 Wikipedia rate limits a client after a few pages, so the tool waits at least 3 seconds between page requests. On a 429
-it waits 60 seconds and tries again, at most 4 times, then stops with an error. A year with no page is skipped. The
+it waits 60 seconds and tries again, at most 4 times; a 5xx or a failed connection is retried the same number of
+times with a doubling wait. Any other error status stops the run, except a missing year page, which is skipped. The
 tool sends a plain user agent that names the tool and no person. It also runs two Wikidata queries, the foundings of
 video game developers and publishers, and the birthdays of game designers, each at day precision.
 

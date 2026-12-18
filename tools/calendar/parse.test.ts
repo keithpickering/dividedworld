@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanWikitext, firstReleases, longestSharedRun, platformOf, wikidataFacts, yearFacts } from './parse.ts';
+import { cleanWikitext, firstReleases, longestSharedRun, onPlatforms, platformOf, releasesOnPlatforms, wikidataFacts, yearFacts } from './parse.ts';
 
 // The builder's own tests for the calendar's parsers: realistic wikitext shapes the acceptance pack does not spell out.
 
@@ -93,7 +93,7 @@ test('yearFacts: event bullets name every distinct link target, skipping files a
   assert.deepEqual(yearFacts(text, 1995)[0]!.names, ['E3', 'Sega']);
 });
 
-test('yearFacts: a Deaths bullet with no link has no names, and a plain "Major events" table row with a bullet-free section gives nothing extra', () => {
+test('yearFacts: a Deaths bullet with no link has no names', () => {
   const facts = yearFacts('== Deaths ==\n* June 2 – An unlinked person, 90.\n', 1995);
   assert.equal(facts.length, 1);
   assert.deepEqual(facts[0]!.names, []);
@@ -131,4 +131,79 @@ test('longestSharedRun: empty strings share nothing, and apostrophes join a word
 test('platformOf gives the text after the last en dash, or nothing', () => {
   assert.equal(platformOf({ day: '01-01', year: 1, kind: 'release', names: [], text: 'A – B – GCN', source: '' }), 'GCN');
   assert.equal(platformOf({ day: '01-01', year: 1, kind: 'event', names: [], text: 'A', source: '' }), '');
+});
+
+// ---- review fixes
+
+const table = (heading: string, rows: string) => `== ${heading} ==\n{|\n! Date !! Event\n${rows}|}\n`;
+
+test('yearFacts: a table under Lawsuits, Legal, Deaths or Business takes the section\'s kind', () => {
+  assert.equal(yearFacts(table('Lawsuits', '|-\n| May 1 || [[A]] sues [[B]].\n'), 1999)[0]!.kind, 'legal');
+  assert.equal(yearFacts(table('Legal', '|-\n| May 1 || A ruling.\n'), 1999)[0]!.kind, 'legal');
+  assert.equal(yearFacts(table('Business', '|-\n| May 1 || A thing happens.\n'), 1999)[0]!.kind, 'business');
+  const death = yearFacts(table('Deaths', '|-\n| May 1 || [[Some Person|S. Person]], 70, designer of [[A Game]].\n'), 1999)[0]!;
+  assert.equal(death.kind, 'memorial');
+  assert.deepEqual(death.names, ['Some Person']);
+});
+
+test('yearFacts: a table under Events is an event, or a business by the keyword', () => {
+  const facts = yearFacts(table('Events', '|-\n| May 1 || A show opens.\n|-\n| May 2 || A firm was founded.\n'), 1999);
+  assert.deepEqual(facts.map((f) => f.kind).sort(), ['business', 'event']);
+});
+
+test('releasesOnPlatforms keeps a release only when it is the game\'s first, then filters by platform', () => {
+  const rel = (name: string, year: number, platform: string) => ({ day: '01-01', year, kind: 'release', names: [name], text: `${name} – ${platform}`, source: 's' });
+  const kept = releasesOnPlatforms([rel('Game', 1990, 'Windows'), rel('Game', 1991, 'SNES'), rel('Other', 1991, 'SNES')], ['SNES']);
+  assert.deepEqual(kept.map((f) => f.names[0]), ['Other']);
+  const all = releasesOnPlatforms([rel('Game', 1990, 'Windows'), rel('Game', 1991, 'SNES')], []);
+  assert.equal(all.length, 1);
+});
+
+test('onPlatforms matches whole words in the platform cell, in any case, and passes other kinds', () => {
+  const r = (platform: string) => ({ day: '01-01', year: 1, kind: 'release', names: ['G'], text: `NES Quest – ${platform}`, source: '' });
+  assert.equal(onPlatforms(r('SNES'), ['NES']), false);
+  assert.equal(onPlatforms(r('snes, nes'), ['NES']), true);
+  assert.equal(onPlatforms(r('Genesis'), ['nes', 'genesis']), true);
+  assert.equal(onPlatforms(r('GCN'), []), true);
+  assert.equal(onPlatforms({ ...r('GCN'), kind: 'event' }, ['NES']), true);
+});
+
+test('cleanWikitext joins an inline tag\'s edges and separates at a block tag', () => {
+  assert.equal(cleanWikitext('H<sub>2</sub>O'), 'H2O');
+  assert.equal(cleanWikitext('one<br>two'), 'one two');
+  assert.equal(cleanWikitext('a<p>b</p>c'), 'a b c');
+});
+
+test('cleanWikitext: an Abbr whose first argument is a piped link, and a File link with a caption link, nest correctly', () => {
+  assert.equal(cleanWikitext('{{Abbr|[[A|B]]|long form}} ok'), 'B ok');
+  assert.equal(cleanWikitext('x [[File:x.png|thumb|cap [[Inner|in]] text]] y'), 'x y');
+  assert.equal(cleanWikitext('x [[Category:Y]] y'), 'x y');
+});
+
+test('yearFacts: a File link with a nested link in its caption adds no names', () => {
+  const text = '== Events ==\n* May 11 – [[E3]] [[File:x.png|thumb|cap [[Inner]]]] opens.\n';
+  assert.deepEqual(yearFacts(text, 1995)[0]!.names, ['E3']);
+  assert.equal(yearFacts(text, 1995)[0]!.text, 'E3 opens.');
+});
+
+test('yearFacts reads a hyphen range, and an em dash separator with a hyphen range', () => {
+  const text = '== Events ==\n* June 8-9 – Hyphen range, en dash separator.\n* July 2-4 — Em dash separator.\n* August 5–6 - En range, hyphen separator.\n';
+  assert.deepEqual(yearFacts(text, 2001).map((f) => f.day).sort(), ['06-08', '07-02', '08-05']);
+});
+
+test('yearFacts: a header row with one ! cell per line, and header cells with attributes', () => {
+  const text = `== Hardware releases ==
+{|
+! scope="col" | Console
+! style="width:5%" | Day
+! scope="col" class="x" | Month
+|-
+| [[Saturn]]
+| 12
+| January
+|}`;
+  const facts = yearFacts(text, 1994);
+  assert.equal(facts.length, 1);
+  assert.equal(facts[0]!.day, '01-12');
+  assert.deepEqual(facts[0]!.names, ['Saturn']);
 });

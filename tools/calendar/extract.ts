@@ -18,12 +18,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { firstReleases, platformOf, wikidataFacts, yearFacts, type Fact } from './parse.ts';
+import { releasesOnPlatforms, wikidataFacts, yearFacts, type Fact } from './parse.ts';
 
 const USER_AGENT = 'calendar-extract/1.0 (hand-run fact extraction for a gaming history calendar)';
 const PAGE_GAP_MS = 3000;
 const RETRY_429_MS = 60_000;
-const MAX_429_RETRIES = 4;
 
 const QUERIES = {
   // Studios and publishers, by inception at day precision (timePrecision 11).
@@ -43,18 +42,38 @@ const QUERIES = {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let lastWikipediaRequest = 0;
 
+const MAX_RETRIES = 4;
+const BACKOFF_MS = 2000;
+
+/** Send a request, retrying on the request itself: a 429 after 60 s, a 5xx or a thrown fetch with a doubling wait, each
+    at most 4 times. Any other status comes back at once for the caller to judge. */
+export async function requestWithRetry(send: () => Promise<Response>, wait: (ms: number) => Promise<void> = sleep): Promise<Response> {
+  let limited = 0;
+  let broken = 0;
+  for (;;) {
+    let res: Response;
+    try {
+      res = await send();
+    } catch (e) {
+      if (broken >= MAX_RETRIES) throw e;
+      await wait(BACKOFF_MS * 2 ** broken++);
+      continue;
+    }
+    if (res.status === 429 && limited < MAX_RETRIES) { limited++; console.error(`429; waiting ${RETRY_429_MS / 1000} s (retry ${limited} of ${MAX_RETRIES})`); await wait(RETRY_429_MS); continue; }
+    if (res.status >= 500 && broken < MAX_RETRIES) { await wait(BACKOFF_MS * 2 ** broken++); continue; }
+    return res;
+  }
+}
+
 async function politeFetch(url: string, accept: string, spaced: boolean): Promise<Response> {
-  for (let attempt = 0; ; attempt++) {
+  return requestWithRetry(async () => {
     if (spaced) {
-      const wait = lastWikipediaRequest + PAGE_GAP_MS - Date.now();
-      if (wait > 0) await sleep(wait);
+      const gap = lastWikipediaRequest + PAGE_GAP_MS - Date.now();
+      if (gap > 0) await sleep(gap);
       lastWikipediaRequest = Date.now();
     }
-    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT, accept } });
-    if (res.status !== 429 || attempt >= MAX_429_RETRIES) return res;
-    console.error(`429 from ${new URL(url).host}; waiting ${RETRY_429_MS / 1000} s (retry ${attempt + 1} of ${MAX_429_RETRIES})`);
-    await sleep(RETRY_429_MS);
-  }
+    return fetch(url, { headers: { 'user-agent': USER_AGENT, accept } });
+  });
 }
 
 async function yearPage(year: number, cache: string): Promise<string | null> {
@@ -76,12 +95,6 @@ async function wikidata(kind: keyof typeof QUERIES): Promise<Fact[]> {
   return wikidataFacts(await res.json(), kind);
 }
 
-function onPlatforms(fact: Fact, platforms: string[]): boolean {
-  if (fact.kind !== 'release' || platforms.length === 0) return true;
-  const cell = platformOf(fact);
-  return platforms.some((p) => new RegExp(`(?<![A-Za-z0-9])${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`, 'i').test(cell));
-}
-
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { from: { type: 'string' }, to: { type: 'string' }, cache: { type: 'string' }, out: { type: 'string' }, platforms: { type: 'string' } } });
   const from = Number(values.from);
@@ -101,7 +114,7 @@ async function main(): Promise<void> {
     wikipedia.push(...facts);
   }
   const all = [
-    ...firstReleases(wikipedia.filter((f) => onPlatforms(f, platforms))),
+    ...releasesOnPlatforms(wikipedia, platforms),
     ...await wikidata('business'),
     ...await wikidata('birthday'),
   ];

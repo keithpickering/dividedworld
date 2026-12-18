@@ -23,7 +23,17 @@ const DASH = '[\\u2013\\u2014-]';
 export function cleanWikitext(text: string): string {
   let t = text.replace(/<!--[\s\S]*?-->/g, '');
   t = t.replace(/<ref\b[^>]*\/>/gi, '').replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, '');
-  // Innermost templates first, so a template inside a template goes before the one holding it.
+  // Links first, innermost first, so a piped link inside a template or a caption link inside a File link resolves
+  // before the thing holding it is split on its pipes. File, Image and Category links go whole.
+  for (let prev = ''; prev !== t;) {
+    prev = t;
+    t = t.replace(/\[\[([^[\]]*)\]\]/g, (_m, body: string) => {
+      const parts = body.split('|');
+      if (/^\s*:?\s*(?:file|image|category|media)\s*:/i.test(parts[0] ?? '')) return '';
+      return parts.length > 1 ? parts.slice(1).join('|') : (parts[0] ?? '');
+    });
+  }
+  // Then templates, innermost first.
   for (let prev = ''; prev !== t;) {
     prev = t;
     t = t.replace(/\{\{([^{}]*)\}\}/g, (_m, body: string) => {
@@ -31,15 +41,34 @@ export function cleanWikitext(text: string): string {
       return /^\s*abbr\s*$/i.test(parts[0] ?? '') ? (parts[1] ?? '') : '';
     });
   }
-  t = t.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1');
   t = t.replace(/\[https?:\/\/[^\s\]]+\s+([^\]]*)\]/g, '$1').replace(/\[https?:\/\/[^\s\]]+\]/g, '');
   t = t.replace(/'{2,5}/g, '');
-  t = t.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ');
+  // A block tag separates words; an inline tag inside a word (H<sub>2</sub>O) does not.
+  t = t.replace(/<\/?(?:br|p|div|li|ul|ol|dl|dt|dd|tr|td|th|table|hr|h[1-6]|blockquote)\b[^>]*>/gi, ' ');
+  t = t.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ');
   return t.replace(/\s+/g, ' ').trim();
 }
 
+/** Remove `[[File:…]]`, `[[Image:…]]`, `[[Category:…]]` and `[[Media:…]]` links whole, links inside their captions too. */
+function dropNamespaceLinks(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length;) {
+    if (/^\[\[\s*:?\s*(?:file|image|category|media)\s*:/i.test(raw.slice(i, i + 20))) {
+      let depth = 0;
+      let j = i;
+      for (; j < raw.length; j++) {
+        const two2 = raw.slice(j, j + 2);
+        if (two2 === '[[') { depth++; j++; } else if (two2 === ']]') { depth--; j++; if (depth === 0) { j++; break; } }
+      }
+      i = j;
+    } else out += raw[i++];
+  }
+  return out;
+}
+
 /** Link targets of the raw wikitext, in order, with a section anchor dropped and files and categories left out. */
-function linkTargets(raw: string): string[] {
+function linkTargets(rawText: string): string[] {
+  const raw = dropNamespaceLinks(rawText);
   const out: string[] = [];
   for (const m of raw.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)) {
     const target = (m[1] ?? '').split('#')[0]!.trim();
@@ -218,7 +247,11 @@ export function yearFacts(wikitext: string, year: number): Fact[] {
         const eventRaw = cell('event') || rest.join(' ');
         const text = cleanWikitext(eventRaw);
         if (!text) continue;
-        mk(BUSINESS_RE.test(text) ? 'business' : 'event', day, linkTargets(eventRaw), text);
+        const names = linkTargets(eventRaw);
+        if (kind === 'legal') mk('legal', day, names, text);
+        else if (kind === 'deaths') mk('memorial', day, names.slice(0, 1), text);
+        else if (kind === 'business') mk('business', day, names, text);
+        else mk(BUSINESS_RE.test(text) ? 'business' : 'event', day, names, text);
       }
     }
   };
@@ -285,6 +318,18 @@ export function firstReleases(facts: Fact[]): Fact[] {
     if (!seen || when(f) < when(seen)) earliest.set(name, f);
   }
   return facts.filter((f) => f.kind !== 'release' || f.names[0] === undefined || earliest.get(f.names[0]) === f);
+}
+
+/** A release stays when a listed platform is a whole word, in any case, in its platform cell; other kinds always stay. */
+export function onPlatforms(fact: Fact, platforms: string[]): boolean {
+  if (fact.kind !== 'release' || platforms.length === 0) return true;
+  const cell = platformOf(fact);
+  return platforms.some((p) => new RegExp(`(?<![A-Za-z0-9])${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`, 'i').test(cell));
+}
+
+/** First releases over every release, then the platform filter: a release is kept only when it is the game's first. */
+export function releasesOnPlatforms(facts: Fact[], platforms: string[]): Fact[] {
+  return firstReleases(facts).filter((f) => onPlatforms(f, platforms));
 }
 
 /** The platform cell a release fact's text ends with (`<game> – <platform>`), or '' when it has none. */
