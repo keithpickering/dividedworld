@@ -124,10 +124,10 @@ const demandRule = (asked = false): Rule => ({
 /** The most a move's reason may hold, as the rule says it. */
 const whyRule: Rule = { type: 'string', maxLength: WHY_MOST, minLength: 1 };
 
-/** The params a Boss's request move is asked for (the staff part's schema): the fields its kinds use, all text, blank where a kind does not use one. */
 /** The five texts of a pitch, as asked. */
 const PITCH_FIELDS = ['staff', 'board', 'subject', 'interest', 'source'] as const;
 
+/** The params a Boss's request move is asked for (the staff part's schema): the fields its kinds use, all text, blank where a kind does not use one. */
 const REQUEST_PARAMS = ['thread', 'board', 'into', 'name', 'premise'] as const;
 
 /** The params a role may stand in for: a board's uuid, where a part of a bundle makes the board. */
