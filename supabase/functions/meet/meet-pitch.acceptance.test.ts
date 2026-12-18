@@ -25,10 +25,17 @@ const FEEDS = [{ name: 'The Feed', url: 'https://feed.test/rss' }];
 const HEADLINES = ['First headline', 'Second headline'];
 const feedFetch = (async () => new Response(`<rss><channel>${HEADLINES.map((t) => `<item><title>${t}</title></item>`).join('')}</channel></rss>`, { status: 200 })) as unknown as typeof fetch;
 
-/** Divided World with the feed, the calendar and the roster's voices as a case wants them. */
+/** The server-only content each world is run with: the calendar is not the instance's, it is runMeeting's last argument. */
+type ServerContent = { readonly calendar?: Calendar };
+const SERVERS = new WeakMap<object, ServerContent>();
+const serverOf = (instance: object): ServerContent => SERVERS.get(instance) ?? {};
+
+/** Divided World with the feed and the roster's voices as a case wants them; its calendar, if any, is the server content it is run with (serverOf). */
 function world(o: { calendar?: Calendar | undefined; voices?: Record<string, 'chat' | 'oldVoice'> } = {}) {
   const roster = dividedWorld.system.roster.map((p) => (o.voices?.[p.key] ? { ...p, voice: o.voices[p.key]! } : p));
-  return { ...dividedWorld, system: { ...dividedWorld.system, roster, feeds: FEEDS, calendar: o.calendar } } as typeof dividedWorld;
+  const instance = { ...dividedWorld, system: { ...dividedWorld.system, roster, feeds: FEEDS } } as typeof dividedWorld;
+  SERVERS.set(instance, { calendar: o.calendar });
+  return instance;
 }
 
 const memory = (hobby: string) => ({ hobby: { name: hobby, since: '2026-12-01', from: 'Ann' }, opinions: [], grudges: [], wheelhouse: [], realWorld: [], marks: [] });
@@ -120,7 +127,7 @@ const sent = (r: { payload: Record<string, any> }): Record<string, any> => {
 const hold = async (w: Fake, instance: typeof dividedWorld, pitch: unknown) => {
   const d = fakeDb(w);
   const m = fakeModels(answerWith(pitch));
-  const out: any = await runMeeting(d.db as never, m.models as never, instance, SLOT, clock, feedFetch);
+  const out: any = await runMeeting(d.db as never, m.models as never, instance, SLOT, clock, feedFetch, serverOf(instance));
   assert.equal(out.status, 'ok', JSON.stringify(out));
   const staffCall = m.chats.find((c) => 'orders' in (c.schema?.properties ?? {}));
   assert.ok(staffCall, 'the staff part was asked');
@@ -251,6 +258,6 @@ test('a database error reading pitch_boards or pitches_left costs the meeting it
 test('a transport failure reading pitch_boards stops the run, as a transport failure does elsewhere in the meeting', async () => {
   const d = fakeDb({ fails: { pitch_boards: new TransportError('pitch_boards: the network dropped') } });
   const m = fakeModels(answerWith(PITCH));
-  await assert.rejects(() => runMeeting(d.db as never, m.models as never, world({ calendar: CALENDAR }), SLOT, clock, feedFetch), TransportError);
+  await assert.rejects(() => runMeeting(d.db as never, m.models as never, world(), SLOT, clock, feedFetch, { calendar: CALENDAR }), TransportError);
   assert.equal(d.count('apply_meeting'), 0, 'nothing was applied');
 });

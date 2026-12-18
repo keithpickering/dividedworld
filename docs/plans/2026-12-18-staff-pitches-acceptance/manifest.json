@@ -36,6 +36,7 @@
     ],
     "8": [
       "instances/divided-world/index.ts",
+      "instances/divided-world/server.ts",
       "engine/system/calendar.ts",
       "engine/rules/instance.ts"
     ],

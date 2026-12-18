@@ -91,7 +91,7 @@ try {
     check('a build without the marker (a near miss included) is clean and reads every file', r.carrying.length === 0 && r.files.length === 3 && c.status === 0, JSON.stringify(r));
   }
 
-  /* ---- the staff meeting's calendar stays on the server (tools/server-only.mjs) ---- */
+  /* ---- the staff meeting's calendar stays on the server (server-only content, instances/<name>/server.ts) ---- */
   {
     const inst = instancesDir('inst', { alpha: entries, beta: [] });
     const dir = dist('with-calendar', { 'assets/index.js': `var t=${JSON.stringify(entries)};`, 'assets/other.js': 'x' });

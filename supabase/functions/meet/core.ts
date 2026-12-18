@@ -26,7 +26,7 @@
  * Nothing private reaches the model: the digest is built by a role that reads public relations only, and the characters the
  * model names are checked against `characters_public`.
  */
-import type { Instance } from '../../../engine/rules/types.ts';
+import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
@@ -263,6 +263,7 @@ export async function runMeeting(
   slot: string,
   clock: () => number,
   fetchFeed: typeof globalThis.fetch,
+  server: ServerContent = {},
 ): Promise<MeetingOutcome> {
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`meet: slot is not a time: ${JSON.stringify(slot)}`);
@@ -448,7 +449,7 @@ export async function runMeeting(
       return { ...p, hobby: memories.get(p.key)?.hobby.name ?? null, beats: file?.beats ?? [], pitchable: file?.voice === 'chat' };
     });
     // The calendar's entries for the slot's day, shown after the feed, and the ids a pitch's source may name.
-    const days: readonly CalendarEntry[] | undefined = tuned.system.calendar ? calendarDay(tuned.system.calendar, slotAt) : undefined;
+    const days: readonly CalendarEntry[] | undefined = server.calendar ? calendarDay(server.calendar, slotAt) : undefined;
     const sources = [...titles.slice(0, DIGEST_MOST.feed).map((_, i) => `f${i + 1}`), ...(days ?? []).slice(0, DIGEST_MOST.days).map((_, i) => `d${i + 1}`)];
 
     // Only the beats the database calls unlocked and unplayed reach the prompt, found in the Boss's own file; the kinds it holds back are listed nowhere.

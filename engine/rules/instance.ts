@@ -7,7 +7,7 @@ import { LOCAL_PREFIX } from './emoji.ts';
 import { groupsProblems } from './groups.ts';
 import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
-import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, ReactionKind, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
+import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, ReactionKind, Settings, QuizQuestion, ServerContent, Span, StockLines, SystemContent } from './types.ts';
 import { calendarProblems } from '../system/calendar.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
 import { CATCH_UP_DAYS } from '../system/meeting.ts';
@@ -877,8 +877,13 @@ export function instanceProblems(instance: Instance): string[] {
     }
   }
   out.push(...systemProblems(instance));
-  if (instance.system?.calendar !== undefined) out.push(...calendarProblems(instance.system.calendar));
   return out;
+}
+
+/** One string for each problem with the content an instance gives the server alone (types.ts ServerContent); empty when whole. A server that is not an object is a problem, never a throw. */
+export function serverContentProblems(server: ServerContent): string[] {
+  if (typeof server !== 'object' || server === null) return ['the server content is not an object'];
+  return server.calendar === undefined ? [] : calendarProblems(server.calendar);
 }
 
 const CARD_KEY = /^[a-z][a-z0-9-]*$/;

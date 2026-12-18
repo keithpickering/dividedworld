@@ -12,7 +12,6 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { themePreviewPlugin } from '../tools/theme-preview.mjs';
 import { splashPlugin } from '../tools/splash.mjs';
-import { serverOnlyPlugin } from '../tools/server-only.mjs';
 import { fileURLToPath } from 'node:url';
 import { SECURITY_HEADERS } from './headers.ts';
 import { GLASS } from './src/glass-paths.ts';
@@ -35,9 +34,6 @@ export default defineConfig({
   publicDir: fileURLToPath(new URL('../instances/divided-world/ui/public', import.meta.url)),
   plugins: [
     themePreviewPlugin(),
-    /* The staff meeting's calendar (instances/<name>/system/calendar.json, 768 KB) is read on the server alone; the client never shows it,
-       so the web build gets an empty array in its place (tools/server-only.mjs; docs/plans/2026-12-18-staff-pitches-design.md). */
-    serverOnlyPlugin(),
     /* The first-load splash's fallback colors are this theme's; the script puts the last-seen ones on top (docs/plans/2026-11-27-first-load-splash-design.md).
        It draws the toolbar on a board path, told from the glass paths the app routes from (src/glass-paths.ts, one map), with this instance's
        throbber strip (ui/index.ts's `throbber`: 10 frames) in its corner (docs/plans/2026-12-06-browser-toolbar-design.md, section 4). */

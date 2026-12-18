@@ -1167,8 +1167,6 @@ export interface SystemContent {
   readonly scrubWords: readonly string[];
   /** Material the community likes, a starting list The System learns more of. */
   readonly wheelhouse: readonly string[];
-  /** The day-in-gaming-history calendar (engine/system/calendar.ts); an instance may leave it out. */
-  readonly calendar?: Calendar;
   /** Problems with a board name The System proposes; empty when it is in style. */
   nameStyle(name: string): string[];
   /**
@@ -1176,6 +1174,15 @@ export interface SystemContent {
    * examples. The engine composes the prompt from this and never writes a community's style itself.
    */
   readonly nameStyleBrief: string;
+}
+
+/**
+ * Content an instance gives to the server alone: imported by the edge functions that need it through the composition root
+ * (supabase/functions/_shared/), never by the web app, so it never reaches the browser bundle. The day-in-gaming-history
+ * calendar (engine/system/calendar.ts) is its first member; an instance may leave any member out.
+ */
+export interface ServerContent {
+  readonly calendar?: Calendar;
 }
 
 /**

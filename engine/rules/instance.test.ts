@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, offeredReactions, settingsProblems, withOverrides } from './instance.ts';
+import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, offeredReactions, serverContentProblems, settingsProblems, withOverrides } from './instance.ts';
 import type { Instance, Persona, Settings, SystemContent } from './types.ts';
 import { PHASE_CAPS } from '../system/phases.ts';
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
@@ -2400,4 +2400,34 @@ test('an earn naming a retired reaction is a problem; naming a live one is not',
   const use = (reactions: string[]) => instanceProblems({ ...withCards({ play: 'use', lasts, gimmick: { kind: 'earn', reactions, by: 0.5 } }), reactions: [...good.reactions, old] }).join('\n');
   assert.match(use(['old-hat']), /card "splat" has an earn naming the reaction "old-hat", which is retired/);
   assert.doesNotMatch(use(['fire']), /retired/);
+});
+
+// ---- server-only content (types.ts ServerContent) ----
+
+const calEntry = (over: Record<string, unknown> = {}) => ({ day: '12-18', year: 2001, kind: 'event' as const, names: ['Sega'], line: 'Something happened.', source: 'Wikipedia: 2001 in video games', ...over });
+
+test('server content with no calendar has no problem', () => {
+  assert.deepEqual(serverContentProblems({}), []);
+});
+
+test('server content with a well-formed calendar has no problem', () => {
+  assert.deepEqual(serverContentProblems({ calendar: { memorialYears: 10, entries: [calEntry()] } }), []);
+});
+
+test('server content whose calendar has a bad entry names the entry', () => {
+  const problems = serverContentProblems({ calendar: { memorialYears: 10, entries: [calEntry(), calEntry({ day: '02-30', line: 'Other.' })] } });
+  assert.ok(problems.some((p) => /calendar entry 1/.test(p)), problems.join('\n'));
+});
+
+test('server content whose calendar is not an object, or has a bad memorialYears, has a problem', () => {
+  assert.ok(serverContentProblems({ calendar: 5 as never }).length >= 1);
+  assert.ok(serverContentProblems({ calendar: { memorialYears: 101, entries: [calEntry()] } }).length >= 1);
+});
+
+test('server content that is not an object is a problem, never a throw', () => {
+  for (const bad of [null, undefined, 5, 'x']) assert.ok(serverContentProblems(bad as never).length >= 1, String(bad));
+});
+
+test('an instance no longer carries a calendar in its system content', () => {
+  assert.deepEqual(instanceProblems({ ...good, system: { ...good.system, calendar: 5 } as never }).filter((p) => /calendar/.test(p)), []);
 });

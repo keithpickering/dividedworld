@@ -19,8 +19,9 @@
  * and would otherwise pass.
  *
  * It holds a second thing out: the staff meeting's calendar, `instances/<name>/system/calendar.json`, which only the
- * meet edge function reads. The web app imports the instance whose system content carries it, so a bundler left alone
- * writes it (768 KB) into the app; tools/server-only.mjs resolves it to an empty array in the web build. A bundle
+ * meet edge function reads. It is server-only content
+ * (`instances/<name>/server.ts`, imported through `supabase/functions/_shared/server-content.ts`), which the web app must never
+ * import: an import writes it (768 KB) into the app every visitor downloads. A bundle
  * holding an instance's calendar fails here, found by the first and last entry's `line` (as written, and as a string
  * literal escapes it), read from each instance's own file, so the check names no instance.
  *
@@ -100,7 +101,7 @@ function main() {
   if (calendar.length) {
     console.error(`  web-bundle: ${calendar.length} file(s) in ${dir} carry an instance's calendar, which only the meet edge function reads:`);
     for (const { file, instance } of calendar) console.error(`    ${file} (instances/${instance}/system/calendar.json)`);
-    console.error('  tools/server-only.mjs (a plugin in web/vite.config.ts) resolves it to an empty array in the web build: see docs/plans/2026-12-18-staff-pitches-design.md.');
+    console.error('  The calendar is server-only content (instances/<name>/server.ts, imported through supabase/functions/_shared/server-content.ts) and the web app must never import it: see docs/plans/2026-12-18-staff-pitches-design.md.');
     process.exit(1);
   }
   console.log(`  web-bundle: ${files.length} file(s) read, none carries ${MARKER} or an instance's calendar`);

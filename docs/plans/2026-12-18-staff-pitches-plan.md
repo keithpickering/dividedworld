@@ -495,7 +495,7 @@ video games" articles and from Wikidata, written in the calendar's own words, an
 them), `instances/divided-world/system/calendar.json` (new: `[]` until Task 10), `instances/divided-world/system/index.ts`
 (`calendar` in the system content).
 
-Boundary: instances/divided-world/index.ts, engine/system/calendar.ts, engine/rules/instance.ts
+Boundary: instances/divided-world/index.ts, instances/divided-world/server.ts, engine/system/calendar.ts, engine/rules/instance.ts
 
 Spec:
 

@@ -13,7 +13,7 @@ import { TransportFailure } from '../_shared/models/transport.ts';
 import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
 import { MEETING_PARTS, movesAsk, partAsk, partRule, partSchema, type MeetingPartKey } from '../../../engine/system/meeting.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
-import type { Instance } from '../../../engine/rules/types.ts';
+import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import type { DayRecord } from '../../../engine/system/recap.ts';
 
@@ -1924,10 +1924,10 @@ test('a farewell window, a due beat and an inheritance due each cause a meeting 
 /* The pitch (the staff pitches plan, Task 5): the facts the prompt and the repair are given, and what the run keeps. */
 const PITCH_BOARDS = [{ slug: 'video-games', name: 'Video Games' }];
 const pitchAnswer = (pitch: unknown) => ({ ...answer([]), pitch });
-const pitchRun = async (w: World, reply: unknown, inst: Instance = quiet) => {
+const pitchRun = async (w: World, reply: unknown, inst: Instance = quiet, server: ServerContent = {}) => {
   const d = fakeDb({ offices: OFFICES, pitchesLeft: 2, pitchBoards: PITCH_BOARDS, ...w });
   const m = fakeModels(reply);
-  const out = await run(d.db, m.models, inst, SLOT, clock, noFeeds);
+  const out = await run(d.db, m.models, inst, SLOT, clock, noFeeds, server);
   return { d, m, out, applied: d.state.applied[0]?.payload as Record<string, any> | undefined, staff: m.chats.find((c) => 'orders' in ((c.schema as any)?.properties ?? {}))?.system as string };
 };
 
@@ -1969,20 +1969,20 @@ test('a database error reading pitches_left costs the pitch only, with a note na
 
 test('the calendar\'s day is shown only where the instance has a calendar, and a day source is sent as year and line', async () => {
   const cal = { memorialYears: 10, entries: [{ day: '11-01', year: 1985, kind: 'release' as const, names: ['X'], line: 'X came out.', source: 'S' }] };
-  const r = await pitchRun({}, pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'x', source: 'd1' }), { ...quiet, system: { ...quiet.system, calendar: cal } });
+  const r = await pitchRun({}, pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'x', source: 'd1' }), quiet, { calendar: cal });
   assert.match(r.m.chats[0]!.messages[0]!.content, /^- \[d1\] 1985 \(release\): X came out\.$/m);
   assert.deepEqual([r.applied!.pitch.source_kind, r.applied!.pitch.source_text], ['day', '1985: X came out.']);
-  const none = await pitchRun({}, pitchAnswer(undefined), { ...quiet, system: { ...quiet.system, calendar: undefined } });
+  const none = await pitchRun({}, pitchAnswer(undefined), quiet, { calendar: undefined });
   assert.ok(!none.m.chats[0]!.messages[0]!.content.includes('On this day'));
 });
 
 /* Review fixes: the pitch's source as shown, ids from the shown caps, and the reads' edges. */
 const ASK = (source: string, extra: Record<string, unknown> = {}) => pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'x', source, ...extra });
-const calOf = (entries: any[]) => ({ ...quiet, system: { ...quiet.system, calendar: { memorialYears: 10, entries } } });
+const calOf = (entries: any[]): ServerContent => ({ calendar: { memorialYears: 10, entries } });
 const todayEntry = (o: Record<string, unknown>) => ({ day: '11-01', year: 1985, kind: 'release' as const, names: ['X'], line: 'X came out.', source: 'S', ...o });
 
 test('a day source is sent as shown: its whitespace folded to single spaces (the calendar check bars breaks, long lines and fractional years, so those cannot arrive)', async () => {
-  const r = await pitchRun({}, ASK('d1'), calOf([todayEntry({ line: 'first \t  second  ' })]));
+  const r = await pitchRun({}, ASK('d1'), quiet, calOf([todayEntry({ line: 'first \t  second  ' })]));
   assert.equal(r.applied!.pitch.source_text, '1985: first second');
 });
 
@@ -1996,7 +1996,7 @@ test('a feed source is sent as shown: one line, at most 200 characters', async (
 
 test('the source ids are the ones shown: days past the digest\'s cap are not offered', async () => {
   const many = Array.from({ length: 25 }, (_, i) => todayEntry({ year: 1900 + i, kind: ['release', 'event', 'business', 'legal'][i % 4], line: `Line ${i}` }));
-  const r = await pitchRun({}, ASK('d1'), calOf(many));
+  const r = await pitchRun({}, ASK('d1'), quiet, calOf(many));
   const shown = (r.m.chats[0]!.messages[0]!.content.match(/^- \[d\d+\]/gm) ?? []).length;
   const ids = (r.staff.match(/shown: ([^)]*)\)/)?.[1] ?? '').split(', ').filter((x) => x.startsWith('d'));
   assert.ok(shown > 0);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { instance } from '../index.ts';
+import { server } from '../server.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { calendarProblems } from '../../../engine/system/calendar.ts';
 
@@ -41,11 +42,11 @@ test('the real-world list holds the new deaths line and not the old, its other n
 });
 
 test('the calendar is held 10 years for a memorial', () => {
-  assert.equal(instance.system.calendar?.memorialYears, 10);
+  assert.equal(server.calendar?.memorialYears, 10);
 });
 
 test('the calendar has entries and no problem', () => {
-  const calendar = instance.system.calendar;
+  const calendar = server.calendar;
   assert.ok(calendar !== undefined, 'the instance has a calendar');
   assert.ok(Array.isArray(calendar.entries));
   assert.deepEqual(calendarProblems(calendar), []);

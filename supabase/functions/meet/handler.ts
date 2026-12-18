@@ -2,12 +2,13 @@
  * The meeting's handler: pg_cron calls the Edge Function (index.ts) at the instance's meetingCron with the minute it fired
  * (supabase/migrations/0047_meeting.sql). The work is core.ts; this is the edge: the jobs key it accepts
  * (kayfabb_jobs, in apikey), the environment, the model
- * adapters (supabase/functions/_shared/models/) and an answer that says what happened. No secret is ever logged or returned:
+ * adapters (supabase/functions/_shared/models/), the instance's server-only content (the calendar, _shared/server-content.ts) and an answer that says what happened. No secret is ever logged or returned:
  * the model key is read by the adapter from the environment accessor it is given and appears in no message. It reads nothing of
  * Deno's: what it needs comes in as `deps` (_shared/handler.ts), so the rehearsal runs it in Node.
  */
 import { runMeeting } from './core.ts';
 import { chooseInstance } from '../_shared/instance.ts';
+import { serverContent } from '../_shared/server-content.ts';
 import { environment, fromTheService, json, notTheService } from '../_shared/serve.ts';
 import { ledgerWriter } from '../_shared/models/ledger.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -27,7 +28,7 @@ export const handle = asJob('kayfabb-meet', async (request: Request, deps: JobDe
     const instance = chooseInstance(deps.env('KAYFABB_PROFILE'));
     // The tiers are the instance's `modelTiers` setting as the database holds it now; the model adapter names no model of its own.
     const { settings } = await withDatabaseSettings(instance, db);
-    const outcome = await runMeeting(db, deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch }), instance, slot, Date.now, deps.fetch);
+    const outcome = await runMeeting(db, deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch }), instance, slot, Date.now, deps.fetch, serverContent());
     if (outcome.status === 'failed' || outcome.status === 'rejected') console.warn('meeting closed without effect', slot, outcome.status, outcome.error);
     return json(200, outcome);
   } catch (e) {
