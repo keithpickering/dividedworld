@@ -135,3 +135,35 @@ for (const [width, height] of [[1440, 1120], [390, 844]] as const) {
     expect(seen.layouts).toBe(1);
   });
 }
+
+/**
+ * Under Feelin' Fab's bright ink (issue #1902), on the stories `UnderFabLight`, `UnderFabDark` and `UnderFabTaped`: the post's words wear the
+ * bright ink's outline, and the tail, which carries its own ink and ground (tail.css), wears none of it. Every element of the tail draws no text
+ * shadow and keeps the tail's own green, so it reads as the strip it is on a plain post. Where Autocorrect's tape lies on the same post, its
+ * marker keeps its own faint shadow, not the outline, since the tape too is a piece of the game with its own colors.
+ */
+for (const [story, ink] of [['under-fab-light', 'rgb(10, 107, 42)'], ['under-fab-dark', 'rgb(126, 230, 154)'], ['under-fab-taped', 'rgb(10, 107, 42)']] as const) {
+  test(`the tail wears none of the bright ink's outline: ${story}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1120 });
+    await page.goto(STORY(story));
+    await page.waitForSelector('[data-kb-content-area][data-kb-bright-ink] [data-kb-tail]');
+    if (story === 'under-fab-taped') await page.waitForSelector('[data-kb-content-area][data-kb-bright-ink] .dw-ac-ink');
+    const seen = await page.evaluate(() => {
+      const tail = document.querySelector<HTMLElement>('[data-kb-tail]')!;
+      const area = tail.closest<HTMLElement>('[data-kb-content-area]')!;
+      const words = area.querySelector<HTMLElement>('.kb-bb')!;
+      const parts = [tail, ...tail.querySelectorAll<HTMLElement>('*')];
+      return {
+        words: getComputedStyle(words).textShadow,
+        shadows: [...new Set(parts.map((el) => getComputedStyle(el).textShadow))],
+        inks: [...new Set(parts.map((el) => getComputedStyle(el).color))],
+        marker: [...new Set([...area.querySelectorAll<HTMLElement>('.dw-ac-ink')].map((el) => getComputedStyle(el).textShadow))],
+      };
+    });
+    /* The post's own words are in the bright ink, outline and all: the case is the one the issue names. */
+    expect(seen.words).toContain('rgb(0, 0, 0) -1px -1px 0px');
+    expect(seen.shadows).toEqual(['none']);
+    expect(seen.inks).toEqual([ink]);
+    if (story === 'under-fab-taped') expect(seen.marker).toEqual(['rgba(23, 21, 15, 0.45) 0px 0px 0.6px']);
+  });
+}
