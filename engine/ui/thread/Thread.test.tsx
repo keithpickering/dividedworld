@@ -3969,7 +3969,8 @@ describe('the move band', () => {
     see(sentinel(), true);
     deliver(() => tapped().onAct?.(live(thread, 2, successor, { kind: 'move_keep', targetActId: w.move, payload: {}, currentPayload: {}, createdAt: '2026-10-29T13:00:00Z' })));
     await waitFor(() => expect(moveBands()[0]).toHaveTextContent('The New Boss kept it'));
-    expect(strips().map((s) => s.getAttribute('data-kb-strip'))).toEqual(['kept']);
+    /* The band names the keeper as soon as the keeper is read; the Act's own strip is drawn when its author is read too, which can come after. */
+    await waitFor(() => expect(strips().map((s) => s.getAttribute('data-kb-strip'))).toEqual(['kept']));
     expect(strips()[0]).toHaveTextContent('Kept by The New Boss');
   });
 
