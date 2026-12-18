@@ -73,7 +73,7 @@ with the task it touched, so that gaps can be counted.
   A pick the 30-minute cap leaves is reported `untested`, not as a survivor, and the check stays red. Split the PR along
   the plan's tasks: keep the first tasks, move the later tasks' commits to a second PR that you open from main once the
   first merges, laid with `--task`, and own both, saying so in each. Only a one-task PR that still runs past the cap is
-  a question to the owner, whose alone it is to merge it red. An edit to the PR description is checked in seconds against
+  a question to the owner, and only the owner may merge it red. An edit to the PR description is checked in seconds against
   the survivors saved by the last full run on the same head, with no rerun; where none was saved (that run was
   cancelled, failed or has not finished), the edit runs the check in full.
 - **A dark PR** (the plan names `Flags:`) reads its plan's flags through the registry, `lit(name, WHERE)` from the
@@ -174,7 +174,7 @@ Do not build round 3; put the question to the owner, and build the next round on
 A PR with a by-eye or by-ear check shows its pictures or sounds when it opens, so the owner can look while it is fresh.
 A dark PR merges once it is green without waiting on them, since nothing a player sees changes; fixes from the look go
 to a later PR of the chain. The lifting PR lists every by-eye and by-ear check of the plan under `Design questions` and
-waits until each is answered (design, section 2.6). A PR that is not dark, such as a one-PR plan, waits on its own checks.
+waits until each is answered (design, section 2.6). A PR that is not dark, such as a one-PR plan or a plan's lifting PR, waits on its own checks.
 
 ## The PR
 

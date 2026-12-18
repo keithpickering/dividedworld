@@ -25,7 +25,7 @@ first, each with its red run; a claim of done shown with the output that proves 
 a spec reviewer and a quality reviewer on each task. A small fix reported by the owner skips the design session and its
 pack (Small fixes, below). No process skill is read for these. This repository holds only its own skills
 (`.claude/skills/`), which carry the practices to the sessions that use them. This file and the person's own
-instructions take precedence over the repository's skills, which take precedence over default behaviour.
+instructions take precedence over the repository's skills, which take precedence over default behavior.
 
 ## Nobody is waiting on a hotfix
 
@@ -232,7 +232,8 @@ The design session settles each task's `Boundary:` and `Spec:` with the owner. A
 briefed with the spec alone, writes the acceptance tests and the stubs they import into a pack beside the plan. They
 test only through the boundary and mock nothing in the repository. A case fails before the build unless it is marked
 `[holds]`, and `.github/workflows/acceptance.yml` proves the pack red on its base. The build lays the pack in, which
-means committing it unchanged as its first commit (`node tools/acceptance.mjs lay <pack>`).
+means committing it unchanged as its first commit (`node tools/acceptance.mjs lay <pack> --pr <n>`, or with no flag
+where the plan has no `PR:` lines).
 
 `tools/check-acceptance.mjs` fails the build if a laid test differs from its pack or from its newest amendment. A build
 that finds a test wrong writes an amendment, `amendments/<NN>-<test file's base name>`, with a README line
