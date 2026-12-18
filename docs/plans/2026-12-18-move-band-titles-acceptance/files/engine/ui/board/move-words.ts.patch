@@ -1,0 +1,14 @@
+diff --git a/engine/ui/board/move-words.ts b/engine/ui/board/move-words.ts
+index 7b1f1980..1414659f 100644
+--- a/engine/ui/board/move-words.ts
++++ b/engine/ui/board/move-words.ts
+@@ -13,6 +13,9 @@ import type { BoardName, Demand, DemandProgress, MoveEnd, Office } from '../data
+ import type { UiCopy } from '../types.ts';
+ import { shortDate } from '../postbit/dates.ts';
+ 
++/** STUB (the move band titles, Task 1): the band's short headline for a kind. */
++export const moveTitle = (_kind: string): string => { throw new Error('not built'); };
++
+ /**
+  * The long label of a move's Act ("The Boss renamed this board"; the glass draws it in capitals), the catalog's template filled with the
+  * actor's role (`UiCopy.roleWord`, or a Mod Bot's own role word when Mod Bots move). A kind the catalog lacks is still said plainly.
