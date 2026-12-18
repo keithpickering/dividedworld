@@ -718,9 +718,9 @@ test('the pool\'s settings are checked: whole numbers, a holdback from 0 to 0.5,
   const bad = (change: object) => settingsProblems({ ...settings, pool: { ...pool, ...change } } as unknown as Settings).join('\n');
   const good = (change: object) => settingsProblems({ ...settings, pool: { ...pool, ...change } } as unknown as Settings);
   for (const k of ['weekly', 'priorityDays', 'notesRead', 'chatterThreadPosts']) for (const v of [0, -1, 1.5, '5', null, 2 ** 53]) assert.match(bad({ [k]: v }), /setting "pool"/, `${k} = ${String(v)}`);
-  for (const v of [-1, 1.5, '1', null]) assert.match(bad({ threadsWeekly: v }), /threadsWeekly/, String(v));
+  for (const v of [-1, 1.5, '1', null]) assert.match(bad({ threadsWeekly: v }), /"threadsWeekly" is not/, String(v));
   assert.deepEqual(good({ threadsWeekly: 0 }), [], 'zero new threads a week is allowed');
-  for (const v of [-1, 8, 1.5, '2', null, undefined]) assert.match(bad({ pitchesWeekly: v }), /pitchesWeekly/, String(v));
+  for (const v of [-1, 8, 1.5, '2', null, undefined]) assert.match(bad({ pitchesWeekly: v }), /"pitchesWeekly" is not/, String(v));
   for (const v of [0, 7]) assert.deepEqual(good({ pitchesWeekly: v }), [], `pitchesWeekly ${v}`);
   for (const v of [-0.1, 0.51, 1, '0.2', null]) assert.match(bad({ holdback: v }), /holdback/, String(v));
   for (const v of [0, 0.5]) assert.deepEqual(good({ holdback: v }), [], `holdback ${v}`);
