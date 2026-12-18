@@ -408,6 +408,150 @@ describe('the newspaper unfold', () => {
   });
 });
 
+describe('a picture that lands while the row opens (issue #1893)', () => {
+  const EASE = [0.2, 0.8, 0.2, 1];
+  const box = { h: 0 };
+  let clock = 1000;
+  let saved: PropertyDescriptor | undefined;
+  beforeEach(() => {
+    saved = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => box.h });
+    clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (saved) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', saved); else delete (HTMLElement.prototype as { offsetHeight?: unknown }).offsetHeight;
+  });
+
+  /* Opens post 2 held, with the row 100px tall at the press. Calls run in order: height, turn, shade. */
+  async function pressOpen() {
+    canAnimate();
+    motion.hold = true;
+    box.h = 100;
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'folder');
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    await userEvent.click(toggleOf(second));
+    expect(motion.calls).toHaveLength(3);
+    return second;
+  }
+  const land = (second: HTMLElement, type: 'load' | 'error', height: number, at = 0) => {
+    box.h = height;
+    clock = 1000 + at * 1000;
+    const img = document.createElement('img');
+    grid(second).appendChild(img);
+    img.dispatchEvent(new Event(type));
+  };
+  const release = async (...which: number[]) => { await act(async () => { which.forEach((i) => pending[i]!()); }); };
+  let pending: Array<() => void> = [];
+  const take = () => { pending = motion.pending.splice(0); };
+
+  test('eases the open height and its retarget on the same curve', async () => {
+    const second = await pressOpen();
+    expect(motion.calls[0]!.to).toBe(100);
+    expect(motion.calls[0]!.transition.ease).toEqual(EASE);
+    land(second, 'load', 160);
+    expect(motion.calls[3]!.transition.ease).toEqual(EASE);
+  });
+
+  test('a load mid-open aims the height at the new natural height for what is left of the swing', async () => {
+    const second = await pressOpen();
+    land(second, 'load', 160, 0.1);
+    expect(motion.calls).toHaveLength(4);
+    expect(motion.calls[3]!.to).toBe(160);
+    expect(motion.calls[3]!.transition.duration).toBeCloseTo(0.46, 5);
+  });
+
+  test('a load late in the swing aims for at least 0.2s', async () => {
+    const second = await pressOpen();
+    land(second, 'load', 160, 0.4);
+    expect(motion.calls[3]!.transition.duration).toBe(0.2);
+  });
+
+  test('an error lands the same as a load, and the height run it replaces is stopped', async () => {
+    const second = await pressOpen();
+    const stops = motion.stops;
+    land(second, 'error', 140, 0.1);
+    expect(motion.calls).toHaveLength(4);
+    expect(motion.calls[3]!.to).toBe(140);
+    expect(motion.calls[3]!.transition.duration).toBeCloseTo(0.46, 5);
+    expect(motion.stops).toBe(stops + 1);
+  });
+
+  test('a load that leaves the height as it was starts nothing', async () => {
+    const second = await pressOpen();
+    land(second, 'load', 100, 0.1);
+    land(second, 'load', 100.4, 0.1);
+    expect(motion.calls).toHaveLength(3);
+  });
+
+  test('settles the replaced height run, so the motion still ends when the old run never reports', async () => {
+    const second = await pressOpen();
+    take();
+    land(second, 'load', 160, 0.1);
+    const later = motion.pending.splice(0);
+    /* A real stop never settles its promise: the first height run (pending[0]) is never released. */
+    await act(async () => { [...pending.slice(1), ...later].forEach((f) => f()); });
+    await waitFor(() => rest(second));
+  });
+
+  test('ends only once the spring has, even when the height and the shade are done', async () => {
+    const second = await pressOpen();
+    take();
+    await release(0, 2);
+    expect(area(second)).toHaveAttribute('data-kb-settling');
+    expect(grid(second).style.height).not.toBe('');
+    await release(1);
+    await waitFor(() => rest(second));
+  });
+
+  test('ends only once the height last aimed at has, when a picture lands after the first height run finished', async () => {
+    const second = await pressOpen();
+    take();
+    await release(0, 2);
+    land(second, 'load', 160, 0.3);
+    const next = motion.pending.splice(0);
+    expect(next).toHaveLength(1);
+    await release(1);
+    expect(area(second)).toHaveAttribute('data-kb-settling');
+    expect(grid(second).style.height).not.toBe('');
+    await act(async () => { next[0]!(); });
+    await waitFor(() => rest(second));
+  });
+
+  test.each(['load', 'error'] as const)('the %s event after the open has ended starts nothing', async (type) => {
+    const second = await pressOpen();
+    take();
+    await release(0, 1, 2);
+    await waitFor(() => rest(second));
+    land(second, type, 200, 0.5);
+    expect(motion.calls).toHaveLength(3);
+  });
+
+  test.each(['load', 'error'] as const)('the %s event during a close starts nothing', async (type) => {
+    const second = await pressOpen();
+    take();
+    await release(0, 1, 2);
+    await waitFor(() => rest(second));
+    await userEvent.click(toggleOf(second));
+    const calls = motion.calls.length;
+    land(second, type, 200, 0.1);
+    expect(motion.calls).toHaveLength(calls);
+  });
+
+  test('a reversed run that settles late writes nothing to the row', async () => {
+    const second = await pressOpen();
+    take();
+    await userEvent.click(toggleOf(second));
+    const reversed = grid(second).style.height;
+    await release(0, 1, 2);
+    expect(grid(second).style.height).toBe(reversed);
+    expect(reversed).not.toBe('100px');
+  });
+});
+
 describe('the row gives its children the shut cards', () => {
   const Reads = () => <ShutCardsCtx.Consumer>{(v) => <p data-testid="shut">{v.join(',')}</p>}</ShutCardsCtx.Consumer>;
   const fold = { folding: false, folded: true, toggle: () => {}, rowFold: null, grid: { current: null } };

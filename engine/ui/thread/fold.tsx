@@ -40,6 +40,7 @@ interface Run { readonly height: MotionValue<number>; readonly turn: MotionValue
  * While it runs the post says it is settling like any effect (cards/settling.ts): the content area the grid holds is marked `data-kb-settling`, and the mark is taken away wherever the motion
  * ends (its end, a reduced path, the fold going away, the post unmounting). The perspective stays the fold's private attribute, not a class: the perspective belongs on the article, which
  * is not the content area, and React owns the article's `className`, so a class added by hand would be lost the next time it changes mid-motion, where an attribute React never renders is not.
+ * The open aims at the row's height at the press, and again whenever a picture in the row lands during it (issue #1893).
  * A press during a motion reverses it from the values it has reached. At the end every inline value and the mark are removed, so nothing is left on at rest
  * (a transform would make the grid the containing block of a fixed Lens or popover inside it). Where the feel is Off or the browser cannot animate, the
  * grid is shown or hidden at the press. `open` is the state at once; the motion never delays it.
@@ -107,16 +108,53 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
     const mark = settles.current!;
     mark.stop ??= markAreaIn(g, mark.store);
     mark.store.set('fold', true);
-    const target = open ? natural() : 0;
+    let target = open ? natural() : 0;
     const ease = open ? ([0.2, 0.8, 0.2, 1] as const) : ([0.55, 0, 0.75, 0.2] as const);
     const duration = open ? 0.56 : 0.38;
-    const runs = [
-      animate(height, target, { duration, ease: [...ease] }),
+    const began = performance.now();
+    /* Each aim of the height has its own promise, which settles when that run finishes or is replaced (`retarget`); `finished` says which. */
+    const aim = (to: number, seconds: number) => {
+      let replaced!: () => void;
+      const r = animate(height, to, { duration: seconds, ease: [...ease] });
+      const aimed = { run: r, finished: false, done: new Promise<void>((settled) => { replaced = settled; }), replaced: () => replaced() };
+      const finish = () => { aimed.finished = true; replaced(); };
+      r.then(finish, finish);
+      return aimed;
+    };
+    let heightRun = aim(target, duration);
+    const others = [
       open ? animate(turn, 0, { type: 'spring', stiffness: 170, damping: 18 }) : animate(turn, SHUT, { duration, ease: [...ease] }),
       animate(shade, open ? 0 : 1, { duration, ease: [...ease] }),
     ];
     let stopped = false;
-    const me: Run = { height, turn, shade, stop: () => { stopped = true; offs.forEach((off) => off()); runs.forEach((r) => r.stop()); } };
+    /*
+     * The open's target is the row's height at the press, but a picture with no size of its own may land during the swing (a slow connection; issue #1893):
+     * the row then rests taller than the swing reaches, and jumps when the motion ends. A picture's `load` or `error` (which does not bubble, so it is caught
+     * on the way down) measures the row again and aims the height at it for what is left of the swing. A picture that lands after the swing grows the row as
+     * it would any post's.
+     */
+    const retarget = () => {
+      const to = natural();
+      if (Math.abs(to - target) < 0.5) return;
+      target = to;
+      const left = Math.max(duration - (performance.now() - began) / 1000, 0.2);
+      const was = heightRun;
+      heightRun = aim(to, left);
+      was.run.stop();
+      was.replaced();
+    };
+    if (open) { g.addEventListener('load', retarget, true); g.addEventListener('error', retarget, true); }
+    const me: Run = {
+      height, turn, shade,
+      stop: () => {
+        stopped = true;
+        g.removeEventListener('load', retarget, true);
+        g.removeEventListener('error', retarget, true);
+        offs.forEach((off) => off());
+        heightRun.run.stop();
+        others.forEach((r) => r.stop());
+      },
+    };
     run.current = me;
     const end = () => {
       if (stopped) return;
@@ -125,7 +163,15 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
       settle();
       if (!open) g.hidden = true;
     };
-    Promise.all(runs).then(end, end);
+    /*
+     * The motion ends once the turn and the shade have and the height last aimed at is reached. The turn's spring settles a little after the height, so a
+     * picture can land between the two and aim the height again; the end waits for that run too.
+     */
+    const ending = () => {
+      if (!heightRun.finished) { heightRun.done.then(ending, ending); return; }
+      end();
+    };
+    Promise.all([heightRun.done, ...others]).then(ending, ending);
   }, [open, active]);
   /* The post going away mid-motion stops it. */
   useEffect(() => () => { run.current?.stop(); run.current = null; unmark(); }, []);
