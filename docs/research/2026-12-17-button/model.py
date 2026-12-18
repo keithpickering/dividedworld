@@ -6,7 +6,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 R = 1.0          # the button's radius
 T = 0.16         # from the back plane to the rim's crown
 DOME = 0.12      # how far the middle of the face rises above the rim's crown
-TILT = 19        # degrees the button leans back, top away from the viewer, as a pin leans on a chest: the rig's light is high, so an upright face catches little of it
+TILT = 15        # degrees the button leans back, top away from the viewer, as a pin leans on a chest: the rig's light is high, so an upright face catches little of it
 SEG = 192
 # The profile, (radius, x), from the back's middle round the rolled edge to the face's middle.
 prof = [(0.0, -T * 0.25), (0.90 * R, -T * 0.25)]

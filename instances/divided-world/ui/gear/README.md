@@ -15,8 +15,9 @@ Each item has a folder, `instances/divided-world/ui/gear/<key>/`, holding:
 - **`views.json`**, which names the item's default view and gives each view's width, height and pivot in pixels. For a
   rendered item the rig writes it; for a drawn one you write it by hand.
 - **`model.blend`**, for an item that is rendered: the Blender model the pictures came from.
-- **`rig.json`**, optional: an item's own camera pitch (see Seen from higher, below), and for a color variant of
-  another item, which model it uses (see Color variants below), since a variant has no model of its own.
+- **`rig.json`**, optional: an item's own camera pitch (see Seen from higher, below), a studio for a glossy item to
+  reflect (see A studio to reflect, below), and for a color variant of another item, which model it uses (see Color
+  variants below), since a variant has no model of its own.
 
 The **pivot** is the one point of the item a player sets on a head: for a cap, the middle of its band. A piece's
 position places the pivot on the portrait, and turning the piece turns it about the pivot, so switching views keeps the
@@ -63,6 +64,25 @@ give its own pitch in a `rig.json` in its folder:
 horizontal axis through the pivot, and nothing else: the light stays where it is, so the item is lit as every other
 item is and its top catches more of the light. A color variant takes its base item's pitch unless its own `rig.json`
 gives one. Every item worn on one portrait is seen from its own height, so keep a pitch for an item that needs it.
+
+### A studio to reflect
+
+The rig's world is flat gray and its one light is small, so a glossy item has almost nothing to mirror and renders
+dull. An item can ask for a studio in its `rig.json`:
+
+```json
+{ "reflections": 1 }
+```
+
+`reflections` is the studio's strength, from 0 to 4. The studio is three soft-edged softboxes, fixed to the camera as
+the light is: a key high above and a strip behind each side. They stand far enough round that a flat face, even as a
+three-quarter view turns it, mirrors none of them, so they show as highlights on an item's curves and edges and never
+as a band across what is printed on it. Eevee bakes one world probe for both diffuse light and reflections, so the
+studio cannot be put in the world without relighting the item. Instead, the rig adds it to the item's materials, as
+light added on top of each material's own shader, in proportion to the surface's Fresnel reflectance. The item's
+diffuse lighting is unchanged, so it is lit as every other item is, and only its reflections differ. A color variant
+takes its base item's studio unless its own `rig.json` gives one. The softboxes are `STUDIO` in `rig.py`, whose header
+has the details.
 
 **The files are what ship; the model is how to make them again.** Nothing in the build renders a model or compares it
 with its pictures, because a render needs Blender and minutes of CPU, and two renders of one model are not the same
@@ -113,4 +133,5 @@ sit. An SVG is held to the card art's safety reading: nothing in it runs or reac
 `baseball-cap` and `plumbers-cap` are the owner's models, each beside its pictures, and each has four color variants:
 green, blue, yellow and purple. `nostalgic-hat` (a top hat with a sprig of mistletoe) was modeled in a session from the
 owner's sprite and finished by the owner, who placed the sprig and redrew the berries; it ships all five views with
-`three-quarter-left` as its default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both three-quarters, with `front` as its default, since a button seen in profile is a line. The scripts that built it are in `docs/research/2026-12-17-button/`. The other items are drawings until their models exist.
+`three-quarter-left` as its default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both three-quarters, with `front` as its default, since a button seen in profile is a line, and
+it is the first item with a studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The other items are drawings until their models exist.

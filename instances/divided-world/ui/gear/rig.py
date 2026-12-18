@@ -10,11 +10,21 @@ and writes `<key>/<view>.webp` and `<key>/views.json`. The design is docs/plans/
 The views come from `--views` and `--default` if given, else the item's own `views.json`, else (a variant with neither)
 the base item's `views.json`. An item with none of these must be given them.
 
-An item's `rig.json` is optional, and holds either or both of two things. `"pitch": <degrees>` is how far below the
+An item's `rig.json` is optional, and holds any of three things. `"pitch": <degrees>` is how far below the
 horizon the camera looks, from 0 to 60; without it the camera looks 6 degrees down, as in hat.blend. A pitch other than
 6 swings the camera, and nothing else, up round the horizontal axis through the pivot, so the item is seen from higher
 while the light stays where it is and the item is lit as every other item is. A variant takes its base item's pitch
 unless its own `rig.json` gives one.
+
+`"reflections": <strength>`, from 0 to 4, gives a glossy item a studio to reflect. The rig's world is flat gray and
+its one light is small, so a gloss finish has almost nothing to mirror and renders dull. Eevee bakes one world probe
+for diffuse light and reflections alike (a world shown only to glossy rays lights the whole item), so the studio is not
+put in the world: the rig adds it to the item's materials, as light added on top of each material's own shader. Its
+amount is the studio's brightness in the reflected direction, times the surface's Fresnel reflectance (IOR 1.5), times
+the strength. The studio is three soft-edged softboxes (`STUDIO` below), fixed to the camera as the light is, so every
+view sees the same studio. Diffuse lighting is untouched, so the item is lit as every other item is. Only its
+reflections change. Without the field, an item has no studio. A variant takes its base item's unless its own
+`rig.json` gives one.
 
 A variant's `rig.json` is `{ "model": "<base key>", "hue": <degrees>, "recolor": ["<object>", ...] }`: the rig loads the
 base's model, then turns the hue of every color stop of every Color Ramp node in the materials of the named objects by
@@ -68,6 +78,17 @@ LONGEST = 1024
 PAD = 2
 QUALITY = 90
 ANGLE = 35.5
+# The studio an item with "reflections" mirrors: softboxes as (direction toward the box, half-width, half-height, radiance),
+# the direction relative to a camera on +X (+Y is the picture's right, +Z up), the half-sizes in the plane one unit
+# along the direction. A key high above and a strip behind each side, as in a product shot. They stand far enough round
+# that a face turned as much as a three-quarter view turns it mirrors none of them, so they show on an item's curves
+# and edges, never as a band across a flat face and whatever is printed on it.
+STUDIO = (
+    ((0.18, -0.10, 0.98), 0.70, 0.40, 24.0),
+    ((-0.36, 0.92, 0.15), 0.08, 0.60, 14.0),
+    ((-0.40, -0.91, -0.05), 0.06, 0.45, 8.0),
+)
+STUDIO_SOFT = 0.35   # how much of each box's half-size is its soft edge
 # The five views in the order the dress-up page lists them, with the turn each takes about the vertical axis.
 YAWS = {'side-left': -90.0, 'three-quarter-left': -ANGLE, 'front': 0.0, 'three-quarter-right': ANGLE, 'side-right': 90.0}
 
@@ -103,6 +124,76 @@ def pitch_of(key, rig, base):
                 sys.exit(f'{where}/rig.json: pitch must be a number of degrees from 0 to 60, not {p!r}')
             return float(p)
     return PITCH
+
+
+def reflections_of(key, rig, base):
+    """The studio's strength for this item: its own rig.json's, else its base item's, else none (0)."""
+    for where, data in ((key, rig), (rig.get('model') if rig else None, base)):
+        if data and 'reflections' in data:
+            r = data['reflections']
+            if isinstance(r, bool) or not isinstance(r, (int, float)) or not 0 <= r <= 4:
+                sys.exit(f'{where}/rig.json: reflections must be a strength from 0 to 4, not {r!r}')
+            return float(r)
+    return 0.0
+
+
+def studio_reflections(objects, strength):
+    """Add the studio's reflection to every material of the item, as light on top of the material's own shader."""
+    mats = {slot.material.name: slot.material for o in objects for slot in o.material_slots
+            if slot.material and slot.material.node_tree}
+    if not mats:
+        sys.exit('reflections: the item has no material with nodes to add a studio to')
+    for mat in mats.values():
+        nt = mat.node_tree
+        out = next((n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output), None)
+        if out is None or not out.inputs['Surface'].links:
+            sys.exit(f'reflections: material {mat.name} has no shader on its output')
+        N = nt.nodes.new
+        def vmath(op, a, b=None):
+            n = N('ShaderNodeVectorMath'); n.operation = op
+            nt.links.new(a, n.inputs[0])
+            if b is not None:
+                if isinstance(b, tuple): n.inputs[1].default_value = b
+                else: nt.links.new(b, n.inputs[1])
+            return n.outputs['Value'] if op in ('DOT_PRODUCT', 'LENGTH') else n.outputs['Vector']
+        def math(op, a, b=None, clamp=False):
+            n = N('ShaderNodeMath'); n.operation = op; n.use_clamp = clamp
+            for i, x in enumerate((a, b)):
+                if x is None: continue
+                if isinstance(x, (int, float)): n.inputs[i].default_value = x
+                else: nt.links.new(x, n.inputs[i])
+            return n.outputs[0]
+        def edge(x, half):
+            """1 inside |x| < half, falling smoothly to 0 across the box's soft edge."""
+            n = N('ShaderNodeMapRange'); n.interpolation_type = 'SMOOTHSTEP'; n.clamp = True
+            nt.links.new(math('ABSOLUTE', x), n.inputs['Value'])
+            n.inputs['From Min'].default_value, n.inputs['From Max'].default_value = half * (1 - STUDIO_SOFT), half
+            n.inputs['To Min'].default_value, n.inputs['To Max'].default_value = 1.0, 0.0
+            return n.outputs['Result']
+        geo = N('ShaderNodeNewGeometry')
+        toward = N('ShaderNodeVectorMath'); toward.operation = 'SCALE'; toward.inputs['Scale'].default_value = -1.0
+        nt.links.new(geo.outputs['Incoming'], toward.inputs[0])   # Incoming points to the camera; the ray runs from it
+        r = vmath('REFLECT', toward.outputs['Vector'], geo.outputs['Normal'])  # the direction the surface mirrors
+        total = None
+        for d, hw, hh, radiance in STUDIO:
+            d = Vector(d).normalized()
+            e1 = d.cross(Vector((0, 0, 1))).normalized()
+            e2 = e1.cross(d)
+            along = vmath('DOT_PRODUCT', r, tuple(d))
+            ahead = math('GREATER_THAN', along, 0.05)
+            u = math('DIVIDE', vmath('DOT_PRODUCT', r, tuple(e1)), math('MAXIMUM', along, 0.05))
+            v = math('DIVIDE', vmath('DOT_PRODUCT', r, tuple(e2)), math('MAXIMUM', along, 0.05))
+            box = math('MULTIPLY', math('MULTIPLY', edge(u, hw), edge(v, hh)), math('MULTIPLY', ahead, radiance))
+            total = box if total is None else math('ADD', total, box)
+        fres = N('ShaderNodeFresnel'); fres.inputs['IOR'].default_value = 1.5
+        amount = math('MULTIPLY', math('MULTIPLY', total, fres.outputs['Fac']), strength)
+        em = N('ShaderNodeEmission')
+        nt.links.new(amount, em.inputs['Strength'])
+        add = N('ShaderNodeAddShader')
+        src = out.inputs['Surface'].links[0].from_socket
+        nt.links.new(src, add.inputs[0])
+        nt.links.new(em.outputs['Emission'], add.inputs[1])
+        nt.links.new(add.outputs['Shader'], out.inputs['Surface'])
 
 
 def views_wanted(a, rig):
@@ -292,6 +383,9 @@ def main():
     roots, objects = append_model(sc, model)
     if rig:
         recolor(objects, rig)
+    studio = reflections_of(key, own, base)
+    if studio:
+        studio_reflections(objects, studio)
     k = item_size(objects) / SIZE0
     cam.location = Vector(CAMERA) * k
     cam.rotation_euler = (math.radians(90 - PITCH), 0.0, math.radians(90))
@@ -301,7 +395,7 @@ def main():
     light.location = Vector(LIGHT) * k
     light_data.energy, light_data.exposure, light_data.shadow_soft_size = LIGHT_ENERGY * k * k, LIGHT_EXPOSURE, LIGHT_RADIUS * k
     bpy.context.view_layer.update()
-    print(f'RIG {key}: pitch {pitch:g}, size scale {k:.4f}, camera {tuple(round(x, 3) for x in cam.location)}, '
+    print(f'RIG {key}: pitch {pitch:g}, reflections {studio:g}, size scale {k:.4f}, camera {tuple(round(x, 3) for x in cam.location)}, '
           f'light {tuple(round(x, 3) for x in light.location)}, energy {light_data.energy:.1f}')
     px = world_to_camera_view(sc, cam, Vector((0.0, 0.0, 0.0)))
     pivot_px = (px.x * RENDER_PX, px.y * RENDER_PX)  # from the bottom left of the full render
