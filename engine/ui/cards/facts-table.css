@@ -1,10 +1,12 @@
 /* A card's facts table, in the card info dialog: a ruled table in the glass's tokens, labels in small capitals, values in body text. */
 /* world: glass */
 
-.kb-facts { min-width: 0; }
+.kb-facts { min-width: 0; container-type: inline-size; }
 
 .kb-facts-table {
   width: 100%;
+  /* Fixed, so the label column keeps the width it is given: under auto layout a long value takes it back and the label wraps. */
+  table-layout: fixed;
   border-collapse: collapse;
   font-family: var(--kb-glass-font-body, inherit);
   font-size: var(--kb-glass-type-body-size);
@@ -20,7 +22,7 @@
 }
 
 .kb-facts-label {
-  width: 40%;
+  width: max(40%, 11em);
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-wide);
@@ -65,6 +67,18 @@
 
 /* At a phone's width a row's label stands over its value, and nothing scrolls sideways. */
 @media (max-width: 600px) {
+  .kb-facts-table, .kb-facts-table tbody { display: block; }
+  .kb-facts-row { display: block; border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); }
+  .kb-facts-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
+  .kb-facts-row > .kb-facts-label { padding-bottom: 0; }
+  .kb-facts-row > .kb-facts-value { padding-top: 0; }
+}
+
+/*
+ * And in a column too narrow for two columns of words: about ten type sizes each, which a large text setting can take from a desktop's dialog
+ * (e2e/glass-layout.spec.ts holds a block to ten times its type). The container's em is its own type size, so the line follows the reader's text size.
+ */
+@container (max-width: 22em) {
   .kb-facts-table, .kb-facts-table tbody { display: block; }
   .kb-facts-row { display: block; border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); }
   .kb-facts-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
