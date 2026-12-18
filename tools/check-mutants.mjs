@@ -867,16 +867,15 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     const real = guarded(realRunOf, ([, r]) => r.label);
     const entries = Object.entries(runs);
     /* Every run starts together, the node run beside the vitest groups. `real` never rejects, so every run, node's included, has ended (its group killed) before the scratch directory goes. */
-    const ran = entries;
-    const results = await Promise.all(ran.map(real));
+    const results = await Promise.all(entries.map(real));
     results.forEach((r, i) => {
-      if ('problem' in r) { problems.push(r.problem); failed.push(ran[i][1].picked); return; }
-      for (const c of ran[i][1].picked) {
+      if ('problem' in r) { problems.push(r.problem); failed.push(entries[i][1].picked); return; }
+      for (const c of entries[i][1].picked) {
         const id = pickId(c);
         if (!seen.has(id)) seen.set(id, []);
         /* `loads`: the run holds one of the pick's file's chosen tests (the node run always does). A run that does not may still have tested the pick; see `got` below. */
-        const loads = ran[i][1].runner === 'node' || (chosenBy.vitest.get(c.file) ?? []).some((t) => ran[i][1].tests.has(t));
-        seen.get(id).push({ run: ran[i][1].label, loads, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
+        const loads = entries[i][1].runner === 'node' || (chosenBy.vitest.get(c.file) ?? []).some((t) => entries[i][1].tests.has(t));
+        seen.get(id).push({ run: entries[i][1].label, loads, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
     });
   } catch (e) {

@@ -31,7 +31,8 @@
 #
 # The check is capped at 30 minutes in all (CHECK_LIMIT_MINUTES in tools/check-mutants.mjs), dry runs included; the job's
 # 40 leave 10 for checkout and npm ci, so the limit ends a hang and never a run that was working.
-# A run the cap ends leaves its picks untested: the build splits the PR along its plan's tasks; a one-task PR that still runs past the cap is the owner's question.
+# A run the cap ends leaves its picks untested: the build splits the PR along its plan's tasks; a one-task PR that still
+# runs past the cap is the owner's question.
 name: Mutation
 on:
   pull_request:
