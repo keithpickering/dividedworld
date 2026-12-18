@@ -2106,6 +2106,20 @@ test('the meltdown stumble, which has no Act, still starts a plain thread on a b
   assert.equal(d.count('pool_thread'), 0, 'with no thread read');
 });
 
+test('a plain start lands on a different board of its persona\'s beats from one day to the next, not always the same one', async () => {
+  const A = '22222222-2222-4222-8222-222222222222';
+  const B = '33333333-3333-4333-8333-333333333333';
+  const wide = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => ({ ...p, beats: ['general', 'board-a', 'board-b'] })) } } as Instance;
+  const landed = new Set<unknown>();
+  for (let n = 0; n < 12; n++) {
+    const slot = new Date(Date.parse(SLOT) + n * 86_400_000).toISOString();
+    const d = fakeDb({ noThread: [SIGH, CLERK, MON], boards: { [GENERAL]: 'general', [A]: 'board-a', [B]: 'board-b' } });
+    await run(d, fakeModels(normal), wide, slot);
+    for (const t of d.of('write_staff_thread')) landed.add(t.board);
+  }
+  assert.ok(landed.size > 1, `plain starts over twelve days all landed on one board: ${[...landed].join(', ')}`);
+});
+
 test('a plain thread start, which reads no thread, still shows the standing word with the Boss\'s name over it', async () => {
   const d = fakeDb({ noThread: [SIGH, CLERK, MON], points: { [CLERK]: 'Open a thread about the forms.' } });
   const m = fakeModels(normal);

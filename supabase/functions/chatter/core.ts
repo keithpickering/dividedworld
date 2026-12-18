@@ -873,15 +873,8 @@ async function onePick(r: PickRun): Promise<PickRecord> {
   try {
     // Where it posts (`placePick`): a thread start, a spin of its Act, a plain start on a beats board, or a reply in its trigger's thread. A thread on The System's board
     // takes no reply, and every pick with a thread is asked about, so a pick kept before spins were required is held to it too.
-    let system = false;
-    if (p.thread !== null) {
-      try {
-        system = (await db.rpc<string[]>('system_threads', { ids: [p.thread] })).includes(p.thread);
-      } catch (e) {
-        if (stopsTheRun(e)) throw e;
-        return fail('failed', said(e), []);
-      }
-    }
+    // A database error asking fails the pick, and a transport failure stops the run, in the catch below.
+    const system = p.thread !== null && (await db.rpc<string[]>('system_threads', { ids: [p.thread] })).includes(p.thread);
     const place = placePick(p, { system, threadsLeft: r.threadsLeft, voice: persona.voice, beatsBoard: beatsBoard(persona, r.slugs, `${day}:${p.staff}`) });
     if (place.kind === 'skip') return skip(place.why);
     const spins = place.kind === 'spin';
