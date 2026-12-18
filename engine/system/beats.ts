@@ -45,7 +45,7 @@ export interface ShownBeat {
 export type AftermathFile = Pick<Persona, 'key' | 'aftermath'>;
 
 /** A part of a bundle as it is queued: an ordinary move, with its role when another part (or a later beat) names it. */
-export interface PlannedPart extends Omit<PlannedMove, 'line'> {
+export interface PlannedPart extends Omit<PlannedMove, 'line' | 'place'> {
   readonly role: string | null;
 }
 
@@ -56,7 +56,7 @@ export interface PlannedBundle {
   readonly parts: readonly PlannedPart[];
   readonly cost: number;
   /** The thread the bundle lands in (lowercase), or null: the staff board. */
-  readonly place?: string | null;
+  readonly place: string | null;
 }
 
 /** The owner's words, exactly: nothing else about beats is said in a prompt, and nothing about a beat not yet unlocked. */
