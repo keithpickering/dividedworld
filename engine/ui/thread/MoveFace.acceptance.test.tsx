@@ -14,11 +14,11 @@ afterEach(cleanup);
 
 /** A card spelled out: the face is read from the card's shape, not from the card function. */
 const force: MoveCard = {
-  state: 'force', story: 'land', label: 'The Boss renamed this board', chip: { text: 'WAY OUT: 6 OF 12 POSTERS', meter: 0.5, lit: false }, plate: null,
+  state: 'force', story: 'land', label: 'The Boss renamed this board', title: 'Board renamed', chip: { text: 'WAY OUT: 6 OF 12 POSTERS', meter: 0.5, lit: false }, plate: null,
   ghost: 'In force', sub: 'Landed Dec 10 · Counted Dec 12', said: 'The Boss renamed this board. It is in force. 6 of 12 posters, counted Dec 12.', playKey: 'move-1',
 };
 const done: MoveCard = {
-  state: 'ended', story: 'met', label: 'The Boss renamed this board', chip: { text: 'WAY OUT: MET', meter: 1, lit: true }, plate: { word: 'Demand met', cap: 'met', hollow: false },
+  state: 'ended', story: 'met', label: 'The Boss renamed this board', title: 'Board renamed', chip: { text: 'WAY OUT: MET', meter: 1, lit: true }, plate: { word: 'Demand met', cap: 'met', hollow: false },
   ghost: 'Demand met', sub: 'Landed Dec 10 · Ended Dec 14', said: 'The Boss renamed this board. It has ended: its demand was met.', playKey: 'move-1:end-1',
 };
 
@@ -94,12 +94,12 @@ describe('what a move face draws', () => {
     expect(hidden(meta)).toBe(false);
   });
 
-  test('the name says the card\'s label and is hidden', () => {
+  test('the name says the card\'s title and is hidden', () => {
     const name = one(draw().root, '.kb-event-name');
-    expect(name.textContent).toBe('The Boss renamed this board');
+    expect(name.textContent).toBe('Board renamed');
     expect(hidden(name)).toBe(true);
     cleanup();
-    expect(one(draw({ card: { ...force, label: 'Created a board' } }).root, '.kb-event-name').textContent).toBe('Created a board');
+    expect(one(draw({ card: { ...force, title: 'Board created' } }).root, '.kb-event-name').textContent).toBe('Board created');
   });
 
   test('one bloom is drawn, and is hidden', () => {

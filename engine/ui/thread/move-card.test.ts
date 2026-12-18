@@ -73,3 +73,10 @@ test('a count whose numbers are not finite is not a count, and a negative count 
   assert.equal(card(move({ progress: { done: Number.NaN, of: 12, met: false, checkedAt: '2026-12-12T09:00:00Z' } })).chip.text, 'WAY OUT: NOT COUNTED YET');
   assert.equal(card(move({ progress: { done: -2, of: 12, met: false, checkedAt: '2026-12-12T09:00:00Z' } })).chip.meter, 0);
 });
+
+test('the title is the kind\'s, whoever moved and however the move ended, while the label still names who moved', () => {
+  const titles = [card(move()), card(move({ end: end('met') })), card(move({ end: end('reversed', null, 'admin') })), card(move({ keep: { act: 'k1', character: 'c2', at: '2026-12-15T08:00:00Z' } }), 'Ana'), moveCard({ move: move(), role: 'A Mod', keeper: null, date })].map((c) => c.title);
+  assert.deepEqual(titles, Array(5).fill('Board renamed'));
+  assert.equal(moveCard({ move: move(), role: 'A Mod', keeper: null, date }).label, 'A Mod renamed this board');
+  assert.equal(card(move({ kind: 'shout' })).title, 'Move made');
+});
