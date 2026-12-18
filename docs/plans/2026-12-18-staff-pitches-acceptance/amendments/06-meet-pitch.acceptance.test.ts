@@ -3,10 +3,14 @@
 // passed in; nothing in the repository is mocked.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runMeeting } from './core.ts';
+import * as meet from './core.ts';
 import { instance as dividedWorld } from '../../../instances/divided-world/index.ts';
 import { DatabaseError, TransportError } from '../_shared/rpc.ts';
 import type { Calendar } from '../../../engine/system/calendar.ts';
+
+/** runMeeting with the server content as its last argument, read through the namespace so this file type-checks against a
+ * runMeeting that takes none yet: a case that needs the calendar then fails on what the meeting did, not on the file. */
+const runMeeting = meet.runMeeting as unknown as (...args: [...Parameters<typeof meet.runMeeting>, { readonly calendar?: Calendar }?]) => ReturnType<typeof meet.runMeeting>;
 
 const H = 3_600_000;
 const DAY = 24 * H;

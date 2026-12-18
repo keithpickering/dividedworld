@@ -1,16 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serverContentProblems } from '../../engine/rules/instance.ts';
+import * as rules from '../../engine/rules/instance.ts';
+
+/** The engine's check of an instance's server-only content, read through the namespace so this file type-checks against an
+ * engine that has none yet: every case then fails on its assertion that the check exists, not on the file. */
+type ServerContentProblems = (server: { readonly calendar?: unknown }) => string[];
+const serverContentProblems: ServerContentProblems = (server) => {
+  const check = (rules as unknown as { serverContentProblems?: ServerContentProblems }).serverContentProblems;
+  assert.equal(typeof check, 'function', 'the engine checks an instance\'s server content (serverContentProblems)');
+  return check!(server);
+};
 
 const entry = (over: Record<string, unknown> = {}) => ({ day: '12-18', year: 2001, kind: 'event', names: ['Sega'], line: 'Something happened.', source: 'Wikipedia: 2001 in video games', ...over });
-const withCalendar = (calendar: unknown): Parameters<typeof serverContentProblems>[0] => ({ calendar } as never);
+const withCalendar = (calendar: unknown): { readonly calendar?: unknown } => ({ calendar });
 const aboutCalendar = (problems: string[]) => problems.filter((p) => /calendar/i.test(p));
 
-test('[holds] server content with no calendar has no problem about one', () => {
+test('server content with no calendar has no problem about one', () => {
   assert.deepEqual(aboutCalendar(serverContentProblems(withCalendar(undefined))), []);
 });
 
-test('[holds] server content with a well-formed calendar has no problem about it', () => {
+test('server content with a well-formed calendar has no problem about it', () => {
   assert.deepEqual(aboutCalendar(serverContentProblems(withCalendar({ memorialYears: 10, entries: [entry()] }))), []);
 });
 

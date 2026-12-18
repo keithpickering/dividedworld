@@ -1,9 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { instance } from '../index.ts';
-import { server } from '../server.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
 import { calendarProblems } from '../../../engine/system/calendar.ts';
+
+/** The instance's server-only content (instances/divided-world/server.ts), imported by a path the type check does not
+ * resolve, so this file type-checks before the file exists: a case then fails on its assertion that it does. */
+const SERVER_FILE = '../server' + '.ts';
+async function serverCalendar(): Promise<{ readonly memorialYears: number; readonly entries: unknown } | undefined> {
+  let mod: { server?: { calendar?: { memorialYears: number; entries: unknown } } } | undefined;
+  try { mod = await import(SERVER_FILE); } catch { mod = undefined; }
+  assert.ok(mod?.server, 'the instance gives its server-only content in instances/divided-world/server.ts');
+  return mod.server.calendar;
+}
 
 const TODAY = [
   { name: 'Nintendo Life', url: 'https://www.nintendolife.com/feeds/latest' },
@@ -41,12 +50,12 @@ test('the real-world list holds the new deaths line and not the old, its other n
   assert.deepEqual(lines.filter((l) => l !== NEW_LINE), REAL_WORLD_BEFORE.filter((l) => l !== OLD_LINE));
 });
 
-test('the calendar is held 10 years for a memorial', () => {
-  assert.equal(server.calendar?.memorialYears, 10);
+test('the calendar is held 10 years for a memorial', async () => {
+  assert.equal((await serverCalendar())?.memorialYears, 10);
 });
 
-test('the calendar has entries and no problem', () => {
-  const calendar = server.calendar;
+test('the calendar has entries and no problem', async () => {
+  const calendar = await serverCalendar();
   assert.ok(calendar !== undefined, 'the instance has a calendar');
   assert.ok(Array.isArray(calendar.entries));
   assert.deepEqual(calendarProblems(calendar), []);
