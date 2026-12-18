@@ -1,0 +1,14 @@
+diff --git a/instances/divided-world/ui/index.ts b/instances/divided-world/ui/index.ts
+index ae286927..19a4acfe 100644
+--- a/instances/divided-world/ui/index.ts
++++ b/instances/divided-world/ui/index.ts
+@@ -212,7 +212,8 @@ export const wordsRead: Readonly<Record<string, readonly string[]>> = Object.fre
+  * so a settled line is said with the number it was settled under, and a test can retune them as it does `wordsRead`'s.
+  */
+ /** A key of `Settings` whose value is a number: the only kind a reason's words can state. */
+-type NumberSetting = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
++/* STUB (one-account acceptance pack, Task 3): the two new optional settings must not add undefined to this key list; the build makes them required and drops this. */
++type NumberSetting = { [K in keyof Settings]-?: Settings[K] extends number ? K : never }[keyof Settings];
+ export const settingsRead: Readonly<Record<string, readonly NumberSetting[]>> = Object.freeze({
+   'tweener.litTheFuse': ['debateDays'],
+ });

@@ -1,0 +1,182 @@
+{
+  "plan": "docs/plans/2026-12-18-one-account-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0495_one_address.sql"
+    ],
+    "2": [
+      "supabase/migrations/0496_link_signals.sql"
+    ],
+    "3": [
+      "engine/rules/instance.ts"
+    ],
+    "4": [
+      "engine/rules/throwaway.ts",
+      "engine/mail/conduct.ts",
+      "engine/mail/door.ts"
+    ],
+    "5": [
+      "supabase/functions/account/core.ts"
+    ],
+    "6": [
+      "engine/ui/account/SignIn.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "7": [
+      "instances/divided-world/ui/conduct.ts",
+      "instances/divided-world/settings.ts"
+    ],
+    "8": [
+      "engine/ui/admin/Links.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "9": [
+      "supabase/functions/settle/core.ts",
+      "supabase/functions/_shared/instance.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0495_one_address.sql",
+      "target": "supabase/migrations/0495_one_address.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0495-one-address.acceptance.sql",
+      "target": "supabase/tests/0495-one-address.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0496_link_signals.sql",
+      "target": "supabase/migrations/0496_link_signals.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0496-link-signals.acceptance.sql",
+      "target": "supabase/tests/0496-link-signals.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/types.ts.stub.patch",
+      "target": "engine/rules/types.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/instance.ts.stub.patch",
+      "target": "engine/rules/instance.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/instance.one-account.acceptance.test.ts",
+      "target": "engine/rules/instance.one-account.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/throwaway.ts",
+      "target": "engine/rules/throwaway.ts",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/mail/door.ts",
+      "target": "engine/mail/door.ts",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/mail/conduct.ts.stub.patch",
+      "target": "engine/mail/conduct.ts",
+      "task": "4",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/throwaway.acceptance.test.ts",
+      "target": "engine/rules/throwaway.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/mail/one-account-mail.acceptance.test.ts",
+      "target": "engine/mail/one-account-mail.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/account/core.ts.stub.patch",
+      "target": "supabase/functions/account/core.ts",
+      "task": "5",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/functions/account/core.one-account.acceptance.test.ts",
+      "target": "supabase/functions/account/core.one-account.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/fake.ts.stub.patch",
+      "target": "engine/ui/data/fake.ts",
+      "task": "6",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/account/SignIn.one-account.acceptance.test.tsx",
+      "target": "engine/ui/account/SignIn.one-account.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/index.ts.stub.patch",
+      "target": "instances/divided-world/ui/index.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/instances/divided-world/one-account.acceptance.test.ts",
+      "target": "instances/divided-world/one-account.acceptance.test.ts",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/admin/Links.tsx",
+      "target": "engine/ui/admin/Links.tsx",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.stub.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "8",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/web/src/data/supabase.ts.stub.patch",
+      "target": "web/src/data/supabase.ts",
+      "task": "8",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/admin/Links.acceptance.test.tsx",
+      "target": "engine/ui/admin/Links.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/settle/vote-check.one-account.acceptance.test.ts",
+      "target": "supabase/functions/settle/vote-check.one-account.acceptance.test.ts",
+      "task": "9",
+      "kind": "test"
+    }
+  ]
+}
