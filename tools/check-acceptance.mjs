@@ -8,7 +8,7 @@
  * the tests a plan's tasks are built against. The build lays them in and may never edit
  * them; a test found wrong is an amendment (amendments/<NN>-<test file's base name>, the
  * test's whole new text, with a line `<NN> <target> (Task <n>): <reason>` in
- * amendments/README.md) that the owner merges. This check holds four things:
+ * amendments/README.md) that the owner merges. This check holds five things:
  *
  * 1. The freeze. Every laid `test` target equals its pack source, or its newest amendment
  *    (newest by NN). An empty newest amendment means the test is removed: the target must not
@@ -35,6 +35,10 @@
  *    argument is not a plain string (it could name anything). A package (`node:fs`) is
  *    fine, as are fake timers, a stubbed fetch and a random passed in.
  *
+ * 5. The plan's PR: lines. In the same plans, each problem `planPrs` (tools/acceptance.mjs) finds in the tasks' `PR:` lines
+ *    (a task missing its line where others have one, a PR that does not follow the one before it, a line that is not one of
+ *    the forms, an `after` that is not an earlier PR) is reported with the plan's path. A plan with no `PR:` line adds none.
+ *
  * SQL acceptance tests do not import, so rules 3 and 4 do not read them.
  */
 import fs from 'node:fs';
@@ -42,7 +46,7 @@ import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { readPack } from './acceptance.mjs';
+import { planPrs, readPack, taskId } from './acceptance.mjs';
 
 /**
  * Plans dated before this are records and are left alone: they were written before the
@@ -260,6 +264,7 @@ function labelled(body, firstLine, label) {
 
 function checkPlan(root, planRel, manifests, problems) {
   const lines = fs.readFileSync(path.join(root, planRel), 'utf8').split('\n');
+  for (const p of planPrs(lines.join('\n')).problems) problems.push(`${planRel}: ${p}`);
   const entries = manifests.filter((m) => m.plan === planRel);
   const sections = [];
   for (let i = 0; i < lines.length; i++) {
@@ -273,7 +278,7 @@ function checkPlan(root, planRel, manifests, problems) {
     }
   }
   for (const s of sections) {
-    const id = (/^## Task\s+([^\s:]+)/.exec(s.head) || [])[1]?.replace(/[.:,;)]+$/, '');
+    const id = taskId(s.head);
     const name = `${planRel}:${s.at}: ${s.head.replace(/^## /, '')}`;
     const acc = labelled(s.body, s.at + 1, 'Acceptance:');
     if (acc === undefined) {
