@@ -103,7 +103,7 @@ import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useGameSound } from '../../../../engine/ui/audio/useGameSound.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, setBend, wordsBoxOf, type Bend, type BodyBox } from '../../../../engine/ui/cards/body.ts';
-import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
+import { useBand, useSharedBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -346,11 +346,10 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
   }, [settling]);
   const layer = useRef<HTMLDivElement>(null);
   /* The chairs and the solids' tiles are one piece of the effect's band `thrown`, and the extinguisher's smoke is a piece of `air` (docs/plans/2026-12-18-effect-bands-design.md, section 2; engine/ui/cards/effect-bands.ts).
-     One effect draws all of a post's chairs in one world, so the chairs are in one slot, placed by the card's first play on the post as this effect first drew it (kept for as long as it draws, so a play that runs out or is
-     reversed never moves the slot, which would draw every chair again); the order of one chair over another is the group's own z-index (`depthOf`), inside the layer. The slot is the content area's padding box (or the host's own where there is none), the box the world is. */
-  const anchor = useRef<{ readonly play: string; readonly at: string } | null>(null);
-  if (anchor.current === null) { const first = props.plays[0] ?? live[0]!; anchor.current = { play: first.id, at: first.playedAt }; }
-  const thrown = useBand(host, 'thrown', anchor.current);
+     One effect draws all of a post's chairs in one world, so the chairs are in one slot shared by all its plays (`useSharedBand`, design section 3.2), placed by the earliest of them as this effect first drew it and kept
+     for as long as it draws, so a play that runs out or is reversed never moves the slot, which would draw every chair again; the order of one chair over another is the group's own z-index (`depthOf`), inside the layer.
+     The slot is the content area's padding box (or the host's own where there is none), the box the world is. */
+  const thrown = useSharedBand(host, 'thrown', props.plays);
   const shading = useRef<HTMLDivElement>(null);
   const glows = useRef<HTMLDivElement>(null);
   const [chairs, setChairs] = useState<readonly string[]>([]);

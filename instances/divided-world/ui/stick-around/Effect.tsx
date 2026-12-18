@@ -28,6 +28,7 @@ import { isHeld, releaseSide } from '../../cards/stick-around/hold.ts';
 import { placeBeside, swallowEscAfterRelease, useTakeover } from './takeover.ts';
 import './hold.css';
 import { Layers } from '../../../../engine/ui/glass/layer.tsx';
+import { BandPlace } from '../../../../engine/ui/cards/effect-bands.ts';
 
 /* Breaking free, for this visit: the posts the reader got out of. A module's memory lasts until the page is reloaded. */
 const escaped = new Set<string>();
@@ -130,7 +131,9 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
 
   return (
     <div ref={body} className={held ? 'kb-hold' : 'kb-hold-off'} data-kb-hold={held ? (lifted ? 'lifted' : 'held') : undefined}>
-      {createPortal(children, words)}
+      {/* The words move without a remount, so the effects inside are told where they stand (`BandPlace`): each asks for its band slots again, in the view's host where the view has no content area, and back in the thread's area (#1910).
+          The place is the element the words are moved into (the layout effect above), not `inView` alone, which turns before the view's element is there to move them into. */}
+      {createPortal(<BandPlace.Provider value={inView && slot ? slot : home}>{children}</BandPlace.Provider>, words)}
       <div ref={home} className="kb-hold-home" />
       {held && lifted && <div className="kb-hold-away" style={{ height }} aria-hidden="true" />}
       <Layers>

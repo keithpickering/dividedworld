@@ -89,6 +89,11 @@ The owner's three calls on the table:
   outside its words has none. It fills the area (absolute, inset 0), takes no pointer, and carries the band's z-index:
   `ground` -1, `surface` 10, `thrown` 20, `air` 30, `screen` 40. The words' own positioned pieces sit below 10
   (`.kb-postbit-text > *` is 2), so `surface` is over all of them.
+- What the engine lifts over a post's ink (`data-kb-over-ink`: the reactions row, the ORIGIN box, the History button, a
+  moment's tag, Graffiti's Draw tile) stands at 15, over `surface` and under `thrown` (#1911, the owner's answer of
+  2026-12-18). A stain or a sticker never hides it, as before the bands. What is in front of the post (a chair, a head,
+  smoke, falling glitter) and the tape pass over it. A moment's ring, tag and list stand at 16, one over what is lifted,
+  as they stood one over it before.
 - The content area is the stacking context the bands compare in: each element marked `data-kb-content-area` is
   positioned and isolated (`isolation: isolate`), so `ground`'s -1 lies over the area's own background and under its
   words, and never behind the next post. Where an area is already positioned, this changes nothing of its layout.
@@ -102,6 +107,12 @@ The owner's three calls on the table:
   null) and uses its own element as before.
 - Where there is no content area (Stick Around's lifted view, History), the slot is made in the effect's own host
   element, which the card already positions. The order and z-indexes are the same.
+- A takeover that moves the words without remounting them (Stick Around lifts their element into its view with
+  `appendChild`) says so through the engine's `BandPlace` context, whose value it changes when it moves them (#1910,
+  the owner's answer of 2026-12-18). `useBand` reads it, and when it changes it moves the slot it holds, the same
+  element with its holds, into the band's layer of wherever the host now stands: the host's own element in a view
+  with no area, the area's layer again once the words are home. The piece in the slot is never remounted, so a
+  canvas keeps its pixels and a reader's unsaved scrubbing. A host moved by nothing that says so is not followed.
 
 ### 3.2 What a card does
 
@@ -109,6 +120,15 @@ A card that draws a piece outside the words asks for its slot with `useBand(host
 into it with `createPortal`. `key` names the play (`play`, `at`) and, where a card draws two pieces of one play in one
 band, the piece. `beneath` is passed by Graffiti. The card drops its own z-indexes between pieces of different bands;
 z-indexes inside one piece (Steel Chair's nearer chair over a farther one) stay the card's.
+
+A card whose plays on a post share one world asks for one slot for all of them with `useSharedBand(host, band, plays,
+piece?)` (#1912, the owner's answer of 2026-12-18: a reusable ability, since future effects may work this way too).
+The slot is keyed by the earliest of the plays (by `playedAt`, then id) when the first is given, so it stands among
+other cards' slots where that play does, and it is kept for the effect's life: a play that comes later, runs out or
+is reversed never moves it, since moving it would draw the whole world again. Steel Chair is its first user: its
+chairs share one physics run and stand over each other by depth. The cost is in the order between cards: a chair
+played after another card's `thrown` piece, where an earlier chair is on the post, stands where the earliest chair
+does, behind that piece. The chairs among themselves still stack by depth.
 
 ### 3.3 What is not changed
 

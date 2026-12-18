@@ -3,10 +3,12 @@
  * acceptance tests hold the spec's wording; these are the builder's own, written first.
  */
 import { createPortal } from 'react-dom';
-import { StrictMode, useRef, type ReactNode } from 'react';
+import { StrictMode, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { BAND_Z, EFFECT_BANDS, bandSlot, dropSlot, useBand, type EffectBand, type SlotKey } from './effect-bands.ts';
+import threadCss from '../thread/thread.css?raw';
+import momentCss from './moment.css?raw';
+import { BAND_Z, BandPlace, EFFECT_BANDS, bandSlot, dropSlot, earliestKey, useBand, useSharedBand, type EffectBand, type SlotKey } from './effect-bands.ts';
 
 const div = () => document.createElement('div');
 const layers = (area: HTMLElement, band: EffectBand) =>
@@ -278,12 +280,93 @@ describe('useBand', () => {
     expect(piecesElsewhere).toEqual([1]);
   });
 
-  test('the area is found once per ask: a host that moves is not followed', () => {
+  test('the area is found once per ask: a host moved by nothing that says so is not followed', () => {
     const seen: (HTMLElement | null)[] = [];
     render(<>{inArea(<Probe band="air" k={KEY} seen={seen} />)}<div data-kb-content-area="" data-testid="other" /></>);
     const slot = lastOf(seen)!;
     screen.getByTestId('other').appendChild(screen.getByTestId('host'));
     expect(slot.closest('[data-testid="area"]')).toBe(screen.getByTestId('area'));
+  });
+
+  /**
+   * A takeover as Stick Around is one: the words are one element, made once, that the children are portaled into for the effect's life, and it is moved with
+   * `appendChild` between its home in the area and a view that is no area, never remounting what it holds. It says where the words are through `BandPlace`.
+   */
+  function Mover(props: { away: boolean; children: ReactNode }) {
+    const [words] = useState(() => document.createElement('div'));
+    const home = useRef<HTMLDivElement>(null);
+    const view = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+      const into = props.away ? view.current : home.current;
+      if (into && words.parentElement !== into) into.appendChild(words);
+    }, [props.away, words]);
+    return (
+      <>
+        <div data-kb-content-area="" data-testid="area"><div ref={home} /></div>
+        <div data-testid="view" ref={view} />
+        {createPortal(<BandPlace.Provider value={props.away ? 'away' : 'home'}>{props.children}</BandPlace.Provider>, words)}
+      </>
+    );
+  }
+
+  test('a takeover that says it moved the host is followed: the same slot moves, into the host where the view has no area and back into the area, and its piece is never remounted', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const { rerender } = render(<Mover away={false}><Probe band="air" k={KEY} seen={seen} portal /></Mover>);
+    const area = screen.getByTestId('area');
+    const slot = lastOf(seen)!;
+    const piece = screen.getByTestId('piece');
+    expect(slot.closest('[data-testid="area"]')).toBe(area);
+    rerender(<Mover away><Probe band="air" k={KEY} seen={seen} portal /></Mover>);
+    expect(lastOf(seen)).toBe(slot);
+    expect(slot.parentElement!.getAttribute('data-kb-band')).toBe('air');
+    expect(slot.parentElement!.parentElement).toBe(screen.getByTestId('host'));
+    expect(screen.getByTestId('piece'), 'the same piece, never remounted').toBe(piece);
+    expect(piece.closest('[data-testid="view"]')).toBe(screen.getByTestId('view'));
+    expect(bandLayers(area, 'air'), 'the layer it left, empty, is gone').toHaveLength(0);
+    rerender(<Mover away={false}><Probe band="air" k={KEY} seen={seen} portal /></Mover>);
+    expect(lastOf(seen)).toBe(slot);
+    expect(slot.parentElement!.parentElement).toBe(area);
+    expect(screen.getByTestId('piece')).toBe(piece);
+    expect(bandLayers(screen.getByTestId('host'), 'air'), 'nothing is left in the host').toHaveLength(0);
+    expect(seen.every((v, i) => i === 0 || v === slot), 'one slot throughout').toBe(true);
+  });
+
+  test('a moved slot keeps its place among the other slots of its new layer, and its hold goes with it', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const late = { play: 'p9', at: '2026-06-01T00:00:00Z' };
+    const { rerender, unmount } = render(<Mover away={false}><Probe band="air" k={KEY} seen={seen} /></Mover>);
+    const slot = lastOf(seen)!;
+    /* A slot of a later play already in the host's own layer (as one asked for in the view would be). */
+    const host = screen.getByTestId('host');
+    const other = bandSlot(host, 'air', late);
+    rerender(<Mover away><Probe band="air" k={KEY} seen={seen} /></Mover>);
+    expect(Array.from(other.parentElement!.children)).toEqual([slot, other]);
+    unmount();
+    expect(slot.isConnected, 'its hold was carried with it, and given back').toBe(false);
+    dropSlot(other);
+  });
+
+  test('a place that changes while the host stays in the same area leaves the slot where it stands', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const at = (v: string) => inArea(<BandPlace.Provider value={v}><Probe band="air" k={KEY} seen={seen} portal /></BandPlace.Provider>);
+    const { rerender } = render(at('one'));
+    const slot = lastOf(seen)!;
+    const layer = slot.parentElement;
+    const piece = screen.getByTestId('piece');
+    rerender(at('two'));
+    expect(lastOf(seen)).toBe(slot);
+    expect(slot.parentElement).toBe(layer);
+    expect(screen.getByTestId('piece')).toBe(piece);
+    expect(bandLayers(screen.getByTestId('area'), 'air')).toHaveLength(1);
+  });
+
+  test('a takeover that re-renders without saying it moved asks for nothing', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const { rerender } = render(<Mover away={false}><Probe band="air" k={KEY} seen={seen} /></Mover>);
+    const first = lastOf(seen)!;
+    rerender(<Mover away={false}><Probe band="air" k={KEY} seen={seen} /></Mover>);
+    expect(lastOf(seen)).toBe(first);
+    expect(bandLayers(screen.getByTestId('area'), 'air')[0]!.children).toHaveLength(1);
   });
 
   test('a piece portaled into the slot is in the layer, and its click reaches the portal parent', () => {
@@ -296,5 +379,77 @@ describe('useBand', () => {
     expect(piece.parentElement!.parentElement!.getAttribute('data-kb-band')).toBe('air');
     fireEvent.click(piece);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a slot shared by all of a card's plays on a post", () => {
+  const play = (id: string, playedAt: string) => ({ id, playedAt });
+
+  test('the key is the earliest play by playedAt, then id, whatever order the plays are given in', () => {
+    expect(earliestKey([play('b', '2026-01-02'), play('a', '2026-01-03'), play('c', '2026-01-01')])).toEqual({ play: 'c', at: '2026-01-01' });
+    expect(earliestKey([play('z', '2026-01-01'), play('y', '2026-01-01')])).toEqual({ play: 'y', at: '2026-01-01' });
+    expect(earliestKey([play('q', '2026-01-05')], 'world')).toEqual({ play: 'q', at: '2026-01-05', piece: 'world' });
+    expect(earliestKey([])).toBeNull();
+  });
+
+  function Shared(props: { plays: readonly { id: string; playedAt: string }[]; seen: (HTMLElement | null)[] }) {
+    const host = useRef<HTMLDivElement>(null);
+    const slot = useSharedBand(host, 'thrown', props.plays);
+    props.seen.push(slot);
+    return <div ref={host} />;
+  }
+
+  test("one slot for all the plays, placed by the earliest, kept for the effect's life as plays come and go", () => {
+    const seen: (HTMLElement | null)[] = [];
+    const { rerender, unmount } = render(<div data-kb-content-area="" data-testid="area"><Shared plays={[play('b', '2026-01-02'), play('a', '2026-01-01')]} seen={seen} /></div>);
+    const slot = seen[seen.length - 1]!;
+    expect(slot.getAttribute('data-kb-play')).toBe('a');
+    rerender(<div data-kb-content-area="" data-testid="area"><Shared plays={[play('b', '2026-01-02'), play('c', '2026-01-03')]} seen={seen} /></div>);
+    expect(seen[seen.length - 1], 'the earliest play gone (run out, reversed): the slot stays').toBe(slot);
+    rerender(<div data-kb-content-area="" data-testid="area"><Shared plays={[play('0', '2025-12-31'), play('b', '2026-01-02')]} seen={seen} /></div>);
+    expect(seen[seen.length - 1], 'an earlier play arriving later moves nothing').toBe(slot);
+    expect(screen.getByTestId('area').querySelectorAll('[data-kb-band-slot]')).toHaveLength(1);
+    unmount();
+    expect(slot.isConnected).toBe(false);
+  });
+
+  test('with no play there is no slot, and the first play to come places it', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const { rerender } = render(<div data-kb-content-area=""><Shared plays={[]} seen={seen} /></div>);
+    expect(seen[seen.length - 1]).toBeNull();
+    rerender(<div data-kb-content-area=""><Shared plays={[play('d', '2026-01-04')]} seen={seen} /></div>);
+    expect(seen[seen.length - 1]!.getAttribute('data-kb-play')).toBe('d');
+  });
+
+  test("among other plays' slots in the band, the shared slot stands where its earliest play does", () => {
+    const area = document.body.appendChild(document.createElement('div'));
+    area.setAttribute('data-kb-content-area', '');
+    const other = bandSlot(area, 'thrown', { play: 'h', at: '2026-01-02' });
+    const seen: (HTMLElement | null)[] = [];
+    render(<Shared plays={[play('late', '2026-01-03'), play('early', '2026-01-01')]} seen={seen} />, { container: area.appendChild(document.createElement('div')) });
+    const layer = other.parentElement!;
+    expect(Array.from(layer.children).map((c) => c.getAttribute('data-kb-play'))).toEqual(['early', 'h']);
+    cleanup();
+    dropSlot(other);
+    area.remove();
+  });
+});
+
+describe('what the engine lifts over the ink, among the bands (#1911)', () => {
+  const z = (css: string, selector: string) => {
+    const body = new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
+    return Number(/z-index:\s*(-?\d+)/u.exec(body)?.[1]);
+  };
+  test('a lifted thing stands over surface and under thrown: a stain or a sticker never hides it, and a chair, a head, smoke and the tape pass over it', () => {
+    const lifted = z(threadCss, '[data-kb-content-area] [data-kb-over-ink]');
+    expect(lifted).toBeGreaterThan(BAND_Z.surface);
+    expect(lifted).toBeLessThan(BAND_Z.thrown);
+  });
+  test("the moment's ring, its tag and its list stand just over what is lifted, and under thrown too", () => {
+    const lifted = z(threadCss, '[data-kb-content-area] [data-kb-over-ink]');
+    for (const sel of ['.kb-moment-ring', '.kb-moment-tag', '[data-kb-content-area] .kb-moment-tag[data-kb-over-ink]', '.kb-moment-list']) {
+      expect(z(momentCss, sel), sel).toBeGreaterThan(lifted);
+      expect(z(momentCss, sel), sel).toBeLessThan(BAND_Z.thrown);
+    }
   });
 });

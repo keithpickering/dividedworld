@@ -511,6 +511,8 @@ const stacking = (page: Page, x: number, y: number, within: string | null = null
   return {
     inBox: all.findIndex((e) => b.contains(e)),
     canvas: all.findIndex((e) => canvases.includes(e as HTMLElement)),
+    /* Where each canvas of a class stands at the point, the topmost of the class (-1 where none is). */
+    classed: Object.fromEntries([...new Set(canvases.map((c) => String(c.className).split(' ')[0]!))].map((k) => [k, all.findIndex((e) => canvases.includes(e as HTMLElement) && String((e as HTMLElement).className).split(' ')[0] === k)])),
     of: sel === null ? -1 : all.findIndex((e) => e.closest(sel as string) !== null && !canvases.includes(e as HTMLElement)),
     top: all.slice(0, 5).map(name).join(' < '),
   };
@@ -693,8 +695,13 @@ test.describe('9. the phone', () => {
 
 /* ------------------------------------------------------------------------------------------ 11. a glittered opening post ---- */
 
-test('11. under a glittered opening post the box is painted over the glitter, and a pointer in the box picks none of it up', async ({ page }) => {
-  /* Poison: `.kb-origin` loses its `data-kb-over-ink` mark (engine/ui/spin/Origin.tsx, as case 8): the glitter is then painted over the box, and a pointer on the box's words picks it up. */
+test('11. under a glittered opening post the box is painted over the settled glitter, the falling glitter passes over it, and a pointer in the box picks none of it up', async ({ page }) => {
+  /*
+   * Glitter is drawn in two bands of the opening post's content area (engine/ui/cards/effect-bands.ts): the settled flakes in `ground`, under everything the area
+   * holds, the box among it, and the falling flakes in `air`, which floats in front of everything solid. The box is lifted over the ink (`data-kb-over-ink`, z-index 15,
+   * between `surface` and `thrown`: #1911, the owner's answer of 2026-12-18), so falling glitter passes over it as smoke does.
+   * Poison: Glitter's settled canvas drawn in `surface` (instances/divided-world/ui/glitter-bomb/Effect.tsx): it is then painted over the box.
+   */
   const opening = page.locator('article:has(.kb-origin)').first();
   const host = opening.locator('[data-kb-glitter]').first();
   await open(page, 'glitter-over', { frozen: true, ready: async () => {
@@ -704,12 +711,15 @@ test('11. under a glittered opening post the box is painted over the glitter, an
   /* The glitter is there: its canvases fill the opening post's body, and the box (a plain post by another character) has none of its own. */
   await fills(opening.locator('canvas.dw-glitter-under'), opening.locator('.kb-act-main').first(), 'the opening post\'s glitter');
   await expect(box(page).locator('[data-kb-glitter], canvas.dw-glitter-under'), 'the box\'s plain post has no glitter of its own').toHaveCount(0);
-  /* Painted over by the box: at each of its five points the box is painted over the opening post's canvases, glitter's over canvas among them (z-index 1, over the words); and the same read at the
-     opening post's own words finds that canvas over them (the control: a read that never met the canvas would pass). */
+  /* At each of its five points the box is painted over the settled glitter, and the falling glitter over the box; and the same read at the opening post's own words finds a canvas over
+     them (the control: a read that never met the canvas would pass). */
   for (const [name, p] of Object.entries(await boxPoints(page)).flatMap(([k, v]) => (v === null ? [] : [[k, v] as const]))) {
     const order = await stacking(page, p.x, p.y);
-    expect(order.canvas, `${name}: the opening post's glitter has a canvas at the point`).toBeGreaterThanOrEqual(0);
-    expect(order.inBox, `${name}: the box is painted over the glitter's canvases (box at ${order.inBox}, canvas at ${order.canvas}: ${order.top})`).toBeLessThan(order.canvas);
+    const under = order.classed['dw-glitter-under'] ?? -1, over = order.classed['dw-glitter-over'] ?? -1;
+    expect(under, `${name}: the opening post's settled glitter has a canvas at the point (${order.top})`).toBeGreaterThanOrEqual(0);
+    expect(order.inBox, `${name}: the box is painted over the settled glitter (box at ${order.inBox}, canvas at ${under}: ${order.top})`).toBeLessThan(under);
+    expect(over, `${name}: the opening post's falling glitter has a canvas at the point (${order.top})`).toBeGreaterThanOrEqual(0);
+    expect(over, `${name}: the falling glitter passes over the box (canvas at ${over}, box at ${order.inBox}: ${order.top})`).toBeLessThan(order.inBox);
   }
   const own = await borderBox(host);
   const ownAt = await stacking(page, (own.left + own.right) / 2, (own.top + own.bottom) / 2, '[data-kb-glitter]');
@@ -1504,9 +1514,9 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
 
 /**
  * 33d. The tag of a moment shown in a live box stands over the moment's own ring. Opened to As it landed from the box's marks, the box's area is no post's body, so no date bar lends the tag a hang:
- * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 2, under the ring's 3, which then paints its edge and glow over the tag
+ * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 15, under the ring's 16, which then paints its edge and glow over the tag
  * (and its Reset and Back to now). The tag's own rule (moment.css) holds it at the ring's level, hung or not.
- * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 2).
+ * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 15).
  */
 test("33d. curtains-landed: the unhung tag of the moment stands at or over its ring", async ({ page }) => {
   await openBox(page, 'curtains-landed');

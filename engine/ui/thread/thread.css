@@ -416,9 +416,11 @@
   z-index: 1;
 }
 
+/* Over the `surface` band (10) and under `thrown` (20) (engine/ui/cards/effect-bands.ts, design section 3.1; #1911): a stain or a sticker never hides what is
+   lifted, and what is in front of the post (a chair, a head, smoke) and the tape pass over it. */
 [data-kb-content-area] [data-kb-over-ink] {
   position: relative;
-  z-index: 2;
+  z-index: 15;
   width: fit-content;
   max-width: 100%;
 }
