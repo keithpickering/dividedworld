@@ -1,0 +1,229 @@
+/* world: glass */
+/*
+ * The move band's face and strip (docs/plans/2026-12-17-move-band-design.md, section 3; the bench is docs/research/2026-12-17-move-band/bench.html, whose layout this keeps
+ * and whose colors it does not). MoveFace.tsx draws the event band's own parts (event-band.css) for a move, so what is the same part is that file's; this one adds the move's
+ * own: the chip, its meter and the sub line, and puts the face's parts in bare steel, since a move has no class and no class color is drawn here. Every rule is scoped to the
+ * move face or is a `kb-move-*` class, so the event band and the Random Event dialog are untouched. The colors are the glass's tokens; the steel is made of them.
+ */
+
+/* The face's root is also .kb-event-face, so its grid, padding, line and phone padding are event-band.css's. */
+
+.kb-move-sub {
+  margin: 0;
+  font: var(--kb-glass-type-eyebrow);
+  letter-spacing: var(--kb-glass-type-eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+/*
+ * The chip: the move's way out, in bare steel, cut in two like the class a Turn leaves (the halves are the event face's, and rest slipped along the cut). While the move stands the
+ * halves are one filled piece; once it has ended they are hollow, slipped apart, except where its story drains it whole (the drain and the handover), which rests hollow and unslipped.
+ */
+.kb-move-face .kb-move-chip {
+  --kb-class-fill: var(--kb-glass-text-2);
+  --kb-move-fill: var(--kb-glass-text-2);
+
+  position: relative;
+  display: inline-grid;
+  margin-block-end: var(--kb-glass-space-s);
+  transform: skewX(var(--kb-glass-skew));
+  color: var(--kb-glass-text-2);
+}
+
+.kb-move-face[data-kb-move-state='force'] .kb-move-chip .kb-event-half {
+  background: var(--kb-glass-text-2);
+  -webkit-text-fill-color: var(--kb-glass-ink-neon);
+  transform: none;
+}
+
+.kb-move-face[data-kb-move-story='drain'] .kb-move-chip .kb-event-half,
+.kb-move-face[data-kb-move-story='handover'] .kb-move-chip .kb-event-half {
+  transform: none;
+}
+
+/* The meter along the chip's foot: a track and the share of the way out that is done; lit in the glass's neon where the demand is met. */
+.kb-move-face .kb-move-meter {
+  position: absolute;
+  inset: auto 0 calc(-1 * var(--kb-glass-space-s)) 0;
+  height: var(--kb-glass-space-3xs);
+  pointer-events: none;
+  background: color-mix(in srgb, var(--kb-glass-text-2) var(--kb-glass-strength-faint), transparent);
+}
+
+.kb-move-face .kb-move-meter::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--kb-move-meter, 0%);
+  background: var(--kb-glass-text-2);
+}
+
+.kb-move-face .kb-move-chip[data-kb-lit] .kb-move-meter::before {
+  background: var(--kb-glass-neon);
+}
+
+/* Lit is told by the bar's weight as well as its fill: a met meter stands twice as tall (the glass draws no glow to mark a state). */
+.kb-move-face .kb-move-chip[data-kb-lit] .kb-move-meter {
+  height: var(--kb-glass-space-2xs);
+}
+
+/* The outcome plate: bare steel, the word on it, and its cap's pattern by what ended the move. */
+.kb-move-face .kb-event-plate {
+  background: linear-gradient(
+    180deg,
+    var(--kb-glass-text-hi),
+    color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-strong), var(--kb-glass-text-2)) 48%,
+    color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-mid), var(--kb-glass-text-2)) 52%,
+    var(--kb-glass-text-2)
+  );
+  /* The steel's gradient lies over a steel fill, the opaque ground the plate's ink stands on (the glass text guard reads a background color as a well, not a gradient). */
+  background-color: var(--kb-glass-text-2);
+  color: var(--kb-glass-ink-neon);
+}
+
+.kb-move-face .kb-event-plate[data-kb-hollow] {
+  background: transparent;
+  color: var(--kb-glass-text-2);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-text-2);
+}
+
+.kb-move-face .kb-event-plate .kb-event-cap {
+  border-left-color: var(--kb-glass-pane-solid);
+}
+
+.kb-move-face .kb-event-plate[data-kb-cap='met'] .kb-event-cap {
+  background: repeating-linear-gradient(90deg, var(--kb-glass-neon) 0 3px, transparent 3px 7px), color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-mid), transparent);
+}
+
+.kb-move-face .kb-event-plate[data-kb-cap='down'] .kb-event-cap {
+  background: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-strong), transparent) 4px 7px), color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-soft), transparent);
+}
+
+.kb-move-face .kb-event-plate[data-kb-cap='gone'] .kb-event-cap {
+  background: radial-gradient(color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-strong), transparent) 1px, transparent 1.5px) 0 0 / 5px 5px, color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-soft), transparent);
+}
+
+.kb-move-face .kb-event-plate[data-kb-cap='hand'] .kb-event-cap {
+  background: repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-strong), transparent) 5px 7px), color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-soft), transparent);
+}
+
+/* A hollow plate has no cap fill: its cap is a pattern in steel on nothing. */
+.kb-move-face .kb-event-plate[data-kb-hollow] .kb-event-cap {
+  border-left-color: var(--kb-glass-edge-hi);
+}
+
+.kb-move-face .kb-event-plate[data-kb-hollow][data-kb-cap] .kb-event-cap {
+  background-color: transparent;
+}
+
+/* Forced colors: the chip and the plate are system colors with a border, and the patterns are not drawn. */
+@media (forced-colors: active) {
+  .kb-move-face .kb-event-plate,
+  .kb-move-face .kb-event-plate[data-kb-hollow] {
+    background: Canvas;
+    color: CanvasText;
+    border: var(--kb-glass-line-frame) solid CanvasText;
+  }
+
+  .kb-move-face .kb-event-plate .kb-event-cap,
+  .kb-move-face .kb-event-plate[data-kb-cap] .kb-event-cap {
+    background: none;
+    border-left-color: CanvasText;
+  }
+
+  .kb-move-face[data-kb-move-state='force'] .kb-move-chip .kb-event-half {
+    background: Canvas;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  /* The track is the canvas in an outline and the share done is filled, so the share still reads. */
+  .kb-move-face .kb-move-meter {
+    background: Canvas;
+    outline: var(--kb-glass-line-frame) solid CanvasText;
+  }
+
+  .kb-move-face .kb-move-meter::before,
+  .kb-move-face .kb-move-chip[data-kb-lit] .kb-move-meter::before {
+    background: CanvasText;
+  }
+}
+
+/* The strip: one slim bar of the glass in the thread's order, where a move's end or keep stands. */
+.kb-move-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  /* The strip stands on the board's own page, not on smoke: its ground is the pane's solid, so its words meet their contrast on a light board as on a dark one. */
+  background: var(--kb-glass-pane-solid);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
+  color: var(--kb-glass-text);
+}
+
+.kb-move-strip-said {
+  margin: 0;
+}
+
+.kb-move-strip-tag {
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
+  transform: skewX(var(--kb-glass-skew-tag));
+  background: var(--kb-glass-text);
+  color: var(--kb-glass-ink-neon);
+  font: var(--kb-glass-type-eyebrow);
+  letter-spacing: var(--kb-glass-type-eyebrow-tracking);
+  text-transform: uppercase;
+}
+
+.kb-move-strip-plate {
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
+  transform: skewX(var(--kb-glass-skew-tag));
+  background: var(--kb-glass-text-2);
+  color: var(--kb-glass-ink-neon);
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-tracking-open);
+  text-transform: uppercase;
+}
+
+.kb-move-strip-line {
+  font: var(--kb-glass-type-read);
+  color: var(--kb-glass-text);
+}
+
+.kb-move-strip-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--kb-glass-space-s) var(--kb-glass-space-m);
+  margin-inline-start: auto;
+  font: var(--kb-glass-type-eyebrow);
+  letter-spacing: var(--kb-glass-type-eyebrow-tracking);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-move-strip-line a,
+.kb-move-strip-meta a {
+  color: var(--kb-glass-neon-text);
+}
+
+@media (forced-colors: active) {
+  .kb-move-strip {
+    border-color: CanvasText;
+  }
+
+  .kb-move-strip-tag,
+  .kb-move-strip-plate {
+    background: Canvas;
+    color: CanvasText;
+    border: var(--kb-glass-line-frame) solid CanvasText;
+  }
+}
+
+/* The link down from a move's band to where it ended or was kept: a plain link in the band's controls, set as the strip's links are. */
+.kb-move-down {
+  font: var(--kb-glass-type-eyebrow);
+  letter-spacing: var(--kb-glass-type-eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--kb-glass-neon-text);
+}

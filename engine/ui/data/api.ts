@@ -1128,6 +1128,23 @@ export interface MoveNotice {
   readonly reactions: readonly { readonly kind: string; readonly count: number }[];
 }
 
+/** STUB (the move band, Task 2): a move as `moves_now` answers it: what it is now, ended or in force (docs/plans/2026-12-17-move-band-design.md). */
+export interface MoveNow {
+  readonly act: Id;
+  readonly seq: number;
+  readonly thread: Id;
+  readonly character: Id | null;
+  readonly office: 'boss' | 'mod' | null;
+  readonly kind: string;
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly demand: Demand | null;
+  readonly landedAt: string;
+  readonly expiresAt: string | null;
+  readonly progress: DemandProgress | null;
+  readonly end: (MoveEnd & { readonly act: Id; readonly progress: DemandProgress | null }) | null;
+  readonly keep: { readonly act: Id; readonly character: Id; readonly at: string } | null;
+}
+
 /** A board a character is barred from posting on (`bars_now`, carried by `my_characters.bars`): the move that bars it, the group that move put it in, and when the bar ends if nothing ends it sooner (null: no end is set). */
 export interface Bar {
   readonly board: Id;
@@ -2828,6 +2845,8 @@ export interface ThreadPage {
   /** The plays at thread reach that keep their level on this page's posts after they wore off (a `keeps` card, a play that ended by time and not by an admin), in the shape of `above`. */
   readonly kept: readonly PlayAbove[];
   readonly faces: Awaited<ReturnType<KayfaApi['myFaceDown']>>;
+  /** STUB (the move band, Task 2): the moves of the page's Acts, and those its ends and keeps are of. */
+  readonly moves: readonly MoveNow[];
   /**
    * The caller's own veiled posts among the page's (`my_veiled_posts`): a post whose author an author veil hides is shown under the stand-in to every reader, and only its author's player
    * is told here that it is theirs, which of their characters wrote it, the veil's play and when it ends. Empty for everyone else.
@@ -3159,6 +3178,8 @@ export interface KayfaApi {
    * `move_progress`, a public read: it counts characters, posts and public tallies and never players.
    */
   moveNotice(act: Id): Promise<MoveNotice | null>;
+  /** STUB (the move band, Task 2). */
+  movesNow(acts: readonly Id[]): Promise<readonly MoveNow[]>;
   /**
    * The caller's own character's apologies, newest first (`my_apologies`, 0133): each one's move, state and when it was written, and when the next may be. Another
    * player's character, or an id that is no one's, reads none. Rejects when it cannot be read.

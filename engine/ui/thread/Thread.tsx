@@ -43,7 +43,7 @@ import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Comp
 import { useKayfa } from '../context.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
-import type { Act, Character, EffectState, Id, PageOrigin, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
+import type { Act, BoardName, Character, DemandProgress, EffectState, Id, MoveEnd, MoveNow, PageOrigin, ThreadListener, ThreadPage, ThreadSummary, Visit } from '../data/api.ts';
 import { pageList, useIsAdmin } from '../mini.tsx';
 import { useBoot } from '../boot.tsx';
 import { GlassHostCtx } from '../frame/glass-host.ts';
@@ -379,11 +379,83 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (ended && ended.seq !== null) endedBy.current.set(ended.seq, ended);
   }, []);
   /*
+   * The moves the pages shown carry (`ThreadPage.moves`), by the move's id, for the bands at the moves and the strips at their ends and keeps (the move band design, section 3). An end or a keep heard live
+   * is kept apart, as the debut's live entrance is: a page read that answers before the Act was written does not hold it, and must not undo it, so what is read is laid under what was heard, until a read
+   * holds that end or keep or a later one. The characters a move names (its keeper, the one a group move names) are read so the band can name them.
+   */
+  const movesHeld = useRef(new Map<Id, MoveNow>());
+  const liveEnds = useRef(new Map<Id, NonNullable<MoveNow['end']>>());
+  const liveKeeps = useRef(new Map<Id, NonNullable<MoveNow['keep']>>());
+  const [moveTick, setMoveTick] = useState(0);
+  const takeMoves = useCallback((list: readonly MoveNow[]) => {
+    let moved = false;
+    const who: Id[] = [];
+    for (const m of list) {
+      let next = m;
+      const end = liveEnds.current.get(m.act);
+      if (end) {
+        if (m.end && (m.end.act === end.act || Date.parse(m.end.at) >= Date.parse(end.at))) liveEnds.current.delete(m.act);
+        else next = { ...next, end, progress: null };
+      }
+      const keep = liveKeeps.current.get(m.act);
+      if (keep) {
+        if (m.keep && (m.keep.act === keep.act || Date.parse(m.keep.at) >= Date.parse(keep.at))) liveKeeps.current.delete(m.act);
+        else next = { ...next, keep };
+      }
+      const held = movesHeld.current.get(m.act);
+      if (held && JSON.stringify(held) === JSON.stringify(next)) continue;
+      movesHeld.current.set(m.act, next);
+      moved = true;
+      if (next.keep) who.push(next.keep.character);
+      if (typeof next.params['character'] === 'string') who.push(next.params['character']);
+      if (next.character !== null) who.push(next.character);
+    }
+    if (moved && mounted.current) setMoveTick((n) => n + 1);
+    /* A character not held is read, and the band names them once it is. */
+    const unread = who.filter((id) => !people.current.has(id));
+    if (moved && unread.length > 0) void ensurePeople(unread).then(() => { if (mounted.current) setMoveTick((n) => n + 1); }, () => {});
+  }, [ensurePeople]);
+  /* The moves being read, so one id asked for twice before the first answer is read once. */
+  const movesAsked = useRef(new Set<Id>());
+  const readMoves = useCallback((ids: readonly Id[]) => {
+    const fresh = ids.filter((id) => !movesAsked.current.has(id));
+    if (fresh.length === 0) return;
+    for (const id of fresh) movesAsked.current.add(id);
+    void api.movesNow(fresh).then(takeMoves, () => {}).finally(() => { for (const id of fresh) movesAsked.current.delete(id); });
+  }, [api, takeMoves]);
+  /* The boards' names, which a move's sentence names its boards by: read once, when the screen first holds a move (a thread of none reads nothing for them). */
+  const [boardNames, setBoardNames] = useState<readonly BoardName[]>([]);
+  /**
+   * A `move`, `move_end` or `move_keep` heard live, as it bears on the moves held. An end sets its move's `end` from the Act (its why, by, time and the count the end recorded, which is the move's own at its end) and
+   * leaves the move no live count; a keep sets its `keep`. A move the page does not hold, or one that has just landed, is read with `movesNow` and laid under what was heard. No page's read is waited for.
+   */
+  const heardMove = useCallback((a: Act) => {
+    const target = a.targetActId;
+    if (a.kind === 'move') {
+      if (!movesHeld.current.has(a.id)) readMoves([a.id]);
+      return;
+    }
+    if (target === null || (a.kind !== 'move_end' && a.kind !== 'move_keep')) return;
+    if (a.kind === 'move_end') {
+      const p = a.payload.progress as Partial<DemandProgress> | null | undefined;
+      const progress: DemandProgress | null = p && typeof p === 'object' && typeof p.done === 'number' && typeof p.of === 'number' && typeof p.met === 'boolean'
+        ? { done: p.done, of: p.of, met: p.met, checkedAt: typeof p.checkedAt === 'string' ? p.checkedAt : null, ...(typeof p.error === 'string' ? { error: p.error } : {}) }
+        : null;
+      liveEnds.current.set(target, { act: a.id, why: text(a.payload.why) as MoveEnd['why'], by: text(a.payload.by), at: a.createdAt, progress });
+    } else if (a.character !== null) liveKeeps.current.set(target, { act: a.id, character: a.character, at: a.createdAt });
+    else return;
+    const held = movesHeld.current.get(target);
+    if (held) takeMoves([held]);
+    else readMoves([target]);
+  }, [takeMoves, readMoves]);
+
+  /*
    * A page document taken into the stores: its authors, the plays on its posts and above them with their saved states, the player's releases
    * and card backs, the tallies, the player's own reactions and the threads spun from them, all ready to show, and each post's plays billed
    * (cards/billing.ts), once for this page: a live count moves no tag. No read: the document holds what a page used to read in a dozen.
    */
   const absorb = useCallback((page: ThreadPage, ticket: number): ThreadPage => {
+    takeMoves(page.moves);
     const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns));
     const ownVeiled = new Set(page.veiled.map((v) => v.post));
     const shownAs = new Map([...page.acts, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)].map((a) => [a.id, a.character] as const));
@@ -542,7 +614,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (back.size === 0) return page;
     const acts = [...page.acts, ...[...back.values()].filter((a) => !onPage.has(a.id))].sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0));
     return { ...page, acts, cut: page.cut.filter((c) => !back.has(c.seq)) };
-  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople]);
+  }, [api, instance.cards, tallies, mine, plays, polls, originPlays, originPolls, veils, putNested, dropNested, latestLock, ensurePeople, takeMoves]);
 
   /* The first page: from the document, before the first render, so the first frame is whole. */
   /* What the thread showed and knew of when the reader left for the glass, when Back brought them here; the first page only. */
@@ -903,6 +975,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         /* A draw or a wash is no post and no line of the thread: the surface it is on is told on its own event (`onSurface`). */
         if (a.kind === 'draw' || a.kind === 'wash') return;
         if (a.kind === 'announce' && a.character !== null) void relearnTurns(a.character).catch(quietly);
+        /* A move landing, ending or kept is read into the moves the bands draw from (`heardMove`); the Act then goes its way into the thread. */
+        heardMove(a);
         /* A poll, a ballot and a close are no place in the thread: each changes the one poll it names. A voter the poll does not name yet is read once, for the name alone. */
         if (a.kind === 'poll') { polls.pollAct(a); return; }
         if (a.kind === 'poll_close') { polls.closeAct(a); return; }
@@ -1029,7 +1103,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     };
     const off = api.subscribeThread(thread, listener);
     return () => { off(); joined.current.thread = false; };
-  }, [api, thread, ensurePeople, enter, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns]);
+  }, [api, thread, ensurePeople, enter, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns, heardMove]);
 
   /* A play beyond a post is announced on `reach`, which every signed-in page hears, since it is played from a post in some other thread
      as often as this one (a character's) and on The System's announcements thread (a board's). This page keeps the plays whose target it
@@ -1140,10 +1214,22 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const visits = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(visitsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const answered = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(answersHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const authorOf = useMemo<ReadonlyMap<Id, Id | null>>(() => new Map(authorsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* What the bands draw from: the moves held, as a map made again when one moves. Made after the first page is absorbed (the reducer's initializer), so the first frame holds the moves it carried. */
+  const moves = useMemo<ReadonlyMap<Id, MoveNow>>(() => new Map(movesHeld.current), [moveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const holdsMoves = moves.size > 0;
+  /* A read that failed is asked again after a pause, until the names are read: a sentence names its boards by them. */
+  const [namesTry, setNamesTry] = useState(0);
+  useEffect(() => {
+    if (!holdsMoves) return;
+    let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => { if (live) again = setTimeout(() => setNamesTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** namesTry, GAP_RETRY_MAX_MS)); /* as a gap's fill backs off */ });
+    return () => { live = false; clearTimeout(again); };
+  }, [api, holdsMoves, namesTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */

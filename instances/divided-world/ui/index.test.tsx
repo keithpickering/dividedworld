@@ -1627,6 +1627,13 @@ describe('Divided World\'s sounds', () => {
     { key: 'event.hit-tweener', file: 'event/event-hit-tweener.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'event.hit-lurker', file: 'event/event-hit-lurker.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'event.hit-debut', file: 'event/event-hit-debut.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    /* The move band's six hits (docs/plans/2026-12-17-move-band-plan.md, Task 7). */
+    { key: 'event.hit-move-land', file: 'event/event-hit-move-land.wav', caption: 'Steel slams down', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-move-met', file: 'event/event-hit-move-met.wav', caption: 'Steel rings out, rising', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-move-drain', file: 'event/event-hit-move-drain.wav', caption: 'Steel fades', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-move-struck', file: 'event/event-hit-move-struck.wav', caption: 'Steel is struck hard', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-move-short', file: 'event/event-hit-move-short.wav', caption: 'Steel clangs', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-move-handover', file: 'event/event-hit-move-handover.wav', caption: 'Steel taps twice', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'landing.throw-sweet', file: 'landing/landing-throw-sweet.wav', caption: 'A card is thrown', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'landing.throw-salty', file: 'landing/landing-throw-salty.wav', caption: 'A card is thrown', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'landing.throw-pepperoni', file: 'landing/landing-throw-pepperoni.wav', caption: 'A card is thrown', ink: 'var(--kb-glass-caption-ink)' },
@@ -1796,7 +1803,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and seventy-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and seventy-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1805,7 +1812,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(173);
+    expect(slots).toHaveLength(179);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);

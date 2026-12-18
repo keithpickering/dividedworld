@@ -35,7 +35,11 @@ describe('the Boss on The System\'s board', () => {
     renderIn(fake, <LoadedThread thread={moveThread} />, { path: `/t/${moveThread}` });
     const post = (await screen.findByText(/This board has been IMPROVED/u)).closest('article')!;
     expect(post).toHaveAttribute('data-kb-kind', 'move');
-    expect(within(post).getByText('The Boss renamed this board')).toBeInTheDocument();
+    /* The glass's label of the move is the band's before the post (the move band design, section 3); the post under it has no tag. */
+    const band = post.previousElementSibling as HTMLElement;
+    expect(band).toHaveAttribute('data-kb-move', '');
+    expect(within(band).getByText('The Boss renamed this board')).toBeInTheDocument();
+    expect(post.querySelector('.kb-move-tag')).toBeNull();
     expect(await within(post).findByRole('group', { name: 'About The Director' })).toHaveTextContent('Administrator');
     /* Reactions are the Act's own, like any post's. */
     expect(await within(post).findByRole('button', { name: /^Fire, 9\./u })).toBeInTheDocument();
@@ -58,24 +62,26 @@ describe('the Boss on The System\'s board', () => {
     await waitFor(() => expect(screen.getAllByText('A move has ended: its demand was met.').length).toBeGreaterThan(0));
   });
 
-  test('a Boss keeping a move names the move as theirs, in the Boss\'s own set', async () => {
+  test('a Boss keeping a move is a strip that names the keeper, and the move\'s band is the keeper\'s', async () => {
     const { fake, w } = announcements();
     fake.seed.staff('the-twin', 'The Twin', 'boss', { pronouns: PRONOUN_PRESETS.they });
     const kept = fake.seed.move('director', { board: w.general, name: 'Twin Terrace' });
     fake.seed.keepMove(kept, 'the-twin');
     const moveThread = (await fake.act(kept))!.thread;
     renderIn(fake, <LoadedThread thread={moveThread} />, { path: `/t/${moveThread}` });
-    await waitFor(() => expect(screen.getAllByText('The Twin kept a move of an earlier Boss. The move is now theirs.').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText('The Twin kept this move.').length).toBeGreaterThan(0));
+    expect(document.querySelector('[data-kb-strip="kept"]')).toHaveTextContent('Kept by The Twin');
+    expect(document.querySelector('[data-kb-move]')).toHaveTextContent('The Twin kept it.');
   });
 
-  test('a handover\'s keep is a plain line in the kept move\'s own thread', async () => {
+  test('a handover\'s keep is a strip in the kept move\'s own thread', async () => {
     const { fake, w } = announcements();
     fake.seed.staff('the-clerk', 'The Clerk', 'boss', { pronouns: PRONOUN_PRESETS.she });
     const kept = fake.seed.move('director', { board: w.general, name: 'Kept Kiosk Court' });
     fake.seed.keepMove(kept, 'the-clerk');
     const moveThread = (await fake.act(kept))!.thread;
     renderIn(fake, <LoadedThread thread={moveThread} />, { path: `/t/${moveThread}` });
-    await waitFor(() => expect(screen.getAllByText('The Clerk kept a move of an earlier Boss. The move is now hers.').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText('The Clerk kept this move.').length).toBeGreaterThan(0));
   });
 
   test('a move set aside at the handover and one used up are plain lines in their own threads', async () => {
