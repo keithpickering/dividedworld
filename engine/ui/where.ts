@@ -1,9 +1,8 @@
-/* Stub: every behavior is wrong, so that the acceptance cases fail on their assertions. */
 import type { Where } from '../flags.ts';
 
+/** Deployed exactly when Vite builds for production and not for e2e; dev otherwise, and where there is no `import.meta.env` (Node). */
 export function whereOf(env: { PROD?: boolean; MODE?: string } | undefined): Where {
-  void env;
-  return 'deployed';
+  return env?.PROD === true && env.MODE !== 'e2e' ? 'deployed' : 'dev';
 }
 
-export const WHERE: Where = 'deployed';
+export const WHERE: Where = whereOf((import.meta as { env?: { PROD?: boolean; MODE?: string } }).env);
