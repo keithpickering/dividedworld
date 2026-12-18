@@ -5,7 +5,9 @@
  *
  * Reads engine/flags.ts and every instances/<name>/flags.ts, and every call `flags({...})` in them with the TypeScript
  * parser. Each flag's plan must exist, carry a `Flags:` line listing the flag, and have a `Lifts:` line listing it in a
- * task of the plan's highest-numbered PR (`planPrs`; any task for a plan with no PR lines). A name in two registries is a
+ * task of the plan's highest-numbered PR (`planPrs`; any task for a plan with no PR lines). That PR must also follow every
+ * other PR of the plan, directly or through others (the transitive closure of each PR's `after`), or the lift could land
+ * before a PR it depends on; the problem names the flag, the plan and the PRs it does not follow. A name in two registries is a
  * problem. A registry the parser cannot read as plain literals is a problem naming its file. Self-test: tools/test-flags.mjs.
  */
 import fs from 'node:fs';
@@ -92,6 +94,15 @@ export function checkFlags(root) {
     for (const l of lines) {
       if (l.startsWith('## ')) current = /^## Task\b/.test(l) ? taskId(l) : undefined;
       else if (current !== undefined && last?.tasks.includes(current) && l.startsWith('Lifts:') && list(l, 'Lifts:').includes(name)) lifted = true;
+    }
+    if (last) {
+      const seen = new Set();
+      const walk = (n) => {
+        for (const a of prs.find((q) => q.pr === n)?.after ?? []) if (!seen.has(a)) { seen.add(a); walk(a); }
+      };
+      walk(last.pr);
+      const unfollowed = prs.filter((q) => q.pr !== last.pr && !seen.has(q.pr)).map((q) => q.pr);
+      if (unfollowed.length) problems.push(`${at}: the lifting PR ${last.pr} of ${plan} does not follow PR ${unfollowed.join(', ')}, so it could land before ${unfollowed.length > 1 ? 'them' : 'it'}`);
     }
     if (!lifted) {
       const why = prProblems.length ? ` (its PR: lines did not all parse: ${prProblems.join('; ')})` : '';

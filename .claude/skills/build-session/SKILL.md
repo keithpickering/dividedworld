@@ -62,25 +62,28 @@ with the task it touched, so that gaps can be counted.
   `node tools/acceptance.mjs lay <pack> --pr <n>`, or `--task <id>[,<id>]` for a PR you split (the whole pack, with
   neither, where the plan has no `PR:` lines). A stub patch whose context an earlier PR moved is laid 3-way; one that
   conflicts is refused naming its target. That is a plan gap, listed under `Plan gaps`, and you lay that stub by hand.
-  The red proof is per PR: `node tools/acceptance.mjs select --base <ref>` lists `<pack>:<task>,...`, and
-  `tools/check-acceptance-red.mjs` judges only those tasks on the merge base. Never edit an acceptance test. One found wrong gets an amendment
-  (`amendments/<NN>-<test file's base name>`, its README line) and the build goes on; list each in the PR under
-  `Acceptance amendments`, since the PR then waits on the owner. Before marking the PR ready run `npm run mutate`, and
-  answer each survivor under `## Equivalent mutants` in the PR description, one line `path:line:column mutator: reason`
-  each, unless a new test kills it. A static pick (code that runs only as its file loads) is listed as static and needs
-  no answer. A survivor whose file had importers left out by the test budget is killed by a test nearer to the code, or
-  answered.
-  A pick the 30-minute cap leaves is reported `untested`, not as a survivor, and the check stays red. Split the PR along
-  the plan's tasks: keep the first tasks, move the later tasks' commits to a second PR that you open from main once the
-  first merges, laid with `--task`, and own both, saying so in each. Only a one-task PR that still runs past the cap is
-  a question to the owner, and only the owner may merge it red. An edit to the PR description is checked in seconds against
-  the survivors saved by the last full run on the same head, with no rerun; where none was saved (that run was
-  cancelled, failed or has not finished), the edit runs the check in full.
-- **A dark PR** (the plan names `Flags:`) reads its plan's flags through the registry, `lit(name, WHERE)` from the
+  The red proof is per PR: `node tools/acceptance.mjs select --base <ref>` prints a JSON object whose `laid` field lists
+  `<pack>:<task>,...`, and `tools/check-acceptance-red.mjs` judges only those tasks on the merge base. Never edit an
+  acceptance test. One found wrong gets an amendment (`amendments/<NN>-<test file's base name>`, its README line) and
+  the build goes on; list each in the PR under `Acceptance amendments`, since the PR then waits on the owner. Before
+  marking the PR ready run `npm run mutate`, and answer each survivor under `## Equivalent mutants` in the PR
+  description, one line `path:line:column mutator: reason` each, unless a new test kills it. A static pick (code that
+  runs only as its file loads) is listed as static and needs no answer. A survivor whose file had importers left out by
+  the test budget is killed by a test nearer to the code, or answered. A pick the 30-minute cap leaves is reported
+  `untested`, not as a survivor, and the check stays red. Split the PR along the plan's tasks: keep the first tasks,
+  re-lay the first PR with `--task <kept ids>` so it holds only those tasks' tests, and move the later tasks' commits to
+  a second PR that you open from main once the first merges, laid with `--task <their ids>`, and own both, saying so in
+  each. Only a one-task PR that still runs past the cap is a question to the owner, and only the owner may merge it red.
+  An edit to the PR description is checked in seconds against the survivors saved by the last full run on the same head,
+  with no rerun; where none was saved (that run was cancelled, failed or has not finished), the edit runs the check in
+  full.
+- **A dark PR** (one whose plan's flag still covers what it changes, as CLAUDE.md's Merging says; a plan's lifting
+  PR is not one) reads its plan's flags through the registry, `lit(name, WHERE)` from the
   registry made with `engine/flags.ts`'s factory, never around it, and leaves out what the design's section 2.3 lists: no
   grant to `anon` or `authenticated`, no policy, no trigger on an existing table, no cron schedule, and a new
   edge-function path that refuses while its flag is dark. A deployed build is dark, and tests, stories, the dev server
-  and the e2e build are lit.
+  and the e2e build are lit; an edge function reads `dev` under Node's test runner or with `KAYFABB_WHERE=dev`
+  (`supabase/functions/_shared/where.ts`).
 - Never merge, and touch no deployed database, bucket or connector.
 
 ## Review, inside this session
