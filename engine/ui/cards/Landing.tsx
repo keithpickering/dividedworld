@@ -1,13 +1,20 @@
 /**
  * The host of a post's landings (docs/plans/2026-12-16-play-landing-design.md, sections 1 to 3; the store is `landings.ts`, the timetable `landing-beats.ts`).
- * A play that arrives live is thrown at its post as a card: it flies in, hits, floods the post's content area in the card's color (a cover) or does not (a tap),
+ * A play that arrives live is thrown at its post as a card: it flies in, hits, floods the post's row in the card's color (a cover) or does not (a tap),
  * and falls out through the foot while the flood leaves, and the post is drawn with the play only from the moment it has shut (`PostEffects` withholds it
  * until then). One host is mounted for each `PostEffects`. It draws nothing of its own at rest: the layers exist for a run and are gone when it ends.
  *
  * What it does for the store: it joins with the ids a play beyond the post reaches it by and its place on the page, says when the post has been framed (a
  * post the reader is looking at lands a play the moment it arrives; one scrolled to waits `LANDING_FRAMED_MS` for the reader to stay), and runs each run the
- * store gives it, telling the store `shut` when the flood has covered the content area, `open` when the card has fallen and `done` a frame later, so that
+ * store gives it, telling the store `shut` when the flood has covered the row, `open` when the card has fallen and `done` a frame later, so that
  * the card's effect sees `opened` before the run is gone.
+ *
+ * Where the flood is drawn. The flood fills the post's row, not its content area, over every cover and layer the row draws and under the card (docs/plans/2026-12-17-landing-row-design.md):
+ * a flood confined to the content area left the postbit, the date line and the foot showing beside it, and a card that draws in the row (a curtain, a fold, a smoke) was
+ * seen through it or drawn over it. It is a child of the row, at the level `rowZ(order, '') + 2`, one under the card's layer at `+ 3`, so the cards' own levels (which stop at
+ * `rowZ(order, '')`, and the over-ink boxes at `+ 1`) are all beneath it. The marks strip and the landed meta cell are lifted one over the over-ink boxes
+ * (fold.css, `--kb-over-z` + 1), which is the flood's own level when no cover is shut: the flood is portaled in as the row's last child, so it is drawn over them by order. Its circle opens from the card's center and reaches past every corner of the row's padding box, the
+ * box the layers fill; `landingPlace` (landing-place.ts) is where the card and the circle are worked out, so the host and its tests read one set of numbers.
  *
  * The clock. The state moves on timers from the start of the run, and the Web Animations API only draws: an animation that is not supported draws nothing and
  * the post still lands, on time. The timetable's last beat (the fall) waits for the post's effects to settle (`settles`, settling.ts) up to `SETTLE_CAP_MS`,
@@ -36,6 +43,7 @@ import { bodyOf } from './body.ts';
 import { faceOf, type CardFace } from './faces.ts';
 import { watchFramed } from './framed.ts';
 import { landingBeats, landingLook, FRAME_FALLBACK_MS, LANDING_FRAMED_MS, SETTLE_CAP_MS, type LandingBeats, type LandingLook } from './landing-beats.ts';
+import { landingPlace, type LandingPlace } from './landing-place.ts';
 import { landingsOf, type LandingRun } from './landings.ts';
 import { actsOnPost, type Plays } from './plays.ts';
 import { Postcard, PostcardBack } from './Postcard.tsx';
@@ -64,11 +72,6 @@ const SQUASH_MS = 160;
 const SHAKE_MS = 220;
 /** The shake's five frames, in px: down and left, up and right, a little back, home. */
 const SHAKE: readonly string[] = ['0 0', '-5px 4px', '4px -3px', '-2px 2px', '0 0'];
-/** The card's width, at most, and its share of the content area's width; its height is 1.5 times it (the card template's 2:3). */
-const CARD_W = 168;
-const CARD_SHARE = 0.42;
-/** Where the card lands and the flood opens from: the content area's center, this far down it. */
-const CENTER_Y = 0.45;
 /** The hit's gain at rest, where only the sound says a card landed. */
 const REST_GAIN = 0.6;
 const GROUP = 'landing';
@@ -82,24 +85,12 @@ interface View {
   readonly face: CardFace | null;
   readonly area: HTMLElement;
   readonly row: HTMLElement;
-  readonly card: { readonly left: number; readonly top: number; readonly width: number };
+  /** Where the card lands and the flood opens and how far it reaches, in the row's padding box (`landingPlace`). */
+  readonly place: LandingPlace;
+  /** The card's level, and the flood's, one under it. */
   readonly z: number;
+  readonly floodZ: number;
   readonly entrance: boolean;
-}
-
-/** The card's box in the row's own coordinates: centered on the content area, 45% down it. */
-function cardBox(area: HTMLElement, row: HTMLElement): View['card'] {
-  const a = area.getBoundingClientRect();
-  const r = row.getBoundingClientRect();
-  const width = Math.min(CARD_W, CARD_SHARE * a.width);
-  return { left: a.left - r.left - row.clientLeft + a.width / 2 - width / 2, top: a.top - r.top - row.clientTop + CENTER_Y * a.height - (width * 1.5) / 2, width };
-}
-
-/** The radius of a circle at the card's center that reaches past every corner of the area. */
-function reach(area: HTMLElement): number {
-  const w = area.clientWidth;
-  const h = area.clientHeight;
-  return Math.ceil(Math.hypot(w / 2, Math.max(CENTER_Y, 1 - CENTER_Y) * h)) + 2;
 }
 
 export function Landing({ plays, post, board = null, seat, settles }: LandingProps) {
@@ -173,7 +164,10 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       return;
     }
     const face = look.face === 'card' && rules !== undefined ? faceOf(rules, cardUi, l.instance.settings, l.ui.copy?.cardKinds) : null;
-    setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, card: cardBox(area, row), z: rowZ(l.ui.rowOrder, '') + 3, entrance: cardUi?.entrance === true });
+    /* Measured once, as the run starts: the card and the flood are placed against the area and the row as they stand. */
+    const place = landingPlace({ area: area.getBoundingClientRect(), row: row.getBoundingClientRect(), rowBorder: { left: row.clientLeft, top: row.clientTop }, rowInner: { width: row.clientWidth, height: row.clientHeight } });
+    const z = rowZ(l.ui.rowOrder, '');
+    setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, place, z: z + 3, floodZ: z + 2, entrance: cardUi?.entrance === true });
   }, [runKey]);
 
   /* The store dropped the run the view draws (the host rejoined, its homes or rank changed): the view goes with it, and its layers, timers and sounds are undone below.
@@ -188,7 +182,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
   useLayoutEffect(() => {
     if (view === null) return;
     const l = latest.current;
-    const { beats, look, run: r, area, row } = view;
+    const { beats, look, run: r, area, row, place } = view;
     const id = l.post.id;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const drawn: Animation[] = [];
@@ -243,10 +237,10 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       { transform: 'scale(1.06, 0.94) rotate(-5deg)' },
       { transform: 'scale(1) rotate(-5deg)' },
     ], { duration: SQUASH_MS, delay: beats.hitAt, fill: 'none', composite: 'replace' });
-    /* The flood opens from the card's center past every corner, and the area shakes where the lead hits. */
+    /* The flood opens from the card's center past every corner of the row, and the area shakes where the lead hits. */
     if (cover) {
-      const radius = reach(area);
-      draw(floodEl.current, [{ clipPath: `circle(0px at 50% ${CENTER_Y * 100}%)` }, { clipPath: `circle(${radius}px at 50% ${CENTER_Y * 100}%)` }], { duration: beats.floodMs, delay: beats.hitAt, easing: FLOOD_EASE, fill: 'both' });
+      const at = `${place.origin.x}px ${place.origin.y}px`;
+      draw(floodEl.current, [{ clipPath: `circle(0px at ${at})` }, { clipPath: `circle(${place.radius}px at ${at})` }], { duration: beats.floodMs, delay: beats.hitAt, easing: FLOOD_EASE, fill: 'both' });
     }
     if (lead) draw(area, SHAKE.map((translate) => ({ translate })), { duration: SHAKE_MS, delay: beats.hitAt, easing: 'linear', fill: 'none' });
 
@@ -269,7 +263,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       if (cover) {
         const recede = { duration: beats.recedeMs, delay: beats.recedeAt - beats.openAt, easing: RECEDE_EASE, fill: 'forwards' } as const;
         draw(floodEl.current, [{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(100% 0 0 0)' }], recede);
-        draw(seamEl.current, [{ transform: 'translateY(0)' }, { transform: `translateY(${area.clientHeight}px)` }], recede);
+        draw(seamEl.current, [{ transform: 'translateY(0)' }, { transform: `translateY(${row.clientHeight}px)` }], recede);
       }
       later(beats.fallMs, () => {
         if (over) return;
@@ -300,7 +294,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
   }, [view]);
 
   if (view === null) return null;
-  const { face, card, z } = view;
+  const { face, place: { card }, z, floodZ } = view;
   const placed = { left: card.left, top: card.top, '--kb-pc-w': `${card.width}px` } as CSSProperties;
   return (
     <>
@@ -313,10 +307,10 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
         view.row,
       )}
       {view.look.kind === 'cover' && face !== null && createPortal(
-        <div className="kb-landing-flood kb-glass-pane" data-kb-cut="none" aria-hidden="true" style={{ '--kb-card-color': face.art.color } as CSSProperties}>
+        <div className="kb-landing-flood kb-glass-pane" data-kb-cut="none" aria-hidden="true" style={{ '--kb-card-color': face.art.color, zIndex: floodZ } as CSSProperties}>
           <span ref={floodEl} className="kb-glass-pane-face"><span ref={seamEl} className="kb-landing-seam" /></span>
         </div>,
-        view.area,
+        view.row,
       )}
     </>
   );

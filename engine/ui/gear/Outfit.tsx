@@ -13,6 +13,7 @@
 import type { CSSProperties } from 'react';
 import { inSquare, pieceExtent, pieceShape, shownView, type Piece, type SquareFrame } from '../../rules/cosmetics.ts';
 import { useKayfa } from '../context.tsx';
+import { usePictureLoading } from '../pictures.ts';
 import './outfit.css';
 
 /** The tall slot's own shape (width 1, height `tallness`) where the portrait's is known; undefined lets the picture's own size set it. */
@@ -35,6 +36,7 @@ export function Outfit({ pieces, on, frame = null }: {
   readonly frame?: SquareFrame | null;
 }) {
   const { ui, instance } = useKayfa();
+  const loading = usePictureLoading();
   const drawn: { readonly piece: Piece; readonly art: string; readonly shape: ReturnType<typeof pieceShape> }[] = [];
   for (const raw of pieces) {
     const gear = ui.gear[raw.gear];
@@ -59,7 +61,7 @@ export function Outfit({ pieces, on, frame = null }: {
     <span className="kb-outfit" data-kb-on={on} aria-hidden="true" style={style}>
       {drawn.map(({ piece, art, shape }, i) => (
         <img
-          key={`${piece.layer}-${i}`} src={art} alt="" loading="lazy" decoding="async" draggable={false}
+          key={`${piece.layer}-${i}`} src={art} alt="" loading={loading} decoding="async" draggable={false}
           style={{ ...placement(piece, shape), zIndex: i }}
         />
       ))}

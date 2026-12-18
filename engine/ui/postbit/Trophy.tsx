@@ -10,9 +10,11 @@
 import type { CSSProperties } from 'react';
 import type { ShownTrophy } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
+import { usePictureLoading } from '../pictures.ts';
 
 export function TrophyBadge({ trophy, className }: { readonly trophy: Pick<ShownTrophy, 'trophy' | 'name' | 'art' | 'belt' | 'sprite'>; readonly className?: string }) {
   const { ui } = useKayfa();
+  const loading = usePictureLoading();
   const own = trophy.art !== null;
   const entry = own ? undefined : ui.trophies?.[trophy.trophy];
   const src = trophy.art ?? entry?.art ?? null;
@@ -20,7 +22,7 @@ export function TrophyBadge({ trophy, className }: { readonly trophy: Pick<Shown
   const classes = ['kb-trophy', trophy.belt ? 'kb-trophy-belt' : '', sprite ? 'kb-trophy-sprite' : '', className ?? ''].filter(Boolean).join(' ');
   if (src === null) return <span className={classes} title={trophy.name}>{trophy.name}</span>;
   const size = sprite ? { width: sprite.width, height: sprite.height, style: { '--kb-sprite-w': sprite.width, '--kb-sprite-h': sprite.height } as CSSProperties } : {};
-  return <img className={classes} src={src} alt={trophy.name} title={trophy.name} loading="lazy" decoding="async" {...size} />;
+  return <img className={classes} src={src} alt={trophy.name} title={trophy.name} loading={loading} decoding="async" {...size} />;
 }
 
 /**

@@ -215,6 +215,19 @@ describe('Tabs as a tablist', () => {
       expect(screen.getAllByRole('tab').filter((t) => t.hasAttribute('aria-busy'))).toHaveLength(1);
     });
 
+    test('a key-chosen tab whose load is still out when the focus has rested on it is not read a second time (#1889)', async () => {
+      waiting.length = 0;
+      renderInWorld(page(), { path: '/season?tab=standings' });
+      await waitFor(() => expect(waiting).toHaveLength(1));
+      screen.getAllByRole('tab')[0]!.focus();
+      await userEvent.keyboard('{ArrowRight}');
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'News' })).toHaveAttribute('aria-busy', 'true'));
+      /* Longer than a link's focus rest (100 ms), as a slow tick under the mutation check is. */
+      await act(async () => { await new Promise((r) => setTimeout(r, 250)); });
+      expect(started().map((w) => w.to)).toEqual(['news']);
+      expect(screen.getByRole('tab', { name: 'News' })).toHaveAttribute('aria-busy', 'true');
+    });
+
     test('a key to the tab whose load is already out neither starts it again nor tells the caller twice', async () => {
       waiting.length = 0;
       const onSelect = vi.fn();

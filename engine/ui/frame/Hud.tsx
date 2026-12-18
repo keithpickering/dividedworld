@@ -67,6 +67,7 @@
  * switch at the same width.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { Character } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { playIn, playOut, type Stop } from '../glass/play.ts';
@@ -530,9 +531,18 @@ export function Hud() {
     const delays = stagger(feel, cards.length);
     const runs: Stop[] = [];
     let left = cards.length;
-    /* The close is done when the last card's gather and, on the phone, the sheet's exit have ended. */
+    /*
+     * The close is done when the last card's gather and, on the phone, the sheet's exit have ended. Each ends on an animation frame (glass/play.ts), and the
+     * last one hides the drawer there, committed before that frame is drawn: a hide left to React's next render landed a frame later, and the sheet, its exit
+     * already taken off, was drawn open for that frame (#1885). Only once it is hidden does the sheet's exit come off it, so it rests on its stylesheet.
+     * `gone` is only ever called from a play's end on an animation frame (every preset here has an exit), never during a render or an effect, where flushSync cannot commit.
+     */
     let pending = left + (wide ? 0 : 1);
-    const gone = () => { if (--pending === 0) setDrawerLeaving(false); };
+    const gone = () => {
+      if (--pending !== 0) return;
+      flushSync(() => setDrawerLeaving(false));
+      if (!wide) unposeSheet(el);
+    };
     if (handOpen) setDrawerLeaving(false);
     else if (pending === 0) { setDrawerLeaving(false); return; }
     /* While the cards deal or gather nothing lifts (frame.css): the mark is on until the last play ends, or the run is stopped. */
@@ -565,7 +575,8 @@ export function Hud() {
       const sheet = overlayPreset(feel, place());
       const hold = delays[delays.length - 1] ?? 0;
       const exit = sheet.exit && typeof sheet.exit !== 'string' && hold > 0 ? { ...sheet.exit, transition: { ...(sheet.exit as { transition?: object }).transition, delay: hold } } : sheet.exit;
-      const stop = handOpen ? playIn(el, sheet) : playOut(el, { ...sheet, exit } as typeof sheet, gone);
+      /* The exit is held: its values stay on the sheet until the close hides it (`gone`), so no frame draws it open between the two. */
+      const stop = handOpen ? playIn(el, sheet) : playOut(el, { ...sheet, exit } as typeof sheet, gone, { hold: true });
       runs.push(() => { stop(); unposeSheet(el); });
     }
     drawerRun.current = () => { for (const stop of runs) stop(); el.removeAttribute('data-kb-dealing'); };

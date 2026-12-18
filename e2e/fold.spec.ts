@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
+import { PICTURE_HOST } from './fold-pictured.ts';
 import { settled } from './settled.ts';
 import { throttle } from './throttle.ts';
 
@@ -282,4 +284,55 @@ test('As it landed for the play that folded the post folds it again at row level
   await expect(body(page)).toBeVisible();
   if (process.env.KB_POISON === 'origin-row') await article(page).evaluate((el) => el.querySelector('.kb-postbit')!.removeAttribute('data-test-live'));
   await expect(article(page).locator('.kb-act-grid[data-test-live] > .kb-postbit[data-test-live]'), "the live row's cells are the ones from before").toHaveCount(1);
+});
+
+/*
+ * Issue #1880: the pictures under a fold are loaded while it is shut, so the row opens to its real height. The post is the pictured story's (e2e/fold-pictured.board.stories.tsx):
+ * an avatar, a portrait, worn gear, a trophy and an `[img]`, every one drawn by the engine. The `[img]` host is answered here, a little late, as a real picture host would.
+ */
+/** A plain PNG of `w` by `h`, tall enough that a row which measured it before it loaded would be far too short. */
+function solidPng(w: number, h: number): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff]! ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const sum = Buffer.alloc(4); sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 0x88)]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('the pictures under a shut fold load before it opens, and the row opens to the height it rests at', async ({ page }) => {
+  const picture = solidPng(400, 600);
+  await page.route(`${PICTURE_HOST}/**`, async (route) => {
+    await new Promise((done) => setTimeout(done, 200));
+    await route.fulfill({ body: picture, contentType: 'image/png' });
+  });
+  await page.goto('/?fixture=boards&story=e2e-fold-pictured--folded');
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.evaluate(() => document.fonts.ready);
+  await settled(page, { loops: true });
+  const pictures = body(page).locator('img');
+  /* An avatar, a portrait, two pieces of gear, a trophy and the `[img]`: the postbit may draw more than one of some, never fewer than these kinds. */
+  expect(await pictures.count()).toBeGreaterThanOrEqual(5);
+  await expect(body(page).locator(`img[src^="${PICTURE_HOST}"]`)).toHaveCount(1);
+  /* Every picture under the shut fold has loaded and has its size. */
+  await expect.poll(() => pictures.evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).complete || (i as HTMLImageElement).naturalWidth === 0).map((i) => (i as HTMLImageElement).src)), { timeout: 5000 }).toEqual([]);
+  /* The open's motion is watched frame by frame: the height it swings to is the height the row then rests at. */
+  await body(page).evaluate((g) => {
+    const seen: number[] = [];
+    (window as unknown as { kbFoldSeen: number[] }).kbFoldSeen = seen;
+    const tick = () => { if (g.style.height) seen.push(parseFloat(g.style.height)); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  await bar(page).click();
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
+  await settled(page, { loops: true });
+  const swung = await page.evaluate(() => Math.max(...(window as unknown as { kbFoldSeen: number[] }).kbFoldSeen));
+  const rests = await body(page).evaluate((g) => g.getBoundingClientRect().height);
+  expect(await body(page).evaluate((g) => g.style.height)).toBe('');
+  expect(Math.abs(swung - rests)).toBeLessThanOrEqual(1);
 });

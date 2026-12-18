@@ -1,6 +1,6 @@
 /**
  * The beats of a landing and the look a play lands with. A landing is one card thrown at one post: it flies in, hits
- * (the shake and the sting's first strike), floods the post's content area in its flavor's color (a cover) or does not
+ * (the shake and the sting's first strike), floods the post's row in its flavor's color (a cover) or does not
  * (a tap), holds, then the card falls and the flood recedes. This module is pure arithmetic and a lookup, so the one
  * host that runs a post's landings, and its tests, read one timetable and never a second copy of the numbers.
  *
@@ -9,7 +9,7 @@
  */
 import type { Alignment } from '../../rules/types.ts';
 
-/** `cover`: the flood covers the content area. `tap`: the card hits and falls with no flood. */
+/** `cover`: the flood covers the post's row. `tap`: the card hits and falls with no flood. */
 export type LandingKind = 'cover' | 'tap';
 
 export const THROW_MS = 300;
