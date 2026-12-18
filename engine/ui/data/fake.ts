@@ -300,7 +300,7 @@ export interface Seed {
    */
   move(staff: string, move: SeedMove & { lasting?: { readonly kind: string; readonly params: Readonly<Record<string, unknown>> }; bundle?: SeedBundle }): Id;
   /** A move's end, as end_move writes it: the board's old name returns. */
-  endMove(act: Id, end: { why: 'met' | 'expired' | 'reversed' | 'superseded' | 'spent'; by?: string; at?: number }): Id;
+  endMove(act: Id, end: { why: 'met' | 'expired' | 'reversed' | 'overturned' | 'unmet' | 'superseded' | 'spent'; by?: string; at?: number }): Id;
   /** The new Boss keeps a move of an earlier Boss after a handover (a `move_keep` Act): the move's log row says who keeps it. */
   keepMove(act: Id, staff: string, options?: { at?: number }): Id;
   /** A move the Boss chose that waits in the admin queue; returns its queue id. */
@@ -7131,8 +7131,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (!a || a.kind !== 'move') throw new Error(`no such move ${act}`);
       if (moveEnds.has(act)) throw new Error('that move has ended');
       const at = end.at ?? now();
-      const by = end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick');
-      moveEnds.set(act, { why: end.why, by, at });
+      const by = end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'overturned' ? 'appeal' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick');
+      /* The admin log's own list (`moveEnds`) has no row for `unmet`: only the Act says it, which is what the thread's band reads. */
+      if (end.why !== 'unmet') moveEnds.set(act, { why: end.why, by, at });
       const ended = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: endPayload(a, end.why, by), at });
       sendSelfFor(ended);
       return ended.id;
