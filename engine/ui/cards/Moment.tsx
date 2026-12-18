@@ -203,6 +203,9 @@ function useRing() {
        * landing's shake moves only the area (Landing.tsx, "Why the shake takes `translate`"), so a measure taken while it is moved would
        * put the area's offset into the tag's place and keep it there after the area is back. The ring and the clip above are measured
        * from two boxes inside the area, where the move cancels.
+       * `layoutOffset` walks to the end of the offsetParent chain, not to the nearest common ancestor: the moment, the body and the bar
+       * share every ancestor above the post, so those terms (and their rounding) are the same in each and cancel in the differences below.
+       * `left`, `top` and `maxWidth` are relative to the moment's padding box, the tag's containing block (the moment has no border).
        */
       const h = layoutOffset(el), b = layoutOffset(body), barAt = layoutOffset(bar);
       const date = bar.querySelector<HTMLElement>(':scope > time');
