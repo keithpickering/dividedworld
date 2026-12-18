@@ -112,6 +112,8 @@ interface World {
   moveRefused?: string;
   /** The ruling written with the turn (`write_staff_turn`'s `in_ruling`) loses its connection (a transport failure): nothing of the turn is committed. */
   ruleTransport?: boolean;
+  /** The threads `system_threads` lists as on The System's board; none by default. */
+  systemThreads?: string[];
   /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
   season?: { startsAt: number; endsAt: number } | null;
 }
@@ -251,6 +253,7 @@ function fakeDb(w: World = {}) {
           const named = w.namedFrom && Date.parse(String(args.until)) >= Date.parse(w.namedFrom.until) ? w.namedFrom.named : (w.named ?? [SIGH, CLERK, MON]);
           return { named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         }
+        case 'system_threads': return ((args.ids as (string | null)[]).filter((id) => id !== null && (w.systemThreads ?? []).includes(id))) as T;
         case 'post_effects_up': return (w.effectsUp ?? 0) as T;
         case 'staff_memory_latest': return null as T;
         case 'staff_diary': return (w.recap?.days ?? []) as T;
@@ -2571,4 +2574,31 @@ test('a pick with no recap row reads no diary, loose ends or stance, and its not
   const system = m.chats[0]!.system;
   for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!system.includes(w), w);
   assert.equal(d.of('staff_notes_recent')[0]?.since, null);
+});
+
+test('a pick whose signal is in a thread on The System\'s board is the day\'s start and spins off it, never a reply', async () => {
+  const d = fakeDb({ systemThreads: [T1, T2, T3] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('write_staff_spin'), 1, 'the day\'s one start is a spin');
+  assert.equal(d.of('write_staff_spin')[0]!.board, undefined, 'naming no board');
+  assert.equal(d.count('write_staff_act'), 0, 'and nothing replies in a System thread');
+  assert.equal(d.count('write_staff_thread'), 0);
+});
+
+test('a pick kept before spins were required, in a thread on The System\'s board and not a start, is skipped with the reason and writes nothing', async () => {
+  const d = fakeDb({ systemThreads: [T1], sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.picks.map((p) => [p.staff, p.status, p.why]), [[SIGH, 'skipped', "a thread on The System's board takes no reply, and this pick does not spin off it"]]);
+  assert.equal(d.count('write_staff_act') + d.count('write_staff_spin') + d.count('write_staff_thread'), 0);
+  assert.ok(d.of('system_threads').some((a) => (a.ids as string[]).includes(T1)), 'asked for the kept pick\'s own thread');
+});
+
+test('the daily path asks system_threads once a run, with each signal thread once', async () => {
+  const d = fakeDb();
+  await run(d, fakeModels(normal));
+  const asked = d.of('system_threads').filter((a) => (a.ids as string[]).length > 1);
+  assert.equal(asked.length, 1, 'once for the signals');
+  assert.deepEqual([...(asked[0]!.ids as string[])].sort(), [T1, T2, T3]);
 });
