@@ -55,6 +55,8 @@ export interface PlannedBundle {
   readonly beat: string | null;
   readonly parts: readonly PlannedPart[];
   readonly cost: number;
+  /** The thread the bundle lands in (lowercase), or null: the staff board. */
+  readonly place?: string | null;
 }
 
 /** The owner's words, exactly: nothing else about beats is said in a prompt, and nothing about a beat not yet unlocked. */
