@@ -133,6 +133,11 @@ export interface MoveKind {
    * move (`UiCopy.roleWord`, "The Boss"; a Mod Bot's move, when Mod Bots move, takes its own role word). The glass draws it in capitals.
    */
   readonly label: string;
+  /**
+   * The move band's headline: the thing and what was done to it ("Board renamed"), at most three words, with no role and no template
+   * (the move band titles design, 2026-12-18). Who moved is said in words by `label`, which every sentence about the move still reads.
+   */
+  readonly title: string;
   /** The params' shape and string bounds. The ceilings here are outer ones; the meeting holds the tighter settings (`boardNameMaxLength`). */
   readonly params: Rule;
   /** The params that must be uuids. An optional one may be absent or null, and is null in the repaired params. */
@@ -190,6 +195,7 @@ export const RENAME_BOARD: MoveKind = {
   lasting: false,
   askable: true,
   label: '{role} renamed this board',
+  title: 'Board renamed',
   params: {
     type: 'object',
     fields: {
@@ -215,6 +221,7 @@ export const NAME_SUCCESSOR: MoveKind = {
   lasting: false,
   askable: false,
   label: '{role} named its successor',
+  title: 'Successor named',
   params: { type: 'object', fields: { boss: { type: 'string', minLength: 1, maxLength: 80 } } },
   uuids: [],
   demand: () => 'none',
@@ -234,6 +241,7 @@ export const SET_RULE: MoveKind = {
   lasting: false,
   askable: true,
   label: 'Set a rule',
+  title: 'Rule set',
   params: {
     type: 'object',
     fields: {
@@ -275,6 +283,7 @@ export const CONFER_GROUP: MoveKind = {
   lasting: false,
   askable: true,
   label: '{role} moved a member',
+  title: 'Member moved',
   params: {
     type: 'object',
     fields: {
@@ -318,6 +327,7 @@ export const PULL_SLOT: MoveKind = {
   lasting: false,
   askable: true,
   label: '{role} pulled a card from the machine',
+  title: 'Card pulled',
   params: { type: 'object', fields: { slot: slotField } },
   uuids: ['slot'],
   demand: () => 'required',
@@ -338,6 +348,7 @@ export const REPRICE_SLOT: MoveKind = {
   lasting: false,
   askable: true,
   label: '{role} repriced a slot at the machine',
+  title: 'Slot repriced',
   params: { type: 'object', fields: { slot: slotField, percent: { type: 'number' } } },
   uuids: ['slot'],
   check: (g, limits) => {
@@ -363,6 +374,7 @@ export const FLASH_SALE: MoveKind = {
   lasting: false,
   askable: true,
   label: '{role} opened a flash sale at the machine',
+  title: 'Flash sale',
   params: { type: 'object', fields: { slot: slotField, hours: { type: 'number' } } },
   uuids: ['slot'],
   check: (g, limits) => {
@@ -394,6 +406,7 @@ export const CREATE_BOARD: MoveKind = {
   lasting: true,
   askable: true,
   label: 'Created a board',
+  title: 'Board created',
   params: {
     type: 'object',
     fields: {
@@ -419,6 +432,7 @@ export const MOVE_THREAD: MoveKind = {
   lasting: true,
   askable: true,
   label: 'Moved a thread',
+  title: 'Thread moved',
   params: { type: 'object', fields: { thread: { type: 'string', minLength: 36, maxLength: 36 }, board: { type: 'string', minLength: 36, maxLength: 36 } } },
   uuids: ['thread', 'board'],
   demand: () => 'none',
@@ -440,6 +454,7 @@ export const MERGE_BOARD: MoveKind = {
   lasting: true,
   askable: true,
   label: 'Merged a board',
+  title: 'Board merged',
   params: { type: 'object', fields: { board: { type: 'string', minLength: 36, maxLength: 36 }, into: { type: 'string', minLength: 36, maxLength: 36 } } },
   uuids: ['board', 'into'],
   check: (g) => (text(g['board']) === text(g['into']) ? { path: 'into', predicate: 'differsFromBoard' } : null),
@@ -463,6 +478,7 @@ export const AWARD_TROPHY: MoveKind = {
   lasting: false,
   askable: true,
   label: '{role} gave out a trophy',
+  title: 'Trophy awarded',
   params: { type: 'object', fields: { trophy: { type: 'string', minLength: 1, maxLength: 60 }, character: { type: 'string', minLength: 36, maxLength: 36 } } },
   uuids: ['character'],
   check: (g, limits) => {

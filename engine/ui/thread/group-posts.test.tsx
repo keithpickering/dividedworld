@@ -41,7 +41,8 @@ describe('a conferGroup move\'s post', () => {
     const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
     expect(post).toHaveAttribute('data-kb-kind', 'move');
     const band = bandOf(post);
-    expect(within(band).getByText('The Boss moved a member')).toBeInTheDocument();
+    expect(band.querySelector('.kb-event-said')).toHaveTextContent(/^The Boss moved a member\./u);
+    expect(band.querySelector('.kb-event-name')).toHaveTextContent('Member moved');
     await waitFor(() => expect(band.querySelector('.kb-event-line')).toHaveTextContent('Put Pipewrench in Trial Members, barred from General.'));
     expect(post.querySelector('.kb-move-tag')).toBeNull();
   });
@@ -73,7 +74,7 @@ describe('a conferGroup move\'s post', () => {
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
     const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
     const band = bandOf(post);
-    expect(within(band).getByText('A Mod moved a member')).toBeInTheDocument();
+    expect(band.querySelector('.kb-event-said')).toHaveTextContent(/^A Mod moved a member\./u);
     await waitFor(() => expect(band.querySelector('.kb-event-line')).toHaveTextContent('Put Pipewrench in Trial Members, barred from General.'));
     expect(band).not.toHaveTextContent('Boss');
   });
@@ -87,7 +88,7 @@ describe('the role a move names is the office it landed under', () => {
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
     const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
     const band = bandOf(post);
-    expect(within(band).getByText('A Mod moved a member')).toBeInTheDocument();
+    expect(band.querySelector('.kb-event-said')).toHaveTextContent(/^A Mod moved a member\./u);
     await waitFor(() => expect(band.querySelector('.kb-event-line')).toHaveTextContent('Put Pipewrench in Trial Members, barred from General.'));
   });
 
@@ -97,7 +98,7 @@ describe('the role a move names is the office it landed under', () => {
     const thread = (await w.fake.act(bare))!.thread;
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
     const post = (await screen.findByText('Old move.')).closest('article')!;
-    expect(within(bandOf(post)).getByText('The Boss moved a member')).toBeInTheDocument();
+    expect(bandOf(post).querySelector('.kb-event-said')).toHaveTextContent(/^The Boss moved a member\./u);
   });
 });
 

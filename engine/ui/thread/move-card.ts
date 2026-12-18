@@ -1,13 +1,13 @@
 /**
  * What a move's band and strip say (the move band design, docs/plans/2026-12-17-move-band-design.md): a move as `moves_now` answers it, read into the
- * card the band draws (its state, story, label, chip, plate, ghost, sub, the sentence for a screen reader and the key a play is told apart by), and a
+ * card the band draws (its state, story, label, title, chip, plate, ghost, sub, the sentence for a screen reader and the key a play is told apart by), and a
  * `move_end` or `move_keep` Act read into the strip's words. The fiction may lie; the log never does: every word here is the code's own, from the
  * engine's catalogs, so what the band says a move did is what it did.
  * Pure: no clock, no screen, and nothing given is changed.
  */
 import { demandKind } from '../../system/demands.ts';
 import { moveKind } from '../../system/moves.ts';
-import { moveLabel, wayOut } from '../board/move-words.ts';
+import { moveLabel, moveTitle, wayOut } from '../board/move-words.ts';
 import type { DemandProgress, MoveNow } from '../data/api.ts';
 
 export type MoveStory = 'land' | 'met' | 'drain' | 'struck' | 'short' | 'handover';
@@ -25,6 +25,8 @@ export interface MoveCard {
   readonly state: 'force' | 'ended';
   readonly story: MoveStory;
   readonly label: string;
+  /** The band's headline, the kind's short title ("Board renamed"; the move band titles design): the same whoever moved and however the move ended. */
+  readonly title: string;
   readonly chip: { readonly text: string; readonly meter: number | null; readonly lit: boolean };
   readonly plate: { readonly word: string; readonly cap: MoveCap; readonly hollow: boolean } | null;
   readonly ghost: string;
@@ -96,6 +98,7 @@ export function moveCard(input: MoveCardInput): MoveCard {
     state,
     story: words ? words.story : 'land',
     label,
+    title: moveTitle(move.kind),
     chip,
     plate: words ? { word: words.word, cap: words.cap, hollow: words.hollow } : null,
     ghost: words ? words.word : 'In force',

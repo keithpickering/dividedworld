@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { demandNeeds, endedWords, moveLabel, moveParts, wayOut } from './move-words.ts';
+import { demandNeeds, endedWords, moveLabel, moveParts, moveTitle, wayOut } from './move-words.ts';
 import { moveKind } from '../../system/moves.ts';
 
 const board = '11111111-1111-4111-8111-111111111111';
@@ -83,4 +83,14 @@ test('a move that lasts says what it asks plainly: nothing, and no expiry', () =
   assert.match(demandNeeds(null, 'createBoard'), /does not run out/u);
   assert.match(demandNeeds(null, 'mergeBoard'), /does not run out/u);
   assert.match(demandNeeds(null, 'moveThread'), /does not run out/u);
+});
+
+test('the title comes from the catalog, matched exactly, and an unknown kind is "Move made"', () => {
+  assert.equal(moveTitle('renameBoard'), 'Board renamed');
+  assert.equal(moveTitle('moveThread'), 'Thread moved');
+  assert.equal(moveTitle('nameSuccessor'), moveKind('nameSuccessor')?.title);
+  assert.equal(moveTitle('noSuchMoveKind'), 'Move made');
+  assert.equal(moveTitle(''), 'Move made');
+  assert.equal(moveTitle('RenameBoard'), 'Move made', 'no case folding, as moveLabel');
+  assert.equal(moveTitle(' renameBoard'), 'Move made', 'no trimming, as moveLabel');
 });
