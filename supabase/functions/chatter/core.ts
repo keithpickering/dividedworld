@@ -110,6 +110,7 @@ import {
   dayOf,
   dayRng,
   pick,
+  placePick,
   POSTING_OFFICES,
   priorities,
   seededRng,
@@ -441,7 +442,10 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
     boss: context.boss,
     predecessor: context.predecessor,
   };
-  const cands = candidates(signals, roster, memories, phase, { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [] });
+  // Which of the signals' threads are on The System's board, which takes no reply: asked once for all of them.
+  const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
+  const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
+  const cands = candidates(signals, roster, memories, phase, { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads });
   const picked = pick(cands, priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
   const records: PickRecord[] = [];
   const kept: string[] = [];
@@ -490,9 +494,9 @@ async function drawTheSessions(db: Db, tuned: Instance, context: Context, day: s
 }
 
 /** The bounds a call's prompt and repair are held to. */
-/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null. */
+/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null; one written before `mustSpin` existed reads as false. */
 function keptRead<K extends { pick: PoolPick }>(k: K): K {
-  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null } };
+  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null, mustSpin: k.pick.mustSpin ?? false } };
 }
 
 export function limitsOf(settings: Instance['settings']) {
@@ -884,17 +888,17 @@ async function onePick(r: PickRun): Promise<PickRecord> {
   const skip = (why: string, trims: readonly Trim[] = []): PickRecord => ({ ...base, status: 'skipped', why, trims });
   const fail = (status: 'failed' | 'rejected', why: string, trims: readonly Trim[], extra: Partial<PickRecord> = {}): PickRecord => ({ ...base, status, why, trims, ...extra });
   try {
-    // Where it posts: a thread start (the pick's thread-null stumble, or the day's top scorer, while the week has a thread left and the persona
-    // has a beats board and a voice that can give a title); else a reply in its trigger's thread.
-    const wantsStart = p.startThread || p.thread === null;
-    const mayStart = wantsStart && r.threadsLeft > 0 && persona.voice === 'chat';
-    // A start whose pick has an Act is a spin of that Act, in its thread and on its board (the database places it); one with none (the meltdown stumble) is a plain start on a beats board.
-    const spins = mayStart && p.act !== null && p.thread !== null;
-    const board = mayStart && !spins ? beatsBoard(persona, r.slugs, `${day}:${p.staff}`) : null;
-    const startsThread = spins || board !== null;
+    // Where it posts (`placePick`): a thread start, a spin of its Act, a plain start on a beats board, or a reply in its trigger's thread. A thread on The System's board
+    // takes no reply, and every pick with a thread is asked about, so a pick kept before spins were required is held to it too.
+    // A database error asking fails the pick, and a transport failure stops the run, in the catch below.
+    const system = p.thread !== null && (await db.rpc<string[]>('on_system_board', { ids: [p.thread] })).includes(p.thread);
+    const place = placePick(p, { system, threadsLeft: r.threadsLeft, voice: persona.voice, beatsBoard: beatsBoard(persona, r.slugs, `${day}:${p.staff}`) });
+    if (place.kind === 'skip') return skip(place.why);
+    const spins = place.kind === 'spin';
+    const board = place.kind === 'start' ? place.board : null;
+    const startsThread = place.kind !== 'reply';
     // The post it writes on: the Act it spins off, or the post it replies to.
     const quotes = spins ? p.act : p.quoting;
-    if (!startsThread && p.thread === null) return skip(r.threadsLeft > 0 ? 'no board on its beats to start a thread on' : 'no thread to reply in, and the week has no thread left');
 
     // A character with no profile row reads null pronouns; it takes the instance's default, else the engine's it-set. The persona's own set is its file's, else the same.
     const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);

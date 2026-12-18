@@ -115,6 +115,8 @@ export interface Candidate {
   readonly act: string | null;
   /** The character the trigger is about: the flame for `oldFlame`; null for every other trigger. */
   readonly subject: string | null;
+  /** The thread is on The System's board, which takes no reply: this post is a spin off `act`, or it is not posted. */
+  readonly mustSpin: boolean;
 }
 
 /** The season and the window `successorStumbles` reads, with the two staff it turns on. */
@@ -139,6 +141,8 @@ export interface PoolContext {
   readonly characters: Readonly<Record<string, string>>;
   /** Threads a staff character is locked out of (`pool_context`'s `lockouts`): staff character id and thread id. */
   readonly lockouts: readonly { readonly staff: string; readonly thread: string }[];
+  /** Threads on The System's board (`on_system_board`). Absent: none. */
+  readonly systemThreads?: ReadonlySet<string>;
 }
 
 /** An opinion at or above this is a favorite for `oldFlame`; a grudge is any grudge the memory holds. */
@@ -159,9 +163,14 @@ export function candidates(
   const out: Candidate[] = [];
   // A locked-out persona cannot post in that thread; a candidate with no thread (a thread start) is never dropped.
   const locked = new Set(ctx.lockouts.map((l) => JSON.stringify([l.staff, l.thread])));
+  // A thread on The System's board takes no reply: a persona's candidate there is a spin off its Act (`mustSpin`), for a voice that can give a title and an Act to spin off; else it is dropped.
+  const onSystem = ctx.systemThreads ?? new Set<string>();
   const add = (staff: string | null | undefined, trigger: PoolTrigger, thread: string | null, quoting: string | null, act: string | null, subject: string | null = null) => {
     const office = officeOf(staff);
-    if (staff != null && office !== null && !(thread !== null && locked.has(JSON.stringify([ctx.characters[staff], thread])))) out.push({ staff, office, trigger, thread, quoting, act, subject });
+    if (staff == null || office === null || (thread !== null && locked.has(JSON.stringify([ctx.characters[staff], thread])))) return;
+    const mustSpin = thread !== null && onSystem.has(thread);
+    if (mustSpin && (act === null || byKey.get(staff)!.voice !== 'chat')) return;
+    out.push({ staff, office, trigger, thread, quoting, act, subject, mustSpin });
   };
 
   for (const s of signals.named) add(s.staff, 'named', s.thread, s.act, s.act);
@@ -303,6 +312,8 @@ export interface PoolPick {
   readonly startThread: boolean;
   /** The post may carry a card play, which costs one more slot of the pool: set on the top scorers, as many as slots remain. */
   readonly cardSlot: boolean;
+  /** The pick's thread is on The System's board and it is the day's thread start: it spins off `act`. */
+  readonly mustSpin: boolean;
 }
 
 /** What the pick reads of the pool's settings. */
@@ -337,23 +348,64 @@ export function pick(
     return { c, tie: rng(), isNew: p === undefined ? true : p.isNew, score: (pool.strengths[c.trigger] ?? 0) * Math.max(p?.value ?? 0, PRIORITY_FLOOR) };
   });
   const better = (a: (typeof scored)[number], b: (typeof scored)[number]) => b.score - a.score || b.tie - a.tie;
-  // One per persona: its best candidate.
-  const best = new Map<string, (typeof scored)[number]>();
-  for (const s of scored) {
-    const held = best.get(s.c.staff);
-    if (!held || better(s, held) < 0) best.set(s.c.staff, s);
+  // The picks of the candidates still in the running, each with the tie drawn for it above.
+  const choose = (live: readonly (typeof scored)[number][]) => {
+    // One per persona: its best candidate.
+    const best = new Map<string, (typeof scored)[number]>();
+    for (const s of live) {
+      const held = best.get(s.c.staff);
+      if (!held || better(s, held) < 0) best.set(s.c.staff, s);
+    }
+    const ranked = [...best.values()].sort(better);
+    // The holdback: a share of the day's posts goes to personas with little history first; what none of them fills goes back to the rest.
+    const reserve = Math.min(Math.ceil(Math.round(slots * pool.holdback * 1e9) / 1e9), slots);
+    const fromNew = ranked.filter((s) => s.isNew).slice(0, reserve);
+    const taken = new Set(fromNew);
+    return [...fromNew, ...ranked.filter((s) => !taken.has(s)).slice(0, slots - fromNew.length)].sort(better);
+  };
+  // A must-spin candidate posts only as the day's one thread start: with no thread left none can, and one that lands past the first place is removed
+  // and the picks made again, over the same ties, so a persona it displaced posts by its next best.
+  let live = threadsLeft > 0 ? scored : scored.filter((s) => !s.c.mustSpin);
+  let chosen = choose(live);
+  for (let past = chosen.findIndex((s, i) => i >= 1 && s.c.mustSpin); past >= 0; past = chosen.findIndex((s, i) => i >= 1 && s.c.mustSpin)) {
+    const out = chosen[past]!;
+    live = live.filter((s) => s !== out);
+    chosen = choose(live);
   }
-  const ranked = [...best.values()].sort(better);
-  // The holdback: a share of the day's posts goes to personas with little history first; what none of them fills goes back to the rest.
-  const reserve = Math.min(Math.ceil(Math.round(slots * pool.holdback * 1e9) / 1e9), slots);
-  const fromNew = ranked.filter((s) => s.isNew).slice(0, reserve);
-  const taken = new Set(fromNew);
-  const chosen = [...fromNew, ...ranked.filter((s) => !taken.has(s)).slice(0, slots - fromNew.length)].sort(better);
   const cardSlots = slots - chosen.length;
   const picks = chosen.map((s, i): PoolPick => ({
     staff: s.c.staff, office: s.c.office, trigger: s.c.trigger, thread: s.c.thread, quoting: s.c.quoting, act: s.c.act, subject: s.c.subject,
     startThread: i === 0 && threadsLeft > 0,
     cardSlot: i < cardSlots,
+    mustSpin: s.c.mustSpin,
   }));
   return { picks, cardSlots };
+}
+
+/** Where a pick posts. */
+export type PickPlace =
+  /** A spin off `pick.act`: the database places it in that Act's thread, so no board is named. */
+  | { readonly kind: 'spin' }
+  /** A plain thread start on that board. */
+  | { readonly kind: 'start'; readonly board: string }
+  /** A reply in `pick.thread`, quoting `pick.quoting`. */
+  | { readonly kind: 'reply' }
+  | { readonly kind: 'skip'; readonly why: string };
+
+/**
+ * Where a pick posts: a thread start (the pick's thread-null stumble, or the day's top scorer, while the week has a thread left and the persona
+ * has a voice that can give a title) is a spin of its Act where it has one, in the Act's thread and on its board; else a plain start on a beats board
+ * (`beatsBoard`, null where the persona has none); else a reply in its trigger's thread. A thread on The System's board takes no reply, so a pick that
+ * would reply there is skipped: a pick kept before spins were required reaches here as any other.
+ */
+export function placePick(
+  pick: Pick<PoolPick, 'startThread' | 'thread' | 'act'>,
+  at: { readonly system: boolean; readonly threadsLeft: number; readonly voice: 'chat' | 'oldVoice'; readonly beatsBoard: string | null },
+): PickPlace {
+  const mayStart = (pick.startThread || pick.thread === null) && at.threadsLeft > 0 && at.voice === 'chat';
+  if (mayStart && pick.act !== null && pick.thread !== null) return { kind: 'spin' };
+  if (mayStart && at.beatsBoard !== null) return { kind: 'start', board: at.beatsBoard };
+  if (pick.thread === null) return { kind: 'skip', why: at.threadsLeft > 0 ? 'no board on its beats to start a thread on' : 'no thread to reply in, and the week has no thread left' };
+  if (at.system) return { kind: 'skip', why: "a thread on The System's board takes no reply, and this pick does not spin off it" };
+  return { kind: 'reply' };
 }
