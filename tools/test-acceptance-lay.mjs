@@ -330,23 +330,32 @@ try {
   check('opts.tasks naming a task with no entry is refused, naming it, and nothing is laid', m9 !== null && m9.includes('9') && listing(w3.root) === before3, String(m9));
   const m0 = thrown(() => layPack(w3.pack, w3.root, w3.root, { tasks: [] }));
   check('an empty opts.tasks is refused, and nothing is laid', m0 !== null && listing(w3.root) === before3, String(m0));
-  /* The patch of task 1 moved on the base: opts.tasks tries it 3-way, a conflict names the target and says so. */
-  const patchRoot = (line) => {
+  /* The patch of task 1 changes line 15 of a 30-line file. Main then moved the file: a change near the hunk's context makes the strict apply fail. */
+  const numbered = (edits = {}) => Array.from({ length: 30 }, (_, i) => edits[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+  const movedPack = (edits) => {
     const x = two();
+    const sh = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: x.root, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
     const target = path.join(x.root, 'src/greet.txt');
-    fs.writeFileSync(target, line);
+    fs.writeFileSync(target, numbered());
+    sh('add', '-A');
+    sh('commit', '-qm', 'base');
+    fs.writeFileSync(target, numbered({ 15: 'line 15 patched' }));
+    const patch = sh('diff', '--', 'src/greet.txt');
+    sh('checkout', '--', 'src/greet.txt');
+    fs.writeFileSync(path.join(x.pack, 'files/src/greet.txt.patch'), patch);
+    fs.writeFileSync(target, numbered(edits));
+    sh('commit', '-qam', 'main moved');
     return { x, target };
   };
-  const orig = fs.readFileSync(path.join(fresh().root, 'src/greet.txt'), 'utf8');
-  const lines = orig.split('\n');
-  const farEdit = (lines.length > 6 ? [...lines.slice(0, -2), 'tail changed', ''] : lines).join('\n');
-  const { x: moved, target: movedTarget } = patchRoot(farEdit);
-  const strictMsg = thrown(() => layPack(moved.pack, moved.root, moved.root, { tasks: ['1'] }));
-  check('opts.tasks without a moved patch lays, or refuses with the patches message (the fixture decides)', strictMsg === null || strictMsg.includes('src/greet.txt'), String(strictMsg));
-  const { x: conflicted } = patchRoot('a line the patch cannot be merged into\nanother\n');
-  const cMsg = thrown(() => layPack(conflicted.pack, conflicted.root, conflicted.root, { tasks: ['1'] }));
-  check('opts.tasks: a patch that cannot apply, strictly or 3-way, is refused naming its target', cMsg !== null && cMsg.includes('src/greet.txt'), String(cMsg));
-  void movedTarget;
+  const { x: moved, target: movedTarget } = movedPack({ 18: 'line 18 theirs' });
+  const strictFails = thrown(() => layPack(moved.pack, moved.root, moved.root));
+  check('a moved patch does not apply strictly (the setup is real)', strictFails !== null && /do not apply/.test(strictFails), String(strictFails));
+  const movedLaid = thrown(() => layPack(moved.pack, moved.root, moved.root, { tasks: ['1'] }));
+  check('opts.tasks: a patch whose context moved on the base is 3-way applied, keeping the base\'s edit', movedLaid === null && fs.readFileSync(movedTarget, 'utf8') === numbered({ 15: 'line 15 patched', 18: 'line 18 theirs' }), String(movedLaid));
+  const { x: conflicted } = movedPack({ 15: 'line 15 theirs' });
+  const cBefore = listing(conflicted.root);
+  const cMsg = thrown(() => layPack(conflicted.pack, conflicted.root, conflicted.root, { tasks: ['1', '2'] }));
+  check('opts.tasks: a patch that conflicts is refused naming its target and "conflicts", and nothing is written', cMsg !== null && cMsg.includes('src/greet.txt') && /conflicts/.test(cMsg) && listing(conflicted.root) === cBefore, String(cMsg));
 }
 
 /* The lay command: --pr, --task and the usage. */

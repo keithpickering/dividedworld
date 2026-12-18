@@ -205,7 +205,8 @@ const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['igno
  * With `opts.tasks` (task ids) only the entries of those tasks are read and laid, tests, stubs and stub patches alike, and the
  * targets returned are theirs, in manifest order: an entry of another task is never read or written, so a test an earlier PR of
  * the plan laid is no refusal. A task with no entry, and an empty list, are Errors. Laying one PR's tasks is the case `threeWay`
- * exists for (main has moved since the pack was written), so `opts.tasks` implies it.
+ * exists for (main has moved since the pack was written), so `opts.tasks` implies it. A 3-way apply stages the patched file in `destRoot`'s index, so `lay --pr` and `lay --task`, which run
+ * on the real tree, can leave a stub staged where a whole-pack lay does not; that is fine, the builder commits the lay anyway.
  */
 export function layPack(dir, destRoot = process.cwd(), packRoot = destRoot, opts = {}) {
   const root = destRoot;
@@ -346,7 +347,7 @@ function parseLay(rest) {
   if (opts.length !== 2) return null;
   const [flag, value] = opts;
   if (flag === '--pr' && /^[1-9]\d*$/.test(value)) return { pack, pr: Number(value), tasks: null };
-  if (flag === '--task' && /^[^,\s-][^,\s]*(,[^,\s]+)*$/.test(value)) return { pack, pr: null, tasks: value.split(',') };
+  if (flag === '--task' && /^[^,\s-][^,\s]*(,[^,\s-][^,\s]*)*$/.test(value)) return { pack, pr: null, tasks: value.split(',') };
   return null;
 }
 
