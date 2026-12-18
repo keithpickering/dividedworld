@@ -328,7 +328,7 @@ export function readingDiffersUntil(m: Model, now: number, reduced: boolean): nu
 
 /**
  * When the model next needs to be looked at (an epoch ms), or null: a line of the sweep finishing, a post's wave ending, a clearing closing, a trail point
- * shutting (where no frame draws the trail: `frames` is false), the strength moving a hundredth (none where `fixed`: the strength is taken at a fixed moment, so no wake is needed as it thins). `animate` is the forced-colors mask in view, which is moved by this timer and nothing else.
+ * shutting (where no frame draws the trail: `frames` is false), the cover's `reading` and its `at` coming to agree (whatever `frames` is), the strength moving a hundredth (none where `fixed`: the strength is taken at a fixed moment, so no wake is needed as it thins). `animate` is the forced-colors mask in view, which is moved by this timer and nothing else.
  */
 export function nextWake(m: Model, now: number, o: { readonly reduced: boolean; readonly animate: boolean; readonly fixed: boolean; readonly frames: boolean; readonly playedAt: number; readonly ends: number }): number | null {
   const at: number[] = [];
@@ -364,7 +364,10 @@ export function nextWake(m: Model, now: number, o: { readonly reduced: boolean; 
     if (now < clear) at.push(clear);
     else if (now < clear + SMOKE.roll) at.push(ticks ? now + TICK_MS : clear + SMOKE.roll);
   }
-  /* The cover's reading and its `at` coming to agree by time alone (`readingDiffersUntil`), which a frame says where frames turn, and nothing else says where they do not (a post out of view, or drawn with no frames). */
+  /*
+   * The cover's reading and its `at` coming to agree by time alone (`readingDiffersUntil`), pushed whatever `frames` is: a frame that turns before it changes nothing the cover says, and where no frame turns (a post out of view,
+   * or drawn with no frames) nothing else would say it.
+   */
   const agree = readingDiffersUntil(m, now, o.reduced) ?? Number.POSITIVE_INFINITY;
   if (agree < Number.POSITIVE_INFINITY) at.push(agree);
   if (!o.fixed && Number.isFinite(o.ends) && o.ends > o.playedAt && now < o.ends) {

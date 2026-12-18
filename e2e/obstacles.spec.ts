@@ -369,6 +369,21 @@ test.describe('Hot Box on a phone, selecting', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect(landed.unselectable, 'the words under the drifted clearing stay out of its selection').toBe(true);
   });
+
+  /* Android's long-press: the browser's selection takes the gesture over, so the press gets its pointercancel before that selection's selectstart, which is still the press's own. */
+  test('a first long-press cancelled before its selectstart does not make selectable the words its own clearing opens', async ({ page }) => {
+    await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+    const p = await wordPoint(page, 'contest');
+    await settled(page, { loops: true });
+    expect((await pieceAt(page, p)).unselectable).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
+    await page.waitForTimeout(300);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await wordsBox(page).evaluate((box) => { box.firstElementChild!.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+    await page.waitForTimeout(100);
+    expect((await pieceAt(page, p)).unselectable, 'the words under the cancelled press\'s clearing stay out of its selection').toBe(true);
+  });
 });
 
 /**
