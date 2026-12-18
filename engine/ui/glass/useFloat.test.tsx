@@ -190,7 +190,7 @@ describe('the driver', () => {
     const a = piece(); const b = piece(); reg(a); const stopB = reg(b); near(a, true);
     const o = FakeIO.all[0]!;
     stopB();
-    expect(() => act(() => { o.cb([{ target: b, isIntersecting: false } as IntersectionObserverEntry], o as unknown as IntersectionObserver); })).not.toThrow();
+    expect(() => act(() => { o.cb([{ target: b, isIntersecting: false } as unknown as IntersectionObserverEntry], o as unknown as IntersectionObserver); })).not.toThrow();
     scrollBy(60); ticks(1);
     expect(a.hasAttribute('data-kb-floating')).toBe(true);
   });
