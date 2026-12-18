@@ -467,6 +467,12 @@ export interface PublicRecord {
   readonly leadIns?: readonly string[];
 }
 
+export interface PitchFacts {
+  readonly subject: string;
+  readonly source: { readonly kind: 'feed' | 'day'; readonly text: string } | null;
+  readonly board: string;
+}
+
 export interface ChatterInput extends DiaryRead {
   /** What a pool post is, in the instance's frame: the persona's prompt is set in its office's frame (`personaPrompt`); this says only what a pool post is today. */
   readonly premise: string;
@@ -506,6 +512,8 @@ export interface ChatterInput extends DiaryRead {
   readonly limits: ChatterLimits;
   /** A character's name by id, for the memory's opinions, with its pronouns beside it (`Gloomba (she/her)`); the id itself where unknown. */
   readonly names?: (id: string) => string;
+  /** A thread the staff meeting suggested this persona start. */
+  readonly pitch?: PitchFacts;
 }
 
 const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
@@ -756,3 +764,15 @@ export const STAFF_TURN_PREMISE = TURN_PREMISE.replace('This is not a meeting an
  * what a pool post is. The instance's voice is the persona's; this is the engine's, and says nothing of any instance.
  */
 export const POOL_PREMISE = 'Nobody asked you to post. You are writing on your own, as a character on the board, because something caught your eye. This is not a meeting and not a ruling: you are one voice in a thread, and what you write is a post like anyone\'s.';
+
+/* Stub for the acceptance pack: does nothing useful. */
+export const PITCH_PREMISE = '';
+export function pitchSchema(): Record<string, unknown> { return {}; }
+export const PITCH_RULE: Rule = { type: 'object', fields: {} };
+export type PitchAnswer =
+  | { readonly decision: 'write'; readonly title: string; readonly words: string; readonly note?: string }
+  | { readonly decision: 'pass'; readonly reason: string };
+export function repairPitch(_raw: unknown, _limits: { readonly titleMaxLength: number; readonly postMaxLength: number }):
+  { readonly ok: true; readonly answer: PitchAnswer; readonly trims: readonly Trim[] } | { readonly ok: false; readonly why: string; readonly trims: readonly Trim[] } {
+  return { ok: false, why: '', trims: [] };
+}

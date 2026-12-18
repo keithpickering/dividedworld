@@ -21,6 +21,7 @@ import type { PhaseName, PhaseOverrides, PhaseSettings } from '../system/phases.
 import type { Condition, Due } from '../system/conditions.ts';
 import type { PoolTrigger, PostingOffice } from '../system/pool.ts';
 import type { PronounSet } from './pronouns.ts';
+import type { Calendar } from '../system/calendar.ts';
 
 export type { PronounSet };
 
@@ -64,6 +65,8 @@ export interface PoolSettings {
   readonly holdback: number;
   /** How many new threads a week the pool may start; zero is none, and then every pool post is a reply. */
   readonly threadsWeekly: number;
+  /** STUB: how many staff pitches a week the meeting may make, 0 to 7. */
+  readonly pitchesWeekly?: number;
   /** The rarest card a pool persona plays (`staff_play_card`, `staff_set_card`): a card above it is refused. */
   readonly cardRarityMost: Rarity;
   /** How many days back a persona's priority reads its posts and the reactions to them (`pool_signals`'s `tallies`). */
@@ -1161,6 +1164,8 @@ export interface SystemContent {
   readonly scrubWords: readonly string[];
   /** Material the community likes, a starting list The System learns more of. */
   readonly wheelhouse: readonly string[];
+  /** STUB: the day-in-gaming-history calendar. */
+  readonly calendar?: Calendar;
   /** Problems with a board name The System proposes; empty when it is in style. */
   nameStyle(name: string): string[];
   /**

@@ -220,6 +220,15 @@ export interface RulingRecord {
   readonly recorded: boolean;
 }
 
+export interface PitchRecord {
+  readonly pitch: number;
+  readonly staff: string;
+  readonly status: 'written' | 'passed' | 'dropped' | 'waiting' | 'already' | 'failed' | 'rejected';
+  readonly why?: string;
+  readonly post?: string;
+  readonly board?: string;
+}
+
 export type ChatterOutcome =
   | { readonly status: 'off' }
   | { readonly status: 'no season' }
@@ -238,6 +247,8 @@ export type ChatterOutcome =
     readonly kept: readonly string[];
     /** The round's turns, taken, skipped, rejected and failed. */
     readonly turns: readonly TurnRecord[];
+    /** What each open pitch came to this round. */
+    readonly pitches?: readonly PitchRecord[];
   };
 
 interface Context {

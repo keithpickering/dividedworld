@@ -102,6 +102,8 @@ export type MeetingOutcome =
     readonly bankAfter?: number;
     /** The rulings on waiting requests the database wrote, each with whether the Boss's reply to the request was posted (a reply that was not stays out; the ruling stands). */
     readonly requests?: readonly { readonly id: number; readonly ruling: 'fulfill' | 'reject'; readonly posted: boolean }[];
+    /** What apply_meeting said of the meeting's pitch: 'stored', 'none', or 'refused: <why>'. */
+    readonly pitch?: string;
   };
 
 interface Context {
