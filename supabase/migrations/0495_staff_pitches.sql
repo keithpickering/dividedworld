@@ -58,6 +58,7 @@ create index staff_pitches_by_time on staff_pitches (at desc);
 create index staff_pitches_thread on staff_pitches (thread) where thread is not null;
 create index staff_pitches_post on staff_pitches (post) where post is not null;
 
+-- A trigger function, not security definer: it reads only the old and new rows it is handed, and a trigger function cannot be called by a role (it is revoked below), so it needs no rights of its own.
 -- A row's state changes once, from open, to one of the other four; nothing else about it changes after the insert, except the thread, post and end that go with a state.
 create function staff_pitches_one_way() returns trigger
 language plpgsql set search_path = public, pg_temp as $$
@@ -188,7 +189,9 @@ begin
   ) l;
   return result;
 end $$;
+grant create on schema public to kayfabb_digest;
 alter function digest_pitches(timestamptz, timestamptz) owner to kayfabb_digest;
+revoke create on schema public from kayfabb_digest;
 
 revoke execute on function pitches_left(timestamptz), pitch_boards(), open_pitches(), write_pitch_thread(bigint, text, text, text), pass_pitch(bigint, text), drop_pitch(bigint, text),
   digest_pitches(timestamptz, timestamptz) from public, anon, authenticated;
@@ -220,10 +223,10 @@ language plpgsql immutable set search_path = public, pg_temp as $$
 declare
   fields text[] := array['weekly', 'holdback', 'threadsWeekly', 'cardRarityMost', 'priorityDays', 'notesRead', 'chatterThreadPosts', 'strengths', 'sessions', 'turns', 'charsPerDay', 'readMost', 'chatterCron', 'pitchesWeekly'];
   triggers text[] := array['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat'];
-  shape text := 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), '
+  shape text := 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), '
     'holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of '
     'named, quoted, legacy, successorStumbles, oldFlame, homeTurf, seasonTurn, hotOnBeat) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), '
-    'turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000) chatterCron (a five-field cron expression, each field inside its range) and, when it is there, pitchesWeekly (a whole number from 0 to 7)';
+    'turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000) and chatterCron (a five-field cron expression, each field inside its range)';
   k text;
   s jsonb;
   t jsonb;

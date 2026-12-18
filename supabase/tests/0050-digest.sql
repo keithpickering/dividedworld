@@ -112,6 +112,8 @@ begin
       -- The digest as parts (0464): the thirteen lists of system_digest, each its own function, and the names of the characters they name; owned by the role as system_digest is, reading what it reads.
       'digest_threads(timestamp with time zone,timestamp with time zone)', 'digest_boards(timestamp with time zone,timestamp with time zone)', 'digest_standings(timestamp with time zone,timestamp with time zone)', 'digest_moves(timestamp with time zone,timestamp with time zone)', 'digest_quotes(timestamp with time zone,timestamp with time zone)', 'digest_boss_reactions(timestamp with time zone,timestamp with time zone)', 'digest_excerpts(timestamp with time zone,timestamp with time zone)', 'digest_conversations(timestamp with time zone,timestamp with time zone)', 'digest_polls_list(timestamp with time zone,timestamp with time zone)', 'digest_spins_list(timestamp with time zone,timestamp with time zone)', 'digest_plays_list(timestamp with time zone,timestamp with time zone)', 'digest_standouts_list(timestamp with time zone,timestamp with time zone)', 'digest_requests(timestamp with time zone,timestamp with time zone)', 'digest_characters(uuid[])',
       -- The patrol's weighted draw (0433), owned by the role like patrol_sample, which is the draw plus each post's extras: it reads the public posts and the weights of watched_characters, and only the role may run it.
+      -- The staff pitches' part of the digest (0495): owned by the role like the other parts, reading staff_pitches by its column grant and the public views.
+      'digest_pitches(timestamp with time zone,timestamp with time zone)',
       'patrol_draw(uuid[],integer,integer,bigint)']) x) then
     raise exception 'the functions the digest role may execute are not the reviewed ones: %', fns;
   end if;
@@ -179,6 +181,8 @@ begin
     'post_extras(uuid[])', 'post_extras_rows(uuid[],uuid[])', 'pool_read_origin(uuid,jsonb)',
     -- The digest as parts (0464), owned by the role like system_digest.
     'digest_threads(timestamp with time zone,timestamp with time zone)', 'digest_boards(timestamp with time zone,timestamp with time zone)', 'digest_standings(timestamp with time zone,timestamp with time zone)', 'digest_moves(timestamp with time zone,timestamp with time zone)', 'digest_quotes(timestamp with time zone,timestamp with time zone)', 'digest_boss_reactions(timestamp with time zone,timestamp with time zone)', 'digest_excerpts(timestamp with time zone,timestamp with time zone)', 'digest_conversations(timestamp with time zone,timestamp with time zone)', 'digest_polls_list(timestamp with time zone,timestamp with time zone)', 'digest_spins_list(timestamp with time zone,timestamp with time zone)', 'digest_plays_list(timestamp with time zone,timestamp with time zone)', 'digest_standouts_list(timestamp with time zone,timestamp with time zone)', 'digest_requests(timestamp with time zone,timestamp with time zone)', 'digest_characters(uuid[])',
+    -- The staff pitches' part of the digest (0495), owned by the role like the other parts.
+    'digest_pitches(timestamp with time zone,timestamp with time zone)',
     -- The patrol's weighted draw (0433), owned by the role like patrol_sample.
     'patrol_draw(uuid[],integer,integer,bigint)']);
   if bad is not null then raise exception 'functions owned by the digest role that this file has not reviewed: %', bad; end if;
