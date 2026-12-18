@@ -205,6 +205,8 @@ function fakeDb(who: Player) {
         }
         case 'pool_context': return { season: null, boss: world.system.firstBoss, predecessor: null, offices: { [PERSONA]: 'mod' }, characters: {}, boards: {}, lockouts: [] } as T;
         case 'digest_characters': return [] as T;
+        case 'pitches_left': return 0 as T;
+        case 'pitch_boards': return [] as T;
         case 'bank_now': return 5 as T;
         case 'boss_trophies': return [] as T;
         case 'staff_mood_latest': return null as T;

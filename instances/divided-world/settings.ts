@@ -149,6 +149,8 @@ export const defaults: Settings = deepFreeze<Settings>({
     weekly: 20,
     holdback: 0.2,
     threadsWeekly: 1,
+    // The staff pitches design, section 2: the meeting may pitch two threads a week for a persona to start, each in its own words or passed.
+    pitchesWeekly: 2,
     cardRarityMost: 'common',
     priorityDays: 28,
     notesRead: 12,

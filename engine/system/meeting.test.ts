@@ -1346,7 +1346,7 @@ const tally = (schema: any): { properties: number; optional: number; unions: num
 
 test('every field of the answer is in exactly one part, and MEETING_RULE is built from the parts', () => {
   assert.deepEqual(MEETING_PARTS.map((p) => p.key), ['moves', 'bundle', 'staff', 'self']);
-  assert.deepEqual(MEETING_PARTS.map((p) => [...p.fields]), [['moves', 'inherited'], ['bundle', 'successor'], ['orders', 'patrols', 'points', 'requests'], ['minutes', 'beats', 'farewell', 'handoff', 'recap']]);
+  assert.deepEqual(MEETING_PARTS.map((p) => [...p.fields]), [['moves', 'inherited'], ['bundle', 'successor'], ['orders', 'patrols', 'points', 'requests', 'pitch'], ['minutes', 'beats', 'farewell', 'handoff', 'recap']]);
   const listed = MEETING_PARTS.flatMap((p) => [...p.fields]);
   assert.equal(new Set(listed).size, listed.length, `a field is in two parts: ${listed.join(', ')}`);
   assert.deepEqual([...listed].sort(), Object.keys(MEETING_FIELDS).sort(), 'a field is in no part');
@@ -1395,10 +1395,11 @@ test('a successor naming the Boss\'s standing nominee is dropped as no new nomin
 // The moves part is 38 of the provider's 40 (each move's line, the fangame split's three kinds and awardTrophy's trophy param included: properties: the fangame split's kinds added their params (into, fallback, a thread's board) to the loose object every move carries, so a field added to any kind's params now needs a part of its own). The successor (three properties) moved to the bundle part to make room for the line: the bundle part is 37 and its successor 3, so 40 of 40.
 // The staff part is 25 of the provider's 40 since an order asks for no memory (staff recap, Task 5): the orders and patrols, the talking points' list with its two fields (points, staff, line), and the requests' ruling (staff requests plan, Task 5): requests, its item's id, ruling, line and move,
 // the move's kind, params, expires_in_hours and why, and five params (thread, board, into, name, premise; a rename's description is left to the stock one, the fallback to none: the provider's 40 allows no more).
+// The pitch (staff pitches, Task 4) adds six: pitch and its five texts (staff, board, subject, interest, source): 31 of the 40.
 // The self part is 14 of the provider's 40 since it asks for no memory or profile (staff recap, Task 5): the minutes, the farewell, the handoff and the recap (the arc announcements design, section 8), and the beats' list with its item's beat, slots (slot, value), why and
 // announce (title, body, pitch: four properties, the arc announcements design, section 3).
-const DESIGN_PROPERTIES = { moves: 38, bundle: 40, staff: 25, self: 14 } as const;
-const OPTIONAL = { moves: 1, bundle: 2, staff: 8, self: 5 } as const;
+const DESIGN_PROPERTIES = { moves: 38, bundle: 40, staff: 31, self: 14 } as const;
+const OPTIONAL = { moves: 1, bundle: 2, staff: 9, self: 5 } as const;
 for (const key of ['moves', 'bundle', 'staff', 'self'] as const) {
   const t = tally(partSchema(key));
   test(`the ${key} part's schema is accepted by the provider's rules: ${t.properties} properties, ${t.optional} optional, ${t.unions} unions`, () => {
@@ -1566,7 +1567,7 @@ test('the system prompt says the meeting is answered in four turns, and names ea
   const text = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } });
   assert.match(text, /The meeting is answered in four turns/);
   // The beats, the farewell, the handoff and the requests are named only to a meeting that has any to answer (the next two tests).
-  for (const p of MEETING_PARTS) assert.equal(text.split(`the "${p.key}" part (${p.fields.filter((f) => !['beats', 'farewell', 'handoff', 'recap', 'requests'].includes(f)).join(', ')})`).length - 1, 1, p.key);
+  for (const p of MEETING_PARTS) assert.equal(text.split(`the "${p.key}" part (${p.fields.filter((f) => !['beats', 'farewell', 'handoff', 'recap', 'requests', 'pitch'].includes(f)).join(', ')})`).length - 1, 1, p.key);
   assert.equal(MEETING_PARTS.length, 4);
   const told = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, farewell: { postMaxLength: 500 }, beats: shownSplit });
   assert.ok(told.includes('the "self" part (minutes, beats, farewell, handoff, recap)'), 'a meeting with beats and a farewell to write is told to answer them in the self part');
@@ -2219,4 +2220,75 @@ test('repairProfile drops a favorite that is not public or not an id, and a repe
   const p = repairProfile({ interests: [], favorites: [a, a, b, 'nope'], mood: 'm', signature: 's' }, (c) => c !== b, trims);
   assert.deepEqual(p.favorites, [a]);
   assert.deepEqual(trims.map((t) => t.path), ['profile.favorites[2]', 'profile.favorites[3]']);
+});
+
+/* ------------------------------------------------------------------ the pitch (staff pitches, Task 4) ---- */
+
+const pitchCtx = (extra: Partial<RepairContext> = {}): RepairContext => ({ ...ctx(), pitchable: new Set(['fan']), pitchBoards: new Set(['games']), sources: new Set(['f1']), pitchesLeft: 1, ...extra });
+const PITCH = { staff: 'fan', board: 'games', subject: 'Is it underrated?', interest: 'fangames', source: 'f1' };
+const pitched = (pitch: unknown, extra: Partial<RepairContext> = {}) => {
+  const r = repairAnswer({ moves: [], pitch }, pitchCtx(extra));
+  assert.ok(r.ok, JSON.stringify(r));
+  return r;
+};
+
+test('the repair keeps a good pitch and, with no context for one, drops it as the week having no room', () => {
+  assert.deepEqual(pitched(PITCH).pitch, PITCH);
+  const none = repairAnswer({ moves: [], pitch: PITCH }, ctx());
+  assert.ok(none.ok && none.pitch === null && none.trims.some((t) => t.path === 'pitch' && t.predicate === 'weekHasRoom'));
+});
+
+test('a pitch that is not an object, or has a field that is not text, never costs the answer', () => {
+  for (const bad of ['a pitch', 7, ['x']]) {
+    const r = pitched(bad);
+    assert.equal(r.pitch, null);
+    assert.ok(r.trims.some((t) => t.path === 'pitch' && t.predicate === 'isObject'), String(bad));
+  }
+  const r = pitched({ ...PITCH, source: 3, interest: ['x'] });
+  assert.deepEqual(r.pitch, { ...PITCH, source: null, interest: '' });
+  assert.ok(r.trims.some((t) => t.path === 'pitch.source' && t.predicate === 'isString'));
+  const missing = pitched({ staff: 'fan', subject: 'Just this' });
+  assert.deepEqual(missing.pitch, { staff: 'fan', board: '', subject: 'Just this', interest: '', source: null });
+});
+
+test('the pitch prompt tells the meeting what to pitch and for whom, and names the week\'s room, the ids and the lists', () => {
+  const posting = [{ key: 'fan', name: 'Fan', pronouns: PRONOUN_PRESETS.she, office: 'member', temperament: 'earnest', day: null, mood: null, hobby: null, beats: ['games', 'help'], pitchable: true }];
+  const text = meetingSystemPrompt({ ...bossFacts, posting, pitchesLeft: 3, pitchBoards: [{ slug: 'games', name: 'Games' }], sources: ['f1', 'd2'] } as never);
+  for (const part of ['at most one thread', 'in the persona\'s own interests (its temperament, its hobby, its beats)', 'in its own voice without making light of what deserves care', 'pitch nothing', 'may decline', 'room for 3 more', 'f1, d2']) assert.ok(text.includes(part), part);
+  assert.ok(text.includes('- fan: Fan. Hobby: none yet. Beats: games, help'));
+  assert.ok(text.includes('- games: Games'));
+  assert.ok(text.includes('the "staff" part (orders, patrols, points, pitch)'));
+  const off = meetingSystemPrompt({ ...bossFacts, posting, pitchesLeft: 0 } as never);
+  assert.ok(off.includes('Do not answer with a pitch.') && !off.includes('at most one thread') && !off.includes('Hobby:'));
+  assert.ok(off.includes('the "staff" part (orders, patrols, points)'));
+});
+
+/* ------------------------------------------------------------------ the pitch, review fixes ---- */
+
+test('the pitch prompt cares for a death on this day and pitches nothing in doubt', () => {
+  const posting = [{ key: 'fan', name: 'Fan', pronouns: PRONOUN_PRESETS.she, office: 'member', temperament: 'earnest', day: null, mood: null, hobby: null, beats: [], pitchable: true }];
+  const text = meetingSystemPrompt({ ...bossFacts, posting, pitchesLeft: 1, pitchBoards: [], sources: [] } as never);
+  assert.ok(text.includes('An On this day item about a death is pitched only to a persona whose temperament can speak of it with care, and when in doubt nothing is pitched.'));
+});
+
+test('the pitch list clips a name, a hobby and a beat, and a pitch with no sources names none', () => {
+  const posting = [{ key: 'fan', name: 'N'.repeat(100), pronouns: PRONOUN_PRESETS.she, office: 'member', temperament: 'earnest', day: null, mood: null, hobby: `h${' '.repeat(3)}${'H'.repeat(200)}`, beats: ['B'.repeat(100), 'x\ny'], pitchable: true }];
+  const text = meetingSystemPrompt({ ...bossFacts, posting, pitchesLeft: 1, pitchBoards: [{ slug: 'g', name: 'G'.repeat(100) }], sources: [] } as never);
+  assert.ok(text.includes(`- fan: ${'N'.repeat(64)}. Hobby: h ${'H'.repeat(118)}. Beats: ${'B'.repeat(64)}, x y`), text);
+  assert.ok(text.includes(`- g: ${'G'.repeat(64)}\n`) || text.includes(`- g: ${'G'.repeat(64)}`));
+  assert.ok(!text.includes('shown:') && text.includes('when the pitch is about one; blank for none'));
+});
+
+test('a pitch with a bad persona, a blank subject and no room in the week records only that the week has no room', () => {
+  const r = pitched({ ...PITCH, staff: 'nobody', subject: ' ' }, { pitchesLeft: 0 });
+  assert.equal(r.pitch, null);
+  assert.deepEqual(r.trims.filter((t) => t.path.startsWith('pitch')).map((t) => `${t.path}:${t.predicate}`), ['pitch:weekHasRoom']);
+});
+
+test('a subject, an interest and a board are one line: whitespace runs become one space before the trims', () => {
+  const r = pitched({ ...PITCH, subject: 'a\n\n  b\tc', interest: 'x \n y', board: ' games\n' });
+  assert.deepEqual(r.pitch, { ...PITCH, subject: 'a b c', interest: 'x y', board: 'games' });
+  const long = pitched({ ...PITCH, subject: `${'abcd\n'.repeat(45)}abcde` });
+  assert.ok(long.pitch!.subject.length <= 200 && !long.pitch!.subject.includes('\n'));
+  assert.ok(long.trims.some((t) => t.path === 'pitch.subject' && t.before === 230));
 });

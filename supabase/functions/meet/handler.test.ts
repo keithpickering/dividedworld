@@ -22,6 +22,8 @@ test('meet: a good request runs the meeting on the database deps.db made, with m
       case 'staff_diary': return [];
       case 'staff_mood_latest': return null;
       case 'staff_loose_ends': return [];
+      case 'pitches_left': return 0;
+      case 'pitch_boards': return [];
       case 'bank_now': return 5;
       case 'meeting_cause_facts': return { lastOk: null, waiting: 0, defied: [] };
       case 'site_activity': return { posts: 0, medianDay: 0 };

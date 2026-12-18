@@ -26,12 +26,13 @@
  * Nothing private reaches the model: the digest is built by a role that reads public relations only, and the characters the
  * model names are checked against `characters_public`.
  */
-import type { Instance } from '../../../engine/rules/types.ts';
+import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
-import { DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
+import { calendarDay, type CalendarEntry } from '../../../engine/system/calendar.ts';
 import { feedTitles } from '../../../engine/system/feed.ts';
 import { stockLinesOf } from '../../../engine/system/stock.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
@@ -102,6 +103,8 @@ export type MeetingOutcome =
     readonly bankAfter?: number;
     /** The rulings on waiting requests the database wrote, each with whether the Boss's reply to the request was posted (a reply that was not stays out; the ruling stands). */
     readonly requests?: readonly { readonly id: number; readonly ruling: 'fulfill' | 'reject'; readonly posted: boolean }[];
+    /** What apply_meeting said of the meeting's pitch: 'stored', 'none', or 'refused: <why>'. */
+    readonly pitch?: string;
   };
 
 interface Context {
@@ -229,7 +232,7 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
   }
   const list = <T>(key: string): readonly T[] => (got[key]?.list ?? []) as readonly T[];
   // The lists a database before 0433 never had stay absent when their part is missing, so their section is left out and not read as empty; `missing` names them.
-  const optional = <K extends 'polls' | 'spins' | 'plays' | 'standouts' | 'requests'>(key: K): Partial<Pick<RawDigest, K>> => (got[key] === undefined ? {} : { [key]: got[key]!.list } as Partial<Pick<RawDigest, K>>);
+  const optional = <K extends 'polls' | 'spins' | 'plays' | 'standouts' | 'requests' | 'pitches'>(key: K): Partial<Pick<RawDigest, K>> => (got[key] === undefined ? {} : { [key]: got[key]!.list } as Partial<Pick<RawDigest, K>>);
   const digest: RawDigest = {
     since,
     until,
@@ -242,7 +245,7 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
     bossReactions: list('bossReactions'),
     excerpts: list('excerpts'),
     conversations: list('conversations'),
-    ...optional('polls'), ...optional('spins'), ...optional('plays'), ...optional('standouts'), ...optional('requests'),
+    ...optional('polls'), ...optional('spins'), ...optional('plays'), ...optional('standouts'), ...optional('requests'), ...optional('pitches'),
     ...(got['requests']?.requestsWaiting !== undefined ? { requestsWaiting: got['requests'].requestsWaiting } : {}),
     characters,
     ...(missing.length ? { missing: DIGEST_PARTS.filter((p) => missing.some((m) => m.part === p.key)).map((p) => p.key) } : {}),
@@ -260,6 +263,7 @@ export async function runMeeting(
   slot: string,
   clock: () => number,
   fetchFeed: typeof globalThis.fetch,
+  server: ServerContent = {},
 ): Promise<MeetingOutcome> {
   const slotAt = Date.parse(slot);
   if (Number.isNaN(slotAt)) throw new Error(`meet: slot is not a time: ${JSON.stringify(slot)}`);
@@ -376,6 +380,8 @@ export async function runMeeting(
     let memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: bossKey });
     if (memory === null && boss.inheritsMemoryOf) memory = await db.rpc<Memory | null>('staff_memory_latest', { staff: boss.inheritsMemoryOf });
 
+    // Each persona's latest memory as it is read, so a pitch's hobby never costs a second read of one.
+    const memories = new Map<string, Memory | null>([[bossKey, memory]]);
     const career = await db.rpc<Career>('staff_career', { of_staff: bossKey });
 
     const bankNow = await db.rpc<number>('bank_now', { staff: bossKey, weekly_moves: phase.numbers.weeklyMoves, bank_cap: phase.numbers.bankCap });
@@ -389,6 +395,7 @@ export async function runMeeting(
     for (const m of staffMods) {
       const persona = tuned.system.roster.find((p) => p.key === m.key);
       const modMemory = await db.rpc<Memory | null>('staff_memory_latest', { staff: m.key });
+      memories.set(m.key, modMemory);
       mods.push({
         key: m.key,
         name: persona?.name ?? m.key,
@@ -415,6 +422,35 @@ export async function runMeeting(
     }
 
     const { titles, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
+    const notes = skipped.map((f) => `The feed "${f.name}" could not be read today (${f.why}).`);
+
+    // The pitch (the staff pitches plan, Task 5): the room left in the week and the boards a pitch may name. A database error in either read costs the meeting its pitch only; a transport failure is thrown, as everywhere here.
+    const pitchRead = async <T>(fn: string, args: Record<string, unknown>, fallback: T): Promise<T> => {
+      try {
+        return await db.rpc<T>(fn, args);
+      } catch (e) {
+        if (!(e instanceof DatabaseError)) throw e;
+        notes.push(`${fn} could not be read (${clip(e.reason, 200)}); the meeting has no pitch.`);
+        return fallback;
+      }
+    };
+    const room = await pitchRead<number>('pitches_left', { at: slotIso }, 0);
+    const pitchBoards = room > 0 ? await pitchRead<{ slug: string; name: string }[] | null>('pitch_boards', {}, null) : null;
+    const pitchesLeft = pitchBoards === null ? 0 : room;
+    // A persona's hobby is its newest memory's: read only where a pitch may be made, and only for a voice that can write a title.
+    if (pitchesLeft > 0) {
+      for (const p of posting) {
+        if (tuned.system.roster.find((x) => x.key === p.key)?.voice !== 'chat') continue;
+        if (!memories.has(p.key)) memories.set(p.key, await db.rpc<Memory | null>('staff_memory_latest', { staff: p.key }));
+      }
+    }
+    const pitchPosting: PostingFacts[] = posting.map((p) => {
+      const file = tuned.system.roster.find((x) => x.key === p.key);
+      return { ...p, hobby: memories.get(p.key)?.hobby.name ?? null, beats: file?.beats ?? [], pitchable: file?.voice === 'chat' };
+    });
+    // The calendar's entries for the slot's day, shown after the feed, and the ids a pitch's source may name.
+    const days: readonly CalendarEntry[] | undefined = server.calendar ? calendarDay(server.calendar, slotAt) : undefined;
+    const sources = [...titles.slice(0, DIGEST_MOST.feed).map((_, i) => `f${i + 1}`), ...(days ?? []).slice(0, DIGEST_MOST.days).map((_, i) => `d${i + 1}`)];
 
     // Only the beats the database calls unlocked and unplayed reach the prompt, found in the Boss's own file; the kinds it holds back are listed nowhere.
     // The roster's files are the aftermath beats' source: a predecessor's beat is read in its own file, and one no longer on the roster shows none.
@@ -433,7 +469,10 @@ export async function runMeeting(
       phase,
       bank,
       mods,
-      posting,
+      posting: pitchPosting,
+      pitchesLeft,
+      pitchBoards: pitchBoards ?? [],
+      sources,
       // A name for a character a memory mentions: the digest's own names, and 'someone' for any other.
       characterName: (id) => { const c = digest.characters.find((x) => x.id === id); return c ? taggedName(c.name.slice(0, 60), c.pronouns) : 'someone'; },
       successorAllowed,
@@ -453,7 +492,6 @@ export async function runMeeting(
       see,
       roster: tuned.system.roster.filter((b) => successors.has(b.key)).map((b) => ({ key: b.key, name: b.name, pronouns: personaSet(b.pronouns) })),
     });
-    const notes = skipped.map((f) => `The feed "${f.name}" could not be read today (${f.why}).`);
     // The group each shown character is in now, by name, for the reference list: one read for the ids the list holds.
     const shown = digest.characters.filter((c) => !c.staff).slice(0, REFERENCE_MOST.characters);
     const groupOf = new Map(
@@ -473,7 +511,7 @@ export async function runMeeting(
         coveredMost: settings.postMaxLength,
         window: { lastMeetingAt: context.lastSlot, seasonStartsAt: context.season.startsAt },
         cardName: (key) => cardsByKey.get(key)?.name,
-      }),
+      }, days),
       ...(due.length ? ['', ...inheritedText(due, settings.inheritanceGraceDays)] : []),
       ...(context.predecessor ? ['', ...predecessorText(context.predecessor)] : []),
       ...(farewell && context.handoffFacts ? ['', ...farewellFactsText(context.handoffFacts)] : []),
@@ -554,6 +592,10 @@ export async function runMeeting(
       bank,
       mods: new Set(mods.map((m) => m.key)),
       posting: new Set(posting.map((p) => p.key)),
+      pitchable: new Set(pitchPosting.filter((p) => p.pitchable).map((p) => p.key)),
+      pitchBoards: new Set((pitchBoards ?? []).map((b) => b.slug)),
+      sources: new Set(sources),
+      pitchesLeft,
       rules: context.rules ?? [],
       groups: {
         conferred: new Map((context.groups?.conferred ?? []).map((g) => [g.key, g.tone])),
@@ -607,7 +649,7 @@ export async function runMeeting(
       ...recapRecord(),
       cause: causeWhy,
     };
-    const applied = await db.rpc<{ status: 'applied' | 'already applied'; queued?: number; beats_played?: string[]; bank_before?: number; bank_after?: number; requests?: RuledRequest[] }>('apply_meeting', {
+    const applied = await db.rpc<{ status: 'applied' | 'already applied'; pitch?: string; queued?: number; beats_played?: string[]; bank_before?: number; bank_after?: number; requests?: RuledRequest[] }>('apply_meeting', {
       meeting,
       payload: {
         boss: bossKey,
@@ -653,6 +695,8 @@ export async function runMeeting(
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
         // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
         ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: r.move } : {}) })) } : {}),
+        // The pitch, with its source as the item showed it (a feed title, or a day's year and line); none: the key is left out.
+        ...(repaired.pitch ? { pitch: { staff: repaired.pitch.staff, board: repaired.pitch.board, subject: repaired.pitch.subject, interest: repaired.pitch.interest, ...pitchSource(repaired.pitch.source, titles, days) } } : {}),
         orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance })),
         // The database computes the bank itself, in the transaction, from these numbers, so a delayed apply debits the true balance.
         weekly_moves: phase.numbers.weeklyMoves,
@@ -678,6 +722,7 @@ export async function runMeeting(
       successor: repaired.successor,
       ...(applied.bank_before !== undefined ? { bankBefore: applied.bank_before, bankAfter: applied.bank_after } : {}),
       ...(replied.length ? { requests: replied } : {}),
+      pitch: applied.pitch ?? 'none',
     };
   } catch (e) {
     try {
@@ -687,6 +732,18 @@ export async function runMeeting(
     }
     throw e;
   }
+}
+
+/** A line as the digest shows it: whitespace folded to single spaces, at most one item's length. */
+const shownLine = (s: string): string => clip(s.replace(/\s+/g, ' ').trim(), CLIPS.feedItem);
+
+/** A pitch's source as the apply is told it: `fN` is the Nth feed title as shown, `dN` the Nth day's year and line; none is both null. */
+function pitchSource(source: string | null, titles: readonly string[], days: readonly CalendarEntry[] | undefined): { source_kind: 'feed' | 'day' | null; source_text: string | null } {
+  const n = source === null ? 0 : Number(source.slice(1));
+  if (source?.[0] === 'f' && titles[n - 1] !== undefined) return { source_kind: 'feed', source_text: shownLine(titles[n - 1]!) };
+  const day = source?.[0] === 'd' ? days?.[n - 1] : undefined;
+  if (day) return { source_kind: 'day', source_text: `${Math.trunc(day.year)}: ${shownLine(day.line)}` };
+  return { source_kind: null, source_text: null };
 }
 
 /**

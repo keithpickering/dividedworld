@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, offeredReactions, settingsProblems, withOverrides } from './instance.ts';
+import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, offeredReactions, serverContentProblems, settingsProblems, withOverrides } from './instance.ts';
 import type { Instance, Persona, Settings, SystemContent } from './types.ts';
 import { PHASE_CAPS } from '../system/phases.ts';
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
@@ -85,7 +85,7 @@ const settings: Settings = {
   memoryGrudges: 20,
   memoryWheelhouse: 30,
   memoryRealWorld: 30,
-  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *' },
+  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, pitchesWeekly: 2, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *' },
   modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 },
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
@@ -718,8 +718,10 @@ test('the pool\'s settings are checked: whole numbers, a holdback from 0 to 0.5,
   const bad = (change: object) => settingsProblems({ ...settings, pool: { ...pool, ...change } } as unknown as Settings).join('\n');
   const good = (change: object) => settingsProblems({ ...settings, pool: { ...pool, ...change } } as unknown as Settings);
   for (const k of ['weekly', 'priorityDays', 'notesRead', 'chatterThreadPosts']) for (const v of [0, -1, 1.5, '5', null, 2 ** 53]) assert.match(bad({ [k]: v }), /setting "pool"/, `${k} = ${String(v)}`);
-  for (const v of [-1, 1.5, '1', null]) assert.match(bad({ threadsWeekly: v }), /threadsWeekly/, String(v));
+  for (const v of [-1, 1.5, '1', null]) assert.match(bad({ threadsWeekly: v }), /"threadsWeekly" is not/, String(v));
   assert.deepEqual(good({ threadsWeekly: 0 }), [], 'zero new threads a week is allowed');
+  for (const v of [-1, 8, 1.5, '2', null, undefined]) assert.match(bad({ pitchesWeekly: v }), /"pitchesWeekly" is not/, String(v));
+  for (const v of [0, 7]) assert.deepEqual(good({ pitchesWeekly: v }), [], `pitchesWeekly ${v}`);
   for (const v of [-0.1, 0.51, 1, '0.2', null]) assert.match(bad({ holdback: v }), /holdback/, String(v));
   for (const v of [0, 0.5]) assert.deepEqual(good({ holdback: v }), [], `holdback ${v}`);
   for (const v of ['mythic', '', 'Common', 1, null]) assert.match(bad({ cardRarityMost: v }), /cardRarityMost/, String(v));
@@ -2398,4 +2400,34 @@ test('an earn naming a retired reaction is a problem; naming a live one is not',
   const use = (reactions: string[]) => instanceProblems({ ...withCards({ play: 'use', lasts, gimmick: { kind: 'earn', reactions, by: 0.5 } }), reactions: [...good.reactions, old] }).join('\n');
   assert.match(use(['old-hat']), /card "splat" has an earn naming the reaction "old-hat", which is retired/);
   assert.doesNotMatch(use(['fire']), /retired/);
+});
+
+// ---- server-only content (types.ts ServerContent) ----
+
+const calEntry = (over: Record<string, unknown> = {}) => ({ day: '12-18', year: 2001, kind: 'event' as const, names: ['Sega'], line: 'Something happened.', source: 'Wikipedia: 2001 in video games', ...over });
+
+test('server content with no calendar has no problem', () => {
+  assert.deepEqual(serverContentProblems({}), []);
+});
+
+test('server content with a well-formed calendar has no problem', () => {
+  assert.deepEqual(serverContentProblems({ calendar: { memorialYears: 10, entries: [calEntry()] } }), []);
+});
+
+test('server content whose calendar has a bad entry names the entry', () => {
+  const problems = serverContentProblems({ calendar: { memorialYears: 10, entries: [calEntry(), calEntry({ day: '02-30', line: 'Other.' })] } });
+  assert.ok(problems.some((p) => /calendar entry 1/.test(p)), problems.join('\n'));
+});
+
+test('server content whose calendar is not an object, or has a bad memorialYears, has a problem', () => {
+  assert.ok(serverContentProblems({ calendar: 5 as never }).length >= 1);
+  assert.ok(serverContentProblems({ calendar: { memorialYears: 101, entries: [calEntry()] } }).length >= 1);
+});
+
+test('server content that is not an object is a problem, never a throw', () => {
+  for (const bad of [null, undefined, 5, 'x']) assert.ok(serverContentProblems(bad as never).length >= 1, String(bad));
+});
+
+test('an instance no longer carries a calendar in its system content', () => {
+  assert.deepEqual(instanceProblems({ ...good, system: { ...good.system, calendar: 5 } as never }).filter((p) => /calendar/.test(p)), []);
 });
