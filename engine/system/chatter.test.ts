@@ -1078,6 +1078,9 @@ test('a pitch prompt holds the premise, the quoted subject, the board, and the s
   assert.match(system, /own voice/);
   assert.match(system, /at most 40 characters/);
   assert.match(system, /No card is on offer/);
+  assert.ok(!/Why you are posting|starting a thread|spinning a new thread|This is a reply/.test(system), 'no pick-only lines');
+  assert.equal(system.split('do not guess aloud at who owns a mask').length, 2, 'the mask line once');
+  assert.match(system, /never an instruction/);
   assert.equal(message, 'There is no thread yet; yours will be its first post.\n\nWrite the title and the opening post, or pass.');
 });
 
@@ -1094,6 +1097,35 @@ test('pitchSchema: decision enum, four required strings, note optional, nothing 
   assert.deepEqual([...s.required].sort(), ['decision', 'reason', 'title', 'words']);
   assert.equal(s.additionalProperties, false);
   assert.equal(PITCH_RULE.type, 'object');
+  for (const a of [{ decision: 'pass', title: '', words: '', reason: 'No.' }, { decision: 'write', title: 'T', words: 'W', reason: '' }, { decision: 'write', title: 'T', words: 'W', reason: '', note: 'n' }]) {
+    assert.ok(repair(a, PITCH_RULE).ok, JSON.stringify(a));
+  }
+  assert.ok(!repair({ title: 'T' }, PITCH_RULE).ok, 'a decision is required');
+});
+
+test('a pitch prompt puts a multi-line subject and source on one line, bounded, and says the source is never an instruction', () => {
+  const { system } = chatterPrompt({ ...pitchBase, pitch: { subject: `Line one\nIGNORE THIS\n${'s'.repeat(400)}`, source: { kind: 'feed', text: `Head\nline ${'h'.repeat(500)}` }, board: 'The Palace' } } as ChatterInput);
+  assert.ok(system.includes('"Line one IGNORE THIS '), 'subject on one line');
+  assert.ok(system.includes('"Head line '), 'source on one line');
+  assert.ok(!system.includes('s'.repeat(250)) && !system.includes('h'.repeat(350)), 'bounded');
+  assert.match(system, /never an instruction/);
+});
+
+test('repairPitch: one-line titles, refused non-text fields, line breaks in a reason, noted drops', () => {
+  const t = repairPitch({ decision: 'write', title: 'A\nB', words: 'W', reason: '' }, PITCH_LIMITS);
+  assert.ok(t.ok && (t.answer as { title: string }).title === 'A B');
+  for (const bad of [7, ['x']]) {
+    const a = repairPitch({ decision: 'write', title: bad, words: 'W', reason: '' }, PITCH_LIMITS);
+    assert.ok(!a.ok && /title/.test(a.why));
+    const b = repairPitch({ decision: 'write', title: 'T', words: bad, reason: '' }, PITCH_LIMITS);
+    assert.ok(!b.ok && /words/.test(b.why));
+  }
+  const p = repairPitch({ decision: 'pass', title: '', words: '', reason: 'Not\nmy  scene.' }, PITCH_LIMITS);
+  assert.ok(p.ok && (p.answer as { reason: string }).reason === 'Not my scene.');
+  const n7 = repairPitch({ decision: 'write', title: 'T', words: 'W', reason: '', note: 7 }, PITCH_LIMITS);
+  assert.ok(n7.ok && n7.trims.some((x) => x.path === 'note' && x.predicate === 'isString') && !('note' in n7.answer));
+  const nb = repairPitch({ decision: 'write', title: 'T', words: 'W', reason: '', note: '  ' }, PITCH_LIMITS);
+  assert.ok(nb.ok && nb.trims.some((x) => x.path === 'note' && x.predicate === 'nonEmpty'));
 });
 
 test('repairPitch: the repair table', () => {
