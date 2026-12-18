@@ -1173,3 +1173,11 @@ test('a pass with no reason at all records no trim', () => {
     assert.deepEqual(r.trims, [], String(reason));
   }
 });
+
+test('a pitch prompt rules block runs straight from the mask line to the note line: no reason to post, no title ask, no reply line', () => {
+  const { system } = chatterPrompt(pitchIn(null));
+  const lines = system.split('\n');
+  const mask = lines.findIndex((l) => l.startsWith('You cannot know who is behind any character'));
+  assert.ok(mask > 0, system);
+  assert.match(lines[mask + 1] ?? '', /^You may also leave a note to yourself/);
+});
