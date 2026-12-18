@@ -1,9 +1,12 @@
 /**
- * The effect bands' layers and slots (Task 1): `bandSlot` and `dropSlot` for real elements under jsdom. The plan's
+ * The effect bands' layers and slots (Tasks 1 and 2): `bandSlot` and `dropSlot` for real elements under jsdom, and `useBand` on top of them. The plan's
  * acceptance tests hold the spec's wording; these are the builder's own, written first.
  */
-import { describe, expect, test } from 'vitest';
-import { BAND_Z, EFFECT_BANDS, bandSlot, dropSlot, type EffectBand } from './effect-bands.ts';
+import { createPortal } from 'react-dom';
+import { StrictMode, useRef, type ReactNode } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { BAND_Z, EFFECT_BANDS, bandSlot, dropSlot, useBand, type EffectBand, type SlotKey } from './effect-bands.ts';
 
 const div = () => document.createElement('div');
 const layers = (area: HTMLElement, band: EffectBand) =>
@@ -83,5 +86,143 @@ describe('slots', () => {
     const fresh = bandSlot(area, 'air', { play: 'p', at: 'a' });
     expect(() => dropSlot(air)).not.toThrow();
     expect(area.contains(fresh)).toBe(true);
+  });
+});
+
+describe('useBand', () => {
+  const KEY: SlotKey = { play: 'p1', at: '2026-01-01T00:00:00Z' };
+  const bandLayers = (el: Element, band: string) => Array.from(el.children).filter((c) => c.getAttribute('data-kb-band') === band);
+
+  /** Mounts `useBand` on a host and records the value of every commit. */
+  function Probe(props: { band: EffectBand; k: SlotKey | null; seen?: (HTMLElement | null)[]; portal?: boolean; id?: string }) {
+    const host = useRef<HTMLDivElement>(null);
+    const slot = useBand(host, props.band, props.k);
+    props.seen?.push(slot);
+    return (
+      <div ref={host} data-testid={props.id ?? 'host'}>
+        {props.portal && slot ? createPortal(<i data-testid="piece" />, slot) : null}
+      </div>
+    );
+  }
+  const inArea = (children: ReactNode) => <div data-kb-content-area="" data-testid="area">{children}</div>;
+  const lastOf = <T,>(xs: T[]) => xs[xs.length - 1];
+
+  afterEach(cleanup);
+
+  test('a host in an area gets the air slot of the area, after the first commit', () => {
+    const seen: (HTMLElement | null)[] = [];
+    render(inArea(<Probe band="air" k={KEY} seen={seen} />));
+    const area = screen.getByTestId('area');
+    expect(seen[0]).toBeNull();
+    expect(lastOf(seen)!.parentElement).toBe(bandLayers(area, 'air')[0]);
+    expect(bandSlot(area, 'air', KEY)).toBe(lastOf(seen));
+  });
+
+  test('a host with no area gets its slot in the host element', () => {
+    const seen: (HTMLElement | null)[] = [];
+    render(<Probe band="surface" k={KEY} seen={seen} />);
+    expect(lastOf(seen)!.parentElement).toBe(bandLayers(screen.getByTestId('host'), 'surface')[0]);
+  });
+
+  test('a host in a row layer or cover under the area gets its slot in the host element', () => {
+    for (const cls of ['kb-row-layer', 'kb-row-cover']) {
+      const seen: (HTMLElement | null)[] = [];
+      render(inArea(<div className={cls}><Probe band="air" k={KEY} seen={seen} /></div>));
+      expect(bandLayers(screen.getByTestId('area'), 'air')).toHaveLength(0);
+      expect(bandLayers(screen.getByTestId('host'), 'air')).toHaveLength(1);
+      expect(lastOf(seen)).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  test('two components with one band and key share a slot; it goes with the last of them', () => {
+    function Two(props: { a: boolean; b: boolean }) {
+      return inArea(<>{props.a && <Probe band="air" k={KEY} id="a" />}{props.b && <Probe band="air" k={KEY} id="b" />}</>);
+    }
+    const { rerender } = render(<Two a b />);
+    const area = screen.getByTestId('area');
+    expect(bandLayers(area, 'air')[0]!.children).toHaveLength(1);
+    rerender(<Two a b={false} />);
+    expect(bandLayers(area, 'air')[0]!.children).toHaveLength(1);
+    rerender(<Two a={false} b={false} />);
+    expect(bandLayers(area, 'air')).toHaveLength(0);
+  });
+
+  test('a null key makes no layer; a key arriving gives a slot, and going back drops it', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const { rerender } = render(inArea(<Probe band="air" k={null} seen={seen} />));
+    const area = screen.getByTestId('area');
+    expect(lastOf(seen)).toBeNull();
+    expect(bandLayers(area, 'air')).toHaveLength(0);
+    rerender(inArea(<Probe band="air" k={KEY} seen={seen} />));
+    expect(lastOf(seen)).not.toBeNull();
+    expect(bandLayers(area, 'air')).toHaveLength(1);
+    rerender(inArea(<Probe band="air" k={null} seen={seen} />));
+    expect(lastOf(seen)).toBeNull();
+    expect(bandLayers(area, 'air')).toHaveLength(0);
+  });
+
+  test('a change of play or piece or band gives a new slot and no committed value is null across it', () => {
+    for (const [from, to, band2] of [
+      [KEY, { ...KEY, play: 'p2' }, 'air'],
+      [KEY, { ...KEY, piece: 'lid' }, 'air'],
+      [KEY, KEY, 'thrown'],
+    ] as const) {
+      const seen: (HTMLElement | null)[] = [];
+      const { rerender } = render(inArea(<Probe band="air" k={from} seen={seen} />));
+      const first = lastOf(seen)!;
+      const before = seen.length;
+      rerender(inArea(<Probe band={band2} k={to} seen={seen} />));
+      expect(seen.slice(before - 1).every((s) => s !== null)).toBe(true);
+      expect(lastOf(seen)).not.toBe(first);
+      expect(first.isConnected).toBe(false);
+      expect(lastOf(seen)!.isConnected).toBe(true);
+      cleanup();
+    }
+  });
+
+  test('a change to at or beneath alone asks for nothing: same slot, same holds', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const { rerender, unmount } = render(inArea(<Probe band="air" k={KEY} seen={seen} />));
+    const first = lastOf(seen)!;
+    rerender(inArea(<Probe band="air" k={{ ...KEY, at: '2027-01-01T00:00:00Z', beneath: true }} seen={seen} />));
+    expect(lastOf(seen)).toBe(first);
+    const area = screen.getByTestId('area');
+    unmount();
+    expect(first.isConnected).toBe(false);
+    expect(area.isConnected).toBe(false);
+  });
+
+  test('under StrictMode the holds balance: one component, one hold, gone on unmount', () => {
+    const seen: (HTMLElement | null)[] = [];
+    const { unmount } = render(<StrictMode>{inArea(<Probe band="air" k={KEY} seen={seen} />)}</StrictMode>);
+    const slot = lastOf(seen)!;
+    const area = screen.getByTestId('area');
+    expect(bandLayers(area, 'air')[0]!.children).toHaveLength(1);
+    expect(slot.isConnected).toBe(true);
+    dropSlot(slot);
+    expect(slot.isConnected).toBe(false);
+    bandSlot(area, 'air', KEY);
+    unmount();
+  });
+
+  test('the area is found once per ask: a host that moves is not followed', () => {
+    const seen: (HTMLElement | null)[] = [];
+    render(<>{inArea(<Probe band="air" k={KEY} seen={seen} />)}<div data-kb-content-area="" data-testid="other" /></>);
+    const slot = lastOf(seen)!;
+    screen.getByTestId('other').appendChild(screen.getByTestId('host'));
+    expect(slot.closest('[data-testid="area"]')).toBe(screen.getByTestId('area'));
+  });
+
+  test('a piece portaled into the slot is in the layer, and its click reaches the portal parent', () => {
+    const onClick = vi.fn();
+    function Parent() {
+      return <div onClick={onClick}>{inArea(<Probe band="air" k={KEY} portal />)}</div>;
+    }
+    render(<Parent />);
+    const piece = screen.getByTestId('piece');
+    expect(piece.parentElement!.parentElement!.getAttribute('data-kb-band')).toBe('air');
+    fireEvent.click(piece);
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

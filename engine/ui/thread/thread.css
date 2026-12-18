@@ -388,6 +388,17 @@
  * nested area (an ORIGIN box in a post's body) never inherits its post's bend. A layer that fills the area asks to be bent with `data-kb-bend`. The words
  * box is the one plain block the engine draws the words in: no margin, padding or position of its own, so it changes no layout.
  */
+/*
+ * Every content area is the containing block and the stacking context of the effect bands' layers (docs/plans/2026-12-18-effect-bands-design.md, sections 3 and 4;
+ * engine/ui/cards/effect-bands.ts): a band's layer is absolute in the area, and its z-index (-1 to 40) must stay inside the area's own context, never against
+ * a neighboring post's. `.kb-act-main` and `.kb-origin-area` are isolated already and stand static, as grid and block items; `relative` with no offset moves
+ * nothing. It is written at no weight (`:where`), so an area that a rule of its own positions (absolute, sticky, fixed) keeps its value.
+ */
+:where([data-kb-content-area]) {
+  position: relative;
+  isolation: isolate;
+}
+
 [data-kb-content-area] {
   --kb-bend: none;
   --kb-bend-words: none;

@@ -14,8 +14,9 @@
  * Nothing is kept on the area itself: a slot's key and holds live in WeakMaps here, and the layer is found by its `data-kb-band`.
  * The hook that finds the area for a card's host is `useBand` (Task 2); this file touches no card and no instance.
  */
-import type { RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Id } from '../data/api.ts';
+import { bodyOf } from './body.ts';
 
 /** The bands an effect's piece can be drawn in, bottom to top. The words are the content area's own flow, between `ground` and `surface`. */
 export type EffectBand = 'ground' | 'surface' | 'thrown' | 'air' | 'screen';
@@ -106,7 +107,45 @@ export function dropSlot(slot: HTMLElement): void {
   if (layer !== null && layer.childElementCount === 0) layer.remove();
 }
 
-/** Stub: always null. */
-export function useBand(_host: RefObject<HTMLElement | null>, _band: EffectBand, _key: SlotKey | null): HTMLElement | null {
-  return null;
+/**
+ * The slot for `key` in `band` of the content area `host` stands in (`bodyOf`, engine/ui/cards/body.ts), or in `host`'s own element where it stands in
+ * none (no area above it, or a row's layer or cover between). Null until the host is mounted, and while `key` is null. The slot is state, so it
+ * arrives with the re-render after the first commit. It is dropped when the component unmounts, when `key` becomes null, and when `band`, `key.play`
+ * or `key.piece` change: a new one is asked for first, then the old is dropped, so no committed value is null across the change. `key.at` and
+ * `key.beneath` are read when the slot is asked for, and a change to them alone asks for nothing. The area is found once, when the slot is asked
+ * for: a host that moves is not followed.
+ *
+ * The one effect that asks is not the one that gives back on unmount: a cleanup that ran before the next ask would drop the old slot first. The held
+ * slot is in a ref, and the unmount effect drops it, so StrictMode's mount, cleanup, mount leaves one hold.
+ */
+export function useBand(host: RefObject<HTMLElement | null>, band: EffectBand, key: SlotKey | null): HTMLElement | null {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const held = useRef<HTMLElement | null>(null);
+  const latest = useRef(key);
+  latest.current = key;
+  const asked = key !== null;
+  const play = key?.play;
+  const piece = key?.piece;
+
+  useEffect(() => {
+    const want = latest.current;
+    const old = held.current;
+    let next: HTMLElement | null = null;
+    const el = host.current;
+    if (want !== null && el !== null) next = bandSlot(bodyOf(el) ?? el, band, want);
+    held.current = next;
+    setSlot(next);
+    if (old !== null) dropSlot(old);
+  }, [host, band, asked, play, piece]);
+
+  useEffect(
+    () => () => {
+      const old = held.current;
+      held.current = null;
+      if (old !== null) dropSlot(old);
+    },
+    [],
+  );
+
+  return slot;
 }
