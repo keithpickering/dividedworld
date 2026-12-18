@@ -258,6 +258,19 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     expect(await within(post).findByTestId('cover')).toBeInTheDocument();
   });
 
+  test('a curtain opened in the moment is shut again when the moment is shown again after Back to now (#1941)', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await show(momentOf(w, 'curtain'), 'play-plain');
+    await userEvent.click(await within(post).findByRole('button', { name: 'open the curtain' }));
+    expect(within(post).queryByTestId('cover')).toBeNull();
+    await show(null);
+    await show(momentOf(w, 'curtain'), 'play-plain');
+    expect(await within(post).findByTestId('cover')).toBeInTheDocument();
+  });
+
   test('a moment\'s Cover is told it stands in a moment, its release refuses and sends nothing; a live Cover is not told', async () => {
     const w = world(['curtain']);
     const released = vi.spyOn(w.fake, 'releaseEffect');
@@ -305,7 +318,7 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     expect(await within(post).findByTestId('cover')).toBeInTheDocument();
   });
 
-  test('two moments of different plays on one post keep their own fold state', async () => {
+  test('two moments of different plays on one post keep their own fold state, and each starts from its landing state when shown (#1941)', async () => {
     const w = world(['folder', 'folderb']);
     open(w);
     const post = await article();
@@ -317,6 +330,6 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     await show(momentOf(w, 'folderb'), 'play-folderb');
     expect(await bar()).toHaveAttribute('aria-expanded', 'false');
     await show(momentOf(w, 'folder'), 'play-folder');
-    expect(await bar()).toHaveAttribute('aria-expanded', 'true');
+    expect(await bar()).toHaveAttribute('aria-expanded', 'false');
   });
 });
