@@ -136,7 +136,9 @@ describe('the tail', () => {
     expect(cursor()).not.toBeNull();
     expect(block()!.lastElementChild).toBe(cursor());
     const css = read('./tail.css');
-    expect(css).not.toMatch(/tear|text-shadow|data-kb-typing/u);
+    /* A shadow was the tear's means; the one the sheet may name is `none`, which keeps a card's bright-ink outline off the tail (issue #1902). */
+    expect(css).not.toMatch(/tear|text-shadow:(?!\s*none;)|data-kb-typing/u);
+    expect(css).toMatch(/\.dw-ywst \{[^}]*text-shadow: none;/u);
     /* The blink is the only animation left. */
     expect([...css.matchAll(/@keyframes\s+([\w-]+)/gu)].map((m) => m[1])).toEqual(['dw-ywst-blink']);
   });
