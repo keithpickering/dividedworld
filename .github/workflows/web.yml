@@ -34,13 +34,15 @@ jobs:
     # tests, the prices were two weeks old, and the busiest of seven shards took 23 minutes. Repriced from release run
     # 48235508352, the check put the busiest of seven at 20.4 minutes, so the matrix went to ten, at 14.3 minutes.
     # The prices are refreshed nightly by release.yml's `prices` job.
+    # On 2026-12-18 the suite was 8,470 tests and the check put the busiest of ten at 20.3 minutes, past the hard line, so
+    # the matrix went to fourteen, the fewest that the check puts within the budget, at 14.5 minutes.
     # The build's check (tools/check-e2e-cost.mjs) reports when the suite needs another shard, and fails past 20 minutes.
     # The total comes from strategy.job-total, so the matrix is the one list: to add a shard, add a number to it.
     # tools/check-release-workflows.mjs holds that shape (issue #605).
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     timeout-minutes: 30
     steps:
