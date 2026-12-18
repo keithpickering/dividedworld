@@ -34,6 +34,7 @@ import { watchFramed } from '../cards/framed.ts';
 import { useKayfa } from '../context.tsx';
 import { GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
+import { floatOnScroll } from '../glass/float.ts';
 import { light as pageLight, type Light, type LightWrite } from '../glass/light.ts';
 import { useFeel } from '../glass/motion.ts';
 import { play, type MoveName } from '../glass/moves.ts';
@@ -341,6 +342,14 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
       control.current = null;
     };
   }, [id, lights, watched]);
+
+  /* The float (prototype, glass/float.ts): the band trails the page's scroll by a moment, so it reads as glass over the board's window. Only where its entrance may play: not with the feel off or motion reduced. */
+  const pace = feel?.pace ?? 0;
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !entrance) return;
+    return floatOnScroll(el, pace);
+  }, [entrance, pace]);
 
   /* The feel goes off, or motion is reduced, while the band waits or plays: it is at rest at once. */
   useEffect(() => { if (!entrance) control.current?.settle(); }, [entrance]);
