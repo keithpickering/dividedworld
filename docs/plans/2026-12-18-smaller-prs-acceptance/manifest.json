@@ -1,0 +1,93 @@
+{
+  "plan": "docs/plans/2026-12-18-smaller-prs-plan.md",
+  "boundary": {
+    "1": [
+      "tools/acceptance.mjs",
+      "tools/check-acceptance.mjs"
+    ],
+    "2": [
+      "tools/acceptance.mjs",
+      "tools/check-acceptance-red.mjs"
+    ],
+    "3": [
+      "tools/check-mutants.mjs"
+    ],
+    "4": [
+      "tools/check-mutants.mjs"
+    ],
+    "5": [
+      "engine/flags.ts",
+      "engine/ui/where.ts",
+      "supabase/functions/_shared/where.ts",
+      "tools/check-flags.mjs"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/tools/acceptance.mjs.stub.patch",
+      "target": "tools/acceptance.mjs",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/tools/check-mutants.mjs.stub.patch",
+      "target": "tools/check-mutants.mjs",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/tools/acceptance-plan-prs.acceptance.test.ts",
+      "target": "tools/acceptance-plan-prs.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/acceptance-lay-pr.acceptance.test.ts",
+      "target": "tools/acceptance-lay-pr.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/check-mutants-nearest.acceptance.test.ts",
+      "target": "tools/check-mutants-nearest.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/check-mutants-untested.acceptance.test.ts",
+      "target": "tools/check-mutants-untested.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/flags.ts",
+      "target": "engine/flags.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/where.ts",
+      "target": "engine/ui/where.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/_shared/where.ts",
+      "target": "supabase/functions/_shared/where.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/tools/check-flags.mjs",
+      "target": "tools/check-flags.mjs",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/tools/flags.acceptance.test.ts",
+      "target": "tools/flags.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    }
+  ]
+}
