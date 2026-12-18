@@ -42,7 +42,7 @@ function endWords(why: unknown, by: unknown): EndWords {
     case 'expired': return { story: 'drain', word: 'Ran out', cap: 'gone', hollow: false, how: 'it ran out' };
     case 'reversed': return { story: 'struck', word: 'Reversed', cap: 'down', hollow: false, how: by === 'admin' ? 'an admin reversed it' : 'it was reversed' };
     case 'overturned': return { story: 'struck', word: 'Overturned', cap: 'down', hollow: false, how: 'it was overturned on appeal' };
-    case 'unmet': return { story: 'short', word: 'Stripped', cap: 'down', hollow: false, how: 'its demand was not met by its check' };
+    case 'unmet': return { story: 'short', word: 'Stripped', cap: 'down', hollow: false, how: 'its demand was not met in time' };
     case 'superseded': return { story: 'handover', word: 'Set aside', cap: 'hand', hollow: true, how: 'it ended at the handover' };
     case 'spent': return { story: 'handover', word: 'Used up', cap: 'hand', hollow: true, how: 'it was used up at the handover' };
     default: return { story: 'struck', word: 'Ended', cap: 'down', hollow: false, how: 'it ended' };

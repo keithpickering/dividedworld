@@ -125,7 +125,7 @@ export const ReversedPhone: Story = onPhone('reversed', 'Reversed, phone 390 × 
 /** It was overturned on appeal (the `struck` look). */
 export const Overturned: Story = at('overturned');
 export const OverturnedPhone: Story = onPhone('overturned', 'Overturned, phone 390 × 844');
-/** Its demand was not met by its check (the `short` look). */
+/** Its demand was not met in time (the `short` look). */
 export const Unmet: Story = at('unmet');
 export const UnmetPhone: Story = onPhone('unmet', 'Unmet, phone 390 × 844');
 /** It ended at a handover (the `handover` look), set aside. */
