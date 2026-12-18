@@ -46,6 +46,27 @@ describe('a conferGroup move\'s post', () => {
     expect(post.querySelector('.kb-move-tag')).toBeNull();
   });
 
+  test('draws no plain line of its own under a band that holds the move, the band\'s sentence being the line', async () => {
+    const w = world();
+    const thread = (await w.fake.act(w.move))!.thread;
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
+    const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
+    await waitFor(() => expect(bandOf(post).querySelector('.kb-event-line')).toHaveTextContent('Put Pipewrench in Trial Members, barred from General.'));
+    expect(post.querySelector('.kb-move-plain')).toBeNull();
+  });
+
+  test('draws its own plain line, and its tag, when the page holds no band for the move', async () => {
+    const w = world();
+    const thread = (await w.fake.act(w.move))!.thread;
+    const real = w.fake.threadPage.bind(w.fake);
+    w.fake.threadPage = async (...args) => { const page = (await real(...args))!; return { ...page, moves: [] }; };
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
+    const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
+    expect(post.previousElementSibling?.hasAttribute('data-kb-move') ?? false).toBe(false);
+    await waitFor(() => expect(post.querySelector('.kb-move-plain')).toHaveTextContent('The Boss put Pipewrench in Trial Members, barred from posting on General.'));
+    expect(post.querySelector('.kb-move-tag')).not.toBeNull();
+  });
+
   test('says a Mod when a Mod made it', async () => {
     const w = world('mod');
     const thread = (await w.fake.act(w.move))!.thread;

@@ -166,6 +166,28 @@ describe('at rest', () => {
   });
 });
 
+describe('the controls', () => {
+  const controls = () => document.querySelector('.kb-event-controls');
+
+  test('a band with no Replay and no link down draws no controls box', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    render(bands(mband(inForce)));
+    expect(controls()).toBeNull();
+  });
+
+  test('a link down to the end is drawn in the controls box, and so is Replay where the entrance can play', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const down = <a href="#end">Down to the end</a>;
+    const view = render(<RouterProvider><KayfaProvider value={world}><MoveBand move={inForce} star={<i />} meta={<a href="#m">#4</a>} line={<span>The line.</span>} keeper={null} down={down} /></KayfaProvider></RouterProvider>);
+    expect(controls()).toContainElement(screen.getByRole('link', { name: 'Down to the end' }));
+    expect(screen.queryByRole('button', { name: 'Replay' })).toBeNull();
+    view.unmount();
+    document.documentElement.removeAttribute('data-kb-motion');
+    render(bands(mband(inForce)));
+    expect(controls()).toContainElement(screen.getByRole('button', { name: 'Replay' }));
+  });
+});
+
 describe('the entrance', () => {
   test('framed for 300ms it opens the window, and ends at rest with its story\'s hit', async () => {
     render(bands(mband(inForce)));

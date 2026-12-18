@@ -2664,6 +2664,26 @@ describe('moves, a staff member and the admin queue', () => {
     expect((await fake.movesLog('director')).rows.find((r) => r.act === move)?.end).toMatchObject({ why: 'unmet', by: 'check' });
   });
 
+  test('an ended move\'s entry in the admin ended list carries the queue id it landed from', async () => {
+    const { fake, admin } = world();
+    const bundled = fake.seed.move('director', { board: 'general', name: 'Bundled Hall', bundle: { id: 'b1', name: 'Both' } });
+    fake.seed.endMove(bundled, { why: 'expired' });
+    fake.signInAs(admin);
+    const entry = (await fake.adminQueue()).ended.find((e) => e.act === bundled);
+    expect(entry?.id).toBe(2);
+  });
+
+  test('a spent move ended with no one named is ended by the handover, and an expired one by the tick', async () => {
+    const { fake, admin, move } = world();
+    const other = fake.seed.move('director', { board: 'general', name: 'Other Hall' });
+    fake.seed.endMove(move, { why: 'spent' });
+    fake.seed.endMove(other, { why: 'expired' });
+    fake.signInAs(admin);
+    const ended = (await fake.adminQueue()).ended;
+    expect(ended.find((e) => e.act === move)?.by).toBe('handover');
+    expect(ended.find((e) => e.act === other)?.by).toBe('tick');
+  });
+
   test('a move\'s notice has its top three reactions and the demand\'s progress, counting characters and never a staff member', async () => {
     const { fake, move } = world();
     const notice = await fake.moveNotice(move);

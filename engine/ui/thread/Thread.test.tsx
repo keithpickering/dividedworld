@@ -4075,6 +4075,25 @@ describe('the move band, the rest of its live path', () => {
     expect(asked.mock.calls.filter(([ids]) => ids.includes(w.move))).toHaveLength(1);
   });
 
+  test('a live keep for a move the page lacks is kept when the read of that move answers without it', async () => {
+    const w = moved();
+    const successor = w.fake.seed.staff('boss2', 'The New Boss', 'boss');
+    const thread = await threadOf(w.fake, w.move);
+    const real = w.fake.threadPage.bind(w.fake);
+    w.fake.threadPage = async (...args) => { const page = (await real(...args))!; return { ...page, moves: [] }; };
+    const asked = vi.spyOn(w.fake, 'movesNow');
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const tapped = tapThread(w.fake);
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    see(sentinel(), true);
+    expect(moveBands()).toHaveLength(0);
+    deliver(() => tapped().onAct?.(live(thread, 2, successor, { kind: 'move_keep', targetActId: w.move, payload: {}, currentPayload: {}, createdAt: '2026-10-29T13:00:00Z' })));
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    expect(asked.mock.calls.filter(([ids]) => ids.includes(w.move))).toHaveLength(1);
+    await waitFor(() => expect(moveBands()[0]).toHaveTextContent('The New Boss kept it'));
+  });
+
   test('a live move that arrives twice before its read is answered is read once', async () => {
     const w = moved();
     const second = w.fake.seed.move('boss', { board: 'general', name: 'Second Spot' });
@@ -4092,6 +4111,15 @@ describe('the move band, the rest of its live path', () => {
     deliver(() => tapped().onAct?.(heardEnd(thread, w.move, 2, { why: 'expired', by: 'tick', progress: { done: 'two', of: 5, met: false } })));
     await waitFor(() => expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull());
     expect(moveBands()[0]).toHaveTextContent('NOT RECORDED');
+  });
+
+  test('an end whose payload count is null (none was recorded) still turns the band over and draws the strip', async () => {
+    const w = moved(true);
+    const { tapped, thread } = await start(w);
+    deliver(() => tapped().onAct?.(heardEnd(thread, w.move, 2, { why: 'expired', by: 'tick', progress: null })));
+    await waitFor(() => expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull());
+    expect(moveBands()[0]).toHaveTextContent('NOT RECORDED');
+    await waitFor(() => expect(strips()).toHaveLength(1));
   });
 
   test('a whole count on an end is shown', async () => {
