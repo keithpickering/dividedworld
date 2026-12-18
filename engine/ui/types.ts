@@ -16,6 +16,7 @@ import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
 import type { Alert, TrophySprite } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
 import type { TipKey } from './tips/keys.ts';
+import type { FloatTuning } from './glass/float.ts';
 
 /**
  * The cues of an event band's entrance (thread/event-timeline.ts's `EventCue`, which it is held to: the band indexes `eventBand.cues` by that type, so a list that drifts does not compile). Named here, not imported, so this
@@ -563,6 +564,8 @@ export interface FeelTokens {
   readonly ease: string;
   /** Where a thing lands with a spring (stiffness, damping); absent means eased. */
   readonly spring?: { readonly stiffness: number; readonly damping: number };
+  /** How the floating bands trail the scroll: the spring's stiffness and damping ratio, and the reach in px (float.ts). An override replaces it whole. */
+  readonly float: FloatTuning;
   /** How far an enter travels, px. */
   readonly distance: number;
   /** The blur an enter clears, px. */
