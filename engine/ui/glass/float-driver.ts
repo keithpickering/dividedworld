@@ -92,7 +92,5 @@ function stopPiece(el: HTMLElement): void {
   window.removeEventListener('scroll', onScroll);
   if (frameId !== null) cancelAnimationFrame(frameId);
   frameId = null;
-  lastAt = null;
-  tuning = null;
-  spring = FLOAT_AT_REST;
+  tuning = null; // the scroll, clock and spring are reset by the next first registration
 }
