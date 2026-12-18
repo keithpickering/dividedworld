@@ -4,9 +4,10 @@
  * and a soft tracking line over the whole content area, a read-out (REW while the rewind runs, then PLAY and the point's date) at its top right, and, the first time a play is drawn on
  * a page, a 600 ms rewind of streaks running right to left.
  *
- * Where. One layer fills the post's content area border to border, placed the way Feelin' Fab's foil is (engine/ui/cards/body.ts: `bodyOf`, `bodyBox`,
- * `placeLayer`, marked `data-kb-effect-ink` so the thread's CSS lifts it over the words), in a thread and in a spun thread's ORIGIN box alike, and
- * clipped to it: nothing is drawn outside the area. Every part takes no pointer, so a link or a spoiler in the words stays pressable. A ResizeObserver
+ * Where. One layer fills the post's content area border to border, in a thread and in a spun thread's ORIGIN box alike, and clipped to it: nothing is
+ * drawn outside the area. It is drawn in the area's `screen` band (engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md), the top
+ * band, so the tape lies over every other card's piece, the smoke included: the whole post is watched as a recording. Where there is no area the band is
+ * in the effect's own box. Every part takes no pointer, so a link or a spoiler in the words stays pressable. A ResizeObserver
  * places the layer again when the area's size changes.
  *
  * The date is the play's `rewindAt` (its payload's `rewind_at`, a time), written in the reader's own time zone. The read-out is a picture of the
@@ -16,8 +17,10 @@
  * A play's moment and a History version row draw the tape but never the streak: nothing in them arrives.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { inPlayOrder, playOver, useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { osdOf, readOut } from './readout.ts';
@@ -41,12 +44,14 @@ export function TimeMachineEffect(props: EffectProps) {
   const now = props.moment ? props.moment.at : clock;
   const none = useMemo(() => new Set<string>(), []);
   const latest = props.plays.filter((p) => !playOver(p, now, none)).reduce<(typeof props.plays)[number] | undefined>((best, p) => (best === undefined || inPlayOrder(best, p) < 0 ? p : best), undefined);
-  return latest ? <Taped key={latest.id} {...props} id={latest.id} at={latest.rewindAt}>{props.children}</Taped> : <>{props.children}</>;
+  return latest ? <Taped key={latest.id} {...props} id={latest.id} playedAt={latest.playedAt} at={latest.rewindAt}>{props.children}</Taped> : <>{props.children}</>;
 }
 
-function Taped({ id, at, moment, still, children }: EffectProps & { id: string; at: string | undefined }) {
+function Taped({ id, playedAt, at, moment, still, children }: EffectProps & { id: string; playedAt: string; at: string | undefined }) {
   const host = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
+  /* The tape is the medium the post is seen through: the top band, over the smoke (effect bands design, section 2). */
+  const slot = useBand(host, 'screen', useMemo(() => ({ play: id, at: playedAt }), [id, playedAt]));
   const reduced = useMotionReduced();
   const date = at === undefined ? '' : readOut(at);
 
@@ -62,9 +67,11 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
   /* The read-out: REW while the rewind runs (never under reduced motion, which has no rewind), PLAY with the date otherwise. */
   const osd = osdOf(at, fresh && !reduced);
 
-  /* The layer is the content area's box, placed again whenever the area's size changes. */
+  /* The layer fills its slot, which is the content area's padding box (or the effect's own box where there is no area): placed from the slot's corner at the
+     area's size, again whenever the area's size changes. It is drawn once the slot has come, a commit after the first. */
   useLayoutEffect(() => {
-    const el = host.current!, lay = layer.current!;
+    const el = host.current!, lay = layer.current;
+    if (!lay) return;
     /* The area is found afresh each time (a takeover may move it), and watched while it is the one found. */
     let watched: HTMLElement | null = null;
     const size = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
@@ -76,36 +83,38 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
         watched = area;
       }
       const box = bodyBox(el, area);
-      placeLayer(lay, box);
+      placeLayer(lay!, { left: 0, top: 0, w: box.w, h: box.h });
       /* The streaks travel the area's whole width (time-machine.css). */
-      lay.style.setProperty('--dw-tm-w', `${box.w}px`);
+      lay!.style.setProperty('--dw-tm-w', `${box.w}px`);
       /* The band drifts the area's whole height, by transform (time-machine.css), so the drift costs no layout. */
-      lay.style.setProperty('--dw-tm-h', `${box.h}px`);
-      stripOf(el, lay);
+      lay!.style.setProperty('--dw-tm-h', `${box.h}px`);
+      stripOf(el, lay!);
     }
     size?.observe(el);
     fit();
     return () => size?.disconnect();
-  }, []);
+  }, [slot]);
 
   /* The strip holds the read-out: where its boxes wrap (a narrow area), or the face arrives, the strip grows to their bottom edge, so no word lies under them. The read-out's
      width does not depend on the strip, so the padding it sets cannot change what it measures. */
   const osdKey = osd === null ? '' : `${osd.word}${osd.date ?? ''}`;
   useLayoutEffect(() => {
-    const el = host.current!, lay = layer.current!;
+    const el = host.current!, lay = layer.current;
+    if (!lay) return;
     stripOf(el, lay);
     const out = lay.querySelector('.dw-tm-readout');
     if (!out || typeof ResizeObserver !== 'function') return;
     const seen = new ResizeObserver(() => stripOf(el, lay));
     seen.observe(out);
     return () => seen.disconnect();
-  }, [osdKey]);
+  }, [osdKey, slot]);
 
   return (
     <div ref={host} className="dw-tm">
       {children as ReactNode}
       {date !== '' && <span className="kb-visually-hidden">Showing this post as it was on {date}</span>}
-      <div ref={layer} className="dw-tm-layer" data-kb-effect-ink="" aria-hidden="true">
+      {slot && createPortal(
+      <div ref={layer} className="dw-tm-layer" aria-hidden="true">
         <div className="dw-tm-scan" />
         {!reduced && <div className="dw-tm-track" />}
         <div className="dw-tm-foot" />
@@ -123,7 +132,7 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
             {osd.date !== null && <span className="dw-tm-osd">{osd.date}</span>}
           </div>
         )}
-      </div>
+      </div>, slot)}
     </div>
   );
 }
