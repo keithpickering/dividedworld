@@ -5,9 +5,9 @@
  * parsed BBCode (slog.ts), a character at a time, and an image loads in green phosphor a band a press.
  * An image's box is laid out at its full height from the first press, hidden with the untyped text, and revealed band by band, so the post does not grow mid-mash.
  *
- * The box. The terminal fills the post's content area border to border (CLAUDE.md, "An effect fills the post, border to border"): two layers, a ground under
- * the words and the scanlines over them, are placed over the area `bodyOf` finds and `bodyBox` measures, in a thread and in a spun thread's ORIGIN box alike
- * (each is that box's own area), and over the host where there is no area (a moment, History). The words are the terminal's own text, in the flow, so the
+ * The box. The terminal fills the post's content area border to border (CLAUDE.md, "An effect fills the post, border to border"): the ground, with the corners and the glow, lies under
+ * the words in the area's `ground` band slot (`useBand`, engine/ui/cards/effect-bands.ts), which fills the area, so they are placed from the slot's own corner; the scanlines and the layers over the words stay
+ * the host's, placed over the area `bodyOf` finds and `bodyBox` measures, in a thread and in a spun thread's ORIGIN box alike (each is that box's own area), and over the host where there is no area (a moment, History). The words are the terminal's own text, in the flow, so the
  * post has its height from the first press: what has not been typed is laid out hidden after the cursor, so no line breaks later than it will when it has typed.
  *
  * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`), the badge (its own picture, centered on the foot) and a drive lamp that

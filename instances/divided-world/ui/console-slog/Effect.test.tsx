@@ -742,6 +742,26 @@ describe('Console Slog in its monitor', () => {
     expect(at('drive')).toEqual(['330px', '175px', '24px', '24px']);
   });
 
+  test('in a content area that lies off the host\'s corner, the ground, corners and glow are placed from the band slot\'s own corner, and the layers over the words from the host\'s', () => {
+    measure();
+    /* The host is 400 x 200; the area is 380 x 150 with its corner at (10, 40) in the host. */
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const [l, t, w, h] = this.classList.contains('dw-slog') ? [0, 0, 400, 200] : this.hasAttribute('data-kb-content-area') ? [10, 40, 380, 150] : this.classList.contains('dw-slog-bar') ? [0, 0, 100, 10] : [0, 0, 0, 0];
+      return { left: l, right: l + w, top: t, bottom: t + h, width: w, height: h, x: l, y: t, toJSON: () => ({}) };
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-content-area') ? 380 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-content-area') ? 150 : 0; });
+    mount({ area: true });
+    const at = (n: string) => ['left', 'top', 'width', 'height'].map((k) => layer(n).style[k as 'left']);
+    /* The slot fills the area, so its own corner is (0, 0); the corners and the glow lie inside the bezel (16, 16, 16, 30). */
+    expect(at('ground')).toEqual(['0px', '0px', '380px', '150px']);
+    expect(at('corners')).toEqual(['16px', '16px', '348px', '104px']);
+    expect(at('glow')).toEqual(['16px', '16px', '348px', '104px']);
+    /* The layers over the words are the host's children, so they carry the area's offset in it. */
+    expect(at('bezel')).toEqual(['10px', '40px', '380px', '150px']);
+    expect(at('scan')).toEqual(['10px', '40px', '380px', '150px']);
+  });
+
   test('a press that types lights the drive lamp for 90 ms and no longer', () => {
     timed();
     sized();

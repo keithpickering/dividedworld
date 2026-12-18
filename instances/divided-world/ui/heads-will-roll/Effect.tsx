@@ -7,8 +7,8 @@
  * band, in front of the post (engine/ui/cards/effect-bands.ts, `useBand`): both are portaled into slots that fill the area's padding box, so they are placed at the slot's own corner. The layer takes no pointer but its heads
  * (their own `pointer-events`, since a slot and its layer take none), so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits every path to the box at its far point.
  *
- * Over ink. The heads are the post's reactions row, loose, so they stand where the row does: the engine nests this effect outside every other card's (`nestOrder`, for
- * `CardUi.drawsReactions`), so no card's words hold them and none that makes its words inert while they are covered (Whoops!'s ink) takes their presses, and the layer carries
+ * Over ink. The heads are the post's reactions row, loose, and they stand in the area's `thrown` band slot, in front of the post and after its words and signature in the DOM (the order `useBand` gives), so
+ * no card's words hold them and none that makes its words inert while they are covered (Whoops!'s ink) takes their presses, and the layer carries
  * `data-kb-over-ink`, so another card's ink lies under them and a press on a head starts no scrub there. The layer takes no pointer itself, so a press beside every head is the ink's.
  *
  * The heads. Each chip of the deck (`EffectProps.reactions`) is a head, and the React tile is the last one. A head is its emoji alone, floating in the space like a planet, with no
