@@ -350,6 +350,25 @@ test.describe('Hot Box on a phone, selecting', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect(landed.unselectable, 'the words under the press\'s own clearing stay out of its selection').toBe(true);
   });
+
+  /* The same with a finger that drifts a few px while it is held: the clearing that moves with it, and its wake, are still the press's own when the words are judged again during the press. */
+  test('a first long-press that drifts a few px does not make selectable the words its own clearing opens', async ({ page }) => {
+    await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+    const p = await wordPoint(page, 'contest');
+    await settled(page, { loops: true });
+    expect((await pieceAt(page, p)).unselectable).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x - 4, y: p.y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p.x - 2, y: p.y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p.x, y: p.y }] });
+    await page.waitForTimeout(300);
+    /* Something judges the words again while the finger is down (a picture in the words loading, which the engine hears in capture): the drifted clearing is judged as the press's own. */
+    await wordsBox(page).evaluate((box) => { box.firstElementChild!.dispatchEvent(new Event('load')); });
+    await page.waitForTimeout(100);
+    const landed = await pieceAt(page, p);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(landed.unselectable, 'the words under the drifted clearing stay out of its selection').toBe(true);
+  });
 });
 
 /**

@@ -812,6 +812,19 @@ describe('what the field is given', () => {
     expect(rest.vy ?? 0).toBe(0);
   });
 
+  test('a finger dragged right gives its clearing a velocity along x, as a mouse does', () => {
+    const s = setup();
+    pointer(host(s), 'pointerdown', 200, 250, 'touch');
+    act(() => { vi.advanceTimersByTime(16); });
+    pointer(host(s), 'pointermove', 240, 250, 'touch');
+    act(() => { vi.advanceTimersByTime(16); });
+    pointer(host(s), 'pointermove', 280, 250, 'touch');
+    act(() => { runFrame(); });
+    const c = clearingAt(280, 150);
+    expect(c.vx!).toBeGreaterThan(2000);
+    expect(c.vx!).toBeLessThan(3000);
+  });
+
   test('a touch bursts within 260 ms of landing and not after', () => {
     const s = setup();
     touch(s, 200, 300);
@@ -3323,11 +3336,36 @@ describe('what the smoke covers, said to the engine', () => {
     expect(at(s, 300, 300, 4000)).toBe(true);
   });
 
+  /* A finger drifting during a long-press keeps its clearing and the wake it leaves named for that press: neither opens the press that made them, and both open the next. */
+  test('a touch that drifts a few px keeps its clearing and its wake its own press\'s: they do not open that press', () => {
+    const s = setup();
+    stamped(host(s), 'pointerdown', 300, 400, 'touch', 1000);
+    pointer(host(s), 'pointermove', 304, 400, 'touch');
+    /* Then on, well clear of where it was, so the point it left there is the wake alone. */
+    pointer(host(s), 'pointermove', 460, 400, 'touch');
+    expect(at(s, 460, 300, 1000), 'the moved clearing').toBe(true);
+    expect(at(s, 304, 300, 1000), 'the wake behind it').toBe(true);
+    expect(at(s, 460, 300, 2000), 'the next press: the clearing opens it').toBe(false);
+    expect(at(s, 304, 300, 2000)).toBe(false);
+  });
+
   test('a pen or mouse press with no hover first is not let through by the clearing it opens itself', () => {
     const s = setup();
     stamped(host(s), 'pointerdown', 300, 400, 'mouse', 500);
     expect(at(s, 300, 300, 500)).toBe(true);
     expect(at(s, 300, 300, 600)).toBe(false);
+  });
+
+  test('a pen or mouse press with no hover first that drags keeps its wake its own press\'s, as a finger does', () => {
+    const s = setup();
+    stamped(host(s), 'pointerdown', 300, 400, 'mouse', 500);
+    pointer(host(s), 'pointermove', 304, 400, 'mouse');
+    /* Then on, well clear of where it was, so the point it left there is the wake alone. */
+    pointer(host(s), 'pointermove', 460, 400, 'mouse');
+    expect(at(s, 460, 300, 500), 'the moved clearing').toBe(true);
+    expect(at(s, 304, 300, 500), 'the wake behind it').toBe(true);
+    expect(at(s, 460, 300, 600), 'the next press: the clearing opens it').toBe(false);
+    expect(at(s, 304, 300, 600)).toBe(false);
   });
 
   test('forced colors judges a press by the hard discs: a clearing more open than not', () => {

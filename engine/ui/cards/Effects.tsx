@@ -512,7 +512,7 @@ const WINDOW_MOST = 4;
  *
  * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver), when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
  * the renderer cutting its own spans changes none, so its own redrawing never wakes it) and when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
- * Every press is noted on a post with a cover on (a post that is not split pays nothing more), and while a primary press is down every judgment of the selection side is made with its stamp, as the press leaves the cover: on a post
+ * Every primary press is noted on a post with a cover on (not one with Shift, one on something lifted over the words, or another button's; a post that is not split pays nothing more), and while it is down every judgment of the selection side is made with its stamp, as the press leaves the cover: on a post
  * split from the start and on one that becomes split under it (Hot Box's first touch opening a clearing), whatever judges it (a version, a picture, a resize), and its `selectstart` is its own.
  * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener):
  * - A press (`pointerdown`, not one with Shift, which extends a selection), with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press
@@ -607,7 +607,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const was = shown.current;
     const old = latest.current;
     const read = reuse(all.length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES, was.unread, old.unread);
-    /* A judgment while a press noted on this box is down is made as the press leaves the cover (`selecting`), the post split from the start or split under it (Hot Box's first touch opening a clearing). */
+    /* A judgment while a primary press noted on this box is down is made as the press leaves the cover (`selecting`), the post split from the start or split under it (Hot Box's first touch opening a clearing). */
     const split = all.some(splits);
     /* With no cover whose `reading` is a different judgment the two are one: not measured twice, and the same array. */
     const selectable = split ? reuse(judgeWords(box, 'data-kb-at', selecting), was.covered, old.covered) : read;
@@ -619,7 +619,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   useLayoutEffect(() => { judge(); }, [judge, on, now.version]);
 
   /*
-   * On a press on a post with a cover on: noted (`pressed`, `pressedAt`), with its end heard while it is down, its pointerup or cancel, or for one whose pointerup is lost (let go outside the window) the next move with no
+   * On a primary press on a post with a cover on (not one with Shift or on something lifted over the words): noted (`pressed`, `pressedAt`), with its end heard while it is down, its pointerup or cancel, or for one whose pointerup is lost (let go outside the window) the next move with no
    * button down or the next press elsewhere. That is all a post that is not split pays. While the post is split, the `at` judgment again, as the cover stands just before the press (see above); a post that only holds a
    * stretch it was split in (`lingering`) lets a primary press draw it free, since the press replaces the selection.
    */
