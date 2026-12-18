@@ -8,7 +8,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import * as roster from './roster.ts';
 
-const { rosterCommentary, rosterPrompt } = roster;
+const { rosterPrompt } = roster;
+/** Read through the namespace with the signature under test, so the file type-checks against a roster.ts that has not taken the post limit yet: a case then fails, not the file. */
+const rosterCommentary = roster.rosterCommentary as unknown as (answer: unknown, postMaxLength: number) => { readonly text: string | null; readonly trims: readonly { readonly path: string; readonly predicate: string; readonly before: number; readonly after: number }[] };
 
 /** Text whose trimmed length is exactly n, with no sentence end in it. */
 const exact = (n: number): string => `${'ab '.repeat(n)}`.slice(0, n - 1) + 'z';
