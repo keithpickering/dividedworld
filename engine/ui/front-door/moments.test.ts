@@ -38,6 +38,6 @@ describe('stagedMoment', () => {
     assert.deepEqual(m.above, []);
   });
   test('NaN, a negative, a fraction and a play past the last are refused', () => {
-    for (const j of [Number.NaN, -1, 0.5, 1]) assert.throws(() => stagedMoment(act('p'), [act('a')], j), RangeError, `play ${j}`);
+    for (const j of [Number.NaN, -1, 0.5, 1]) assert.throws(() => stagedMoment(act('p'), [act('a')], j), { name: 'RangeError', message: `play ${j} is not one of the post's 1` });
   });
 });

@@ -30,7 +30,6 @@ export function stagedPostAt(i: number, n: number): string {
 
 /** When post `i`'s play `j` (0-based, in list order) landed: `j + 1` minutes after `stagedPostAt(i, n)`. */
 export function stagedPlayAt(i: number, j: number, n: number): string {
-  checkPost(i, n);
   if (!Number.isInteger(j) || j < 0 || j >= PLAYS_IN_A_DAY) throw new RangeError(`play ${j} is not a place in a post of the door`);
   return new Date(Date.parse(stagedPostAt(i, n)) + (j + 1) * MINUTE).toISOString();
 }
