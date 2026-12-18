@@ -51,8 +51,8 @@ const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** The slots' order in a layer: `beneath` first, then `at`, then `play`, then `piece` with an absent one before any name. */
 function before(a: SlotKey, b: SlotKey): boolean {
   if (!!a.beneath !== !!b.beneath) return !!a.beneath;
-  const order = cmp(a.at, b.at) || cmp(a.play, b.play) || cmp(a.piece ?? '', b.piece ?? '');
-  return order < 0 || (order === 0 && a.piece === undefined && b.piece !== undefined);
+  const order = cmp(a.at, b.at) || cmp(a.play, b.play) || Number(a.piece !== undefined) - Number(b.piece !== undefined) || cmp(a.piece ?? '', b.piece ?? '');
+  return order < 0;
 }
 
 function layerOf(area: HTMLElement, band: EffectBand): HTMLElement | null {

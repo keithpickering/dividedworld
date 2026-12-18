@@ -73,6 +73,15 @@ describe('slots', () => {
     expect(names(area, 'air')).toEqual(['c', 'a', 'a/lid', 'b']);
   });
 
+  test('an absent piece goes before an empty-named one, asked in either order', () => {
+    for (const first of [{ piece: '' }, {}]) {
+      const area = div();
+      bandSlot(area, 'air', { play: 'a', at: '2026-01-01', ...first });
+      bandSlot(area, 'air', { play: 'a', at: '2026-01-01', ...('piece' in first ? {} : { piece: '' }) });
+      expect(names(area, 'air')).toEqual(['a', 'a/']);
+    }
+  });
+
   test('a drop empties the layer, leaves other bands and other areas, and a repeat drop is harmless', () => {
     const area = div();
     const other = div();
