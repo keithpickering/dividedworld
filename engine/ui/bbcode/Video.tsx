@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Video as VideoData, VideoProvider } from '../../bbcode/video.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { usePictureLoading } from '../pictures.ts';
 
 const REL = 'noopener noreferrer nofollow ugc';
 
@@ -31,6 +32,8 @@ function frameSrc(v: VideoData): string {
 
 export function Video({ video }: { readonly video: VideoData }) {
   const [playing, setPlaying] = useState(false);
+  /* The thumbnail is a picture like any in a post: eager under a fold (../pictures.ts). The player stays lazy: it is drawn only once pressed, in an open row. */
+  const thumbLoading = usePictureLoading();
   const player = useRef<HTMLIFrameElement & HTMLVideoElement>(null);
   useEffect(() => { if (playing) player.current?.focus(); }, [playing]);
   const name = NAMES[video.provider];
@@ -65,7 +68,7 @@ export function Video({ video }: { readonly video: VideoData }) {
     <div className="kb-bb-video" data-provider={video.provider}>
       <div className="kb-bb-video-box">
         {video.provider === 'youtube' && (
-          <img className="kb-bb-video-thumb" src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`} alt="" loading="lazy" referrerPolicy="no-referrer" />
+          <img className="kb-bb-video-thumb" src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`} alt="" loading={thumbLoading} referrerPolicy="no-referrer" />
         )}
         <div className="kb-bb-video-face" data-kb-quotable="hidden">
           {video.provider !== 'youtube' && <span>▶ {name} video: {labelOf(video.url)}</span>}

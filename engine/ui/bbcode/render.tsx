@@ -27,6 +27,7 @@ import { Link } from '../router.tsx';
 import { Video } from './Video.tsx';
 import { useCoverPieces, type CoveredRange } from './cover.tsx';
 import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
+import { usePictureLoading } from '../pictures.ts';
 import './bbcode.css';
 
 /** A screen's drawing of a mention: who is named (the id lowercased) and the name typed. */
@@ -66,6 +67,8 @@ interface ImageCount {
   secrets: ReadonlyMap<string, SecretEntry>;
   /** The screen's drawing of a mention, if it gave one. */
   readonly mention: BbCodeProps['mention'];
+  /** How an `[img]` loads: eagerly under a fold, else lazily (../pictures.ts). */
+  readonly loading: 'eager' | 'lazy';
 }
 
 const NO_SECRETS: ReadonlyMap<string, SecretEntry> = new Map();
@@ -403,7 +406,7 @@ function node(n: BbNode, key: number, quoteHead: BbCodeProps['quoteHead'], layer
     case 'img':
       /* The parser keeps what the player wrote, http: included; the page's img-src is https only (web/headers.ts), so an http: image would be a broken picture. A link to it is what can be shown; its "image: " words are the page's, and an image has no words in a post's text, so a highlight leaves them out (a quote holds only the post's own words, forged-quotes design, section 4). */
       if (/^http:/i.test(n.src)) return <a key={key} href={n.src} rel={REL} referrerPolicy="no-referrer" data-kb-quotable="hidden">image: {n.src}</a>;
-      return <img key={key} className="kb-bb-img" src={n.src} alt={altFor(n.src)} loading="lazy" referrerPolicy="no-referrer" data-kb-img={imgs.n++} />;
+      return <img key={key} className="kb-bb-img" src={n.src} alt={altFor(n.src)} loading={imgs.loading} referrerPolicy="no-referrer" data-kb-img={imgs.n++} />;
     case 'video': return <Video key={key} video={n.video} />;
     case 'quote':
       return (
@@ -464,6 +467,7 @@ export const BbCode = memo(function BbCode({ text, quoteHead, mention, forged }:
   /* The verdict is keyed by its ids, so a list made again with the same ids does not parse the words again. */
   const verdict = forged && forged.length > 0 ? forged.join(',') : '';
   const secrets = useSecrets();
+  const loading = usePictureLoading();
   const tree = useMemo(() => parse(text, undefined, verdict === '' ? undefined : new Set(verdict.split(','))), [text, verdict]);
   const runs = useTextLayers();
   const cover = useCoverPieces();
@@ -485,5 +489,5 @@ export const BbCode = memo(function BbCode({ text, quoteHead, mention, forged }:
   const standing = useMemo(() => (!walk ? null : spans && anyStands ? standingTrails(walk.text.length, runs, spans) : NO_STANDING), [walk, spans, anyStands, runs]);
   const marked = useMemo(() => (!walk ? null : spans && anyMarks ? markPlaces(walk.text.length, runs, spans) : NO_MARKS), [walk, spans, anyMarks, runs]);
   const layered = walk && standing && marked ? { text: walk.text, offsets: walk.offsets, stretches, drawn: new Set<Stretch>(), ...standing, ...marked, cover: cover.on ? cover.covered : null } : undefined;
-  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets, mention })}</div>;
+  return <div className="kb-bb">{nodes(tree, quoteHead, layered, { n: 0, secrets, mention, loading })}</div>;
 });

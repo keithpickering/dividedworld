@@ -11,13 +11,15 @@ import { Link } from './router.tsx';
 import { usePlayer } from './player.tsx';
 import { useBoot } from './boot.tsx';
 import { useKayfa, useKayfaIfAny } from './context.tsx';
+import { usePictureLoading } from './pictures.ts';
 import './mini.css';
 
 /** A character's square avatar, or its initial where it has none. Decoration: the name beside it says who. */
 export function Mini({ character, name }: { readonly character: Character | undefined; readonly name: string }) {
+  const loading = usePictureLoading();
   return (
     <span className="kb-mini" aria-hidden="true">
-      {character?.avatarSquare ? <img src={character.avatarSquare} alt="" loading="lazy" /> : <span className="kb-mini-none">{name.slice(0, 1)}</span>}
+      {character?.avatarSquare ? <img src={character.avatarSquare} alt="" loading={loading} /> : <span className="kb-mini-none">{name.slice(0, 1)}</span>}
     </span>
   );
 }
