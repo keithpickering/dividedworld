@@ -138,6 +138,9 @@ interface World {
   wordAnswers?: Record<string, { answer: string | null; reason: string | null }>;
   /** Fields the digest adds over the default one (0433: polls, plays, standouts and the rest), spread over it. */
   digest?: Record<string, unknown>;
+  /** What pitches_left and pitch_boards answer (default: no room in the week, no boards). */
+  pitchesLeft?: number;
+  pitchBoards?: { slug: string; name: string }[];
 }
 function fakeDb(w: World = {}) {
   const calls: { fn: string; args: Record<string, any> }[] = [];
@@ -206,6 +209,8 @@ function fakeDb(w: World = {}) {
         case 'staff_career': return (w.career ?? { led: [], offices: [] }) as T;
         case 'character_faces': return {} as T;
         case 'staff_memory_latest': return (w.memories?.[String(args.staff)] ?? null) as T;
+        case 'pitches_left': return (w.pitchesLeft ?? 0) as T;
+        case 'pitch_boards': return (w.pitchBoards ?? []) as T;
         case 'bank_now': return (w.bank ?? 5.9) as T;
         case 'boss_trophies': return (w.trophies ?? []) as T;
         case 'trophy_award_facts': return (w.trophyFacts ?? { barred: [], given: [] }) as T;
@@ -1914,4 +1919,59 @@ test('a farewell window, a due beat and an inheritance due each cause a meeting 
   await held({ arc: { beats: [{ key: 'some-beat', mini: false, due: true }], heldBack: [] } }, 'pivotal');
   await held({ inheritanceDue: [{ act: 'a', kind: 'renameBoard', params: {}, by: 'x', landedAt: '2026-10-01T00:00:00Z', expiresAt: null }] }, 'pivotal');
   await held({ endsIn: 20 * H, handoffFacts: FACTS }, 'pivotal');
+});
+
+/* The pitch (the staff pitches plan, Task 5): the facts the prompt and the repair are given, and what the run keeps. */
+const PITCH_BOARDS = [{ slug: 'video-games', name: 'Video Games' }];
+const pitchAnswer = (pitch: unknown) => ({ ...answer([]), pitch });
+const pitchRun = async (w: World, reply: unknown, inst: Instance = quiet) => {
+  const d = fakeDb({ offices: OFFICES, pitchesLeft: 2, pitchBoards: PITCH_BOARDS, ...w });
+  const m = fakeModels(reply);
+  const out = await run(d.db, m.models, inst, SLOT, clock, noFeeds);
+  return { d, m, out, applied: d.state.applied[0]?.payload as Record<string, any> | undefined, staff: m.chats.find((c) => 'orders' in ((c.schema as any)?.properties ?? {}))?.system as string };
+};
+
+test('the pitchable personas are the posting ones whose voice is chat, each with its newest memory\'s hobby and its roster beats', async () => {
+  const voiced: Instance = { ...quiet, system: { ...quiet.system, roster: quiet.system.roster.map((p) => (p.key === MOD_A ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  const r = await pitchRun({ memories: { [MEMBER_A]: memory('knitting') } }, pitchAnswer(undefined), voiced);
+  const member = quiet.system.roster.find((p) => p.key === MEMBER_A)!;
+  assert.match(r.staff, new RegExp(`^- ${MEMBER_A}: .*\\. Hobby: knitting\\. Beats: ${member.beats.join(', ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'm'));
+  assert.ok(!new RegExp(`^- ${MOD_A}: .*\\. Hobby:`, 'm').test(r.staff), 'an old voice is not offered');
+  assert.match(r.staff, /^- video-games: Video Games$/m);
+});
+
+test('the pitch is sent to apply_meeting with the feed title as its source, and the outcome says what the database said', async () => {
+  const feeds: Instance = { ...quiet, system: { ...quiet.system, feeds: [{ name: 'F', url: 'https://f.test/' }] } };
+  const d = fakeDb({ offices: OFFICES, pitchesLeft: 1, pitchBoards: PITCH_BOARDS });
+  const m = fakeModels(pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'knitting', source: 'f2' }));
+  const feed = (async () => new Response('<rss><channel><item><title>One</title></item><item><title>Two</title></item></channel></rss>')) as unknown as typeof fetch;
+  const out = await run(d.db, m.models, feeds, SLOT, clock, feed);
+  assert.deepEqual(d.state.applied[0]!.payload.pitch, { staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'knitting', source_kind: 'feed', source_text: 'Two' });
+  assert.equal(out.pitch, 'none', 'the fake database says nothing of a pitch');
+});
+
+test('with no room in the week no persona is offered and a pitch is not sent', async () => {
+  const r = await pitchRun({ pitchesLeft: 0 }, pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'x', source: '' }));
+  assert.ok(!('pitch' in r.applied!));
+  assert.equal(r.d.count('staff_memory_latest'), 1 + 0, 'no persona\'s memory is read for a pitch nobody can make');
+});
+
+test('a database error reading pitches_left costs the pitch only, with a note naming the read; a transport failure stops the run', async () => {
+  const r = await pitchRun({ failOn: 'pitches_left' }, pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'x', source: '' }));
+  assert.equal(r.out.status, 'ok');
+  assert.ok(!('pitch' in r.applied!));
+  assert.ok(r.out.notes.some((n: string) => n.includes('pitches_left')));
+  const d = fakeDb({ offices: OFFICES, pitchesLeft: 2 });
+  const rpc = d.db.rpc.bind(d.db);
+  (d.db as any).rpc = async (fn: string, a: any) => { if (fn === 'pitch_boards') throw new TransportError('pitch_boards: the network dropped'); return rpc(fn, a); };
+  await assert.rejects(() => run(d.db, fakeModels(pitchAnswer(undefined)).models, quiet, SLOT, clock, noFeeds), TransportError);
+});
+
+test('the calendar\'s day is shown only where the instance has a calendar, and a day source is sent as year and line', async () => {
+  const cal = { memorialYears: 10, entries: [{ day: '11-01', year: 1985, kind: 'release' as const, names: ['X'], line: 'X came out.', source: 'S' }] };
+  const r = await pitchRun({}, pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'x', source: 'd1' }), { ...quiet, system: { ...quiet.system, calendar: cal } });
+  assert.match(r.m.chats[0]!.messages[0]!.content, /^- \[d1\] 1985 \(release\): X came out\.$/m);
+  assert.deepEqual([r.applied!.pitch.source_kind, r.applied!.pitch.source_text], ['day', '1985: X came out.']);
+  const none = await pitchRun({}, pitchAnswer(undefined), { ...quiet, system: { ...quiet.system, calendar: undefined } });
+  assert.ok(!none.m.chats[0]!.messages[0]!.content.includes('On this day'));
 });
