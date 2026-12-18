@@ -3870,3 +3870,137 @@ describe('the debut band', () => {
     });
   });
 });
+
+/* ------------------------------------------------------------ the move band (docs/plans/2026-12-17-move-band-plan.md, Task 8) ---- */
+describe('the move band', () => {
+  const moveBands = () => [...document.querySelectorAll<HTMLElement>('[data-kb-move]')];
+  const strips = () => [...document.querySelectorAll<HTMLElement>('[data-kb-strip]')];
+  /** A Boss's move in a thread of The System's board, with the world signed in as a reader. */
+  function moved() {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    const boss = fake.seed.staff('boss', 'The Boss', 'boss');
+    fake.signInAs(me);
+    const move = fake.seed.move('boss', { board: 'general', name: 'Pointless Toast Palace', body: 'Behold the new name.' });
+    return { fake, boss, move };
+  }
+  const threadOf = async (fake: Fake, act: Id) => (await fake.actsById([act]))[0]!.thread;
+  const openMove = async (w: ReturnType<typeof moved>) => {
+    const thread = await threadOf(w.fake, w.move);
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    return thread;
+  };
+  /** An Act of the move's thread as a live listener hears it: its end or its keep. */
+  const heardEnd = (thread: Id, move: Id, seq: number, over: Partial<Act> = {}): Act => live(thread, seq, null, { kind: 'move_end', targetActId: move, payload: { why: 'expired', by: 'tick' }, currentPayload: { why: 'expired', by: 'tick' }, createdAt: '2026-10-29T13:00:00Z', ...over });
+
+  test('a page with a move draws one band before its post, and the post has no tag', async () => {
+    const w = moved();
+    await openMove(w);
+    const first = await screen.findByRole('article', { name: /^Post 1 /u });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    const band = moveBands()[0]!;
+    expect(band).toHaveClass('kb-act', 'kb-act-move');
+    expect(band).toHaveAttribute('data-kb-event', '');
+    expect(band.tagName).not.toBe('ARTICLE');
+    expect(band.querySelector('.kb-event-window')).not.toBeNull();
+    expect(band.nextElementSibling).toBe(first);
+    expect(band).toHaveTextContent('Pointless Toast Palace');
+    expect(first.querySelector('.kb-move-tag')).toBeNull();
+    expect(first).toHaveTextContent('Behold the new name.');
+    expect(strips()).toHaveLength(0);
+  });
+
+  test('a move that ended on the page draws a strip at its end, and the band its ended look', async () => {
+    const w = moved();
+    w.fake.seed.endMove(w.move, { why: 'expired' });
+    await openMove(w);
+    await screen.findByRole('article', { name: /^Post 2 /u });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull();
+    expect(strips()).toHaveLength(1);
+    expect(strips()[0]).toHaveAttribute('data-kb-strip', 'ended');
+    expect(strips()[0]).toHaveTextContent('Pointless Toast Palace');
+    const article = post(2);
+    expect(article.querySelector('.kb-postbit, .kb-postbit-system, .kb-act-meta')).toBeNull();
+    expect(article).toContainElement(strips()[0]!);
+    const up = within(strips()[0]!).getByRole('link', { name: /The move/u });
+    expect(up).toHaveAttribute('href', threadHref(await threadOf(w.fake, w.move), 1, 1));
+  });
+
+  test('an end on a later page draws its strip with the move\'s sentence, and its band is not on that page', async () => {
+    const w = moved();
+    const thread = await threadOf(w.fake, w.move);
+    for (let i = 0; i < 25; i++) w.fake.seed.post(thread, null, `staff note ${i}`);
+    w.fake.seed.endMove(w.move, { why: 'met' });
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}?page=2` });
+    await screen.findByRole('article', { name: /^Post 27 /u });
+    await waitFor(() => expect(strips()).toHaveLength(1));
+    expect(moveBands()).toHaveLength(0);
+    expect(strips()[0]).toHaveTextContent('Pointless Toast Palace');
+    const up = within(strips()[0]!).getByRole('link', { name: /The move/u });
+    expect(up).toHaveAttribute('href', threadHref(thread, 1, 1));
+  });
+
+  test('a live end turns the band over and adds the strip', async () => {
+    const w = moved();
+    const tapped = tapThread(w.fake);
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const thread = await openMove(w);
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    see(sentinel(), true);
+    const band = moveBands()[0]!;
+    expect(band.querySelector('[data-kb-move-state="force"]')).not.toBeNull();
+    deliver(() => tapped().onAct?.(heardEnd(thread, w.move, 2)));
+    await screen.findByRole('article', { name: /^Post 2 /u });
+    await waitFor(() => expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull());
+    expect(moveBands()).toEqual([band]);
+    expect(strips()).toHaveLength(1);
+    expect(strips()[0]).toHaveAttribute('data-kb-strip', 'ended');
+  });
+
+  test('a live keep swaps the band\'s star for the keeper\'s', async () => {
+    const w = moved();
+    const successor = w.fake.seed.staff('boss2', 'The New Boss', 'boss');
+    const tapped = tapThread(w.fake);
+    const thread = await openMove(w);
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    see(sentinel(), true);
+    deliver(() => tapped().onAct?.(live(thread, 2, successor, { kind: 'move_keep', targetActId: w.move, payload: {}, currentPayload: {}, createdAt: '2026-10-29T13:00:00Z' })));
+    await waitFor(() => expect(moveBands()[0]).toHaveTextContent('The New Boss kept it'));
+    expect(strips().map((s) => s.getAttribute('data-kb-strip'))).toEqual(['kept']);
+    expect(strips()[0]).toHaveTextContent('Kept by The New Boss');
+  });
+
+  test('a page read that answers after a live end it does not hold does not undo it', async () => {
+    const w = moved();
+    const thread = await threadOf(w.fake, w.move);
+    for (let i = 0; i < 25; i++) w.fake.seed.post(thread, null, `staff note ${i}`);
+    const tapped = tapThread(w.fake);
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    /* The next page is read as the server read it before the end: it still has the move in force. */
+    const real = w.fake.threadPage.bind(w.fake);
+    const before = (await real(thread, { page: 1 }, null, []))!.moves;
+    expect(before[0]!.end).toBeNull();
+    w.fake.threadPage = async (...args) => { const page = (await real(...args))!; return { ...page, moves: before }; };
+    deliver(() => tapped().onAct?.(heardEnd(thread, w.move, 28)));
+    await waitFor(() => expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull());
+    await userEvent.click(screen.getAllByRole('link', { name: 'Continue to page 2' })[0]!);
+    await screen.findByRole('article', { name: /^Post 26 /u });
+    expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull();
+  });
+
+  test('a page whose moves lacks a move draws its post with its tag and no band', async () => {
+    const w = moved();
+    const thread = await threadOf(w.fake, w.move);
+    const real = w.fake.threadPage.bind(w.fake);
+    w.fake.threadPage = async (...args) => ({ ...(await real(...args))!, moves: [] });
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    const first = await screen.findByRole('article', { name: /^Post 1 /u });
+    expect(moveBands()).toHaveLength(0);
+    expect(first.querySelector('.kb-move-tag')).not.toBeNull();
+  });
+});

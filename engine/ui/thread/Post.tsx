@@ -8,9 +8,10 @@
  * A post is memoized on its Act, its person and its layout, and its reactions read their own tally
  * from the tallies store, so a reaction re-renders the post it is on and nothing else.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
 import { MoveTag } from '../board/MoveNotice.tsx';
+import { MoveSentence } from '../board/MoveSentence.tsx';
 import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
 import { PostMarks, type FormAsk } from '../cards/Marks.tsx';
 import { AppealCtx, ViolationNotice } from '../cards/Visit.tsx';
@@ -21,7 +22,7 @@ import type { CardPlay } from '../cards/types.ts';
 import { quoteStop } from '../../rules/cards.ts';
 import { isPost, type Instance } from '../../rules/types.ts';
 import { EditPost } from '../composer/EditPost.tsx';
-import type { Act, Id, MyHiddenVersion, Visit } from '../data/api.ts';
+import type { Act, Id, MoveNow, MyHiddenVersion, Visit } from '../data/api.ts';
 import { useNarrow } from '../media.ts';
 import { landPost } from '../shine/landing.ts';
 import { usePlayer } from '../player.tsx';
@@ -29,6 +30,10 @@ import { Postbit, Signature, type PostbitLayout, type PostbitPerson } from '../p
 import { shortDate } from '../postbit/dates.ts';
 import { Avatar } from '../glass/Avatar.tsx';
 import { EventBand } from './EventBand.tsx';
+import { MoveBand } from './MoveBand.tsx';
+import { MoveStrip } from './MoveStrip.tsx';
+import { moveStrip } from './move-card.ts';
+import { ActIndex, useLocated } from './locate.tsx';
 import { debutCard, eventCard, isEvent } from './event.ts';
 import { Link } from '../router.tsx';
 import { Origin } from '../spin/Origin.tsx';
@@ -36,7 +41,6 @@ import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
 import { SpunInto } from '../spin/SpunInto.tsx';
 import { ReactionRowScope, Reactions } from '../reactions/Reactions.tsx';
 import { useLooseReactions } from './loose.ts';
-import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { lowerFirst } from '../copy-words.ts';
 import { cardNameOf } from '../../rules/card-names.ts';
 import { useKayfa } from '../context.tsx';
@@ -47,7 +51,7 @@ import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from
 import { moveOffice } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
 import { ConcealingLate, ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
-import { AnnounceLine, LastEdited, MoveEndLine, MoveKeepLine, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
+import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
@@ -80,7 +84,7 @@ const nameOf = (act: Act, person: PostbitPerson | undefined, staff: string) => (
 function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, visit }: {
   /** What the post's own player may read of it while hidden: undefined while it is read, null for nothing more than the note. */
   readonly own: MyHiddenVersion | null | undefined; readonly marks: ReactNode; readonly visit: Visit | undefined; readonly act: Act; readonly name: string; readonly spoken: string; readonly person: PostbitPerson | undefined; readonly editing: boolean; readonly onEdit: () => void; readonly onDone: () => void }) {
-  const { thread, perPage, summary, tallies, mine, changed, plays, faceOf, nameOf: casterName } = useThread();
+  const { thread, perPage, summary, tallies, mine, changed, plays, faceOf, moves, nameOf: casterName } = useThread();
   const { api, ui, instance } = useKayfa();
   const narrow = useNarrow();
   const owner = useOwnerOf();
@@ -121,14 +125,15 @@ function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, 
     /* A draw or a wash is a surface's layer, drawn by its card's effect on the post it is on: it is nothing to draw as a post. */
     case 'draw':
     case 'wash': return null;
-    case 'move_end': return <MoveEndLine act={act} />;
-    case 'move_keep': return <MoveKeepLine name={name} pronouns={person?.character.pronouns ?? ENGINE_DEFAULT_PRONOUNS} />;
+    /* The end or the keep of a move is a strip of the glass, in its place in the thread (the move band design, section 3). */
+    case 'move_end':
+    case 'move_keep': return <MoveStripRow act={act} keeper={act.kind === 'move_keep' && person ? name : null} />;
     case 'move':
-      /* The Boss's move: its stock line in its own voice, under the glass's label of the move, which the engine's catalog words and the Boss cannot change. */
+      /* The Boss's move: its stock line in its own voice. Under the glass's label of the move, which the engine's catalog words and the Boss cannot change, unless the page holds the move and its band says both. */
       return (
         <>
-          <MoveTag kind={text(act.payload.kind)} office={moveOffice(act.payload)} />
-          <GroupMoveLine act={act} office={moveOffice(act.payload)} />
+          {moves?.has(act.id) !== true && <MoveTag kind={text(act.payload.kind)} office={moveOffice(act.payload)} />}
+          {moves?.has(act.id) !== true && <GroupMoveLine act={act} office={moveOffice(act.payload)} />}
           <BbCode text={text(act.currentPayload.body)} quoteHead={quoteHead} mention={mentionOf} forged={forgedList(act.currentPayload)} />
           <Reactions act={act.id} author={act.character} authorName={spoken} tallies={tallies} mine={mine} />
           {person && <Signature text={person.character.signature} />}
@@ -266,9 +271,13 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
 export const ActArticle = memo(function ActArticle({ act, person, layout, slid, nested, nestedPerson }: Props & { readonly nested?: Under | undefined; readonly nestedPerson?: PostbitPerson | undefined }) {
   const play = nested?.play;
   const cut = useMemo<Cut | undefined>(() => (play === undefined ? undefined : { parent: act.id, seq: act.seq!, play }), [play, act.id, act.seq]);
+  /* A move the page holds is drawn as a band before its post; one it does not (a read that failed) is the post with its tag, as it was. */
+  const { moves } = useThread();
+  const move = act.kind === 'move' ? moves?.get(act.id) : undefined;
   return (
     <>
       {(act.kind === 'post' || act.kind === 'spin') && person?.entrance === act.id && <DebutBand act={act} person={person} />}
+      {move && <MoveRow act={act} move={move} />}
       <PostArticle act={act} person={person} layout={layout} slid={slid} />
       {nested && <PostArticle act={nested.act} person={nestedPerson} layout={layout} slid={false} cut={cut} />}
     </>
@@ -299,6 +308,73 @@ function DebutBand({ act, person }: { readonly act: Act; readonly person: Postbi
         </>}
       />
     </div>
+  );
+}
+
+/** The move's sentence, as the thread names its boards and the character a group move names, with its full stop. */
+function MoveLine({ move }: { readonly move: MoveNow }) {
+  const { boardNames, nameOf } = useThread();
+  const who = typeof move.params['character'] === 'string' ? nameOf(move.params['character']) : undefined;
+  return <><MoveSentence kind={move.kind} params={move.params} boards={boardNames ?? []} tense="done" act={move.act} {...(who !== undefined ? { character: who } : {})} />.</>;
+}
+
+/**
+ * A move the page holds is a band of the glass (the move band design, sections 2 and 3): a row of its own before the move's article, as the debut's is, drawn past the frame as a reveal's is (thread.css).
+ * It holds its own date and permalink; the star is the face of the one who holds the move now, the keeper once it was kept. A link down names where it ended or was kept, where the page holds that Act.
+ */
+function MoveRow({ act, move }: { readonly act: Act; readonly move: MoveNow }) {
+  const { thread, perPage, faceOf, nameOf } = useThread();
+  const { api, ui } = useKayfa();
+  const narrow = useNarrow();
+  const where = useContext(ActIndex);
+  const holder = move.keep?.character ?? move.character;
+  const name = holder === null ? ui.copy.staffWord : nameOf(holder);
+  const keeper = move.keep ? nameOf(move.keep.character) : null;
+  const seq = act.seq!;
+  const ended = move.end ? where(move.end.act) : undefined;
+  const kept = move.keep ? where(move.keep.act) : undefined;
+  const to = ended ?? kept;
+  const down = to === undefined ? undefined : (
+    <Link className="kb-move-down" to={threadHref(to.thread, pageOf(to.seq, perPage), to.seq)}>{ended ? 'How it ended' : 'The keep'}</Link>
+  );
+  return (
+    <div className="kb-act kb-act-move" data-kb-event="" data-kb-move="">
+      <MoveBand
+        move={move} keeper={keeper} {...(down ? { down } : {})}
+        star={<Avatar src={faceOf(holder)} name={name} />}
+        line={<MoveLine move={move} />}
+        meta={<>
+          <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>{' '}
+          <Link className="kb-act-number" to={threadHref(thread, pageOf(seq, perPage), seq)} aria-label={`Permalink to post #${seq}`}>#{seq}</Link>
+        </>}
+      />
+    </div>
+  );
+}
+
+/**
+ * The strip at a move's end or keep (the move band design, section 3), in the Act's own place: the move's sentence, a link up to the move and the Act's own date and permalink. Where the page does not hold
+ * the move, the line is empty and the link goes to the move by its id.
+ */
+function MoveStripRow({ act, keeper }: { readonly act: Act; readonly keeper: string | null }) {
+  const { thread, perPage, moves } = useThread();
+  const { api } = useKayfa();
+  const narrow = useNarrow();
+  const target = act.targetActId;
+  const move = target === null ? undefined : moves?.get(target);
+  const found = useLocated(move === undefined ? target : null);
+  const at = move === undefined ? found ?? undefined : { thread: move.thread, seq: move.seq };
+  const seq = act.seq!;
+  return (
+    <MoveStrip
+      strip={moveStrip({ kind: act.kind as 'move_end' | 'move_keep', payload: act.payload }, keeper)}
+      line={move ? <MoveLine move={move} /> : null}
+      toMove={at ? <Link to={threadHref(at.thread, pageOf(at.seq, perPage), at.seq)}>↑ The move</Link> : null}
+      meta={<>
+        <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>
+        <Link className="kb-act-number" to={threadHref(thread, pageOf(seq, perPage), seq)} aria-label={`Permalink to post #${seq}`}>#{seq}</Link>
+      </>}
+    />
   );
 }
 
@@ -354,7 +430,9 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   }, [editing]);
   /* A band is drawn by `Body` and holds its own date and permalink: no postbit, no date row. */
   const band = isEvent(act);
-  const plain = act.kind === 'unmask' || band;
+  /* The strip at a move's end or keep is a bar of the glass in the Act's own place: the article is plain, with no postbit and no date row, as a band's is. */
+  const strip = act.kind === 'move_end' || act.kind === 'move_keep';
+  const plain = act.kind === 'unmask' || band || strip;
   /* The staff tip (docs/plans/2026-11-29-staff-tip-design.md, section 2): asked on the office bar of a Core's postbit (the Administrator or Moderator bar), or on the group span where the Core holds no office, once it is fully in view,
      while the staff are on and the tip is unseen. The span is the postbit's own (found by its class after render, so nothing is handed to
      Postbit and its memo holds); the stand-in a veil shows (office `anonymous`) draws no span, so it is left out here as well. The watch is
@@ -441,6 +519,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
       data-kb-parity={seq % 2 === 0 ? 'even' : 'odd'}
       data-kb-kind={act.kind}
       data-kb-event={band ? '' : undefined}
+      data-kb-move-strip={strip ? '' : undefined}
       data-kb-ruling={rulingOf(act) ?? undefined}
       data-kb-postbit={layout}
       data-kb-arrived={slid ? 'slide' : undefined}
@@ -458,7 +537,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
         {!plain && (person
           ? <Postbit person={person} layout={layout} marks={characterMarks} />
           : <div className="kb-postbit-system"><span className="kb-postbit-name">{name}</span></div>)}
-        {!band && (
+        {!band && !strip && (
           <header className="kb-act-meta" data-kb-cell="line">
             <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>
             {!folding && marks}

@@ -5,7 +5,6 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BbCode, type QuoteOf } from '../bbcode/render.tsx';
 import { forgedList } from '../../bbcode/quoted.ts';
-import { words, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, Tail } from '../data/api.ts';
 import { VersionEffects } from '../cards/Effects.tsx';
@@ -215,22 +214,6 @@ export function AnnounceLine({ act, name }: { readonly act: Act; readonly name: 
   const { instance } = useKayfa();
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
   return <p className="kb-act-line">{name} {announceWords(text(act.payload.what), text(act.payload.was), text(act.payload.class), className, act.payload.ahead === true)}</p>;
-}
-
-/** The plain record that a move is over, in the engine's words and never the Boss's (the log never lies): how it ended, by whom. */
-export function MoveEndLine({ act }: { readonly act: Act }) {
-  const why = text(act.payload.why);
-  const how = why === 'met' ? 'its demand was met'
-    : why === 'expired' ? 'it ran out'
-    : why === 'superseded' ? 'it ended at the handover'
-    : why === 'spent' ? 'it was used up at the handover'
-    : text(act.payload.by) === 'admin' ? 'an admin reversed it' : 'it was reversed';
-  return <p className="kb-act-line">A move has ended: {how}.</p>;
-}
-
-/** A Boss keeping a move of an earlier Boss after a handover: the plain record, in the engine's words. */
-export function MoveKeepLine({ name, pronouns }: { readonly name: string; readonly pronouns: PronounSet }) {
-  return <p className="kb-act-line">{name} kept a move of an earlier Boss. The move is now {words(pronouns).theirs}.</p>;
 }
 
 export { Debuts };

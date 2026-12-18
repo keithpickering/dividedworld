@@ -3,7 +3,7 @@
  * (the Boss, or a Mod) and a plain line naming the character, the group and the board by name; the ruling on an apology is the staff member's post under an ACCEPTED or REJECTED
  * label in the move's label style. The staff member's words are its own and may bluff; the label and the plain line are the engine's and never do.
  */
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { LoadedThread } from '../loaded.tsx';
@@ -15,6 +15,13 @@ const GROUPS = [
   { key: 'trialMembers', name: 'Trial Members', badge: 'Trial Member', color: '#d2691e', stripe: true, staff: false },
   { key: 'staff', name: 'Test Cores', color: '#d4a017', stripe: false, staff: true },
 ];
+
+/** The band the page draws before a move's post: the move's label and its sentence are its (the move band design, section 3), and the post under it has no tag. */
+const bandOf = (post: HTMLElement): HTMLElement => {
+  const band = post.previousElementSibling as HTMLElement | null;
+  if (!band || !band.hasAttribute('data-kb-move')) throw new Error('no band before the move\'s post');
+  return band;
+};
 
 function world(office: 'boss' | 'mod' = 'boss') {
   const fake = buildWorld({ groups: GROUPS });
@@ -33,8 +40,10 @@ describe('a conferGroup move\'s post', () => {
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
     const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
     expect(post).toHaveAttribute('data-kb-kind', 'move');
-    expect(within(post).getByText('The Boss moved a member')).toBeInTheDocument();
-    expect(await within(post).findByText('The Boss put Pipewrench in Trial Members, barred from posting on General.')).toBeInTheDocument();
+    const band = bandOf(post);
+    expect(within(band).getByText('The Boss moved a member')).toBeInTheDocument();
+    await waitFor(() => expect(band.querySelector('.kb-event-line')).toHaveTextContent('Put Pipewrench in Trial Members, barred from General.'));
+    expect(post.querySelector('.kb-move-tag')).toBeNull();
   });
 
   test('says a Mod when a Mod made it', async () => {
@@ -42,9 +51,10 @@ describe('a conferGroup move\'s post', () => {
     const thread = (await w.fake.act(w.move))!.thread;
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
     const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
-    expect(within(post).getByText('A Mod moved a member')).toBeInTheDocument();
-    expect(await within(post).findByText('A Mod put Pipewrench in Trial Members, barred from posting on General.')).toBeInTheDocument();
-    expect(post).not.toHaveTextContent('Boss');
+    const band = bandOf(post);
+    expect(within(band).getByText('A Mod moved a member')).toBeInTheDocument();
+    await waitFor(() => expect(band.querySelector('.kb-event-line')).toHaveTextContent('Put Pipewrench in Trial Members, barred from General.'));
+    expect(band).not.toHaveTextContent('Boss');
   });
 });
 
@@ -55,8 +65,9 @@ describe('the role a move names is the office it landed under', () => {
     const thread = (await w.fake.act(w.move))!.thread;
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
     const post = (await screen.findByText('Sit in the corner, Pipewrench.')).closest('article')!;
-    expect(within(post).getByText('A Mod moved a member')).toBeInTheDocument();
-    expect(await within(post).findByText('A Mod put Pipewrench in Trial Members, barred from posting on General.')).toBeInTheDocument();
+    const band = bandOf(post);
+    expect(within(band).getByText('A Mod moved a member')).toBeInTheDocument();
+    await waitFor(() => expect(band.querySelector('.kb-event-line')).toHaveTextContent('Put Pipewrench in Trial Members, barred from General.'));
   });
 
   test('a move with no stamped office (made before the stamp) says the Boss', async () => {
@@ -65,7 +76,7 @@ describe('the role a move names is the office it landed under', () => {
     const thread = (await w.fake.act(bare))!.thread;
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, settings: { groups: GROUPS } });
     const post = (await screen.findByText('Old move.')).closest('article')!;
-    expect(within(post).getByText('The Boss moved a member')).toBeInTheDocument();
+    expect(within(bandOf(post)).getByText('The Boss moved a member')).toBeInTheDocument();
   });
 });
 
