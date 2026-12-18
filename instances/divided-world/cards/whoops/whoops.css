@@ -25,8 +25,8 @@
 /*
  * The ink is one canvas for each band near the viewport of each layer that is not gone (`data-kb-band`, `data-kb-layer`), and the suds one canvas over the
  * box. They are drawn in each play's slot of the `surface` band (engine/ui/cards/effect-bands.ts), which fills the body's padding box over the words, so the effect
- * places them from the slot's corner (inline left, top, width and height) and a later play's slot lies over an earlier one's, the suds in the top play's. The sheet
- * sets no z-index among them: the order of the slots is the order of the plays. They mark themselves `data-kb-effect-ink`, which sets no stacking of its own here.
+  * places them from the slot's corner (inline left, top, width and height) and a later play's slot lies over an earlier one's, the suds in the top play's. The sheet
+ * sets no z-index among them: the order of the slots is the order of the plays. They mark themselves `data-kb-effect-ink`, whose thread rule (`z-index: 1`, engine/ui/thread/thread.css) applies to them but is harmless: each canvas lies in a slot of its own, which orders it.
  */
 .kb-whoops-ink,
 .kb-whoops-suds {

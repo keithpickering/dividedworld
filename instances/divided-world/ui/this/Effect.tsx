@@ -201,6 +201,16 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
       if (gap.getClientRects().length === 0 || (typeof gap.checkVisibility === 'function' && !gap.checkVisibility())) note.removeAttribute('data-placed');
       else shown.add(play.id);
     }
+    /* The note lies in a slot that fills the area's padding box, and is placed against `.dw-this`: its corner from the slot's, and its width. This is written before the note's height is read, so the height is the one at `.dw-this`'s width and not the area's. */
+    const fit = (note: HTMLElement) => {
+      const slot = note.parentElement!.getBoundingClientRect();
+      const left = `${Math.round((box.left - slot.left) * 100) / 100}px`, width = `${box.width}px`;
+      if (note.style.left !== left) note.style.left = left;
+      if (note.style.right !== 'auto') note.style.right = 'auto';
+      if (note.style.width !== width) note.style.width = width;
+      return slot;
+    };
+    for (const id of shown) fit(noteOf.get(id)!);
     const read = (): Spot[] => wedges.flatMap(({ play }): Spot[] => {
       const gap = gapOf.get(play.id), note = noteOf.get(play.id);
       if (!gap || !note || !shown.has(play.id)) return [];
@@ -230,12 +240,8 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
     if (wrote) laid = layOut(read(), box.width);
     for (const l of laid) {
       const note = noteOf.get(l.id)!;
-      /* The note lies in a slot that fills the area's padding box, and is placed against `.dw-this`: its corner from the slot's, and its width. */
-      const slot = note.parentElement!.getBoundingClientRect();
-      const left = `${Math.round((box.left - slot.left) * 100) / 100}px`, top = `${Math.round((l.noteTop + box.top - slot.top) * 100) / 100}px`, width = `${box.width}px`;
-      if (note.style.left !== left) note.style.left = left;
-      if (note.style.right !== 'auto') note.style.right = 'auto';
-      if (note.style.width !== width) note.style.width = width;
+      const slot = fit(note);
+      const top = `${Math.round((l.noteTop + box.top - slot.top) * 100) / 100}px`;
       if (note.style.top !== top) note.style.top = top;
       const path = note.querySelector('path');
       if (path && path.getAttribute('d') !== l.arrow) path.setAttribute('d', l.arrow);

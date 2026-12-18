@@ -389,6 +389,21 @@ describe('THIS: the measuring', () => {
   const placed = () => notes().map((n) => n.hasAttribute('data-placed'));
   const one = (id: string) => notes().find((n) => n.getAttribute('data-dw-this-note') === id)!;
 
+  test('the note is measured at .dw-this\'s width, not the content area\'s: a note wider than .dw-this wraps taller, and the gap reserves that height', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    /* The note's height depends on its width: 20 while it still has the slot's full width (nothing written), 60 once it is as wide as .dw-this. */
+    const standIn = (Element.prototype.getBoundingClientRect as unknown as { getMockImplementation(): (this: Element) => ReturnType<typeof box> }).getMockImplementation();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('dw-this-note')) return box(0, 0, 300, (this as HTMLElement).style.width === '300px' ? 60 : 20);
+      return standIn.call(this);
+    });
+    mount({ plays: [playOf('a', 'People blame the engine', 'one')] });
+    const word = { lineHeight: 20, noteHeight: 60, wordX: 33, piece: { left: 20, width: 130 } };
+    const want = layOut([{ ...word, id: 'a', lineTop: 40 }], 300);
+    expect(gaps().map((g) => g.style.height)).toEqual(want.map((l) => `${l.gapHeight}px`));
+  });
+
   test('a reader released from a redrawing card has the note placed again, with no resize', () => {
     tops.clear(); unrendered.clear(); tops.set('a', 40);
     stand();
