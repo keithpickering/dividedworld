@@ -389,6 +389,9 @@ function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<Inst
   return out;
 }
 
+/** The most plays a door post holds: a staged minute each, all within the day before the next post (front-door/moments.ts). */
+const MOST_DOOR_PLAYS = 1439;
+
 /** The front door held to the instance: each problem names the post by its index, and a play by its index in the post. */
 function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const door = ui.frontDoor;
@@ -432,6 +435,16 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
     /* Where a play lands is judged as a thread would judge it: on the post's visible text, with the plays before it on the post as its effects. */
     const seen = visibleWalk(parse(post.body));
     const target: CardTarget = { reach: 'post', act: frontDoorId(String(i)), kind: 'post', length: post.body.length, text: seen.text, links: seen.links };
+    /* A stacking card's plays rise in layer in list order (the door's times follow it: front-door/moments.ts), judged against the card's play just before. */
+    const lastLayer = new Map<string, number>();
+    (post.plays ?? []).forEach((play) => {
+      if (((instance.cards ?? []).find((c) => c.key === play.card)?.stack ?? 1) <= 1) return;
+      const layer = play.layer ?? 1;
+      const before = lastLayer.get(play.card);
+      if (before !== undefined && layer <= before) out.push(`front door post ${i} plays "${play.card}" at layer ${layer} after layer ${before}; a later play stacks higher`);
+      lastLayer.set(play.card, layer);
+    });
+    if ((post.plays ?? []).length > MOST_DOOR_PLAYS) out.push(`front door post ${i} has ${(post.plays ?? []).length} plays; a post holds at most 1,439`);
     (post.plays ?? []).forEach((play, j) => {
       if (!keys.has(play.by)) out.push(`front door post ${i} has a play by "${play.by}", who is not in the cast`);
       if (!cards.has(play.card)) out.push(`front door post ${i} plays "${play.card}", which has no CardUi`);

@@ -543,3 +543,20 @@ describe('instanceUiProblems holds a card\'s face line, effect, lasts and extra'
     assert.deepEqual(stand({ extra: () => '+0.25' }, dearer), []);
   });
 });
+
+describe('the front door\'s stacking layers and plays in a day', () => {
+  const door2 = (plays: unknown[]) => instanceUiProblems(ui({ tips: tips(), letter: 'Hi.' }, { ...goodDoor(), posts: [{ by: 'a', body: 'Hi', plays }] }), { ...(rules as object), cards: [{ key: 'feelin-fab', stack: 3, validateConfig: (c: unknown) => ({ ok: true, value: c }), canApply: () => ({ ok: true, value: undefined }) }, { key: 'whoops', validateConfig: (c: unknown) => ({ ok: true, value: c }), canApply: () => ({ ok: true, value: undefined }) }] } as never).filter((p) => /layer|has \d+ plays/u.test(p));
+  const fab = (layer?: number) => ({ card: 'feelin-fab', by: 'a', config: {}, ...(layer === undefined ? {} : { layer }) });
+
+  test('a stacking card whose layer does not rise names the post, card and layers', () => {
+    assert.deepEqual(door2([fab(2), fab(1)]), ['front door post 0 plays "feelin-fab" at layer 1 after layer 2; a later play stacks higher']);
+  });
+  test('[holds] a rising stack raises nothing', () => {
+    assert.deepEqual(door2([fab(1), fab(2)]), []);
+  });
+  test('1,440 plays are a problem with the count in plain digits; 1,439 are not', () => {
+    const many = (n: number) => Array.from({ length: n }, () => ({ card: 'whoops', by: 'a', config: { seed: 1 } }));
+    assert.deepEqual(door2(many(1440)).filter((p) => /has 1440 plays/u.test(p)), ['front door post 0 has 1440 plays; a post holds at most 1,439']);
+    assert.deepEqual(door2(many(1439)).filter((p) => /has \d+ plays/u.test(p)), []);
+  });
+});

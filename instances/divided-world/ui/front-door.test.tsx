@@ -5,6 +5,7 @@ import { FrontDoor } from '../../../engine/ui/front-door/FrontDoor.tsx';
 import { KayfaProvider, useKayfa } from '../../../engine/ui/context.tsx';
 import { renderInWorld } from '../../../engine/ui/test-world.tsx';
 import { instance } from '../index.ts';
+import { instanceUiProblems } from '../../../engine/ui/tips/problems.ts';
 import { cardsUi } from './cards.ts';
 import { instanceUi } from './index.ts';
 import { frontDoor } from './front-door.ts';
@@ -17,6 +18,9 @@ function RealDoor() {
 }
 
 describe('the Divided World front door', () => {
+  test('its plays stack in layer order and no post holds more plays than a day\'s minutes, so the door gives no problem', () => {
+    expect(instanceUiProblems(instanceUi, instance).filter((p) => /front door/u.test(p))).toEqual([]);
+  });
   test('the HUD\'s prompt is the owner\'s title and pitch', () => {
     expect(frontDoor.prompt).toEqual({ title: 'Who will you play?', line: 'Divided World: a forum and a fighting game all-in-one.' });
   });

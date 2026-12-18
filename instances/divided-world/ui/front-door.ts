@@ -150,9 +150,9 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       reactions: Object.freeze({ laughing: 2 }),
       plays: Object.freeze([
         Object.freeze({ card: 'its-curtains', by: 'replyguy', config: Object.freeze({ fabric: 'red' }) }),
-        Object.freeze({ id: 'pile-on-1', card: 'steel-chair', by: 'hotelmario', config: Object.freeze({}) }),
-        Object.freeze({ id: 'pile-on-2', card: 'steel-chair', by: 'chadluminum', config: Object.freeze({}) }),
-        Object.freeze({ id: 'pile-on-44', card: 'steel-chair', by: 'deer', config: Object.freeze({}) }),
+        Object.freeze({ id: 'pile-on-1', card: 'steel-chair', by: 'hotelmario', layer: 1, config: Object.freeze({}) }),
+        Object.freeze({ id: 'pile-on-2', card: 'steel-chair', by: 'chadluminum', layer: 2, config: Object.freeze({}) }),
+        Object.freeze({ id: 'pile-on-44', card: 'steel-chair', by: 'deer', layer: 3, config: Object.freeze({}) }),
       ]),
     }),
   ]),
