@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-18-effect-bands-plan.md",
+  "boundary": {
+    "1": ["engine/ui/cards/effect-bands.ts"],
+    "2": ["engine/ui/cards/effect-bands.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/cards/effect-bands.acceptance.test.tsx", "target": "engine/ui/cards/effect-bands.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/effect-bands.ts", "target": "engine/ui/cards/effect-bands.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/cards/effect-bands.hook.acceptance.test.tsx", "target": "engine/ui/cards/effect-bands.hook.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}
