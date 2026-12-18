@@ -519,10 +519,19 @@
  * and the post after it is then no first child, so the frame's top corners are the band's (square, past the frame) and the post takes none; the rule that rounds the first post's cells on a phone names
  * the column head's next sibling, which is the band. The row's ground is the frame's, which the window covers edge to edge.
  */
-.kb-act-debut {
+.kb-act-debut,
+.kb-act-move {
   background: var(--kb-grid);
   padding-block: 0;
   overflow-wrap: anywhere;
+}
+
+/*
+ * The move band (Post.tsx, MoveRow; the move band design, section 3) is the debut's cell again: a row of its own before the move's article, a band as a reveal's is (`data-kb-event`). The strip at a move's end or
+ * keep (MoveStripRow) is no band but a slim bar of the glass in the Act's own article, which is plain: the column's width, with no padding of the body around it.
+ */
+.kb-act[data-kb-move-strip] .kb-act-main {
+  padding: 0;
 }
 
 .kb-act-line {

@@ -21,3 +21,12 @@ test('each class has a hit of its own', () => {
   assert.equal(new Set(hits).size, hits.length);
   for (const c of classes) assert.ok(eventBand.hits?.[c.key] !== undefined, `${c.key} has no hit`);
 });
+
+test('each of the move band\'s six stories has a hit of its own, a slot of sounds.ts', () => {
+  const hits = Object.entries(eventBand.moveHits ?? {});
+  assert.deepEqual(hits.map(([story]) => story).sort(), ['drain', 'handover', 'land', 'met', 'short', 'struck']);
+  for (const [story, key] of hits) {
+    assert.equal(key, `event.hit-move-${story}`);
+    assert.ok(slots.has(key), `${key} is not a slot`);
+  }
+});

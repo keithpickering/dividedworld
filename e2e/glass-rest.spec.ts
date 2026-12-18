@@ -790,6 +790,30 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
+ * The move band at rest (docs/plans/2026-12-17-move-band-plan.md, Task 9): in each of its stories, at 1440 and on a phone, a move band stands, nothing in its window blurs but the pane's face, its calm and the
+ * seams' bloom, and the entrance's flare is gone. It is the event band's window (`.kb-event-window`), so the same read holds it.
+ */
+const MOVE_BAND_STORIES = STORIES.filter((s) => s.path.includes('story=boards-31-move-band--'));
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a move band at rest blurs nothing but its pane's face, its calm and its seams' bloom, and its flare is gone`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize(viewport);
+    expect(MOVE_BAND_STORIES.length, 'the move band\'s stories').toBeGreaterThanOrEqual(10);
+    const wrong: string[] = [];
+    for (const story of MOVE_BAND_STORIES) {
+      await open(page, story);
+      await page.mouse.move(-10, -10);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+      expect(await page.locator('[data-kb-move]').count(), `${story.name}: a move band stands`).toBeGreaterThan(0);
+      const read = await readBandRest(page);
+      expect(read.windows, `${story.name}: bands were read`).toBeGreaterThan(0);
+      wrong.push(...read.blurring.map((w) => `${story.name}: ${w} blurs`), ...read.flares.map((w) => `${story.name}: a flare is still drawn: ${w}`));
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
  * The debut band at rest (docs/plans/2026-12-15-debut-band-plan.md, Task 8): in each of its stories, at 1440 and on a phone, a debut band stands (the page holds `[data-kb-debut]`, and its window is read),
  * nothing in it blurs but the pane's face, its calm and the seams' bloom, and the entrance's flare is gone.
  */

@@ -205,6 +205,23 @@ export const BAND_STORIES: readonly Screen[] = [
   bandStory('The debut band, before a thread\'s opening post, in its story', 'debut-opening'),
   bandStory('The debut band, with a reveal and a Turn, in its story', 'debut-mixed'),
 ];
+/** The move band's stories (engine/ui/thread/MoveBand.board.stories.tsx): a move's thread in force, after each ending and a keep, and a bundle of three; it has no design board but the plan's pictures. */
+const moveStory = (name: string, story: string): Screen => ({ name, board: { none: 'the move band has no design board; the plan\'s pictures, and the glass text, layout and accessibility checks, hold it' }, path: `/?fixture=boards&story=boards-31-move-band--${story}` });
+export const MOVE_STORIES: readonly Screen[] = [
+  moveStory('The move band, in force, in its story', 'in-force'),
+  moveStory('The move band, in force, under high contrast, in its story', 'in-force-high-contrast'),
+  moveStory('The move band, in force, with the smoke off, in its story', 'in-force-smoke-off'),
+  moveStory('The move band, demand met, in its story', 'met'),
+  moveStory('The move band, demand met, under high contrast, in its story', 'met-high-contrast'),
+  moveStory('The move band, ran out, in its story', 'expired'),
+  moveStory('The move band, reversed, in its story', 'reversed'),
+  moveStory('The move band, overturned, in its story', 'overturned'),
+  moveStory('The move band, unmet, in its story', 'unmet'),
+  moveStory('The move band, set aside at a handover, in its story', 'superseded'),
+  moveStory('The move band, used up at a handover, in its story', 'spent'),
+  moveStory('The move band, kept by the new Boss, in its story', 'kept'),
+  moveStory('The move band, a bundle of three, in its story', 'bundle'),
+];
 /**
  * A thread spun from a reveal, opened on its ORIGIN box, which keeps its one line and draws no band (the design's section 9). It holds no glass text and no window of the glass, so the specs that read
  * those screens leave it out; e2e/glass-rest.spec.ts reads that it draws the line and no band.
@@ -230,6 +247,8 @@ export const STORIES: readonly Screen[] = [
   PANES,
   /* The event band (engine/ui/thread/EventBand.board.stories.tsx): a reveal or an announced Turn as a window of the glass in a thread. Read under reduced motion (these specs'), so each is at rest with its class's air; the six classes' story draws each class's tint; the high contrast one's world chooses high contrast, so every spec reads it under it. No design board draws them. */
   ...BAND_STORIES,
+  /* The move band (engine/ui/thread/MoveBand.board.stories.tsx): a move's band in a thread of Staff Announcements, in force and after each ending, read at rest under reduced motion like the event band's. */
+  ...MOVE_STORIES,
   /* The Lens, on each tab with Who unfolded, for a reader and for the post's author: glass type over the 2003 post. */
   { name: 'The Lens on Whoops!, Who unfolded, in its story', board: '2026-11-05-backfill/28-lens', path: '/?fixture=boards&story=boards-01-lens--lens-whoops-who', then: lensOpen },
   /* Five kinds on the post (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field): the tab strip scrolls, and board 28's manifest holds it. */
