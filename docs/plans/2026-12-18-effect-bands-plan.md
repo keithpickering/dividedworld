@@ -27,7 +27,9 @@ Three questions the build raised were answered by the owner and built in the sam
 - #1910: a takeover that moves the words says so through `BandPlace`, and `useBand` moves the slot with them, the same
   element, so nothing in it remounts. Task 2's spec below carries the amendment.
 - #1911: what the engine lifts over the ink (`data-kb-over-ink`) stands at z-index 15, between `surface` and `thrown`;
-  a moment's ring, tag and list at 16.
+  a moment's ring, tag and list at 16. The ORIGIN box, asked after separately, stands at 35, over `air` and under
+  `screen`: falling effects on the opening post pass under it (`engine/ui/thread/thread.css`; `e2e/origin-effects.spec.ts`
+  test 11).
 - #1912: one slot shared by all of a card's plays on a post, keyed by the earliest and kept for the effect's life, is an
   engine ability, `useSharedBand`. Steel Chair is its first user.
 

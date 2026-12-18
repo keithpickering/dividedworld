@@ -94,6 +94,11 @@ The owner's three calls on the table:
   Draw tile carries the mark and keeps a level of its own, 11, between the same two. A stain or a sticker never hides it, as before the bands. What is in front of the post (a chair, a head,
   smoke, falling glitter) and the tape pass over it. A moment's ring, tag and list stand at 16, one over what is lifted,
   as they stood one over it before.
+- The ORIGIN box is the exception: it stands at 35, over `air` and under `screen` (the owner's answer on #1911 of
+  2026-12-18). Falling glitter over the box while the opening post's rainbow is under it would read as a fault, so what
+  falls or is thrown on the opening post (glitter, a chair, a head, a puff) passes under the box, as the post's ground
+  does and as everything drawn on the opening post did before the bands. The tape is the medium the post is seen through
+  and stays over it.
 - The content area is the stacking context the bands compare in: each element marked `data-kb-content-area` is
   positioned and isolated (`isolation: isolate`), so `ground`'s -1 lies over the area's own background and under its
   words, and never behind the next post. Where an area is already positioned, this changes nothing of its layout.

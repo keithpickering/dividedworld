@@ -439,8 +439,13 @@
   max-width: 100%;
 }
 
-/* The ORIGIN box is lifted whole over the opening post's ink (design 2026-11-15, section 4), and is no chip: it keeps the full width of the post's body. */
-[data-kb-content-area] .kb-origin[data-kb-over-ink] {
+/* The ORIGIN box is lifted whole over the opening post's ink (design 2026-11-15, section 4), and is no chip: it keeps the full width of the post's body. It
+   stands over `air` (30) and under `screen` (40) (the owner's answer on #1911): what falls or is thrown on the opening post passes under it, as the post's own
+   ground does, so falling glitter is never over the box while its rainbow is under it; the tape, the medium the post is seen through, is still over it.
+   `:where()` keeps the rule at the weight of the lift above, which it follows and so overrides, and under any effect's own rule that takes the lift back
+   (Hot Box's, inside smoked words), as before it had a level of its own. */
+[data-kb-content-area] :where(.kb-origin)[data-kb-over-ink] {
+  z-index: 35;
   width: auto;
 }
 

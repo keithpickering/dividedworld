@@ -475,6 +475,11 @@ describe('what the engine lifts over the ink, among the bands (#1911)', () => {
     expect(lifted).toBeGreaterThan(BAND_Z.surface);
     expect(lifted).toBeLessThan(BAND_Z.thrown);
   });
+  test('the ORIGIN box stands over air and under screen: falling effects pass under it, as the rest of the opening post does, and the tape is over it (the owner, #1911)', () => {
+    const box = z(threadCss, '[data-kb-content-area] :where(.kb-origin)[data-kb-over-ink]');
+    expect(box).toBeGreaterThan(BAND_Z.air);
+    expect(box).toBeLessThan(BAND_Z.screen);
+  });
   test("the moment's ring, its tag and its list stand just over what is lifted, and under thrown too", () => {
     const lifted = z(threadCss, '[data-kb-content-area] [data-kb-over-ink]');
     for (const sel of ['.kb-moment-ring', '.kb-moment-tag', '[data-kb-content-area] .kb-moment-tag[data-kb-over-ink]', '.kb-moment-list']) {

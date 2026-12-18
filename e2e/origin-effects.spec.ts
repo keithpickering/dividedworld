@@ -695,12 +695,12 @@ test.describe('9. the phone', () => {
 
 /* ------------------------------------------------------------------------------------------ 11. a glittered opening post ---- */
 
-test('11. under a glittered opening post the box is painted over the settled glitter, the falling glitter passes over it, and a pointer in the box picks none of it up', async ({ page }) => {
+test('11. under a glittered opening post the box is painted over the settled and the falling glitter, and a pointer in the box picks none of it up', async ({ page }) => {
   /*
    * Glitter is drawn in two bands of the opening post's content area (engine/ui/cards/effect-bands.ts): the settled flakes in `ground`, under everything the area
-   * holds, the box among it, and the falling flakes in `air`, which floats in front of everything solid. The box is lifted over the ink (`data-kb-over-ink`, z-index 15,
-   * between `surface` and `thrown`: #1911, the owner's answer of 2026-12-18), so falling glitter passes over it as smoke does.
-   * Poison: Glitter's settled canvas drawn in `surface` (instances/divided-world/ui/glitter-bomb/Effect.tsx): it is then painted over the box.
+   * holds, the box among it, and the falling flakes in `air`, which floats in front of everything solid. The box stands over `air` and under `screen` (thread.css, z-index 35:
+   * the owner's answer on #1911 of 2026-12-18), so the falling glitter passes under it as the rest of the opening post does, and never over the box while the post's own rainbow is under it.
+   * Poison: the box's own z-index taken away (engine/ui/thread/thread.css): it then reads the lift's 15, and the falling glitter is painted over it.
    */
   const opening = page.locator('article:has(.kb-origin)').first();
   const host = opening.locator('[data-kb-glitter]').first();
@@ -711,7 +711,7 @@ test('11. under a glittered opening post the box is painted over the settled gli
   /* The glitter is there: its canvases fill the opening post's body, and the box (a plain post by another character) has none of its own. */
   await fills(opening.locator('canvas.dw-glitter-under'), opening.locator('.kb-act-main').first(), 'the opening post\'s glitter');
   await expect(box(page).locator('[data-kb-glitter], canvas.dw-glitter-under'), 'the box\'s plain post has no glitter of its own').toHaveCount(0);
-  /* At each of its five points the box is painted over the settled glitter, and the falling glitter over the box; and the same read at the opening post's own words finds a canvas over
+  /* At each of its five points the box is painted over both the settled and the falling glitter; and the same read at the opening post's own words finds a canvas over
      them (the control: a read that never met the canvas would pass). */
   for (const [name, p] of Object.entries(await boxPoints(page)).flatMap(([k, v]) => (v === null ? [] : [[k, v] as const]))) {
     const order = await stacking(page, p.x, p.y);
@@ -719,7 +719,7 @@ test('11. under a glittered opening post the box is painted over the settled gli
     expect(under, `${name}: the opening post's settled glitter has a canvas at the point (${order.top})`).toBeGreaterThanOrEqual(0);
     expect(order.inBox, `${name}: the box is painted over the settled glitter (box at ${order.inBox}, canvas at ${under}: ${order.top})`).toBeLessThan(under);
     expect(over, `${name}: the opening post's falling glitter has a canvas at the point (${order.top})`).toBeGreaterThanOrEqual(0);
-    expect(over, `${name}: the falling glitter passes over the box (canvas at ${over}, box at ${order.inBox}: ${order.top})`).toBeLessThan(order.inBox);
+    expect(order.inBox, `${name}: the box is painted over the falling glitter (box at ${order.inBox}, canvas at ${over}: ${order.top})`).toBeLessThan(over);
   }
   const own = await borderBox(host);
   const ownAt = await stacking(page, (own.left + own.right) / 2, (own.top + own.bottom) / 2, '[data-kb-glitter]');
