@@ -3,7 +3,9 @@
  * board moment, written for the stories, with the old voice's tail after it: one tail, three chained (each play's words its own span of
  * the one run), and a chain whose last play is still writing (the cursor typing nothing). Each on the light board and the dark board, and under reduced motion (the words at once, the cursor still). The
  * plays come from #42's author, who is not the post's. Hold the mouse on the tail, or focus it and hold Backspace, to erase it from the end;
- * let go and it types itself back in. Open them at 1440 by 1120 and at 390 by 844. (The story lives under ui/, where Storybook looks; the
+ * let go and it types itself back in. `UnderFabLight`, `UnderFabDark` and `UnderFabTaped` put the tail on a post wearing Feelin' Fab under
+ * Brighter effects (the last with Autocorrect's tape too), where the tail keeps its own ink and ground and none of the bright ink's outline
+ * (issue #1902). Open them at 1440 by 1120 and at 390 by 844. (The story lives under ui/, where Storybook looks; the
  * card's screens are in cards/you-were-saying/.)
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -63,7 +65,7 @@ function Tailed({ shown, mode, reduced }: Args) {
       const taped = shown === 'tapedFirst' || shown === 'tapedLast' || shown === 'fabTaped' ? TAPED_LAYERS[shown] : null;
       const post = fake.seed.post(thread, author.character, taped ? TAPED_BODY : BODY);
       if (taped) fake.seed.card(caster.character!, post, 'autocorrect', { layer: taped.ac, live: true, config: TAPED_PHRASE, message: '' });
-      /* Under Feelin' Fab's bright ink (issue #1902): the tail and the tape keep their own ink and ground, with no outline. (Console Slog takes a tail into its own terminal.) */
+      /* Under Feelin' Fab's bright ink (issue #1902): the tail and the tape keep their own ink and ground, with no outline. Console Slog, the other card that draws the bright ink, is not here: it prints a tail in its own terminal, as an appendix (docs/plans/2026-11-28-slog-forms-design.md). */
       const bright = shown === 'fab' || shown === 'fabTaped';
       if (bright) fake.seed.card(caster.character!, post, 'feelin-fab', { layer: 1, live: true, config: {}, message: '' });
       TAILS[shown].forEach((words, i) => {
