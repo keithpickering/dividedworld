@@ -75,6 +75,8 @@ export const STEPS = [
   'node tools/test-acceptance-lay.mjs',
   'node tools/test-acceptance.mjs',
   'node tools/check-acceptance.mjs',
+  'node tools/test-flags.mjs',
+  'node tools/check-flags.mjs',
   'node tools/test-acceptance-red.mjs',
   'node tools/test-mutants.mjs',
   'node tools/test-release-workflows.mjs',
