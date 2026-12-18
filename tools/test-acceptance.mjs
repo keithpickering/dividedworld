@@ -226,6 +226,10 @@ try {
   const some = planPrs(tasks('PR: 1', undefined, undefined));
   check('planPrs: a task without a line where others have one is a problem each', some.problems.length === 2 && some.problems[0].includes('task 2') && some.problems[1].includes('task 3'), JSON.stringify(some));
   check('planPrs: a first task not in PR 1 is a problem', planPrs(tasks('PR: 2', 'PR: 2')).problems.length === 1);
+  for (const [what, first] of [['has no line', undefined], ['has two lines', 'PR: 1\nPR: 1'], ['has a malformed line', 'PR: one']]) {
+    const after = planPrs(tasks(first, 'PR: 2'));
+    check(`planPrs: when the plan's first task ${what}, the next task is not judged as the plan's first`, after.problems.length === 1 && after.problems[0].includes('task 1'), JSON.stringify(after.problems));
+  }
   check('planPrs: a PR that skips one is a problem', planPrs(tasks('PR: 1', 'PR: 3')).problems.length === 1);
   check('planPrs: tasks of one PR not together are a problem', planPrs(tasks('PR: 1', 'PR: 2', 'PR: 1')).problems.length === 1);
   check('planPrs: a line differing in its PR is a problem', planPrs(tasks('PR: 1', 'PR: 2, after none', 'PR: 2')).problems.length === 1);

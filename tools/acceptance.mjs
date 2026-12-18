@@ -87,15 +87,17 @@ export function planPrs(text) {
       continue;
     }
     const after = m[3] ? named : m[2] || pr === 1 ? [] : [pr - 1];
-    parsed.push({ id: s.id, pr, body, after });
+    parsed.push({ id: s.id, pr, body, after, first: s === sections[0] });
   }
 
   const prs = [];
   let prev;
   for (const t of parsed) {
-    if (!prev) {
+    /* Only the plan's own first task must be PR 1: a task after one that did not parse is judged against the task
+       before it that did, never as the first. */
+    if (t.first) {
       if (t.pr !== 1) problems.push(`task ${t.id} is the first task of the plan and its PR is not the first`);
-    } else if (t.pr !== prev.pr && t.pr !== prev.pr + 1) {
+    } else if (prev && t.pr !== prev.pr && t.pr !== prev.pr + 1) {
       problems.push(`task ${t.id} has a PR that neither continues the previous task's PR nor is the next after it`);
     }
     prev = t;
