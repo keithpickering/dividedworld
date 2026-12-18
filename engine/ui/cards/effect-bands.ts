@@ -1,17 +1,31 @@
 /**
- * Stub (the effect bands plan, Tasks 1 and 2): the exports the acceptance tests import, doing nothing yet. The build replaces it.
+ * The bands a card's pieces are drawn in (docs/plans/2026-12-18-effect-bands-design.md, section 3). A piece that is drawn outside the
+ * words (a head, a sign, a splat, a curtain) lies in one of five bands, bottom to top: `ground` under the words, then `surface`,
+ * `thrown`, `air` and `screen` over them. The words themselves are the content area's own flow, between `ground` and `surface`.
+ *
+ * The engine owns one layer for each band in each content area (the box `body.ts` finds), and a slot in the layer for each piece; the
+ * card renders its piece into its slot. A z-index on each piece cannot do this: a wrap above a piece that starts a stacking context of
+ * its own (a `filter`, a `transform`, as Steel Chair's dent, Time Machine and the foil do) traps the piece under its neighbors, whatever
+ * number it carries. A piece in a layer of the area is never inside another card's wrap, so no card's CSS can trap it.
+ *
+ * A layer is made when its first slot is asked for and taken away with its last, so a post with no effect outside its words has none.
+ * Slots carry no z-index: their order in the layer is their paint order (`beneath` first, then the play's `playedAt`, its id, the
+ * piece's name). Asking again for the same band, play and piece returns the same slot and counts a hold; each `dropSlot` gives one back.
+ * Nothing is kept on the area itself: a slot's key and holds live in WeakMaps here, and the layer is found by its `data-kb-band`.
+ * The hook that finds the area for a card's host is `useBand` (Task 2); this file touches no card and no instance.
  */
 import type { RefObject } from 'react';
 import type { Id } from '../data/api.ts';
 
+/** The bands an effect's piece can be drawn in, bottom to top. The words are the content area's own flow, between `ground` and `surface`. */
 export type EffectBand = 'ground' | 'surface' | 'thrown' | 'air' | 'screen';
 
-/** Stub: empty. */
-export const EFFECT_BANDS: readonly EffectBand[] = [];
+export const EFFECT_BANDS: readonly EffectBand[] = ['ground', 'surface', 'thrown', 'air', 'screen'];
 
-/** Stub: all zero. */
-export const BAND_Z: Readonly<Record<EffectBand, number>> = { ground: 0, surface: 0, thrown: 0, air: 0, screen: 0 };
+/** Each band layer's z-index in its content area. */
+export const BAND_Z: Readonly<Record<EffectBand, number>> = { ground: -1, surface: 10, thrown: 20, air: 30, screen: 40 };
 
+/** Which piece a slot is for: the play (its id and its `playedAt`), the piece's name where one play draws two pieces in one band, and `beneath` for a card drawn lowest in its band. */
 export interface SlotKey {
   readonly play: Id;
   readonly at: string;
@@ -19,13 +33,78 @@ export interface SlotKey {
   readonly beneath?: boolean;
 }
 
-/** Stub: a detached div. */
-export function bandSlot(_area: HTMLElement, _band: EffectBand, _key: SlotKey): HTMLElement {
-  return document.createElement('div');
+/** The key each live slot was made with, and the holds on it; a removed slot is in neither, which is how a stale drop is told. */
+const keys = new WeakMap<HTMLElement, SlotKey>();
+const holds = new WeakMap<HTMLElement, number>();
+
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+
+function overlay(el: HTMLElement): void {
+  el.style.position = 'absolute';
+  for (const side of SIDES) el.style[side] = '0px';
+  el.style.pointerEvents = 'none';
 }
 
-/** Stub: does nothing. */
-export function dropSlot(_slot: HTMLElement): void {}
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The slots' order in a layer: `beneath` first, then `at`, then `play`, then `piece` with an absent one before any name. */
+function before(a: SlotKey, b: SlotKey): boolean {
+  if (!!a.beneath !== !!b.beneath) return !!a.beneath;
+  const order = cmp(a.at, b.at) || cmp(a.play, b.play) || cmp(a.piece ?? '', b.piece ?? '');
+  return order < 0 || (order === 0 && a.piece === undefined && b.piece !== undefined);
+}
+
+function layerOf(area: HTMLElement, band: EffectBand): HTMLElement | null {
+  for (const child of Array.from(area.children)) if (child.getAttribute('data-kb-band') === band) return child as HTMLElement;
+  return null;
+}
+
+/** The slot for `key` in `band` of `area`, made (with the band's layer) if there is none. Asking again for the same band, play and piece returns the same element and counts one more hold. */
+export function bandSlot(area: HTMLElement, band: EffectBand, key: SlotKey): HTMLElement {
+  let layer = layerOf(area, band);
+  if (layer === null) {
+    layer = area.ownerDocument.createElement('div');
+    layer.setAttribute('data-kb-band', band);
+    overlay(layer);
+    layer.style.zIndex = String(BAND_Z[band]);
+    if (band === 'ground') area.insertBefore(layer, area.firstChild);
+    else area.appendChild(layer);
+  }
+  let after: HTMLElement | null = null;
+  for (const child of Array.from(layer.children) as HTMLElement[]) {
+    const have = keys.get(child);
+    if (have === undefined) continue;
+    if (have.play === key.play && have.piece === key.piece) {
+      holds.set(child, (holds.get(child) ?? 0) + 1);
+      return child;
+    }
+    if (after === null && before(key, have)) after = child;
+  }
+  const slot = area.ownerDocument.createElement('div');
+  slot.setAttribute('data-kb-band-slot', '');
+  slot.setAttribute('data-kb-play', key.play);
+  if (key.piece !== undefined) slot.setAttribute('data-kb-piece', key.piece);
+  overlay(slot);
+  keys.set(slot, key);
+  holds.set(slot, 1);
+  layer.insertBefore(slot, after);
+  return slot;
+}
+
+/** Drops one hold on a slot `bandSlot` returned. The slot is removed when its holds reach zero, and its layer when the layer has no slot left. A drop on a slot already removed does nothing. */
+export function dropSlot(slot: HTMLElement): void {
+  const held = holds.get(slot);
+  if (held === undefined) return;
+  if (held > 1) {
+    holds.set(slot, held - 1);
+    return;
+  }
+  holds.delete(slot);
+  keys.delete(slot);
+  const layer = slot.parentElement;
+  slot.remove();
+  if (layer !== null && layer.childElementCount === 0) layer.remove();
+}
 
 /** Stub: always null. */
 export function useBand(_host: RefObject<HTMLElement | null>, _band: EffectBand, _key: SlotKey | null): HTMLElement | null {
