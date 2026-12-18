@@ -1144,6 +1144,21 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
       });
 
+      /* A keyboard start from a caret left in the box (Shift with an arrow): judged again like any start, but the caret's own piece keeps its node, since the selection extends from it. */
+      test('a selectstart aimed inside the box from a caret in it redraws every piece but the caret\'s, and the caret keeps its node', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const caret = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        cover.at = [[0, 100], [300, 400]];
+        const e = new Event('selectstart', { bubbles: true, cancelable: true });
+        caret.dispatchEvent(e);
+        expect(drawn(container)).toEqual(['alpha ', 'beta:u', ' gamma ', 'delta:c']);
+        expect(box(container).contains(caret)).toBe(true);
+        expect(window.getSelection()!.anchorNode).toBe(caret);
+      });
+
       test('a caret with no press down holds nothing', async () => {
         stub();
         const { container } = mountFour();
@@ -1213,21 +1228,6 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
       });
 
-      test('a selectstart from a caret inside the box judges nothing again', async () => {
-        stub();
-        range.at = [400, 500]; range.press = null; range.reading = null;
-        const { container } = mountLinked();
-        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
-        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
-        window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
-        range.at = [300, 400];
-        const before = measured.length;
-        selectstart(text);
-        expect(measured.length).toBe(before);
-        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
-      });
-
-      /* A select-all is aimed at the document's root, not at the caret: it replaces the selection whole, so the caret's node may be cut. */
       test('a selectstart aimed outside the box, with a caret inside it, judges again', async () => {
         stub();
         range.at = [400, 500]; range.press = null; range.reading = null;

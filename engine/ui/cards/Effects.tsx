@@ -513,7 +513,7 @@ const WINDOW_MOST = 4;
  * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener):
  * - A press (`pointerdown`, not one with Shift, which extends a selection), with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press
  *   (press-gate.ts). It is drawn before the press's `mousedown` starts the selection.
- * - A selection starting anywhere in the document (`selectstart`), by plain `at`; see that listener for the starts it leaves alone.
+ * - A selection starting anywhere in the document (`selectstart`), by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`); see that listener for the start it leaves alone and the caret it holds.
  *
  * Only the words a selection lies on wait (issue #1949): drawing the ranges again replaces the text nodes of the pieces it re-cuts (design 2026-11-29, section 2.3), and a selection whose node is replaced is lost. So on a split post each
  * judgment is kept as the latest (`latest`), and what is drawn is the latest everywhere but the stretch of pieces the document's selection lies on in `box` (`heldStretch`: a selection that is not collapsed, or a caret while the press
@@ -552,12 +552,15 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /* Whether the selection lies on `el` and holds it: only on a split post. */
   const holds = useCallback((el: HTMLElement): boolean => !!box && covers.all().some(splits) && selectionTouches(el, box.ownerDocument.getSelection(), pressed.current), [box, covers]);
 
-  /* Draws the latest judgment, but for the stretch the selection lies on (none with `free`: a press replaces the selection). `sync` draws it before the listener returns. Sets nothing where nothing changes. */
-  const draw = useCallback((sync: boolean, free = false) => {
+  /*
+   * Draws the latest judgment, but for the stretch the selection lies on (none with `free`: a press replaces the selection). A caret counts while the judged press is down, or where `caret` says so (a keyboard start extends from it).
+   * `sync` draws it before the listener returns. Sets nothing where nothing changes.
+   */
+  const draw = useCallback((sync: boolean, free = false, caret = false) => {
     if (!box) return;
     const was = shown.current;
     const newest = latest.current;
-    const held = free || !covers.all().some(splits) ? null : heldStretch(box, box.ownerDocument.getSelection(), pressed.current);
+    const held = free || !covers.all().some(splits) ? null : heldStretch(box, box.ownerDocument.getSelection(), caret || pressed.current);
     const edges = held === null ? NO_CUTS : held.filter((c) => c > 0 && Number.isFinite(c));
     const next: Drawn = held === null ? { ...newest, cuts: NO_CUTS } : {
       covered: reuse(keepHeld(was.covered, newest.covered, held), newest.covered, was.covered),
@@ -607,11 +610,11 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
 
   /*
    * On a selection starting anywhere in the document (`selectstart`: a drag begun in another post or outside this one, a select-all, a keyboard start), while the post is split: `covered` (and the selection side of a link's words)
-   * is judged again as the cover stands now, plain `at` with no press's stamp, so a clearing that closed since this post's last press or version leaves its words out of the selection that forms. It is drawn at once (`flushSync`), before the
-   * selection forms, but for the words a selection still lies on as it starts, which wait as they would for any judgment (see above). Not for the selectstart of a press this box already judged and that is still down: that press was
-   * judged against the cover as it stood before it, and a re-cut now would replace the node its anchor was just placed in.
-   * Nor for a selection started from a caret inside this box and aimed inside it (a keyboard start from there, Shift with an arrow): it extends from that caret, which a re-cut would take from under it. That leaves such a selection judged
-   * as this post's last press or version left it, as a selection begun by a press was before this listener existed. A select-all is aimed at the document's root, not inside the box, and replaces the selection whole, so it is judged.
+   * is judged again as the cover stands now, by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), so a clearing that closed since this post's last press or version leaves its
+   * words out of the selection that forms. It is drawn at once (`flushSync`), before the selection forms, but for the words a selection still lies on as it starts, which wait as they would for any judgment (see above). Not for the
+   * selectstart of a press this box already judged and that is still down: that press was judged against the cover as it stood before it, and a re-cut now would replace the node its anchor was just placed in.
+   * A selection started from a caret inside this box and aimed inside it (a keyboard start from there, Shift with an arrow) extends from that caret, so the caret's own piece is held, as a press's caret is, and keeps its node; every
+   * other piece is drawn from the new judgment. A select-all is aimed at the document's root, not inside the box, and replaces the selection whole, so a caret left in the box holds nothing then.
    */
   useEffect(() => {
     if (!box || !split) return undefined;
@@ -619,11 +622,11 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const onStart = (event: Event) => {
       if (pressed.current) return;
       const sel = doc.getSelection();
-      if (sel && sel.rangeCount > 0 && sel.isCollapsed && box.contains(sel.anchorNode) && event.target instanceof Node && box.contains(event.target)) return;
+      const caret = !!sel && sel.rangeCount > 0 && sel.isCollapsed && box.contains(sel.anchorNode) && event.target instanceof Node && box.contains(event.target);
       const at = (x: number, y: number) => covers.all().some((c) => selectionAt(c, x, y));
       latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', at), shown.current.covered, latest.current.covered) };
-      draw(true);
-      reselect(box, at, holds);
+      draw(true, false, caret);
+      reselect(box, at, caret ? (el) => selectionTouches(el, sel, true) : holds);
     };
     doc.addEventListener('selectstart', onStart, { capture: true, passive: true });
     return () => doc.removeEventListener('selectstart', onStart, true);
