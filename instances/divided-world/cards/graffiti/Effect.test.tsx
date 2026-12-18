@@ -149,6 +149,16 @@ describe('the ink layer', () => {
     expect(cell.querySelector('canvas[data-kb-effect-ink]')).toBeNull();
   });
 
+  test('the suds canvas, which is in the slot and so comes after the first render, is registered with the suds once the post comes near', () => {
+    const see = stubViewport();
+    mount();
+    expect(suds.register).not.toHaveBeenCalled();
+    see(true);
+    const canvas = vi.mocked(suds.register).mock.calls.at(-1)?.[1];
+    expect(canvas).toBeInstanceOf(HTMLCanvasElement);
+    expect((canvas as HTMLCanvasElement).classList.contains('kb-graffiti-suds')).toBe(true);
+  });
+
   test('the wall is a piece in the surface band, in a slot that is first in the layer however early another piece in the band was played', () => {
     const see = stubViewport();
     const { cell } = mount();

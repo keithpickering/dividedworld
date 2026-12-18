@@ -404,6 +404,16 @@ describe('THIS: the measuring', () => {
     expect(gaps().map((g) => g.style.height)).toEqual(want.map((l) => `${l.gapHeight}px`));
   });
 
+  test('the note in its slot is placed by its left edge and width, with its right edge let go: this.css pins it at 0 for a note as wide as .dw-this, and the slot is wider', () => {
+    tops.clear(); unrendered.clear(); tops.set('a', 40);
+    stand();
+    mount({ plays: [playOf('a', 'People blame the engine', 'one')] });
+    const note = one('a');
+    expect(note.style.right).toBe('auto');
+    expect(note.style.width).not.toBe('');
+    expect(note.style.left).not.toBe('');
+  });
+
   test('a reader released from a redrawing card has the note placed again, with no resize', () => {
     tops.clear(); unrendered.clear(); tops.set('a', 40);
     stand();

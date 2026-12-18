@@ -44,6 +44,7 @@ vi.mock('../../../../engine/ui/shine/band.ts', async (importOriginal) => {
 });
 import { FAB_BRIGHT, FAB_GLINT, FAB_STOPS, FeelinFabEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -137,6 +138,16 @@ describe("Feelin' Fab", () => {
     expect(layer!.querySelector('[data-kb-band-slot]')).toHaveAttribute('data-kb-play', 'f1');
     expect(box().querySelector('canvas'), 'nothing of the foil is left in the host').toBeNull();
     expect(area.querySelectorAll('[data-kb-band]'), 'and no other band is made').toHaveLength(1);
+  });
+
+  test('the foil\'s slot is ordered by the time of the play that put it up, not the post\'s: a ground piece played between the two lies under it', () => {
+    const late = { ...props(1), plays: [{ ...playOf(1), playedAt: '2026-11-02T13:00:00Z' }] };
+    render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...late} /></div>);
+    const area = document.querySelector('.kb-act-main') as HTMLElement;
+    const earlier = bandSlot(area, 'ground', { play: 'x', at: '2026-11-02T12:30:00Z' });
+    const layer = area.querySelector(':scope > [data-kb-band="ground"]')!;
+    expect([...layer.children].map((c) => c.getAttribute('data-kb-play'))).toEqual(['x', 'f1']);
+    expect(layer.children[0]).toBe(earlier);
   });
 
   test('a redrawn post makes no ground layer', () => {
