@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { frameArea } from './framed.ts';
+import { inBand } from './bands.ts';
 
 /**
  * Glitter Bomb's stories as a browser draws them (docs/plans/2026-11-06-shine-plan.md, Task 10): each of the Light, Dark and Still
@@ -10,9 +11,9 @@ import { frameArea } from './framed.ts';
 const STORY = (name: string) => `/?fixture=boards&story=boards-09-glitter-bomb--${name}`;
 const HOST = '[data-kb-glitter]';
 
-/** How many of the canvas's pixels are painted at all, 0 to 1. */
+/** How many of the first host's under-canvas's pixels are painted at all, 0 to 1. The canvas is drawn in the `ground` band of the host's content area (e2e/bands.ts). */
 const painted = (page: Page): Promise<number> =>
-  page.locator(`${HOST} canvas.dw-glitter-under`).first().evaluate((cv: HTMLCanvasElement) => {
+  inBand(page.locator(HOST).first(), 'ground', 'canvas.dw-glitter-under').evaluate((cv: HTMLCanvasElement) => {
     const { data } = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height);
     let n = 0, hit = 0;
     for (let i = 3; i < data.length; i += 4 * 13) { n++; if (data[i]! > 0) hit++; }
@@ -44,7 +45,10 @@ test('the glitter\'s canvases fill the post\'s body', async ({ page }) => {
     if (!cell) return ['the post has no body'];
     const b = cell.getBoundingClientRect();
     const body = { left: b.left + cell.clientLeft, top: b.top + cell.clientTop, width: cell.clientWidth, height: cell.clientHeight };
-    return [...host.querySelectorAll<HTMLCanvasElement>('canvas.dw-glitter-under, canvas.dw-glitter-flash')].flatMap((cv) => {
+    /* The canvases are drawn in the `ground` band of the body (e2e/bands.ts); both must be there, so a lookup that finds none cannot pass. */
+    const found = [...cell.querySelectorAll<HTMLCanvasElement>(':scope > [data-kb-band="ground"] :is(canvas.dw-glitter-under, canvas.dw-glitter-flash)')];
+    if (found.length !== 2) return [`the body holds ${found.length} of the glitter's two ground canvases`];
+    return found.flatMap((cv) => {
       const r = cv.getBoundingClientRect();
       return [r.left - body.left, r.top - body.top, r.width - body.width, r.height - body.height].some((d) => Math.abs(d) > 1)
         ? [`${cv.className} is ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)}, the body is ${body.width}x${body.height} at ${Math.round(body.left)},${Math.round(body.top)}`]
@@ -415,9 +419,11 @@ test('a post written inside a worn-off Glitter Bomb\'s week keeps its glitter se
   const inside = post('Written in the Glitter Bomb\'s week');
   const after = post('Written after the week');
   const before = page.locator('#post-41');
+  /* The settled canvases are drawn in the `ground` band of the host's content area and the burst's in its `air` band (e2e/bands.ts). */
   const canvases = (host: Locator) => host.locator(HOST).evaluate((h) => {
-    const size = (c: string) => { const cv = h.querySelector<HTMLCanvasElement>(`canvas.${c}`); return cv ? `${cv.width}x${cv.height}` : 'none'; };
-    return { under: size('dw-glitter-under'), flash: size('dw-glitter-flash'), over: size('dw-glitter-over') };
+    const area = h.closest('[data-kb-content-area]') ?? h;
+    const size = (band: string, c: string) => { const cv = area.querySelector<HTMLCanvasElement>(`:scope > [data-kb-band="${band}"] canvas.${c}`); return cv ? `${cv.width}x${cv.height}` : 'none'; };
+    return { under: size('ground', 'dw-glitter-under'), flash: size('ground', 'dw-glitter-flash'), over: size('air', 'dw-glitter-over') };
   });
 
   await page.goto(STORY('kept'));
@@ -457,7 +463,8 @@ test('a post written inside a worn-off Glitter Bomb\'s week keeps its glitter se
   await frameArea(live.locator('.kb-act-main', { has: page.locator(HOST) }).first());
   /* The burst's air time is short, so the over-canvas is watched every frame from the moment the post is in view. */
   const burst = await live.locator(HOST).evaluate((h) => new Promise<boolean>((done) => {
-    const over = h.querySelector<HTMLCanvasElement>('canvas.dw-glitter-over')!;
+    /* The burst's canvas is drawn in the `air` band of the host's content area (e2e/bands.ts). */
+    const over = (h.closest('[data-kb-content-area]') ?? h).querySelector<HTMLCanvasElement>(':scope > [data-kb-band="air"] canvas.dw-glitter-over')!;
     const end = performance.now() + 6000;
     const tick = () => { if (over.width > 0 && over.height > 0) done(true); else if (performance.now() > end) done(false); else requestAnimationFrame(tick); };
     tick();
