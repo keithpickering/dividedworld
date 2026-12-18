@@ -74,12 +74,12 @@ describe('rosterCommentary: cut at a sentence', () => {
     assert.equal(cutOf(t).text, t.slice(0, real));
   });
   test('an exclamation or a question mark ends a sentence too', () => {
-    const t = `${sentences(1, 9)} Is that so? ${sentences(10, 16)}`;
+    const t = `${sentences(1, 10)} Is that so? ${sentences(11, 16)}`;
     const end = t.indexOf('so?') + 3;
     const next = t.indexOf('noted.', end) + 'noted.'.length;
     assert.ok(end <= 400 && next > 400 && t.length > 400);
     assert.equal(cutOf(t).text, t.slice(0, end));
-    const bang = `${sentences(1, 9)} It is so! ${sentences(10, 16)}`;
+    const bang = `${sentences(1, 10)} It is so! ${sentences(11, 16)}`;
     assert.equal(cutOf(bang).text, bang.slice(0, bang.indexOf('so!') + 3));
   });
 });

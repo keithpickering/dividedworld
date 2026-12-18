@@ -28,7 +28,7 @@ import { settle, shareEntries } from '../../../engine/rules/settle.ts';
 import type { Instance, SettlementInput } from '../../../engine/rules/types.ts';
 import { DUTY_SPECS, staffFor } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
-import { COMMENTARY_MOST, DEFAULT_ROSTER_COPY, rosterBodies, rosterCommentary, rosterIsEmpty, rosterPrompt, type RosterCopy, type RosterFacts } from '../../../engine/system/roster.ts';
+import { COMMENTARY_ACCEPT, DEFAULT_ROSTER_COPY, rosterBodies, rosterCommentary, rosterIsEmpty, rosterPrompt, type RosterCopy, type RosterFacts } from '../../../engine/system/roster.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { LedgerWriteFailed } from '../_shared/models/index.ts';
@@ -184,7 +184,7 @@ async function runRoster(db: Db, tunedNow: () => Promise<Instance>, roster: Rost
       // window is written skipped, and says why, and no later run asks again for a call it cannot use.
       let unbuildable: string | undefined;
       try {
-        rosterBodies(facts, copy, tuned.settings.postMaxLength, { ...words, commentary: 'x'.repeat(COMMENTARY_MOST) });
+        rosterBodies(facts, copy, tuned.settings.postMaxLength, { ...words, commentary: 'x'.repeat(COMMENTARY_ACCEPT) });
       } catch (e) {
         if (!(e instanceof RangeError)) throw e;
         unbuildable = said(e);

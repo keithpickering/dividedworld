@@ -300,7 +300,7 @@ test('an until that is not a time is refused before anything is asked', async ()
 import { AnswerRejected, type ChatRequest, type ModelResult, type Models } from '../../../engine/system/model.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { LedgerWriteFailed } from '../_shared/models/index.ts';
-import { DEFAULT_ROSTER_COPY, type RosterFacts } from '../../../engine/system/roster.ts';
+import { DEFAULT_ROSTER_COPY, rosterBodies, type RosterFacts } from '../../../engine/system/roster.ts';
 
 const W_END = new Date(TO).toISOString();
 const THREAD = '0a1b2c3d-0000-4000-8000-0000000000aa';
@@ -409,7 +409,7 @@ test('a commentary past its bound is cut, and the cut is on the entry\'s record'
   const { models } = fakeModels(() => ({ commentary: 'word '.repeat(100) }));
   await runSettlement(db, instance, until, { roster: { models: () => models } });
   const record = written[0]!.record as { commentary: string; trims: { path: string }[] };
-  assert.ok(record.commentary.length <= 280);
+  assert.ok(record.commentary.length <= 400);
   assert.deepEqual(record.trims.map((t) => t.path), ['commentary']);
 });
 
@@ -454,6 +454,21 @@ test('the bodies are built to the limit with the longest commentary a call may g
   assert.equal(asked.length, 0);
   assert.equal(written.length, 1);
   assert.ok((written[0]!.record as { skipped?: string }).skipped);
+});
+
+test('the probe holds the report to the longest commentary the answer is held to (400), not the 280 the prompt asks for', async () => {
+  // A limit that holds the report with 280 characters of commentary and not with 400.
+  const words = { postsPerPage: instance.settings.postsPerPage, className: (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key };
+  const fits = (limit: number, n: number) => { try { rosterBodies(facts(), DEFAULT_ROSTER_COPY, limit, { ...words, commentary: 'x'.repeat(n) }); return true; } catch { return false; } };
+  let limit = 1;
+  while (!fits(limit, 280)) limit += 1;
+  assert.equal(fits(limit, 400), false);
+  const { db, written } = withRoster({ settings: { postMaxLength: limit } });
+  const { models, asked } = fakeModels(() => ({ commentary: 'w'.repeat(400) }));
+  await runSettlement(db, instance, until, { roster: { models: () => models } });
+  assert.equal(asked.length, 0, 'no call is paid for an answer the report might not hold');
+  assert.equal(written.length, 1);
+  assert.match(String((written[0]!.record as { skipped?: string }).skipped), new RegExp(`postMaxLength ${limit}`));
 });
 
 test('a roster that cannot read its due windows never fails the run', async () => {

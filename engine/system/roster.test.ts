@@ -88,12 +88,31 @@ test('a limit too small for one line is an error, not a post that is cut', () =>
 test('the commentary is cut to its bound and the cut is recorded', () => {
   assert.equal(COMMENTARY_MOST, 280);
   assert.deepEqual(rosterCommentary({ commentary: '  Short.  ' }), { text: 'Short.', trims: [] });
-  const long = rosterCommentary({ commentary: `${'word '.repeat(80)}` });
-  assert.ok(long.text !== null && long.text.length <= 280);
-  assert.deepEqual(long.trims.map((t) => [t.path, t.predicate]), [['commentary', 'maxLength(280)']]);
+  const long = rosterCommentary({ commentary: `${'word '.repeat(120)}` });
+  assert.ok(long.text !== null && long.text.length <= 400);
+  assert.deepEqual(long.trims.map((t) => [t.path, t.predicate]), [['commentary', 'maxLength(400)']]);
   assert.equal(rosterCommentary({ commentary: '   ' }).text, null);
   assert.equal(rosterCommentary({ commentary: 7 }).text, null);
   assert.equal(rosterCommentary(null).text, null);
+});
+
+test('a commentary up to 400 characters posts whole, past the 280 the prompt asks for', () => {
+  const answer = `${'Sentence of words here. '.repeat(16)}`.trim();
+  assert.equal(answer.length, 383);
+  const padded = `${answer}!`;
+  assert.equal(padded.length, 384);
+  assert.deepEqual(rosterCommentary({ commentary: padded }), { text: padded, trims: [] });
+});
+
+test('a commentary past 400 is cut to its last whole sentence within 400, and the cut is recorded at 400', () => {
+  const sentence = 'Short line here. ';
+  const answer = sentence.repeat(36).trim();
+  assert.ok(answer.length >= 600);
+  const out = rosterCommentary({ commentary: answer });
+  assert.ok(out.text !== null && out.text.length <= 400 && out.text.endsWith('.'), out.text ?? '');
+  assert.ok(answer.startsWith(out.text));
+  assert.ok(out.text.length > 400 - sentence.length, 'no whole sentence that fits is thrown away');
+  assert.deepEqual(out.trims, [{ path: 'commentary', predicate: 'maxLength(400)', before: answer.length, after: out.text.length }]);
 });
 
 const system = { offices: { boss: { premise: 'Boss premise.', answerRules: 'Boss rules.' }, mod: { premise: 'm', answerRules: 'm' }, member: { premise: 'mm', answerRules: 'mm' } } };
@@ -110,7 +129,7 @@ test('the prompt holds the Boss\'s persona and the list, and nothing else', () =
   assert.equal(p.messages.length, 1);
   assert.deepEqual(p.messages[0], { role: 'user', content: p.message });
   assert.deepEqual(p.schema.required, ['commentary']);
-  assert.deepEqual(p.rules, { type: 'object', fields: { commentary: { type: 'string', maxLength: 280 } } });
+  assert.deepEqual(p.rules, { type: 'object', fields: { commentary: { type: 'string', maxLength: 400 } } });
   assert.ok(p.maxTokens > 0);
   assert.match(p.message, /280/);
 });

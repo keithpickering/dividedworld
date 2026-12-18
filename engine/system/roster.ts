@@ -13,10 +13,13 @@
  */
 import type { Persona, SystemContent } from '../rules/types.ts';
 import { personaPrompt } from './prompt.ts';
-import { cutAtWord, type Rule, type Trim } from './validate.ts';
+import { cutAtSentence } from './chatter.ts';
+import type { Rule, Trim } from './validate.ts';
 
-/** The most characters of commentary: one or two lines. */
+/** The characters of commentary the prompt asks for: one or two lines. */
 export const COMMENTARY_MOST = 280;
+/** The bound the commentary's answer is held to. The prompt asks for at most `COMMENTARY_MOST`; a model counts characters loosely and overshoots that as a matter of course, so the answer is held to this, and only an answer past it is cut. */
+export const COMMENTARY_ACCEPT = 400;
 /** The most items of each list, in the posts and in the commentary call alike (the rest are a count, "and N more"): a busy day's report must not grow with it. roster_facts (0440) cuts its lists at the same number. */
 export const ITEMS_MOST = 25;
 
@@ -154,17 +157,17 @@ export function rosterBodies(facts: RosterFacts, copy: RosterCopy, postMaxLength
 }
 
 /** The rule the commentary call's answer is repaired against: a model that overshoots the bound is trimmed, and the trim recorded on the call's row. */
-export const COMMENTARY_RULE: Rule = { type: 'object', fields: { commentary: { type: 'string', maxLength: COMMENTARY_MOST } } };
+export const COMMENTARY_RULE: Rule = { type: 'object', fields: { commentary: { type: 'string', maxLength: COMMENTARY_ACCEPT } } };
 
-/** The commentary of a call's answer, trimmed and cut at a word where it passes its bound, with the cut recorded. A blank one, or an answer that is no object, is none. */
+/** The commentary of a call's answer, trimmed and cut at a sentence where it passes its bound, with the cut recorded. A blank one, or an answer that is no object, is none. */
 export function rosterCommentary(answer: unknown): { readonly text: string | null; readonly trims: readonly Trim[] } {
   const raw = answer !== null && typeof answer === 'object' ? (answer as { commentary?: unknown }).commentary : undefined;
   if (typeof raw !== 'string') return { text: null, trims: [] };
   const trimmed = raw.trim();
   if (trimmed === '') return { text: null, trims: [] };
-  if (trimmed.length <= COMMENTARY_MOST) return { text: trimmed, trims: [] };
-  const cut = cutAtWord(trimmed, COMMENTARY_MOST);
-  return { text: cut, trims: [{ path: 'commentary', predicate: `maxLength(${COMMENTARY_MOST})`, before: trimmed.length, after: cut.length }] };
+  if (trimmed.length <= COMMENTARY_ACCEPT) return { text: trimmed, trims: [] };
+  const cut = cutAtSentence(trimmed, COMMENTARY_ACCEPT);
+  return { text: cut, trims: [{ path: 'commentary', predicate: `maxLength(${COMMENTARY_ACCEPT})`, before: trimmed.length, after: cut.length }] };
 }
 
 /**
