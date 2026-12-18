@@ -2992,6 +2992,26 @@ describe('what the smoke covers, said to the engine', () => {
     expect(coverOf(s)!.version).toBeGreaterThan(closing);
   });
 
+  /* Outside `act`, nothing React schedules has run when the listener returns: what is said then was said by the event itself. */
+  test('a pointer\'s clearing opening says the cover within the event, before any render', () => {
+    const s = setup();
+    expect(faster(s)).toBe(true);
+    host(s).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX: 300, clientY: 250, pointerType: 'mouse', pointerId: 1 }));
+    expect(faster(s)).toBe(false);
+    act(() => {});
+  });
+
+  test('a held sweep\'s travelling clearing says a new version as it moves along a line, with the flag kept', () => {
+    const s = setup();
+    press(s);
+    pass(100, 50);
+    const was = coverOf(s)!.version;
+    pass(LINE_MS / 4, 50);
+    expect(coverOf(s)!.version, 'within the first line: no line has finished').toBeGreaterThan(was);
+    expect(faster(s)).toBe(true);
+    release(s);
+  });
+
   test('the flag comes back by time alone, with no frame and no pointer: a clearing closing under reduced motion, where no frame turns', () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const s = setup();

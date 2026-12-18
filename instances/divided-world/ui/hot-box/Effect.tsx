@@ -363,8 +363,8 @@ export function nextWake(m: Model, now: number, o: { readonly reduced: boolean; 
     else if (now < clear + SMOKE.roll) at.push(ticks ? now + TICK_MS : clear + SMOKE.roll);
   }
   /* The cover's reading and its `at` coming to agree by time alone (`readingDiffersUntil`), which a frame says where frames turn, and nothing else says where they do not (a post out of view, or drawn with no frames). */
-  const agree = readingDiffersUntil(m, now, o.reduced);
-  if (agree !== null && Number.isFinite(agree)) at.push(agree);
+  const agree = readingDiffersUntil(m, now, o.reduced) ?? Number.POSITIVE_INFINITY;
+  if (agree < Number.POSITIVE_INFINITY) at.push(agree);
   if (!o.fixed && Number.isFinite(o.ends) && o.ends > o.playedAt && now < o.ends) {
     const span = o.ends - o.playedAt;
     const s = strength(now, o.playedAt, o.ends);

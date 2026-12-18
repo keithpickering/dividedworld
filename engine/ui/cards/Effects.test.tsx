@@ -1749,6 +1749,69 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         up();
       });
 
+      test('a primary press on a post that only holds a stretch it was split in draws it free at once', async () => {
+        stub();
+        t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        select(container);
+        t.faster = true; t.at = [0, 100]; t.reading = [0, 100];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual([]);
+        press(container);
+        expect(texts(container, '[data-kb-covered]'), 'the press replaces the selection: nothing waits').toEqual(['open']);
+        up();
+      });
+
+      /* The listeners on the document and the words box, as a set of what is added and not yet removed (a listener is the same one only with the same type, function and capture). */
+      test('a post that is never split listens for no selection, and every listener a press and a hold add is removed with them', async () => {
+        stub();
+        type Entry = { target: EventTarget; type: string; fn: unknown; capture: boolean };
+        const live: Entry[] = [];
+        const capture = (o: unknown) => (typeof o === 'boolean' ? o : !!(o as { capture?: boolean } | undefined)?.capture);
+        const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
+        EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, fn: unknown, o?: unknown) {
+          if (!live.some((e) => e.target === this && e.type === type && e.fn === fn && e.capture === capture(o))) live.push({ target: this, type, fn, capture: capture(o) });
+          return add.call(this, type, fn as EventListener, o as AddEventListenerOptions);
+        } as typeof add;
+        EventTarget.prototype.removeEventListener = function (this: EventTarget, type: string, fn: unknown, o?: unknown) {
+          const i = live.findIndex((e) => e.target === this && e.type === type && e.fn === fn && e.capture === capture(o));
+          if (i >= 0) live.splice(i, 1);
+          return remove.call(this, type, fn as EventListener, o as EventListenerOptions);
+        } as typeof remove;
+        try {
+          const { container, unmount } = mountWith(Toggling);
+          await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+          const box = container.querySelector('[data-kb-words-box]')!;
+          const on = () => live.filter((e) => e.target === document || e.target === box);
+          const kinds = () => on().filter((e) => e.target === document).map((e) => e.type);
+          const shape = () => on().map((e) => `${e.target === document ? 'document' : 'box'} ${e.type}${e.capture ? ' capture' : ''}`).sort();
+          const before = shape();
+          expect(kinds(), 'unsplit: no selection listener').not.toContain('selectstart');
+          press(container);
+          up();
+          expect(shape(), 'a press on an unsplit post leaves nothing behind').toEqual(before);
+          /* Split, a selection held across the split ending, a press and its end, the selection let go. */
+          t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+          act(() => toggle());
+          expect(kinds()).toContain('selectstart');
+          select(container);
+          /* A press is let through where it lands (x 0): the press gate adds nothing of its own. */
+          t.faster = true; t.at = [300, 400]; t.reading = [300, 400];
+          act(() => toggle());
+          press(container);
+          up();
+          release();
+          expect(kinds(), 'settled: no selection listener').not.toContain('selectstart');
+          expect(shape(), 'nothing is left of the press or the hold').toEqual(before);
+          unmount();
+          expect(on(), 'and nothing of the post once it is gone').toEqual([]);
+        } finally {
+          EventTarget.prototype.addEventListener = add;
+          EventTarget.prototype.removeEventListener = remove;
+        }
+      });
+
       test('an unsplit post judges nothing for a press: it is only noted', async () => {
         stub();
         const { container } = mountWith(Toggling);
