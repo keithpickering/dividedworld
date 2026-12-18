@@ -1,0 +1,13 @@
+diff --git a/engine/system/beats.ts b/engine/system/beats.ts
+index 0027df9b..d1c7dbdb 100644
+--- a/engine/system/beats.ts
++++ b/engine/system/beats.ts
+@@ -55,6 +55,8 @@ export interface PlannedBundle {
+   readonly beat: string | null;
+   readonly parts: readonly PlannedPart[];
+   readonly cost: number;
++  /** The thread the bundle lands in (lowercase), or null: the staff board. */
++  readonly place?: string | null;
+ }
+ 
+ /** The owner's words, exactly: nothing else about beats is said in a prompt, and nothing about a beat not yet unlocked. */

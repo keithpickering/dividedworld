@@ -1,0 +1,28 @@
+diff --git a/engine/system/judgment.ts b/engine/system/judgment.ts
+index ca4fa02e..b755c371 100644
+--- a/engine/system/judgment.ts
++++ b/engine/system/judgment.ts
+@@ -74,6 +74,7 @@ export interface ModMove {
+   readonly line?: string | null;
+   /** A group punishment's demand, set by the code to the apology (never the model's); absent on a rule. */
+   readonly demand?: { readonly kind: 'apologyAccepted'; readonly params: Record<string, never> };
++  readonly place?: string | null;
+ }
+ 
+ /** A move (or a line) that could not be repaired without inventing content: where, and the predicate that failed. */
+@@ -105,6 +106,7 @@ export interface ModMoveContext {
+    * this map, whose board and whose destination are both on the Mod's beat. Absent, or a thread not in it: a `moveThread` is dropped, `knownThread`.
+    */
+   readonly threadBoards?: ReadonlyMap<string, string>;
++  readonly here?: string;
+ }
+ 
+ export interface RepairedMove {
+@@ -204,6 +206,7 @@ const modKinds = (): string[] => MOVE_KINDS.filter((k) => k.offices.includes('mo
+  * with a trim. A lasting kind (`moveThread`) takes no expiry: the code sets it to 0, and a given one is dropped with the trim `lastingHasNoExpiry`. A `moveThread`'s
+  * thread is one the call was given (`threadBoards`), on a board of the Mod's beat, and the board it goes to is on the beat too.
+  */
++export const MOD_PLACE_WORDS = '';
+ export function repairModMove(raw: unknown, ctx: ModMoveContext): RepairedMove {
+   if (raw === undefined || raw === null) return { move: null, trims: [], dropped: null };
+   const no = (path: string, pred: string, trims: readonly Trim[] = []): RepairedMove => ({ move: null, trims, dropped: { path, predicate: pred } });

@@ -1,0 +1,32 @@
+diff --git a/engine/system/meeting.ts b/engine/system/meeting.ts
+index 156dd169..f902e934 100644
+--- a/engine/system/meeting.ts
++++ b/engine/system/meeting.ts
+@@ -80,6 +80,9 @@ export const PITCH_INTEREST_MOST = 120;
+ /** A pitch the meeting made for a persona to start a thread, repaired. */
+ export interface PlannedPitch { readonly staff: string; readonly board: string; readonly subject: string; readonly interest: string; readonly source: string | null }
+ 
++/** The words that tell the meeting where a move lands (the move places design). */
++export const MOVE_PLACE_WORDS = '';
++
+ /* --------------------------------------------------------------------------------- the rule ---- */
+ 
+ /**
+@@ -850,6 +853,8 @@ export interface PlannedMove {
+   /** The post the move lands with, written ahead in the Boss's voice (repaired: cut, tokens stripped); null when none, and the stock line stands in. */
+   readonly line: string | null;
+   readonly structural: boolean;
++  /** The thread the move lands in (lowercase), or null: a thread of its own on the staff board. */
++  readonly place?: string | null;
+ }
+ 
+ export interface Profile {
+@@ -961,6 +966,8 @@ export interface PlannedRequest {
+   /** Set only for a fulfill: the move as `boss_move_queue` reads it. */
+   readonly move: { readonly kind: string; readonly params: Readonly<Record<string, unknown>>; readonly expires_in_hours: number; readonly why: string } | null;
+   readonly line: string | null;
++  /** The thread the request's move lands in (lowercase), or null: the staff board. */
++  readonly place?: string | null;
+ }
+ 
+ /** A patrol the Boss scheduled: a Mod on staff and the time (ISO 8601), today. */
