@@ -23,6 +23,12 @@ import { fileURLToPath } from 'node:url';
 
 export const KINDS = ['test', 'stub', 'stub-patch'];
 
+/** Stub: a plan's PR lines are not read yet. */
+export function planPrs(text) {
+  void text;
+  return { prs: [], problems: ['planPrs is not implemented'] };
+}
+
 /** The names an acceptance test may have: a whole new file, picked up by the existing runners. */
 const TEST_NAMES = [
   /^(?:.*\/)?[^/]*\.acceptance\.test\.tsx?$/,
