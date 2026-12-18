@@ -255,6 +255,45 @@ Error: x
     })());
   }
 
+  /* ---- --amended also lays the head's newest amendment of another pack's test that is laid on the base ---- */
+  {
+    const repo = path.join(scratch, 'otherpack');
+    fs.mkdirSync(repo);
+    fs.symlinkSync(path.join(here, 'node_modules'), path.join(repo, 'node_modules'), 'dir');
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' });
+    const w = (rel, text) => { const f = path.join(repo, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+    git('init', '-q');
+    w('.gitignore', 'node_modules\n');
+    w('docs/plans/plan.md', '# plan\n');
+    const mk = (dir, tests) => {
+      dir = path.relative(repo, path.resolve(repo, dir));
+      for (const t of tests) w(`${dir}/files/tools/${t.name}`, t.text);
+      w(`${dir}/manifest.json`, JSON.stringify({ plan: 'docs/plans/plan.md', boundary: { 1: [] }, files: tests.map((t) => ({ source: `files/tools/${t.name}`, target: `tools/${t.name}`, task: '1', kind: 'test' })) }));
+    };
+    const A = 'docs/plans/a-acceptance';
+    const B = path.join(repo, 'docs/plans/b-acceptance');
+    mk(A, [{ name: 'a.acceptance.test.ts', text: '// OLD\n' }, { name: 'gone.acceptance.test.ts', text: '// OLD\n' }]);
+    mk(B, [{ name: 'b.acceptance.test.ts', text: "import test from 'node:test';\ntest('b answers 42', () => { throw new Error('not built'); });\n" }]);
+    /* Pack A's tests are laid on the base as their originals. */
+    w('tools/a.acceptance.test.ts', '// OLD\n');
+    w('tools/gone.acceptance.test.ts', '// OLD\n');
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    /* The head amends A's tests: one is rewritten, one is removed. */
+    w(`${A}/amendments/01-a.acceptance.test.ts`, '// NEW\n');
+    w(`${A}/amendments/01-gone.acceptance.test.ts`, '');
+    w(`${A}/amendments/README.md`, '# Amendments\n01 tools/a.acceptance.test.ts (Task 1): reads the new type\n01 tools/gone.acceptance.test.ts (Task 1): removed\n');
+    /* The type check stands in for tsc: it fails, as tsc does, on a test of A that still reads the old type. */
+    const tc = [process.execPath, '-e', "const fs=require('fs');let bad=0;for(const f of ['tools/a.acceptance.test.ts','tools/gone.acceptance.test.ts']){if(fs.existsSync(f)&&/OLD/.test(fs.readFileSync(f,'utf8'))){console.log(f+\"(1,1): error TS2345: the old type\");bad=1}}process.exit(bad)"];
+    const lines = [];
+    const r = await checkRed({ base: 'HEAD', packs: [B], typecheck: tc, amended: true, root: repo, log: (l) => lines.push(l) });
+    check('--amended: another pack\'s test the head amends is laid as amended on the base, so no type problem is reported for it', r.problems.length === 0 && r.ok && r.verdicts.length === 1, JSON.stringify(r.problems) + lines.join('\n'));
+    check('--amended: that is logged, for the rewritten test and the removed one', lines.some((l) => /laid as amended \(other pack\)\s+tools\/a\.acceptance\.test\.ts/.test(l)) && lines.some((l) => /removed by amendment \(other pack\)\s+tools\/gone\.acceptance\.test\.ts/.test(l)), lines.join('\n'));
+    check('--amended: another pack\'s cases are not judged', r.verdicts.every((v) => v.file === 'tools/b.acceptance.test.ts'), JSON.stringify(r.verdicts));
+    const plain = await checkRed({ base: 'HEAD', packs: [B], typecheck: tc, root: repo, log: () => {} });
+    check('poison: without --amended the old text stays, and the type check reports it', !plain.ok && plain.problems.some((p) => p.includes('tools/a.acceptance.test.ts')), JSON.stringify(plain.problems));
+  }
+
   /* ---- a runner's real output for a missing import, then judged ---- */
   const real = path.join(scratch, 'real');
   fs.mkdirSync(real);

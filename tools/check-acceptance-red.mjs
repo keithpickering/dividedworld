@@ -36,6 +36,12 @@
  * would fail it on the original text. The judgment is unchanged: an amended case without `[holds]` must still be red on
  * the base, so an amendment cannot make a weak test pass quietly. A planned pack is proved as written, without the flag.
  *
+ * `--amended` also brings the tests of OTHER packs (those this run does not lay) that are already laid on the base to
+ * the state the head holds them in (layOthersAmended), where the type check rejects them there: their newest amendment is
+ * laid over them, or they are deleted where it is empty, and the type check runs again. Their cases are not judged. A stub of the pack being laid can change a type that an earlier
+ * pack's laid test uses (a `summary` that may now be a function), and the head's amendment of that test is how it reads
+ * now; without this the base's old text fails the type check for a reason the head has already answered.
+ *
  * Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref, Postgres and a browser. Its judgment
  * and its parsers, and one real run on a fixture pack, are driven red in the build by tools/test-acceptance-red.mjs.
  * `--typecheck` exists so that test can use a cheaper check than the repository's own (about a minute).
@@ -384,7 +390,15 @@ export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typech
       if (amended) for (const e of readPack(pack, root).files) if (e.kind === 'test' && !laid.includes(e.target)) log(`  removed by amendment  ${e.target}`);
     }
     if (typecheck) {
-      const tc = await run(typecheck[0], typecheck.slice(1), wt);
+      let tc = await run(typecheck[0], typecheck.slice(1), wt);
+      /* A laid test of another pack that the head amends, and that the type check rejects on the base, is laid as the head holds it, and checked again. */
+      if (tc.status !== 0 && amended) {
+        const failing = new Set(typeErrorsByFile(`${tc.stdout ?? ''}\n${tc.stderr ?? ''}`).map((f) => f.file));
+        const { laid, removed } = layOthersAmended(packs, wt, root, failing);
+        for (const t of laid) log(`  laid as amended (other pack)  ${t}`);
+        for (const t of removed) log(`  removed by amendment (other pack)  ${t}`);
+        if (laid.length || removed.length) tc = await run(typecheck[0], typecheck.slice(1), wt);
+      }
       if (tc.status !== 0) {
         const byFile = typeErrorsByFile(`${tc.stdout ?? ''}\n${tc.stderr ?? ''}`);
         if (byFile.length) for (const f of byFile) problems.push(`type error in ${f.file} (${f.count}): ${f.first}`);
@@ -454,6 +468,43 @@ export function layAmended(pack, wt, root) {
     fs.copyFileSync(newest, to);
     return true;
   });
+}
+
+/**
+ * For `--amended`: bring the tests of the packs this run does not lay to the state the head holds them in. A test of
+ * another pack that is already laid on the base (its target exists in `wt`) and has an amendment in the head is laid as
+ * its newest amendment, or deleted when that is empty; a test not laid on the base is left alone (its pack is planned,
+ * not laid), and so is one that already reads as the head holds it. With `only` (a set of targets) just those are laid:
+ * checkRed lays a test only where the type check rejects it on the base, because an amendment may be written for the
+ * types the build will leave (a `describe` it drops), which the pack's stubs do not yet have. Nothing here is judged: the cases belong to packs this
+ * PR does not lay. Returns { laid, removed }, the targets changed.
+ */
+export function layOthersAmended(packs, wt, root, only = null) {
+  const mine = new Set(packs.map((p) => path.resolve(root, p)));
+  const plans = path.join(root, 'docs/plans');
+  const dirs = fs.existsSync(plans) ? fs.readdirSync(plans).filter((d) => d.endsWith('-acceptance')).sort() : [];
+  const laid = [];
+  const removed = [];
+  for (const d of dirs) {
+    const dir = path.join(plans, d);
+    if (mine.has(dir) || !fs.existsSync(path.join(dir, 'manifest.json'))) continue;
+    const tests = readPack(dir, root).files.filter((e) => e.kind === 'test');
+    const { byTarget, problems } = amendmentsOf(dir, tests, root);
+    if (problems.length) throw new Error(`${path.relative(root, dir)}: ${problems.join('; ')}`);
+    for (const [target, ams] of byTarget) {
+      const to = path.join(wt, target);
+      if (!fs.existsSync(to) || (only && !only.has(target))) continue;
+      const newest = ams[ams.length - 1].file;
+      if (fs.statSync(newest).size === 0) {
+        fs.rmSync(to);
+        removed.push(target);
+      } else if (!fs.readFileSync(to).equals(fs.readFileSync(newest))) {
+        fs.copyFileSync(newest, to);
+        laid.push(target);
+      }
+    }
+  }
+  return { laid, removed };
 }
 
 /** `--base <ref>`, `--typecheck=<script | none>`, `--amended`, the rest packs. */
