@@ -991,6 +991,29 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         range.reading = null;
       });
 
+      /* Beside a cover that does not split the post, a split cover still holds: one split cover is enough. */
+      test('a link the selection lies on is held on a post whose other cover does not split it', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const Never = ({ children, obscure }: EffectProps): ReactNode => {
+          useEffect(() => { obscure({ at: () => false, version: 1 }); }, [obscure]);
+          return <>{children}</>;
+        };
+        const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Moving }), ui('never', { Effect: Never })], glass: {} }, settings: {} } as unknown as Kayfa;
+        const store = createPlays();
+        store.add([play('hot', 1), play('never', 2)]);
+        const { container } = render(
+          <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+            <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={LINKED} /></PostEffects></article>
+          </RouterProvider></PlayerProvider></KayfaProvider>,
+        );
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        selectLink(container);
+        range.at = [100, 300];
+        act(() => bump());
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      });
+
       test('a selection outside the words box holds nothing', async () => {
         stub();
         range.at = [400, 500]; range.press = null; range.reading = null;
@@ -1134,6 +1157,131 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       });
 
       /* A press whose pointerup was lost (let go outside the window): a move with no button down ends it, so its caret no longer holds. */
+      /* A press elsewhere ends a press whose pointerup was lost, even one whose own listeners stop it there: it is heard first, in capture. */
+      test('a press elsewhere that stops its own propagation still ends a press whose pointerup was lost', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        press(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        const other = document.createElement('div');
+        other.addEventListener('pointerdown', (e) => e.stopPropagation());
+        document.body.append(other);
+        act(() => { other.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, buttons: 1 })); });
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+        other.remove();
+      });
+
+      /* The watch for a lost pointerup is heard only while a press is down: it goes when the press ends, and with the post. */
+      describe('the watch for a lost pointerup goes', () => {
+        const watched = () => {
+          const added = vi.spyOn(document, 'addEventListener');
+          const removed = vi.spyOn(document, 'removeEventListener');
+          const listener = () => added.mock.calls.find(([type]) => type === 'pointermove')?.[1];
+          const gone = () => { const l = listener(); return l !== undefined && removed.mock.calls.some(([type, fn, opt]) => type === 'pointermove' && fn === l && opt === true); };
+          return { listener, gone, restore: () => { added.mockRestore(); removed.mockRestore(); } };
+        };
+
+        test('when the press is up', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          const w = watched();
+          press(container);
+          expect(w.listener()).toBeDefined();
+          act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+          expect(w.gone()).toBe(true);
+          w.restore();
+        });
+
+        test('with the post', async () => {
+          stub();
+          const { container, unmount } = mountFour();
+          await settle(container);
+          const w = watched();
+          press(container);
+          unmount();
+          expect(w.gone()).toBe(true);
+          w.restore();
+        });
+      });
+
+      /* Cuts a held stretch left are given back once nothing is held, though the ranges came out the same as the latest. */
+      test('the cuts of a held stretch go once the selection is let go, though no range changed', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = []; cover.reading = [];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta gamma delta']);
+        release();
+        expect(drawn(container)).toEqual(['alpha beta gamma delta']);
+      });
+
+      /* A keyboard start's caret holds only while the selection is still that caret: once it has moved (to another node, another offset, or out into a range), it holds nothing, even if it comes back. */
+      describe('a keyboard start\'s caret stops holding once the selection is not that caret', () => {
+        const LATEST = ['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c'];
+        const start = (container: HTMLElement) => {
+          const caret = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+          window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+          act(() => { caret.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+          return caret;
+        };
+        const moved = () => act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        const change = () => { cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]]; act(() => bumpFour()); };
+
+        test('a caret that stays holds its piece', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          start(container);
+          moved();
+          change();
+          expect(drawn(container)[0]).toBe('alpha ');
+        });
+
+        test('moved to another offset of the same node', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          const caret = start(container);
+          window.getSelection()!.setBaseAndExtent(caret, 3, caret, 3);
+          moved();
+          change();
+          expect(drawn(container)).toEqual(LATEST);
+        });
+
+        test('moved to another node at the same offset', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          start(container);
+          const other = container.querySelector('[data-kb-at="10"]')!.firstChild!;
+          window.getSelection()!.setBaseAndExtent(other, 1, other, 1);
+          moved();
+          change();
+          expect(drawn(container)).toEqual(LATEST);
+        });
+
+        test('extended into a range and back', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          const caret = start(container);
+          window.getSelection()!.setBaseAndExtent(caret, 1, caret, 4);
+          moved();
+          window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+          moved();
+          change();
+          expect(drawn(container)).toEqual(LATEST);
+        });
+      });
+
       test('a move with no button down ends a press whose pointerup was lost', async () => {
         stub();
         const { container } = mountFour();
@@ -1303,6 +1451,19 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       });
 
       /* A selection inside a form control or an editable cannot reach a post's words: its start is not judged. */
+      /* A document with no selection to give (its `getSelection` is null) still judges a start. */
+      test('a selectstart where the document gives no selection still judges', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const none = vi.spyOn(document, 'getSelection').mockReturnValue(null);
+        range.at = [300, 400];
+        act(() => { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        none.mockRestore();
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
       test('a selectstart inside a text field or an editable judges nothing', async () => {
         stub();
         range.at = [400, 500]; range.press = null; range.reading = null;
