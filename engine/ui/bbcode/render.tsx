@@ -219,7 +219,7 @@ function cutsOf(layered: Layered, from: number, to: number, stands: boolean): nu
   const cover = layered.cover;
   if (cover !== null) {
     const found = rangeCuts(cover.covered, from, to);
-    // One array when no cover has its own `reading`: its cuts are not found twice.
+    // One array when no cover's `reading` is a judgment of its own: its cuts are not found twice.
     if (cover.unread !== cover.covered) found.push(...rangeCuts(cover.unread, from, to));
     if (found.length > 0) return [...new Set([...inner, ...found])].sort((p, q) => p - q).concat(to);
   }

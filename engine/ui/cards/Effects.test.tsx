@@ -1146,6 +1146,102 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(texts(container, '[data-kb-unread]').join('').replace(/\s+/g, ' ').trim()).toBe('more');
       });
     });
+
+    /*
+     * A cover whose `reading` is only a faster `at` (`readingIsFasterAt`, Whoops!'s `coversReading`): one judgment, by `reading`, for a selection and a screen reader alike, as before the two judgments existed.
+     * Its `reading` covers what `fast.reading` says; its `at` covers nothing and counts the points it is asked, so a judgment that asks it shows.
+     */
+    describe('a cover whose reading is only a faster at', () => {
+      const fast = { reading: [100, 300] as [number, number], asked: 0, stamped: 0 };
+      let bumpFast: () => void = () => {};
+      const Faster = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        bumpFast = () => set((v) => v + 1);
+        useEffect(() => {
+          const [lo, hi] = fast.reading;
+          obscure({ at: (_x, _y, press) => { fast.asked++; if (press !== undefined) fast.stamped++; return false; }, reading: (x) => x >= lo && x < hi, readingIsFasterAt: true, version });
+        }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const reset = () => { fast.reading = [100, 300]; fast.asked = 0; fast.stamped = 0; };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); reset(); });
+
+      test('a selection follows its reading: one judgment, drawn for a selection and a screen reader alike', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        expect(texts(container, '[data-kb-unread]')).toEqual(['shut words']);
+        expect(fast.asked).toBe(0);
+      });
+
+      test('each judgment measures every word once', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const before = measured.length;
+        fast.reading = [300, 400];
+        act(() => bumpFast());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+        /* "open", "shut", "words", "more": four words, each measured once. */
+        expect(measured.length - before).toBe(4);
+      });
+
+      /* The press gate still asks `at` the one point the press lands on (press-gate.ts); what is not made is a judgment of the words. */
+      test('a press does not judge the words again: it measures nothing', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const before = measured.length;
+        press(container);
+        expect(measured.length).toBe(before);
+      });
+
+      test('nothing is held: a version bump with a press down and a selection in the box redraws at once', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        press(container);
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+        fast.reading = [300, 400];
+        act(() => bumpFast());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+        expect(texts(container, '[data-kb-unread]')).toEqual(['more']);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      });
+
+      /* With a cover whose `reading` is a different judgment on the same post (Hot Box's, beside Whoops!'s), the post is split; the faster cover's selection side still asks its `reading`, and a press asks its `at`. */
+      test('beside a cover with a different reading the post is split, and the faster cover is asked its reading for a selection and its at for a press', async () => {
+        stub();
+        reset();
+        fast.reading = [300, 400];
+        const Other = ({ children, obscure }: EffectProps): ReactNode => {
+          useEffect(() => { obscure({ at: (x) => x >= 100 && x < 200, reading: () => true, version: 1 }); }, [obscure]);
+          return <>{children}</>;
+        };
+        const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Other }), ui('fast', { Effect: Faster })], glass: {} }, settings: {} } as unknown as Kayfa;
+        const store = createPlays();
+        store.add([play('hot', 1), play('fast', 2)]);
+        const { container } = render(
+          <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+            <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={TEXT} /></PostEffects></article>
+          </RouterProvider></PlayerProvider></KayfaProvider>,
+        );
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut', 'more']));
+        expect(texts(container, '[data-kb-unread]').join('').replace(/\s+/g, ' ').trim()).toBe('open shut words more');
+        expect(fast.asked).toBe(0);
+        press(container);
+        expect(fast.stamped).toBeGreaterThan(0);
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut']);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      });
+    });
   });
 });
 
