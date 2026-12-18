@@ -35,3 +35,9 @@ into the committed calendar: a drafted line shares no run of eight words with it
 
 The parsing is `tools/calendar/parse.ts`, pure and tested by `tools/calendar/parse.test.ts`; the tool only fetches,
 caches and writes.
+
+## Left out by hand
+
+Two memorials were taken out of the committed calendar by hand, and a calendar drafted again from new facts leaves them
+out too. One is Etika (2019), whose cause of death, given in the same facts, is one the left-out rules exclude. The other is
+McSkillet (2018), a YouTuber who died at 18; the owner chose to leave his death out.
