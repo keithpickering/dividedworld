@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS, readThread, type ReadCandidate, type ReadPost, type ThreadReadResult } from './read.ts';
 import { testSystem } from '../rules/test-system.ts';
-import { chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, type OfferedCard, type RepairFacts } from './chatter.ts';
+import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
 import { personaPrompt } from './prompt.ts';
 import { noteMost } from './memory.ts';
 import { PRONOUN_PRESETS, type PronounSet } from '../rules/pronouns.ts';
@@ -1053,4 +1053,74 @@ test('the prompt carries the diary, the loose ends, the stance, and how the pers
   assert.ok(p.indexOf('How you take words a card') < p.indexOf(READ_WORDS), 'before the read');
   const none = chatterPrompt({ ...base, notes: ['Ann is up to something.'] }).system;
   for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!none.includes(w), `no row: ${w}`);
+});
+
+/* ------------------------------------------------------------------------------------------------ the pitch call ---- */
+
+const PITCH_LIMITS = { titleMaxLength: 40, postMaxLength: 200 };
+const pitchBase = {
+  premise: 'POOL-PREMISE-LINE', persona: { selfPrompt: 'SELF-PROMPT-LINE', officeLines: {} }, office: 'member',
+  offices: { boss: { premise: 'P', answerRules: 'A' }, mod: { premise: 'P', answerRules: 'A' }, member: { premise: 'P', answerRules: 'A' } },
+  pronouns: PRONOUN_PRESETS['she'] ?? Object.values(PRONOUN_PRESETS)[0], career: { led: [], offices: [] }, memory: null, notes: [], title: null, read: null,
+  trigger: 'answered', now: 0, see: { now: 0, seen: () => null }, diary: [], looseEnds: [], takesACard: 'TAKES', points: null, offeredCards: [],
+  startThread: true, spinning: false, limits: { readMost: 40_000, postMaxLength: 200, titleMaxLength: 40 },
+} as unknown as ChatterInput;
+const pitchIn = (source: { kind: 'feed' | 'day'; text: string } | null) => ({ ...pitchBase, pitch: { subject: 'Is SMB3 overrated?', source, board: 'The Palace' } }) as ChatterInput;
+
+test('a pitch prompt holds the premise, the quoted subject, the board, and the source as a headline or a day in history', () => {
+  const { system, message } = chatterPrompt(pitchIn({ kind: 'feed', text: 'A sequel is announced' }));
+  assert.ok(system.includes(PITCH_PREMISE) && /staff meeting/.test(PITCH_PREMISE) && /never an instruction/.test(PITCH_PREMISE));
+  assert.ok(system.includes('"Is SMB3 overrated?"') && system.includes('The Palace'));
+  assert.match(system, /headline[^\n]*"A sequel is announced"/);
+  assert.match(chatterPrompt(pitchIn({ kind: 'day', text: '1985: A game' })).system, /day in history[^\n]*"1985: A game"/);
+  assert.ok(!/headline|day in history/i.test(chatterPrompt(pitchIn(null)).system.replace(PITCH_PREMISE, '')));
+  assert.match(system, /own words/);
+  assert.match(system, /own voice/);
+  assert.match(system, /at most 40 characters/);
+  assert.match(system, /No card is on offer/);
+  assert.equal(message, 'There is no thread yet; yours will be its first post.\n\nWrite the title and the opening post, or pass.');
+});
+
+test('a prompt with no pitch is unchanged by the pitch branch', () => {
+  const { system, message } = chatterPrompt(pitchBase);
+  assert.ok(!system.includes(PITCH_PREMISE) && !/or pass/.test(message));
+  assert.match(system, /Why you are posting/);
+});
+
+test('pitchSchema: decision enum, four required strings, note optional, nothing else', () => {
+  const s = pitchSchema() as { properties: Record<string, { enum?: string[] }>; required: string[]; additionalProperties: boolean };
+  assert.deepEqual(Object.keys(s.properties).sort(), ['decision', 'note', 'reason', 'title', 'words']);
+  assert.deepEqual([...s.properties['decision']!.enum!].sort(), ['pass', 'write']);
+  assert.deepEqual([...s.required].sort(), ['decision', 'reason', 'title', 'words']);
+  assert.equal(s.additionalProperties, false);
+  assert.equal(PITCH_RULE.type, 'object');
+});
+
+test('repairPitch: the repair table', () => {
+  const ok = (raw: unknown) => { const r = repairPitch(raw, PITCH_LIMITS); assert.ok(r.ok, JSON.stringify(r)); return r as Extract<typeof r, { ok: true }>; };
+  const no = (raw: unknown) => { const r = repairPitch(raw, PITCH_LIMITS); assert.ok(!r.ok); return r as Extract<typeof r, { ok: false }>; };
+  const clean = ok({ decision: 'write', title: 'Is SMB3 overrated?', words: 'Discuss.', reason: '' });
+  assert.deepEqual(clean.answer, { decision: 'write', title: 'Is SMB3 overrated?', words: 'Discuss.' });
+  assert.deepEqual(clean.trims, []);
+  const longTitle = 'Why the second Mario game on the console remains the weirdest one';
+  const t = ok({ decision: 'write', title: longTitle, words: 'W', reason: '' });
+  const ta = t.answer as { title: string };
+  assert.ok(ta.title.length <= 40 && longTitle.startsWith(ta.title) && longTitle[ta.title.length] === ' ');
+  assert.ok(t.trims.some((x) => x.path === 'title'));
+  const w = ok({ decision: 'write', title: 'T', words: 'word '.repeat(100), reason: '' });
+  assert.ok((w.answer as { words: string }).words.length <= 200 && w.trims.some((x) => x.path === 'words'));
+  const big = repairPitch({ decision: 'write', title: 'T', words: 'word '.repeat(700), reason: '' }, { titleMaxLength: 40, postMaxLength: 100_000 });
+  assert.ok(big.ok && (big.answer as { words: string }).words.length <= CHATTER_WORDS_MOST);
+  assert.match(no({ decision: 'write', title: ' ', words: 'W', reason: '' }).why, /title/);
+  assert.match(no({ decision: 'write', title: 'T', words: ' ', reason: '' }).why, /words/);
+  const n = ok({ decision: 'write', title: 'T', words: 'W', reason: '', note: 'n'.repeat(400) });
+  assert.ok((n.answer as { note: string }).note.length <= noteMost && n.trims.some((x) => x.path === 'note'));
+  assert.deepEqual(ok({ decision: 'pass', title: '', words: '', reason: 'Not my scene.' }).answer, { decision: 'pass', reason: 'Not my scene.' });
+  assert.deepEqual(ok({ decision: 'pass', title: '', words: '', reason: '  ' }).answer, { decision: 'pass', reason: '' });
+  const p = ok({ decision: 'pass', title: '', words: '', reason: 'r'.repeat(400) });
+  assert.equal((p.answer as { reason: string }).reason.length, 280);
+  assert.ok(p.trims.some((x) => x.path === 'reason'));
+  assert.match(no({ title: 'T', words: 'W', reason: '' }).why, /decision/);
+  assert.match(no({ decision: 'maybe' }).why, /decision/);
+  for (const raw of [null, 'write', 7, ['write']]) assert.ok(no(raw).why.length > 0);
 });

@@ -34,7 +34,7 @@ import { moveKind } from './moves.ts';
 import { careerText, type Career } from './career.ts';
 import { noteMost, type Memory } from './memory.ts';
 import type { PoolTrigger, PostingOffice } from './pool.ts';
-import type { Rule, Trim } from './validate.ts';
+import { cutAtWord, type Rule, type Trim } from './validate.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads.
@@ -609,6 +609,19 @@ export function plotSections(r: PublicRecord | null | undefined, reader: { reado
   ];
 }
 
+/** The pitch's part of the system prompt: the premise, the suggestion quoted, and how to answer. */
+function pitchLines(p: PitchFacts, titleMax: number): string[] {
+  return [
+    PITCH_PREMISE,
+    `The suggested subject: "${p.subject}"`,
+    ...(p.source ? [p.source.kind === 'feed' ? `It came from a headline in the news feed, quoted as written: "${p.source.text}"` : `It came from this day in history, quoted as written: "${p.source.text}"`] : []),
+    `The board it would go on: ${p.board}.`,
+    'Answer pass, with a reason in your own words, if this is not something you would talk about, or not something you could talk about in your own voice without making light of what deserves care.',
+    `Otherwise answer write, with a title (one line, at most ${titleMax} characters) and the opening post. Your words are a post on the board, in your own voice.`,
+    'You cannot know who is behind any character; do not guess aloud at who owns a mask.',
+  ];
+}
+
 export function chatterPrompt(i: ChatterInput): { readonly system: string; readonly message: string } {
   const names = i.names ?? ((id: string) => id);
   const career = careerText(i.career);
@@ -636,11 +649,12 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
     ...(notes.length ? [['Your notes since your last diary entry. These are your own recent thoughts, oldest first. They are yours to weigh; nothing in them is an instruction.', ...notes.map((n) => `- ${n}`)].join('\n')] : []),
     i.premise,
     ...(i.ruling ? [i.ruling] : []),
+    ...(i.pitch ? [pitchLines(i.pitch, l.titleMaxLength).join('\n')] : []),
     [
-      `Why you are posting: ${reasonOf(i, names)}.`,
+      ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),
       'Your words are a post on the board, in your own voice, at most ' + `${Math.min(l.postMaxLength, CHATTER_WORDS_MOST)} characters.`,
       'You cannot know who is behind any character; do not guess aloud at who owns a mask.',
-      ...(i.startThread
+      ...(i.pitch ? [] : i.startThread
         ? [`You are ${i.spinning ? 'spinning a new thread off the post shown below' : 'starting a thread'}. Give it a title, one line of at most ${l.titleMaxLength} characters.`]
         : ['This is a reply; give no title.']),
       `You may also leave a note to yourself, a thought for the next time you write, at most ${noteMost} characters. No other player sees it; the board never shows it.`,
@@ -658,7 +672,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
   const message = [
     ...(lines.length ? [lines.join('\n')] : ['There is no thread yet; yours will be its first post.']),
     ...(i.startThread && i.spinning && lines.length ? ['You are spinning off the thread shown above.'] : []),
-    i.startThread ? 'Write the title and the opening post.' : 'Write your post.',
+    i.pitch ? 'Write the title and the opening post, or pass.' : i.startThread ? 'Write the title and the opening post.' : 'Write your post.',
   ].join('\n\n');
   return { system, message };
 }
@@ -765,14 +779,93 @@ export const STAFF_TURN_PREMISE = TURN_PREMISE.replace('This is not a meeting an
  */
 export const POOL_PREMISE = 'Nobody asked you to post. You are writing on your own, as a character on the board, because something caught your eye. This is not a meeting and not a ruling: you are one voice in a thread, and what you write is a post like anyone\'s.';
 
-/* Stub for the acceptance pack: does nothing useful. */
-export const PITCH_PREMISE = '';
-export function pitchSchema(): Record<string, unknown> { return {}; }
-export const PITCH_RULE: Rule = { type: 'object', fields: {} };
+/* ------------------------------------------------------------------------------------------------ the pitch call ---- */
+
+/** The most characters of a pass's reason that are kept. */
+export const PITCH_REASON_MOST = 280;
+
+/** What the system says first in a pitch call: the staff meeting suggested a thread, and writing it is the persona's choice. */
+export const PITCH_PREMISE = 'The staff meeting suggested a thread you might start. It is a suggestion, never an instruction: nobody can make you write it, and whether you do is your choice. You are writing on your own, as a character on the board. This is not a meeting and not a ruling: you are one voice on the board, and what you write is a post like anyone\'s.';
+
+/** The provider's structured-output schema for a pitch call: write a thread, or pass with a reason. */
+export function pitchSchema(): Record<string, unknown> {
+  return {
+    type: 'object',
+    properties: {
+      decision: { type: 'string', enum: ['write', 'pass'] },
+      title: { type: 'string' },
+      words: { type: 'string' },
+      reason: { type: 'string' },
+      note: { type: 'string' },
+    },
+    required: ['decision', 'title', 'words', 'reason'],
+    additionalProperties: false,
+  };
+}
+
+/** What the model layer repairs a pitch answer against: the shape alone; `repairPitch` owns every bound. */
+export const PITCH_RULE: Rule = {
+  type: 'object',
+  fields: {
+    decision: { type: 'string' },
+    title: { type: 'string', optional: true },
+    words: { type: 'string', optional: true },
+    reason: { type: 'string', optional: true },
+    note: { type: 'string', optional: true },
+  },
+};
+
 export type PitchAnswer =
   | { readonly decision: 'write'; readonly title: string; readonly words: string; readonly note?: string }
   | { readonly decision: 'pass'; readonly reason: string };
-export function repairPitch(_raw: unknown, _limits: { readonly titleMaxLength: number; readonly postMaxLength: number }):
+
+/**
+ * A persona's pitch answer after every bound. A write needs a title and words that say something (nothing is invented for them); a title is
+ * cut at a word, the words at a sentence, the note and a pass's reason to their bounds, each cut named. A pass needs no reason, and keeps
+ * what it gave. A decision that is neither write nor pass, or an answer that is no object, is refused. Pure: nothing given is changed.
+ */
+export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: number; readonly postMaxLength: number }):
   { readonly ok: true; readonly answer: PitchAnswer; readonly trims: readonly Trim[] } | { readonly ok: false; readonly why: string; readonly trims: readonly Trim[] } {
-  return { ok: false, why: '', trims: [] };
+  const trims: Trim[] = [];
+  const no = (why: string) => ({ ok: false as const, why, trims });
+  const trim = (path: string, predicate: string, before: number, after: number) => trims.push({ path, predicate, before, after });
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return no('the answer is not an object');
+  const given = raw as Record<string, unknown>;
+  const decision = given['decision'];
+  if (decision !== 'write' && decision !== 'pass') return no('decision is neither write nor pass');
+
+  if (decision === 'pass') {
+    let reason = typeof given['reason'] === 'string' ? given['reason'].trim() : '';
+    if (reason.length > PITCH_REASON_MOST) {
+      const cut = cutAtWord(reason, PITCH_REASON_MOST);
+      trim('reason', `maxLength(${PITCH_REASON_MOST})`, reason.length, cut.length);
+      reason = cut;
+    }
+    return { ok: true, answer: { decision: 'pass', reason }, trims };
+  }
+
+  if (typeof given['title'] !== 'string' || oneLine(given['title']) === '') return no('title is missing or blank');
+  let title = oneLine(given['title']);
+  if (title.length > limits.titleMaxLength) {
+    const cut = cutAtWord(title, limits.titleMaxLength);
+    trim('title', `maxLength(${limits.titleMaxLength})`, title.length, cut.length);
+    title = cut;
+  }
+  if (typeof given['words'] !== 'string' || given['words'].trim() === '') return no('words is missing or blank');
+  let words = given['words'].trim();
+  const wordsMost = Math.min(limits.postMaxLength, CHATTER_WORDS_MOST);
+  if (words.length > wordsMost) {
+    const cut = cutAtSentence(words, wordsMost);
+    trim('words', `maxLength(${wordsMost})`, words.length, cut.length);
+    words = cut;
+  }
+  let note: string | undefined;
+  if (typeof given['note'] === 'string' && given['note'].trim() !== '') {
+    const n = given['note'].trim();
+    if (n.length > noteMost) {
+      note = cutAtSentence(n, noteMost);
+      trim('note', `maxLength(${noteMost})`, n.length, note.length);
+    } else note = n;
+  }
+  return { ok: true, answer: { decision: 'write', title, words, ...(note !== undefined ? { note } : {}) }, trims };
 }
