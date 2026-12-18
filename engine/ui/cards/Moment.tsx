@@ -25,7 +25,7 @@ import { createPortal } from 'react-dom';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, PlayMoment } from '../data/api.ts';
 import { when } from '../thread/lines.tsx';
-import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from './body.ts';
+import { bodyBox, bodyOf, layoutOffset, placeLayer, sameBox, type BodyBox } from './body.ts';
 import { MomentEffects, inkOf, momentParts, useOnInk } from './Effects.tsx';
 import { useLensStore, type LensStore } from './Lens.tsx';
 import type { CardPlay, CardView, EffectPlace } from './types.ts';
@@ -197,14 +197,20 @@ function useRing() {
         c.setAttribute('data-kb-clipped', '');
       }
       if (!bar) { unhang(); return; }
-      /* The tag: from the date's left to the first thing right of it on the bar, its foot on the body's top edge. */
-      const h = el.getBoundingClientRect(), b = body.getBoundingClientRect(), barBox = bar.getBoundingClientRect();
+      /*
+       * The tag: from the date's left to the first thing right of it on the bar, its foot on the body's top edge. Worked out in layout space
+       * (`layoutOffset`, `offsetWidth`), not from drawn boxes: the date is outside the content area and the moment is inside it, and the
+       * landing's shake moves only the area (Landing.tsx, "Why the shake takes `translate`"), so a measure taken while it is moved would
+       * put the area's offset into the tag's place and keep it there after the area is back. The ring and the clip above are measured
+       * from two boxes inside the area, where the move cancels.
+       */
+      const h = layoutOffset(el), b = layoutOffset(body), barAt = layoutOffset(bar);
       const date = bar.querySelector<HTMLElement>(':scope > time');
-      const left = (date ?? bar).getBoundingClientRect().left;
-      let right = barBox.right - TAG_GAP;
+      const left = layoutOffset(date ?? bar).left;
+      let right = barAt.left + bar.offsetWidth - TAG_GAP;
       for (const other of bar.querySelectorAll<HTMLElement>(':scope > :not(time)')) {
-        const o = other.getBoundingClientRect();
-        if (o.width > 0 && o.left > left) right = Math.min(right, o.left - TAG_GAP);
+        const o = layoutOffset(other).left;
+        if (other.offsetWidth > 0 && o > left) right = Math.min(right, o - TAG_GAP);
       }
       /*
        * Placed from the moment's top, which the tag leaving the flow does not move (its foot would, measured from the bottom), and through
