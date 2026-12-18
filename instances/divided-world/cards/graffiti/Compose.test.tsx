@@ -19,6 +19,7 @@ import { CANS, graffiti } from '../graffiti.ts';
 import { createPortal } from 'react-dom';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
 import { Compose, DrawMode, type DrawModeProps } from './Compose.tsx';
+import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import * as spray from './spray.ts';
 import { sentence } from '../../../../engine/ui/glass/sentence.ts';
 
@@ -151,6 +152,10 @@ describe('Compose, on the post a card is played on', () => {
     expect(layer, 'the draft is inside the surface band').not.toBeNull();
     const slot = draft.closest('[data-kb-band-slot]')!;
     expect(slot.parentElement!.firstElementChild, 'lowest in its band').toBe(slot);
+    /* Paint already on the wall (a play before now) lies under the draft; a splat or a sign (not `beneath`) lies over it. */
+    const wall = bandSlot(area, 'surface', { play: 'w1', at: '2026-01-01T00:00:00.000Z', beneath: true });
+    const splat = bandSlot(area, 'surface', { play: 's1', at: '2026-01-01T00:00:00.000Z' });
+    expect(Array.from(slot.parentElement!.children), 'the wall, the draft, then the splat').toEqual([wall, slot, splat]);
     expect([draft.style.left, draft.style.top], 'placed from the slot\'s corner').toEqual(['0px', '0px']);
     expect(under.querySelector(':scope > canvas.kb-graffiti-ink'), 'none is left loose in the words\' element').toBeNull();
   });
