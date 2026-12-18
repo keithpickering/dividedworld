@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMMENTARY_MOST, DEFAULT_ROSTER_COPY, ITEMS_MOST, postHref, rosterBodies, rosterCopyOf, rosterIsEmpty, rosterPrompt, rosterCommentary, type RosterCopy, type RosterFacts, type RosterItem } from './roster.ts';
+import { COMMENTARY_MOST, COMMENTARY_RULE, DEFAULT_ROSTER_COPY, ITEMS_MOST, postHref, rosterBodies, rosterCopyOf, rosterIsEmpty, rosterPrompt, rosterCommentary, type RosterCopy, type RosterFacts, type RosterItem } from './roster.ts';
+import { repair } from './validate.ts';
 import { parse, type BbNode } from '../bbcode/parse.ts';
 import { threadHref, pageOf } from '../ui/thread/pages.ts';
 
@@ -85,34 +86,35 @@ test('a limit too small for one line is an error, not a post that is cut', () =>
   assert.throws(() => rosterBodies({ ...empty, newcomers: [item(1)] }, copy, 20, opts), /postMaxLength/);
 });
 
-test('the commentary is cut to its bound and the cut is recorded', () => {
+test('the commentary is kept whole however long, and cut at a sentence only to fit the post', () => {
   assert.equal(COMMENTARY_MOST, 280);
-  assert.deepEqual(rosterCommentary({ commentary: '  Short.  ' }), { text: 'Short.', trims: [] });
-  const long = rosterCommentary({ commentary: `${'word '.repeat(120)}` });
-  assert.ok(long.text !== null && long.text.length <= 400);
-  assert.deepEqual(long.trims.map((t) => [t.path, t.predicate]), [['commentary', 'maxLength(400)']]);
-  assert.equal(rosterCommentary({ commentary: '   ' }).text, null);
-  assert.equal(rosterCommentary({ commentary: 7 }).text, null);
-  assert.equal(rosterCommentary(null).text, null);
+  assert.deepEqual(rosterCommentary({ commentary: '  Short.  ' }, 20000), { text: 'Short.', trims: [] });
+  assert.equal(rosterCommentary({ commentary: '   ' }, 20000).text, null);
+  assert.equal(rosterCommentary({ commentary: 7 }, 20000).text, null);
+  assert.equal(rosterCommentary(null, 20000).text, null);
 });
 
-test('a commentary up to 400 characters posts whole, past the 280 the prompt asks for', () => {
-  const answer = `${'Sentence of words here. '.repeat(16)}`.trim();
-  assert.equal(answer.length, 383);
-  const padded = `${answer}!`;
-  assert.equal(padded.length, 384);
-  assert.deepEqual(rosterCommentary({ commentary: padded }), { text: padded, trims: [] });
+test('a commentary far past the 280 the prompt asks for posts whole, with no trim, while it fits the post', () => {
+  const answer = 'Short line here. '.repeat(60).trim();
+  assert.ok(answer.length > 1000);
+  assert.deepEqual(rosterCommentary({ commentary: answer }, 20000), { text: answer, trims: [] });
+  assert.deepEqual(rosterCommentary({ commentary: answer }, answer.length), { text: answer, trims: [] }, 'exactly the post limit fits');
 });
 
-test('a commentary past 400 is cut to its last whole sentence within 400, and the cut is recorded at 400', () => {
+test('a commentary past the post limit is cut to its last whole sentence that fits, and the cut is recorded against the limit', () => {
   const sentence = 'Short line here. ';
   const answer = sentence.repeat(36).trim();
-  assert.ok(answer.length >= 600);
-  const out = rosterCommentary({ commentary: answer });
-  assert.ok(out.text !== null && out.text.length <= 400 && out.text.endsWith('.'), out.text ?? '');
+  const out = rosterCommentary({ commentary: answer }, 300);
+  assert.ok(out.text !== null && out.text.length <= 300 && out.text.endsWith('.'), out.text ?? '');
   assert.ok(answer.startsWith(out.text));
-  assert.ok(out.text.length > 400 - sentence.length, 'no whole sentence that fits is thrown away');
-  assert.deepEqual(out.trims, [{ path: 'commentary', predicate: 'maxLength(400)', before: answer.length, after: out.text.length }]);
+  assert.ok(out.text.length > 300 - sentence.length, 'no whole sentence that fits is thrown away');
+  assert.deepEqual(out.trims, [{ path: 'commentary', predicate: 'postMaxLength(300)', before: answer.length, after: out.text.length }]);
+});
+
+test('the rule the model layer repairs the answer against cuts nothing: the commentary is the engine\'s to cut', () => {
+  assert.deepEqual(COMMENTARY_RULE, { type: 'object', fields: { commentary: { type: 'string' } } });
+  const long = { commentary: 'Short line here. '.repeat(60).trim() };
+  assert.deepEqual(repair(long, COMMENTARY_RULE).trims, []);
 });
 
 const system = { offices: { boss: { premise: 'Boss premise.', answerRules: 'Boss rules.' }, mod: { premise: 'm', answerRules: 'm' }, member: { premise: 'mm', answerRules: 'mm' } } };
@@ -129,7 +131,7 @@ test('the prompt holds the Boss\'s persona and the list, and nothing else', () =
   assert.equal(p.messages.length, 1);
   assert.deepEqual(p.messages[0], { role: 'user', content: p.message });
   assert.deepEqual(p.schema.required, ['commentary']);
-  assert.deepEqual(p.rules, { type: 'object', fields: { commentary: { type: 'string', maxLength: 400 } } });
+  assert.deepEqual(p.rules, { type: 'object', fields: { commentary: { type: 'string' } } });
   assert.ok(p.maxTokens > 0);
   assert.match(p.message, /280/);
 });
