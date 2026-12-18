@@ -14,7 +14,7 @@ import { SMOKE } from '../instances/divided-world/ui/hot-box/smoke.ts';
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it. A poison plants the defect in the page and never removes the card or skips the action: the case fails at the
  * assertion its comment names. Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'rest-px', 'copy-all', 'spans-open', 'tip-measured', 'load-unheard'] as const;
+const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'rest-px', 'copy-all', 'spans-open', 'tip-measured', 'load-unheard', 'select-reading'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/obstacles.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
@@ -138,6 +138,85 @@ test.describe('Hot Box on a phone', () => {
     const one = await slogTyped(out);
     for (let i = 0; i < 10; i++) await page.touchscreen.tap(at.x, at.y);
     await expect.poll(() => slogTyped(out), { message: 'ten more taps type more' }).toBeGreaterThan(one);
+  });
+});
+
+/** The first `word` in the post's words, scrolled to the middle of the viewport: its middle, and its left and right edges, in viewport px. */
+const wordPoint = (page: Page, word: string) => wordsBox(page).evaluate((root, word) => {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const i = (n.nodeValue ?? '').indexOf(word);
+    if (i < 0) continue;
+    n.parentElement!.scrollIntoView({ block: 'center' });
+    const r = document.createRange();
+    r.setStart(n, i);
+    r.setEnd(n, i + word.length);
+    const b = r.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right };
+  }
+  throw new Error(`"${word}" is not in the post's words`);
+}, word);
+
+/** The piece of words at a point as the browser has it: whether a selection leaves it out (its computed `user-select`) and whether a screen reader is kept from it (`aria-hidden`). */
+const pieceAt = (page: Page, p: { x: number; y: number }) => page.evaluate((p) => {
+  const piece = document.caretRangeFromPoint(p.x, p.y)?.startContainer.parentElement?.closest('[data-kb-at]');
+  if (!piece) throw new Error('no piece of words at the point');
+  const style = getComputedStyle(piece);
+  return { unselectable: (style.userSelect || style.webkitUserSelect) === 'none', unread: piece.getAttribute('aria-hidden') === 'true' };
+}, p);
+
+/** The defect of issue #1936: a selection judged by `reading`, as Tab and a screen reader are, so the words a pointer's clearing shows are held out of it. */
+const plantSelectReading = (page: Page) => plant(page, 'select-reading', () => { const s = document.createElement('style'); s.textContent = '[data-kb-unread] { -webkit-user-select: none !important; user-select: none !important; }'; document.head.append(s); }, undefined);
+
+/**
+ * Hot Box, a mouse, a selection (issue #1936): a selection is judged by `at`, as a press is, so a drag that starts where the mouse has cleared the smoke selects the words it shows, which a screen reader still
+ * does not hear (the pointer's clearings never count for reading), and a word far from the clearing stays out of a selection.
+ * Poison `select-reading`: the words a screen reader does not hear are held out of a selection too. The selection's assertion goes red: nothing is selected.
+ */
+test('Hot Box: a drag that starts in the mouse\'s clearing selects the words it shows, and a word under the smoke stays out of a selection', async ({ page }) => {
+  await open(page, [HOT_BOX], SMOKE_WORDS, DESK);
+  await plantSelectReading(page);
+  const p = await wordPoint(page, 'contest');
+  await settled(page, { loops: true });
+  /* From just inside the word's first letter, where the mouse comes to rest and holds its clearing, to just past its last. */
+  const start = { x: p.left + 1, y: p.y };
+  await page.mouse.move(start.x - 30, start.y, { steps: 4 });
+  await page.mouse.move(start.x, start.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.down();
+  await page.mouse.move(p.right + 2, p.y, { steps: 8 });
+  await page.mouse.up();
+  const selected = await page.evaluate(() => getSelection()?.toString() ?? '');
+  expect(selected, 'a drag in the clearing selects the words it shows').toContain('contest');
+  expect(await pieceAt(page, p), 'the clearing\'s words are selectable and still not read out').toEqual({ unselectable: false, unread: true });
+  const far = await wordPoint(page, 'slopes');
+  expect((await pieceAt(page, far)).unselectable, 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
+});
+
+/**
+ * Hot Box on a phone, a selection (issue #1936): a long-press that lands in a clearing an earlier touch left open is judged when it lands, so the words there are selectable when the browser's own selection
+ * begins, and a word under the smoke is not. A headless Chromium makes no selection from a long-press at all (with no cover either), so this reads what the renderer drew once the second touch landed, which is what the
+ * browser's selection then follows; dragging a selection's handles is checked on a device.
+ * Poison `select-reading`: as above. The second assertion goes red: the clearing's words are held out of a selection.
+ */
+test.describe('Hot Box on a phone, selecting', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('a long-press in a clearing an earlier touch left open lands on selectable words, and smoke far from it does not', async ({ page }) => {
+    await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+    await plantSelectReading(page);
+    const p = await wordPoint(page, 'contest');
+    await settled(page, { loops: true });
+    expect((await pieceAt(page, p)).unselectable, 'a word under the smoke is held out of a selection').toBe(true);
+    await page.touchscreen.tap(p.x, p.y);
+    await page.waitForTimeout(300);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
+    const landed = await pieceAt(page, p);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(landed, 'the long-press lands on words that can be selected, still not read out').toEqual({ unselectable: false, unread: true });
+    const far = await wordPoint(page, 'slopes');
+    expect((await pieceAt(page, far)).unselectable, 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
   });
 });
 
