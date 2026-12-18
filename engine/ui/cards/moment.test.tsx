@@ -18,6 +18,7 @@ import type { Act, EffectState, PlayMoment } from '../data/api.ts';
 import { buildWorld, testInstance } from '../test-world.tsx';
 import { CueProvider } from './Cue.tsx';
 import { MomentView } from './Moment.tsx';
+import css from './moment.css?raw';
 import { liftedOver } from './body.ts';
 import { when } from '../thread/lines.tsx';
 import type { CardPlay } from './types.ts';
@@ -515,6 +516,76 @@ describe('Reset over a post', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(mounted).toHaveLength(3));
     expect(read).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the moment masks the band layers of the body it is shown in (effect bands, #1828)', () => {
+  const play: CardPlay = { id: 'k1', card: 'smear', layer: 1, caster: 'c-caster', message: '', config: {}, playedAt: at(1), post: 'p1' };
+  const saved = { state: { washed: 0.4 }, savedAt: at(0) };
+  afterEach(() => { cards[0] = ui('smear'); });
+  function shown(api: ReturnType<typeof buildWorld>) {
+    const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+    function Host() {
+      const [on, setOn] = useState(true);
+      return (
+        <article>
+          <button type="button" onClick={() => setOn((v) => !v)}>toggle</button>
+          <div className="kb-act-main" data-kb-content-area="">
+            {on && <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />}
+          </div>
+        </article>
+      );
+    }
+    return render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><Host /></CueProvider></LensProvider></KayfaProvider>);
+  }
+
+  test('while a moment is shown in a body, the body is marked for the mask, and the mark goes with the moment', async () => {
+    const api = buildWorld({}, instance);
+    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
+    shown(api);
+    await screen.findByRole('button', { name: 'Reset' });
+    const body = document.querySelector<HTMLElement>('[data-kb-content-area]')!;
+    expect(body).toHaveAttribute('data-kb-moment-clipped');
+    await userEvent.click(screen.getByRole('button', { name: 'toggle' }));
+    expect(body).not.toHaveAttribute('data-kb-moment-clipped');
+  });
+
+  test('the mark moves with the body the moment stands in, and goes, with the cut, when the moment stands in none', async () => {
+    const api = buildWorld({}, instance);
+    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
+    const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+    /* The moment stays mounted throughout; only which of its ancestors is a content area changes, so each step is a re-render, not a remount. */
+    function Host() {
+      const [where, setWhere] = useState<'outer' | 'inner' | 'none'>('outer');
+      return (
+        <article>
+          <button type="button" onClick={() => setWhere((w) => (w === 'outer' ? 'inner' : 'none'))}>move</button>
+          <div data-testid="outer" {...(where === 'outer' ? { 'data-kb-content-area': '' } : {})}>
+            <div data-testid="inner" {...(where === 'inner' ? { 'data-kb-content-area': '' } : {})}>
+              <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />
+            </div>
+          </div>
+        </article>
+      );
+    }
+    render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><Host /></CueProvider></LensProvider></KayfaProvider>);
+    await screen.findByRole('button', { name: 'Reset' });
+    const outer = screen.getByTestId('outer'), inner = screen.getByTestId('inner');
+    const cut = () => document.querySelector('[data-kb-clipped]');
+    expect(outer).toHaveAttribute('data-kb-moment-clipped');
+    expect(cut()).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'move' }));
+    expect(inner).toHaveAttribute('data-kb-moment-clipped');
+    expect(outer).not.toHaveAttribute('data-kb-moment-clipped');
+    await userEvent.click(screen.getByRole('button', { name: 'move' }));
+    expect(inner).not.toHaveAttribute('data-kb-moment-clipped');
+    expect(outer).not.toHaveAttribute('data-kb-moment-clipped');
+    expect(cut()).toBeNull();
+  });
+
+  test('a marked body cuts each of its band layers along the ring, chamfers and all, as it cuts the words', () => {
+    const block = /(?:^|\n)\[data-kb-content-area\]\[data-kb-moment-clipped\] > \[data-kb-band\] \{([^}]*)\}/u.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/clip-path: polygon\(\s*0 0,\s*calc\(100% - var\(--kb-glass-chamfer-1\)\) 0,\s*100% var\(--kb-glass-chamfer-1\),\s*100% 100%,\s*var\(--kb-glass-chamfer-1\) 100%,\s*0 calc\(100% - var\(--kb-glass-chamfer-1\)\)\)/u);
   });
 });
 

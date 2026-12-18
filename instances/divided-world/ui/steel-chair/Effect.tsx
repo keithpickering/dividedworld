@@ -7,9 +7,11 @@
  * played the card. A play's moment (`moment`) is the live run: the engine hands it the plays as they stood at the moment's time, and the post
  * is thrown at as a live post's is, but its plays' ends are not judged (a moment draws every play handed).
  *
- * Where. The chairs' layer and the dents' shading fill the post's content area border to border, placed the way Feelin' Fab's foil and
- * Whoops!'s ink are (engine/ui/cards/body.ts: `bodyOf`, `bodyBox`, `placeLayer`, the bare `data-kb-effect-ink` mark the thread's CSS lifts
- * above the words). That box is the physics world: its left and right borders are the walls and its bottom border the floor; chair.ts draws
+ * Where. The chairs (with the can's lid and the solids' tiles) are drawn in the content area's `thrown` band and the extinguisher's smoke in its `air` band
+ * (docs/plans/2026-12-18-effect-bands-design.md; engine/ui/cards/effect-bands.ts `useBand`): each band's slot fills the area's padding box, so the effect places
+ * nothing for them, and the band's z-index puts the chairs over a splat or a sign on the post's face and the smoke over everything solid. The dents' shading
+ * stays on the words and fills the post's content area border to border, placed the way Feelin' Fab's foil and Whoops!'s ink are (engine/ui/cards/body.ts:
+ * `bodyOf`, `bodyBox`, `placeLayer`, the bare `data-kb-effect-ink` mark the thread's CSS lifts above the words). That box is the physics world: its left and right borders are the walls and its bottom border the floor; chair.ts draws
  * the world in an oblique view (the floor recedes up the screen), so a chair at rest is drawn inside the box, never past a border. Where
  * there is no body (no content area above the effect) the effect's own box is the world. A `ResizeObserver` on the box (and the host) resizes the world and
  * places the layers again. The words are the engine's words box (`wordsBoxOf`, engine/ui/cards/body.ts: `data-kb-words-box`) inside the host, and the
@@ -95,11 +97,13 @@
  * layer, and the spec holds that a frame has it wholly outside the area and seen (red with `KB_POISON=lidclip`, an `overflow: hidden` on the area).
  */
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useGameSound } from '../../../../engine/ui/audio/useGameSound.ts';
 import { bodyBox, bodyOf, placeLayer, sameBox, setBend, wordsBoxOf, type Bend, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { useBand, useSharedBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -341,12 +345,18 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     settling(why.current.size > 0);
   }, [settling]);
   const layer = useRef<HTMLDivElement>(null);
+  /* The chairs and the solids' tiles are one piece of the effect's band `thrown`, and the extinguisher's smoke is a piece of `air` (docs/plans/2026-12-18-effect-bands-design.md, section 2; engine/ui/cards/effect-bands.ts).
+     One effect draws all of a post's chairs in one world, so the chairs are in one slot shared by all its plays (`useSharedBand`, design section 3.2), placed by the earliest of them as this effect first drew it and kept
+     for as long as it draws, so a play that runs out or is reversed never moves the slot, which would draw every chair again; the order of one chair over another is the group's own z-index (`depthOf`), inside the layer.
+     The slot is the content area's padding box (or the host's own where there is none), the box the world is. */
+  const thrown = useSharedBand(host, 'thrown', props.plays);
   const shading = useRef<HTMLDivElement>(null);
   const glows = useRef<HTMLDivElement>(null);
   const [chairs, setChairs] = useState<readonly string[]>([]);
   /* The puff that stands, if one does: each is its own (a new throw of the same play starts a new one in its place, by its key). */
-  const [puff, setPuff] = useState<{ readonly key: number; readonly spout: PuffSpout } | null>(null);
+  const [puff, setPuff] = useState<{ readonly key: number; readonly spout: PuffSpout; readonly play: string; readonly at: string } | null>(null);
   const puffs = useRef(0);
+  const air = useBand(host, 'air', puff === null ? null : { play: puff.play, at: puff.at });
   const [dents, setDents] = useState<readonly Dent[]>([]);
   const [geo, setGeo] = useState<Geo | null>(null);
   /* What the frame loop writes to: each chair's group, and each dent's two transfer functions (its depth), by play. */
@@ -425,6 +435,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     const glowLayer = glows.current;
     /* A post under a curtain is out of view: nothing arms or throws, and a run that stood is cleared by this effect's cleanup. Opening the
        curtain runs the effect again, and the arming observer reports the post as it would one that had just scrolled in. */
+    /* The chairs' layer arrives with the slot, a render after the first: the effect is made again then (`thrown` is a dependency). */
     if (covered || !el || !chairLayer || !dentLayer || !glowLayer) return;
     let world: World | null = null;
     let running = false;
@@ -507,7 +518,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       /* The throw aims at the box the text takes, which on a short post is far narrower than the words box (as wide as the content area). */
       target = textBox(wordsEl, h.left + b.left, h.top + b.top)
         ?? { left: g.left, top: g.top, width: g.width, height: g.height };
-      placeLayer(chairLayer, b);
       placeLayer(dentLayer, b);
       placeLayer(glowLayer, b);
       if (moved) { geoNow = g; setGeo(g); }
@@ -680,7 +690,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     const syncTiles = (): void => {
       if (!world || latest.current.drawing !== 'solid') { tiles?.stop(); tiles = null; return; }
       if (tiles) return;
-      tiles = makeTileLayer(el, { place, className: 'dw-chair-solid', paint: paintSolid });
+      tiles = makeTileLayer(chairLayer.parentElement ?? el, { place, className: 'dw-chair-solid', paint: paintSolid });
       if (raf) tiles.loop(true);
     };
     /* The drawing the layer and the pieces are showing now: written on the layer, the tiles made or dropped, and the pieces shaded again where they are shown. */
@@ -760,7 +770,10 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       if (!v || !spout) return;
       const m = rotation(v.quaternion), d = turned(m, spout);
       const at = project({ x: v.position.x + INSET + d[0] * v.scale, y: v.position.y + d[1] * v.scale, z: v.position.z + d[2] * v.scale });
-      setPuff({ key: ++puffs.current, spout: at });
+      const by = playOfBody.get(id);
+      const played = by === undefined ? undefined : latest.current.live.find((p) => p.id === by);
+      if (!played) return;
+      setPuff({ key: ++puffs.current, spout: at, play: played.id, at: played.playedAt });
       void latest.current.sound.play(HISS, { group: GROUP, voices: VOICES, lateMs: LATE_MS });
     };
 
@@ -1027,7 +1040,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       control.current = null;
       paintNow.current = () => {};
     };
-  }, [inMoment, reduced, covered, say, place]);
+  }, [inMoment, reduced, covered, say, place, thrown]);
 
   /* Plays that came or went, after the run's own effect has run. */
   useEffect(() => { control.current?.sync(); }, [key]);
@@ -1150,19 +1163,20 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       <div ref={glows} className="dw-chair-glows dw-chair-shading" data-kb-effect-ink="" aria-hidden="true">
         {shown.map((d, i) => <div key={d.play} className="dw-chair-glow" data-play={d.play} style={lightStyle(i)} />)}
       </div>
-      {puff && host.current ? <Puff key={puff.key} host={host.current} place={props.place} spout={puff.spout} done={() => setPuff((p) => (p?.key === puff.key ? null : p))} /> : null}
-      <div ref={layer} className="dw-chair-layer" data-dw-chair-drawing={drawing} data-kb-effect-ink="" aria-hidden="true">
-        {chairs.filter((id) => live.some((p) => p.id === id)).map((id) => (
-          <div key={reduced ? `${id}|bare` : id} className="dw-chair-group" data-play={id} ref={groupRef(id)}>
-            {(reduced ? BARE : OPEN)[objectOf(id)].map((p) => (
-              <div
-                key={p.name} className="dw-chair-piece" data-kind={p.kind}
-                style={{ width: p.width, height: p.height, left: p.left, top: p.top, ...(p.clip ? { clipPath: p.clip } : {}) }}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
+      {puff && air ? <Puff key={puff.key} host={air} place={props.place} spout={puff.spout} done={() => setPuff((p) => (p?.key === puff.key ? null : p))} /> : null}
+      {thrown ? createPortal(
+        <div ref={layer} className="dw-chair-layer" data-dw-chair-drawing={drawing} aria-hidden="true">
+          {chairs.filter((id) => live.some((p) => p.id === id)).map((id) => (
+            <div key={reduced ? `${id}|bare` : id} className="dw-chair-group" data-play={id} ref={groupRef(id)}>
+              {(reduced ? BARE : OPEN)[objectOf(id)].map((p) => (
+                <div
+                  key={p.name} className="dw-chair-piece" data-kind={p.kind}
+                  style={{ width: p.width, height: p.height, left: p.left, top: p.top, ...(p.clip ? { clipPath: p.clip } : {}) }}
+                />
+              ))}
+            </div>
+          ))}
+        </div>, thrown) : null}
     </div>
   );
 }

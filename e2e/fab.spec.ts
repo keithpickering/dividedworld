@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settled } from './settled.ts';
+import { inBand } from './bands.ts';
 
 /**
  * Feelin' Fab's foil as a browser lays it out and draws it (docs/plans/2026-11-06-shine-plan.md, Task 9; the design's sections 1, 3, 5
@@ -70,15 +71,20 @@ const setMode = (page: Page, mode: 'light' | 'dark') => page.evaluate((m) => doc
 const layoutProblems = (page: Page, post: number): Promise<string[]> =>
   page.locator(FAB).nth(post).evaluate((host) => {
     const out: string[] = [];
-    const canvas = host.querySelector<HTMLCanvasElement>(':scope > canvas.dw-fab-foil');
+    /* The canvas is drawn in the `ground` band of the content area the host stands in (engine/ui/cards/effect-bands.ts, e2e/bands.ts), not in the host. */
+    const area = host.closest<HTMLElement>('[data-kb-content-area]');
+    const layer = area?.querySelector<HTMLElement>(':scope > [data-kb-band="ground"]') ?? null;
+    const canvas = layer?.querySelector<HTMLCanvasElement>('canvas.dw-fab-foil') ?? null;
     const words = host.querySelector<HTMLElement>(':scope > .dw-fab-words');
-    if (!canvas || !words) return ['the post has no canvas or no words'];
+    if (!layer || !canvas || !words) return ['the post has no canvas or no words'];
     const c = getComputedStyle(canvas), w = getComputedStyle(words);
     if (canvas.getAttribute('aria-hidden') !== 'true') out.push('canvas is not hidden from assistive tech');
     if (c.position !== 'absolute') out.push(`canvas is ${c.position}, not absolute`);
     if (c.pointerEvents !== 'none') out.push(`canvas takes the pointer (pointer-events ${c.pointerEvents})`);
-    const zc = Number(c.zIndex), zw = Number(w.zIndex);
-    if (!(zc < zw)) out.push(`canvas is not under the words (z-index ${c.zIndex} against ${w.zIndex})`);
+    /* The canvas's place against the words is its band layer's in the area (each slot isolates, so nothing inside one reaches past it); the words stand at the area's level while the host paints the body. */
+    const l = getComputedStyle(layer);
+    const zc = Number(l.zIndex), zw = Number(w.zIndex);
+    if (!(zc < zw)) out.push(`canvas is not under the words (z-index ${l.zIndex} against ${w.zIndex})`);
     /* In the thread the foil fills the post's body (`.kb-act-main`, its padding box, bar to bar), not only the words' own box. */
     const cell = host.closest<HTMLElement>('.kb-act-main');
     if (!cell) return ['the post has no body'];
@@ -120,7 +126,7 @@ const paint = (page: Page, post: number): Promise<{ lum: number; painted: number
  * by more than a visible step. Run with the rest of the body hidden (`HIDE_BODY`), so only the canvas can account for the difference.
  */
 async function onScreen(page: Page, post: number, thresh = 24): Promise<number> {
-  const cv = page.locator(FAB).nth(post).locator('canvas.dw-fab-foil');
+  const cv = inBand(page.locator(FAB).nth(post), 'ground', 'canvas.dw-fab-foil');
   const box = (await cv.boundingBox())!;
   /* The HUD is fixed over the foot of the window, so a post body taller than what is left above it would put HUD in the shot: the shot stops at the HUD's top. */
   const floor = await page.evaluate(() => Math.min(window.innerHeight, document.querySelector('.kb-hud')?.getBoundingClientRect().top ?? Infinity));
@@ -296,10 +302,14 @@ test.describe('Feelin\' Glam under reduced motion', () => {
  * The poisons: each defect the checks above exist to catch, planted by a style tag in a real page, and named by the check.
  * Each red run, with the check expecting no problem, is recorded in the PR that added this spec.
  */
+/* The canvas lies in a slot that isolates (engine/ui/cards/effect-bands.ts), so a z-index on the canvas itself orders it only inside its slot and cannot raise
+   it over the words: the defect a raise plants is on the band layer that holds it, which is what sets its place in the area. */
+const RAISE = '[data-kb-band]:has(> [data-kb-band-slot] > canvas.dw-fab-foil) { z-index: 5 !important }';
+
 test.describe('the poisons, planted in a real page', () => {
   test('a canvas raised over the words is named', async ({ page }) => {
     await open(page, 'two-light');
-    await plant(page, '.dw-fab-foil { z-index: 5 !important }');
+    await plant(page, RAISE);
     expect(await layoutProblems(page, 0)).toContain('canvas is not under the words (z-index 5 against 0)');
   });
 
@@ -311,7 +321,7 @@ test.describe('the poisons, planted in a real page', () => {
 
   test('a canvas that is raised and takes the pointer together is named by the element at the words\' point', async ({ page }) => {
     await open(page, 'two-light');
-    await plant(page, '.dw-fab-foil { pointer-events: auto !important; z-index: 5 !important }');
+    await plant(page, `.dw-fab-foil { pointer-events: auto !important } ${RAISE}`);
     expect(await layoutProblems(page, 0)).toContain('the canvas lies over the words');
   });
 

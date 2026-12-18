@@ -5,9 +5,9 @@
  * parsed BBCode (slog.ts), a character at a time, and an image loads in green phosphor a band a press.
  * An image's box is laid out at its full height from the first press, hidden with the untyped text, and revealed band by band, so the post does not grow mid-mash.
  *
- * The box. The terminal fills the post's content area border to border (CLAUDE.md, "An effect fills the post, border to border"): two layers, a ground under
- * the words and the scanlines over them, are placed over the area `bodyOf` finds and `bodyBox` measures, in a thread and in a spun thread's ORIGIN box alike
- * (each is that box's own area), and over the host where there is no area (a moment, History). The words are the terminal's own text, in the flow, so the
+ * The box. The terminal fills the post's content area border to border (CLAUDE.md, "An effect fills the post, border to border"): the ground, with the corners and the glow, lies under
+ * the words in the area's `ground` band slot (`useBand`, engine/ui/cards/effect-bands.ts), which fills the area, so they are placed from the slot's own corner; the scanlines and the layers over the words stay
+ * the host's, placed over the area `bodyOf` finds and `bodyBox` measures, in a thread and in a spun thread's ORIGIN box alike (each is that box's own area), and over the host where there is no area (a moment, History). The words are the terminal's own text, in the flow, so the
  * post has its height from the first press: what has not been typed is laid out hidden after the cursor, so no line breaks later than it will when it has typed.
  *
  * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`), the badge (its own picture, centered on the foot) and a drive lamp that
@@ -31,9 +31,11 @@
  * once all of its text and address are out, and its dead form is plain text. Only a writing card reads `still` (types.ts), so this one never does: History draws no
  * terminal. In a play's moment the reader is nobody: the count is the screen's own, kept in no memory, and nothing is released.
  */
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
 import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { judgeWords } from '../../../../engine/ui/cards/judge.ts';
 import { pressCovered, useCovers } from '../../../../engine/ui/cards/obscure.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
@@ -373,6 +375,12 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   const drive = useRef<HTMLDivElement>(null);
   const pre = useRef<HTMLPreElement>(null);
   const drawn = !free && total > 0;
+  /* The terminal's ground, its dark corners and its glow are layers of their own under the redrawn words, so they lie in the content area's `ground` band (engine/ui/cards/effect-bands.ts), one slot for the three. The scanlines, glass, bezel, badge and lamp lie over the words, in no band: they stay in the host. The redrawn words themselves are the terminal's own text, in the flow, and stay. */
+  const slot = useBand(host, 'ground', drawn ? { play: playId, at: plays[0]?.playedAt ?? post.createdAt } : null);
+  /* The slot arrives a commit after the terminal is drawn: the measure below reads it from here and is asked again (`placeAgain`) when it comes, so the area's listeners and the room are set once. */
+  const slotNow = useRef(slot);
+  slotNow.current = slot;
+  const placeAgain = useRef<() => void>(() => {});
   /* What the area's press needs, current at each press: the terminal's own press, and the covers on the post (read below). */
   const pressNow = useRef<(e: globalThis.PointerEvent) => void>(() => {});
   /* The mousedown that follows such a press: its default would move focus to the article, off the prompt bar, so it is stopped exactly where the press types. */
@@ -394,7 +402,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
         if (area) { resize?.unobserve(area); area.removeEventListener('pointerdown', onArea); area.removeEventListener('mousedown', onAreaDown); room(area, false); }
         if (now) { resize?.observe(now); now.addEventListener('pointerdown', onArea); now.addEventListener('mousedown', onAreaDown); room(now, true); }
         area = now;
-        el.toggleAttribute('data-kb-bleed', area !== null);
+        el.toggleAttribute('data-kb-bleed', area !== null && slotNow.current !== null);
       }
       const box = bodyBox(el, area);
       /* The words' room from the case, set with the layers in this one effect so the first paint has it; it depends on the host's size too, so a box that moved nothing is still measured. */
@@ -410,8 +418,10 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
       const { edge, drive: well } = MONITOR;
       /* The screen is what the bezel leaves: the corners and the glow lie on it, the glass 2 px further out under the case's lip. */
       const screen = (out: number): BodyBox => ({ left: box.left + edge.side - out, top: box.top + edge.top - out, w: Math.max(0, box.w - 2 * (edge.side - out)), h: Math.max(0, box.h - edge.top - edge.foot + 2 * out) });
-      for (const layer of [groundLayer.current, scan.current, bezel.current]) if (layer) placeLayer(layer, box);
-      for (const layer of [corners.current, glow.current]) if (layer) placeLayer(layer, screen(0));
+      for (const layer of [scan.current, bezel.current]) if (layer) placeLayer(layer, box);
+      /* The ground, corners and glow lie in the band's slot, which fills the area's padding box: the same box, from the slot's own corner. */
+      if (groundLayer.current) placeLayer(groundLayer.current, { left: 0, top: 0, w: box.w, h: box.h });
+      for (const layer of [corners.current, glow.current]) if (layer) placeLayer(layer, { ...screen(0), left: edge.side, top: edge.top });
       if (glass.current) placeLayer(glass.current, screen(2));
       /* The badge's picture is centered on the area's width, its middle `BADGE.bottom` from the area's bottom border: it keeps its size at every width, and the bezel's middle stretches under it. */
       if (badge.current) placeLayer(badge.current, { left: box.left + (box.w - BADGE.w) / 2, top: box.top + box.h - BADGE.bottom - BADGE.h / 2, w: BADGE.w, h: BADGE.h });
@@ -421,8 +431,11 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     resize?.observe(el);
     measure();
-    return () => { resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); area?.removeEventListener('mousedown', onAreaDown); if (area) room(area, false); el.removeAttribute('data-kb-bleed'); };
+    placeAgain.current = () => { el.toggleAttribute('data-kb-bleed', area !== null && slotNow.current !== null); placed = null; measure(); };
+    return () => { placeAgain.current = () => {}; resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); area?.removeEventListener('mousedown', onAreaDown); if (area) room(area, false); el.removeAttribute('data-kb-bleed'); };
   }, [drawn]);
+  /* The ground, corners and glow are in the slot only once it has arrived: the layers are placed (and the host bled into the area) then. */
+  useLayoutEffect(() => { placeAgain.current(); }, [slot]);
 
   /* The terminal's columns: measured when it is drawn and when its width changes, never on a press. */
   useLayoutEffect(() => {
@@ -576,9 +589,14 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
 
   return (
     <div ref={host} className="dw-slog" data-kb-slog="">
-      <div ref={groundLayer} className="dw-slog-ground" aria-hidden="true" />
-      <div ref={corners} className="dw-slog-corners" aria-hidden="true" />
-      <div ref={glow} className="dw-slog-glow" aria-hidden="true" />
+      {slot && createPortal(
+        <>
+          <div ref={groundLayer} className="dw-slog-ground" aria-hidden="true" />
+          <div ref={corners} className="dw-slog-corners" aria-hidden="true" />
+          <div ref={glow} className="dw-slog-glow" aria-hidden="true" />
+        </>,
+        slot,
+      )}
       <div className="dw-slog-term" data-kb-slog-term="" onKeyDown={onKeyDown} onPointerDown={onPointerDown} onClick={onClick}>
         <div ref={bar} className="dw-slog-bar" role="button" tabIndex={0} aria-describedby={how}>{`C:\\DW\\POSTS> type ${post.seq ?? 'post'}.txt`}</div>
         <span id={how} hidden>{NAME}</span>

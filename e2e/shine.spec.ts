@@ -151,11 +151,11 @@ const held = (page: Page): Promise<Held[]> => page.evaluate(() => window.__kbShi
 const calibrate = (page: Page): Promise<number> => reference(page);
 
 /**
- * The control: the same scroll with every shine canvas hidden (`display: none`, so none is composited and the loop, told they left
+ * The control: the same scroll with every shine canvas hidden (in its band, engine/ui/cards/effect-bands.ts; `display: none`, so none is composited and the loop, told they left
  * view, draws nothing), its frame gaps' 95th percentile and median and its frame count; the canvases are shown again after.
  */
 async function controlRun(page: Page): Promise<{ gap: number; median: number; frames: number }> {
-  await page.evaluate(() => { window.scrollTo(0, 0); for (const c of document.querySelectorAll<HTMLElement>('[data-kb-fab] canvas, [data-kb-glitter] canvas')) c.style.display = 'none'; });
+  await page.evaluate(() => { window.scrollTo(0, 0); for (const c of document.querySelectorAll<HTMLElement>('[data-kb-band] :is(canvas.dw-fab-foil, .dw-glitter-surface > canvas, canvas.dw-glitter-over)')) c.style.display = 'none'; });
   await page.waitForTimeout(500);
   const ms = await scrollMs(page);
   const run = page.evaluate((ms) => new Promise<number[]>((done) => {
@@ -172,7 +172,7 @@ async function controlRun(page: Page): Promise<{ gap: number; median: number; fr
   }), ms);
   await mouse(page, ms);
   const ts = await run;
-  await page.evaluate(() => { for (const c of document.querySelectorAll<HTMLElement>('[data-kb-fab] canvas, [data-kb-glitter] canvas')) c.style.display = ''; });
+  await page.evaluate(() => { for (const c of document.querySelectorAll<HTMLElement>('[data-kb-band] :is(canvas.dw-fab-foil, .dw-glitter-surface > canvas, canvas.dw-glitter-over)')) c.style.display = ''; });
   const gaps = ts.slice(1).map((t, k) => t - ts[k]!);
   return { gap: percentile(gaps, 0.95), median: percentile(gaps, 0.5), frames: ts.length };
 }

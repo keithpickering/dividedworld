@@ -530,8 +530,39 @@ describe('Heads Will Roll: where it fills', () => {
   test("in a thread the ground and the heads' layer are the post body's box, border to border", () => {
     places('kb-act-main');
     renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} /></div>);
-    expect(boxes()).toEqual([['-20px', '-60px', '900px', '700px'], ['-20px', '-60px', '900px', '700px']]);
+    /* Both lie in band slots that fill the area's padding box: each one's own corner is the area's, at the area's size. */
+    expect(boxes()).toEqual([['0px', '0px', '900px', '700px'], ['0px', '0px', '900px', '700px']]);
     expect(document.querySelector('[data-kb-hwr]')!.hasAttribute('data-kb-bleed')).toBe(true);
+  });
+
+  test('the sky is in the ground band and the heads in the reach band of the content area (over a spun thread\'s ORIGIN box: #1911), and the post makes no other', () => {
+    places('kb-act-main');
+    renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} /></div>);
+    const area = document.querySelector('.kb-act-main')!;
+    expect(area.querySelector(':scope > [data-kb-band="ground"] .dw-hwr-ground')).not.toBeNull();
+    const reach = area.querySelector(':scope > [data-kb-band="reach"]')!;
+    expect(reach, 'a reach layer').not.toBeNull();
+    expect(reach.querySelector('.dw-hwr-heads')).not.toBeNull();
+    expect(reach.querySelectorAll('button.dw-hwr-head')).toHaveLength(heads().length);
+    expect(area.querySelectorAll('[data-kb-band]')).toHaveLength(2);
+    expect(document.querySelector('[data-kb-hwr]')!.querySelector('.dw-hwr-ground, .dw-hwr-heads'), 'nothing of either is left in the host').toBeNull();
+  });
+
+  test('a head takes presses itself: the layer and the slots around it take none, so a head is the pressed element at its own place', () => {
+    places('kb-act-main');
+    renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} /></div>);
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'heads-will-roll.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(css.match(/\.dw-hwr-heads(?:\.dw-hwr-heads)*\s*\{[^}]*\}/u)![0]).toMatch(/pointer-events:\s*none/u);
+    expect(css.match(/\.dw-hwr-head\s*\{[^}]*\}/u)![0]).toMatch(/pointer-events:\s*auto/u);
+    /* The slot is the engine's, and takes none. */
+    expect((document.querySelector('[data-kb-band="reach"] [data-kb-band-slot]') as HTMLElement).style.pointerEvents).toBe('none');
+  });
+
+  test('the heads come after the post\'s words in the document, so Tab reaches the words first', () => {
+    places('kb-act-main');
+    renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])}><a href="#x">a link</a></HeadsWillRollEffect></div>);
+    const link = document.querySelector('.dw-hwr-words a')!;
+    expect(link.compareDocumentPosition(heads()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   /* The heads are the post's reactions, drawn over any ink as the reactions row is: a press on one is the head's, and a card scrubbed on the post (Whoops!, Graffiti) starts nothing under it. */
@@ -546,7 +577,9 @@ describe('Heads Will Roll: where it fills', () => {
   test("in the ORIGIN box they are the box's area, not the opening post's body around it", () => {
     places('kb-origin-area');
     renderInWorld(<div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} place="origin" /></div></div>);
-    expect(boxes()).toEqual([['-10px', '-20px', '600px', '300px'], ['-10px', '-20px', '600px', '300px']]);
+    expect(boxes()).toEqual([['0px', '0px', '600px', '300px'], ['0px', '0px', '600px', '300px']]);
+    const origin = document.querySelector('.kb-origin-area')!;
+    for (const q of ['.dw-hwr-ground', '.dw-hwr-heads']) expect(document.querySelector(q)!.closest('[data-kb-band]')!.parentElement, q).toBe(origin);
   });
 });
 

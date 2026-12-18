@@ -51,6 +51,7 @@ for (const { story, size } of [
  * wrapper is cut to that box along the ring's chamfers, and nothing else between an effect drawn in the moment and the body clips it. Held on #41
  * with Whoops!'s moment shown, at a desktop's width and a phone's.
  */
+const INK = '#post-41 .kb-act-main > [data-kb-band] > [data-kb-band-slot] [data-kb-effect-ink]';
 for (const { story, size } of [
   { story: 'boards-01-lens--washed-clean-as-it-landed', size: { width: 1440, height: 1120 } },
   { story: 'boards-01-lens--washed-clean-as-it-landed-phone', size: { width: 390, height: 844 } },
@@ -60,7 +61,8 @@ for (const { story, size } of [
     await page.goto(`/?fixture=boards&story=${story}`);
     const moment = page.locator('#post-41 .kb-moment');
     await expect(moment).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('#post-41 .kb-moment [data-kb-effect-ink]').first()).toBeAttached();
+    /* An effect drawn in the moment lays its ink in a band layer of the body (engine/ui/cards/effect-bands.ts), outside the moment's own element, while the moment shows in place of the live body. */
+    await expect(page.locator(INK).first()).toBeAttached();
     /*
      * Asked until it holds, not once. The ring is placed by a ResizeObserver (Moment.tsx, useRing), which the browser answers when it
      * next renders, so for the one frame after the body changes height the ring is still where the body was. A single reading that
@@ -68,7 +70,7 @@ for (const { story, size } of [
      * is 533"), which a probe reproduces exactly by shrinking the body 20px and measuring in the same task (-20 at once, 0 a frame
      * later). A ring that does not follow the body never comes to hold, and still fails.
      */
-    const read = () => page.evaluate(() => {
+    const read = () => page.evaluate((sel) => {
       const out: string[] = [];
       const cell = document.querySelector<HTMLElement>('#post-41 .kb-act-main')!;
       const ring = document.querySelector<HTMLElement>('#post-41 .kb-moment-ring');
@@ -86,11 +88,24 @@ for (const { story, size } of [
       for (const k of ['left', 'top', 'right', 'bottom'] as const) {
         if (!(Math.abs(cutBox[k] - r[k]) <= 1)) out.push(`the mask's ${k} is ${Math.round(cutBox[k])}, the ring's is ${Math.round(r[k])}`);
       }
-      /* Every other element from an effect's ink up to the body: none may clip what it holds. */
-      for (const ink of document.querySelectorAll<HTMLElement>('#post-41 .kb-moment [data-kb-effect-ink]')) {
+      /*
+       * Every other element from an effect's ink up to the body: none may clip what it holds, but the mask. The ink is in a band layer of the body (effect-bands.ts), outside the
+       * words' wrapper, so there the mask is the layer's: the layer is the ring's box and is cut (moment.css, `data-kb-moment-clipped`).
+       */
+      const inks = [...document.querySelectorAll<HTMLElement>(sel)];
+      if (inks.length === 0) out.push('no effect\'s ink is drawn in the moment');
+      for (const ink of inks) {
+        /* The layer is the slot's parent: Whoops!'s own canvases carry a numeric `data-kb-band` of their own (its bands of ink), which is not a layer. */
+        const layer = ink.closest<HTMLElement>('[data-kb-band-slot]')?.parentElement ?? null;
+        if (!layer || layer.parentElement !== cell) { out.push('the ink is not in a band layer of the body'); continue; }
+        if (getComputedStyle(layer).clipPath === 'none') out.push(`the moment does not mask the ${layer.dataset['kbBand']} band`);
+        const l = layer.getBoundingClientRect();
+        for (const k of ['left', 'top', 'right', 'bottom'] as const) {
+          if (!(Math.abs(l[k] - r[k]) <= 1)) out.push(`the ${layer.dataset['kbBand']} band's mask's ${k} is ${Math.round(l[k])}, the ring's is ${Math.round(r[k])}`);
+        }
         for (let el = ink.parentElement; el && el !== cell; el = el.parentElement) {
           const st = getComputedStyle(el);
-          if (el !== words && st.clipPath !== 'none') out.push(`${el.className} clips the effect with a clip-path`);
+          if (el !== words && el !== layer && st.clipPath !== 'none') out.push(`${el.className} clips the effect with a clip-path`);
           if (st.overflow !== 'visible' && st.overflow !== 'visible visible') out.push(`${el.className} clips the effect (overflow ${st.overflow})`);
         }
       }
@@ -98,7 +113,7 @@ for (const { story, size } of [
       const corner = document.elementFromPoint(r.right - 3, r.top + 3);
       if (corner && words.contains(corner)) out.push('the top right chamfer does not cut the effect');
       return [...new Set(out)];
-    });
+    }, INK);
     await expect.poll(read, { timeout: 5_000 }).toEqual([]);
   });
 }

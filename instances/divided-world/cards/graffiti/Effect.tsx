@@ -3,7 +3,8 @@
  * spray paint over them, a reader's scrub on their own screen, the author's wash saved for everyone, the keyboard path ("Hold to scrub",
  * and for the author "Wash"), and the Draw tile that opens draw mode.
  *
- * The wall is one canvas over the post body's box (`data-kb-effect-ink`), drawn by `paintWall` from the surface's live Acts, and only while
+ * The wall is one canvas over the post body's box, a piece in the lowest place of the `surface` band (`useBand` with `beneath`, engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md:
+ * a slot that fills the content area's padding box, so the canvases are placed from its corner), drawn by `paintWall` from the surface's live Acts, and only while
  * the post is near the viewport: a page can hold many walls and a canvas is megabytes. The surface's strokes are asked for then
  * (`surface.near()`) and the canvas is dropped when the post leaves, as Whoops!'s is (whoops/Effect.tsx, whose box, input and measuring this
  * follows: the box is the body's padding box, the nearest content area the engine marks (the post's body in the thread, the ORIGIN box's area), or the frame
@@ -35,11 +36,13 @@
  * only where the splat is scrubbed; it is no ink of the wall's (`hitAt`) until it is tagged and arrives as an Act.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motionReduced } from '../../../../engine/ui/appearance.ts';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { bodyBox, bodyOf, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { Measured } from '../../../../engine/ui/cards/place.ts';
 import { bringClear } from '../../../../engine/ui/cards/clear.ts';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { LOST_ANSWER, type Answer, type SurfaceAct } from '../../../../engine/ui/data/api.ts';
 import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
@@ -135,6 +138,9 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const bodyNow = () => (frameRef.current ? bodyOf(frameRef.current) : null);
   const tileRef = useRef<HTMLButtonElement>(null);
   const layoutRef = useRef<HTMLDivElement>(null);
+  const wallPlay = plays[0];
+  /* The wall's slot: under every other piece in the surface band (a splat, a sign), as the wall was under them when each was stacked by a number. Null until it arrives, a render after the first. */
+  const slot = useBand(frameRef, 'surface', wallPlay ? { play: wallPlay.id, at: wallPlay.playedAt, beneath: true } : null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sudsRef = useRef<HTMLCanvasElement>(null);
   const sudsHost = useRef({});
@@ -347,7 +353,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
       canvas.height = Math.ceil(box.h * q);
     }
     paintNow();
-  }, [near, fixed, box.w, box.h, q, acts, layoutRev, paintNow]);
+  }, [near, fixed, box.w, box.h, q, acts, layoutRev, paintNow, slot]);
 
   /* ------------------------------------------------------------------ the suds ---- */
 
@@ -355,7 +361,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     const canvas = sudsRef.current;
     if (!near || !fixed || !canvas) return;
     suds.register(sudsHost.current, canvas, box, q);
-  }, [near, fixed, box, q]);
+  }, [near, fixed, box, q, slot]);
   useEffect(() => {
     if (!near || !fixed) return;
     const host = sudsHost.current;
@@ -854,6 +860,8 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
 
 
   const onBox = { left: -size.left, top: -size.top, width: box.w, height: box.h };
+  /* In the slot, which is the box: placed from its own corner. */
+  const inSlot = { left: 0, top: 0, width: box.w, height: box.h };
   /* The Draw tile sits at the body's top right, lifted over the ink. */
   const tile = { left: -size.left + box.w, top: -size.top };
   return (
@@ -862,11 +870,12 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         <div ref={layoutRef} data-kb-graffiti-layout="">
           <TextLayer runs={runs}>{drawing ? <Marked post={post}>{children}</Marked> : children}</TextLayer>
         </div>
-        {near && fixed && (
+        {near && fixed && slot && createPortal(
           <>
-            <canvas ref={canvasRef} className="kb-graffiti-ink" data-kb-effect-ink aria-hidden="true" style={onBox} />
-            <canvas ref={sudsRef} className="kb-graffiti-suds" data-kb-effect-ink aria-hidden="true" style={onBox} />
-          </>
+            <canvas ref={canvasRef} className="kb-graffiti-ink" data-kb-effect-ink aria-hidden="true" style={inSlot} />
+            <canvas ref={sudsRef} className="kb-graffiti-suds" data-kb-effect-ink aria-hidden="true" style={inSlot} />
+          </>,
+          slot,
         )}
         {canDraw && fixed && !drawing && (
           <button ref={tileRef} type="button" className="kb-graffiti-draw" data-kb-over-ink data-kb-can={can} style={tile} onClick={() => setDrawing(true)}>

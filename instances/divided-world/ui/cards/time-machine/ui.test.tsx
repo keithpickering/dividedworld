@@ -249,11 +249,20 @@ describe('where it is drawn', () => {
     for (const cls of ['kb-act-main', 'kb-origin-area']) {
       const { unmount } = render(<div className={cls} data-kb-content-area style={{ padding: '12px' }}><TimeMachineEffect {...props([play()])} /></div>);
       const l = layer();
-      expect([l.style.left, l.style.top, l.style.width, l.style.height], cls).toEqual(['10px', '20px', '300px', '140px']);
-      expect(l.hasAttribute('data-kb-effect-ink'), 'the thread\'s sheet lifts the layer over the words').toBe(true);
+      const area = document.querySelector<HTMLElement>('[data-kb-content-area]')!;
+      const band = l.closest<HTMLElement>('[data-kb-band="screen"]');
+      expect(band?.parentElement, `${cls}: the tape is in the area's screen band`).toBe(area);
+      expect(l.closest('[data-kb-band-slot]')?.getAttribute('data-kb-play'), cls).toMatch(/^tm\d+$/u);
+      expect([l.style.left, l.style.top, l.style.width, l.style.height], `${cls}: from the slot's corner, the area's size`).toEqual(['0px', '0px', '300px', '140px']);
+      expect(l.hasAttribute('data-kb-effect-ink'), 'the band orders it, not the thread\'s ink lift').toBe(false);
       expect(host().getAttribute('style') ?? '', 'the effect\'s own box adds no margin or padding').not.toMatch(/margin|padding/u);
       unmount();
     }
+  });
+
+  test('with no content area the tape is in a screen band of the effect\'s own box', () => {
+    render(<TimeMachineEffect {...props([play()])} />);
+    expect(layer().closest('[data-kb-band="screen"]')?.parentElement).toBe(host());
   });
 
   test('when the area resizes the layer and the streaks\' travel are placed again', () => {

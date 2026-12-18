@@ -44,6 +44,7 @@ vi.mock('../../../../engine/ui/shine/band.ts', async (importOriginal) => {
 });
 import { FAB_BRIGHT, FAB_GLINT, FAB_STOPS, FeelinFabEffect } from './Effect.tsx';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,7 +62,8 @@ const props = (level: number): EffectProps => ({
 const spies = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), followed: vi.fn() });
 const inMoment = (level: number, spy = spies()): EffectProps => ({ ...props(level), moment: { at: Date.parse('2026-11-02T12:30:00Z') }, ...spy });
 const box = () => document.querySelector('[data-kb-fab]') as HTMLElement;
-const canvas = () => box().querySelector('canvas') as HTMLCanvasElement;
+/* The foil is portaled into the `ground` band's slot of the content area, or of the host where there is none: found in the document, not under the host. */
+const canvas = () => document.querySelector('canvas.dw-fab-foil') as HTMLCanvasElement;
 const foils = () => made;
 const draws = () => made.reduce((n, f) => n + f.draw.mock.calls.length, 0);
 
@@ -119,11 +121,45 @@ describe("Feelin' Fab", () => {
   test('the layout: a canvas under the words, hidden from assistive tech, and the words above it', () => {
     render(<FeelinFabEffect {...props(2)} />);
     expect(box()).toHaveAttribute('data-kb-level', '2');
-    const c = box().querySelector(':scope > canvas.dw-fab-foil');
+    const c = box().querySelector(':scope > [data-kb-band="ground"] canvas.dw-fab-foil');
     expect(c).toHaveAttribute('aria-hidden', 'true');
     expect(box().querySelector('.dw-fab-words')).toHaveTextContent('Hello there.');
-    const order = [...box().children].map((el) => el.className);
-    expect(order.indexOf('dw-fab-foil')).toBeLessThan(order.indexOf('dw-fab-words'));
+    /* Where there is no content area the ground layer is the host's first child, under the words. */
+    const order = [...box().children].map((el) => el.getAttribute('data-kb-band') ?? el.className);
+    expect(order.indexOf('ground')).toBeLessThan(order.indexOf('dw-fab-words'));
+  });
+
+  test('the foil and its starbursts are one piece, in the ground band of the content area, keyed by the first play', () => {
+    render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...props(2)} /></div>);
+    const area = document.querySelector('.kb-act-main') as HTMLElement;
+    const layer = area.querySelector(':scope > [data-kb-band="ground"]');
+    expect(layer, 'a ground layer is the area\'s child').not.toBeNull();
+    expect(layer!.querySelectorAll('canvas.dw-fab-foil')).toHaveLength(1);
+    expect(layer!.querySelector('[data-kb-band-slot]')).toHaveAttribute('data-kb-play', 'f1');
+    expect(box().querySelector('canvas'), 'nothing of the foil is left in the host').toBeNull();
+    expect(area.querySelectorAll('[data-kb-band]'), 'and no other band is made').toHaveLength(1);
+  });
+
+  test('the foil\'s slot is ordered by the time of the play that put it up, not the post\'s: a ground piece played between the two lies under it', () => {
+    const late = { ...props(1), plays: [{ ...playOf(1), playedAt: '2026-11-02T13:00:00Z' }] };
+    render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...late} /></div>);
+    const area = document.querySelector('.kb-act-main') as HTMLElement;
+    const earlier = bandSlot(area, 'ground', { play: 'x', at: '2026-11-02T12:30:00Z' });
+    const layer = area.querySelector(':scope > [data-kb-band="ground"]')!;
+    expect([...layer.children].map((c) => c.getAttribute('data-kb-play'))).toEqual(['x', 'f1']);
+    expect(layer.children[0]).toBe(earlier);
+  });
+
+  test('a redrawn post makes no ground layer', () => {
+    render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...props(1)} redrawn /></div>);
+    expect(document.querySelector('[data-kb-band]')).toBeNull();
+  });
+
+  test('unmounting gives the slot and the layer back', () => {
+    const r = render(<div className="kb-act-main" data-kb-content-area><FeelinFabEffect {...props(1)} /></div>);
+    expect(document.querySelector('[data-kb-band="ground"]')).not.toBeNull();
+    r.unmount();
+    expect(document.querySelector('[data-kb-band]')).toBeNull();
   });
 
   test('the level picks the grade and the starbursts: one pearl with 4, two bands with 8, three prism with 10', () => {
@@ -536,7 +572,8 @@ describe("Feelin' Fab", () => {
     expect(rule('.dw-fab-foil')).toMatch(/position:\s*absolute/u);
     expect(rule('.dw-fab-foil')).toMatch(/pointer-events:\s*none/u);
     expect(rule('.dw-fab-foil')).toMatch(/width:\s*100%/u);
-    expect(rule('.dw-fab-foil')).toMatch(/z-index:\s*0/u);
+    /* Its order against other cards' pieces is its band's, so no z-index between bands is set here. */
+    expect(rule('.dw-fab-foil')).not.toMatch(/z-index/u);
     expect(rule('.dw-fab-words')).toMatch(/z-index:\s*1/u);
     expect(rule('.dw-fab-words')).toMatch(/text-shadow:/u);
     /* The bright ink and its outline are named once, in the instance's shared sheet (bright-ink.css), not here. */
@@ -681,8 +718,9 @@ describe("Feelin' Fab, bright", () => {
 
     test('the foil is placed over the area, not the outer body', () => {
       inBox();
-      /* The host is at (20, 60) and the area at (10, 40): the area's corner is (-10, -20) from the host. */
-      expect([canvas().style.left, canvas().style.top, canvas().style.width, canvas().style.height], 'the foil is the area box').toEqual(['-10px', '-20px', '600px', '300px']);
+      /* The foil lies in the ground band's slot, which fills the area's padding box: its own corner is the area's corner, at the area's size. */
+      expect([canvas().style.left, canvas().style.top, canvas().style.width, canvas().style.height], 'the foil is the area box').toEqual(['0px', '0px', '600px', '300px']);
+      expect(canvas().closest('[data-kb-band]')!.parentElement, 'in the ORIGIN box\'s area, not the opening post\'s body').toBe(area());
     });
 
     test('the area is marked for the bright ink when the band is bright, and the outer body is not', () => {

@@ -7,6 +7,7 @@
 import { act, cleanup } from '@testing-library/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { bandSlot, dropSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import { makeTileLayer } from '../../../../engine/ui/cards/tiles.ts';
 import { createFake } from '../../../../engine/ui/data/fake.ts';
 import { renderIn, testInstance } from '../../../../engine/ui/test-world.tsx';
@@ -93,6 +94,23 @@ function Harness(props: Omit<PuffProps, 'host'>) {
   );
 }
 
+/** A content area and, in it, the `air` slot the engine makes for a piece (effect-bands.ts): the host Present For You and Steel Chair mount the puff with. */
+function SlotHarness(props: Omit<PuffProps, 'host'>) {
+  const area = useRef<HTMLDivElement>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const made = bandSlot(area.current!, 'air', { play: 'extinguisher-1', at: '2026-11-25T12:00:00.000Z' });
+    setSlot(made);
+    return () => dropSlot(made);
+  }, []);
+  return (
+    <div ref={area} className="kb-act-main" data-kb-content-area>
+      <p>The words of the post. <a href="https://example.com/">A link</a></p>
+      {slot ? <Puff host={slot} {...props} /> : null}
+    </div>
+  );
+}
+
 function setup(over: Partial<PuffProps> = {}) {
   const done = vi.fn();
   const world = createFake({ instance: testInstance, now: () => Date.now() });
@@ -139,6 +157,24 @@ describe('its layer', () => {
     expect(puffDone(TOTAL - 1)).toBe(false);
     pass(300);
     expect(s.done).toHaveBeenCalledTimes(1);
+    expect(canvases(s.container)).toHaveLength(0);
+  });
+
+  test('mounted with an `air` slot as its host its tiles are in the slot, over the content area border to border, and it is over when the layer is', () => {
+    const done = vi.fn();
+    const world = createFake({ instance: testInstance, now: () => Date.now() });
+    const s = renderIn(world, <SlotHarness place="thread" spout={SPOUT} done={done} />);
+    const slot = s.container.querySelector<HTMLElement>('[data-kb-band="air"] > [data-kb-band-slot]')!;
+    pass(100);
+    expect(canvases(s.container).length).toBeGreaterThan(0);
+    for (const c of canvases(s.container)) {
+      expect(c.parentElement, 'the tiles are in the slot').toBe(slot);
+      /* The slot is the area's padding box, so the box the layer finds from it starts at the slot's own corner and is the area's size. */
+      expect([c.style.left, c.style.width]).toEqual(['0px', `${AREA.width}px`]);
+    }
+    expect(vi.mocked(emptyField).mock.calls[0]!.slice(0, 2), 'the fog is the area\'s size').toEqual([AREA.width, AREA.height]);
+    pass(TOTAL);
+    expect(done).toHaveBeenCalledTimes(1);
     expect(canvases(s.container)).toHaveLength(0);
   });
 

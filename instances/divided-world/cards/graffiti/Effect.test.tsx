@@ -9,6 +9,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createClaims } from '../../../../engine/ui/cards/claims.ts';
+import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import type { Act, SurfaceAct } from '../../../../engine/ui/data/api.ts';
 import { LOST_ANSWER } from '../../../../engine/ui/data/api.ts';
@@ -133,19 +134,43 @@ function stubViewport() {
 describe('the ink layer', () => {
   test('the canvas is drawn only while the post is near the viewport, and asks for the wall\'s strokes then', () => {
     const see = stubViewport();
-    const { root, surface } = mount();
-    expect(root.querySelector('canvas[data-kb-effect-ink]')).toBeNull();
+    const { cell, surface } = mount();
+    expect(cell.querySelector('canvas[data-kb-effect-ink]')).toBeNull();
     expect(spray.paintWall).not.toHaveBeenCalled();
     expect(surface.near).not.toHaveBeenCalled();
     see(true);
-    const canvas = root.querySelector('canvas[data-kb-effect-ink]') as HTMLCanvasElement;
+    const canvas = cell.querySelector('canvas[data-kb-effect-ink]') as HTMLCanvasElement;
     expect(canvas).not.toBeNull();
     expect([canvas.width, canvas.height]).toEqual([BOX.w, BOX.h]);
     expect(surface.near).toHaveBeenCalled();
     expect(spray.paintWall).toHaveBeenCalled();
     expect(wallOf(vi.mocked(spray.paintWall).mock.calls.at(-1)!).groups).toHaveLength(1);
     see(false);
-    expect(root.querySelector('canvas[data-kb-effect-ink]')).toBeNull();
+    expect(cell.querySelector('canvas[data-kb-effect-ink]')).toBeNull();
+  });
+
+  test('the suds canvas, which is in the slot and so comes after the first render, is registered with the suds once the post comes near', () => {
+    const see = stubViewport();
+    mount();
+    expect(suds.register).not.toHaveBeenCalled();
+    see(true);
+    const canvas = vi.mocked(suds.register).mock.calls.at(-1)?.[1];
+    expect(canvas).toBeInstanceOf(HTMLCanvasElement);
+    expect((canvas as HTMLCanvasElement).classList.contains('kb-graffiti-suds')).toBe(true);
+  });
+
+  test('the wall is a piece in the surface band, in a slot that is first in the layer however early another piece in the band was played', () => {
+    const see = stubViewport();
+    const { cell } = mount();
+    see(true);
+    const layer = cell.querySelector(':scope > [data-kb-band="surface"]')!;
+    const mine = layer.querySelector(':scope > [data-kb-band-slot][data-kb-play="play-g"]')!;
+    expect(mine.querySelector('canvas.kb-graffiti-ink')).not.toBeNull();
+    expect(mine.querySelector('canvas.kb-graffiti-suds')).not.toBeNull();
+    expect(cell.querySelector(':scope > .kb-graffiti canvas')).toBeNull();
+    /* A piece played before the wall (a sign, an old splat) lies over it all the same. */
+    const other = bandSlot(cell, 'surface', { play: 'a-0', at: '2000-01-01T00:00:00.000Z' });
+    expect([...layer.children]).toEqual([mine, other]);
   });
 
   test('the post\'s words stay drawn, and a wall not yet read draws no strokes', () => {
@@ -522,12 +547,12 @@ describe('in the ORIGIN box', () => {
   test("the wall is the content area's size and the Draw tile stands at the area's top right", () => {
     frameAt();
     const see = stubViewport();
-    const { root } = mount({ place: 'origin' });
+    const { area } = mount({ place: 'origin' });
     see(true);
-    const canvas = root.querySelector('canvas[data-kb-effect-ink]') as HTMLCanvasElement;
+    const canvas = area.querySelector('canvas[data-kb-effect-ink]') as HTMLCanvasElement;
     expect(canvas, 'the wall is drawn, the area measuring something').not.toBeNull();
     expect([canvas.width, canvas.height], "the area's box").toEqual([AREA.w, AREA.h]);
-    expect([canvas.style.left, canvas.style.top], "from the area's corner").toEqual(['-12px', '-8px']);
+    expect([canvas.style.left, canvas.style.top], "in the area's slot, from the area's corner").toEqual(['0px', '0px']);
     expect(vi.mocked(spray.paintWall).mock.calls.at(-1)![1], "painted at the area's box").toEqual(AREA);
     const tile = screen.getByRole('button', { name: 'Draw' });
     expect([tile.style.left, tile.style.top], "at the area's top right").toEqual([`${AREA.w - 12}px`, '-8px']);

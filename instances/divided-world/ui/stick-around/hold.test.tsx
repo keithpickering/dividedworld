@@ -10,7 +10,9 @@
  * 16 ms here and a "screen" is 500 px.
  */
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ThreadScreen } from '../../../../engine/ui/thread/Thread.tsx';
 import { TipsProvider, useTipsStore } from '../../../../engine/ui/tips/Tips.tsx';
@@ -834,6 +836,13 @@ function Probe({ show, children }: EffectProps) {
   );
 }
 const withProbe: readonly CardUi[] = instanceUi.cards.map((c) => (c.key === 'whoops' ? { ...c, Effect: Probe } : c));
+/** An inner card that draws a piece in a band of the content area (engine/ui/cards/effect-bands.ts), as Whoops!'s ink and THIS's note do. */
+function BandProbe({ children, plays }: EffectProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const slot = useBand(host, 'surface', { play: plays[0]!.id, at: plays[0]!.playedAt });
+  return <div ref={host} data-testid="band-host">{children}{slot ? createPortal(<i data-testid="band-piece" />, slot) : null}</div>;
+}
+const withBandProbe: readonly CardUi[] = instanceUi.cards.map((c) => (c.key === 'whoops' ? { ...c, Effect: BandProbe } : c));
 const stuck = (): CardUi | undefined => withProbe.find((c) => c.key === 'stick-around');
 function probed(who: 'reader' | 'author' | 'caster' = 'reader') {
   const w = world(who);
@@ -854,6 +863,22 @@ describe('the takeover', () => {
     expect(view()).toContainElement(screen.getByTestId('probe'));
     expect(document.querySelector('.kb-hold')).not.toContainElement(screen.getByTestId('probe'));
     expect(view()).toContainElement(screen.getByText(/Please read it this time/u));
+  });
+
+  test("an inner effect's band piece goes up with the words into the view, and home with them on release (#1910)", async () => {
+    await openThread(probed(), withBandProbe);
+    const area = () => document.querySelector('article#post-2 [data-kb-content-area]')!;
+    expect(area()).toContainElement(screen.getByTestId('band-piece'));
+    await settleOn({ top: 200, bottom: 520 });
+    expect(view()).toContainElement(screen.getByTestId('band-piece'));
+    expect(screen.getByTestId('band-host')).toContainElement(screen.getByTestId('band-piece'));
+    expect(screen.getAllByTestId('band-piece')).toHaveLength(1);
+    expect(area().querySelector('[data-kb-band]'), 'nothing is left behind in the thread\'s area').toBeNull();
+    atEnd('bottom');
+    for (let i = 0; i < 60 * 6 && view() !== null; i++) await frames(1, pushing(scroller(), 40));
+    expect(view()).toBeNull();
+    expect(area()).toContainElement(screen.getByTestId('band-piece'));
+    expect(screen.getByTestId('band-host').querySelector('[data-kb-band]'), 'nothing is left in the host').toBeNull();
   });
 
   test('an inner effect is mounted once across a lift and a release, and keeps its state and its very elements', async () => {

@@ -1,7 +1,8 @@
 /*
  * Console Slog's terminal (Effect.tsx; docs/plans/2026-11-27-season-two-cards-design.md, section 3.2; the look is docs/research/2026-11-28-console-slog/01-bench.html):
  * black ground, green Courier, scanlines over the words, a prompt line and a block cursor. Its ground and its scanlines are two layers Effect.tsx places over
- * the post's content area, border to border (`data-kb-bleed`: the ground under everything the body holds, as Feelin' Fab's foil is, the scanlines over the
+ * the post's content area, border to border (`data-kb-bleed`: the ground, corners and glow in the area's `ground` band, under everything the body holds, as Feelin' Fab's foil is
+ * (engine/ui/cards/effect-bands.ts: their order against other cards' pieces is the band's, so no z-index between bands is set here), the scanlines over the
  * words and under what the engine lifts over a post's ink); the words are the terminal's own text, in the flow.
  *
  * A terminal is one black and one green on every board and every theme, switched by none: the ink and the ground are set together and read at better than 10:1
@@ -39,23 +40,15 @@
   pointer-events: none;
 }
 .dw-slog-ground {
-  z-index: 0;
   background: var(--dw-slog-ground);
-}
-.dw-slog[data-kb-bleed] > .dw-slog-ground,
-.dw-slog[data-kb-bleed] > .dw-slog-corners,
-.dw-slog[data-kb-bleed] > .dw-slog-glow {
-  z-index: -1;
 }
 /* The screen's own shading, inset by the bezel, under the words: dark corners (a radial gradient and an inset shadow, plain alpha black) and a faint glow of the phosphor (under 8%). */
 .dw-slog-corners {
-  z-index: 0;
   border-radius: 9px;
   background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.5) 100%);
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.6);
 }
 .dw-slog-glow {
-  z-index: 0;
   border-radius: 9px;
   background: radial-gradient(ellipse at 50% 45%, rgba(51, 255, 102, 0.07) 0%, rgba(51, 255, 102, 0) 70%);
 }

@@ -52,13 +52,14 @@ Bottom to top. Within a band, a later play's piece lands over an earlier one's.
 | 1 | `ground` | under the words | Feelin' Fab's foil and starbursts; Heads Will Roll's sky; Glitter Bomb's settled flakes; Console Slog's terminal, where it is a layer of its own under the redrawn words |
 | 2 | words | the words and whatever lives in the line with them | the post's words; Steel Chair's dent; Autocorrect's tape; THIS's highlight; Laugh Track's places; You Were Saying?'s tail; Jimmy Wails's carousel; Whodunnit's closing line |
 | 3 | `surface` | things on the post's face, flat to it | Whoops! ink; Graffiti's wall (lowest in the band, as `beneath` keeps it now); Kick Me's sign; THIS's drawn note; Present For You's box |
-| 4 | `thrown` | solid things in front of the post, flying or at rest | Steel Chair's chair, on the floor too; Present's lid as it leaves; Heads Will Roll's heads |
+| 4 | `thrown` | solid things in front of the post, flying or at rest | Steel Chair's chair, on the floor too; Present's lid as it leaves |
 | 5 | `air` | what floats in front of everything solid | Present's smoke puff and fizzle; Steel Chair's extinguisher smoke; Glitter Bomb's falling flakes |
-| 6 | `screen` | the medium the post is seen through | Time Machine's tape: scanlines, tracking line and read-out |
+| 6 | `reach` | what a reader catches or presses, over everything the engine lifts (the owner, #1911) | Heads Will Roll's heads |
+| 7 | `screen` | the medium the post is seen through | Time Machine's tape: scanlines, tracking line and read-out |
 | — | the row's layers | unchanged, ranked by `rowOrder` | Hot Box, Adflock, then the covers (Tune It Out, It's Curtains), then the fold |
 
 The words are not a band the engine draws: they are the content area's own flow, and every piece in the table's
-words row stays where it is today, in the line or in the flow under it. The engine draws the other five.
+words row stays where it is today, in the line or in the flow under it. The engine draws the other six.
 
 Present's confetti is thrown on one canvas for the page (`instances/divided-world/ui/confetti/canvas.ts`), above every
 post, because it leaves the post. It stays there: above every band is what `air` asks of it.
@@ -87,8 +88,21 @@ The owner's three calls on the table:
 - A band's layer is a direct child of the content area, `div[data-kb-band="<band>"]`. It is made when the first slot
   of that band is asked for in that area, and taken away when its last slot is dropped, so a post with no effect
   outside its words has none. It fills the area (absolute, inset 0), takes no pointer, and carries the band's z-index:
-  `ground` -1, `surface` 10, `thrown` 20, `air` 30, `screen` 40. The words' own positioned pieces sit below 10
+  `ground` -1, `surface` 10, `thrown` 20, `air` 30, `reach` 37, `screen` 40. The words' own positioned pieces sit below 10
   (`.kb-postbit-text > *` is 2), so `surface` is over all of them.
+- What the engine lifts over a post's ink (`data-kb-over-ink`: the reactions row, the ORIGIN box, the History button, a
+  moment's tag) stands at 15, over `surface` and under `thrown` (#1911, the owner's answer of 2026-12-18). Graffiti's
+  Draw tile carries the mark and keeps a level of its own, 11, between the same two. A stain or a sticker never hides it, as before the bands. What is in front of the post (a chair, a head,
+  smoke, falling glitter) and the tape pass over it. A moment's ring, tag and list stand at 16, one over what is lifted,
+  as they stood one over it before.
+- The ORIGIN box is the exception: it stands at 35, over `air` and under `screen` (the owner's answer on #1911 of
+  2026-12-18). Falling glitter over the box while the opening post's rainbow is under it would read as a fault, so what
+  falls or is thrown on the opening post (glitter, a chair, a puff) passes under the box, as the post's ground does. The
+  tape is the medium the post is seen through and stays over it.
+- What a reader catches or presses on the post stands over the box: the `reach` band, at 37, over the box (35) and under
+  `screen` (the owner's answer on #1911 of 2026-12-18). Heads Will Roll's heads are the post's reactions row while the card
+  is on, and they orbit the area's center, where the box stands, so in `thrown` they would be hidden and unpressable there.
+  The acceptance amendment `amendments/01-effect-bands.acceptance.test.tsx` names the sixth band.
 - The content area is the stacking context the bands compare in: each element marked `data-kb-content-area` is
   positioned and isolated (`isolation: isolate`), so `ground`'s -1 lies over the area's own background and under its
   words, and never behind the next post. Where an area is already positioned, this changes nothing of its layout.
@@ -102,6 +116,12 @@ The owner's three calls on the table:
   null) and uses its own element as before.
 - Where there is no content area (Stick Around's lifted view, History), the slot is made in the effect's own host
   element, which the card already positions. The order and z-indexes are the same.
+- A takeover that moves the words without remounting them (Stick Around lifts their element into its view with
+  `appendChild`) says so through the engine's `BandPlace` context, whose value it changes when it moves them (#1910,
+  the owner's answer of 2026-12-18). `useBand` reads it, and when it changes it moves the slot it holds, the same
+  element with its holds, into the band's layer of wherever the host now stands: the host's own element in a view
+  with no area, the area's layer again once the words are home. The piece in the slot is never remounted, so a
+  canvas keeps its pixels and a reader's unsaved scrubbing. A host moved by nothing that says so is not followed.
 
 ### 3.2 What a card does
 
@@ -109,6 +129,15 @@ A card that draws a piece outside the words asks for its slot with `useBand(host
 into it with `createPortal`. `key` names the play (`play`, `at`) and, where a card draws two pieces of one play in one
 band, the piece. `beneath` is passed by Graffiti. The card drops its own z-indexes between pieces of different bands;
 z-indexes inside one piece (Steel Chair's nearer chair over a farther one) stay the card's.
+
+A card whose plays on a post share one world asks for one slot for all of them with `useSharedBand(host, band, plays,
+piece?)` (#1912, the owner's answer of 2026-12-18: a reusable ability, since future effects may work this way too).
+The slot is keyed by the earliest of the plays (by `playedAt`, then id) when the first is given, so it stands among
+other cards' slots where that play does, and it is kept for the effect's life: a play that comes later, runs out or
+is reversed never moves it, since moving it would draw the whole world again. Steel Chair is its first user: its
+chairs share one physics run and stand over each other by depth. The cost is in the order between cards: a chair
+played after another card's `thrown` piece, where an earlier chair is on the post, stands where the earliest chair
+does, behind that piece. The chairs among themselves still stack by depth.
 
 ### 3.3 What is not changed
 
@@ -125,7 +154,7 @@ A piece portaled into a band layer moves in the DOM: `ground` stays before the w
 child, and the other bands follow the area's flow. A piece that takes focus (Heads Will Roll's heads, Whoops!'s and
 Graffiti's hold-to-scrub controls are the kit's, not the piece's) is then reached after the post's words and its
 signature, in band order. That is the order a reader meets them in, so it is kept. The engine puts `ground`'s layer
-first in the area and the other four after its flow. Every decorative piece stays `aria-hidden` as it is today.
+first in the area and the other five after its flow. Every decorative piece stays `aria-hidden` as it is today.
 
 ## 5. The rules
 
@@ -138,7 +167,7 @@ first in the area and the other four after its flow. Every decorative piece stay
   own public `playedAt` and ids.
 - **No player is ever stuck.** No state is added.
 - **Weigh a design at the scale of a busy instance.** A post wears at most one layer per band, made only while a piece
-  asks for it: at most five empty boxes on a post with effects, none on a post without. Slot order is a sort of the
+  asks for it: at most six empty boxes on a post with effects, none on a post without. Slot order is a sort of the
   slots in one layer, a handful at most.
 
 ## 6. Open

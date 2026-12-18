@@ -15,9 +15,9 @@
 }
 
 /*
- * The canvases are placed and sized by the effect to the body's box, and mark themselves `data-kb-effect-ink`: the thread's sheet
- * (thread/thread.css) puts them above the words and below what the engine lifts (`data-kb-over-ink`), so the reactions row and the Draw tile
- * stay in front and usable.
+ * The canvases are in the wall's slot, the lowest in the `surface` band's layer (engine/ui/cards/effect-bands.ts), which fills the body's padding box
+ * and lies over the words; the effect sizes them to the box. The Draw tile and the draw surface, which are lifted over the ink (`data-kb-over-ink`),
+ * stand above the band (11, the band being 10), so they stay in front and usable.
  */
 .kb-graffiti-ink,
 .kb-graffiti-suds {
@@ -32,7 +32,7 @@
 /* The doubled class beats the thread's rule for what it lifts over ink (`[data-kb-content-area] [data-kb-over-ink]`: position relative), which left the tile in the flow below the words. */
 .kb-graffiti-draw.kb-graffiti-draw {
   position: absolute;
-  z-index: 2;
+  z-index: 11;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -138,7 +138,7 @@
 
 /* The lifted surface over the post body (the host gives its box). A press on it is the drawing's: a vertical swipe still scrolls the page. */
 .kb-graffiti-surface {
-  z-index: 2;
+  z-index: 11;
   touch-action: pan-y pinch-zoom;
   cursor: crosshair;
 }

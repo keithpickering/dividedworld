@@ -529,6 +529,56 @@ function vitestRepoWith(name, testFile) {
   check('strykerConfig: a vitest run\'s configFile is the wrapper in the scratch directory, and a node run has no vitest key', wcfg.vitest.configFile === path.join('/s', VITEST_SANDBOX_CONFIG) && !('vitest' in ncfg), JSON.stringify([wcfg.vitest, ncfg.vitest]));
 }
 
+/* ---- sweeps, doubles, the nearest few, and a sample dealt by file (docs/plans/2026-12-18-smaller-prs-design.md, 2.8 to 2.10) ---- */
+const tracked = spawnSync('git', ['ls-files'], { cwd: here, encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+check('SWEEPS and NEAREST_PER_FILE hold the values the design names', cm.SWEEPS.join() === 'web/a11y-screens.test.tsx,web/a11y.test.tsx' && Object.isFrozen(cm.SWEEPS) && cm.NEAREST_PER_FILE === 6);
+for (const s of cm.SWEEPS) check(`self-test: the sweep ${s} is a file of the repository`, tracked.includes(s));
+check('self-test: every DOUBLES pattern matches at least one file git lists', cm.DOUBLES.length > 0 && Object.isFrozen(cm.DOUBLES) && cm.DOUBLES.every((re) => tracked.some((f) => re.test(f))), cm.DOUBLES.filter((re) => !tracked.some((f) => re.test(f))).join());
+const isDouble = (f) => cm.DOUBLES.some((re) => re.test(f));
+check('DOUBLES match exactly the dev and test doubles on main', JSON.stringify(tracked.filter(isDouble)) === JSON.stringify(tracked.filter((f) => /^engine\/ui\/data\/fake\.ts$|^web\/src\/demo\.ts$|^web\/src\/data\/fixtures\/|\.fixtures?\.tsx?$|(^|\/)test-[^/]*\.tsx?$/.test(f))) && tracked.filter(isDouble).length > 10, tracked.filter(isDouble).join());
+check('DOUBLES leave a fixtures folder outside web/src/data, the real data layer and a name that only holds "test-" inside', ['instances/divided-world/system/fixtures/hype-man.ts', 'engine/ui/data/api.ts', 'web/src/data/backend.ts', 'engine/ui/router.tsx', 'engine/rules/latest-thing.ts', 'engine/rules/my-test-x.ts'].every((f) => !isDouble(f)));
+const docs = ['engine/ui/data/fake.ts', 'web/src/demo.ts', 'web/src/data/fixtures/boards.ts', 'engine/bbcode/phrase.fixtures.ts', 'engine/ui/test-world.tsx', 'engine/ui/data/api.ts', 'instances/divided-world/system/fixtures/hype-man.ts'];
+check('changedLines leaves out a double as it does a test file, and keeps its neighbors', JSON.stringify(changedLines(docs.map((f) => hunk(f, '@@ -1 +1 @@')).join('')).map((c) => c.file)) === '["engine/ui/data/api.ts","instances/divided-world/system/fixtures/hype-man.ts"]');
+const swFiles = {
+  'engine/s.ts': 'export const s = 1;\n',
+  'web/a11y.test.tsx': "import { s } from '../engine/s.ts';\n",
+  'web/a11y-screens.test.tsx': "import { s } from '../engine/s.ts';\n",
+  'engine/s.test.ts': "import { s } from './s.ts';\n",
+};
+const readSw = (f) => swFiles[f] ?? null;
+const sw = testsFor('engine/s.ts', ['web/a11y.test.tsx', 'web/a11y-screens.test.tsx', 'engine/s.test.ts'], readSw, ['web/a11y.test.tsx', 'web/a11y-screens.test.tsx']);
+check('testsFor never returns a sweep, whether it imports the file or is among the PR tests', sw.vitest.length === 0 && sw.node.join() === 'engine/s.test.ts', JSON.stringify(sw));
+const tn = (n, pre = 't') => Array.from({ length: n }, (_, i) => `engine/${pre}${String(i).padStart(2, '0')}.test.ts`);
+const hub = { file: 'engine/hub.ts', tests: tn(10) };
+const bn = (lists, pr, n) => Object.fromEntries(cm.budgetTests(lists, pr, n).map((e) => [e.file, e.tests]));
+const rankedHub = cm.rankTests(hub.file, hub.tests);
+check('budgetTests: a big budget takes a file\'s first NEAREST_PER_FILE tests and no further', JSON.stringify(bn([hub], [], 100)[hub.file]) === JSON.stringify(rankedHub.slice(0, 6)), JSON.stringify(bn([hub], [], 100)));
+const prHub = [rankedHub[9], rankedHub[8]];
+check('budgetTests: the PR\'s tests are all chosen and do not count toward the nearest six', JSON.stringify(bn([hub], prHub, 100)[hub.file]) === JSON.stringify(rankedHub.filter((t, i) => i < 6 || prHub.includes(t))), JSON.stringify(bn([hub], prHub, 100)));
+check('budgetTests: a PR test inside the head of the list is not counted among the nearest six', JSON.stringify(bn([hub], [rankedHub[0]], 100)[hub.file]) === JSON.stringify(rankedHub.slice(0, 7)), JSON.stringify(bn([hub], [rankedHub[0]], 100)));
+const sa = { file: 'engine/a.ts', tests: [...tn(6), 'engine/zshared.test.ts'] };
+const sb = { file: 'engine/b.ts', tests: ['engine/zshared.test.ts', 'engine/zz.test.ts'] };
+const rs = bn([sa, sb], [], 100);
+check('budgetTests: a test chosen for b is listed for b, and is not listed for a whose nearest six do not include it', cm.rankTests(sa.file, sa.tests).indexOf('engine/zshared.test.ts') >= 6 && rs[sb.file].includes('engine/zshared.test.ts') && !rs[sa.file].includes('engine/zshared.test.ts'), JSON.stringify(rs));
+const sc = bn([{ file: 'engine/c.ts', tests: [...tn(5), 'engine/zshared.test.ts'] }, sb], [], 100);
+check('budgetTests: a test chosen for one file is listed for every file whose nearest six include it', sc['engine/c.ts'].includes('engine/zshared.test.ts') && sc[sb.file].includes('engine/zshared.test.ts'), JSON.stringify(sc));
+const other = { file: 'engine/z.ts', tests: tn(8, 'u') };
+check('budgetTests: the result does not depend on the order of the lists, their tests or the PR tests', JSON.stringify(cm.budgetTests([hub, other], ['engine/t09.test.ts', 'engine/u07.test.ts'], 9)) === JSON.stringify(cm.budgetTests([{ file: other.file, tests: [...other.tests].reverse() }, { file: hub.file, tests: [...hub.tests].reverse() }], ['engine/u07.test.ts', 'engine/t09.test.ts'], 9)));
+const dealSrc = { 'engine/a.ts': Array.from({ length: 10 }, (_, i) => `export const a${i} = ${i} + 1;`).join('\n') + '\n', 'engine/b.ts': Array.from({ length: 3 }, (_, i) => `export const b${i} = ${i} + 1;`).join('\n') + '\n', 'engine/c.ts': Array.from({ length: 10 }, (_, i) => `export const c${i} = ${i} + 1;`).join('\n') + '\n' };
+const cand = (file, line) => ({ file, line, column: 1, endLine: line, endColumn: 30, mutatorName: 'ArithmeticOperator', replacement: '-' });
+const allCands = Object.keys(dealSrc).flatMap((f) => Array.from({ length: dealSrc[f].split('\n').length - 1 }, (_, i) => cand(f, i + 1)));
+const perFile = (xs) => JSON.stringify(Object.fromEntries(['a', 'b', 'c'].map((k) => [k, xs.filter((x) => x.file === `engine/${k}.ts`).length])));
+check('sampleMutants deals across files: 9 of 23 lines is 3 from each of three files', perFile(cm.sampleMutants(allCands, (f) => dealSrc[f], 9)) === '{"a":3,"b":3,"c":3}', perFile(cm.sampleMutants(allCands, (f) => dealSrc[f], 9)));
+check('sampleMutants: a file with fewer lines than its share leaves its rounds to the others', perFile(cm.sampleMutants(allCands, (f) => dealSrc[f], 15)) === '{"a":6,"b":3,"c":6}', perFile(cm.sampleMutants(allCands, (f) => dealSrc[f], 15)));
+check('sampleMutants: the limit stops the deal mid-round, in path order', perFile(cm.sampleMutants(allCands, (f) => dealSrc[f], 10)) === '{"a":4,"b":3,"c":3}', perFile(cm.sampleMutants(allCands, (f) => dealSrc[f], 10)));
+const lowRank = (f, n) => allCands.filter((c) => c.file === f).map((c) => ({ c, r: cm.sampleRank(f, dealSrc[f].split('\n')[c.line - 1], c.mutatorName, c.replacement, 0) })).sort((x, y) => (x.r < y.r ? -1 : 1)).slice(0, n).map((x) => x.c.line).sort((x, y) => x - y).join();
+check('sampleMutants: a file\'s share is its lowest-ranked lines', cm.sampleMutants(allCands, (f) => dealSrc[f], 9).filter((c) => c.file === 'engine/a.ts').map((c) => c.line).join() === lowRank('engine/a.ts', 3));
+check('sampleMutants: files are dealt in plain string order, not locale order (B before a)', (() => {
+  const src = { 'engine/B.ts': dealSrc['engine/b.ts'], 'engine/a.ts': dealSrc['engine/b.ts'] };
+  const r = cm.sampleMutants(['engine/a.ts', 'engine/B.ts'].flatMap((f) => [cand(f, 1), cand(f, 2)]), (f) => src[f], 1);
+  return r.length === 1 && r[0].file === 'engine/B.ts';
+})());
+
 const leftovers = () => fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('check-mutants-'));
 try {
   /* The runs are independent, so they start together; Stryker's start-up, twice a run now, is most of the time. */

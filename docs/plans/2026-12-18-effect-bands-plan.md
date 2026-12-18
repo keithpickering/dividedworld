@@ -20,6 +20,21 @@ Tasks 3 to 6 are Divided World's: each card's effect says which band each of its
 **Ways out, masks.** No state is added. Nothing is read or sent: the order is computed from each play's public
 `playedAt` and id.
 
+## The owner's answers during the build (2026-12-18)
+
+Three questions the build raised were answered by the owner and built in the same PR (#1909). The design's sections
+3.1 and 3.2 say each in full.
+- #1910: a takeover that moves the words says so through `BandPlace`, and `useBand` moves the slot with them, the same
+  element, so nothing in it remounts. Task 2's spec below carries the amendment.
+- #1911: what the engine lifts over the ink (`data-kb-over-ink`) stands at z-index 15, between `surface` and `thrown`;
+  a moment's ring, tag and list at 16. The ORIGIN box, asked after separately, stands at 35, over `air` and under
+  `screen`: falling effects on the opening post pass under it (`engine/ui/thread/thread.css`; `e2e/origin-effects.spec.ts`
+  test 11). What a reader catches stands over the box in a sixth band, `reach`, at 37 under `screen`, and Heads Will
+  Roll's heads are drawn there (test 11b). Task 1's `EFFECT_BANDS` and `BAND_Z` name six bands, by the acceptance
+  amendment `amendments/01-effect-bands.acceptance.test.tsx`.
+- #1912: one slot shared by all of a card's plays on a post, keyed by the earliest and kept for the effect's life, is an
+  engine ability, `useSharedBand`. Steel Chair is its first user.
+
 ## Task 1. Bands and slots: `effect-bands.ts`
 
 Model: sonnet
@@ -36,7 +51,7 @@ Spec:
 import type { Id } from '../data/api.ts';
 /** The bands an effect's piece can be drawn in, bottom to top. The words are the content area's own flow, between `ground` and `surface`. */
 export type EffectBand = 'ground' | 'surface' | 'thrown' | 'air' | 'screen';
-export const EFFECT_BANDS: readonly EffectBand[]; // exactly ['ground', 'surface', 'thrown', 'air', 'screen']
+export const EFFECT_BANDS: readonly EffectBand[]; // exactly ['ground', 'surface', 'thrown', 'air', 'screen'] (six since the amendment: 'reach' between 'air' and 'screen')
 /** Each band layer's z-index in its content area. */
 export const BAND_Z: Readonly<Record<EffectBand, number>>; // exactly { ground: -1, surface: 10, thrown: 20, air: 30, screen: 40 }
 /** Which piece a slot is for: the play (its id and its `playedAt`), the piece's name where one play draws two pieces in one band, and `beneath` for a card drawn lowest in its band. */
@@ -99,6 +114,8 @@ import type { RefObject } from 'react';
  * none. Null until the host is mounted, and while `key` is null. The slot is dropped when the component unmounts, when `key` becomes null, and when
  * `band`, `key.play` or `key.piece` change (a new one is asked for, before the old is dropped). `key.at` and `key.beneath` are read when the slot is
  * asked for and a change to them alone asks for nothing. The area is found once, when the slot is asked for: a host that moves is not followed.
+ * (Amended by the owner's answer to #1910, 2026-12-18: a host that moves is followed when a takeover says it moved, through `BandPlace`; the
+ * slot itself moves, so its piece is not remounted. Design section 3.1.)
  */
 export function useBand(host: RefObject<HTMLElement | null>, band: EffectBand, key: SlotKey | null): HTMLElement | null;
 ```

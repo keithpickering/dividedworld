@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { inBand } from './bands.ts';
 
 /**
  * A thread spun from a card on a character, as a browser draws it (docs/plans/2026-11-12-spin-at-post-plan.md, Task 8). On Divided World's
@@ -49,7 +50,8 @@ test('a spin pressed on a later post shows that post as it was spun, under a hea
   const frame = box.getByRole('group', { name: /^As it was spun/u });
   await expect(frame).toBeVisible();
   /* The glitter is painted under the post's words in the box: a canvas, with pixels. It is the live glitter's, drawn by the page's shine loop as on any post (a moment is playable, docs/plans/2026-11-16-playable-moments-design.md), and not a still one painted once. */
-  const canvas = box.locator('[data-kb-glitter] canvas.dw-glitter-under').first();
+  /* The canvas is in the `ground` band of the box's own content area (e2e/bands.ts), inside the box. */
+  const canvas = inBand(box.locator('[data-kb-glitter]').first(), 'ground', 'canvas.dw-glitter-under');
   await expect(canvas).toBeAttached();
   await expect.poll(() => canvas.evaluate((cv: HTMLCanvasElement) => {
     const { data } = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height);

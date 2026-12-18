@@ -1131,7 +1131,7 @@ async function showAs(page: Page, thread: string, who: 'giver' | 'author' | 'str
 test('Present For You: the giver plays it with a gift, and the giver and another reader see the box, press it, and are told only its author can open it', async ({ page }) => {
   for (const who of ['giver', 'stranger'] as const) {
     await wrapAndOpenAs(page, who);
-    const box = article(page).locator('.dw-present');
+    const box = article(page).locator('.dw-present-face');
     await expect(box, `${who} sees the box`).toBeVisible();
     await page.evaluate(() => { const w = globalThis as unknown as E2eWindow & { __opens?: number }; const fake = w.__kbFake; const real = fake.openGift.bind(fake); w.__opens = 0; fake.openGift = ((id: string) => { w.__opens! += 1; return real(id); }) as typeof fake.openGift; });
     /* The defect: the press offers a reader who did not write the post the question. Fails at "is asked nothing". */
@@ -1161,7 +1161,7 @@ test('Present For You: the giver plays it with a gift, and the giver and another
  */
 test('Present For You: the author opens it, the box shakes while the answer is out, and the gift draws', async ({ page }) => {
   await wrapAndOpenAs(page, 'author');
-  const box = article(page).locator('.dw-present');
+  const box = article(page).locator('.dw-present-face');
   await expect(box.getByRole('button', { name: BOX_NAME })).toBeVisible();
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
   const sprite = box.locator('.dw-present-sprite');
@@ -1244,7 +1244,7 @@ test('Present For You: the wrapping picked in the form is the wrapping of the pl
   await dialog.getByRole('button', { name: /^Play\b/ }).click();
   /* A play that arrives is thrown at its post once the post's content area has been framed, and drawn only after (docs/plans/2026-12-16-play-landing-plan.md, Tasks 4 and 5), so the post played on, the last, is brought to the middle of the window. */
   await page.locator('article').last().locator('[data-kb-content-area]').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  const box = page.locator('.dw-present').first();
+  const box = page.locator('.dw-present-face').first();
   await expect(box, 'the box is on the post').toBeVisible({ timeout: 10_000 });
   expect(await wrappingDrawn(page, box), 'the played box is drawn in Grape and Sky').toEqual({ paper: 'grape', ribbon: 'sky' });
 });
@@ -1318,7 +1318,7 @@ test.describe('Present For You, what it holds', () => {
    */
   test('a gear box: the author opens it, the reveal shows the gear and the Lens says it was given', async ({ page }) => {
     const held = await wrapHeld(page, 'author', 'gear');
-    const box = article(page).locator('.dw-present');
+    const box = article(page).locator('.dw-present-face');
     await plant(page, 'gift-gear', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
     await openIt(page, box);
     const said = article(page).locator('.dw-present-outcome');
@@ -1342,7 +1342,7 @@ test.describe('Present For You, what it holds', () => {
    */
   test('a card box: the author opens it, the reveal shows the card and the Lens says it was given', async ({ page }) => {
     await wrapHeld(page, 'author', 'card');
-    const box = article(page).locator('.dw-present');
+    const box = article(page).locator('.dw-present-face');
     await plant(page, 'gift-card', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
     await openIt(page, box);
     const said = article(page).locator('.dw-present-outcome');
@@ -1362,7 +1362,7 @@ test.describe('Present For You, what it holds', () => {
    */
   test('a sprung Move: the author opens it, the Move lands, and the Lens says it was played on the post', async ({ page }) => {
     await wrapHeld(page, 'author', 'spring');
-    const box = article(page).locator('.dw-present');
+    const box = article(page).locator('.dw-present-face');
     await plant(page, 'gift-spring', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: { card: 'whoops' } } }); }, undefined);
     await plant(page, 'gift-spill', () => { const st = document.createElement('style'); st.textContent = '.dw-present.is-fading.is-in-place { position: absolute !important; }'; document.head.append(st); }, undefined);
     await plant(page, 'gift-quiet', () => {
@@ -1377,7 +1377,8 @@ test.describe('Present For You, what it holds', () => {
       const w = globalThis as unknown as { __fading?: { box: number; height: number; slot: number; area: number } };
       /* The gift's landing redraws the post's effect, so the post is watched, not a slot it may replace. */
       const seen = new MutationObserver(() => {
-        const b = post.querySelector('.dw-present.is-fading'), slot = b?.closest('.dw-present-slot'), a = b?.closest('[data-kb-content-area]');
+        /* The box is drawn in the area's `surface` band over the room it keeps in the slot (Effect.tsx, `OnSurface`), so it is measured where it is drawn, against the slot that holds its room. */
+        const b = post.querySelector('.dw-present-face.is-fading'), slot = post.querySelector('.dw-present-slot'), a = b?.closest('[data-kb-content-area]');
         if (!b || !slot || !a || w.__fading) return;
         const r = b.getBoundingClientRect();
         w.__fading = { box: r.bottom, height: r.height, slot: slot.getBoundingClientRect().bottom, area: a.getBoundingClientRect().bottom };
