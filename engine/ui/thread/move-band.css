@@ -33,7 +33,7 @@
 
 .kb-move-face[data-kb-move-state='force'] .kb-move-chip .kb-event-half {
   background: var(--kb-glass-text-2);
-  -webkit-text-fill-color: var(--kb-glass-pane-solid);
+  -webkit-text-fill-color: var(--kb-glass-ink-neon);
   transform: none;
 }
 
@@ -73,11 +73,13 @@
   background: linear-gradient(
     180deg,
     var(--kb-glass-text-hi),
-    color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-strong), var(--kb-glass-pane-solid)) 48%,
-    color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-mid), var(--kb-glass-pane-solid)) 52%,
+    color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-strong), var(--kb-glass-text-2)) 48%,
+    color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-mid), var(--kb-glass-text-2)) 52%,
     var(--kb-glass-text-2)
   );
-  color: var(--kb-glass-pane-solid);
+  /* The steel's gradient lies over a steel fill, the opaque ground the plate's ink stands on (the glass text guard reads a background color as a well, not a gradient). */
+  background-color: var(--kb-glass-text-2);
+  color: var(--kb-glass-ink-neon);
 }
 
 .kb-move-face .kb-event-plate[data-kb-hollow] {
@@ -154,7 +156,8 @@
   align-items: center;
   gap: var(--kb-glass-space-2xs) var(--kb-glass-space-m);
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
-  background: var(--kb-glass-pane);
+  /* The strip stands on the board's own page, not on smoke: its ground is the pane's solid, so its words meet their contrast on a light board as on a dark one. */
+  background: var(--kb-glass-pane-solid);
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
   border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   color: var(--kb-glass-text);
@@ -178,7 +181,7 @@
   padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   transform: skewX(var(--kb-glass-skew-tag));
   background: var(--kb-glass-text-2);
-  color: var(--kb-glass-pane-solid);
+  color: var(--kb-glass-ink-neon);
   font: var(--kb-glass-type-label);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
@@ -199,6 +202,7 @@
   color: var(--kb-glass-text-2);
 }
 
+.kb-move-strip-line a,
 .kb-move-strip-meta a {
   color: var(--kb-glass-neon-text);
 }
