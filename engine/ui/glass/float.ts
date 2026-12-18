@@ -82,25 +82,22 @@ function paint(): void {
   }
 }
 
-/*
- * Each frame reads the scroll and steps the spring together, and only there: a nudge written from the scroll event lands on the main thread's beat while
- * the compositor scrolls the page on its own, so the piece judders against the page it trails. The scroll event only starts the loop.
- */
 function tick(now: number): void {
-  const y = window.scrollY;
-  const dy = y - lastY;
-  lastY = y;
-  state = floatStep(floatNudge(state, dy, tuning), now - lastAt, tuning);
+  state = floatStep(state, now - lastAt, tuning);
   lastAt = now;
-  if (dy === 0 && floatResting(state)) { state = FLOAT_AT_REST; frame = null; paint(); return; }
+  if (floatResting(state)) { state = FLOAT_AT_REST; frame = null; paint(); return; }
   paint();
   frame = requestAnimationFrame(tick);
 }
 
 function scrolled(): void {
-  if (frame !== null || pieces.size === 0) return;
-  lastAt = performance.now();
-  frame = requestAnimationFrame(tick);
+  const y = window.scrollY;
+  const dy = y - lastY;
+  lastY = y;
+  if (dy === 0 || pieces.size === 0) return;
+  state = floatNudge(state, dy, tuning);
+  paint();
+  if (frame === null) { lastAt = performance.now(); frame = requestAnimationFrame(tick); }
 }
 
 /**
