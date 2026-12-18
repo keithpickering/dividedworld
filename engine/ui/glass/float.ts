@@ -1,7 +1,8 @@
 /**
  * The float (a prototype, not yet designed with the owner): a piece of the glass set in the board trails the page by a moment when it scrolls,
  * so it reads as a layer over the board's window rather than a thing printed inside it. It stays anchored where the board puts it: a scroll
- * holds it back by the distance scrolled (up to `reach`), and a spring brings it home, a touch past and back, within about half a second.
+ * holds it back by the distance scrolled (up to `reach`), and a spring brings it home, swinging past and back a few times, within
+ * about a second and a half (the owner tuned the defaults by hand on the prototype bench, 2026-12-18).
  *
  * The model is pure (`floatNudge`, `floatStep`), so its tests need no DOM. The driver (`floatOnScroll`) keeps one spring for the whole page: the
  * offset is a fact of the page's scroll, the same for every floating piece, so one window scroll listener and one frame loop serve every piece
@@ -28,7 +29,7 @@ export interface FloatState {
 
 export const FLOAT_AT_REST: FloatState = { offset: 0, velocity: 0 };
 
-export const FLOAT_TUNING: FloatTuning = { stiffness: 180, damping: 0.72, reach: 40 };
+export const FLOAT_TUNING: FloatTuning = { stiffness: 40, damping: 0.52, reach: 12 };
 
 /** The longest step the spring takes at once: a frame after a hidden tab is taken as this, so it never springs past the reach. */
 const LONGEST_MS = 64;
