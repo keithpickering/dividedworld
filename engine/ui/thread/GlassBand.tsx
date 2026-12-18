@@ -15,7 +15,7 @@
  * mount and changes nothing here: every effect depends on the key alone, and what it needs of the rest it reads from a ref. Replay is the one way to play it again.
  *
  * A key that changes while the band is mounted (a move's end arriving live) is a new entrance on the band as it stands: the old key's run is cancelled, the band stays drawn (it is not hidden to
- * wait, as a first sight is), and the new key is not seen, so it joins the line when it has been framed for 300ms and plays the timeline as a turnover, with no opening. A key that changes again
+ * wait, as a first sight is), and the new key is not seen, so it joins the line when it has been framed for 300ms and plays the timeline as a turnover, with no opening, where the reader was shown the pane at the key before; where the band never showed its pane (it was still waiting for its first sight) it is a whole entrance, opening and all, from the pane's waiting look. A key that changes again
  * before then (an end, then a reversal) takes the first's place: the line holds the band once, and the one that plays is the last.
  *
  * One at a time. `waiting` and `running` are a module-level queue, one for every face: a band's turn comes when the one before it ends, a band that leaves the view while it waits leaves the line,
@@ -183,6 +183,8 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
   const control = useRef<{ replay(): void; settle(): void } | null>(null);
   const lights = useMemo(seamLight, []);
   const mountedAt = useRef<string | null>(null);
+  /* Whether the reader has been shown this band's pane, in its entrance or at rest: what a new key's entrance is judged against. */
+  const landed = useRef(false);
 
   /* The sounds this band will make, fetched ahead (a public file named by the band's public state). A band that has played at mount makes none, unless it is the rest sound's. */
   const keys = useMemo(() => {
@@ -210,7 +212,9 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
     /* A key that is not the one this band was last set up at: a new entrance on a band that is already drawn. Its first run is a turnover. */
     const changed = mountedAt.current !== null && mountedAt.current !== id;
     mountedAt.current = id;
-    let turnover = changed;
+    /* A key that follows one the reader was shown (its entrance began, or it rested seen) is a turnover; one that follows a key never shown is a whole entrance, opening and all. */
+    let shown = seen.has(id) || (changed && landed.current);
+    let turnover = changed && landed.current;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const animations: Animation[] = [];
     let stopSeams: (() => void) | null = null;
@@ -247,10 +251,17 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
       if (waited && !seen.has(id)) { inLine = true; enter(self); }
     };
     if (changed) {
-      phase('rest');
-      setAir(RESTING);
       /* A key that will not be played (seen, no observer, or motion off) is shown at rest at once; otherwise the face holds its last look until the entrance begins. */
-      if (seen.has(id) || !watched || !latest.current.entrance) reveal();
+      const plays = !seen.has(id) && watched && latest.current.entrance;
+      if (plays && !landed.current) {
+        /* The band never showed its pane: it waits unrevealed, as a first sight does. */
+        phase('waiting');
+        setAir({ turned: false, thin: latest.current.story?.thin ?? false });
+      } else {
+        phase('rest');
+        setAir(RESTING);
+      }
+      if (!plays) reveal();
     }
 
     /* The entrance: a beat is a move on a part, a stage move, or a sting, all from this moment. */
@@ -259,6 +270,7 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
       if (f === null) { settle(); return; }
       halt();
       seen.add(id);
+      shown = true;
       inLine = false;
       phase('play');
       reveal();
@@ -289,6 +301,7 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
     /* A band drawn at rest rings its one sound when its turn comes, and holds the line a moment so two ring in turn. */
     const ring = (): void => {
       seen.add(id);
+      shown = true;
       inLine = false;
       reveal();
       say(latest.current.restCue);
@@ -320,6 +333,7 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
       if (waitFor !== null) clearTimeout(waitFor);
       /* Unmounted while it waited its turn (a page change), or its key changed: given up, as if it had left the view. */
       if (inLine && running !== self) seen.add(id);
+      landed.current = shown;
       halt();
       leave(self);
       control.current = null;

@@ -126,6 +126,7 @@ const unlock = () => act(async () => { document.dispatchEvent(new Event('pointer
 const inForce = aMove();
 const END_LAND = moveTimeline('land').endsAt;
 const END_MET = moveTimeline('met', 1, true).endsAt;
+const END_MET_FULL = moveTimeline('met').endsAt;
 const END_EVENT = eventTimeline('unseal').endsAt;
 /** The runs of a band's window that open it: the opening a turnover leaves out. */
 const windowOpens = (w: Element) => opens().filter((r) => r.el === w);
@@ -179,6 +180,38 @@ describe('the entrance', () => {
   });
 });
 
+describe('an end that arrives before the landing was framed', () => {
+  test('is a whole entrance, window and all, with the landing never played, and a remount at that key plays nothing', async () => {
+    const view = render(bands(mband(inForce)));
+    await unlock();
+    const w = windows()[0]!;
+    expect(w).toHaveAttribute('data-kb-phase', 'waiting');
+    view.rerender(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    /* Nothing of the ending shows early: the pane is still unrevealed, and the face still holds the landing's look. */
+    expect(w).toHaveAttribute('data-kb-phase', 'waiting');
+    expect(document.querySelector('.kb-move-face .kb-event-plate')).toBeNull();
+    frameAll();
+    await elapse(299);
+    expect(runs).toEqual([]);
+    await elapse(1);
+    await elapse(5);
+    expect(windowOpens(w)).toHaveLength(1);
+    expect(document.querySelector('.kb-move-face .kb-event-plate')).not.toBeNull();
+    await elapse(END_MET_FULL + 200);
+    expect(heard).toEqual(['open', 'latch', 'latch', 'blade', 'arrive', 'hit-met']);
+    expect(heard).not.toContain('hit-land');
+    expect(w).toHaveAttribute('data-kb-phase', 'rest');
+    view.unmount();
+    heard = [];
+    const again = runs.length;
+    render(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    frameAll();
+    await elapse(3000);
+    expect(heard).toEqual([]);
+    expect(runs).toHaveLength(again);
+  });
+});
+
 describe('a play key that changes while it is mounted', () => {
   test('is one more entrance, framed for 300ms, with no window beat, and a remount at that key plays nothing', async () => {
     const view = render(bands(mband(inForce)));
@@ -225,8 +258,9 @@ describe('a play key that changes while it is mounted', () => {
     view.rerender(bands(band('a'), mband(aMove({ end: ended('e1', 'met') }))));
     frameAll();
     await elapse(END_EVENT + 200);
-    await elapse(300 + END_MET + 400);
-    expect(windowOpens(second!)).toHaveLength(0);
+    await elapse(300 + END_MET_FULL + 400);
+    /* Its landing was never played, so the ending is a whole entrance, window and all. */
+    expect(windowOpens(second!)).toHaveLength(1);
     expect(heard.filter((k) => k === 'hit-met')).toHaveLength(1);
     expect(heard).not.toContain('hit-land');
     expect(second).toHaveAttribute('data-kb-phase', 'rest');
@@ -244,8 +278,8 @@ describe('a play key that changes while it is mounted', () => {
     expect(windowOpens(first!)).toHaveLength(1);
     expect(heard).toEqual(['open']);
     await elapse(END_EVENT + 200);
-    await elapse(END_MET + 400);
-    expect(windowOpens(second!)).toHaveLength(0);
+    await elapse(300 + END_MET_FULL + 400);
+    expect(windowOpens(second!)).toHaveLength(1);
     expect(heard.filter((k) => k === 'hit-met')).toHaveLength(1);
   });
 
