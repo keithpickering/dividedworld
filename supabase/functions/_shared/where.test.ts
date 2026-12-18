@@ -14,3 +14,14 @@ test('whereOfEnv is dev only when KAYFABB_WHERE is exactly dev, and asks for no 
   for (const value of ['DEV', '', '1', 'true', 'deployed', undefined]) assert.equal(whereOfEnv(get(value)), 'deployed', String(value));
   assert.deepEqual([...new Set(asked)], ['KAYFABB_WHERE']);
 });
+
+test('WHERE reads KAYFABB_WHERE from Deno.env where Deno exists', async () => {
+  const g = globalThis as { Deno?: unknown };
+  g.Deno = { env: { get: (key: string) => (key === 'KAYFABB_WHERE' ? 'dev' : undefined) } };
+  try {
+    const fresh = (await import(`./where.ts?deno=${Date.now()}`)) as { WHERE: string };
+    assert.equal(fresh.WHERE, 'dev');
+  } finally {
+    delete g.Deno;
+  }
+});
