@@ -4,7 +4,7 @@
  * no listener; and the band and the strip register with a feel and register nothing under Off.
  */
 import { act, cleanup, render } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
@@ -12,8 +12,9 @@ import { testGlass } from '../test-world.tsx';
 import { EventBand, resetEventBands } from '../thread/EventBand.tsx';
 import { eventCard } from '../thread/event.ts';
 import { MoveStrip } from '../thread/MoveStrip.tsx';
-import { floatOnScroll } from './float-driver.ts';
 import { feelTokens } from './motion-tokens.ts';
+import { floatOnScroll } from './float-driver.ts';
+import { FLOAT_AT_REST, floatNudge, floatStep } from './float.ts';
 
 const TUNING = { stiffness: 200, damping: 0.6, reach: 12 };
 
@@ -23,7 +24,8 @@ class FakeIO {
   constructor(readonly cb: IntersectionObserverCallback, readonly options?: IntersectionObserverInit) { FakeIO.all.push(this); }
   observe(el: Element) { this.els.add(el); }
   unobserve(el: Element) { this.els.delete(el); }
-  disconnect() { this.els.clear(); }
+  disconnected = false;
+  disconnect() { this.els.clear(); this.disconnected = true; }
   takeRecords() { return []; }
 }
 const near = (el: Element, isIntersecting: boolean) => act(() => {
@@ -79,6 +81,52 @@ describe('the driver', () => {
     expect(el.style.translate).toBe('');
     expect(el.hasAttribute('data-kb-floating')).toBe(false);
     expect(queue.size).toBe(0);
+  });
+
+  test("the offset written is the model's, exactly, frame by frame", () => {
+    const el = piece(); reg(el); near(el, true);
+    const one = floatStep(floatNudge(FLOAT_AT_REST, 60, TUNING, 800), 16, TUNING);
+    scrollBy(60); ticks(1);
+    expect(el.style.translate).toBe(`0 ${one.offset}px`);
+    ticks(1);
+    expect(el.style.translate).toBe(`0 ${floatStep(one, 16, TUNING).offset}px`);
+  });
+
+  test("the mark is set once at a float's start and removed once at its end, however many frames run between", () => {
+    const el = piece(); reg(el); near(el, true);
+    const set = vi.spyOn(el, 'setAttribute'); const rem = vi.spyOn(el, 'removeAttribute');
+    scrollBy(60); ticks(400);
+    expect(set.mock.calls.filter((c) => c[0] === 'data-kb-floating')).toHaveLength(1);
+    expect(rem.mock.calls.filter((c) => c[0] === 'data-kb-floating')).toHaveLength(1);
+  });
+
+  test('one observer watches every piece; a stop unobserves its piece and the last stop disconnects', () => {
+    const a = piece(); const b = piece(); const stopA = reg(a); const stopB = reg(b);
+    expect(FakeIO.all).toHaveLength(1);
+    const io = FakeIO.all[0]!;
+    expect(io.els.size).toBe(2);
+    stopA();
+    expect(io.els.has(a)).toBe(false);
+    expect(io.els.has(b)).toBe(true);
+    stopB();
+    expect(io.els.size).toBe(0);
+    expect(io.disconnected).toBe(true);
+  });
+
+  test('a piece registered twice is replaced: one observation, and the first stop does not clear the second', () => {
+    const el = piece(); const first = reg(el); reg(el); near(el, true);
+    expect(FakeIO.all.reduce((n, o) => n + o.els.size, 0)).toBe(1);
+    scrollBy(60); ticks(1);
+    first();
+    expect(el.style.translate).not.toBe('');
+    expect(el.hasAttribute('data-kb-floating')).toBe(true);
+  });
+
+  test("the latest registration's tuning wins", () => {
+    const el = piece(); reg(el); near(el, true);
+    stops.push(floatOnScroll(piece(), { stiffness: 200, damping: 0.6, reach: 3 }));
+    scrollBy(60); ticks(1);
+    expect(parseFloat(el.style.translate.split(' ')[1]!)).toBeLessThanOrEqual(3);
   });
 
   test('a scroll up writes a negative offset, and the first frame is no jump from where the page already was', () => {
@@ -155,7 +203,6 @@ const strip = () => <MoveStrip strip={{ kind: 'kept', tag: 'Move kept', plate: '
 
 describe('the pieces', () => {
   test('with a feel, an event band and a strip register; under Off they register nothing', () => {
-    expect(feelTokens('smooth')).toBeTruthy();
     const on = render(wrap(<>{band()}{strip()}</>));
     expect(added).toHaveLength(1);
     expect(FakeIO.all.some((o) => [...o.els].some((e) => e.classList.contains('kb-event-window')) && o.options?.rootMargin === '100% 0px')).toBe(true);
@@ -168,5 +215,37 @@ describe('the pieces', () => {
     render(wrap(<>{band()}{strip()}</>));
     expect(added).toHaveLength(0);
     expect(FakeIO.all.some((o) => o.options?.rootMargin === '100% 0px')).toBe(false);
+  });
+
+  test('a component unmounted mid-float leaves no translate and no mark', () => {
+    const on = render(wrap(strip()));
+    const el = document.querySelector<HTMLElement>('.kb-move-strip')!;
+    near(el, true);
+    scrollBy(60); ticks(1);
+    expect(el.hasAttribute('data-kb-floating')).toBe(true);
+    on.unmount();
+    expect(el.style.translate).toBe('');
+    expect(el.hasAttribute('data-kb-floating')).toBe(false);
+  });
+
+  test('a change of feel re-registers the piece with the new tuning', async () => {
+    render(wrap(strip()));
+    const el = document.querySelector<HTMLElement>('.kb-move-strip')!;
+    near(el, true);
+    await act(async () => { document.documentElement.setAttribute('data-kb-motion-feel', 'snappy'); await new Promise((r) => setTimeout(r, 0)); });
+    near(el, true);
+    const snappy = feelTokens('snappy').float;
+    expect(snappy).not.toEqual(feelTokens('smooth').float);
+    scrollBy(60); ticks(1);
+    const want = floatStep(floatNudge(FLOAT_AT_REST, 60, snappy, 800), 16, snappy).offset;
+    expect(el.style.translate).toBe(`0 ${want}px`);
+    document.documentElement.removeAttribute('data-kb-motion-feel');
+  });
+
+  test('strict mode mounts twice and leaves one listener', () => {
+    const on = render(<StrictMode>{wrap(strip())}</StrictMode>);
+    expect(added.length - removed.length).toBe(1);
+    on.unmount();
+    expect(added.length - removed.length).toBe(0);
   });
 });
