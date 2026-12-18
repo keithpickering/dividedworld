@@ -839,7 +839,7 @@ export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: num
 
   if (decision === 'pass') {
     let reason = typeof given['reason'] === 'string' ? oneLine(given['reason']) : '';
-    if (typeof given['reason'] !== 'string') trim('reason', 'isString', 1, 0);
+    if (given['reason'] !== undefined && given['reason'] !== null && typeof given['reason'] !== 'string') trim('reason', 'isString', 1, 0);
     if (reason.length > PITCH_REASON_MOST) {
       const cut = cutAtWord(reason, PITCH_REASON_MOST);
       trim('reason', `maxLength(${PITCH_REASON_MOST})`, reason.length, cut.length);

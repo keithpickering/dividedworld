@@ -1165,3 +1165,11 @@ test('a pass whose reason is not a string is a pass with no reason, and the trim
   const { system } = chatterPrompt({ ...pitchBase, pitch: { subject: 'S', source: null, board: 'Video\nGames' } } as ChatterInput);
   assert.match(system, /The board it would go on: Video Games\./);
 });
+
+test('a pass with no reason at all records no trim', () => {
+  for (const reason of [undefined, null]) {
+    const r = repairPitch({ decision: 'pass', title: '', words: '', reason }, { titleMaxLength: 40, postMaxLength: 2000 });
+    assert.ok(r.ok);
+    assert.deepEqual(r.trims, [], String(reason));
+  }
+});

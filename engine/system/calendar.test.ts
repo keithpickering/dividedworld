@@ -98,3 +98,11 @@ test('a line over the most and with a line break is two problems; length counts 
   assert.deepEqual(one({ line: '\u{1F600}'.repeat(CALENDAR_LINE_MOST) }), []);
   assert.equal(one({ line: '\u{1F600}'.repeat(CALENDAR_LINE_MOST + 1) }).length, 1);
 });
+
+test('calendarDay leaves the calendar as it was: its entries keep their stored order', () => {
+  const stored = [e('release', 1999), e('release', 1985), e('event', 2003), e('release', 1990)];
+  const c = cal(stored);
+  calendarDay(c, at('2026-12-18'));
+  assert.deepEqual(c.entries.map((x) => `${x.kind} ${x.year}`), ['release 1999', 'release 1985', 'event 2003', 'release 1990']);
+  assert.equal(c.entries, stored);
+});
