@@ -13,6 +13,7 @@ import {
   filingCompletion,
   filingPrompt,
   modPrompt,
+  MOD_PLACE_WORDS,
   PATROL_RULE,
   PREMISE_MEANING,
   patrolPrompt,
@@ -65,7 +66,7 @@ test('a whole move passes, its board in lowercase and its parameter as the predi
   const out = repairModMove({ ...good, params: { ...good.params, board: GAMES.toUpperCase() } }, ctx);
   assert.deepEqual(out.dropped, null);
   assert.deepEqual(out.trims, []);
-  assert.deepEqual(out.move, { ...good, line: null });
+  assert.deepEqual(out.move, { ...good, line: null, place: null });
   const count = repairModMove({ ...good, params: { board: GAMES, predicate: 'minLength', param: '12', band: 'moderate' } }, ctx);
   assert.deepEqual(count.move?.params, { board: GAMES, predicate: 'minLength', param: 12, band: 'moderate' }, 'a count given as digits is a number');
   const none = repairModMove({ ...good, params: { board: GAMES, predicate: 'noAllCaps', param: '', band: 'minor' } }, ctx);
@@ -104,7 +105,7 @@ const moving = { kind: 'moveThread', params: { thread: T1, board: MORE }, why: '
 test('a Mod\'s moveThread with both boards on its beat is kept with expiry 0', () => {
   const out = repairModMove(moving, moveCtx);
   assert.equal(out.dropped, null);
-  assert.deepEqual(out.move, { kind: 'moveThread', params: { thread: T1, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.', line: null });
+  assert.deepEqual(out.move, { kind: 'moveThread', params: { thread: T1, board: MORE }, expires_in_hours: 0, why: 'It belongs in More.', line: null, place: null });
   assert.deepEqual(out.trims, []);
 });
 
@@ -190,7 +191,7 @@ const conferral = { kind: 'conferGroup', params: { character: WHO, group: 'trial
 test('a Mod\'s conferGroup passes, with the demand set to the apology whatever the model wrote', () => {
   const out = repairModMove({ ...conferral, params: { ...conferral.params, character: WHO.toUpperCase(), board: GAMES.toUpperCase(), checkAt: null } }, groupCtx);
   assert.equal(out.dropped, null);
-  assert.deepEqual(out.move, { ...conferral, line: null, demand: { kind: 'apologyAccepted', params: {} } });
+  assert.deepEqual(out.move, { ...conferral, line: null, place: null, demand: { kind: 'apologyAccepted', params: {} } });
   assert.deepEqual(out.trims, [{ path: 'move.demand', predicate: 'setByCode(apologyAccepted)', before: 0, after: 1 }]);
   const wrote = repairModMove({ ...conferral, demand: { kind: 'postsOnBoard', params: { board: GAMES, posts: 9 } } }, groupCtx);
   assert.deepEqual(wrote.move?.demand, { kind: 'apologyAccepted', params: {} });
@@ -330,7 +331,7 @@ test('a line that is blank or missing is dropped and the move is kept: the move 
   for (const raw of [{ move: good }, { words: '  ', move: good }, { words: 7, move: good }]) {
     const out = repairFiling(raw, ctx, 4000);
     assert.equal(out.line, null);
-    assert.deepEqual(out.move, { ...good, line: null });
+    assert.deepEqual(out.move, { ...good, line: null, place: null });
     assert.equal(out.dropped[0]?.path, 'words');
   }
   const none = repairFiling('no', ctx, 4000);
@@ -1133,4 +1134,34 @@ test('a Mod\'s prompt carries the diary, the loose ends, the stance and how it t
   const none = modPrompt(base);
   for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!none.includes(w), `no row: ${w}`);
   assert.ok(filingPrompt({ ...filing(), ...diaryFixture }).system.includes('Your diary.'), 'the filing carries it too');
+});
+
+/* ------------------------------------------------------------------------------------------------ a move's place ---- */
+
+test('a judgment prompt that names its thread says where a move lands once, and one without says nothing of it', () => {
+  const times = (t: string) => t.split(MOD_PLACE_WORDS).length - 1;
+  assert.ok(MOD_PLACE_WORDS.length > 0);
+  for (const [name, p] of [['a filing', filingPrompt(filing({ thread: T1 }))], ['a report', reportPrompt(report({ thread: T1 }))], ['a patrol', patrolPrompt(patrol({ thread: T1 }))]] as const) {
+    assert.equal(times(p.system), 1, name);
+    assert.deepEqual((p.schema as any).properties.move.properties.place, { type: 'string', enum: ['here', 'staff'] }, name);
+  }
+  assert.equal(times(modPrompt({ ...base, thread: T1 })), 1);
+  assert.equal(times(modPrompt(base)), 0);
+  assert.equal(times(filingPrompt(filing()).system), 0);
+  assert.equal((filingPrompt(filing()).schema as any).properties.move.properties.place, undefined);
+  assert.deepEqual(schemaProblems(filingPrompt(filing({ thread: T1 })).schema), []);
+});
+
+test('a place is read trimmed and case-insensitively, and a non-text place is isPlace', () => {
+  const ctx: ModMoveContext = { allowance: 1, beat: [GAMES], ruleDaysMost: 7, expiryLeastHours: 1, here: T1.toUpperCase() };
+  const rule = { kind: 'setRule', params: { board: GAMES, predicate: 'bannedWord', param: 'frob', band: 'minor' }, expires_in_hours: 48, why: 'No frobbing.' };
+  assert.equal(repairModMove({ ...rule, place: ' HERE ' }, ctx).move?.place, T1.toLowerCase());
+  assert.equal(repairModMove({ ...rule, place: 'Staff' }, ctx).move?.place, null);
+  assert.deepEqual(repairModMove({ ...rule, place: 'Staff' }, ctx).trims, []);
+  const five = repairModMove({ ...rule, place: 5 }, ctx);
+  assert.equal(five.move?.place, null);
+  assert.deepEqual(five.trims, [{ path: 'move.place', predicate: 'isPlace', before: 1, after: 0 }]);
+  const dropped = repairModMove({ ...rule, place: 'here', why: '' }, ctx);
+  assert.equal(dropped.move, null);
+  assert.deepEqual(dropped.trims.filter((t) => t.path === 'move.place'), []);
 });

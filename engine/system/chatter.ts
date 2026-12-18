@@ -38,7 +38,7 @@ import { cutAtWord, type Rule, type Trim } from './validate.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads.
-import { predicateCatalogLines, punishmentList, punishmentsOf, repairBossMove, repairModMove, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove } from './judgment.ts';
+import { MOD_PLACE_WORDS, predicateCatalogLines, punishmentList, punishmentsOf, repairBossMove, repairModMove, repairPlace, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove } from './judgment.ts';
 
 /** A card the persona may play today: a Cast lands on the post it replies to, a Set on its own post. */
 export interface OfferedCard {
@@ -152,6 +152,8 @@ function requestSchema(office: 'boss' | 'mod', conferred?: readonly ConferredGro
           why: text,
           // Optional: the post the move lands with, in the speaker's own voice; blank is none, and the move lands with the speaker's stock line (`repairLandingLine` trims it).
           line: text,
+          // Optional: where the move lands, "here" (the turn's thread) or "staff" (the staff board); blank is the staff board (`repairPlace`).
+          place: { type: 'string', enum: ['here', 'staff'] },
         },
         required: ['kind', 'params', 'expires_in_hours', 'why'],
         additionalProperties: false,
@@ -239,6 +241,13 @@ export function cutAtSentence(text: string, most: number): string {
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
+/** A kept Boss move gains its place (`repairPlace`), the turn's thread as "here"; a dropped one stays dropped. */
+function withPlace(r: RepairedMove, rawMove: unknown, here: string | undefined): RepairedMove {
+  if (r.move === null) return r;
+  const placed = repairPlace(typeof rawMove === 'object' && rawMove !== null ? (rawMove as Record<string, unknown>)['place'] : undefined, here);
+  return { ...r, move: { ...r.move, place: placed.place }, trims: [...r.trims, ...placed.trims] };
+}
+
 /**
  * A ruling after every bound: `reply` is one of the replies this turn answers and `ruling` one of the three, else the block is dropped (`answering`, `oneOf(fulfill, reject, confer)`)
  * and the post stands. A fulfill's move is held by the office's own repair (`repairModMove`, `repairBossMove`); **a fulfill whose move is missing or dropped becomes a confer**
@@ -269,8 +278,8 @@ export function repairRuling(raw: unknown, ruling: RulingFacts): { readonly requ
       ? !ruling.mod ? { move: null, trims: [], dropped: { path: 'move', predicate: 'allowance' } }
         : ruling.mod.allowance >= 1 && (kindOf(given['move']) === undefined || kindOf(given['move']) === null) && typeof given['move'] === 'object' && !Array.isArray(given['move']) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: 'required' } }
         : ruling.mod.allowance >= 1 && outside(given['move']) ? { move: null, trims: [], dropped: { path: 'move.kind', predicate: `oneOf(${allowed.join(', ')})` } }
-        : repairModMove(given['move'], ruling.mod)
-      : ruling.boss ? repairBossMove(given['move'], ruling.boss) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
+        : repairModMove(given['move'], { ...ruling.mod, here: ruling.thread })
+      : ruling.boss ? withPlace(repairBossMove(given['move'], ruling.boss), given['move'], ruling.thread) : { move: null, trims: [], dropped: { path: 'move', predicate: 'bank' } };
   trims.push(...repaired.trims.map((t) => ({ ...t, path: `request.${t.path}` })));
   if (repaired.move === null) {
     const why = repaired.dropped ?? { path: 'move', predicate: 'required' };
@@ -322,7 +331,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   const structural = f.office === 'boss' ? [`A renameBoard, createBoard or mergeBoard waits ${f.structuralHoldHours} hours in the admin queue before it lands, and an admin can hold it.`] : [];
   return [
     'A reply in this thread may ask staff for something the game can do. If one asks you, you may rule on it in "request" (at most one reply, and only one of the replies you are shown), with "reply" (its id) and "ruling":',
-    `- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} The move's "line" is the post it lands with, in your voice; leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`,
+    `- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} ${MOD_PLACE_WORDS} The move's "line" is the post it lands with, in your voice; leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`,
     '- reject: refuse it. Give no move.',
     `- confer: pass it on: ${f.office === 'boss' ? 'you rule on it at your next meeting' : 'the Boss rules on it at its next meeting'}; it lapses unanswered after ${f.daysMost} day${f.daysMost === 1 ? '' : 's'}. Give no move.`,
     ...beat,
