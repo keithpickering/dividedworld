@@ -529,6 +529,14 @@ Error: x
     check('poison: the whole pack on that base is refused, because task 1\'s test is already there', !whole.ok && whole.problems.some((p) => p.includes(t1)), JSON.stringify(whole.problems));
     const unknown = await checkRed({ base: 'HEAD', packs: [{ dir: pk, tasks: ['2', '8'] }], typecheck: null, root: repo, log: () => {} });
     check('a task id with no manifest entry is a problem naming it', !unknown.ok && unknown.problems.some((p) => p.includes('8')), JSON.stringify(unknown.problems));
+    /* The head amends task 1's test, and the base's old text of it fails the type check: under --amended it is laid as the
+       head holds it, as another pack's would be, and still not judged. */
+    w('docs/plans/later-acceptance/amendments/01-one.acceptance.test.ts', failing('one is red, amended'));
+    w('docs/plans/later-acceptance/amendments/README.md', '# Amendments\n01 tools/later/one.acceptance.test.ts (Task 1): reads the new type\n');
+    const tc = [process.execPath, '-e', `const fs=require('fs');if(!fs.readFileSync(${JSON.stringify(t1)},'utf8').includes('amended')){console.log(${JSON.stringify(t1)}+"(1,1): error TS2345: the old type");process.exit(1)}`];
+    const amendLines = [];
+    const am = await checkRed({ base: 'HEAD', packs: [{ dir: pk, tasks: ['2'] }], typecheck: tc, amended: true, root: repo, log: (l) => amendLines.push(l) });
+    check('a later PR: an earlier task\'s test the head amends is laid as amended where the type check rejects it, and not judged', am.ok && am.problems.length === 0 && am.verdicts.length === 1 && am.verdicts[0].file === t2 && amendLines.some((l) => l.includes('laid as amended') && l.includes(t1)), JSON.stringify(am) + amendLines.join('\n'));
   }
 
   /* A SIGTERM: exit 143, the worktree gone, and no child left (a test that hangs is the child). */

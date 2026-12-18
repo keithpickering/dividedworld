@@ -400,10 +400,10 @@ export async function checkRed({ base, packs: given, typecheck = ['npm', 'run', 
     }
     if (typecheck) {
       let tc = await run(typecheck[0], typecheck.slice(1), wt);
-      /* A laid test of another pack that the head amends, and that the type check rejects on the base, is laid as the head holds it, and checked again. */
+      /* A laid test of another pack, or of another task of a pack laid for some tasks, that the head amends and the type check rejects on the base, is laid as the head holds it, and checked again. */
       if (tc.status !== 0 && amended) {
         const failing = new Set(typeErrorsByFile(`${tc.stdout ?? ''}\n${tc.stderr ?? ''}`).map((f) => f.file));
-        const { laid, removed } = layOthersAmended(packs.map((p) => p.dir), wt, root, failing);
+        const { laid, removed } = layOthersAmended(packs, wt, root, failing);
         for (const t of laid) log(`  laid as amended (other pack)  ${t}`);
         for (const t of removed) log(`  removed by amendment (other pack)  ${t}`);
         if (laid.length || removed.length) tc = await run(typecheck[0], typecheck.slice(1), wt);
@@ -481,27 +481,31 @@ export function layAmended(pack, wt, root, tasks = null) {
 }
 
 /**
- * For `--amended`: bring the tests of the packs this run does not lay to the state the head holds them in. A test of
+ * For `--amended`: bring the tests this run does not lay to the state the head holds them in: every test of a pack not
+ * in `packs`, and of a pack laid for some tasks (`{ dir, tasks }`), its other tasks' tests, which an earlier PR laid. A test of
  * another pack that is already laid on the base (its target exists in `wt`) and has an amendment in the head is laid as
  * its newest amendment, or deleted when that is empty; a test not laid on the base is left alone (its pack is planned,
  * not laid), and so is one that already reads as the head holds it. With `only` (a set of targets) just those are laid:
  * checkRed lays a test only where the type check rejects it on the base, because an amendment may be written for the
- * types the build will leave (a `describe` it drops), which the pack's stubs do not yet have. Nothing here is judged: the cases belong to packs this
+ * types the build will leave (a `describe` it drops), which the pack's stubs do not yet have. Nothing here is judged: the cases belong to packs or tasks this
  * PR does not lay. Returns { laid, removed }, the targets changed.
  */
 export function layOthersAmended(packs, wt, root, only = null) {
-  const mine = new Set(packs.map((p) => path.resolve(root, p)));
+  /* A pack laid whole is skipped; a pack laid for some tasks still has its other tasks' tests, laid by an earlier PR. */
+  const mine = new Map(packs.map((p) => (typeof p === 'string' ? { dir: p, tasks: null } : p)).map((p) => [path.resolve(root, p.dir), p.tasks]));
   const plans = path.join(root, 'docs/plans');
   const dirs = fs.existsSync(plans) ? fs.readdirSync(plans).filter((d) => d.endsWith('-acceptance')).sort() : [];
   const laid = [];
   const removed = [];
   for (const d of dirs) {
     const dir = path.join(plans, d);
-    if (mine.has(dir) || !fs.existsSync(path.join(dir, 'manifest.json'))) continue;
+    if ((mine.has(dir) && mine.get(dir) === null) || !fs.existsSync(path.join(dir, 'manifest.json'))) continue;
     const tests = readPack(dir, root).files.filter((e) => e.kind === 'test');
+    const theirs = new Set(tests.filter((e) => mine.get(dir)?.includes(e.task)).map((e) => e.target));
     const { byTarget, problems } = amendmentsOf(dir, tests, root);
     if (problems.length) throw new Error(`${path.relative(root, dir)}: ${problems.join('; ')}`);
     for (const [target, ams] of byTarget) {
+      if (theirs.has(target)) continue;
       const to = path.join(wt, target);
       if (!fs.existsSync(to) || (only && !only.has(target))) continue;
       const newest = ams[ams.length - 1].file;
