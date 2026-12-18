@@ -30,6 +30,14 @@ check('another module is not loaded by it', plugin.load('/repo/web/src/main.ts')
 check('another json in the same folder is left alone', (await resolveId('./other.json', imp)) == null);
 check('a calendar.json outside an instance system folder is left alone', (await resolveId('./calendar.json', '/repo/engine/system/calendar.ts')) == null);
 check('a bare import is left alone', (await resolveId('react', imp)) == null);
+check('an import with a query (?raw, ?url) is replaced too', typeof (await resolveId('./calendar.json?raw', imp)) === 'string');
+{
+  const fixed = (id) => serverOnlyPlugin().resolveId.call({ resolve: async () => ({ id }) }, './calendar.json', 'x.ts', {});
+  check('a Windows path, with backslashes, is replaced', typeof (await fixed('C:\\repo\\instances\\x\\system\\calendar.json')) === 'string');
+  check('a path that starts at instances/ is replaced', typeof (await fixed('instances/x/system/calendar.json')) === 'string');
+  check('a resolved id carrying a query is replaced', typeof (await fixed('/repo/instances/x/system/calendar.json?import')) === 'string');
+  check('a folder merely ending in "instances" is not an instance', (await fixed('/repo/myinstances/x/system/calendar.json')) == null);
+}
 check('an import with no importer is left alone', (await resolveId('./calendar.json', undefined)) == null);
 
 if (failures.length) { console.log(`\n${failures.length} failed:\n  ` + failures.join('\n  ')); process.exit(1); }

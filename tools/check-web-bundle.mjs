@@ -1,7 +1,7 @@
 /**
  * Guard: the production web bundle carries nothing of the in-memory backend.
  *
- *   node tools/check-web-bundle.mjs [directory]     (default: web/dist/)
+ *   node tools/check-web-bundle.mjs [directory] [instances]     (defaults: web/dist/, instances/)
  *
  * The app runs on one of two backends (web/src/data/backend.ts): the instance's Supabase project,
  * or the in-memory fake (engine/ui/data/fake.ts) with a demo world, which only the end-to-end

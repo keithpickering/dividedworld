@@ -20,7 +20,7 @@ export function serverOnlyPlugin() {
     name: 'kayfabb-server-only',
     enforce: 'pre',
     async resolveId(source, importer, options) {
-      if (!importer || !/calendar\.json$/u.test(source)) return null;
+      if (!importer || !/calendar\.json(?:\?|$)/u.test(source)) return null;
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
       return resolved && SERVER_ONLY.test(resolved.id.split('?')[0]) ? EMPTY : null;
     },

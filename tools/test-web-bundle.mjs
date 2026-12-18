@@ -106,6 +106,23 @@ try {
     check('a line written with an escaped quote is found too', bundleFaults(dir, inst).calendar.length === 1);
   }
   {
+    const inst = instancesDir('inst4', { alpha: entries });
+    check('a bundle holding only the first entry is found', bundleFaults(dist('first-only', { 'a.js': 'x="Zed Quux is born."' }), inst).calendar.length === 1);
+    check('a bundle holding only the last entry is found', bundleFaults(dist('last-only', { 'a.js': 'x="Quux\'s Quest ships."' }), inst).calendar.length === 1);
+  }
+  {
+    const quoted = [{ day: '02-02', year: 1990, line: 'The "Q" pad, édition C:\\pad, ships.' }];
+    const inst = instancesDir('inst5', { alpha: quoted });
+    const dir = dist('json-escaped', { 'a.js': `var t=${JSON.stringify(quoted)};` });
+    check('a line with quotes and a backslash, as JSON writes it, is found', bundleFaults(dir, inst).calendar.length === 1);
+  }
+  {
+    const r = bundleFaults(dist('no-instances', { 'a.js': 'Zed Quux is born.' }), path.join(root, 'no-such-instances'));
+    check('with no instances folder there is no calendar to find', r.calendar.length === 0 && r.files.length === 1, JSON.stringify(r));
+    const inst = instancesDir('inst6', { beta: [] });
+    check('an empty calendar finds nothing', bundleFaults(dist('empty-cal', { 'a.js': 'var t=[];' }), inst).calendar.length === 0);
+  }
+  {
     const inst = instancesDir('inst3', { alpha: entries });
     const dir = dist('without-calendar', { 'assets/index.js': 'var t=[];' });
     const r = bundleFaults(dir, inst);
