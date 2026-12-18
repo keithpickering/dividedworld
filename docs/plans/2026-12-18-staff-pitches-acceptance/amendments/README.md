@@ -1,2 +1,3 @@
 # Amendments
 01 supabase/tests/0495-staff-pitches.acceptance.sql (Task 3): renumbered from 0494 because the system-thread-spins build, run at the same time, takes 0494, as the plan's release-order paragraph says; the only change to the text is the migration's path in its header comment.
+02 engine/system/calendar.acceptance.test.ts (Task 1): the held-back memorial is dated 2017, not 2015: on 2026-12-18 a 2015 death is eleven years old, past memorialYears 10, so the design's section 4 and the plan's own rule (Y - year >= memorialYears) show it; the case meant a death under ten years old, and 2017 is nine.

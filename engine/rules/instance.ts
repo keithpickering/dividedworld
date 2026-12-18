@@ -8,6 +8,7 @@ import { groupsProblems } from './groups.ts';
 import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
 import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, ReactionKind, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
+import { calendarProblems } from '../system/calendar.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
 import { CATCH_UP_DAYS } from '../system/meeting.ts';
 import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts';
@@ -875,6 +876,7 @@ export function instanceProblems(instance: Instance): string[] {
     }
   }
   out.push(...systemProblems(instance));
+  if (instance.system?.calendar !== undefined) out.push(...calendarProblems(instance.system.calendar));
   return out;
 }
 

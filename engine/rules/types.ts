@@ -1164,7 +1164,7 @@ export interface SystemContent {
   readonly scrubWords: readonly string[];
   /** Material the community likes, a starting list The System learns more of. */
   readonly wheelhouse: readonly string[];
-  /** STUB: the day-in-gaming-history calendar. */
+  /** The day-in-gaming-history calendar (engine/system/calendar.ts); an instance may leave it out. */
   readonly calendar?: Calendar;
   /** Problems with a board name The System proposes; empty when it is in style. */
   nameStyle(name: string): string[];

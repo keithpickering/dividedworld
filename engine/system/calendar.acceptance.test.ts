@@ -38,7 +38,7 @@ test('an entry of another day is not the day\'s, and the UTC date decides', () =
 });
 
 test('a memorial is the day\'s only when it is memorialYears old', () => {
-  assert.deepEqual(calendarDay(cal([entry('12-18', 2015, 'memorial')], 10), at('2026-12-18T00:00:00Z')), []);
+  assert.deepEqual(calendarDay(cal([entry('12-18', 2017, 'memorial')], 10), at('2026-12-18T00:00:00Z')), []);
   assert.deepEqual(summary(calendarDay(cal([entry('12-18', 2016, 'memorial')], 10), at('2026-12-18T00:00:00Z'))), ['memorial 2016']);
   assert.deepEqual(summary(calendarDay(cal([entry('12-18', 2016, 'memorial')], 0), at('2026-12-18T00:00:00Z'))), ['memorial 2016']);
 });
