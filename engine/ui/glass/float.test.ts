@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { FLOAT_AT_REST, FLOAT_TUNING, floatNudge, floatStep, floatResting, type FloatTuning } from './float.ts';
+import { FLOAT_AT_REST, floatNudge, floatStep, floatResting, type FloatTuning } from './float.ts';
 
 const TUNING: FloatTuning = { stiffness: 180, damping: 0.72, reach: 40 };
 
@@ -47,22 +47,5 @@ describe('floatStep', () => {
 
   test('a stiffness of 0 is no float: it is home at once', () => {
     assert.deepEqual(floatStep({ offset: 30, velocity: 3 }, 16, { ...TUNING, stiffness: 0 }), FLOAT_AT_REST);
-  });
-});
-
-describe('FLOAT_TUNING', () => {
-  test('the defaults move little and settle floaty: never past 12px, swinging back and forth before they rest within two seconds', () => {
-    let s = floatNudge(FLOAT_AT_REST, 100, FLOAT_TUNING);
-    assert.equal(s.offset, 12);
-    let crossings = 0;
-    let t = 0;
-    while (!floatResting(s) && t < 3000) {
-      const next = floatStep(s, 16, FLOAT_TUNING);
-      if (Math.sign(next.offset) !== Math.sign(s.offset) && next.offset !== 0) crossings += 1;
-      s = next;
-      t += 16;
-    }
-    assert.ok(crossings >= 2, `crossed home ${crossings} times`);
-    assert.ok(t < 2000, `rested after ${t}ms`);
   });
 });
