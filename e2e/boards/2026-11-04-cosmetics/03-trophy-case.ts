@@ -41,7 +41,7 @@ const manifest: BoardManifest = {
     { id: 'name', role: 'text', buildRole: 'heading', name: 'Pipewrench', nth: 0, buildNth: 0, box: 'position', buildSize: 22.5, buildShift: { x: -199.4, y: 104.41 } },
     at('title', 'text', 'Professional Wrench', { x: 348, y: 49.9 }, { buildRole: 'cell', type: false }),
     at('rank', 'text', 'Main Eventer', { x: 357.8, y: 68 }),
-    at('wearing', 'text', 'Wearing: Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button.', { x: 348, y: 393.8 }, { buildRole: 'cell', buildName: 'Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button', type: false }),
+    at('wearing', 'text', 'Wearing: Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button.', { x: 348, y: 393.8 }, { buildRole: 'cell', buildName: 'Baseball Cap, Mustache, "I Really Wish I Weren\'t Here Right Now!" Button', type: false }),
     at('case', 'columnheader', 'Trophy case (5)', { x: 11.3, y: 464.4 }, { buildRole: 'heading', buildName: 'Trophy case', type: false }),
     at('belt', 'text', 'Hardcore Belt', { x: 32.3, y: 475.6 }, { buildName: 'The Hardcore Belt', nth: 0, buildNth: 0 }),
     at('sprite', 'text', 'Sprite Contest 2026', { x: 32.3, y: 502.6 }, { buildName: 'Employee of the Month' }),

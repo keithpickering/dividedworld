@@ -334,7 +334,6 @@
   },
   {
     "files": [
-      "ui/gear/button/front.svg",
       "ui/gear/mustache/front.svg",
       "ui/gear/shades/front.svg"
     ],
@@ -342,6 +341,17 @@
     "terms": "layer",
     "work": "Placeholder gear art",
     "note": "Placeholders copied from docs/research/2026-11-04-cosmetics/art.svg, which stand until the owner's art replaces them (ui/cosmetics.ts; docs/plans/2026-11-23-rendered-gear-design.md)."
+  },
+  {
+    "files": [
+      "ui/gear/button/front.webp",
+      "ui/gear/button/three-quarter-left.webp",
+      "ui/gear/button/three-quarter-right.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "\"I Really Wish I Weren't Here Right Now!\" Button renders",
+    "note": "Rendered by ui/gear/rig.py from ui/gear/button/model.blend, which was built in a session from the owner's reference picture. Its lettering is set in Some Time Later by Fredrick R Brennan, under the SIL Open Font License 1.1. The scripts that built it are in docs/research/2026-12-17-button/."
   },
   {
     "files": [
