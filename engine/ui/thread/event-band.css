@@ -18,20 +18,6 @@
   padding: var(--kb-glass-space-l) var(--kb-glass-space-xl);
 }
 
-/*
- * The float (prototype, glass/float.ts): while the band trails the page's scroll it is off its slot, and it is lifted over what it drifts across, so it reads as glass laid on
- * the board. Two levels: within its post's isolated main cell, over the post's own reactions strip (z-index 15, thread.css); and the post itself over its neighbors, which
- * otherwise paint over it in the page's order. Both only while it floats: at rest the board stacks as it always has.
- */
-.kb-event-window[data-kb-floating] {
-  z-index: 16;
-}
-
-.kb-act:has(.kb-event-window[data-kb-floating]) {
-  position: relative;
-  z-index: 4;
-}
-
 .kb-event-window[data-kb-phase='waiting'] > .kb-event-seam,
 .kb-event-window[data-kb-phase='waiting'] .kb-event-pane {
   opacity: 0;
