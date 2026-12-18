@@ -46,8 +46,8 @@
  *            slot when a node run exists, divided by the number of groups, and at least 1.
  *   node     every other `.test.ts`: Stryker's command runner, `node --experimental-strip-types --test <the files>`, run
  *            beside the vitest groups (it starts with them, and takes the one slot they leave), with the command's tests
- *            one at a time joined with `&&`, so a killed mutant stops at the first file that fails. It has no
- *            `concurrency`.
+ *            one at a time joined with `&&`, so a killed mutant stops at the first file that fails. Its `concurrency`
+ *            is 1, that slot (#1945).
  *
  * The test budget. The whole check runs at most VITEST_TEST_BUDGET (120) vitest and NODE_TEST_BUDGET (40) node test
  * files (`testBudget`), chosen by `budgetTests` from each file's list (`rankTests`: a namesake first, then the nearest
@@ -62,7 +62,7 @@
  * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it, or not
  * started for it, is a PROBLEM that names the run and the limit and says to split the PR along its plan's tasks, never a pass.
  * A Stryker that leaves no report is a PROBLEM too. The picks that every run that was to test them ended this way are
- * `untested` (design docs/plans/2026-12-18-smaller-prs-design.md, section 2.8): in no `survivors` and no `static`, needing no
+ * `untested` (design docs/plans/2026-12-18-smaller-prs-design.md, section 2.11): in no `survivors` and no `static`, needing no
  * answer (an answer naming one is stale), and logged on a line starting `  untested  `. A pick some run did test is judged by
  * the runs that tested it, though another run of its file ended; a pick one run lists as static while another ended is untested.
  *
@@ -711,7 +711,7 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
   const command = tests.length
     ? tests.map((t) => `node --experimental-strip-types --no-warnings=ExperimentalWarning --test ${shellQuote(t)}`).join(' && ') /* one file at a time: a killed mutant stops at the first file that fails */
     : 'node -e "process.exit(0)"'; /* no test reaches these files: every mutant survives, and is named */
-  return { ...common, testRunner: 'command', coverageAnalysis: 'off', commandRunner: { command } };
+  return { ...common, testRunner: 'command', coverageAnalysis: 'off', concurrency: 1, commandRunner: { command } }; /* one worker: the one slot of the pool the vitest groups leave it (#1945) */
 }
 
 /**

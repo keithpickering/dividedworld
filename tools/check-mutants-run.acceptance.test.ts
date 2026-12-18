@@ -292,7 +292,7 @@ test('checkMutants: a problem from group 2 of 2 says vitest 2/2', async () => {
   });
 });
 
-test('checkMutants: a file with node tests only is mutated in one command run, started beside the vitest runs and taking one slot of the pool, with no concurrency', async () => {
+test('checkMutants: a file with node tests only is mutated in one command run, started beside the vitest runs and taking one slot of the pool, with a concurrency of 1', async () => {
   const both = { 'engine/g.ts': G_TS, 'engine/h.ts': H_TS };
   const x = await picksOf(both);
   const gPicks = x.picks.filter((c) => c.file === 'engine/g.ts');
@@ -307,7 +307,7 @@ test('checkMutants: a file with node tests only is mutated in one command run, s
     const command = all.filter((run) => run.cfg.testRunner === 'command');
     assert.equal(vitest.length, 2);
     assert.equal(command.length, 1);
-    assert.equal('concurrency' in command[0].cfg, false);
+    assert.equal(command[0].cfg.concurrency, 1);
     assert.ok(command[0].cfg.commandRunner.command.includes('engine/h.test.ts'));
     assert.ok(!command[0].cfg.commandRunner.command.includes('t1.test.tsx'));
     assert.deepEqual(command[0].cfg.mutate, hPicks.map(sampleEntry));

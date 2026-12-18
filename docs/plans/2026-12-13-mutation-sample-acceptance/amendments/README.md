@@ -1,2 +1,3 @@
 # Amendments
 01 tools/check-mutants-run.acceptance.test.ts (Task 2): the node run starts beside the vitest groups and takes one slot of the pool (docs/plans/2026-12-18-smaller-prs-design.md, section 2.8; the owner's answer to Q10).
+02 tools/check-mutants-run.acceptance.test.ts (Task 2): the owner's answer on #1945 (2026-12-18, "Approve, concurrency 1") is that the node run takes one worker, the one slot of the pool the vitest groups leave it. The case amendment 01 changed now asserts the command run's `concurrency` is 1 where it asserted no `concurrency` key, and its title says so. Nothing else changes.

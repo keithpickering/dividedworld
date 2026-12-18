@@ -469,7 +469,8 @@ function vitestRepoWith(name, testFile) {
   const cfgNode = strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' });
   const cfgVitest = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v', concurrency: 3, dryRunTimeoutMinutes: 0.5 }));
   check('strykerConfig carries the cap (CHECK_LIMIT_MINUTES by default, or what it is given), the sample ignorer and its plugin, and a vitest run\'s concurrency', cfgNode.dryRunTimeoutMinutes === CHECK_LIMIT_MINUTES && cfgVitest.dryRunTimeoutMinutes === 0.5
-    && cfgNode.ignorers.includes('sample') && cfgVitest.ignorers.includes('sample') && cfgNode.plugins.includes(path.join(here, 'tools/stryker-sample.mjs')) && cfgVitest.concurrency === 3 && !('concurrency' in cfgNode), JSON.stringify([cfgNode, cfgVitest]));
+    && cfgNode.ignorers.includes('sample') && cfgVitest.ignorers.includes('sample') && cfgNode.plugins.includes(path.join(here, 'tools/stryker-sample.mjs')) && cfgVitest.concurrency === 3, JSON.stringify([cfgNode, cfgVitest]));
+check('strykerConfig gives the node run one worker: the one slot of the pool the vitest groups leave it (#1945)', cfgNode.concurrency === 1, JSON.stringify(cfgNode));
 }
 
 /* ---- the vitest sandbox reads node_modules: a ?url import of a package file, through the real check (#1821) ---- */
@@ -952,7 +953,7 @@ end(0);
     const vit = a.runs.filter((x) => x.runner === 'vitest');
     const cmd = a.runs.filter((x) => x.runner === 'command');
     check('beside: the node run starts before any vitest run has ended', vit.length === 2 && cmd.length === 1 && cmd[0].at < Math.min(...vit.map((v) => v.end)), JSON.stringify(a.runs));
-    check('beside: each vitest run takes (pool - 1) / groups processes, and the node run has none', vit.every((v) => v.concurrency === Math.max(1, Math.floor((cm.testProcesses(8, 16 * 2 ** 30) - 1) / 2))) && cmd[0].concurrency === null, JSON.stringify(a.runs));
+    check('beside: each vitest run takes (pool - 1) / groups processes, and the node run takes one', vit.every((v) => v.concurrency === Math.max(1, Math.floor((cm.testProcesses(8, 16 * 2 ** 30) - 1) / 2))) && cmd[0].concurrency === 1, JSON.stringify(a.runs));
     check('beside: a check that ends well has an empty untested', a.r.ok && a.r.untested.length === 0 && !a.lg.some((l) => l.startsWith('  untested  ')), JSON.stringify(a.r));
     const c = await go({ noReportRunners: ['vitest', 'command'] });
     check('untested: picks no run reported are untested, sorted, in no survivors and no static, each logged', !c.r.ok && JSON.stringify(c.r.untested) === JSON.stringify(ids) && c.r.survivors.length === 0 && c.r.static.length === 0 && ids.every((id) => c.lg.some((l) => l.startsWith('  untested  ') && l.includes(id))), JSON.stringify(c.r) + c.lg.join('\n'));

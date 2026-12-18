@@ -185,7 +185,7 @@ test('checkMutants: the node run starts before any vitest run has exited, and ea
     const firstExit = Math.min(...vitest.map((v) => v.end ?? Infinity));
     assert.ok(command[0]!.start < firstExit, `the node run started at ${command[0]!.start}, after a vitest run exited at ${firstExit}`);
     for (const v of vitest) assert.ok(overlap(command[0]!, v), 'the node run and a vitest run do not overlap');
-    assert.equal('concurrency' in command[0]!.cfg, false);
+    assert.equal(command[0]!.cfg.concurrency, 1);
     for (const v of vitest) assert.equal(v.cfg.concurrency, Math.max(1, Math.floor((testProcesses(cores, memoryBytes) - 1) / 2)));
   });
 });
