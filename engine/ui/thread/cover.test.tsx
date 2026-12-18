@@ -28,7 +28,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const here = path.dirname(fileURLToPath(import.meta.url));
 const instance: Instance = {
   ...testInstance,
-  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('slow-load', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx2', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx', { lasts: { unit: 'day', count: 1 } }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } })],
+  cards: [...testInstance.cards, rules('cover-card', { lasts: { unit: 'day', count: 1 }, stack: 3 }), rules('slow-load', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx2', { lasts: { unit: 'day', count: 1 } }), rules('slow-fx', { lasts: { unit: 'day', count: 1 } }), rules('cover-b', { lasts: { unit: 'day', count: 1 } }), rules('bare', { lasts: { unit: 'day', count: 1 } }), rules('probe', { lasts: { unit: 'day', count: 1 } }), rules('folder', { lasts: { unit: 'day', count: 1 } }), rules('filler', { lasts: { unit: 'day', count: 1 } }), rules('releaser', { lasts: { unit: 'day', count: 1 } }), rules('slow', { lasts: { unit: 'day', count: 1 } }), rules('leaver-cover', { lasts: { unit: 'day', count: 1 } }), rules('leaver-fill', { lasts: { unit: 'day', count: 1 } })],
 };
 
 /* The cover says how many are shut and opens one; the effect says what it was given and shuts them all again. */
@@ -97,6 +97,8 @@ const cards: CardUi[] = [
   { key: 'slow-fx2', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'slow-fx2', Effect: SlowEffect2 },
   { key: 'slow-fx', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'slow-fx', Effect: SlowEffect },
   { key: 'busy', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'busy', Effect: Probe, Cover: Busy, coversRow: true },
+  { key: 'leaver-cover', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'leaver-cover', Effect: Probe, Cover, coversRow: true, leavesRow: true },
+  { key: 'leaver-fill', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'leaver-fill', Effect: Fill, fillsRow: true, leavesRow: true },
 ];
 
 function world() {
@@ -566,5 +568,38 @@ describe('the row\'s layers are in the instance\'s order (InstanceUi.rowOrder)',
     open(w);
     const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
     await waitFor(() => expect(within(second).getByTestId('fx-fill')).toHaveAttribute('data-thread', w.thread));
+  });
+});
+
+describe('a layer over the row says so (data-kb-row-layer), so the row\'s corners cut it', () => {
+  const marked = (article: HTMLElement, sel: string) => article.querySelector<HTMLElement>(sel)!;
+
+  test('the cover\'s host and a fill\'s layer carry the mark, and neither carries the leaves mark', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    w.fake.seed.card(w.spritey, w.ids[2]!, 'filler');
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    const host = marked(second, '.kb-row-cover');
+    expect(host).toHaveAttribute('data-kb-row-layer', '');
+    expect(host).not.toHaveAttribute('data-kb-leaves');
+    const third = await screen.findByRole('article', { name: /^Post 3 by Spritey$/u });
+    await waitFor(() => expect(third.querySelector('.kb-row-layer')).not.toBeNull());
+    expect(marked(third, '.kb-row-layer')).toHaveAttribute('data-kb-row-layer', '');
+    expect(marked(third, '.kb-row-layer')).not.toHaveAttribute('data-kb-leaves');
+  });
+
+  test('a card that leavesRow has its host and its layer marked as leaving too', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'leaver-cover');
+    w.fake.seed.card(w.spritey, w.ids[2]!, 'leaver-fill');
+    open(w, ['leaver-cover', 'leaver-fill']);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    expect(marked(second, '.kb-row-cover')).toHaveAttribute('data-kb-row-layer', '');
+    expect(marked(second, '.kb-row-cover')).toHaveAttribute('data-kb-leaves', '');
+    const third = await screen.findByRole('article', { name: /^Post 3 by Spritey$/u });
+    await waitFor(() => expect(third.querySelector('.kb-row-layer')).not.toBeNull());
+    expect(marked(third, '.kb-row-layer')).toHaveAttribute('data-kb-row-layer', '');
+    expect(marked(third, '.kb-row-layer')).toHaveAttribute('data-kb-leaves', '');
   });
 });

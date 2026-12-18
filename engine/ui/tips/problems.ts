@@ -227,7 +227,7 @@ function coversRowProblems(card: CardUi): string[] {
 
 /**
  * The row's layers nest in the order `InstanceUi.rowOrder` lists, so it names every card that covers or fills the row and nothing else, each once, and no card does both: a
- * covering or filling card left out, a key that is no card, a key of a card that neither covers nor fills, a key listed twice, and a card with both flags.
+ * covering or filling card left out, a key that is no card, a key of a card that neither covers nor fills, a key listed twice, a card with both flags, and `leavesRow` on a card that neither covers nor fills.
  */
 export function rowOrderProblems(ui: Pick<InstanceUi, 'cards'> & Partial<Pick<InstanceUi, 'rowOrder'>>): string[] {
   const out: string[] = [];
@@ -236,6 +236,7 @@ export function rowOrderProblems(ui: Pick<InstanceUi, 'cards'> & Partial<Pick<In
   for (const card of cards) {
     const who = `the card "${card.key}"`;
     if (card.coversRow !== undefined && card.fillsRow !== undefined) out.push(`${who} both covers and fills the row; a card does one or the other`);
+    if (card.leavesRow !== undefined && card.coversRow === undefined && card.fillsRow === undefined) out.push(`${who} leaves the row and neither covers nor fills it; leavesRow means nothing there`);
     if ((card.coversRow !== undefined || card.fillsRow !== undefined) && !order.includes(card.key)) out.push(`${who} covers or fills the row and is missing from rowOrder`);
   }
   const seen = new Set<string>();

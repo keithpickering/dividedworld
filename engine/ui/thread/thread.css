@@ -102,18 +102,32 @@
  * one pixel inside the frame's 1px edge (--kb-acts-corner; a nested reply's left is indented past the frame's, so it keeps its own square).
  * The post's grid shows the frame's own color at its corners, so it takes them too. Which cell meets a corner depends on the layout.
  * The first post's top is the frame's only where no column head stands over it, and a folded post's bar is a cell of its own (fold.css).
+ *
+ * The row publishes its corners for the layers drawn over it: --kb-row-corner-tl, -tr, -br and -bl (0px unless a rule below says otherwise), the
+ * row's own border-radius, and --kb-row-clip, an inset clip cut to those four. A layer over the whole row (the cover, a fill, the landing's flood)
+ * carries data-kb-row-layer and fold.css cuts it to --kb-row-clip, so it takes the frame's corners without a radius of its own. A place that draws
+ * a row with a shape of its own sets the same four properties.
  */
 
-/* Every layout: the post's own grid. */
+/* Every layout: the post's own grid, the row. */
+
+[data-kb-post-row] {
+  --kb-row-corner-tl: 0px;
+  --kb-row-corner-tr: 0px;
+  --kb-row-corner-br: 0px;
+  --kb-row-corner-bl: 0px;
+  border-radius: var(--kb-row-corner-tl) var(--kb-row-corner-tr) var(--kb-row-corner-br) var(--kb-row-corner-bl);
+  --kb-row-clip: inset(0 round var(--kb-row-corner-tl) var(--kb-row-corner-tr) var(--kb-row-corner-br) var(--kb-row-corner-bl));
+}
 
 .kb-acts > .kb-act:first-child > .kb-act-grid {
-  border-top-left-radius: var(--kb-acts-corner-left);
-  border-top-right-radius: var(--kb-acts-corner);
+  --kb-row-corner-tl: var(--kb-acts-corner-left);
+  --kb-row-corner-tr: var(--kb-acts-corner);
 }
 
 .kb-acts > .kb-act:last-child > .kb-act-grid {
-  border-bottom-left-radius: var(--kb-acts-corner-left);
-  border-bottom-right-radius: var(--kb-acts-corner);
+  --kb-row-corner-bl: var(--kb-acts-corner-left);
+  --kb-row-corner-br: var(--kb-acts-corner);
 }
 
 /* Side by side: the postbit on the left, the line and the actions on the right. */
@@ -488,9 +502,15 @@
   padding: 0.5em 1%;
 }
 
-/* Two more steps of specificity than the frame's corner rules (here and on the Phone board), so the band at either end of a page is never cut by them. */
+/*
+ * Two more steps of specificity than the frame's corner rules (here and on the Phone board), so the band at either end of a page is never cut by
+ * them. It sets the row's four corners, not its radius, so the clip it publishes for the layers over it is as square as the band.
+ */
 .kb-acts > .kb-act[data-kb-event]:is(:first-child, :last-child, .kb-acts-head + .kb-act) > .kb-act-grid {
-  border-radius: 0;
+  --kb-row-corner-tl: 0px;
+  --kb-row-corner-tr: 0px;
+  --kb-row-corner-br: 0px;
+  --kb-row-corner-bl: 0px;
 }
 
 /*
@@ -559,8 +579,8 @@
    * bottom left, actions that now span the bottom); the panels-open reset needs no repeat, the side one already clears both corners.
    */
   :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid {
-    border-top-left-radius: var(--kb-acts-corner-left);
-    border-top-right-radius: var(--kb-acts-corner);
+    --kb-row-corner-tl: var(--kb-acts-corner-left);
+    --kb-row-corner-tr: var(--kb-acts-corner);
   }
 
   :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid > .kb-postbit,

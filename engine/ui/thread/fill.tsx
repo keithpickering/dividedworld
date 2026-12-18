@@ -74,7 +74,7 @@ export function useRowFilling({ plays, actId, eligible, now, cards, order, cover
   const live = keys.join('\n');
   const value = useMemo<RowFill>(() => ({ host: (card) => (live.split('\n').includes(card) ? hosts.get(card) ?? null : null), covered: coveredBy }), [hosts, coveredBy, live]);
   const layers = keys.length === 0 ? null : [...keys].reverse().map((key) => (
-    <div key={key} ref={ref(key)} className="kb-row-layer" style={{ zIndex: rowZ(order, key) }} data-kb-card={key} data-kb-covered={coveredBy(key) ? 'true' : undefined} />
+    <div key={key} ref={ref(key)} className="kb-row-layer" data-kb-row-layer="" data-kb-leaves={cards.find((c) => c.key === key)?.leavesRow ? '' : undefined} style={{ zIndex: rowZ(order, key) }} data-kb-card={key} data-kb-covered={coveredBy(key) ? 'true' : undefined} />
   ));
   return { value, layers, overZ: covering.overZ };
 }

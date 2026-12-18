@@ -176,6 +176,10 @@ describe('a run', () => {
     expect(row.querySelector(':scope > .kb-landing-layer .kb-postcard')).not.toBeNull();
     expect(row.querySelector(':scope > .kb-landing-flood')).not.toBeNull();
     expect(area.querySelector('.kb-landing-flood')).toBeNull();
+    /* The flood is cut to the row's corners (data-kb-row-layer); the thrown card's layer leaves the row and is neither marked nor left alone by the mark. */
+    expect(row.querySelector(':scope > .kb-landing-flood')).toHaveAttribute('data-kb-row-layer', '');
+    expect(row.querySelector(':scope > .kb-landing-layer')).not.toHaveAttribute('data-kb-row-layer');
+    expect(row.querySelector(':scope > .kb-landing-layer')).not.toHaveAttribute('data-kb-leaves');
     for (const el of document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')) {
       expect(el.getAttribute('aria-hidden')).toBe('true');
     }

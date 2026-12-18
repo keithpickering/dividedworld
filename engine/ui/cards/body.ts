@@ -177,3 +177,19 @@ export function underBand(row: HTMLElement): boolean {
 export function areaOfRow(row: HTMLElement): HTMLElement | null {
   return row.querySelector<HTMLElement>(':scope > [data-kb-content-area]');
 }
+
+/**
+ * An element's border box's top left corner in layout space: the sum of `offsetLeft` and `offsetTop` up its `offsetParent` chain, plus
+ * each offsetParent's `clientLeft` and `clientTop` (its border), to the end of the chain. It ignores every transform and translation and
+ * every scroll position, which `getBoundingClientRect` reads. It is for placing one box against another whose ancestors may be moved
+ * (a shake, an effect's transform): a place worked out from two drawn boxes carries the move into the result. Two boxes compared with it
+ * must sit in the same scrolling boxes, because a scroll position is left out of both.
+ */
+export function layoutOffset(el: HTMLElement): { readonly left: number; readonly top: number } {
+  let left = el.offsetLeft, top = el.offsetTop;
+  for (let p = el.offsetParent as HTMLElement | null; p; p = p.offsetParent as HTMLElement | null) {
+    left += p.clientLeft + p.offsetLeft;
+    top += p.clientTop + p.offsetTop;
+  }
+  return { left, top };
+}

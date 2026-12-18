@@ -14,7 +14,7 @@
  * seen through it or drawn over it. It is a child of the row, at the level `rowZ(order, '') + 2`, one under the card's layer at `+ 3`, so the cards' own levels (which stop at
  * `rowZ(order, '')`, and the over-ink boxes at `+ 1`) are all beneath it. The marks strip and the landed meta cell are lifted one over the over-ink boxes
  * (fold.css, `--kb-over-z` + 1), which is the flood's own level when no cover is shut: the flood is portaled in as the row's last child, so it is drawn over them by order. Its circle opens from the card's center and reaches past every corner of the row's padding box, the
- * box the layers fill; `landingPlace` (landing-place.ts) is where the card and the circle are worked out, so the host and its tests read one set of numbers.
+ * box the layers fill, and the flood is cut to the row's corners as any layer over the row is (`data-kb-row-layer`, fold.css); the card's layer is not, since the card leaves the row. `landingPlace` (landing-place.ts) is where the card and the circle are worked out, so the host and its tests read one set of numbers.
  *
  * The clock. The state moves on timers from the start of the run, and the Web Animations API only draws: an animation that is not supported draws nothing and
  * the post still lands, on time. The timetable's last beat (the fall) waits for the post's effects to settle (`settles`, settling.ts) up to `SETTLE_CAP_MS`,
@@ -307,7 +307,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
         view.row,
       )}
       {view.look.kind === 'cover' && face !== null && createPortal(
-        <div className="kb-landing-flood kb-glass-pane" data-kb-cut="none" aria-hidden="true" style={{ '--kb-card-color': face.art.color, zIndex: floodZ } as CSSProperties}>
+        <div className="kb-landing-flood kb-glass-pane" data-kb-row-layer="" data-kb-cut="none" aria-hidden="true" style={{ '--kb-card-color': face.art.color, zIndex: floodZ } as CSSProperties}>
           <span ref={floodEl} className="kb-glass-pane-face"><span ref={seamEl} className="kb-landing-seam" /></span>
         </div>,
         view.row,
