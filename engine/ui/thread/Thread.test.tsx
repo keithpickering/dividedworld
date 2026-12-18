@@ -4005,3 +4005,136 @@ describe('the move band', () => {
     expect(first.querySelector('.kb-move-tag')).not.toBeNull();
   });
 });
+
+describe('the move band, the rest of its live path', () => {
+  const moveBands = () => [...document.querySelectorAll<HTMLElement>('[data-kb-move]')];
+  const strips = () => [...document.querySelectorAll<HTMLElement>('[data-kb-strip]')];
+  function moved(demand = false) {
+    const fake = buildWorld();
+    const me = fake.seed.account('me');
+    fake.seed.staff('boss', 'The Boss', 'boss');
+    fake.signInAs(me);
+    const move = fake.seed.move('boss', { board: 'general', name: 'Pointless Toast Palace', body: 'Behold.', ...(demand ? { demand: { kind: 'distinctCharactersOnBoard', params: { board: 'general', count: 5 } } } : {}) });
+    return { fake, move };
+  }
+  const threadOf = async (fake: Fake, act: Id) => (await fake.actsById([act]))[0]!.thread;
+  const heardEnd = (thread: Id, move: Id, seq: number, payload: Record<string, unknown> = { why: 'expired', by: 'tick' }): Act =>
+    live(thread, seq, null, { kind: 'move_end', targetActId: move, payload, currentPayload: payload, createdAt: '2026-10-29T13:00:00Z' });
+  const start = async (w: ReturnType<typeof moved>) => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const tapped = tapThread(w.fake);
+    const thread = await threadOf(w.fake, w.move);
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    see(sentinel(), true);
+    return { tapped, thread };
+  };
+
+  test('a read of the boards\' names that failed is asked again, and the sentence then links its board', async () => {
+    const w = moved();
+    const real = w.fake.boardNames.bind(w.fake);
+    const read = vi.spyOn(w.fake, 'boardNames').mockRejectedValueOnce(new Error('offline')).mockImplementation(real);
+    await start(w);
+    expect(moveBands()[0]!.querySelector('.kb-event-line a')).toBeNull();
+    await waitFor(() => expect(moveBands()[0]!.querySelector('.kb-event-line a')).not.toBeNull(), { timeout: 4000 });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  test('the links to the move and from it name the move, and the arrow is not read', async () => {
+    const w = moved();
+    w.fake.seed.endMove(w.move, { why: 'expired' });
+    const thread = await threadOf(w.fake, w.move);
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    await screen.findByRole('article', { name: /^Post 2 /u });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    const down = within(moveBands()[0]!).getByRole('link', { name: /^How it ended: .+/u });
+    expect(down).toHaveTextContent(/^How it ended/u);
+    expect(down).toHaveAttribute('href', threadHref(thread, 1, 2));
+    const up = within(strips()[0]!).getByRole('link', { name: /^The move: .+/u });
+    expect(up.textContent).toMatch(/^↑ The move/u);
+    expect(up.querySelector('[aria-hidden="true"]')).toHaveTextContent('↑');
+    expect(up).toHaveAttribute('href', threadHref(thread, 1, 1));
+  });
+
+  test('a live end for a move the page lacks reads the move once, and draws its strip with the move\'s sentence', async () => {
+    const w = moved();
+    const thread = await threadOf(w.fake, w.move);
+    const real = w.fake.threadPage.bind(w.fake);
+    w.fake.threadPage = async (...args) => { const page = (await real(...args))!; return { ...page, moves: [] }; };
+    const asked = vi.spyOn(w.fake, 'movesNow');
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const tapped = tapThread(w.fake);
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    see(sentinel(), true);
+    expect(moveBands()).toHaveLength(0);
+    deliver(() => { tapped().onAct?.(heardEnd(thread, w.move, 2)); tapped().onAct?.(heardEnd(thread, w.move, 2, { why: 'expired', by: 'tick' })); });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull();
+    expect(asked.mock.calls.filter(([ids]) => ids.includes(w.move))).toHaveLength(1);
+  });
+
+  test('a live move that arrives twice before its read is answered is read once', async () => {
+    const w = moved();
+    const second = w.fake.seed.move('boss', { board: 'general', name: 'Second Spot' });
+    const { tapped, thread } = await start(w);
+    const asked = vi.spyOn(w.fake, 'movesNow');
+    const act = (await w.fake.actsById([second]))[0]!;
+    deliver(() => { tapped().onAct?.({ ...act, thread }); tapped().onAct?.({ ...act, thread }); });
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    expect(asked.mock.calls.filter(([ids]) => ids.includes(second))).toHaveLength(1);
+  });
+
+  test('an end\'s count is read only when it is whole; a malformed one is none', async () => {
+    const w = moved(true);
+    const { tapped, thread } = await start(w);
+    deliver(() => tapped().onAct?.(heardEnd(thread, w.move, 2, { why: 'expired', by: 'tick', progress: { done: 'two', of: 5, met: false } })));
+    await waitFor(() => expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull());
+    expect(moveBands()[0]).toHaveTextContent('NOT RECORDED');
+  });
+
+  test('a whole count on an end is shown', async () => {
+    const w = moved(true);
+    const { tapped, thread } = await start(w);
+    deliver(() => tapped().onAct?.(heardEnd(thread, w.move, 2, { why: 'expired', by: 'tick', progress: { done: 2, of: 5, met: false, checkedAt: '2026-10-29T12:30:00Z' } })));
+    await waitFor(() => expect(moveBands()[0]).toHaveTextContent(/2 OF 5/u));
+  });
+
+  test('a keep with no character is ignored', async () => {
+    const w = moved();
+    const { tapped, thread } = await start(w);
+    deliver(() => tapped().onAct?.(live(thread, 2, null, { kind: 'move_keep', targetActId: w.move, payload: {}, currentPayload: {}, createdAt: '2026-10-29T13:00:00Z' })));
+    await pause(50);
+    expect(moveBands()[0]).not.toHaveTextContent(/kept/iu);
+  });
+
+  test('a read that holds the live end (or a later one) takes over from it; an older one does not', async () => {
+    const w = moved();
+    const thread = await threadOf(w.fake, w.move);
+    for (let i = 0; i < 25; i++) w.fake.seed.post(thread, null, `staff note ${i}`);
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const tapped = tapThread(w.fake);
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    await waitFor(() => expect(moveBands()).toHaveLength(1));
+    /* The server's end is later than the heard one (a reversal after it): page 2's read, which holds it, wins. */
+    w.fake.seed.endMove(w.move, { why: 'reversed', by: 'admin', at: Date.parse('2026-10-29T14:00:00Z') });
+    deliver(() => tapped().onAct?.(heardEnd(thread, w.move, 40)));
+    await waitFor(() => expect(moveBands()[0]!.querySelector('[data-kb-move-state="ended"]')).not.toBeNull());
+    await userEvent.click(screen.getAllByRole('link', { name: 'Continue to page 2' })[0]!);
+    await screen.findByRole('article', { name: /^Post 27 /u });
+    await waitFor(() => expect(moveBands()[0]).toHaveTextContent(/reversed/iu));
+  });
+
+  test('a strip whose move the page lacks links to the move by its id, with no line', async () => {
+    const w = moved();
+    w.fake.seed.endMove(w.move, { why: 'expired' });
+    const thread = await threadOf(w.fake, w.move);
+    const real = w.fake.threadPage.bind(w.fake);
+    w.fake.threadPage = async (...args) => { const page = (await real(...args))!; return { ...page, moves: [] }; };
+    renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
+    await screen.findByRole('article', { name: /^Post 2 /u });
+    await waitFor(() => expect(within(strips()[0]!).getByRole('link', { name: /The move/u })).toHaveAttribute('href', threadHref(thread, 1, 1)));
+    expect(strips()[0]!.querySelector('.kb-move-strip-line')).toBeEmptyDOMElement();
+  });
+});

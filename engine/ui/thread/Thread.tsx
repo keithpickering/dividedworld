@@ -101,6 +101,7 @@ function loadedFrom(page: ThreadPage, perPage: number, back: ThreadReturn | null
 
 const keyOf = (l: { query: URLSearchParams; hash: string }) => `${l.query.toString() ? `?${l.query.toString()}` : ''}${l.hash ? `#${l.hash}` : ''}`;
 
+
 function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: ThreadPage }) {
   const { api, settings, ui, instance } = useKayfa();
   const P = settings.postsPerPage;
@@ -412,8 +413,17 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     }
     if (moved && mounted.current) setMoveTick((n) => n + 1);
     /* A character not held is read, and the band names them once it is. */
-    if (moved && who.length > 0) void ensurePeople(who).then(() => { if (mounted.current) setMoveTick((n) => n + 1); }, () => {});
+    const unread = who.filter((id) => !people.current.has(id));
+    if (moved && unread.length > 0) void ensurePeople(unread).then(() => { if (mounted.current) setMoveTick((n) => n + 1); }, () => {});
   }, [ensurePeople]);
+  /* The moves being read, so one id asked for twice before the first answer is read once. */
+  const movesAsked = useRef(new Set<Id>());
+  const readMoves = useCallback((ids: readonly Id[]) => {
+    const fresh = ids.filter((id) => !movesAsked.current.has(id));
+    if (fresh.length === 0) return;
+    for (const id of fresh) movesAsked.current.add(id);
+    void api.movesNow(fresh).then(takeMoves, () => {}).finally(() => { for (const id of fresh) movesAsked.current.delete(id); });
+  }, [api, takeMoves]);
   /* The boards' names, which a move's sentence names its boards by: read once, when the screen first holds a move (a thread of none reads nothing for them). */
   const [boardNames, setBoardNames] = useState<readonly BoardName[]>([]);
   /**
@@ -423,7 +433,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const heardMove = useCallback((a: Act) => {
     const target = a.targetActId;
     if (a.kind === 'move') {
-      if (!movesHeld.current.has(a.id)) void api.movesNow([a.id]).then(takeMoves, () => {});
+      if (!movesHeld.current.has(a.id)) readMoves([a.id]);
       return;
     }
     if (target === null || (a.kind !== 'move_end' && a.kind !== 'move_keep')) return;
@@ -437,8 +447,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     else return;
     const held = movesHeld.current.get(target);
     if (held) takeMoves([held]);
-    else void api.movesNow([target]).then(takeMoves, () => {});
-  }, [api, takeMoves]);
+    else readMoves([target]);
+  }, [takeMoves, readMoves]);
 
   /*
    * A page document taken into the stores: its authors, the plays on its posts and above them with their saved states, the player's releases
@@ -1205,16 +1215,18 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const visits = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(visitsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const answered = useMemo<ReadonlyMap<Id, Visit>>(() => new Map(answersHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const authorOf = useMemo<ReadonlyMap<Id, Id | null>>(() => new Map(authorsHeld.current), [visitTick]); // eslint-disable-line react-hooks/exhaustive-deps
-  /* After the first page is absorbed (the reducer's initializer), so the first frame holds the moves it carried. */
-  /* What the bands draw from: the moves held, as a map made again when one moves. */
+  /* What the bands draw from: the moves held, as a map made again when one moves. Made after the first page is absorbed (the reducer's initializer), so the first frame holds the moves it carried. */
   const moves = useMemo<ReadonlyMap<Id, MoveNow>>(() => new Map(movesHeld.current), [moveTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const holdsMoves = moves.size > 0;
+  /* A read that failed is asked again after a pause, until the names are read: a sentence names its boards by them. */
+  const [namesTry, setNamesTry] = useState(0);
   useEffect(() => {
     if (!holdsMoves) return;
     let live = true;
-    void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => {});
-    return () => { live = false; };
-  }, [api, holdsMoves]);
+    let again: ReturnType<typeof setTimeout> | undefined;
+    void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => { if (live) again = setTimeout(() => setNamesTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** namesTry, GAP_RETRY_MAX_MS)); /* as a gap's fill backs off */ });
+    return () => { live = false; clearTimeout(again); };
+  }, [api, holdsMoves, namesTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
     () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),

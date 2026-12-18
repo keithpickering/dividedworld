@@ -48,7 +48,7 @@ import { watchInView } from '../shine/inView.ts';
 import { hudInset, onHudInset } from '../frame/hud-inset.ts';
 import { useTip, useTipsStore } from '../tips/Tips.tsx';
 import { ThreadCtx, useOwnerOf, useThread, type ThreadContext, type Under } from './context.ts';
-import { moveOffice } from '../board/move-words.ts';
+import { moveLabel, moveOffice, officeRole } from '../board/move-words.ts';
 import { GroupMoveLine, RulingTag, rulingOf } from './GroupMove.tsx';
 import { ConcealingLate, ConcealingNote, HiddenNote, HiddenOwn, useMyHidden } from '../conduct/Hidden.tsx';
 import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf, text, useHistory, when, type PostAbout } from './lines.tsx';
@@ -335,7 +335,7 @@ function MoveRow({ act, move }: { readonly act: Act; readonly move: MoveNow }) {
   const kept = move.keep ? where(move.keep.act) : undefined;
   const to = ended ?? kept;
   const down = to === undefined ? undefined : (
-    <Link className="kb-move-down" to={threadHref(to.thread, pageOf(to.seq, perPage), to.seq)}>{ended ? 'How it ended' : 'The keep'}</Link>
+    <Link className="kb-move-down" to={threadHref(to.thread, pageOf(to.seq, perPage), to.seq)}>{ended ? 'How it ended' : 'The keep'}<span className="kb-visually-hidden">: {moveLabel(move.kind, officeRole(ui.copy, move.office ?? undefined))}</span></Link>
   );
   return (
     <div className="kb-act kb-act-move" data-kb-event="" data-kb-move="">
@@ -358,7 +358,7 @@ function MoveRow({ act, move }: { readonly act: Act; readonly move: MoveNow }) {
  */
 function MoveStripRow({ act, keeper }: { readonly act: Act; readonly keeper: string | null }) {
   const { thread, perPage, moves } = useThread();
-  const { api } = useKayfa();
+  const { api, ui } = useKayfa();
   const narrow = useNarrow();
   const target = act.targetActId;
   const move = target === null ? undefined : moves?.get(target);
@@ -369,7 +369,7 @@ function MoveStripRow({ act, keeper }: { readonly act: Act; readonly keeper: str
     <MoveStrip
       strip={moveStrip({ kind: act.kind as 'move_end' | 'move_keep', payload: act.payload }, keeper)}
       line={move ? <MoveLine move={move} /> : null}
-      toMove={at ? <Link to={threadHref(at.thread, pageOf(at.seq, perPage), at.seq)}>↑ The move</Link> : null}
+      toMove={at ? <Link to={threadHref(at.thread, pageOf(at.seq, perPage), at.seq)}><span aria-hidden="true">↑ </span>The move{move && <span className="kb-visually-hidden">: {moveLabel(move.kind, officeRole(ui.copy, move.office ?? undefined))}</span>}</Link> : null}
       meta={<>
         <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>
         <Link className="kb-act-number" to={threadHref(thread, pageOf(seq, perPage), seq)} aria-label={`Permalink to post #${seq}`}>#{seq}</Link>
