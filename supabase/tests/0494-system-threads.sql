@@ -1,4 +1,4 @@
--- Builder test (Task 1): system_threads(ids) over the plan's table, a null inside the array, and the refusal of a signed-in caller.
+-- Builder test (Task 1): on_system_board(ids) over the plan's table, a null inside the array, and the refusal of a signed-in caller.
 
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
 begin
@@ -27,31 +27,31 @@ begin
 
   perform set_config('role', 'service_role', true);
 
-  got := system_threads(array[tp, ta]);
+  got := on_system_board(array[tp, ta]);
   if got is distinct from array[ta] then raise exception 'System + players'' thread: %', got; end if;
-  got := system_threads(array[tb, ta, tb]);
+  got := on_system_board(array[tb, ta, tb]);
   if got is distinct from array[ta, tb] then raise exception 'A, B, A ascending once each: %', got; end if;
-  got := system_threads(array[gen_random_uuid()]);
+  got := on_system_board(array[gen_random_uuid()]);
   if got is distinct from '{}'::uuid[] then raise exception 'no such thread: %', got; end if;
-  got := system_threads('{}'::uuid[]);
+  got := on_system_board('{}'::uuid[]);
   if got is null or got is distinct from '{}'::uuid[] then raise exception 'empty: %', coalesce(got::text, 'SQL null'); end if;
-  got := system_threads(null);
+  got := on_system_board(null);
   if got is null or got is distinct from '{}'::uuid[] then raise exception 'null: %', coalesce(got::text, 'SQL null'); end if;
-  got := system_threads(array[null, ta, null]::uuid[]);
+  got := on_system_board(array[null, ta, null]::uuid[]);
   if got is distinct from array[ta] then raise exception 'a null inside the array is ignored: %', got; end if;
-  got := system_threads(array[null]::uuid[]);
+  got := on_system_board(array[null]::uuid[]);
   if got is null or got is distinct from '{}'::uuid[] then raise exception 'only a null inside: %', coalesce(got::text, 'SQL null'); end if;
 
   perform tests.unbecome();
   perform tests.become(who);
-  said := pg_temp.refusal(format('select system_threads(array[%L::uuid])', ta));
+  said := pg_temp.refusal(format('select on_system_board(array[%L::uuid])', ta));
   perform tests.unbecome();
-  if said is null then raise exception 'authenticated called system_threads'; end if;
+  if said is null then raise exception 'authenticated called on_system_board'; end if;
   if said !~ 'permission denied' then raise exception 'authenticated refused with: %', said; end if;
 
   perform set_config('role', 'anon', true);
-  said := pg_temp.refusal(format('select system_threads(array[%L::uuid])', ta));
+  said := pg_temp.refusal(format('select on_system_board(array[%L::uuid])', ta));
   perform tests.unbecome();
-  if said is null then raise exception 'anon called system_threads'; end if;
+  if said is null then raise exception 'anon called on_system_board'; end if;
   if said !~ 'permission denied' then raise exception 'anon refused with: %', said; end if;
 end $$;

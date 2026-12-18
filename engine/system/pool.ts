@@ -141,7 +141,7 @@ export interface PoolContext {
   readonly characters: Readonly<Record<string, string>>;
   /** Threads a staff character is locked out of (`pool_context`'s `lockouts`): staff character id and thread id. */
   readonly lockouts: readonly { readonly staff: string; readonly thread: string }[];
-  /** Threads on The System's board (`system_threads`). Absent: none. */
+  /** Threads on The System's board (`on_system_board`). Absent: none. */
   readonly systemThreads?: ReadonlySet<string>;
 }
 

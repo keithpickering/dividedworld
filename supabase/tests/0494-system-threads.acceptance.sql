@@ -1,4 +1,4 @@
--- Acceptance (Task 1): system_threads(ids) says which of the given threads are on The System's board, in ascending uuid order,
+-- Acceptance (Task 1): on_system_board(ids) says which of the given threads are on The System's board, in ascending uuid order,
 -- each once; an id that is no thread or is on a players' board is left out; null or empty gives '{}'; only the service role may call it.
 
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
@@ -32,42 +32,42 @@ begin
   perform set_config('role', 'service_role', true);
 
   -- A System thread and a players' thread: the System thread.
-  got := system_threads(array[tp, ta]);
+  got := on_system_board(array[tp, ta]);
   if got is distinct from array[ta] then raise exception 'a System thread and a players'' thread: %', got; end if;
 
   -- Repeats once each, ascending, whatever order they were given.
-  got := system_threads(array[tc, ta, tb, ta, tc]);
+  got := on_system_board(array[tc, ta, tb, ta, tc]);
   if got is distinct from array[ta, tb, tc] then raise exception 'repeated System threads come back once each, ascending: % (wanted %)', got, array[ta, tb, tc]; end if;
-  got := system_threads(array[tb, tp, ta]);
+  got := on_system_board(array[tb, tp, ta]);
   if got is distinct from array[ta, tb] then raise exception 'the players'' thread is left out and the rest ascend: %', got; end if;
 
   -- No such thread.
-  got := system_threads(array[gen_random_uuid()]);
+  got := on_system_board(array[gen_random_uuid()]);
   if got is distinct from '{}'::uuid[] then raise exception 'an id that is no thread: %', got; end if;
-  got := system_threads(array[gen_random_uuid(), tb]);
+  got := on_system_board(array[gen_random_uuid(), tb]);
   if got is distinct from array[tb] then raise exception 'an unknown id beside a System thread: %', got; end if;
 
   -- Empty and null give an empty array, never SQL null.
-  got := system_threads('{}'::uuid[]);
+  got := on_system_board('{}'::uuid[]);
   if got is null or got is distinct from '{}'::uuid[] then raise exception 'an empty array gives an empty array, not %', coalesce(got::text, 'SQL null'); end if;
-  got := system_threads(null);
+  got := on_system_board(null);
   if got is null or got is distinct from '{}'::uuid[] then raise exception 'null gives an empty array, not %', coalesce(got::text, 'SQL null'); end if;
 
   -- Only the thread's board decides: a players' thread alone gives nothing.
-  got := system_threads(array[tp]);
+  got := on_system_board(array[tp]);
   if got is distinct from '{}'::uuid[] then raise exception 'a players'' thread alone: %', got; end if;
 
   perform tests.unbecome();
 
   -- The grants: the service role alone.
-  if has_function_privilege('anon', 'public.system_threads(uuid[])', 'execute') then raise exception 'anon can execute system_threads'; end if;
-  if has_function_privilege('authenticated', 'public.system_threads(uuid[])', 'execute') then raise exception 'authenticated can execute system_threads'; end if;
-  if not has_function_privilege('service_role', 'public.system_threads(uuid[])', 'execute') then raise exception 'the service role cannot execute system_threads'; end if;
+  if has_function_privilege('anon', 'public.on_system_board(uuid[])', 'execute') then raise exception 'anon can execute on_system_board'; end if;
+  if has_function_privilege('authenticated', 'public.on_system_board(uuid[])', 'execute') then raise exception 'authenticated can execute on_system_board'; end if;
+  if not has_function_privilege('service_role', 'public.on_system_board(uuid[])', 'execute') then raise exception 'the service role cannot execute on_system_board'; end if;
 
   -- A call as a signed-in player is refused.
   perform tests.become(who);
-  said := pg_temp.refusal(format('select system_threads(array[%L::uuid])', ta));
+  said := pg_temp.refusal(format('select on_system_board(array[%L::uuid])', ta));
   perform tests.unbecome();
-  if said is null then raise exception 'a signed-in player called system_threads'; end if;
+  if said is null then raise exception 'a signed-in player called on_system_board'; end if;
   if said !~ 'permission denied' then raise exception 'a signed-in player is refused with permission denied, not: %', said; end if;
 end $$;

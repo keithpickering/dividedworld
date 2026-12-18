@@ -427,7 +427,7 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
   };
   // Which of the signals' threads are on The System's board, which takes no reply: asked once for all of them.
   const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
-  const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('system_threads', { ids: signalThreads }) : []);
+  const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
   const cands = candidates(signals, roster, memories, phase, { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads });
   const picked = pick(cands, priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
   const records: PickRecord[] = [];
@@ -874,7 +874,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
     // Where it posts (`placePick`): a thread start, a spin of its Act, a plain start on a beats board, or a reply in its trigger's thread. A thread on The System's board
     // takes no reply, and every pick with a thread is asked about, so a pick kept before spins were required is held to it too.
     // A database error asking fails the pick, and a transport failure stops the run, in the catch below.
-    const system = p.thread !== null && (await db.rpc<string[]>('system_threads', { ids: [p.thread] })).includes(p.thread);
+    const system = p.thread !== null && (await db.rpc<string[]>('on_system_board', { ids: [p.thread] })).includes(p.thread);
     const place = placePick(p, { system, threadsLeft: r.threadsLeft, voice: persona.voice, beatsBoard: beatsBoard(persona, r.slugs, `${day}:${p.staff}`) });
     if (place.kind === 'skip') return skip(place.why);
     const spins = place.kind === 'spin';

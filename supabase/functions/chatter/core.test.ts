@@ -112,9 +112,9 @@ interface World {
   moveRefused?: string;
   /** The ruling written with the turn (`write_staff_turn`'s `in_ruling`) loses its connection (a transport failure): nothing of the turn is committed. */
   ruleTransport?: boolean;
-  /** The threads `system_threads` lists as on The System's board; none by default. */
+  /** The threads `on_system_board` lists as on The System's board; none by default. */
   systemThreads?: string[];
-  /** `system_threads` fails when asked about one thread (a pick's own), with a database error or a transport failure. */
+  /** `on_system_board` fails when asked about one thread (a pick's own), with a database error or a transport failure. */
   systemThreadsFail?: 'database' | 'transport';
   /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
   season?: { startsAt: number; endsAt: number } | null;
@@ -255,10 +255,10 @@ function fakeDb(w: World = {}) {
           const named = w.namedFrom && Date.parse(String(args.until)) >= Date.parse(w.namedFrom.until) ? w.namedFrom.named : (w.named ?? [SIGH, CLERK, MON]);
           return { named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         }
-        case 'system_threads':
+        case 'on_system_board':
           if (w.systemThreadsFail && (args.ids as unknown[]).length === 1) {
             if (w.systemThreadsFail === 'transport') throw new TransportError('the connection dropped');
-            throw new DatabaseError('system_threads: failed', '22000', 400);
+            throw new DatabaseError('on_system_board: failed', '22000', 400);
           }
           return ((args.ids as (string | null)[]).filter((id) => id !== null && (w.systemThreads ?? []).includes(id))) as T;
         case 'post_effects_up': return (w.effectsUp ?? 0) as T;
@@ -2613,27 +2613,27 @@ test('a pick kept before spins were required, in a thread on The System\'s board
   assert.ok(out.status === 'ok');
   assert.deepEqual(out.picks.map((p) => [p.staff, p.status, p.why]), [[SIGH, 'skipped', "a thread on The System's board takes no reply, and this pick does not spin off it"]]);
   assert.equal(d.count('write_staff_act') + d.count('write_staff_spin') + d.count('write_staff_thread'), 0);
-  assert.ok(d.of('system_threads').some((a) => (a.ids as string[]).includes(T1)), 'asked for the kept pick\'s own thread');
+  assert.ok(d.of('on_system_board').some((a) => (a.ids as string[]).includes(T1)), 'asked for the kept pick\'s own thread');
 });
 
-test('the daily path asks system_threads once a run, with each signal thread once, and once more for each pick with a thread', async () => {
+test('the daily path asks on_system_board once a run, with each signal thread once, and once more for each pick with a thread', async () => {
   const d = fakeDb();
   const out = await run(d, fakeModels(normal));
   assert.ok(out.status === 'ok');
-  const asked = d.of('system_threads').filter((a) => (a.ids as string[]).length > 1);
+  const asked = d.of('on_system_board').filter((a) => (a.ids as string[]).length > 1);
   assert.equal(asked.length, 1, 'once for the signals');
   assert.deepEqual([...(asked[0]!.ids as string[])].sort(), [T1, T2, T3]);
-  assert.equal(d.count('system_threads'), 1 + out.picks.length, 'and one for each pick, which all have a thread');
+  assert.equal(d.count('on_system_board'), 1 + out.picks.length, 'and one for each pick, which all have a thread');
   assert.ok(out.picks.length > 0);
 });
 
-test('a run whose signals have no thread asks system_threads for nothing', async () => {
+test('a run whose signals have no thread asks on_system_board for nothing', async () => {
   const d = fakeDb({ noThread: [SIGH, CLERK, MON] });
   await run(d, fakeModels(normal));
-  assert.equal(d.count('system_threads'), 0, 'no signal thread, and no pick with a thread');
+  assert.equal(d.count('on_system_board'), 0, 'no signal thread, and no pick with a thread');
 });
 
-test('a database error asking system_threads about a pick\'s thread fails that pick and writes nothing', async () => {
+test('a database error asking on_system_board about a pick\'s thread fails that pick and writes nothing', async () => {
   const d = fakeDb({ systemThreadsFail: 'database', sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
   const out = await run(d, fakeModels(normal));
   assert.ok(out.status === 'ok');
@@ -2641,7 +2641,7 @@ test('a database error asking system_threads about a pick\'s thread fails that p
   assert.equal(d.count('write_staff_act') + d.count('write_staff_spin') + d.count('write_staff_thread'), 0);
 });
 
-test('a transport failure asking system_threads about a pick\'s thread stops the run', async () => {
+test('a transport failure asking on_system_board about a pick\'s thread stops the run', async () => {
   const d = fakeDb({ systemThreadsFail: 'transport', sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
   await assert.rejects(() => run(d, fakeModels(normal)), TransportError);
   assert.equal(d.count('write_staff_act'), 0);
