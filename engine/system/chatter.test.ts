@@ -783,6 +783,21 @@ test('a Boss fulfill of a thread move is kept; with bank 0 it becomes a confer n
   assert.deepEqual(none.dropped, { path: 'request.move', predicate: 'bank' });
 });
 
+test('a Boss fulfill in a turn given no bank becomes a confer naming bank, and records only that', () => {
+  const none = repairRuling(rule('fulfill', { move: moveThread }), { answering: [R1, R2], office: 'boss' as const });
+  assert.equal(none.request!.ruling, 'confer');
+  assert.deepEqual(none.dropped, { path: 'request.move', predicate: 'bank' });
+  assert.deepEqual(none.trims, [
+    { path: 'request.ruling', predicate: 'fulfillToConfer', before: 1, after: 0 },
+    { path: 'request.move', predicate: 'bank', before: 1, after: 0 },
+  ]);
+});
+
+test('the ruling words list the kinds one may make, comma-separated', () => {
+  const mod = rulingWords({ office: 'mod', allowance: 2, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24, conferred: CATALOG });
+  assert.match(mod, /of a kind you may make: setRule, /);
+});
+
 test('a Boss fulfill that moves a thread to the board it is on drops move.params.board notAlreadyThere (a move it would spend for nothing)', () => {
   const same = repairRuling(rule('fulfill', { move: { ...moveThread, params: { thread: T1, board: B1 } } }), bossRuling());
   assert.equal(same.request?.ruling, 'confer', 'a dropped move leaves a confer');

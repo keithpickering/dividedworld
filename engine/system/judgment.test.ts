@@ -1161,6 +1161,11 @@ test('a judgment prompt that names its thread says where a move lands once, and 
   assert.deepEqual(schemaProblems(filingPrompt(filing({ thread: T1 })).schema), []);
 });
 
+test('a judgment prompt that names its thread adds exactly two lines where the move is described: the moveThread line and where the move lands', () => {
+  const lines = (t: string) => t.split('\n').length;
+  assert.equal(lines(modPrompt({ ...base, thread: T1 })) - lines(modPrompt(base)), 2);
+});
+
 test('a place is read trimmed and case-insensitively, and a non-text place is isPlace', () => {
   const ctx: ModMoveContext = { allowance: 1, beat: [GAMES], ruleDaysMost: 7, expiryLeastHours: 1, here: T1.toUpperCase() };
   const rule = { kind: 'setRule', params: { board: GAMES, predicate: 'bannedWord', param: 'frob', band: 'minor' }, expires_in_hours: 48, why: 'No frobbing.' };
