@@ -252,7 +252,7 @@ check('the node command for one file has no &&, and for none tests nothing', !cm
 check('defaultConcurrency is Stryker\'s: all cores up to 4, then one fewer', defaultConcurrency(2) === 2 && defaultConcurrency(4) === 4 && defaultConcurrency(8) === 7 && defaultConcurrency(1) === 1);
 check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === CHECK_LIMIT_MINUTES);
 check('parseArgs reads --head and --survivors-out, both forms, and defaults them to null', (() => { const a = parseArgs(['--base', 'x', '--head', 'abc', '--survivors-out', '/t/s.json']); const b = parseArgs(['--base', 'x', '--head=def', '--survivors-out=/t/o.json']); const c = parseArgs(['--base', 'x']); return a.head === 'abc' && a.survivorsOut === '/t/s.json' && b.head === 'def' && b.survivorsOut === '/t/o.json' && c.head === null && c.survivorsOut === null; })());
-check('mutation.yml names the refused run\'s way out', /split the PR, or the owner merges it with this check red/.test(mutationYml));
+check('mutation.yml names the way out of a run the cap ends', /A run the cap ends leaves its picks untested: the build splits the PR along its plan's tasks; a one-task PR that still runs past the cap is the owner's question\./.test(mutationYml.replace(/\n# /g, ' ')) && !/the owner merges it with this check red/.test(mutationYml));
 
 /* ---- import.meta.glob calls are not mutated ---- */
 const globSrc = ['const a = 1;', 'export const m = import.meta.glob(', "  './x/*.ts',", '  { eager: true },', ');', 'export const n = a + 1;', 'const other = glob(1);'].join('\n');
@@ -469,7 +469,8 @@ function vitestRepoWith(name, testFile) {
   const cfgNode = strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' });
   const cfgVitest = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v', concurrency: 3, dryRunTimeoutMinutes: 0.5 }));
   check('strykerConfig carries the cap (CHECK_LIMIT_MINUTES by default, or what it is given), the sample ignorer and its plugin, and a vitest run\'s concurrency', cfgNode.dryRunTimeoutMinutes === CHECK_LIMIT_MINUTES && cfgVitest.dryRunTimeoutMinutes === 0.5
-    && cfgNode.ignorers.includes('sample') && cfgVitest.ignorers.includes('sample') && cfgNode.plugins.includes(path.join(here, 'tools/stryker-sample.mjs')) && cfgVitest.concurrency === 3 && !('concurrency' in cfgNode), JSON.stringify([cfgNode, cfgVitest]));
+    && cfgNode.ignorers.includes('sample') && cfgVitest.ignorers.includes('sample') && cfgNode.plugins.includes(path.join(here, 'tools/stryker-sample.mjs')) && cfgVitest.concurrency === 3, JSON.stringify([cfgNode, cfgVitest]));
+check('strykerConfig gives the node run one worker: the one slot of the pool the vitest groups leave it (#1945)', cfgNode.concurrency === 1, JSON.stringify(cfgNode));
 }
 
 /* ---- the vitest sandbox reads node_modules: a ?url import of a package file, through the real check (#1821) ---- */
@@ -898,6 +899,79 @@ try {
     const cfgN = /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' }));
     check('strykerConfig: a vitest run has ignoreStatic true and a node run has no such key', cfgV.ignoreStatic === true && !('ignoreStatic' in cfgN), JSON.stringify([cfgV, cfgN]));
     check('static: the check runs nothing but picks (a PR with only a static pick has one vitest run and no node run)', ranVitest(sLog).length === 1 && !sLog.some((l) => /^  stryker \(node\)/.test(l)), sLog.join('\n'));
+  }
+
+  /* ---- the node run beside the vitest groups, and a capped pick being untested (a stand-in for Stryker) ---- */
+  {
+    const dir = path.join(scratch, 'beside');
+    fs.mkdirSync(path.join(dir, 'engine'), { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), '// old\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    const gSrc = 'export function f(a: number, b: number): number {\n  return a + b;\n}\nexport const g = (a: number) => a >= 1;\n';
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), gSrc);
+    fs.writeFileSync(path.join(dir, 'engine/t1.test.tsx'), "import { f } from './g.ts';\nexport const x = f;\n");
+    fs.writeFileSync(path.join(dir, 'engine/t2.test.tsx'), "import { f } from './g.ts';\nexport const y = f;\n");
+    fs.writeFileSync(path.join(dir, 'engine/g.test.ts'), "import { g } from './g.ts';\nexport const z = g;\n");
+    const lst = await cm.enumerateMutants([{ file: 'engine/g.ts', ranges: [[1, 4]] }], () => gSrc);
+    const picked = cm.sampleMutants(/** @type {any} */ (lst).candidates, () => gSrc);
+    const pid = (c) => `${c.file}:${c.line}:${c.column} ${c.mutatorName}`;
+    const rec = path.join(scratch, 'beside.rec');
+    const standIn = path.join(scratch, 'beside-stryker.mjs');
+    /* Records each run's start and end; MUTANTS_STAND_IN names what it does: sleep, which runners leave no report, which first test leaves none. */
+    fs.writeFileSync(standIn, `import fs from 'node:fs';
+const cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+const b = JSON.parse(process.env.MUTANTS_STAND_IN);
+const id = process.pid;
+const log = (o) => fs.appendFileSync(${JSON.stringify(rec)}, JSON.stringify({ id, ...o }) + '\\n');
+log({ kind: 'start', at: Date.now(), runner: cfg.testRunner, concurrency: cfg.concurrency ?? null, first: cfg.testFiles?.[0] ?? null });
+const end = (code) => { log({ kind: 'end', at: Date.now() }); process.exit(code); };
+if (b.sleep) await new Promise((r) => setTimeout(r, b.sleep));
+if ((b.noReportRunners ?? []).includes(cfg.testRunner) || (b.noReportFirst ?? []).includes(cfg.testFiles?.[0])) end(0);
+const sample = JSON.parse(fs.readFileSync(process.env.STRYKER_SAMPLE_FILE, 'utf8'));
+const mutants = sample.map((s) => ({ mutatorName: b.names[s.start.line + ':' + (s.start.column + 1)], replacement: b.replacements[s.start.line + ':' + (s.start.column + 1)], status: (b.static ?? {})[cfg.testFiles?.[0]] ? 'Ignored' : 'Killed', ...((b.static ?? {})[cfg.testFiles?.[0]] ? { static: true } : {}), location: { start: { line: s.start.line, column: s.start.column + 1 } } }));
+fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'engine/g.ts': { mutants } } }));
+end(0);
+`);
+    const names = Object.fromEntries(picked.map((c) => [`${c.line}:${c.column}`, c.mutatorName]));
+    const replacements = Object.fromEntries(picked.map((c) => [`${c.line}:${c.column}`, c.replacement]));
+    const go = async (stand, o = {}) => {
+      fs.rmSync(rec, { force: true });
+      process.env.MUTANTS_STAND_IN = JSON.stringify({ names, replacements, ...stand });
+      const lg = [];
+      const r = await checkMutants({ base, root: dir, stryker: standIn, workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, log: (l) => lg.push(l), ...o });
+      const runs = new Map();
+      for (const l of (fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '').split('\n').filter(Boolean)) { const j = JSON.parse(l); if (j.kind === 'start') runs.set(j.id, { ...j, end: Infinity }); else runs.get(j.id).end = j.at; }
+      return { r, lg, runs: [...runs.values()] };
+    };
+    const ids = picked.map(pid).sort();
+    const a = await go({ sleep: 400 });
+    const vit = a.runs.filter((x) => x.runner === 'vitest');
+    const cmd = a.runs.filter((x) => x.runner === 'command');
+    check('beside: the node run starts before any vitest run has ended', vit.length === 2 && cmd.length === 1 && cmd[0].at < Math.min(...vit.map((v) => v.end)), JSON.stringify(a.runs));
+    check('beside: each vitest run takes (pool - 1) / groups processes, and the node run takes one', vit.every((v) => v.concurrency === Math.max(1, Math.floor((cm.testProcesses(8, 16 * 2 ** 30) - 1) / 2))) && cmd[0].concurrency === 1, JSON.stringify(a.runs));
+    check('beside: a check that ends well has an empty untested', a.r.ok && a.r.untested.length === 0 && !a.lg.some((l) => l.startsWith('  untested  ')), JSON.stringify(a.r));
+    const c = await go({ noReportRunners: ['vitest', 'command'] });
+    check('untested: picks no run reported are untested, sorted, in no survivors and no static, each logged', !c.r.ok && JSON.stringify(c.r.untested) === JSON.stringify(ids) && c.r.survivors.length === 0 && c.r.static.length === 0 && ids.every((id) => c.lg.some((l) => l.startsWith('  untested  ') && l.includes(id))), JSON.stringify(c.r) + c.lg.join('\n'));
+    const ans = await go({ noReportRunners: ['vitest', 'command'] }, { answersText: `## Equivalent mutants\n- ${ids[0]}: why\n` });
+    check('untested: an answer naming an untested pick is stale', ans.r.stale.length === 1 && ans.r.stale[0].startsWith(ids[0]), JSON.stringify(ans.r));
+    const part = await go({ noReportRunners: ['command'] });
+    check('untested: a pick the vitest runs tested is judged by them though the node run of its file left no report', !part.r.ok && part.r.problems.length === 1 && part.r.problems[0].includes('node') && part.r.untested.length === 0 && part.r.survivors.length === 0, JSON.stringify(part.r));
+    const groupsFirst = cm.vitestGroups(['engine/t1.test.tsx', 'engine/t2.test.tsx'], 2).map((g) => g[0]);
+    const st = await go({ noReportFirst: [groupsFirst[1]], static: { [groupsFirst[0]]: true }, noReportRunners: ['command'] });
+    check('untested: a pick one run lists as static while another run of its file ended is untested, not static', st.r.static.length === 0 && st.r.untested.length > 0 && st.r.untested.every((id) => ids.includes(id)), JSON.stringify(st.r));
+    const lim = await go({ sleep: 10_000 }, { limitMinutes: 0.03 });
+    check('limit: a run ended at the limit is a problem that names the run and the limit, says to split the PR along its plan\'s tasks, and never says merge; its picks are untested', !lim.r.ok && ['vitest 1/2', 'vitest 2/2', 'node'].every((n) => lim.r.problems.some((p) => p.includes(n) && /limit/.test(p) && p.includes("split the PR along its plan's tasks") && !/merge/i.test(p))) && lim.r.untested.length > 0, JSON.stringify(lim.r));
+    const nostart = await go({}, { limitMinutes: 0 });
+    check('limit: a run not started for the limit is a problem of the same kind, and runs nothing', nostart.runs.length === 0 && nostart.r.problems.length === 3 && nostart.r.problems.every((p) => /limit/.test(p) && p.includes("split the PR along its plan's tasks") && !/merge/i.test(p)) && nostart.r.untested.length === ids.length, JSON.stringify(nostart.r));
+    const refusal = await checkMutants({ base: 'no-such-ref-here', root: dir, log: () => {} });
+    check('every result shape has untested: an early refusal, and no changed lines', Array.isArray(refusal.untested) && refusal.untested.length === 0 && Array.isArray((await checkMutants({ base: 'HEAD', root: here, log: () => {} })).untested));
+    check('no scratch directory is left behind by a run ended at the limit', leftovers().length === tmpBefore.length, leftovers().join());
+    delete process.env.MUTANTS_STAND_IN;
   }
 
   const none = [];

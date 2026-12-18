@@ -292,7 +292,7 @@ test('checkMutants: a problem from group 2 of 2 says vitest 2/2', async () => {
   });
 });
 
-test('checkMutants: a file with node tests only is mutated in one command run, after every vitest run has ended, with no concurrency', async () => {
+test('checkMutants: a file with node tests only is mutated in one command run, started beside the vitest runs and taking one slot of the pool, with a concurrency of 1', async () => {
   const both = { 'engine/g.ts': G_TS, 'engine/h.ts': H_TS };
   const x = await picksOf(both);
   const gPicks = x.picks.filter((c) => c.file === 'engine/g.ts');
@@ -307,15 +307,17 @@ test('checkMutants: a file with node tests only is mutated in one command run, a
     const command = all.filter((run) => run.cfg.testRunner === 'command');
     assert.equal(vitest.length, 2);
     assert.equal(command.length, 1);
-    assert.equal('concurrency' in command[0].cfg, false);
+    assert.equal(command[0].cfg.concurrency, 1);
     assert.ok(command[0].cfg.commandRunner.command.includes('engine/h.test.ts'));
     assert.ok(!command[0].cfg.commandRunner.command.includes('t1.test.tsx'));
     assert.deepEqual(command[0].cfg.mutate, hPicks.map(sampleEntry));
     for (const v of vitest) {
       assert.deepEqual(v.cfg.mutate, gPicks.map(sampleEntry));
-      assert.ok(typeof v.cfg.concurrency === 'number');
-      assert.ok((v.end ?? Infinity) <= command[0].start, `the command run started at ${command[0].start}, before a vitest run ended at ${v.end}`);
+      assert.equal(v.cfg.concurrency, Math.max(1, Math.floor((testProcesses(4, 16 * G) - 1) / 2)));
+      assert.ok(overlap(command[0], v), 'the command run and a vitest run do not overlap');
     }
+    const firstExit = Math.min(...vitest.map((v) => v.end ?? Infinity));
+    assert.ok(command[0].start < firstExit, `the command run started at ${command[0].start}, after a vitest run exited at ${firstExit}`);
     assert.deepEqual(r.sample, x.picks.map(idOf).sort());
   });
 });
