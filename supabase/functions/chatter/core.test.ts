@@ -2605,6 +2605,7 @@ test('a pick kept before spins were required, in a thread on The System\'s board
 test('the daily path asks system_threads once a run, with each signal thread once, and once more for each pick with a thread', async () => {
   const d = fakeDb();
   const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
   const asked = d.of('system_threads').filter((a) => (a.ids as string[]).length > 1);
   assert.equal(asked.length, 1, 'once for the signals');
   assert.deepEqual([...(asked[0]!.ids as string[])].sort(), [T1, T2, T3]);
