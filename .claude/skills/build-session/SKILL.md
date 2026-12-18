@@ -7,8 +7,10 @@ description: Use when a session is started to carry out a written plan, builds i
 
 ## Overview
 
-A build session starts fresh from one plan file, so it never re-reads the design conversation. It builds, tests,
-reviews, opens the PR and owns it while it lives: review rounds and CI are its own work. The owner merges.
+A build session starts fresh from one plan file, so it never re-reads the design conversation. It builds one PR of the
+plan, the one it was started on, or the whole plan when the plan has no `PR:` lines. It builds, tests, reviews, opens
+the PR and owns it while it lives: review rounds and CI are its own work. The owner merges, or the coordinating session
+does where CLAUDE.md's "Merging" allows.
 
 **Background:** CLAUDE.md, whole. The plan is carried out task by task, in its order, by implementer subagents the
 main loop briefs, or inline where a task's `Model:` line says (see "Working"). Each step goes test first: the failing test and its red run, then the code that makes it
@@ -23,8 +25,8 @@ is the owner's. Carried from currents' build-session skill with its cockpit, mer
 ## Reading
 
 Read the plan and its design before starting (CLAUDE.md is already in your context, so it is not read
-again), then the slice of each file you need. Touch only the plan's
-files. Where the plan is wrong, stop and ask the owner rather than investigate around it. A gap found while building
+again), then the slice of each file you need. Touch only the files of
+your own PR's tasks. Where the plan is wrong, stop and ask the owner rather than investigate around it. A gap found while building
 (a file or function the plan missed, a task that cannot be done as written) is also listed in the PR under `Plan gaps`,
 with the task it touched, so that gaps can be counted.
 
@@ -57,17 +59,28 @@ with the task it touched, so that gaps can be counted.
   whole to wait on what CI is already running (`docs/plans/2026-12-10-build-wait-design.md`).
 - Push to the designated branch after every task's commit, so a container restart loses only the task in progress.
 - **The plan's acceptance tests** (CLAUDE.md, "Built means the plan's tests pass"). Lay the pack in as the first commit:
-  `node tools/acceptance.mjs lay <pack>`. Never edit an acceptance test. One found wrong gets an amendment
+  `node tools/acceptance.mjs lay <pack> --pr <n>`, or `--task <id>[,<id>]` for a PR you split (the whole pack, with
+  neither, where the plan has no `PR:` lines). A stub patch whose context an earlier PR moved is laid 3-way; one that
+  conflicts is refused naming its target. That is a plan gap, listed under `Plan gaps`, and you lay that stub by hand.
+  The red proof is per PR: `node tools/acceptance.mjs select --base <ref>` lists `<pack>:<task>,...`, and
+  `tools/check-acceptance-red.mjs` judges only those tasks on the merge base. Never edit an acceptance test. One found wrong gets an amendment
   (`amendments/<NN>-<test file's base name>`, its README line) and the build goes on; list each in the PR under
   `Acceptance amendments`, since the PR then waits on the owner. Before marking the PR ready run `npm run mutate`, and
   answer each survivor under `## Equivalent mutants` in the PR description, one line `path:line:column mutator: reason`
   each, unless a new test kills it. A static pick (code that runs only as its file loads) is listed as static and needs
   no answer. A survivor whose file had importers left out by the test budget is killed by a test nearer to the code, or
   answered.
-  A check the 30-minute cap ends is a question to the owner in the PR: the owner either has the PR split, or merges it
-  with the mutation check red, which only the owner may do. An edit to the PR description is checked in seconds against
+  A pick the 30-minute cap leaves is reported `untested`, not as a survivor, and the check stays red. Split the PR along
+  the plan's tasks: keep the first tasks, move the later tasks' commits to a second PR that you open from main once the
+  first merges, laid with `--task`, and own both, saying so in each. Only a one-task PR that still runs past the cap is
+  a question to the owner, whose alone it is to merge it red. An edit to the PR description is checked in seconds against
   the survivors saved by the last full run on the same head, with no rerun; where none was saved (that run was
   cancelled, failed or has not finished), the edit runs the check in full.
+- **A dark PR** (the plan names `Flags:`) reads its plan's flags through the registry, `lit(name, WHERE)` from the
+  registry made with `engine/flags.ts`'s factory, never around it, and leaves out what the design's section 2.3 lists: no
+  grant to `anon` or `authenticated`, no policy, no trigger on an existing table, no cron schedule, and a new
+  edge-function path that refuses while its flag is dark. A deployed build is dark, and tests, stories, the dev server
+  and the e2e build are lit.
 - Never merge, and touch no deployed database, bucket or connector.
 
 ## Review, inside this session
@@ -140,7 +153,10 @@ order:
    | words a player reads | in character they may bluff; in the player's own log and out of character they are true and plain ("The fiction may lie; the log never does"); words the developer persona speaks follow instances/divided-world/voice/gabe.md | |
 4. **Across tasks.** Where one task's code calls or relies on another's, each holds to what the other assumes; each
    per-task reviewer read one task.
-5. **The plan's `Review focus`.** Each line of it, where the plan has one.
+5. **The plan's `Review focus`.** Each line of it that concerns this PR, where the plan has any, and on the plan's last
+   PR the lines about the whole feature. On a lifting PR (a task carries `Lifts:`) it also checks that the registry
+   entry, every read of the flag and every server-side leave-out (grant, policy, trigger, schedule, refusal) are gone or
+   granted.
 
 The record opens with a coverage table: one row per item, per table line the diff matched and per `Review focus` line,
 each saying what was read or run and its result, `clean` or the ids of its findings. `clean` is a complete answer: a
@@ -152,6 +168,13 @@ check with its poison.
 
 **The round cap.** After two review rounds, a finding that is a question about behavior, not a defect, stops the loop.
 Do not build round 3; put the question to the owner, and build the next round only after the answer.
+
+## By eye
+
+A PR with a by-eye or by-ear check shows its pictures or sounds when it opens, so the owner can look while it is fresh.
+A dark PR merges once it is green without waiting on them, since nothing a player sees changes; fixes from the look go
+to a later PR of the chain. The lifting PR lists every by-eye and by-ear check of the plan under `Design questions` and
+waits until each is answered (design, section 2.6). A PR that is not dark, such as a one-PR plan, waits on its own checks.
 
 ## The PR
 

@@ -52,3 +52,18 @@ The owner's words. "Merge it as is and design the per-mutant cost follow-up" (th
 followed. A pick that runs only as its file loads is held to no test, as module-level strings already were. The check
 runs at most 120 vitest test files and 40 node test files, each file's nearest importers first, so a pick a far-off
 importer alone would kill now survives and is killed by a nearer test or answered.
+
+Incident. Extended on 2026-12-18, in the design session for smaller PRs
+(`docs/plans/2026-12-18-smaller-prs-design.md`, sections 1 and 2). Five PRs ran the mutation check past its 30-minute
+cap and were merged red by the owner: #1784, #1816, #1847, #1875 and #1892. A hub file brought a suite of tests, a
+sweep counted as a nearest test (#1853), and the node half started last and never ran. A plan now marks the PRs it
+lands in, one build session builds each, and the build of a PR lays only its own tasks' tests, proved red on its merge
+base. The mutation check holds a hub file to its nearest few tests, never a sweep, leaves the dev and test doubles out,
+deals its sample across files and starts the node half with the others. A pick the cap leaves untested is reported so,
+and the build splits its PR along the plan's tasks; only a one-task PR that still runs past the cap is the owner's
+question.
+
+The owner's words. "maybe we just need to trend toward smaller PRs if we keep running into this. Plans are split up into
+tasks already, so we could just start merging partial features behind feature flags." (the owner, in #1853) and "One idea
+I had was feature flags + PRs for every task (or a few tasks) instead of one giant one." (the owner, 2026-12-18). The
+session's ten recommendations were all accepted.

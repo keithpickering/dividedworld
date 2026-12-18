@@ -19,13 +19,13 @@ System** is the machine (the Director, its Mod Bots, appeals). The design that s
 
 **How a task starts here:** a plan before code, made with the owner by a design session
 (`.claude/skills/design-session/SKILL.md`); the plan carried out task by task by a build session
-(`.claude/skills/build-session/SKILL.md`); the plan's acceptance tests written for the design session by a separate
-test-writer and laid in by the build, and the builder's own tests first, each with its red run; a claim of done shown
-with the output that proves it; a root cause found before a fix; and a spec reviewer and a quality reviewer on each
-task. A small fix reported by the owner skips the design session and its pack (Small fixes, below). No process skill
-is read for these. This repository holds only its own skills (`.claude/skills/`), which carry the
-practices to the sessions that use them. This file and the person's own instructions take precedence over the
-repository's skills, which take precedence over default behaviour.
+(`.claude/skills/build-session/SKILL.md`), in the PRs the plan marks (one build session for each); the plan's acceptance
+tests written for the design session by a separate test-writer and laid in by the build, and the builder's own tests
+first, each with its red run; a claim of done shown with the output that proves it; a root cause found before a fix; and
+a spec reviewer and a quality reviewer on each task. A small fix reported by the owner skips the design session and its
+pack (Small fixes, below). No process skill is read for these. This repository holds only its own skills
+(`.claude/skills/`), which carry the practices to the sessions that use them. This file and the person's own
+instructions take precedence over the repository's skills, which take precedence over default behaviour.
 
 ## Nobody is waiting on a hotfix
 
@@ -239,14 +239,32 @@ that finds a test wrong writes an amendment, `amendments/<NN>-<test file's base 
 `<NN> <target> (Task <n>): <reason>`. It lists each amendment in the PR, which then waits on the owner. Deleting a laid
 test takes an empty amendment, or the acceptance workflow fails. A visual task says `Acceptance: by eye:` and what the
 owner checks. Plans dated from 2026-12-11 carry these lines, one task to a `## Task` section; earlier plans are
-unchanged.
+unchanged. A plan lands in the PRs it marks: each task's `PR:` line names its PR, and the build of a PR lays only its
+own tasks' tests, proved red on its merge base.
 
 The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds a sample of the
 lines a PR changes, one mutant on each and at most 50 for a PR, to a test that notices it changing. Module-level
-strings, and code that runs only as its file loads, are held to no test. A sampled survivor is killed by a new test or
-answered in the PR description under exactly `## Equivalent mutants`, one line `path:line:column mutator: reason`. It
-runs each sampled file against the nearest of the tests that import it directly, within a budget for the whole check,
-plus every test the PR adds or changes, and is not transitive.
+strings, code that runs only as its file loads, and the dev and test doubles a player's build never runs are held to no
+test. A sampled survivor is killed by a new test or answered in the PR description under exactly `## Equivalent
+mutants`, one line `path:line:column mutator: reason`. It runs each sampled file against the nearest few of the tests
+that import it directly, never a sweep, within a budget for the whole check, plus every test the PR adds or changes, and
+is not transitive. A pick the cap leaves untested is reported so, and the build splits its PR along the plan's tasks;
+only a one-task PR that still runs past the cap is the owner's question.
+
+## A half-built feature is dark
+
+**A plan that lands in several PRs keeps what a player could reach dark behind a build-time flag until its last PR
+lifts it, so a deployed instance never shows half a feature.**
+
+A flag lives in the engine's registry (`engine/flags.ts`) or in an instance's own, made with the engine's factory, so
+the engine never learns an instance's flag names. It is lit in tests, stories, the dev server and the e2e build, and
+dark in every deployed build. The server stays dark by what a PR leaves out: no grant, policy, trigger on an existing
+table or schedule reaches new code before the lift, and a new edge-function path refuses while its flag is dark. A plan
+names its flags on a `Flags:` line, and one task of its last PR carries `Lifts:` for each. That task deletes the flag's
+registry entry, so the type check finds every read left behind. Its acceptance test sees the feature reachable as
+deployed, and it brings the feature's Guide, tip and welcome copy and its grants. `tools/check-flags.mjs` fails on a
+flag whose plan does not lift it. A cut between PRs never separates a state from its way out, flag or no flag. Flags are
+build-time only: lighting one on a running instance is a design of its own.
 
 ## Two lists that must agree are one list
 
@@ -339,7 +357,7 @@ slower is not fighting the product.
 
 A permission a session relies on is a rule like any other, and a rule lives in this file. The owner starts each
 session from the app: a design session designs with the owner and commits a design and a plan; a build session builds
-one plan, reviews it and owns its PR. The owner merges, except as Merging below allows.
+one plan, or one PR of it, reviews it and owns its PR. The owner merges, except as Merging below allows.
 
 - **Closing an issue.** An issue is closed with the kind of close and a link to where its work went. *Fixed*: a merged
   PR's `Closes #N` closes it, and where a PR did not say so, a session closes it with the merged PR's link once main is
@@ -351,15 +369,17 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   on localhost.
 - **Secrets** are never printed, pasted or asked for.
 - **Tidying.** A change may tidy what it passes through, and leaves it cleaner than it found it.
-- **Merging.** While no instance has players (a test instance the owner runs does not count), a session that
-  dispatches build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to
-  merge, once the PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question
-  to the owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
-  go-ahead each time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner
-  was asked to clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that
-  adds an acceptance amendment, including an empty one that removes a laid test ("Built means the plan's tests pass").
-  A PR that builds the owner's recorded answer to a question about applying a rule is merged like any other. This
-  bullet is rewritten when the owner says the game has players.
+- **Merging.** While no instance has players (a test instance the owner runs does not count), a session that dispatches
+  build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to merge, once the
+  PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question to the owner
+  waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's go-ahead each
+  time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner was asked to
+  clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that adds an
+  acceptance amendment, including an empty one that removes a laid test ("Built means the plan's tests pass"). A PR that
+  builds the owner's recorded answer to a question about applying a rule is merged like any other. A dark PR, one whose
+  plan's flag still covers what it changes, merges without waiting on its by-eye or by-ear checks; its plan's lifting PR
+  waits until every such check of the plan is answered. This bullet is rewritten when the owner says the game has
+  players.
 - **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
   contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
   PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
