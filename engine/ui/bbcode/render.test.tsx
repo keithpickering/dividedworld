@@ -732,6 +732,51 @@ describe('the cover (cover.tsx): a post whose words a card covers part of', () =
     expect(out().textContent).toBe('the quick brown');
   });
 
+  describe('the two range lists: `covered` (at) and `unread` (reading)', () => {
+    const two = (text: string, at: readonly (readonly [number, number])[], reading: readonly (readonly [number, number])[]) =>
+      render(<RouterProvider><div data-testid="out"><TextLayer runs={[]}><CoverPieces on covered={at} unread={reading}><BbCode text={text} /></CoverPieces></TextLayer></div></RouterProvider>);
+    const attrs = (p: HTMLElement) => ({
+      covered: p.hasAttribute('data-kb-covered'), unread: p.hasAttribute('data-kb-unread'), hidden: p.getAttribute('aria-hidden'), quotable: p.getAttribute('data-kb-quotable'),
+    });
+
+    test('covered and unread: data-kb-covered, quotable hidden, data-kb-unread and aria-hidden', () => {
+      two('the quick brown', [[4, 9]], [[4, 9]]);
+      expect(attrs(pieces()[1]!)).toEqual({ covered: true, unread: true, hidden: 'true', quotable: 'hidden' });
+    });
+
+    test('unread only: data-kb-unread and aria-hidden, quotable shown, not data-kb-covered', () => {
+      two('the quick brown', [], [[4, 9]]);
+      expect(pieces().map((p) => [p.textContent, attrs(p)])).toEqual([
+        ['the ', { covered: false, unread: false, hidden: null, quotable: null }],
+        ['quick', { covered: false, unread: true, hidden: 'true', quotable: 'shown' }],
+        [' brown', { covered: false, unread: false, hidden: null, quotable: null }],
+      ]);
+    });
+
+    test('neither: a plain piece with none of the four attributes', () => {
+      two('the quick brown', [[4, 9]], [[4, 9]]);
+      expect(attrs(pieces()[0]!)).toEqual({ covered: false, unread: false, hidden: null, quotable: null });
+      expect(attrs(pieces()[2]!)).toEqual({ covered: false, unread: false, hidden: null, quotable: null });
+    });
+
+    test('a piece is cut at each list\'s own boundary', () => {
+      two('the quick brown', [[4, 9]], [[0, 9]]);
+      expect(pieces().map((p) => [p.getAttribute('data-kb-at'), p.textContent, attrs(p).covered, attrs(p).unread])).toEqual([
+        ['0', 'the ', false, true], ['4', 'quick', true, true], ['9', ' brown', false, false],
+      ]);
+    });
+
+    test('covered and unread being the same array draws as covered alone does', () => {
+      const ranges = [[4, 9]] as const;
+      const { container } = two('the quick brown', ranges, ranges);
+      const both = container.innerHTML;
+      cleanup();
+      const alone = covered('the quick brown', ranges).container.innerHTML;
+      expect(both).toBe(alone);
+      expect(attrs(pieces()[1]!)).toEqual({ covered: true, unread: true, hidden: 'true', quotable: 'hidden' });
+    });
+  });
+
   test('with the cover on and nothing covered, every text piece is a plain piece', () => {
     covered('one two', []);
     expect(pieces().map((p) => [p.getAttribute('data-kb-at'), p.textContent])).toEqual([['0', 'one two']]);

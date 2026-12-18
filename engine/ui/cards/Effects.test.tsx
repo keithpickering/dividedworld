@@ -1034,6 +1034,48 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       press(container);
       expect(measured.length).toBe(settled);
     });
+
+    /* A cover with no `reading` is not held: a version bump redraws the ranges at once, with a selection in the box or a press down, as before the hold existed. */
+    describe('a cover with no reading is never held', () => {
+      const where = { at: [100, 300] as [number, number], split: false };
+      let flip: () => void = () => {};
+      const Shifting = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        flip = () => set((v) => v + 1);
+        useEffect(() => {
+          const [lo, hi] = where.at;
+          obscure({ at: (x) => x >= lo && x < hi, ...(where.split ? { reading: () => true } : null), version });
+        }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const select = (container: HTMLElement) => {
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+      };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); where.at = [100, 300]; where.split = false; });
+
+      test('a version bump while a selection lies in the box redraws the ranges at once', async () => {
+        stub();
+        const { container } = mountWith(Shifting);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        select(container);
+        where.at = [300, 400];
+        act(() => flip());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+      });
+
+      test('a cover that stops having a reading mid-hold owes nothing: the next judgment is made at once', async () => {
+        stub();
+        where.split = true;
+        const { container } = mountWith(Shifting);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        select(container);
+        where.split = false; where.at = [300, 400];
+        act(() => flip());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+        expect(texts(container, '[data-kb-unread]').join('').replace(/\s+/g, ' ').trim()).toBe('more');
+      });
+    });
   });
 });
 

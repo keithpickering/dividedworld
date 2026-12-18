@@ -223,7 +223,10 @@ export type Written = { readonly text: string } | { readonly waiting: true } | {
 export interface Obscured {
   /** Covered now at this point (viewport px), for a press, a selection, a copy or a quote. Given a press's `timeStamp`, what that press itself opened is left out. */
   readonly at: (x: number, y: number, press?: number) => boolean;
-  /** Covered for Tab and a screen reader. Absent means `at`. A selection is judged by `at`, not this. */
+  /**
+   * Covered for Tab and a screen reader. Absent means `at`. A selection is judged by `at`, not this.
+   * What is open to `reading` must also be open to `at`: Tab and a screen reader never get through where a press cannot. The engine relies on it: a link open to `reading` is never judged for selection.
+   */
   readonly reading?: (x: number, y: number) => boolean;
   /** Bumped when `reading` may have changed, so the engine judges the words again. */
   readonly version: number;

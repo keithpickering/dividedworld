@@ -496,7 +496,7 @@ const WINDOW_MOST = 4;
  *
  * The judgment is held for a drag: drawing the ranges again replaces the text nodes a selection lives on (design 2026-11-29, section 2.3), so while the press the re-judge ran for is down (until `pointerup` or `pointercancel`), or while the document's selection is not
  * collapsed and lies wholly or partly in `box`, `judge` sets neither list of ranges (a change to either re-cuts the text). It remembers that one is owed, and makes it when the hold ends (the press is up and no selection is left in the box, heard by `selectionchange`).
- * Those listeners exist only while a cover is registered; with none, nothing is held, so a cover that goes is never left drawn. The cost, stated plainly: while a selection is held in a post, a line a card has newly swept is not read out of or into a screen reader's view until the selection is let go.
+ * The hold, and the listeners that end it, apply only while a registered cover has its own `reading` (Hot Box's). A cover with no `reading` (Whoops!) is judged on every version change as before, with no hold; when the covers stop being split, nothing stays held or owed, and the judgment is made at once, so a cover that goes is never left drawn. The cost, stated plainly: while a selection is held in a post, a line a card has newly swept is not read out of or into a screen reader's view until the selection is let go.
  *
  * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
  * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
@@ -523,7 +523,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /* Counts the holds that ended, so the Tab and link judgment held with the ranges is made once the hold has ended even where the ranges came out the same. */
   const [released, setReleased] = useState(0);
   const held = useCallback((): boolean => {
-    if (!box || covers.all().length === 0) return false;
+    if (!box || !covers.all().some((c) => c.reading !== undefined)) return false;
     if (pressed.current) return true;
     const sel = box.ownerDocument.getSelection();
     if (!sel || sel.isCollapsed) return false;
@@ -566,9 +566,9 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     return () => box.removeEventListener('pointerdown', onDown, true);
   }, [box, split, covers]);
 
-  /* While a cover is registered: the end of a press and the selection's changes are what end a hold, and judge what was owed. */
+  /* While a cover with its own `reading` is registered: the end of a press and the selection's changes are what end a hold, and judge what was owed. When the covers stop being split the cleanup owes nothing, and the version change that did it judges at once (`held` is then false). */
   useEffect(() => {
-    if (!box || !on) return undefined;
+    if (!box || !split) return undefined;
     const release = () => { if (owed.current && !held()) { judge(); setReleased((n) => n + 1); } };
     const up = () => { pressed.current = false; release(); };
     const doc = box.ownerDocument;
@@ -576,7 +576,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     doc.addEventListener('pointerup', up, true);
     doc.addEventListener('pointercancel', up, true);
     return () => { doc.removeEventListener('selectionchange', release); doc.removeEventListener('pointerup', up, true); doc.removeEventListener('pointercancel', up, true); pressed.current = false; owed.current = false; };
-  }, [box, on, held, judge]);
+  }, [box, split, held, judge]);
 
   /* On the box's size, on the words drawn again and on a picture loading: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
   useLayoutEffect(() => {
@@ -608,7 +608,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     if (!box) return;
     /* A post no cover has been on has nothing to take out or give back: it is not searched, on mount or on any later version. */
     if (!on && !touched.current) return;
-    /* While a selection is held only the selection side of a link's words waits (`data-kb-covered`, `data-kb-quotable`: `released` runs this again). Tab, a screen reader and focus stay live: they replace no text node. */
+    /* While a selection is held only the selection side of a link's words waits (`data-kb-covered`, `data-kb-quotable`: `released` runs this again). What stays live is a link's own attributes and focus (`tabindex`, and focus moving to the card's mark): they replace no text node. The pieces' `aria-hidden` (the `unread` ranges) is held with the ranges. */
     const hold = on && held();
     touched.current = on;
     const hid = reachable(box, on ? isCovered : null, on ? selecting : null, hold);
