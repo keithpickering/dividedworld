@@ -108,41 +108,53 @@ export function dropSlot(slot: HTMLElement): void {
 }
 
 /**
- * The slot for `key` in `band` of the content area `host` stands in (`bodyOf`, engine/ui/cards/body.ts), or in `host`'s own element where it stands in
- * none (no area above it, or a row's layer or cover between). Null until the host is mounted, and while `key` is null. The slot is state, so it
- * arrives with the re-render after the first commit. It is dropped when the component unmounts, when `key` becomes null, and when `band`, `key.play`
- * or `key.piece` change: a new one is asked for first, then the old is dropped, so no committed value is null across the change. `key.at` and
- * `key.beneath` are read when the slot is asked for, and a change to them alone asks for nothing. The area is found once, when the slot is asked
- * for: a host that moves is not followed.
+ * The slot for `key` in `band` of the content area `host` stands in (`bodyOf`, engine/ui/cards/body.ts), or in `host`'s own element where it
+ * stands in none (no area above it, or a row's layer or cover between). Null until the host is mounted, and while `key` is null. The slot is
+ * state, so it arrives with the re-render after the first commit that has both. It is dropped when the component unmounts, when `key` becomes
+ * null, and when `band`, `key.play` or `key.piece` change: a new one is asked for first, and the old is dropped only once the new one is
+ * committed, so no committed value is null across the change and a piece portaled into the old slot is in the new one before the old goes.
+ * `key.at` and `key.beneath` are read when the slot is asked for, and a change to them alone asks for nothing. The area is found once, when the
+ * slot is asked for: a host that moves is not followed, though a host element that is replaced (or mounted late) is asked for again.
  *
- * The one effect that asks is not the one that gives back on unmount: a cleanup that ran before the next ask would drop the old slot first. The held
- * slot is in a ref, and the unmount effect drops it, so StrictMode's mount, cleanup, mount leaves one hold.
+ * The effect that asks runs after every commit and asks only when what it asked for (the host element, the band, the play and the piece) has
+ * changed, since a ref's element changes without a render to say so. It is not the one that gives back on unmount: a cleanup that ran before the
+ * next ask would drop the old slot first. The held slot is in a ref, and the unmount effect drops it, so StrictMode's mount, cleanup, mount leaves
+ * one hold.
  */
 export function useBand(host: RefObject<HTMLElement | null>, band: EffectBand, key: SlotKey | null): HTMLElement | null {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const held = useRef<HTMLElement | null>(null);
-  const latest = useRef(key);
-  latest.current = key;
-  const asked = key !== null;
-  const play = key?.play;
-  const piece = key?.piece;
+  const retired = useRef<HTMLElement[]>([]);
+  const askedFor = useRef<readonly unknown[] | null>(null);
 
   useEffect(() => {
-    const want = latest.current;
-    const old = held.current;
-    let next: HTMLElement | null = null;
     const el = host.current;
-    if (want !== null && el !== null) next = bandSlot(bodyOf(el) ?? el, band, want);
+    const want = el === null ? null : key;
+    const now = [el, band, want?.play, want?.piece];
+    if (askedFor.current !== null && now.every((v, i) => v === askedFor.current![i])) return;
+    askedFor.current = now;
+    const next = want === null ? null : bandSlot(bodyOf(el!) ?? el!, band, want);
+    const old = held.current;
     held.current = next;
+    /* The same element again (a replaced host in the same area) came with one more hold: give it back now, since no new state will commit. */
+    if (old !== null && old === next) dropSlot(old);
+    else if (old !== null) retired.current.push(old);
     setSlot(next);
-    if (old !== null) dropSlot(old);
-  }, [host, band, asked, play, piece]);
+  });
+
+  useEffect(() => {
+    const old = retired.current;
+    retired.current = [];
+    for (const s of old) dropSlot(s);
+  }, [slot]);
 
   useEffect(
     () => () => {
-      const old = held.current;
+      const old = [...retired.current, ...(held.current === null ? [] : [held.current])];
       held.current = null;
-      if (old !== null) dropSlot(old);
+      retired.current = [];
+      askedFor.current = null;
+      for (const s of old) dropSlot(s);
     },
     [],
   );

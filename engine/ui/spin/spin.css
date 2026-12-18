@@ -65,7 +65,7 @@
 }
 
 /*
- * The content area under the band: no overflow and no position. Where it holds a post's words (`data-kb-room`), live or as a moment, it keeps a post's room, a
+ * The content area under the band: no overflow, and no position but the `relative` every content area takes (thread.css, for the effect bands). Where it holds a post's words (`data-kb-room`), live or as a moment, it keeps a post's room, a
  * shorter one than a thread's body (whose height is its postbit's ratio), so an effect on one short line still has the room to play that it has on a post
  * (the owner, 2026-11-21: "spun post needs min height to give its effects respectable room to breathe"). A system line or a notice keeps its own height.
  */

@@ -197,9 +197,9 @@ describe('useBand', () => {
     rerender(inArea(<Probe band="air" k={{ ...KEY, at: '2027-01-01T00:00:00Z', beneath: true }} seen={seen} />));
     expect(lastOf(seen)).toBe(first);
     const area = screen.getByTestId('area');
+    expect(bandLayers(area, 'air')[0]!.children).toHaveLength(1);
     unmount();
-    expect(first.isConnected).toBe(false);
-    expect(area.isConnected).toBe(false);
+    expect(first.parentElement).toBeNull();
   });
 
   test('under StrictMode the holds balance: one component, one hold, gone on unmount', () => {
@@ -211,8 +211,41 @@ describe('useBand', () => {
     expect(slot.isConnected).toBe(true);
     dropSlot(slot);
     expect(slot.isConnected).toBe(false);
-    bandSlot(area, 'air', KEY);
     unmount();
+  });
+
+  test('a host mounted after the key is given gets its slot with the next commit', () => {
+    function Late(props: { shown: boolean; seen: (HTMLElement | null)[] }) {
+      const host = useRef<HTMLDivElement>(null);
+      const slot = useBand(host, 'air', KEY);
+      props.seen.push(slot);
+      return props.shown ? <div ref={host} data-testid="host" /> : null;
+    }
+    const seen: (HTMLElement | null)[] = [];
+    const { rerender } = render(inArea(<Late shown={false} seen={seen} />));
+    expect(lastOf(seen)).toBeNull();
+    rerender(inArea(<Late shown seen={seen} />));
+    const slot = lastOf(seen);
+    expect(slot).not.toBeNull();
+    expect(bandLayers(screen.getByTestId('area'), 'air')[0]!.contains(slot!)).toBe(true);
+  });
+
+  test('on a change of play the old slot goes only once the piece is in the new one', () => {
+    render(inArea(<Probe band="air" k={KEY} portal />));
+    const remove = vi.spyOn(Element.prototype, 'remove');
+    const piecesElsewhere: number[] = [];
+    remove.mockImplementation(function (this: Element) {
+      if (this.hasAttribute('data-kb-band-slot')) {
+        piecesElsewhere.push(Array.from(document.querySelectorAll('[data-testid="piece"]')).filter((p) => !this.contains(p)).length);
+      }
+      this.parentNode?.removeChild(this);
+    });
+    try {
+      render(inArea(<Probe band="air" k={{ ...KEY, play: 'p2' }} portal />), { container: screen.getByTestId('area').parentElement! });
+    } finally {
+      remove.mockRestore();
+    }
+    expect(piecesElsewhere).toEqual([1]);
   });
 
   test('the area is found once per ask: a host that moves is not followed', () => {

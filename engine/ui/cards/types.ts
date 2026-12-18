@@ -245,14 +245,15 @@ export interface Obscured {
  * `children` in a `TextLayer` (engine/ui/bbcode/layers.tsx) with runs at offsets into the post's visible text
  * (engine/bbcode/visible.ts), the same offsets its rules read on the server, and the BBCode renderer inside draws them.
  *
- * An effect that draws a piece outside the words (a head, a sign, a splat) does not stack it with a z-index among the wraps, where a wrap above it that starts a stacking context of
- * its own (a `filter`, a `transform`) would trap it. It asks for a slot in one of the five bands of the content area it stands in with `useBand(host, band, key)`
- * (engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md): `host` is a ref to an element the effect renders, `band` is `ground`, `surface`, `thrown`,
- * `air` or `screen` (bottom to top, the words between `ground` and `surface`), and `key` names the play (`play`, `at`, and `piece` where one play draws two pieces in a band,
- * `beneath` to lie lowest in the band), or is null for no slot. The slot is null on the first render and arrives with the next; the effect portals its piece into it
- * (`createPortal(piece, slot)`), and events and context pass through the portal as through any child. Where the host is in no content area, or in a row's layer or cover,
- * the slot is made in the host element itself. Two effects asking the same band and key share one slot, and the engine drops it, and the layer with the last slot, when the
- * effect unmounts or its key goes null.
+ * An effect that draws a piece outside the words (a head, a sign, a splat) does not stack it with a z-index among the wraps, where a wrap above it
+ * that starts a stacking context of its own (a `filter`, a `transform`) would trap it. It asks for a slot in one of the five bands of the content area
+ * it stands in with `useBand(host, band, key)` (engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md): `host` is a ref to an
+ * element the effect renders, `band` is `ground`, `surface`, `thrown`, `air` or `screen` (bottom to top, the words between `ground` and `surface`),
+ * and `key` names the play (`play`, `at`, and `piece` where one play draws two pieces in a band, `beneath` to lie lowest in the band), or is null for
+ * no slot. The slot is null on the first render and arrives with the next; the effect portals its piece into it (`createPortal(piece, slot)`), and
+ * events and context pass through the portal as through any child. Where the host is in no content area, or in a row's layer or cover, the slot is
+ * made in the host element itself. Two effects asking the same band and key share one slot, and the engine drops it, and the layer with the last slot,
+ * when the effect unmounts or its key goes null.
  */
 export interface EffectProps {
   /** The post, as every reader sees it now (its current words included). */
