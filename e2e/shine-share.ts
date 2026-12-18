@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { frameArea } from './framed.ts';
+import { inBand } from './bands.ts';
 
 /**
  * What e2e/shine.spec.ts holds a shine host's cost to, shared so that e2e/origin-effects.spec.ts holds the ORIGIN box's foil to the same bound and not to a copy of it: the screen area a
@@ -138,7 +139,8 @@ export async function fireBursts(page: Page): Promise<void> {
        if the framing left it out, as for a post taller than the window; and looked at often: a burst is in the air for a second or two. */
     await expect.poll(async () => {
       await frameArea(bombs.nth(i).locator('xpath=ancestor::*[contains(@class, "kb-act-main")][1]'));
-      await bombs.nth(i).locator('.dw-glitter-origin').evaluate((el) => {
+      /* The burst point stands on the glitter's surface in the `ground` band and the burst's canvas in the `air` band of the post's area (e2e/bands.ts). */
+      await inBand(bombs.nth(i), 'ground', '.dw-glitter-origin').evaluate((el) => {
         const root = document.documentElement;
         const top = Number.parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
         const hud = Number.parseFloat(root.style.getPropertyValue('--kb-hud-measured')) || 0;
@@ -146,7 +148,7 @@ export async function fireBursts(page: Page): Promise<void> {
         const r = el.getBoundingClientRect();
         if (r.bottom <= top || r.top >= window.innerHeight - foot) window.scrollBy(0, (r.top + r.bottom) / 2 - (top + window.innerHeight - foot) / 2);
       });
-      return bombs.nth(i).locator('canvas.dw-glitter-over').evaluate((c: HTMLCanvasElement) => c.width);
+      return inBand(bombs.nth(i), 'air', 'canvas.dw-glitter-over').evaluate((c: HTMLCanvasElement) => c.width);
     }, { message: `Glitter Bomb post ${i}'s burst is in the air`, intervals: [50] }).toBeGreaterThan(0);
   }
 }
