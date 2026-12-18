@@ -11,15 +11,15 @@
  * all of them: the cost of the check no longer grows with the size of the PR.
  *
  * The sample. The mutants Stryker's own instrumenter places on the changed ranges are listed in this process
- * (`enumerateMutants`; a string written at module level is left out, `isModuleString`), and `sampleMutants` picks one on each
- * line, at most SAMPLE_LIMIT lines, by a hash of the line's words (`sampleRank`), so a pick does not move when a line is
- * inserted above it. When more lines have a pick than the limit, the picks are dealt across the files: the files in path
- * order, each file's lines by ascending rank, one line of each file a round, until the limit, so no file takes more than
- * its share while another has lines left. The dev and test doubles (`DOUBLES`: the fake data layer, the demo seed, the web
- * fixtures, `*.fixture(s).ts(x)` and `test-*.ts(x)`) are left out with the test files: none runs in a player's build, and
- * each is held by its own tests. A changed file with no pick (a type, an interface, module-level strings) brings no tests and is
- * logged with its path and `0 sampled`; when no file has a pick, nothing runs. A pick that runs only as its file loads
- * stays in the sample, and is held to no test (below).
+ * (`enumerateMutants`; a string written at module level is left out, `isModuleString`), and `sampleMutants` picks one
+ * on each line, at most SAMPLE_LIMIT lines, by a hash of the line's words (`sampleRank`), so a pick does not move when
+ * a line is inserted above it. When more lines have a pick than the limit, the picks are dealt across the files: the
+ * files in path order, each file's lines by ascending rank, one line of each file a round, until the limit, so no file
+ * takes more than its share while another has lines left. The dev and test doubles (`DOUBLES`: the fake data layer, the
+ * demo seed, the web fixtures, `*.fixture(s).ts(x)` and `test-*.ts(x)`) are left out with the test files: none runs in
+ * a player's build, and each is held by its own tests. A changed file with no pick (a type, an interface, module-level
+ * strings) brings no tests and is logged with its path and `0 sampled`; when no file has a pick, nothing runs. A pick
+ * that runs only as its file loads stays in the sample, and is held to no test (below).
  *
  * What a run mutates. Each Stryker run is given the picks as `mutate` entries (`sampleEntry`: the pick's span, line and
  * column), and the sample ignorer (tools/stryker-sample.mjs, named in `ignorers` and loaded through `plugins`, and given
@@ -30,11 +30,12 @@
  * and no estimate.
  *
  * The tests for a changed file with a pick are (a) the test files that import it directly (a relative import that
- * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from the same
- * diff: the acceptance tests and the builder's own) whose imports reach the file, transitively (`testsFor`). Other tests
- * are not followed through other modules: a hub file is reached by a whole suite, and the owner chose to hold a PR's tests
- * to the files they reach. A sweep (`SWEEPS`: the tests that render every story or screen) is never one of them, whether it
- * imports the file or is the PR's own; a file left with no other test runs under the command that tests nothing. Stryker is given the files (`testFiles` for the vitest run, the command's argv for the node run),
+ * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from
+ * the same diff: the acceptance tests and the builder's own) whose imports reach the file, transitively (`testsFor`).
+ * Other tests are not followed through other modules: a hub file is reached by a whole suite, and the owner chose to
+ * hold a PR's tests to the files they reach. A sweep (`SWEEPS`: the tests that render every story or screen) is never
+ * one of them, whether it imports the file or is the PR's own; a file left with no other test runs under the command
+ * that tests nothing. Stryker is given the files (`testFiles` for the vitest run, the command's argv for the node run),
  * so it runs only those. The tests split by runner:
  *
  *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes):
@@ -51,9 +52,10 @@
  * files (`testBudget`), chosen by `budgetTests` from each file's list (`rankTests`: a namesake first, then the nearest
  * folders, then path order): every test the PR adds or changes that is in a list, then each file's first test, then
  * round-robin over the files until the budget is spent. The first two steps hold past the budget, so a file with tests
- * never ends with none. A file is held to its nearest few: the round-robin takes only the first NEAREST_PER_FILE (6) of its
- * ranked tests that are not the PR's, and a chosen test is listed for every file whose nearest few hold it. Which runs a file is in is decided by its lists before budgeting. A runner whose budget left
- * tests out says so in one log line starting `budget:`; each file's line says `<chosen> of <found>` for each runner.
+ * never ends with none. A file is held to its nearest few: the round-robin takes only the first NEAREST_PER_FILE (6) of
+ * its ranked tests that are not the PR's, and a chosen test is listed for every file whose nearest few hold it. Which
+ * runs a file is in is decided by its lists before budgeting. A runner whose budget left tests out says so in one log
+ * line starting `budget:`; each file's line says `<chosen> of <found>` for each runner.
  *
  * The cap. The whole check has CHECK_LIMIT_MINUTES (30), from the moment `checkMutants` starts (`--limit-minutes N` sets it).
  * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it is a
@@ -116,7 +118,8 @@ const NOT_PRODUCTION = /\.(?:test|spec|stories|acceptance)\.|\.d\.ts$|(?:^|\/)__
 
 /**
  * The added lines of a `git diff -U0`, as `{ file, ranges: [[start, end], ...] }` (1-based, inclusive), for production
- * TypeScript only, leaving out a test file and a double (`DOUBLES`). A deleted file and a hunk that adds nothing have no ranges.
+ * TypeScript only, leaving out a test file and a double (`DOUBLES`). A deleted file and a hunk that adds nothing have
+ * no ranges.
  * @param {string} diff
  * @returns {{ file: string, ranges: [number, number][] }[]}
  */
@@ -246,9 +249,10 @@ export function reachable(test, read) {
 }
 
 /**
- * The test files that cover `file`, split by runner: those in `testFiles` whose relative import names `file` directly (or
- * the `index` of a directory it is), and those the PR itself adds or changes (`prTests`, from `changedTests`) whose
- * imports reach `file`, transitively. A sweep (`SWEEPS`) is never returned. Other tests are not followed through other modules.
+ * The test files that cover `file`, split by runner: those in `testFiles` whose relative import names `file` directly
+ * (or the `index` of a directory it is), and those the PR itself adds or changes (`prTests`, from `changedTests`) whose
+ * imports reach `file`, transitively. A sweep (`SWEEPS`) is never returned. Other tests are not followed through other
+ * modules.
  * @param {string} file
  * @param {string[]} testFiles
  * @param {(f: string) => string | null | undefined} read  a file's text, or null when it is not there
@@ -458,10 +462,11 @@ export function rankTests(file, tests) {
  */
 export function budgetTests(lists, prTests, budget) {
   const limit = Number.isNaN(budget) || budget < 0 ? 0 : Math.floor(budget);
-  const files = [...lists].sort((x, y) => (x.file < y.file ? -1 : x.file > y.file ? 1 : 0))
-    .map((l) => ({ file: l.file, ranked: rankTests(l.file, l.tests) }));
   const pr = new Set(prTests);
-  for (const f of files) f.nearest = f.ranked.filter((t) => !pr.has(t)).slice(0, NEAREST_PER_FILE);
+  const files = [...lists].sort((x, y) => (x.file < y.file ? -1 : x.file > y.file ? 1 : 0)).map((l) => {
+    const ranked = rankTests(l.file, l.tests);
+    return { file: l.file, ranked, nearest: ranked.filter((t) => !pr.has(t)).slice(0, NEAREST_PER_FILE) };
+  });
   const chosen = new Set();
   for (const f of files) for (const t of f.ranked) if (pr.has(t)) chosen.add(t);
   for (const f of files) if (f.ranked.length) chosen.add(f.ranked[0]);
@@ -473,7 +478,7 @@ export function budgetTests(lists, prTests, budget) {
       if (next !== undefined) { chosen.add(next); more = true; }
     }
   }
-  return files.map((f) => ({ file: f.file, tests: f.ranked.filter((t) => pr.has(t) || f.ranked[0] === t || (chosen.has(t) && f.nearest.includes(t))) }));
+  return files.map((f) => ({ file: f.file, tests: f.ranked.filter((t) => pr.has(t) || (chosen.has(t) && f.nearest.includes(t))) }));
 }
 
 /** The most mutants one check samples: one on each line, at most this many lines. */
@@ -578,9 +583,10 @@ export function sampleRank(file, lineText, mutatorName, replacement, occurrence)
 /**
  * One candidate on each line, at most `limit` lines. A candidate's occurrence is its index among the same file's
  * candidates (in `byLocation` order) with the same trimmed line text, mutatorName and replacement, so a rank depends on
- * the line's words and not its number. On each line the lowest `sampleRank` is picked; when more than `limit` lines have
- * a pick, the picks are dealt across the files: the files in string order, each file's lines in ascending rank, one line
- * of each file that has one left a round, until `limit`. Sorted as `enumerateMutants` sorts. `limit` is floored; under 1 or NaN it is 1.
+ * the line's words and not its number. On each line the lowest `sampleRank` is picked; when more than `limit` lines
+ * have a pick, the picks are dealt across the files: the files in string order, each file's lines in ascending rank,
+ * one line of each file that has one left a round, until `limit`. Sorted as `enumerateMutants` sorts. `limit` is
+ * floored; under 1 or NaN it is 1.
  * @param {Candidate[]} candidates
  * @param {(file: string) => string | null} read  the same files `enumerateMutants` read; one that is gone throws
  * @param {number} [limit]
