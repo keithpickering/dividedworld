@@ -204,7 +204,7 @@ try {
 {
   const dir = 'docs/plans/2026-01-01-x-acceptance';
   const other = 'docs/plans/2026-02-02-y-acceptance';
-  const mk = (d, targets) => ({ dir: d, manifest: { files: targets.map(([target, kind]) => ({ target, kind })) } });
+  const mk = (d, targets) => ({ dir: d, manifest: { files: targets.map(([target, kind]) => ({ target, kind, task: '1' })) } });
   const packs = [mk(dir, [['src/a.acceptance.test.ts', 'test'], ['src/a.ts', 'stub']]), mk(other, [['src/b.acceptance.test.ts', 'test']])];
   /* `git diff --name-status -z`: the tab-and-newline notation below becomes NUL-separated fields. */
   const z = (text) => text.split('\n').filter(Boolean).map((l) => l.split('\t').join('\0')).join('\0') + '\0';
@@ -213,7 +213,7 @@ try {
   let r = sel(`A\t${dir}/manifest.json\nA\t${dir}/files/src/a.ts\nM\tdocs/plans/2026-01-01-x-plan.md`);
   check('a diff adding a manifest is planned', r.planned.join() === dir && r.laid.length === 0 && r.amended.length === 0, JSON.stringify(r));
   r = sel('A\tsrc/a.acceptance.test.ts\nA\tsrc/a.ts');
-  check('a diff adding a laid test is laid, only for its pack', r.laid.join() === dir && r.planned.length === 0, JSON.stringify(r));
+  check('a diff adding a laid test is laid, only for its pack', r.laid.join() === `${dir}:1` && r.planned.length === 0, JSON.stringify(r));
   r = sel(`A\t${dir}/amendments/01-a.acceptance.test.ts\nA\t${dir}/amendments/README.md`);
   check('a diff adding an amendment is amended, with its pack, and the README is not one', r.amended.length === 1 && r.amended[0].pack === dir && r.amended[0].file === `${dir}/amendments/01-a.acceptance.test.ts`, JSON.stringify(r));
   r = sel(`M\tdocs/plans/2026-01-01-x-plan.md\nM\t${dir}/files/src/a.ts\nA\tsrc/a.ts`);
@@ -247,7 +247,7 @@ try {
   r = sel('D\tsrc/a.ts');
   check('deleting a stub is not a removal', r.removed.length === 0, JSON.stringify(r));
   r = sel('R100\tsrc/old.test.ts\tsrc/b.acceptance.test.ts');
-  check('a rename into a laid test name is laid', r.laid.join() === other, JSON.stringify(r));
+  check('a rename into a laid test name is laid', r.laid.join() === `${other}:1`, JSON.stringify(r));
 }
 
 /* select, run on a scratch repo with a base and a head. */
@@ -284,7 +284,7 @@ try {
   const ok = cli('select', '--base', 'HEAD~1');
   let parsed = null;
   try { parsed = JSON.parse(ok.out); } catch {}
-  check('select prints planned, laid and amended as JSON', ok.code === 0 && parsed && parsed.planned.join() === pdir && parsed.laid.join() === pdir && parsed.amended.length === 1 && parsed.amended[0].pack === pdir && parsed.amended[0].file === `${pdir}/amendments/01-level.acceptance.test.ts` && Array.isArray(parsed.removed) && parsed.removed.length === 0, ok.out);
+  check('select prints planned, laid and amended as JSON', ok.code === 0 && parsed && parsed.planned.join() === pdir && parsed.laid.join() === `${pdir}:1` && parsed.amended.length === 1 && parsed.amended[0].pack === pdir && parsed.amended[0].file === `${pdir}/amendments/01-level.acceptance.test.ts` && Array.isArray(parsed.removed) && parsed.removed.length === 0, ok.out);
   /* A test deleted in a later commit is removed; an empty amendment with its README line in the same commit excuses it. */
   const removedAt = (extra) => {
     sh(['reset', '-q', '--hard', 'HEAD']);
@@ -308,6 +308,106 @@ try {
   check('select refuses a --base that looks like an option', bad.code !== 0 && !fs.existsSync(path.join(base, 'x')), bad.out);
   const missing = cli('select', '--base', 'no-such-ref');
   check('select refuses a ref that does not resolve', missing.code !== 0, missing.out);
+}
+
+/* layPack's opts.tasks: a pack of two tasks (good, with its stub and test of task 2 added), laid by task. */
+{
+  const two = () => spoiled((m) => {
+    m.files.find((f) => f.target === 'src/level.acceptance.test.ts').task = '2';
+    m.files.find((f) => f.target === 'src/level.ts').task = '2';
+  });
+  const w = two();
+  const written = layPack(w.pack, w.root, w.root, { tasks: ['1'] });
+  check('opts.tasks lays only the entries of those tasks, in manifest order', written.join() === 'e2e/flow.acceptance.spec.ts,supabase/tests/0042-thing.holds.acceptance.sql,src/greet.txt' && !fs.existsSync(path.join(w.root, 'src/level.acceptance.test.ts')) && !fs.existsSync(path.join(w.root, 'src/level.ts')), written.join());
+  const w2 = two();
+  fs.mkdirSync(path.join(w2.root, 'e2e'), { recursive: true });
+  fs.writeFileSync(path.join(w2.root, 'e2e/flow.acceptance.spec.ts'), 'earlier\n');
+  const w2laid = layPack(w2.pack, w2.root, w2.root, { tasks: ['2'] });
+  check('opts.tasks: an existing target of a task not asked for is no refusal and is left alone', w2laid.join() === 'src/level.acceptance.test.ts,src/level.ts' && fs.readFileSync(path.join(w2.root, 'e2e/flow.acceptance.spec.ts'), 'utf8') === 'earlier\n', w2laid.join());
+  const w3 = two();
+  const before3 = listing(w3.root);
+  const m9 = thrown(() => layPack(w3.pack, w3.root, w3.root, { tasks: ['2', '9'] }));
+  check('opts.tasks naming a task with no entry is refused, naming it, and nothing is laid', m9 !== null && m9.includes('9') && listing(w3.root) === before3, String(m9));
+  const m0 = thrown(() => layPack(w3.pack, w3.root, w3.root, { tasks: [] }));
+  check('an empty opts.tasks is refused, and nothing is laid', m0 !== null && listing(w3.root) === before3, String(m0));
+  /* The patch of task 1 moved on the base: opts.tasks tries it 3-way, a conflict names the target and says so. */
+  const patchRoot = (line) => {
+    const x = two();
+    const target = path.join(x.root, 'src/greet.txt');
+    fs.writeFileSync(target, line);
+    return { x, target };
+  };
+  const orig = fs.readFileSync(path.join(fresh().root, 'src/greet.txt'), 'utf8');
+  const lines = orig.split('\n');
+  const farEdit = (lines.length > 6 ? [...lines.slice(0, -2), 'tail changed', ''] : lines).join('\n');
+  const { x: moved, target: movedTarget } = patchRoot(farEdit);
+  const strictMsg = thrown(() => layPack(moved.pack, moved.root, moved.root, { tasks: ['1'] }));
+  check('opts.tasks without a moved patch lays, or refuses with the patches message (the fixture decides)', strictMsg === null || strictMsg.includes('src/greet.txt'), String(strictMsg));
+  const { x: conflicted } = patchRoot('a line the patch cannot be merged into\nanother\n');
+  const cMsg = thrown(() => layPack(conflicted.pack, conflicted.root, conflicted.root, { tasks: ['1'] }));
+  check('opts.tasks: a patch that cannot apply, strictly or 3-way, is refused naming its target', cMsg !== null && cMsg.includes('src/greet.txt'), String(cMsg));
+  void movedTarget;
+}
+
+/* The lay command: --pr, --task and the usage. */
+{
+  const setup = (plan) => {
+    const w = spoiled((m) => {
+      m.files.find((f) => f.target === 'src/level.acceptance.test.ts').task = '2';
+      m.files.find((f) => f.target === 'src/level.ts').task = '2';
+    });
+    const rel = path.join('docs/plans', 'p-plan.md');
+    fs.mkdirSync(path.join(w.root, 'docs/plans'), { recursive: true });
+    fs.writeFileSync(path.join(w.root, rel), plan);
+    const mp = path.join(w.pack, 'manifest.json');
+    const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+    m.plan = rel;
+    fs.writeFileSync(mp, JSON.stringify(m, null, 2));
+    return w;
+  };
+  const run = (w, ...args) => {
+    try {
+      return { code: 0, out: execFileSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'acceptance.mjs'), ...args], { cwd: w.root, stdio: ['ignore', 'pipe', 'pipe'] }).toString(), err: '' };
+    } catch (e) {
+      return { code: e.status, out: String(e.stdout), err: String(e.stderr) };
+    }
+  };
+  const plan = '# P\n\n## Task 1. a\n\nPR: 1\n\n## Task 2. b\n\nPR: 2\n\n## Task 3. by eye\n\nPR: 2\n';
+  const a = setup(plan);
+  const r1 = run(a, 'lay', a.pack, '--pr', '2');
+  check('lay --pr 2 lays the PR\'s tasks that have entries, skipping a by-eye task', r1.code === 0 && r1.out.includes('wrote src/level.acceptance.test.ts') && !r1.out.includes('flow.acceptance'), r1.out + r1.err);
+  const b = setup(plan);
+  const r2 = run(b, 'lay', b.pack, '--pr', '5');
+  check('lay --pr n of a PR the plan does not have exits 1, naming n', r2.code === 1 && r2.err.includes('5') && !fs.existsSync(path.join(b.root, 'src/level.ts')), r2.err);
+  const c = setup('# P\n\n## Task 3. by eye\n\nPR: 1\n\n## Task 4. b\n\nPR: 2\n');
+  const r3 = run(c, 'lay', c.pack, '--pr', '1');
+  check('lay --pr n of a PR with no entry lays nothing, says so and exits 0', r3.code === 0 && /nothing/i.test(r3.out + r3.err) && !r3.out.includes('wrote '), r3.out + r3.err);
+  const d = setup(plan);
+  const r4 = run(d, 'lay', d.pack, '--task', '1');
+  check('lay --task lays those tasks', r4.code === 0 && r4.out.includes('wrote e2e/flow.acceptance.spec.ts') && !fs.existsSync(path.join(d.root, 'src/level.ts')), r4.out + r4.err);
+  const r5 = run(d, 'lay', d.pack, '--task', '7');
+  check('lay --task naming a task with no entry exits 1, naming it', r5.code === 1 && r5.err.includes('7'), r5.err);
+  for (const args of [['--pr', '1', '--task', '1'], ['--pr'], ['--task'], ['--pr', '0'], ['--pr', '1.5'], ['--bogus']]) {
+    const e = setup(plan);
+    const r = run(e, 'lay', e.pack, ...args);
+    check(`lay ${args.join(' ')} exits 2 with a usage line naming --pr and --task`, r.code === 2 && r.err.includes('--pr') && r.err.includes('--task') && !fs.existsSync(path.join(e.root, 'src/level.ts')), r.err);
+  }
+  const f = setup(plan);
+  const r6 = run(f, 'lay', f.pack);
+  check('lay <pack> alone still lays the whole pack', r6.code === 0 && r6.out.includes('wrote src/level.ts') && r6.out.includes('wrote e2e/flow.acceptance.spec.ts'), r6.out + r6.err);
+}
+
+/* packsFor: `laid` is `<dir>:<ids>`, each task once, in manifest order. */
+{
+  const dir = 'docs/plans/2026-01-01-x-acceptance';
+  const manifest = { files: [
+    { target: 't/a.acceptance.test.ts', task: '3', kind: 'test' },
+    { target: 't/b.acceptance.test.ts', task: '1', kind: 'test' },
+    { target: 't/c.acceptance.test.ts', task: '3', kind: 'test' },
+  ] };
+  const added = (...ps) => ps.map((p) => ({ status: 'A', path: p }));
+  const r = packsFor(added('t/c.acceptance.test.ts', 't/b.acceptance.test.ts', 't/a.acceptance.test.ts'), [{ dir, manifest }], () => { throw new Error('none'); });
+  check('packsFor: laid is <dir>:<ids>, each task once, in manifest order', r.laid.join('|') === `${dir}:3,1`, JSON.stringify(r.laid));
 }
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });

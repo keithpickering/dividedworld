@@ -2,7 +2,10 @@
  * The acceptance pack: readPack validates a pack's manifest.json, layPack lays the pack's
  * tests and stubs into a tree. packsFor says which packs a PR brings.
  *
- *   node tools/acceptance.mjs lay <pack>              lay the pack into the working tree
+ *   node tools/acceptance.mjs lay <pack>              lay the whole pack into the working tree
+ *   node tools/acceptance.mjs lay <pack> --pr <n>     lay the tasks of PR n of the pack's plan (planPrs); a task with no
+ *                                                     manifest entry (by eye) is skipped, and a PR with none lays nothing
+ *   node tools/acceptance.mjs lay <pack> --task <id>[,<id>]   lay those tasks
  *   node tools/acceptance.mjs select --base <ref>     print the packs a PR plans, lays, amends and removes tests from, as JSON
  *
  * A removal is legitimate only as an empty amendment (see check-acceptance); the acceptance workflow
@@ -198,11 +201,22 @@ const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['igno
  * pack was written. The 3-way check is read first, before anything is written: `--3way --check` exits 0 even when it would leave
  * conflicts, so its report ("Applied patch to 'x' with conflicts") is what is read, and a patch that conflicts throws, naming the
  * target and saying it conflicts. A clean 3-way apply is laid, and stages the file in `destRoot`'s index, so it is for a throwaway tree.
+ *
+ * With `opts.tasks` (task ids) only the entries of those tasks are read and laid, tests, stubs and stub patches alike, and the
+ * targets returned are theirs, in manifest order: an entry of another task is never read or written, so a test an earlier PR of
+ * the plan laid is no refusal. A task with no entry, and an empty list, are Errors. Laying one PR's tasks is the case `threeWay`
+ * exists for (main has moved since the pack was written), so `opts.tasks` implies it.
  */
 export function layPack(dir, destRoot = process.cwd(), packRoot = destRoot, opts = {}) {
   const root = destRoot;
   const manifest = readPack(dir, packRoot);
-  const entries = manifest.files;
+  let entries = manifest.files;
+  if (opts.tasks) {
+    if (!opts.tasks.length) throw new Error('opts.tasks is empty: name at least one task to lay');
+    for (const t of opts.tasks) if (!entries.some((e) => e.task === t)) throw new Error(`task ${t} has no entry in ${dir}/manifest.json`);
+    entries = entries.filter((e) => opts.tasks.includes(e.task));
+  }
+  const threeWayOk = opts.threeWay || Boolean(opts.tasks);
   const patches = entries.filter((e) => e.kind === 'stub-patch');
   for (const e of entries) {
     if (e.kind !== 'stub-patch' && fs.existsSync(path.join(root, e.target))) {
@@ -217,7 +231,7 @@ export function layPack(dir, destRoot = process.cwd(), packRoot = destRoot, opts
       git(root, ['apply', '--check', ...sources]);
     } catch (err) {
       const strict = String(err.stderr || err.message).trim();
-      if (!opts.threeWay) throw new Error(`${patches.map((e) => e.target).join(', ')}: the patches do not apply (${strict})`);
+      if (!threeWayOk) throw new Error(`${patches.map((e) => e.target).join(', ')}: the patches do not apply (${strict})`);
       const r3 = spawnSync('git', ['apply', '--3way', '--check', ...sources], { cwd: root, encoding: 'utf8', env: GIT_ENV });
       const said = `${r3.stderr}${r3.stdout}`.trim();
       if (r3.status !== 0) throw new Error(`${patches.map((e) => e.target).join(', ')}: the patches do not apply, strictly or 3-way (${strict}; ${said})`);
@@ -263,8 +277,9 @@ export function parseNameStatus(text) {
 }
 
 /**
- * Which packs a PR brings: { planned, laid, amended, removed }. `planned` and `laid` are pack dirs, for an
- * added (A) or renamed-in (R, C) manifest or `test` target. `amended` is each added amendment file with its
+ * Which packs a PR brings: { planned, laid, amended, removed }. `planned` is a pack dir, for an added (A) or renamed-in
+ * (R, C) manifest. `laid` is `<dir>:<ids>` for an added or renamed-in `test` target: the comma-joined task ids of the tests
+ * the change adds, each once, in the order the manifest first names them (check-acceptance-red proves those tasks red). `amended` is each added amendment file with its
  * pack. `removed` is each `test` target the PR deletes (D) or renames away from, with `amendment: true` only
  * when the PR also adds the newest amendment for that target and it is empty (an empty amendment means
  * "removed", and the owner merges it). An amendment pairs with a test only through the line of
@@ -285,7 +300,8 @@ export function packsFor(changed, packs, read = (p) => fs.readFileSync(p, 'utf8'
   for (const { dir, manifest } of packs) {
     if (set.has(`${dir}/manifest.json`)) planned.push(dir);
     const tests = (manifest.files || []).filter((f) => f.kind === 'test');
-    if (tests.some((f) => set.has(f.target))) laid.push(dir);
+    const ids = [...new Set(tests.filter((f) => set.has(f.target)).map((f) => f.task))];
+    if (ids.length) laid.push(`${dir}:${ids.join(',')}`);
     const ams = added.filter((file) => file.startsWith(`${dir}/amendments/`) && file !== `${dir}/amendments/README.md`);
     for (const file of ams) amended.push({ pack: dir, file });
     let readmeLines = [];
@@ -320,11 +336,36 @@ export function packsFor(changed, packs, read = (p) => fs.readFileSync(p, 'utf8'
   return { planned, laid, amended, removed };
 }
 
+const USAGE = 'usage: node tools/acceptance.mjs lay <pack> [--pr <n> | --task <id>[,<id>]] | select --base <ref>';
+
+/** The `lay` command's arguments: { pack, pr, tasks } with at most one of pr (a positive integer) and tasks, or null for any other form. */
+function parseLay(rest) {
+  const [pack, ...opts] = rest;
+  if (!pack || pack.startsWith('--')) return null;
+  if (!opts.length) return { pack, pr: null, tasks: null };
+  if (opts.length !== 2) return null;
+  const [flag, value] = opts;
+  if (flag === '--pr' && /^[1-9]\d*$/.test(value)) return { pack, pr: Number(value), tasks: null };
+  if (flag === '--task' && /^[^,\s-][^,\s]*(,[^,\s]+)*$/.test(value)) return { pack, pr: null, tasks: value.split(',') };
+  return null;
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const [cmd, ...rest] = process.argv.slice(2);
   try {
-    if (cmd === 'lay' && rest.length === 1) {
-      for (const t of layPack(rest[0], process.cwd())) console.log('wrote ' + t);
+    const lay = cmd === 'lay' ? parseLay(rest) : null;
+    if (lay) {
+      const root = process.cwd();
+      let tasks = lay.tasks;
+      if (lay.pr !== null) {
+        const manifest = readPack(lay.pack, root);
+        const { prs } = planPrs(fs.readFileSync(path.join(root, manifest.plan), 'utf8'));
+        const entry = prs.find((p) => p.pr === lay.pr);
+        if (!entry) throw new Error(`--pr ${lay.pr}: the plan has no PR ${lay.pr}`);
+        tasks = entry.tasks.filter((t) => manifest.files.some((f) => f.task === t));
+        if (!tasks.length) console.log(`PR ${lay.pr} lays nothing: none of its tasks has an acceptance entry`);
+      }
+      if (!tasks || tasks.length) for (const t of layPack(lay.pack, root, root, tasks ? { tasks } : {})) console.log('wrote ' + t);
     } else if (cmd === 'select' && rest.length === 2 && rest[0] === '--base') {
       const root = process.cwd();
       let resolved;
@@ -339,7 +380,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       const packs = dirs.map((d) => ({ dir: `docs/plans/${d}`, manifest: readPack(path.join(plans, d), root) }));
       console.log(JSON.stringify(packsFor(changed, packs, (f) => fs.readFileSync(path.join(root, f), 'utf8'))));
     } else {
-      console.error('usage: node tools/acceptance.mjs lay <pack> | select --base <ref>');
+      console.error(USAGE);
       process.exit(2);
     }
   } catch (e) {

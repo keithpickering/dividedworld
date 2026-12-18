@@ -3,6 +3,7 @@
  * `[holds]` are not.
  *
  *   node tools/check-acceptance-red.mjs --base <ref> <pack>...          (pack: docs/plans/<date>-<slug>-acceptance)
+ *   node tools/check-acceptance-red.mjs --base <ref> <pack>:<id>[,<id>]...   (only those tasks of the pack: one PR of a plan)
  *   node tools/check-acceptance-red.mjs --base <ref> --typecheck=<npm script | none> <pack>...
  *   node tools/check-acceptance-red.mjs --base <ref> --amended <pack>...   (a pack a PR lays: its tests as amended)
  *
@@ -41,6 +42,11 @@
  * laid over them, or they are deleted where it is empty, and the type check runs again. Their cases are not judged. A stub of the pack being laid can change a type that an earlier
  * pack's laid test uses (a `summary` that may now be a function), and the head's amendment of that test is how it reads
  * now; without this the base's old text fails the type check for a reason the head has already answered.
+ *
+ * A pack argument may name tasks, `<pack>:<id>[,<id>]` (what `acceptance.mjs select` prints for a laid pack): only those
+ * tasks' entries are laid on the base and only their tests are judged. A plan's later PR lays its own tasks, and the tests
+ * an earlier PR laid are already on the base, so they are neither laid again (layPack would refuse the existing target) nor
+ * judged. A task id with no manifest entry is a problem naming it. A pack with no tasks is the whole pack.
  *
  * Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref, Postgres and a browser. Its judgment
  * and its parsers, and one real run on a fixture pack, are driven red in the build by tools/test-acceptance-red.mjs.
@@ -352,17 +358,20 @@ export function typeErrorsByFile(output) {
 
 /**
  * The check. `typecheck` is the command run in the worktree after the packs are laid (an array: command, then args),
- * or null for none. `amended` lays each test as its newest amendment (layAmended). Returns { ok, verdicts, problems };
- * `log` receives each line.
- * @param {{ base: string, packs: string[], typecheck?: string[] | null, amended?: boolean, root?: string, log?: (line: string) => void }} o
+ * or null for none. `amended` lays each test as its newest amendment (layAmended). A pack is a directory (the whole pack) or
+ * `{ dir, tasks }` (`tasks` null for the whole pack). Returns { ok, verdicts, problems }; `log` receives each line.
+ * @param {{ base: string, packs: (string | { dir: string, tasks: string[] | null })[], typecheck?: string[] | null, amended?: boolean, root?: string, log?: (line: string) => void }} o
  */
-export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typecheck'], amended = false, root = ROOT, log = console.log }) {
+export async function checkRed({ base, packs: given, typecheck = ['npm', 'run', 'typecheck'], amended = false, root = ROOT, log = console.log }) {
   const problems = [];
   const tests = [];
-  for (const pack of packs) {
-    const manifest = readPack(pack, root);
-    for (const e of manifest.files) if (e.kind === 'test' && !tests.includes(e.target)) tests.push(e.target);
+  const packs = given.map((p) => (typeof p === 'string' ? { dir: p, tasks: null } : p));
+  for (const { dir, tasks } of packs) {
+    const manifest = readPack(dir, root);
+    for (const t of tasks ?? []) if (!manifest.files.some((e) => e.task === t)) problems.push(`${dir}: task ${t} has no entry in the manifest`);
+    for (const e of manifest.files) if (e.kind === 'test' && (!tasks || tasks.includes(e.task)) && !tests.includes(e.target)) tests.push(e.target);
   }
+  if (problems.length) return { ok: false, verdicts: [], problems };
   if (!tests.length) return { ok: false, verdicts: [], problems: ['the packs lay no acceptance test, so nothing is proven red'] };
 
   /* The base is resolved first, to a commit, so that a name that starts with `-` is never an option to git. */
@@ -384,17 +393,17 @@ export async function checkRed({ base, packs, typecheck = ['npm', 'run', 'typech
     if (add.status !== 0) return { ok: false, verdicts: [], problems: [`git worktree add ${base} failed: ${firstLine(add.stderr)}`] };
     added = true;
     linkModules(root, wt);
-    for (const pack of packs) {
-      const laid = (amended ? layAmended : layPack)(pack, wt, root);
+    for (const { dir, tasks } of packs) {
+      const laid = amended ? layAmended(dir, wt, root, tasks) : layPack(dir, wt, root, tasks ? { tasks } : {});
       for (const t of laid) log(`  laid  ${t}`);
-      if (amended) for (const e of readPack(pack, root).files) if (e.kind === 'test' && !laid.includes(e.target)) log(`  removed by amendment  ${e.target}`);
+      if (amended) for (const e of readPack(dir, root).files) if (e.kind === 'test' && (!tasks || tasks.includes(e.task)) && !laid.includes(e.target)) log(`  removed by amendment  ${e.target}`);
     }
     if (typecheck) {
       let tc = await run(typecheck[0], typecheck.slice(1), wt);
       /* A laid test of another pack that the head amends, and that the type check rejects on the base, is laid as the head holds it, and checked again. */
       if (tc.status !== 0 && amended) {
         const failing = new Set(typeErrorsByFile(`${tc.stdout ?? ''}\n${tc.stderr ?? ''}`).map((f) => f.file));
-        const { laid, removed } = layOthersAmended(packs, wt, root, failing);
+        const { laid, removed } = layOthersAmended(packs.map((p) => p.dir), wt, root, failing);
         for (const t of laid) log(`  laid as amended (other pack)  ${t}`);
         for (const t of removed) log(`  removed by amendment (other pack)  ${t}`);
         if (laid.length || removed.length) tc = await run(typecheck[0], typecheck.slice(1), wt);
@@ -448,14 +457,15 @@ export function linkModules(root, wt) {
  * laid here is the text that check holds a laid test to). An empty newest amendment removes the test: it is not laid, and
  * its cases are not judged. Returns the targets laid. The stub patches are 3-way applied where they do not apply strictly: main
  * may have changed a patched file near a hunk's context since the pack was written, and a patch that conflicts is a problem
- * naming it. A planned pack (no --amended) is laid by layPack as written, strictly.
+ * naming it. A planned pack (no --amended) is laid by layPack as written, strictly. With `tasks`, only those tasks' entries are
+ * laid (layPack's `opts.tasks`), and the targets returned are theirs; the other tasks' amendments are not touched.
  */
-export function layAmended(pack, wt, root) {
+export function layAmended(pack, wt, root, tasks = null) {
   const manifest = readPack(pack, root);
   const tests = manifest.files.filter((e) => e.kind === 'test');
   const { byTarget, problems } = amendmentsOf(pack, tests, root);
   if (problems.length) throw new Error(`${pack}: ${problems.join('; ')}`);
-  const laid = layPack(pack, wt, root, { threeWay: true });
+  const laid = layPack(pack, wt, root, tasks ? { tasks } : { threeWay: true });
   return laid.filter((target) => {
     const ams = byTarget.get(target);
     if (!ams) return true;
@@ -507,7 +517,7 @@ export function layOthersAmended(packs, wt, root, only = null) {
   return { laid, removed };
 }
 
-/** `--base <ref>`, `--typecheck=<script | none>`, `--amended`, the rest packs. */
+/** `--base <ref>`, `--typecheck=<script | none>`, `--amended`, the rest packs: `<pack>` or `<pack>:<id>[,<id>]`, each `{ dir, tasks }` (tasks null for a bare pack). */
 export function parseArgs(argv, root = ROOT) {
   let base = null;
   let typecheck = ['npm', 'run', 'typecheck'];
@@ -526,9 +536,17 @@ export function parseArgs(argv, root = ROOT) {
       }
       typecheck = v === 'none' ? null : ['npm', 'run', v];
     } else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
-    else packs.push(a);
+    else {
+      const at = a.lastIndexOf(':');
+      if (at < 0) packs.push({ dir: a, tasks: null });
+      else {
+        const tasks = a.slice(at + 1).split(',');
+        if (tasks.some((t) => !t)) throw new Error(`${a}: the task list after ":" must be ids separated by commas, none empty`);
+        packs.push({ dir: a.slice(0, at), tasks });
+      }
+    }
   }
-  if (!base || !packs.length) throw new Error('usage: node tools/check-acceptance-red.mjs --base <ref> [--typecheck=<npm script | none>] [--amended] <pack>...');
+  if (!base || !packs.length) throw new Error('usage: node tools/check-acceptance-red.mjs --base <ref> [--typecheck=<npm script | none>] [--amended] <pack>[:<id>[,<id>]]...');
   return { base, packs, typecheck, amended };
 }
 

@@ -204,13 +204,19 @@ Error: x
   check('parseArgs reads --base, --typecheck and the packs', (() => {
     const a = parseArgs(['--base', 'origin/main', '--typecheck=none', 'p1', 'p2']);
     const b = parseArgs(['--base=HEAD', 'p1']);
-    return a.base === 'origin/main' && a.typecheck === null && a.packs.join() === 'p1,p2' && b.typecheck.join(' ') === 'npm run typecheck';
+    return a.base === 'origin/main' && a.typecheck === null && a.packs.map((x) => x.dir).join() === 'p1,p2' && a.packs.every((x) => x.tasks === null) && b.typecheck.join(' ') === 'npm run typecheck';
   })());
   check('parseArgs refuses no base and no pack', (() => { try { parseArgs(['p']); return false; } catch { /* expected */ } try { parseArgs(['--base', 'HEAD']); return false; } catch { return true; } })());
   check('parseArgs: --amended is opt-in', (() => {
     const a = parseArgs(['--base', 'HEAD', '--amended', 'p1']);
     const b = parseArgs(['--base', 'HEAD', 'p1']);
-    return a.amended === true && a.packs.join() === 'p1' && b.amended === false;
+    return a.amended === true && a.packs[0].dir === 'p1' && b.amended === false;
+  })());
+  check('parseArgs: <pack>:<ids> gives { dir, tasks }, a bare pack tasks null, and an empty list is refused', (() => {
+    const a = parseArgs(['--base', 'HEAD', 'p1:1,2', 'p2', 'p3:3']);
+    let refused = false;
+    try { parseArgs(['--base', 'HEAD', 'p1:']); } catch { refused = true; }
+    return JSON.stringify(a.packs) === JSON.stringify([{ dir: 'p1', tasks: ['1', '2'] }, { dir: 'p2', tasks: null }, { dir: 'p3', tasks: ['3'] }]) && refused;
   })());
   check('type errors are grouped by file', (() => {
     const e = typeErrorsByFile("a/b.ts(3,5): error TS2322: Type 'x' is not assignable.\na/b.ts(9,1): error TS2304: Cannot find name 'y'.\nc.ts(1,1): error TS1005: ';' expected.\nFound 3 errors.");
@@ -479,6 +485,51 @@ Error: x
   check('poison: a --base that starts with "-" is refused before git sees it as an option', !dash.ok && /not a commit/.test(dash.problems[0]) && !fs.existsSync('/tmp/should-not-exist') && worktrees() === before, JSON.stringify(dash));
   const tcThrows = (v) => { try { parseArgs(['--base', 'HEAD', `--typecheck=${v}`, 'p'], here); return false; } catch { return true; } };
   check('poison: --typecheck must be "none" or a script of package.json', tcThrows('--prefix=/tmp') && tcThrows('no-such-script') && tcThrows('typecheck; id') && tcThrows('') && !tcThrows('typecheck') && !tcThrows('none'));
+
+  /* A later PR of a plan: the base already holds task 1's test and its stub patch applied. Proving PR 2 lays only task 2. */
+  {
+    const repo = path.join(scratch, 'laterpr');
+    fs.mkdirSync(repo);
+    fs.symlinkSync(path.join(here, 'node_modules'), path.join(repo, 'node_modules'), 'dir');
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' });
+    const w = (rel, text) => { const f = path.join(repo, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+    const stubFile = 'tools/later/stub.mjs';
+    const t1 = 'tools/later/one.acceptance.test.ts';
+    const t2 = 'tools/later/two.acceptance.test.ts';
+    const failing = (n) => `import test from 'node:test';\ntest(${JSON.stringify(n)}, () => { throw new Error('not built'); });\n`;
+    git('init', '-q');
+    w('.gitignore', 'node_modules\n');
+    w('docs/plans/plan.md', '# plan\n');
+    w(stubFile, 'export const v = 0;\n');
+    git('add', '-A');
+    git('commit', '-qm', 'main');
+    w(stubFile, 'export const v = 1;\n');
+    const patchText = git('diff').stdout;
+    git('checkout', '--', '.');
+    const pk = path.join(repo, 'docs/plans/later-acceptance');
+    w('docs/plans/later-acceptance/files/one.ts', failing('one is red'));
+    w('docs/plans/later-acceptance/files/two.ts', failing('two is red'));
+    w('docs/plans/later-acceptance/files/stub.patch', patchText);
+    w('docs/plans/later-acceptance/manifest.json', JSON.stringify({ plan: 'docs/plans/plan.md', boundary: { 1: [], 2: [] }, files: [
+      { source: 'files/one.ts', target: t1, task: '1', kind: 'test' },
+      { source: 'files/stub.patch', target: stubFile, task: '1', kind: 'stub-patch' },
+      { source: 'files/two.ts', target: t2, task: '2', kind: 'test' },
+    ] }));
+    git('add', '-A');
+    git('commit', '-qm', 'pack');
+    /* PR 1 lands: its test and its stub patch, as they would be on main. */
+    w(t1, failing('one is red'));
+    w(stubFile, 'export const v = 1;\n');
+    git('add', '-A');
+    git('commit', '-qm', 'pr 1');
+    const lines = [];
+    const r = await checkRed({ base: 'HEAD', packs: [{ dir: pk, tasks: ['2'] }], typecheck: null, amended: true, root: repo, log: (l) => lines.push(l) });
+    check('a later PR: task 1 already on the base (test and stub patch) is not laid again, judged, or refused', r.ok && r.problems.length === 0 && r.verdicts.length === 1 && r.verdicts[0].file === t2 && !lines.some((l) => l.includes(t1)), JSON.stringify(r) + lines.join('\n'));
+    const whole = await checkRed({ base: 'HEAD', packs: [pk], typecheck: null, root: repo, log: () => {} });
+    check('poison: the whole pack on that base is refused, because task 1\'s test is already there', !whole.ok && whole.problems.some((p) => p.includes(t1)), JSON.stringify(whole.problems));
+    const unknown = await checkRed({ base: 'HEAD', packs: [{ dir: pk, tasks: ['2', '8'] }], typecheck: null, root: repo, log: () => {} });
+    check('a task id with no manifest entry is a problem naming it', !unknown.ok && unknown.problems.some((p) => p.includes('8')), JSON.stringify(unknown.problems));
+  }
 
   /* A SIGTERM: exit 143, the worktree gone, and no child left (a test that hangs is the child). */
   const hang = path.join(scratch, 'hang');
