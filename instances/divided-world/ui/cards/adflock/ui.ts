@@ -20,6 +20,8 @@ export const ui: CardUi = {
   Effect: AdFlockEffect,
   /* In a thread's post the windows are drawn over the post's whole row (the engine's row layer), innermost of the row's layers; elsewhere they fill the content area. */
   fillsRow: true,
+  /* The windows hang `adFlock.overhang` past the row (ui/adflock/Effect.tsx), so the layer is not cut to the row's corners; the flock draws its own edge. */
+  leavesRow: true,
   art: { color: '#ff3d7f', ink: '#14030a', canvas: adflockCanvas, mark: adflockMark, credit: adflockArt.credit, tagline: 'Let the pop-ups loose.' },
   summary: 'Covers a post with pop-up ads that come back on every load. Drag them aside or close them, if the button is honest.',
   status: 'Pop-up ads on this post',

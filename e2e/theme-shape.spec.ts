@@ -85,7 +85,8 @@ test('set: every heading piece takes the heading face; code, .kb-mono and the or
  * piece is square, as the board has always drawn. Set, the banner's top corners, the nav's bottom corners, the table and its four
  * corner cells, the thread's frame and its head's ends, `.kb-box`, the modal, the three fields and the avatar are rounded, the
  * children that paint their own ground at a corner by one pixel less (they sit inside a 1px edge), and nothing clips (no
- * `overflow: hidden`, so a focus ring at an edge is whole). What a post's words draw (the spun thread's ORIGIN box, a BBCode quote,
+ * `overflow: hidden`, so a focus ring at an edge is whole). The row's corners are also properties of the row now (`--kb-row-corner-tl` and its three
+ * siblings, thread.css), which the layers over it are cut to; the cases below still read the grid's computed `border-radius`. What a post's words draw (the spun thread's ORIGIN box, a BBCode quote,
  * a code block) stays square: a fill effect (CLAUDE.md, "An effect fills the post, border to border") would paint square corners
  * past a rounded one. Soft expects, so a red run names every piece. A guard that has been red: before the CSS reads the token, the
  * "set" case fails on every rounded piece.
@@ -95,7 +96,7 @@ const SHAPE = `
 <table class="kb-table" id="table"><thead><tr><th id="th-first">A</th><th id="th-last">B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr><tr><td id="td-first">3</td><td id="td-last">4</td></tr></tbody></table>
 <table class="kb-table" id="ctable"><caption>Boards</caption><thead><tr><th id="cth-first">A</th><th id="cth-last">B</th></tr></thead><tbody><tr><td id="ctd-first">1</td><td id="ctd-last">2</td></tr></tbody></table>
 <div class="kb-acts" id="acts"><div class="kb-acts-head" id="acts-head"><span id="head-first">Author</span><span id="head-last">Message</span></div>
-<article class="kb-act"><div class="kb-act-grid"><div class="kb-postbit">P</div><div class="kb-act-meta">m</div><div class="kb-act-main">main</div><div class="kb-act-foot">f</div></div></article></div>
+<article class="kb-act"><div class="kb-act-grid" data-kb-post-row=""><div class="kb-postbit">P</div><div class="kb-act-meta">m</div><div class="kb-act-main">main</div><div class="kb-act-foot">f</div></div></article></div>
 <div class="kb-box" id="box"><div class="kb-box-head" id="box-head">Box</div>x</div>
 <div class="kb-modal" id="modal"><div class="kb-modal-head">Modal</div></div>
 <input class="kb-input" id="input"><select class="kb-select" id="select"><option>a</option></select><textarea class="kb-textarea" id="textarea"></textarea>
@@ -201,7 +202,7 @@ test('set: --kb-avatar-radius squares the avatar and its image, and leaves every
 const post = (id: string, o: { kind?: string; layout?: string; panels?: boolean; fold?: 'folded' | 'open'; under?: boolean; system?: boolean } = {}) =>
   `<article class="kb-act" id="${id}" data-kb-kind="${o.kind ?? 'post'}" data-kb-postbit="${o.layout ?? 'side'}"${o.fold ? ` data-kb-fold="${o.fold}"` : ''}${o.under ? ' data-kb-under=""' : ''}>` +
   (o.fold ? `<div class="kb-fold-bar" id="${id}-bar">bar</div>` : '') +
-  `<div class="kb-act-grid" id="${id}-grid"${o.fold === 'folded' ? ' hidden' : ''}>` +
+  `<div class="kb-act-grid" data-kb-post-row="" id="${id}-grid"${o.fold === 'folded' ? ' hidden' : ''}>` +
   (o.kind === 'unmask' ? '' : `<div class="${o.system ? 'kb-postbit-system' : 'kb-postbit'}" id="${id}-bit">P</div>`) +
   `<header class="kb-act-meta" id="${id}-meta">m</header><div class="kb-act-main">w</div><div class="kb-act-foot" id="${id}-foot">f</div>` +
   `<div class="kb-act-panels" id="${id}-panels">${o.panels ? '<p>open</p>' : ''}</div></div></article>`;

@@ -202,6 +202,8 @@ describe('instanceUiProblems', () => {
     assert.deepEqual(run([fill, { key: 'lent', summary: 'A card.', status: 'Lent', drawnBy: 'ads' }], ['ads']), ['the card "lent" is drawnBy "ads", which fills the row; its effect is drawn in a layer of its own, and a lent play would not reach it']);
     assert.deepEqual(run([cover], ['curtain', 'curtain']), ['rowOrder lists "curtain" twice']);
     assert.deepEqual(run([{ ...cover, fillsRow: true }], ['curtain']), ['the card "curtain" both covers and fills the row; a card does one or the other']);
+    assert.deepEqual(run([{ ...cover, leavesRow: true }, { ...fill, leavesRow: true }], ['curtain', 'ads']), [], 'leavesRow on a card that covers or fills');
+    assert.deepEqual(run([cover, { key: 'plain', summary: 'A card.', status: 'Plain', Effect, leavesRow: true }], ['curtain']), ['the card "plain" leaves the row and neither covers nor fills it; leavesRow means nothing there']);
   });
   test('refuses a card drawn by another that names no card with an Effect, has an Effect itself, or names a card that is itself drawn by another (CardUi.drawnBy)', () => {
     const Effect = () => null;
