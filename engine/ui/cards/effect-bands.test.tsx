@@ -296,18 +296,48 @@ describe('useBand', () => {
     const [words] = useState(() => document.createElement('div'));
     const home = useRef<HTMLDivElement>(null);
     const view = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => {
-      const into = props.away ? view.current : home.current;
-      if (into && words.parentElement !== into) into.appendChild(words);
-    }, [props.away, words]);
     return (
       <>
         <div data-kb-content-area="" data-testid="area"><div ref={home} /></div>
         <div data-testid="view" ref={view} />
-        {createPortal(<BandPlace.Provider value={props.away ? 'away' : 'home'}>{props.children}</BandPlace.Provider>, words)}
+        {createPortal(
+          <BandPlace.Provider value={props.away ? 'away' : 'home'}>
+            {/* The words are moved by the first thing inside them, so the move is done before the effects inside run their layout effects. */}
+            <MoveWords words={words} into={props.away ? view : home} />
+            {props.children}
+          </BandPlace.Provider>,
+          words,
+        )}
       </>
     );
   }
+  function MoveWords({ words, into }: { words: HTMLElement; into: { readonly current: HTMLElement | null } }) {
+    useLayoutEffect(() => {
+      const to = into.current;
+      if (to && words.parentElement !== to) to.appendChild(words);
+    });
+    return null;
+  }
+  /** Where the piece stands when the commit's layout effects run, before the browser paints: after the probe, so its layout effects have run. */
+  function Spy({ seen }: { seen: string[] }) {
+    useLayoutEffect(() => {
+      const piece = document.querySelector('[data-testid="piece"]');
+      seen.push(piece?.closest('[data-testid="view"]') ? 'view' : piece?.closest('[data-testid="area"]') ? 'area' : 'none');
+    });
+    return null;
+  }
+
+  test('the slot moves before the browser paints: in the commit that moves the words, the piece is with them by the layout phase', () => {
+    const at: string[] = [];
+    const { rerender } = render(<Mover away={false}><Probe band="air" k={KEY} portal /><Spy seen={at} /></Mover>);
+    expect(screen.getByTestId('piece').closest('[data-testid="area"]')).toBe(screen.getByTestId('area'));
+    at.length = 0;
+    rerender(<Mover away><Probe band="air" k={KEY} portal /><Spy seen={at} /></Mover>);
+    expect(at[0], 'the first layout phase after the move').toBe('view');
+    at.length = 0;
+    rerender(<Mover away={false}><Probe band="air" k={KEY} portal /><Spy seen={at} /></Mover>);
+    expect(at[0]).toBe('area');
+  });
 
   test('a takeover that says it moved the host is followed: the same slot moves, into the host where the view has no area and back into the area, and its piece is never remounted', () => {
     const seen: (HTMLElement | null)[] = [];

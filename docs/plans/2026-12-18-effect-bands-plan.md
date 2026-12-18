@@ -20,7 +20,6 @@ Tasks 3 to 6 are Divided World's: each card's effect says which band each of its
 **Ways out, masks.** No state is added. Nothing is read or sent: the order is computed from each play's public
 `playedAt` and id.
 
-
 ## The owner's answers during the build (2026-12-18)
 
 Three questions the build raised were answered by the owner and built in the same PR (#1909). The design's sections
@@ -31,6 +30,7 @@ Three questions the build raised were answered by the owner and built in the sam
   a moment's ring, tag and list at 16.
 - #1912: one slot shared by all of a card's plays on a post, keyed by the earliest and kept for the effect's life, is an
   engine ability, `useSharedBand`. Steel Chair is its first user.
+
 ## Task 1. Bands and slots: `effect-bands.ts`
 
 Model: sonnet

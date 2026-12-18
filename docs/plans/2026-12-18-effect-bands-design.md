@@ -90,8 +90,8 @@ The owner's three calls on the table:
   `ground` -1, `surface` 10, `thrown` 20, `air` 30, `screen` 40. The words' own positioned pieces sit below 10
   (`.kb-postbit-text > *` is 2), so `surface` is over all of them.
 - What the engine lifts over a post's ink (`data-kb-over-ink`: the reactions row, the ORIGIN box, the History button, a
-  moment's tag, Graffiti's Draw tile) stands at 15, over `surface` and under `thrown` (#1911, the owner's answer of
-  2026-12-18). A stain or a sticker never hides it, as before the bands. What is in front of the post (a chair, a head,
+  moment's tag) stands at 15, over `surface` and under `thrown` (#1911, the owner's answer of 2026-12-18). Graffiti's
+  Draw tile carries the mark and keeps a level of its own, 11, between the same two. A stain or a sticker never hides it, as before the bands. What is in front of the post (a chair, a head,
   smoke, falling glitter) and the tape pass over it. A moment's ring, tag and list stand at 16, one over what is lifted,
   as they stood one over it before.
 - The content area is the stacking context the bands compare in: each element marked `data-kb-content-area` is

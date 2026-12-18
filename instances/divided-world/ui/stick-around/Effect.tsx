@@ -92,10 +92,6 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
   const inView = lifted && held && !!play;
   /* While the view holds the reader, no tip is shown over it (the page's pacing, engine/ui/tips/store.ts). */
   useEffect(() => { holdScreen(inView); }, [holdScreen, inView]);
-  useLayoutEffect(() => {
-    const into = inView ? slot : home.current;
-    if (into && words.parentElement !== into) into.appendChild(words);
-  }, [inView, slot, words]);
 
   const take = useCallback(() => {
     /* The space the post leaves in the thread, so the thread does not move when the post is lifted out of it. */
@@ -131,10 +127,21 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
 
   return (
     <div ref={body} className={held ? 'kb-hold' : 'kb-hold-off'} data-kb-hold={held ? (lifted ? 'lifted' : 'held') : undefined}>
-      {/* The words move without a remount, so the effects inside are told where they stand (`BandPlace`): each asks for its band slots again, in the view's host where the view has no content area, and back in the thread's area (#1910).
-          The place is the element the words are moved into (the layout effect above), not `inView` alone, which turns before the view's element is there to move them into. */}
-      {createPortal(<BandPlace.Provider value={inView && slot ? slot : home}>{children}</BandPlace.Provider>, words)}
+      {/* Before the portal, so its ref is set when the words are first moved home. */}
       <div ref={home} className="kb-hold-home" />
+      {/*
+        The words move without a remount, so the effects inside are told where they stand (`BandPlace`), and each moves its band slots with them: into the view's
+        host where the view has no content area, and back into the thread's area (#1910). The place is the element the words are moved into, not `inView` alone,
+        which turns before the view's element is there. The words are moved by the first thing inside them, whose layout effect runs before those of the effects
+        after it, so their slots are moved in the same commit, before the browser paints.
+      */}
+      {createPortal(
+        <BandPlace.Provider value={inView && slot ? slot : home}>
+          <MoveWords words={words} into={inView ? slot : 'home'} home={home} />
+          {children}
+        </BandPlace.Provider>,
+        words,
+      )}
       {held && lifted && <div className="kb-hold-away" style={{ height }} aria-hidden="true" />}
       <Layers>
       {held && lifted && play && (
@@ -145,4 +152,16 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
       </Layers>
     </div>
   );
+}
+
+/**
+ * Moves the words' element into the view's place for it, or home: a layout effect, run before those of the effects inside the words. `into` is null
+ * while the view is up and its place is not there yet (a stacked play's view made anew), and the words then stay where they are.
+ */
+function MoveWords({ words, into, home }: { words: HTMLElement; into: HTMLElement | 'home' | null; home: { readonly current: HTMLElement | null } }) {
+  useLayoutEffect(() => {
+    const to = into === 'home' ? home.current : into;
+    if (to && words.parentElement !== to) to.appendChild(words);
+  });
+  return null;
 }

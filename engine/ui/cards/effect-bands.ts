@@ -14,7 +14,7 @@
  * Nothing is kept on the area itself: a slot's key and holds live in WeakMaps here, and the layer is found by its `data-kb-band`.
  * The hook that finds the area for a card's host is `useBand` (Task 2); this file touches no card and no instance.
  */
-import { createContext, useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Id } from '../data/api.ts';
 import { bodyOf } from './body.ts';
 
@@ -75,7 +75,7 @@ function layerIn(area: HTMLElement, band: EffectBand): HTMLElement {
 }
 
 /** The slot in `layer` with `key`'s play and piece, and the slot `key` goes before (null for the end); `skip` is left out of both. */
-function find(layer: HTMLElement, key: SlotKey, skip: HTMLElement | null = null): { same: HTMLElement | null; after: HTMLElement | null } {
+function findIn(layer: HTMLElement, key: SlotKey, skip: HTMLElement | null = null): { same: HTMLElement | null; after: HTMLElement | null } {
   let after: HTMLElement | null = null;
   for (const child of Array.from(layer.children) as HTMLElement[]) {
     const have = keys.get(child);
@@ -89,7 +89,7 @@ function find(layer: HTMLElement, key: SlotKey, skip: HTMLElement | null = null)
 /** The slot for `key` in `band` of `area`, made (with the band's layer) if there is none. Asking again for the same band, play and piece returns the same element and counts one more hold. */
 export function bandSlot(area: HTMLElement, band: EffectBand, key: SlotKey): HTMLElement {
   const layer = layerIn(area, band);
-  const { same, after } = find(layer, key);
+  const { same, after } = findIn(layer, key);
   if (same !== null) {
     holds.set(same, (holds.get(same) ?? 0) + 1);
     return same;
@@ -112,14 +112,15 @@ export function bandSlot(area: HTMLElement, band: EffectBand, key: SlotKey): HTM
  * Moves a live slot, the same element with its key and its holds, into `band`'s layer of `area`, in its order there, and takes away the layer it left
  * if that is empty. What a card portaled into the slot moves with it and is not remounted (a canvas keeps its pixels, an observer its target). Where
  * `area` already holds the slot it stays. Where `area`'s layer has a slot of the same play and piece already, the two are not merged: the moved one
- * goes beside it, since each holder gives back the element it holds.
+ * goes beside it, since each holder gives back the element it holds. A slot held by two components moves for both: a takeover moves all it holds,
+ * so two holders of one band, play and piece are inside it together.
  */
 function moveSlot(slot: HTMLElement, area: HTMLElement, band: EffectBand): void {
   const key = keys.get(slot);
   const from = slot.parentElement;
   if (key === undefined || from?.parentElement === area) return;
   const layer = layerIn(area, band);
-  const { same, after } = find(layer, key, slot);
+  const { same, after } = findIn(layer, key, slot);
   layer.insertBefore(slot, same !== null ? same.nextSibling : after);
   if (from !== null && from.childElementCount === 0) from.remove();
 }
@@ -140,6 +141,14 @@ export function dropSlot(slot: HTMLElement): void {
 }
 
 /**
+ * Where a takeover has put the words it wraps, for the effects inside it (design section 3.1; issue #1910). A takeover that moves the words'
+ * element without remounting what it holds (Stick Around lifts it into its view with `appendChild`) provides a value that changes when it moves
+ * them, and `useBand` moves the slot it holds when the value changes. The value means nothing to the engine but its change; the default is the
+ * place no takeover has moved.
+ */
+export const BandPlace = createContext<unknown>(null);
+
+/**
  * The slot for `key` in `band` of the content area `host` stands in (`bodyOf`, engine/ui/cards/body.ts), or in `host`'s own element where it
  * stands in none (no area above it, or a row's layer or cover between). Null until the host is mounted, and while `key` is null. The slot is
  * state, so it arrives with the re-render after the first commit that has both. It is dropped when the component unmounts, when `key` becomes
@@ -154,25 +163,29 @@ export function dropSlot(slot: HTMLElement): void {
  * A card whose plays on a post share one world (Steel Chair's chairs) asks for one slot for all of them with `useSharedBand` below, which
  * keys the slot by the earliest play and keeps it for the effect's life.
  *
- * The effect that asks runs after every commit and asks only when what it asked for (the host element, the band, the play, the piece and the
- * place `BandPlace` says) has changed, since a ref's element changes without a render to say so. It is not the one that gives back on unmount: a cleanup that ran before the
+ * The effect that asks runs after every commit and asks only when what it asked for (the host element, the band, the play and the piece) has
+ * changed, since a ref's element changes without a render to say so. A change of place alone is a move, made in a layout effect, so the slot is
+ * with the words before the browser paints them where they went: the takeover moves the words from the first thing inside them, whose layout
+ * effect runs before those of the effects after it. The asking effect is not the one that gives back on unmount: a cleanup that ran before the
  * next ask would drop the old slot first. The held slot is in a ref, and the unmount effect drops it, so StrictMode's mount, cleanup, mount leaves
  * one hold.
  */
-/**
- * Where a takeover has put the words it wraps, for the effects inside it (design section 3.1; issue #1910). A takeover that moves the words'
- * element without remounting what it holds (Stick Around lifts it into its view with `appendChild`) provides a value that changes when it moves
- * them, and `useBand` asks for its slot again when the value changes. The value means nothing to the engine but its change; the default is the
- * place no takeover has moved.
- */
-export const BandPlace = createContext<unknown>(null);
-
 export function useBand(host: RefObject<HTMLElement | null>, band: EffectBand, key: SlotKey | null): HTMLElement | null {
   const place = useContext(BandPlace);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const held = useRef<HTMLElement | null>(null);
   const retired = useRef<HTMLElement[]>([]);
   const askedFor = useRef<readonly unknown[] | null>(null);
+
+  /* Only the place changed: the takeover moved the host, and the slot it holds goes with it, the same element, so the piece in it stays mounted. */
+  useLayoutEffect(() => {
+    const el = host.current;
+    const was = askedFor.current;
+    if (el === null || key === null || held.current === null || was === null || was[4] === place) return;
+    if (![el, band, key.play, key.piece].every((v, i) => v === was[i])) return;
+    askedFor.current = [...was.slice(0, 4), place];
+    moveSlot(held.current, bodyOf(el) ?? el, band);
+  });
 
   useEffect(() => {
     const el = host.current;
@@ -181,11 +194,6 @@ export function useBand(host: RefObject<HTMLElement | null>, band: EffectBand, k
     const was = askedFor.current;
     if (was !== null && now.every((v, i) => v === was[i])) return;
     askedFor.current = now;
-    /* Only the place changed: the takeover moved the host, and the slot it holds goes with it, the same element, so the piece in it stays mounted. */
-    if (was !== null && held.current !== null && want !== null && now.slice(0, 4).every((v, i) => v === was[i])) {
-      moveSlot(held.current, bodyOf(el!) ?? el!, band);
-      return;
-    }
     const next = want === null ? null : bandSlot(bodyOf(el!) ?? el!, band, want);
     const old = held.current;
     held.current = next;
@@ -234,7 +242,8 @@ export function earliestKey(plays: readonly PlayAt[], piece?: string): SlotKey |
  * Chair's chairs share one physics run and stand over each other by depth, which one slot for each play would cut apart. The slot is keyed by the
  * earliest of `plays` when the first is given, so it stands among other cards' slots where that play does, and it is kept for the effect's life:
  * a play that comes later, runs out or is reversed never moves it, since moving it would draw the whole world again. `useBand` holds it, so it is
- * followed where a takeover moves the host, and it goes when the effect unmounts. Null until a play is given.
+ * followed where a takeover moves the host, and it goes when the effect unmounts. Null until a play is given. `piece`, like the plays, is read
+ * once, when the slot is first keyed.
  */
 export function useSharedBand(host: RefObject<HTMLElement | null>, band: EffectBand, plays: readonly PlayAt[], piece?: string): HTMLElement | null {
   const anchor = useRef<SlotKey | null>(null);
