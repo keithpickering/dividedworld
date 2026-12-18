@@ -53,7 +53,7 @@
 }
 
 /*
- * The drawn note. It is placed (its `top`) by the effect and is as wide as `.dw-this`. It has no z-index and takes no handler, and sets no
+ * The drawn note. It is a piece in the `surface` band, in a slot that fills the content area's padding box; the effect places it (its `left`, `top` and `width`) against `.dw-this`, and it is as wide as `.dw-this`. It has no z-index and takes no handler, and sets no
  * `pointer-events`: ink laid over the post (Whoops!, Graffiti) covers it as it covers the words, and a press goes to that ink first.
  */
 .dw-this-note {

@@ -1,7 +1,7 @@
 /*
  * Kick Me's sign (Effect.tsx, docs/plans/2026-11-20-refund-outcome-plan.md, task 8): a cardboard sign taped across the top border of the post's
- * content area. The layer is placed over the area by `placeLayer` (the page allows no inline style sheet) and marked `data-kb-effect-ink`, which
- * the engine's thread CSS lifts above the words; so this file holds only the static rules. It fills nothing and leaves the area on purpose, so
+ * content area. The layer is in a slot of the `surface` band (engine/ui/cards/effect-bands.ts), which fills the area's padding box and is over the
+ * words; so this file holds only the static rules. It fills nothing and leaves the area on purpose, so
  * the layer lets everything through and clips nothing. The sign is at most 40% of the layer's width and at most 160 px (Effect.tsx `signHeight`
  * says the same), centered a third of the way in from the right, with its middle on the layer's top edge. Colors are literals, as the
  * instance's CSS is not held to the engine's tokens.

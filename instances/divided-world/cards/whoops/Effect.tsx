@@ -9,7 +9,7 @@
  * border; where there is none (Stick Around's view) it is the frame. Every position the
  * effect keeps is a share of that box, across from 0 to 1 and down from 0 to 1, and each screen maps the shares onto its own box,
  * so a body whose height changes stretches its ink and its strokes with it. The ink is canvases laid over the words, one for each
- * layer of each band of the box near the viewport (bands of `BAND_PX`), placed in the box and reaching out of the frame to the body's corner; the tag is the glass reaching in (`tag` in cards.ts draws it), and
+ * layer of each band of the box near the viewport (bands of `BAND_PX`), in each play's slot of the `surface` band, which is the box; the tag is the glass reaching in (`tag` in cards.ts draws it), and
  * the card's state and controls are the Lens's and the kit's, from the view the effect publishes (`show`, below).
  *
  * Input. The effect takes its pointer and touch input on the frame, and where there is a body on the body too, so a press beside the reactions, on the tag's row
@@ -58,10 +58,12 @@
  * is nobody: each layer starts as its saved state says and a scrub washes more on this screen, with the reader's controls and a fade for a layer
  * washed clean. Nothing is saved, and the effect does not rest on the engine's word that the reader is nobody: in a moment no one is the author.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { motionReduced } from '../../../../engine/ui/appearance.ts';
 import { watchBands, type BandWatch } from '../../../../engine/ui/cards/bands.ts';
 import { bodyBox, bodyOf } from '../../../../engine/ui/cards/body.ts';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { LOST_ANSWER, type Answer } from '../../../../engine/ui/data/api.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { CardPlay, CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
@@ -108,6 +110,16 @@ const ENDS = 'Ends on your screen when you scrub every layer off.';
 const ENDS_AUTHOR = 'Ends on your screen when you scrub every layer off. As its author, you can wash it for everyone.';
 /** The author's two tools (the stroke they save for everyone is the wash). */
 const TOOLS = [{ value: 'wash', label: 'Wash' }, { value: 'ink', label: 'Write in ink' }] as const;
+
+/**
+ * One play's ink, drawn in its own slot of the `surface` band of the content area the frame stands in (engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md,
+ * section 3): the slot fills the area's padding box, the box the ink is fitted to, so a canvas is placed in it from the box's own corner. Where the frame stands in no area the slot is
+ * the frame itself, which is the box then. Nothing is drawn until the slot arrives, one render after the first.
+ */
+function InkSlot({ host, play, ask, children }: { host: RefObject<HTMLElement | null>; play: CardPlay; ask: boolean; children: ReactNode }) {
+  const slot = useBand(host, 'surface', ask ? { play: play.id, at: play.playedAt } : null);
+  return slot ? createPortal(children, slot) : null;
+}
 
 interface Layer { readonly play: CardPlay; readonly color: string; readonly seed: number }
 
@@ -358,7 +370,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   /** The content area the frame is in now, the box of the ink: the ink runs from the frame out to its borders, what the engine lifts drawn in front of it (found afresh, as a takeover moves the frame). */
   const bodyNow = () => (frameRef.current ? bodyOf(frameRef.current) : null);
   const layoutRef = useRef<HTMLDivElement>(null);
-  const sudsRef = useRef<HTMLCanvasElement>(null);
+  /* The suds canvas is in a slot that arrives a render after the first, so it is state: the effects that size and register it run when it arrives. */
+  const [sudsEl, setSudsEl] = useState<HTMLCanvasElement | null>(null);
   /** This post's key with the suds module. */
   const sudsHost = useRef({});
   /** Each band's picture of each layer, by `slotOf(band, layer)`: its build and the grid beside it, asked for when a near band first draws the layer and let go when the band leaves. */
@@ -871,13 +884,13 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const sudsTop = sudsSpan?.top ?? 0, sudsH = sudsSpan?.h ?? 0;
   useLayoutEffect(() => {
     if (!fixed) return;
-    const canvas = sudsRef.current;
+    const canvas = sudsEl;
     if (canvas) {
       canvas.width = Math.ceil(box.w * sudsDpr);
       canvas.height = Math.ceil(sudsH * sudsDpr);
     }
     schedulePaint();
-  }, [near, built, fixed, box.w, sudsH, sudsDpr, schedulePaint]);
+  }, [near, built, fixed, box.w, sudsH, sudsDpr, schedulePaint, sudsEl]);
 
   useEffect(() => () => { if (paintQueued.current) cancelAnimationFrame(paintQueued.current); }, []);
 
@@ -891,7 +904,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const sudsLive = useRef(false);
   const topInk = layers.reduce((color, l, i) => (view?.clean[i] ? color : l.color), layers[0]?.color ?? FALLBACK_INK);
   useLayoutEffect(() => {
-    const canvas = sudsRef.current;
+    const canvas = sudsEl;
     const host = sudsHost.current;
     if (!near || !built || !fixed) return;
     if (!canvas || !sudsSpan) {
@@ -903,7 +916,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     suds.register(host, canvas, box, sudsDpr, topInk, sudsTop);
     sudsLive.current = true;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the span is its top and height
-  }, [near, built, fixed, box, sudsDpr, topInk, sudsTop, sudsH]);
+  }, [near, built, fixed, box, sudsDpr, topInk, sudsTop, sudsH, sudsEl]);
   /* Let go only when the post leaves or goes: a change of ink or box re-registers above, and the module keeps what is live. */
   useEffect(() => {
     if (!near || !built || !fixed) return;
@@ -1591,7 +1604,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const viewNow = useRef(cardView);
   viewNow.current = cardView;
   useEffect(() => { show(viewNow.current); }, [viewKey, controls, show]);
-  /* The canvases are the box's size, reaching out of the frame to the box's corner. */
+  /* The canvases are the box's size, in the play's slot, which is the box. */
   /** The post's lattice and which layers still have canvases: one that is washed clean has them until it has faded. */
   const lat = latticeOf(box, q);
   const reduced = motionReduced();
@@ -1631,27 +1644,31 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
         <div ref={layoutRef} data-kb-whoops-layout="">
           {children}
         </div>
-        {near && fixed && built && (
-          <>
-            {nearBands.flatMap((j) => (j >= lat.count ? [] : layers.map((layer, i) => {
-              if (!shownLayer(i)) return null;
-              const span = spanOf(lat, j), slot = slotOf(j, i);
-              return (
+        {near && fixed && built && layers.map((layer, i) => {
+          const shown = shownLayer(i);
+          const suds = i === layers.length - 1 && sudsSpan;
+          return (
+            <InkSlot key={layer.play.id} host={frameRef} play={layer.play} ask={shown || !!suds}>
+              {shown && nearBands.flatMap((j) => {
+                if (j >= lat.count) return [];
+                const span = spanOf(lat, j), slot = slotOf(j, i);
+                return [
+                  <canvas
+                    key={slot} ref={inkRef(slot)} className="kb-whoops-ink" data-kb-effect-ink data-kb-band={j} data-kb-layer={i} aria-hidden="true"
+                    width={lat.cols} height={span.rows}
+                    style={{ left: 0, top: span.row0 * (box.h / lat.rows), width: box.w, height: span.rows * (box.h / lat.rows) }}
+                  />,
+                ];
+              })}
+              {suds && (
                 <canvas
-                  key={slot} ref={inkRef(slot)} className="kb-whoops-ink" data-kb-effect-ink data-kb-band={j} data-kb-layer={i} aria-hidden="true"
-                  width={lat.cols} height={span.rows}
-                  style={{ left: -size.left, top: -size.top + span.row0 * (box.h / lat.rows), width: box.w, height: span.rows * (box.h / lat.rows) }}
+                  ref={setSudsEl} className="kb-whoops-suds" data-kb-effect-ink aria-hidden="true"
+                  style={{ left: 0, top: suds.top, width: box.w, height: suds.h }}
                 />
-              );
-            })))}
-            {sudsSpan && (
-              <canvas
-                ref={sudsRef} className="kb-whoops-suds" data-kb-effect-ink aria-hidden="true"
-                style={{ left: -size.left, top: -size.top + sudsSpan.top, width: box.w, height: sudsSpan.h }}
-              />
-            )}
-          </>
-        )}
+              )}
+            </InkSlot>
+          );
+        })}
       </div>
       {/*
         * What a screen reader is told, in regions on the page from the start and empty until they speak (WCAG 4.1.3; #89 P2-1): the

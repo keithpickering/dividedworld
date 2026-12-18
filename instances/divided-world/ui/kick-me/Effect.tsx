@@ -9,8 +9,8 @@
  * while the next is painted, and a strip is released when the next replaces it, on unmount, and at once if its answer comes after the sign has gone.
  *
  * Where. It fills nothing, on purpose (CLAUDE.md, "An effect fills the post, border to border"): the joke is a sign someone slapped on the post's back when it was not looking, and it
- * reads as slapped on because it breaks the frame. It is drawn in a layer placed over the content area the way Feelin' Fab's foil is (engine/ui/cards/body.ts: `bodyOf`, `bodyBox`,
- * `placeLayer`, the bare `data-kb-effect-ink` mark the thread's CSS lifts above the words): in a thread that is the post's body, and in a spun thread's ORIGIN box it is the box's area
+ * reads as slapped on because it breaks the frame. It is a piece in the `surface` band (engine/ui/cards/effect-bands.ts, `useBand`; docs/plans/2026-12-18-effect-bands-design.md): its layer is in a slot of its own that fills the
+ * content area's padding box (engine/ui/cards/body.ts: `bodyOf`), so a later splat covers it and a sign taped after a splat lies on it. In a thread that area is the post's body, and in a spun thread's ORIGIN box it is the box's area
  * under its band, so the sign is taped across that box's top border the same way. The frame is larger than the sign (the tape, the shadow and the hanging stage), so it is placed so
  * the sign's box stands where the drawing's sign stood: the sign's width is at most 40% of the area's and at most 160 px, the frame is scaled by that width over the manifest's
  * `signWidth`, and its `border` row sits on the layer's top edge, its `center` column on the sign's middle (kick-me.css says the same). While the sign is up the area's top padding
@@ -33,7 +33,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
-import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
+import { createPortal } from 'react-dom';
+import { bodyOf } from '../../../../engine/ui/cards/body.ts';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { alignmentTag } from '../../../../engine/ui/cards/faces.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -252,7 +254,8 @@ export function KickMeEffect(props: EffectProps) {
 function Taped({ play, handedOut, moment, tally, localKinds, children }: EffectProps & { play: CardPlay; handedOut: number }) {
   const { instance } = useKayfa();
   const host = useRef<HTMLDivElement>(null);
-  const layer = useRef<HTMLDivElement>(null);
+  /* The sign is a piece in the `surface` band: a slot of its own in the layer of the content area the host stands in, which fills the area's padding box. */
+  const slot = useBand(host, 'surface', { play: play.id, at: play.playedAt });
   const count = kickMe.refunds!.count;
   const left = Math.max(0, count - handedOut);
   /* A splotch for each boo since the sign went up: the tally's growth over the kinds in the Gimmick's quadrants (a moment has no tally, so none). */
@@ -260,9 +263,9 @@ function Taped({ play, handedOut, moment, tally, localKinds, children }: EffectP
     () => boosOf(moment === null ? tally : null, play.tallyAt, isBooOf(instance.reactions, localKinds ?? [], (kickMe.gimmick?.kind === 'earn' ? (kickMe.gimmick.quadrants ?? []) : []))),
     [tally, play, instance, moment, localKinds],
   );
-  /* The area the sign is taped to, its padding made room, and the layer placed over it; again whenever the area's size changes. */
+  /* The area the sign is taped to, its padding made room; again whenever the area's size changes. */
   useLayoutEffect(() => {
-    const el = host.current!, lay = layer.current!;
+    const el = host.current!;
     let area: HTMLElement = bodyOf(el) ?? el;
     /* Each area's own inline paddingTop, taken the first time the sign meets it (never again: it would then be the sign's own growth), and put back when the sign leaves it. */
     const own = new Map<HTMLElement, string>();
@@ -275,7 +278,6 @@ function Taped({ play, handedOut, moment, tally, localKinds, children }: EffectP
       area.style.paddingTop = own.get(area) ?? '';
       const base = Number.parseFloat(getComputedStyle(area).paddingTop) || 0;
       area.style.paddingTop = `${Math.round((base + signHeight(area.clientWidth)) * 100) / 100}px`;
-      placeLayer(lay, bodyBox(el, area === el ? null : area));
     };
     fit();
     const size = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
@@ -287,9 +289,12 @@ function Taped({ play, handedOut, moment, tally, localKinds, children }: EffectP
   return (
     <div ref={host} className="dw-kick">
       {children as ReactNode}
-      <div ref={layer} className="dw-kick-layer" data-kb-effect-ink="">
-        <Sign left={left} count={count} play={play.id} stage={Math.min(handedOut, LAST_STAGE)} boos={boos} still={moment !== null} />
-      </div>
+      {slot && createPortal(
+        <div className="dw-kick-layer">
+          <Sign left={left} count={count} play={play.id} stage={Math.min(handedOut, LAST_STAGE)} boos={boos} still={moment !== null} />
+        </div>,
+        slot,
+      )}
     </div>
   );
 }

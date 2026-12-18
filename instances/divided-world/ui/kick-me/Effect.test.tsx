@@ -64,6 +64,18 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 describe('the sign at rest', () => {
+  test('the sign is a piece in the surface band: its layer is in a slot of the area\'s surface layer, filling the slot', async () => {
+    mount();
+    await flush();
+    const slot = area().querySelector(':scope > [data-kb-band="surface"] > [data-kb-band-slot][data-kb-play="km1"]')!;
+    expect(slot).not.toBeNull();
+    const layer = slot.querySelector(':scope > .dw-kick-layer') as HTMLElement;
+    expect(layer).not.toBeNull();
+    expect(layer.contains(sign())).toBe(true);
+    expect(layer.style.left, 'the slot fills the area; the layer is not placed by hand').toBe('');
+    expect(area().querySelector(':scope > .dw-kick')!.querySelector('.dw-kick-layer')).toBeNull();
+  });
+
   test('a fresh sign asks the rest strip with no kicks and no boos, and draws frame 0', async () => {
     mount();
     await flush();

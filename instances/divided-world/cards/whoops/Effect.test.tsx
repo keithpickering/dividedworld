@@ -424,13 +424,37 @@ describe('the layers', () => {
       expect(frame.style.height).toBe('');
       /* The ink is fitted to the body: canvases laid down the body's box (a band of it each), reaching out of the frame to the body's corner. */
       for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-      const [first, last] = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+      const [first, last] = [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
       expect([first!.width, first!.height]).toEqual([width, 512]);
       expect([first!.style.left, first!.style.top, first!.style.width, first!.style.height]).toEqual(['0px', '0px', `${width}px`, '512px']);
       expect([last!.width, last!.height]).toEqual([width, LINES * LINE_PX - 512]);
       expect([last!.style.left, last!.style.top, last!.style.width, last!.style.height]).toEqual(['0px', '512px', `${width}px`, `${LINES * LINE_PX - 512}px`]);
       unmount();
     }
+  });
+
+  test('each play\'s ink is drawn in its own slot of the surface band of the content area (effect bands), the suds in the top play\'s', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const { root, cell } = mount({ layers: 2 });
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    const layer = cell.querySelector(':scope > [data-kb-band="surface"]')!;
+    expect(layer, 'the area holds a surface layer').not.toBeNull();
+    const slots = [...layer.querySelectorAll(':scope > [data-kb-band-slot]')];
+    expect(slots.map((s) => s.getAttribute('data-kb-play'))).toEqual(['play-1', 'play-2']);
+    for (const [i, slot] of slots.entries()) {
+      const inks = [...slot.querySelectorAll('canvas.kb-whoops-ink')];
+      expect(inks.length, `play ${i + 1}'s ink is in its slot`).toBeGreaterThan(0);
+      expect(inks.every((c) => c.getAttribute('data-kb-layer') === String(i))).toBe(true);
+    }
+    expect(slots[1]!.querySelector('canvas.kb-whoops-suds')).not.toBeNull();
+    expect(root.querySelector('canvas.kb-whoops-ink'), 'none is left in the frame').toBeNull();
+  });
+
+  test('where the frame stands in no content area the slot is made in the frame itself', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const { frame } = mount({ place: 'origin', area: false });
+    for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
+    expect(frame.querySelector(':scope > [data-kb-band="surface"] > [data-kb-band-slot] canvas.kb-whoops-ink')).not.toBeNull();
   });
 
   test('a layer whose saved state says it is clean is not drawn, and the post is plain again', () => {
@@ -1293,7 +1317,7 @@ describe('the canvas', () => {
     act(() => { fireEvent.pointerMove(frame, { buttons: 1, clientX: px(...line[1]!)[0], clientY: px(...line[1]!)[1], pointerId: 1, pointerType: 'mouse' }); });
     act(() => { fireEvent.pointerUp(frame, { clientX: px(...line[1]!)[0], clientY: px(...line[1]!)[1], pointerId: 1, pointerType: 'mouse' }); });
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    const drawn = (layer: string) => [...root.querySelectorAll<HTMLCanvasElement>(`canvas.kb-whoops-ink[data-kb-layer="${layer}"]`)].flatMap((c) => strokes.get(c) ?? []);
+    const drawn = (layer: string) => [...document.querySelectorAll<HTMLCanvasElement>(`canvas.kb-whoops-ink[data-kb-layer="${layer}"]`)].flatMap((c) => strokes.get(c) ?? []);
     expect(new Set(drawn('1')), 'the top layer holds the pen, in its ink').toEqual(new Set([COLORS[1]]));
     expect(drawn('0'), 'the layer under it is not drawn on').toEqual([]);
   });
@@ -1414,7 +1438,7 @@ describe('the body\'s box', () => {
     }
     /* The suds canvas is mounted a frame after the bands are heard near. */
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    const canvas = root.querySelector('canvas.kb-whoops-suds') as HTMLCanvasElement;
+    const canvas = document.querySelector('canvas.kb-whoops-suds') as HTMLCanvasElement;
     expect(washed(root)[0], 'the frame takes the press where it now lives').toBeGreaterThan(0);
     expect(canvas.width, 'in the frame\'s box, not the cell\'s').toBe(600);
     const expected = new LayerInk(splatFor(0), Array.from({ length: PASSES }, () => ({ tool: 'wash', ...brushOf(BRUSH_PX, moved), points: [[x, y], [x + 0.06, y]] }) as Stroke), moved).washed;
@@ -1461,10 +1485,12 @@ describe('the body\'s box', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
       const { area, frame, root } = mount({ place: 'origin' });
       for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-      const ink = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!;
-      const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+      const ink = document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!;
+      const sud = document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
       expect(sud.width, "the suds canvas is the area's width, not the frame's").toBe(boxNow().w);
-      expect([ink.style.left, ink.style.top], 'placed in the area, reaching out of the frame to its corner').toEqual(['-12px', '-8px']);
+      /* The slot is the area's padding box, so the ink is placed from its own corner, wherever the frame stands in the area. */
+      expect([ink.style.left, ink.style.top], 'placed in the area\'s slot, from the area\'s corner').toEqual(['0px', '0px']);
+      expect(ink.closest('[data-kb-band-slot]')!.parentElement!.parentElement, 'the slot is in the area, not the frame').toBe(area);
       expect(ink.style.width, "the ink is the area's width").toBe(`${boxNow().w}px`);
       expect(frame.style.overflow, 'the frame lets the ink reach out of it').toBe('visible');
       expect(area.style.touchAction, 'the area is the surface that is held for the touch').toBe('pan-y pinch-zoom');
@@ -1541,7 +1567,7 @@ describe('the body\'s box', () => {
     boxHeight = 20_000;
     const { root } = mount();
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    const inks = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+    const inks = [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
     expect(inks.length, 'a band each of the 40 (no observer here: every band counts as near)').toBe(40);
     for (const canvas of inks.slice(0, 39)) expect([canvas.width, canvas.height]).toEqual([390, 512]);
     expect(inks.reduce((n, c) => n + c.width * c.height, 0), 'a point to the pixel, however tall').toBe(390 * 20_000);
@@ -1567,8 +1593,8 @@ describe('the body\'s box', () => {
     const eyes = sight();
     const { root, unmount } = mount();
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    const inks = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
-    const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    const inks = [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+    const sud = document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
     expect(inks.length).toBeGreaterThan(0);
     expect(sud).toHaveAttribute('data-kb-effect-ink');
     expect([sud.width, sud.height, sud.style.left, sud.style.top]).toEqual([boxNow().w, boxNow().h, inks[0]!.style.left, inks[0]!.style.top]);
@@ -2195,27 +2221,28 @@ describe('what a post costs a page', () => {
     });
     return (isIntersecting: boolean) => act(() => { watchers.forEach((w) => w([{ isIntersecting }])); });
   };
-  const canvases = (root: HTMLElement) => root.querySelectorAll('canvas');
+  /* The canvases are in the slots of the surface band, in the content area beside the effect's root. */
+  const canvases = (_root: HTMLElement) => document.querySelectorAll('canvas');
 
   test('the suds\' pixel density is capped at two, and the ink\'s at one', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     vi.stubGlobal('devicePixelRatio', 3);
     const { root } = mount();
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    expect((root.querySelector<HTMLCanvasElement>("canvas.kb-whoops-suds"))!.width).toBe(MAX_FRAME * 2);
-    expect(root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!.width, 'the ink is a point to the CSS px at most').toBe(MAX_FRAME);
+    expect((document.querySelector<HTMLCanvasElement>("canvas.kb-whoops-suds"))!.width).toBe(MAX_FRAME * 2);
+    expect(document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!.width, 'the ink is a point to the CSS px at most').toBe(MAX_FRAME);
   });
 
   test('below the cap the suds\' density is the screen\'s own, and the ink\'s too, below one', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     vi.stubGlobal('devicePixelRatio', 1.5);
-    const dense = mount().root;
+    const dense = mount();
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    expect(dense.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!.width).toBe(MAX_FRAME * 1.5);
+    expect(dense.container.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!.width).toBe(MAX_FRAME * 1.5);
     vi.stubGlobal('devicePixelRatio', 0.5);
-    const { root } = mount();
+    const { container } = mount();
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    const first = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!;
+    const first = container.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink')!;
     expect([first.width, first.height], 'a band of 256 points is 512 CSS px').toEqual([MAX_FRAME / 2, 256]);
     expect(parseFloat(first.style.height), 'stretched to fill the box, as the lattice has 338 rows for 675 px').toBeCloseTo((256 * 675) / 338, 5);
   });
@@ -2459,9 +2486,10 @@ describe('the canvas, with the frame offset in the cell', () => {
     seam.client = { requestBuild: () => {}, cancel: () => {}, active: () => false, requester: () => 1, pace: () => 1 };
     const { root } = mount();
     for (let k = 0; k < 4; k++) act(() => { vi.advanceTimersByTime(60); });
-    const inks = [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+    const inks = [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
     expect(inks).toHaveLength(2);
-    expect(inks.map((c) => [c.style.left, c.style.top])).toEqual([['-9.875px', '-7.5px'], ['-9.875px', `${512 - 7.5}px`]]);
+    /* The ink is in the area's slot, which is the box: placed from the box's own corner, wherever the frame stands in the cell. */
+    expect(inks.map((c) => [c.style.left, c.style.top])).toEqual([['0px', '0px'], ['0px', '512px']]);
     /* Each canvas's own frame starts at its band's first row: the stand-in is moved up by that and by nothing else. */
     for (const [band, c] of inks.entries()) {
       const calls = moved.filter((m) => m.canvas === c);
@@ -2564,7 +2592,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
   const penOn = (points: readonly Pt[], drops?: 0 | 1 | 2 | 3): Stroke => ({ tool: 'ink', color: COLORS[0]!, ...pen(), points, ...(drops !== undefined ? { drops } : null) });
   /** The whole post's picture of a layer, as one band of every row. */
   const referenceOf = (strokes: readonly Stroke[], layer = 0) => buildLayer({ seed: SEEDS[layer]!, color: COLORS[layer]!, box: boxNow(), density: 1, strokes, band: { row0: 0, rows: Math.ceil(boxNow().h) } }).image.data;
-  const inkCanvases = (root: HTMLElement) => [...root.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
+  const inkCanvases = (root: HTMLElement) => [...document.querySelectorAll<HTMLCanvasElement>('canvas.kb-whoops-ink')];
   /** The layer's picture on the page: its bands' canvases top to bottom, their pixels laid together, whether every band has had a picture put on it (a build's, where the stand-in is drawn), and the strokes drawn on them. */
   const lastPicture = (fk: ReturnType<typeof fakeCanvases>, root: HTMLElement, layer = 0) => {
     const canvases = inkCanvases(root).filter((c) => c.dataset.kbLayer === String(layer)).sort((a, b) => Number(a.dataset.kbBand) - Number(b.dataset.kbBand));
@@ -2984,7 +3012,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
 
   /* ------------------------------------------------------------------ bands ---- */
 
-  const inkOfBand = (root: HTMLElement, band: number, layer = 0) => root.querySelector<HTMLCanvasElement>(`canvas.kb-whoops-ink[data-kb-band="${band}"][data-kb-layer="${layer}"]`)!;
+  const inkOfBand = (root: HTMLElement, band: number, layer = 0) => document.querySelector<HTMLCanvasElement>(`canvas.kb-whoops-ink[data-kb-band="${band}"][data-kb-layer="${layer}"]`)!;
   const total = (p: ReturnType<typeof heldBytes>) => p.canvas + p.grids + p.scratch;
 
   test('a tall post holds only the bands near the viewport', () => {
@@ -3025,7 +3053,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     boxHeight = 20_000;
     const { root, frame } = mount({ layers: 1 });
     frames();
-    const sud = () => root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    const sud = () => document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
     expect(root.dataset.kbBands).toBe('3 4 5 6');
     expect([sud().width, sud().height], 'four bands tall at one canvas px to the CSS px').toEqual([390, 4 * 512]);
     expect([sud().style.top, sud().style.height, sud().style.width]).toEqual([`${3 * 512}px`, `${4 * 512}px`, '390px']);
@@ -3071,7 +3099,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect(390 * 2048 * 4, 'its span at density 2 is under it').toBeLessThan(MAX_CANVAS_PX);
     const { root } = mount({ layers: 1 });
     frames();
-    const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    const sud = document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
     expect([sud.width, sud.height], 'the span at density 2, not lowered').toEqual([780, 4096]);
     expect(vi.mocked(suds.register).mock.calls.at(-1)![3]).toBe(2);
     expect([sud.style.width, sud.style.height], 'still the span in CSS px').toEqual(['390px', '2048px']);
@@ -3088,7 +3116,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     expect(2000 * 2048 * 4, 'the span at density 2 is over the cap').toBeGreaterThan(MAX_CANVAS_PX);
     const { root } = mount({ layers: 1 });
     frames();
-    const sud = root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    const sud = document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
     const density = vi.mocked(suds.register).mock.calls.at(-1)![3];
     expect(density, 'lowered').toBeLessThan(2);
     expect(density, 'to fit the span, no further').toBeGreaterThan(0.9 * Math.sqrt(MAX_CANVAS_PX / (2000 * 2048)));
@@ -3105,7 +3133,7 @@ describe('the ink field: the picture a layer is drawn from', () => {
     boxHeight = 20_000;
     const { root } = mount({ layers: 1 });
     frames();
-    const sud = () => root.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
+    const sud = () => document.querySelector<HTMLCanvasElement>('canvas.kb-whoops-suds')!;
     expect(root.dataset.kbBands).toBe('3 4');
     expect(vi.mocked(suds.register).mock.calls.at(-1)![5]).toBe(3 * 512);
     /* Every register from here on is looked at where it is called from: the canvas must already be at the top it is handed, and it must be a layout effect's call (before paint), not a passive one's. */
@@ -3137,12 +3165,12 @@ describe('the ink field: the picture a layer is drawn from', () => {
     eyes.bands(() => false);
     frames();
     expect(root.dataset.kbBands).toBe('');
-    expect(root.querySelector('canvas.kb-whoops-suds')).toBeNull();
+    expect(document.querySelector('canvas.kb-whoops-suds')).toBeNull();
     expect(vi.mocked(suds.unregister)).toHaveBeenCalledWith(host);
     expect(() => drag(frame, [[0.3, 0.115], [0.4, 0.115], [0.5, 0.115]])).not.toThrow();
     eyes.bands((i) => i === 5);
     frames();
-    expect(root.querySelector('canvas.kb-whoops-suds')!.getAttribute('style')).toContain(`top: ${5 * 512}px`);
+    expect(document.querySelector('canvas.kb-whoops-suds')!.getAttribute('style')).toContain(`top: ${5 * 512}px`);
     expect(vi.mocked(suds.register).mock.calls.at(-1)![5], 'registered again over the band that came near').toBe(5 * 512);
   }, 60_000);
 

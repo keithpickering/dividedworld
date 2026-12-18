@@ -8,8 +8,10 @@
  * - its **trail** stands (`stands`, the engine's standing trail): `span.dw-this-gap`, an inline box of no width right after the phrase's last word,
  *   drawn whatever run is drawn there, so the line opens under a taped phrase too. It holds one visually hidden line, the note as a screen reader
  *   reads it, and is `data-kb-quotable="hidden"` and `data-dw-aside`, so no quote of the post and no readout of its lines holds it;
- * - the **drawn note** (`div.dw-this-note`: THIS, the words, an arrow) is a child of `.dw-this`, outside `.kb-bb`, `aria-hidden`. It takes no pointer
- *   or key handler and no z-index, so ink laid over the post covers it as it covers the words and a press goes to that ink.
+ * - the **drawn note** (`div.dw-this-note`: THIS, the words, an arrow) is a piece in the `surface` band (engine/ui/cards/effect-bands.ts; docs/plans/2026-12-18-effect-bands-design.md,
+ *   section 3): a slot of its own in the layer of the content area `.dw-this` stands in (in `.dw-this` itself where there is none), outside `.kb-bb`, `aria-hidden`. It takes no
+ *   pointer or key handler and no z-index of its own, so a later play's piece in the band (Whoops!'s ink) covers it and a press goes to that ink. The slot fills the area's padding
+ *   box, so the effect places each note against `.dw-this` from the slot's corner (`left`, `top` and `width`, written with the note's place).
  * A phrase that is not there, because the post was edited, is a **receipt**: `aside.dw-this-receipt` after the words, quoting the phrase as the play's own
  * configuration names it. Nothing here assumes a wedge ever stood: a play set on a quote may be a receipt from the start. Nothing is read from the
  * post's history, and nothing here names a caster.
@@ -26,11 +28,13 @@
  * A gap with no boxes (the phrase is inside a closed [spoiler]) is skipped and its note is hidden; opening the spoiler resizes the wrapper, and the
  * observer places it. A play's moment draws the same and watches the same size, since it can be mounted folded and shown later.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { parse } from '../../../../engine/bbcode/parse.ts';
 import { forgedList, forgedSet } from '../../../../engine/bbcode/quoted.ts';
 import { visibleText } from '../../../../engine/bbcode/visible.ts';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
+import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { layOut, placesOf, type Spot } from './place.ts';
 import './this.css';
@@ -89,6 +93,17 @@ export function artOf(column: number, columns: number, label: string): string[] 
   return [...top, `${at}|`, label];
 }
 
+/** One play's drawn note, portaled into its slot in the `surface` band: it is null until the slot arrives, and `register` hears it come and go. */
+function Note({ host, play, register, children }: { host: RefObject<HTMLElement | null>; play: CardPlay; register: (id: string, el: HTMLElement | null) => void; children: ReactNode }) {
+  const slot = useBand(host, 'surface', { play: play.id, at: play.playedAt });
+  const ref = useCallback((el: HTMLElement | null) => register(play.id, el), [register, play.id]);
+  if (!slot) return null;
+  return createPortal(
+    <div className="dw-this-note" data-dw-this-note={play.id} data-dw-aside="" aria-hidden="true" ref={ref}>{children}</div>,
+    slot,
+  );
+}
+
 export function ThisEffect({ post, plays, show, settling, redrawn, children }: EffectProps) {
   const body = typeof post.currentPayload.body === 'string' ? post.currentPayload.body : '';
   /* A forged quote (the Act's verdict) is a counterfeit, so its words are the poster's own and count (forged-quotes design, section 1). */
@@ -101,6 +116,10 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
 
   /* A gap that mounts is measured in the commit that mounts it: an inline spoiler draws its words at another place in the tree shut and open, so pressing it remounts the gap with no height, and neither this effect's layout effect nor the observer would look before the frame is drawn. A pass over its own result writes nothing, so this cannot loop. */
   const measureNow = useRef<(fromFrame?: boolean) => void>(() => {});
+  const noteEls = useRef(new Map<string, HTMLElement>());
+  const noteRef = useCallback((id: string, el: HTMLElement | null) => {
+    if (el) { noteEls.current.set(id, el); measureNow.current(); } else noteEls.current.delete(id);
+  }, []);
   const gapRef = useCallback((el: HTMLSpanElement | null) => { if (el) measureNow.current(); }, []);
 
   const runs = useMemo<TextRun[]>(() => wedges.map(({ play, at }): TextRun => {
@@ -172,7 +191,7 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
     const gapOf = new Map<string, HTMLElement>();
     const noteOf = new Map<string, HTMLElement>();
     for (const g of el.querySelectorAll<HTMLElement>('[data-dw-this-gap]')) gapOf.set(g.dataset['dwThisGap']!, g);
-    for (const n of el.querySelectorAll<HTMLElement>('[data-dw-this-note]')) noteOf.set(n.dataset['dwThisNote']!, n);
+    for (const [id, n] of noteEls.current) noteOf.set(id, n);
     /* A gap with no boxes (inside a closed [spoiler], or under any hidden ancestor) has no place: its note is hidden again and nothing is written for it. The others are laid out without it. */
     const shown = new Set<string>();
     for (const { play } of wedges) {
@@ -211,7 +230,13 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
     if (wrote) laid = layOut(read(), box.width);
     for (const l of laid) {
       const note = noteOf.get(l.id)!;
-      if (note.style.top !== `${l.noteTop}px`) note.style.top = `${l.noteTop}px`;
+      /* The note lies in a slot that fills the area's padding box, and is placed against `.dw-this`: its corner from the slot's, and its width. */
+      const slot = note.parentElement!.getBoundingClientRect();
+      const left = `${Math.round((box.left - slot.left) * 100) / 100}px`, top = `${Math.round((l.noteTop + box.top - slot.top) * 100) / 100}px`, width = `${box.width}px`;
+      if (note.style.left !== left) note.style.left = left;
+      if (note.style.right !== 'auto') note.style.right = 'auto';
+      if (note.style.width !== width) note.style.width = width;
+      if (note.style.top !== top) note.style.top = top;
       const path = note.querySelector('path');
       if (path && path.getAttribute('d') !== l.arrow) path.setAttribute('d', l.arrow);
       if (!note.hasAttribute('data-placed')) note.setAttribute('data-placed', '');
@@ -249,11 +274,11 @@ export function ThisEffect({ post, plays, show, settling, redrawn, children }: E
       {redrawn ? null : wedges.map(({ play }) => {
         const words = wordsOf(play);
         return (
-          <div key={play.id} className="dw-this-note" data-dw-this-note={play.id} data-dw-aside="" aria-hidden="true">
+          <Note key={play.id} host={host} play={play} register={noteRef}>
             <svg className="dw-this-arrow" focusable="false" aria-hidden="true"><path d="" /></svg>
             <span className="dw-this-word">THIS</span>
             {words ? <>{' '}<span className="dw-this-words">{words}</span></> : null}
-          </div>
+          </Note>
         );
       })}
       {redrawn ? null : receipts.map(({ play }) => (
