@@ -23,6 +23,99 @@ import { fileURLToPath } from 'node:url';
 
 export const KINDS = ['test', 'stub', 'stub-patch'];
 
+/**
+ * A `## Task <id>` heading's id: `## Task 3. A title` is "3". Trailing punctuation is not part of it. Undefined when the
+ * heading has none (`## Task` alone). check-acceptance.mjs reads ids the same way, from here.
+ */
+export function taskId(head) {
+  const id = (/^## Task\s+([^\s:]+)/.exec(head) || [])[1]?.replace(/[.:,;)]+$/, '');
+  return id || undefined;
+}
+
+/** What follows `PR:`, trimmed, in a form the plan may write: `<n>`, `<n>, after none`, `<n>, after <m>[, <k>...]`. */
+const PR_FORM = /^([1-9]\d*)(?:\s*,\s*after\s+(?:(none)|([1-9]\d*(?:\s*,\s*[1-9]\d*)*)))?$/;
+
+/**
+ * A plan's `PR:` lines: which tasks ship in which pull request, and which pull requests each waits for.
+ *
+ * A task is a `## Task` section and its PR line is the first line of its body that starts with `PR:` (never indented, never
+ * in a bullet). A plan with no PR line anywhere is one PR of all its tasks. Otherwise every task has one, the first is PR 1,
+ * and each task's PR is its predecessor's or one more, which also keeps a PR's tasks together. A bare `PR: n` waits for
+ * PR n-1; `after none` waits for nothing; `after m, k` for those, each of them an earlier PR than its own.
+ *
+ * The text is a plan's, written by a person, so this never throws: each defect is a problem string that holds the task id
+ * (and the whole line, for a malformed one), and the PRs that did parse are still returned. A task with no line in a plan
+ * that has others, with two, or with a malformed one, is in no PR; the rest are checked as if it were not there.
+ *
+ * @param {string} text
+ * @returns {{ prs: { pr: number, after: number[], tasks: string[] }[], problems: string[] }}
+ */
+export function planPrs(text) {
+  const lines = String(text).split(/\r?\n/);
+  const sections = [];
+  const problems = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^## Task\b/.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && !lines[j].startsWith('## ')) j++;
+    const id = taskId(lines[i]);
+    if (id === undefined) problems.push(`"${lines[i].replace(/^## /, '')}" has no task id`);
+    else sections.push({ id, prLines: lines.slice(i + 1, j).filter((l) => l.startsWith('PR:')) });
+    i = j - 1;
+  }
+  if (!sections.length) return { prs: [], problems };
+  if (sections.every((s) => !s.prLines.length)) return { prs: [{ pr: 1, after: [], tasks: sections.map((s) => s.id) }], problems };
+
+  /* The tasks whose single line parsed, in plan order. */
+  const parsed = [];
+  for (const s of sections) {
+    if (s.prLines.length > 1) {
+      problems.push(`task ${s.id} has ${s.prLines.length} PR: lines; it takes one`);
+      continue;
+    }
+    if (!s.prLines.length) {
+      problems.push(`task ${s.id} has no PR: line, and other tasks of this plan do`);
+      continue;
+    }
+    const line = s.prLines[0].trimEnd();
+    const body = line.slice('PR:'.length).trim();
+    const m = PR_FORM.exec(body);
+    const pr = m && Number(m[1]);
+    const named = m && m[3] ? [...new Set(m[3].split(',').map((x) => Number(x.trim())))].sort((a, b) => a - b) : [];
+    if (!m || !Number.isSafeInteger(pr) || !named.every(Number.isSafeInteger)) {
+      problems.push(`task ${s.id} has a PR: line that is not "PR: <n>", "PR: <n>, after none" or "PR: <n>, after <m>, <k>": ${line}`);
+      continue;
+    }
+    const after = m[3] ? named : m[2] || pr === 1 ? [] : [pr - 1];
+    parsed.push({ id: s.id, pr, body, after, first: s === sections[0] });
+  }
+
+  const prs = [];
+  let prev;
+  for (const t of parsed) {
+    /* Only the plan's own first task must be PR 1: a task after one that did not parse is judged against the task
+       before it that did, never as the first. */
+    if (t.first) {
+      if (t.pr !== 1) problems.push(`task ${t.id} is the first task of the plan and its PR is not the first`);
+    } else if (prev && t.pr !== prev.pr && t.pr !== prev.pr + 1) {
+      problems.push(`task ${t.id} has a PR that neither continues the previous task's PR nor is the next after it`);
+    }
+    prev = t;
+    const entry = prs.find((p) => p.pr === t.pr);
+    if (!entry) {
+      prs.push({ pr: t.pr, after: t.after, tasks: [t.id], body: t.body });
+    } else {
+      entry.tasks.push(t.id);
+      if (entry.body !== t.body) problems.push(`task ${t.id} has a PR: line that differs from the first task of its PR: ${t.body}`);
+    }
+    for (const a of t.after) {
+      if (a >= t.pr) problems.push(`task ${t.id} waits for a PR that is not an earlier one than its own`);
+    }
+  }
+  prs.sort((a, b) => a.pr - b.pr);
+  return { prs: prs.map(({ pr, after, tasks }) => ({ pr, after, tasks })), problems };
+}
+
 /** The names an acceptance test may have: a whole new file, picked up by the existing runners. */
 const TEST_NAMES = [
   /^(?:.*\/)?[^/]*\.acceptance\.test\.tsx?$/,
