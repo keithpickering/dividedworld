@@ -300,7 +300,8 @@ test('an until that is not a time is refused before anything is asked', async ()
 import { AnswerRejected, type ChatRequest, type ModelResult, type Models } from '../../../engine/system/model.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { LedgerWriteFailed } from '../_shared/models/index.ts';
-import { DEFAULT_ROSTER_COPY, type RosterFacts } from '../../../engine/system/roster.ts';
+import { DEFAULT_ROSTER_COPY, rosterBodies, type RosterFacts } from '../../../engine/system/roster.ts';
+import { repair, type Trim } from '../../../engine/system/validate.ts';
 
 const W_END = new Date(TO).toISOString();
 const THREAD = '0a1b2c3d-0000-4000-8000-0000000000aa';
@@ -336,10 +337,18 @@ function withRoster(opts: { facts?: RosterFacts; due?: string[]; boss?: string |
   return { db, calls: base.calls, written, rosterCalls };
 }
 
+function repaired(value: unknown, rules: ChatRequest['rules']): { value: unknown; trims: readonly Trim[] } {
+  if (!rules) return { value, trims: [] };
+  const fixed = repair(value, rules);
+  if (!fixed.ok) throw new AnswerRejected(`the answer failed ${fixed.predicate}`, fixed.predicate);
+  return { value: fixed.value, trims: fixed.trims };
+}
+
 function fakeModels(answer: (r: ChatRequest) => unknown | Promise<unknown>) {
   const asked: ChatRequest[] = [];
   const models: Models = {
-    async chat(r) { asked.push(r); const value = await answer(r); return { value, usage: {}, provider: 'p', model: 'm', trims: [], retries: 0, costMicrodollars: 0 } as ModelResult<unknown>; },
+    // As the real model layer does (_shared/models/index.ts): the answer is repaired against the request's rules before the caller sees it.
+    async chat(r) { asked.push(r); const { value, trims } = repaired(await answer(r), r.rules); return { value, usage: {}, provider: 'p', model: 'm', trims, retries: 0, costMicrodollars: 0 } as ModelResult<unknown>; },
     async complete() { throw new Error('the roster asks no completion'); },
   };
   return { models, asked };
@@ -404,15 +413,6 @@ test('an answer with no usable commentary posts the stock heading too', async ()
   assert.ok((written[0]!.bodies as string[])[0]!.startsWith(DEFAULT_ROSTER_COPY.stockHeading));
 });
 
-test('a commentary past its bound is cut, and the cut is on the entry\'s record', async () => {
-  const { db, written } = withRoster();
-  const { models } = fakeModels(() => ({ commentary: 'word '.repeat(100) }));
-  await runSettlement(db, instance, until, { roster: { models: () => models } });
-  const record = written[0]!.record as { commentary: string; trims: { path: string }[] };
-  assert.ok(record.commentary.length <= 280);
-  assert.deepEqual(record.trims.map((t) => t.path), ['commentary']);
-});
-
 test('a window with nothing to report is written with no posts and no call', async () => {
   const { db, written } = withRoster({ facts: facts({ newcomers: [] }) });
   const { models, asked } = fakeModels(() => ({ commentary: 'x' }));
@@ -446,14 +446,47 @@ test('a limit too small for the report is found before the paid call: no call, a
   assert.deepEqual(written[0]!.newcomers, [], 'what was not listed is not written down as seen');
 });
 
-test('the bodies are built to the limit with the longest commentary a call may give, so the answer cannot break them after it is paid for', async () => {
-  // The stock heading fits, a full commentary does not: the check is against the longest the call may write.
-  const { db, written } = withRoster({ settings: { postMaxLength: 150 } });
-  const { models, asked } = fakeModels(() => ({ commentary: 'w'.repeat(280) }));
+test('a long answer passes the model layer uncut and posts whole, past the 280 the prompt asks for', async () => {
+  const long = 'Short line here. '.repeat(40).trim();
+  const { db, written } = withRoster();
+  const { models } = fakeModels(() => ({ commentary: long }));
   await runSettlement(db, instance, until, { roster: { models: () => models } });
-  assert.equal(asked.length, 0);
+  const record = written[0]!.record as { commentary: string; trims?: unknown };
+  assert.equal(record.commentary, long);
+  assert.equal(record.trims, undefined, 'nothing was cut, so nothing is recorded');
+  assert.ok((written[0]!.bodies as string[])[0]!.startsWith(`${long}\n`));
+});
+
+test('an answer longer than the post limit is cut at a sentence to fit the first post, and the cut is on the record', async () => {
+  // A limit that holds every heading and item, and not the answer.
+  const words = { postsPerPage: instance.settings.postsPerPage, className: (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key };
+  let limit = 1;
+  while (!(() => { try { rosterBodies(facts(), DEFAULT_ROSTER_COPY, limit, { ...words, commentary: null }); return true; } catch { return false; } })()) limit += 1;
+  const long = 'Short line here. '.repeat(Math.ceil((limit + 100) / 17)).trim();
+  assert.ok(long.length > limit);
+  const { db, written } = withRoster({ settings: { postMaxLength: limit } });
+  const { models, asked } = fakeModels(() => ({ commentary: long }));
+  await runSettlement(db, instance, until, { roster: { models: () => models } });
+  assert.equal(asked.length, 1, 'the call is made: any answer can be cut to fit');
+  const record = written[0]!.record as { commentary: string; trims: { path: string; predicate: string }[] };
+  assert.ok(record.commentary.length <= limit && record.commentary.endsWith('.') && long.startsWith(record.commentary), record.commentary);
+  assert.deepEqual(record.trims.map((t) => [t.path, t.predicate]), [['commentary', `postMaxLength(${limit})`]]);
+  assert.ok((written[0]!.bodies as string[]).every((b) => b.length <= limit));
+});
+
+test('the probe holds the stock heading too: an answer with no commentary opens the post under it, so a limit that cannot hold it is found before the call', async () => {
+  // The items fit the limit; the instance's stock heading does not. An answer cut to fit would post, but a blank one would leave the heading to open the post, and nothing could be posted after the call was paid for.
+  const words = { postsPerPage: instance.settings.postsPerPage, className: (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key };
+  let limit = 1;
+  while (!(() => { try { rosterBodies(facts(), DEFAULT_ROSTER_COPY, limit, { ...words, commentary: 'x' }); return true; } catch { return false; } })()) limit += 1;
+  const copy = { ...DEFAULT_ROSTER_COPY, stockHeading: 'H'.repeat(limit + 1) };
+  const { db, written } = withRoster({ settings: { postMaxLength: limit } });
+  const { models, asked } = fakeModels(() => ({ commentary: '' }));
+  const out = await runSettlement(db, instance, until, { roster: { models: () => models, copy } });
+  assert.equal(out.status, 'applied');
+  assert.equal(asked.length, 0, 'no call is paid for a report that could not be posted under its own heading');
   assert.equal(written.length, 1);
-  assert.ok((written[0]!.record as { skipped?: string }).skipped);
+  assert.match(String((written[0]!.record as { skipped?: string }).skipped), new RegExp(`postMaxLength ${limit}`));
 });
 
 test('a roster that cannot read its due windows never fails the run', async () => {

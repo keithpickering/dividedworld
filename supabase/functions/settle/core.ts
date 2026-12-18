@@ -28,7 +28,7 @@ import { settle, shareEntries } from '../../../engine/rules/settle.ts';
 import type { Instance, SettlementInput } from '../../../engine/rules/types.ts';
 import { DUTY_SPECS, staffFor } from '../../../engine/system/duties.ts';
 import type { Models } from '../../../engine/system/model.ts';
-import { COMMENTARY_MOST, DEFAULT_ROSTER_COPY, rosterBodies, rosterCommentary, rosterIsEmpty, rosterPrompt, type RosterCopy, type RosterFacts } from '../../../engine/system/roster.ts';
+import { DEFAULT_ROSTER_COPY, rosterBodies, rosterCommentary, rosterIsEmpty, rosterPrompt, type RosterCopy, type RosterFacts } from '../../../engine/system/roster.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { LedgerWriteFailed } from '../_shared/models/index.ts';
@@ -155,7 +155,7 @@ async function commentary(db: Db, tuned: Instance, models: () => Promise<Models>
   try {
     const frame = rosterPrompt(tuned.system, persona, facts, className, copy);
     const out = await (await models()).chat({ duty: 'roster', tier: DUTY_SPECS.roster.tier, staff: boss, system: frame.system, messages: frame.messages, schema: frame.schema, rules: frame.rules, maxTokens: frame.maxTokens });
-    const answer = rosterCommentary(out.value);
+    const answer = rosterCommentary(out.value, tuned.settings.postMaxLength);
     const trims = [...out.trims, ...answer.trims];
     return answer.text === null ? { text: null, trims, failed: 'the answer held no commentary' } : { text: answer.text, trims };
   } catch (e) {
@@ -180,11 +180,11 @@ async function runRoster(db: Db, tunedNow: () => Promise<Instance>, roster: Rost
       const copy = roster.copy ?? DEFAULT_ROSTER_COPY;
       const className = (key: string) => tuned.classes.find((c) => c.key === key)?.name ?? key;
       const words = { postsPerPage: tuned.settings.postsPerPage, className };
-      // Before anything is paid for: the posts must be buildable with the longest commentary the call may give. A limit that cannot hold them is a fact about the instance, and it never changes with the answer, so the
+      // Before anything is paid for: the posts must be buildable whatever the call answers. A commentary is cut to fit (rosterCommentary), so the opening line that may not fit is the stock heading a blank or failed answer leaves, and that is what is built here. A limit that cannot hold them is a fact about the instance, and it never changes with the answer, so the
       // window is written skipped, and says why, and no later run asks again for a call it cannot use.
       let unbuildable: string | undefined;
       try {
-        rosterBodies(facts, copy, tuned.settings.postMaxLength, { ...words, commentary: 'x'.repeat(COMMENTARY_MOST) });
+        rosterBodies(facts, copy, tuned.settings.postMaxLength, { ...words, commentary: null });
       } catch (e) {
         if (!(e instanceof RangeError)) throw e;
         unbuildable = said(e);
