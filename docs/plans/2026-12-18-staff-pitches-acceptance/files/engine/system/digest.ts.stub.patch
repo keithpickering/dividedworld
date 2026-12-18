@@ -1,0 +1,39 @@
+diff --git a/engine/system/digest.ts b/engine/system/digest.ts
+index b11579eb..06442280 100644
+--- a/engine/system/digest.ts
++++ b/engine/system/digest.ts
+@@ -20,6 +20,7 @@ import { originLine, playLine, pollLines, pollStanding, pollTime, rewoundLine, t
+ import type { Cover, CoverPlay, SeenPlay } from '../rules/cards.ts';
+ import { coveredBody } from './cover.ts';
+ import { CATCH_UP_DAYS } from './meeting.ts';
++import type { CalendarEntry } from './calendar.ts';
+ 
+ /**
+  * What the board shows on a post besides its words, as `system_digest` answers it (0433; the digest-sees-the-board design, section 1): `post_extras`' entry minus the post and its body.
+@@ -177,6 +178,9 @@ export interface DigestCharacter {
+  */
+ export type DigestMove = Readonly<Record<string, unknown>>;
+ 
++/** A pitch the staff meeting made in the last seven days, and what became of it (`digest_pitches`). */
++export interface DigestPitch { readonly id: number; readonly staff: string; readonly subject: string; readonly board: string; readonly state: 'open' | 'written' | 'passed' | 'lapsed' | 'dropped'; readonly why: string | null; readonly at: string; readonly thread: { readonly id: string; readonly title: string } | null; readonly replies: number | null; readonly reactions: number | null }
++
+ export interface Digest {
+   readonly since: string;
+   readonly until: string;
+@@ -202,6 +206,7 @@ export interface Digest {
+   readonly spins?: readonly DigestSpin[];
+   readonly plays?: readonly DigestPlay[];
+   readonly standouts?: DigestStandouts;
++  readonly pitches?: readonly DigestPitch[];
+   /**
+    * The debuted, public characters the lists name: the set the meeting passes to `repairMemory` as the public
+    * characters (dropping `staff` ones if the Boss should hold no opinion of staff).
+@@ -404,7 +409,7 @@ function memoryText(memory: Memory | null, names: (id: string) => string): strin
+  * The text the meeting reads. `memory` is the Boss's latest memory, or null for a Boss that has none (a new one);
+  * `feed` is the outside feed's item titles, already capped by the caller.
+  */
+-export function renderDigest(digest: Digest, memory: Memory | null, feed: readonly string[], limits: RequestLimits = REQUEST_LIMITS, words: DigestWords = {}): string {
++export function renderDigest(digest: Digest, memory: Memory | null, feed: readonly string[], limits: RequestLimits = REQUEST_LIMITS, words: DigestWords = {}, _days?: readonly CalendarEntry[]): string {
+   // Defaults, so a caller that passes nothing still compiles and reads: the meeting's slot is the window's end, no card has a `seen` sentence (a play reads "A card ... was played"), and no card has a name.
+   const now = words.now ?? Date.parse(digest.until);
+   const seen = words.seen ?? (() => null);

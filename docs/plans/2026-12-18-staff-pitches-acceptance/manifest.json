@@ -1,0 +1,169 @@
+{
+  "plan": "docs/plans/2026-12-18-staff-pitches-plan.md",
+  "boundary": {
+    "1": [
+      "engine/system/calendar.ts",
+      "engine/rules/instance.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "2": [
+      "engine/rules/instance.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "3": [
+      "supabase/migrations/0493_staff_pitches.sql"
+    ],
+    "4": [
+      "engine/system/meeting.ts",
+      "engine/system/digest.ts",
+      "engine/system/calendar.ts"
+    ],
+    "5": [
+      "supabase/functions/meet/core.ts",
+      "engine/system/meeting.ts",
+      "engine/system/calendar.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "6": [
+      "engine/system/chatter.ts"
+    ],
+    "7": [
+      "supabase/functions/chatter/core.ts",
+      "engine/system/chatter.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "8": [
+      "instances/divided-world/index.ts",
+      "engine/system/calendar.ts",
+      "engine/rules/instance.ts"
+    ],
+    "9": [
+      "tools/calendar/parse.ts"
+    ],
+    "10": []
+  },
+  "files": [
+    {
+      "source": "files/engine/system/calendar.ts",
+      "target": "engine/system/calendar.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/rules/types.ts.stub.patch",
+      "target": "engine/rules/types.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/calendar.acceptance.test.ts",
+      "target": "engine/system/calendar.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/instance-calendar.acceptance.test.ts",
+      "target": "instances/divided-world/instance-calendar.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/pitches-weekly.acceptance.test.ts",
+      "target": "instances/divided-world/pitches-weekly.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0493_staff_pitches.sql",
+      "target": "supabase/migrations/0493_staff_pitches.sql",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0493-staff-pitches.acceptance.sql",
+      "target": "supabase/tests/0493-staff-pitches.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/meeting.ts.stub.patch",
+      "target": "engine/system/meeting.ts",
+      "task": "4",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/digest.ts.stub.patch",
+      "target": "engine/system/digest.ts",
+      "task": "4",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/meeting-pitch.acceptance.test.ts",
+      "target": "engine/system/meeting-pitch.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/digest-pitches.acceptance.test.ts",
+      "target": "engine/system/digest-pitches.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/meet/core.ts.stub.patch",
+      "target": "supabase/functions/meet/core.ts",
+      "task": "5",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/functions/meet/meet-pitch.acceptance.test.ts",
+      "target": "supabase/functions/meet/meet-pitch.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/chatter.ts.stub.patch",
+      "target": "engine/system/chatter.ts",
+      "task": "6",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/chatter-pitch.acceptance.test.ts",
+      "target": "engine/system/chatter-pitch.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/core.ts.stub.patch",
+      "target": "supabase/functions/chatter/core.ts",
+      "task": "7",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/supabase/functions/chatter/pool-pitch.acceptance.test.ts",
+      "target": "supabase/functions/chatter/pool-pitch.acceptance.test.ts",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/system/pitch-content.acceptance.test.ts",
+      "target": "instances/divided-world/system/pitch-content.acceptance.test.ts",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/calendar/parse.ts",
+      "target": "tools/calendar/parse.ts",
+      "task": "9",
+      "kind": "stub"
+    },
+    {
+      "source": "files/tools/calendar/parse.acceptance.test.ts",
+      "target": "tools/calendar/parse.acceptance.test.ts",
+      "task": "9",
+      "kind": "test"
+    }
+  ]
+}
