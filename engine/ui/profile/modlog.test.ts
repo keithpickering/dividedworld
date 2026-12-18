@@ -1,6 +1,7 @@
 /** The plain words of a Mod's visit, a report it judged and an appeal it heard, in its moderation log (modlog.ts; `moves_log`, 0111). */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { MOVE_KINDS } from '../../system/moves.ts';
 import { didWords, endedModWords, isModAct, postOf } from './modlog.ts';
 
 describe('the moderation log\'s words for a Mod\'s acts', () => {
@@ -52,6 +53,19 @@ describe('the moderation log\'s words for a Mod\'s acts', () => {
   test('a request names a thread with no title as a thread, and a move this build has no words for plainly', () => {
     assert.equal(said(asked('reject', 'mod', { title: null })), 'Rejected a request in [a thread] (post #8)');
     assert.equal(said(asked('fulfill', 'boss', { move_kind: 'nonesuch' })), 'Granted a request in [Best Mario game] (post #8): made a move');
+  });
+
+  test('a request granted with a move whose label names the actor\'s role says the move with no role (#1956)', () => {
+    assert.equal(said(asked('fulfill', 'mod', { move_kind: 'renameBoard' })), 'Granted a request in [Best Mario game] (post #8): renamed this board');
+    assert.equal(said(asked('fulfill', 'boss', { move_kind: 'awardTrophy' })), 'Granted a request in [Best Mario game] (post #8): gave out a trophy');
+  });
+
+  test('no catalog kind\'s clause holds a template\'s placeholder or starts with a capital', () => {
+    for (const k of MOVE_KINDS) {
+      const clause = said(asked('fulfill', 'mod', { move_kind: k.key })).split('): ')[1] ?? '';
+      assert.ok(!clause.includes('{'), `${k.key}: "${clause}"`);
+      assert.match(clause, /^[a-z]/, `${k.key}: "${clause}"`);
+    }
   });
 
   test('a request that waits says when it lapses, and then how it was ruled', () => {
