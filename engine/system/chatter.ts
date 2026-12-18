@@ -91,6 +91,7 @@ export interface RulingFacts {
   readonly office: 'boss' | 'mod';
   readonly mod?: ModMoveContext;
   readonly boss?: BossMoveContext;
+  readonly thread?: string;
 }
 
 /**
