@@ -1,0 +1,68 @@
+diff --git a/engine/system/meeting.ts b/engine/system/meeting.ts
+index ede1132f..a61591ee 100644
+--- a/engine/system/meeting.ts
++++ b/engine/system/meeting.ts
+@@ -73,6 +73,13 @@ export const HANDOFF_MOST = 2000;
+ /** The most the minutes hold (the design's section 8): the Boss's post in the season's Staff Meetings thread. An answer past it is trimmed and the trim recorded. */
+ export const MINUTES_MOST = 600;
+ 
++/** Characters of a pitch's subject and of the interest it comes from (the staff pitches design). */
++export const PITCH_SUBJECT_MOST = 0;
++export const PITCH_INTEREST_MOST = 0;
++
++/** A pitch the meeting made for a persona to start a thread, repaired. */
++export interface PlannedPitch { readonly staff: string; readonly board: string; readonly subject: string; readonly interest: string; readonly source: string | null }
++
+ /* --------------------------------------------------------------------------------- the rule ---- */
+ 
+ /**
+@@ -406,6 +413,10 @@ export interface PostingFacts {
+    * ("gave no answer"). Absent is null.
+    */
+   readonly word?: { readonly answer: WordAnswer | null; readonly reason: string | null } | null;
++  /** What a pitch is chosen from: its hobby (null: none yet), its beats, and whether its voice can write a title. */
++  readonly hobby?: string | null;
++  readonly beats?: readonly string[];
++  readonly pitchable?: boolean;
+ }
+ 
+ interface PromptBase {
+@@ -445,6 +456,9 @@ interface PromptBase {
+   readonly requestsWaiting?: number;
+   /** Present only for a meeting within the farewell window (`inFarewellWindow`): the Boss is told to write a farewell and a handoff. Absent, the prompt says nothing of either. */
+   readonly farewell?: { readonly postMaxLength: number; readonly seasonEndsAt?: number };
++  readonly pitchesLeft?: number;
++  readonly pitchBoards?: readonly { readonly slug: string; readonly name: string }[];
++  readonly sources?: readonly string[];
+ }
+ 
+ /** What the Boss's own diary adds to the prompt: its latest written day and loose ends, and `see`, how their Acts are shown (the clock, a card's sentence, names). `see` comes with them, so this pure file never reads a clock. */
+@@ -889,6 +903,10 @@ export interface RepairContext {
+   readonly seasonEndsAt?: number;
+   /** The Boss's trophies and what stands (`boss_trophies()`, `trophy_award_facts`). Omitted, no trophy is on a list, so an award is dropped. */
+   readonly trophies?: TrophyFacts;
++  readonly pitchable?: ReadonlySet<string>;
++  readonly pitchBoards?: ReadonlySet<string>;
++  readonly sources?: ReadonlySet<string>;
++  readonly pitchesLeft?: number;
+ }
+ 
+ /** An order to one Mod, repaired: boards that are boards and its own, an allowance within what it may hold and the bank pays. */
+@@ -943,6 +961,8 @@ export interface RepairedAnswer {
+   readonly recap: string | null;
+   /** The minutes of the meeting, in the Boss's voice, at most MINUTES_MOST: trimmed and recorded past it, or null where none was given or it was blank. Posted as written; never read as a move. */
+   readonly minutes: string | null;
++  /** The pitch for a persona's next session, or null. */
++  readonly pitch: PlannedPitch | null;
+   readonly trims: readonly Trim[];
+ }
+ 
+@@ -1724,7 +1744,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
+     minutes = minutes.slice(0, cutAt);
+   }
+ 
+-  return { ok: true, moves, orders: orders.map((x) => x.order), patrols, points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
++  return { ok: true, moves, orders: orders.map((x) => x.order), patrols, points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, pitch: null, trims };
+ }
+ 
+ 
