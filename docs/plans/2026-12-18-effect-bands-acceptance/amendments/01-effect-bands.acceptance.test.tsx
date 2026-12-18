@@ -31,7 +31,7 @@ describe('the layer', () => {
   });
 
   test('has the inline style of an overlay, with each side set one by one to 0px', () => {
-    for (const band of ['ground', 'surface', 'thrown', 'air', 'reach', 'screen'] as const) {
+    for (const band of ['ground', 'surface', 'thrown', 'air', 'reach', 'screen'] as EffectBand[]) {
       const area = div();
       bandSlot(area, band, k('p1'));
       const layer = layerOf(area, band)[0]!;
