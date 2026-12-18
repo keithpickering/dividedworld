@@ -563,7 +563,8 @@ describe('what a run draws, measured', () => {
       expect(opening().frames.map((f) => f.clipPath)).toEqual(['circle(0px at 227px 128px)', 'circle(805px at 227px 128px)']);
       /* Drawn again in place, not thrown and started over: its timing is the run's. */
       expect(opening().cancel).not.toHaveBeenCalled();
-      expect(opening().options).toMatchObject({ duration: BEATS.floodMs, delay: BEATS.hitAt });
+      /* It holds its last frame (`fill: 'both'`) until the fall, so the circle drawn again is the one that stays. */
+      expect(opening().options).toMatchObject({ duration: BEATS.floodMs, delay: BEATS.hitAt, fill: 'both' });
     });
 
     test('the seam falls to the grown row\'s foot, whether the row grows before the fall or during it', () => {
@@ -587,6 +588,10 @@ describe('what a run draws, measured', () => {
       arrive(store, [play('x1')]);
       grow(396);
       expect(opening().reframed).toBe(0);
+      /* And once the seam is falling, a resize that keeps the row's height leaves its fall as it was. */
+      tick(BEATS.openAt);
+      grow(396);
+      expect(animations.find((a) => a.el.classList.contains('kb-landing-seam'))!.reframed).toBe(0);
     });
 
     test('the row is no longer watched once the landing is over', () => {
