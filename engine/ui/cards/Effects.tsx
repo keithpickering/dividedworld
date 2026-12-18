@@ -608,10 +608,10 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     if (!box) return;
     /* A post no cover has been on has nothing to take out or give back: it is not searched, on mount or on any later version. */
     if (!on && !touched.current) return;
-    /* Held with the ranges: a link's attributes are not text, but they are drawn as the ranges are, so the drawn state is one judgment until the hold ends (`released`). */
-    if (on && held()) return;
+    /* While a selection is held only the selection side of a link's words waits (`data-kb-covered`, `data-kb-quotable`: `released` runs this again). Tab, a screen reader and focus stay live: they replace no text node. */
+    const hold = on && held();
     touched.current = on;
-    const hid = reachable(box, on ? isCovered : null, on ? selecting : null);
+    const hid = reachable(box, on ? isCovered : null, on ? selecting : null, hold);
     const active = document.activeElement;
     if (!on || !(active instanceof HTMLElement) || !hid.includes(active)) return;
     const at = active.getBoundingClientRect();

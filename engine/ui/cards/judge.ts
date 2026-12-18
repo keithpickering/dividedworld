@@ -236,9 +236,9 @@ function textCovered(el: Element, root: Element, isCovered: CoveredAt, mark: str
  * reader follow), or with no text whose box's center is covered (a box with no size is not judged). With no cover (`null`) every one is given back. Returns the elements it has just taken out, so the caller can move focus off one.
  *
  * The words of a link are not tagged by the renderer, so the link holds them: unread, it is `aria-hidden` and `data-kb-unread`; and by `selecting` (what a selection follows, `Obscured.at`; `isCovered` where none is given), wholly covered
- * it is also `data-kb-covered` and `data-kb-quotable="hidden"`, and open it is `data-kb-quotable="shown"`, so a copy or a quote does not skip it for its `aria-hidden` (shown.ts judges each word again by `at` when it is made). `reselect` judges the selection side again.
+ * it is also `data-kb-covered` and `data-kb-quotable="hidden"`, and open it is `data-kb-quotable="shown"`, so a copy or a quote does not skip it for its `aria-hidden` (shown.ts judges each word again by `at` when it is made). `holdSelection` leaves the selection side as it is (a selection is under way); `reselect`, or a later call without it, judges it again.
  */
-export function reachable(root: HTMLElement, isCovered: CoveredAt | null, selecting: CoveredAt | null = isCovered): HTMLElement[] {
+export function reachable(root: HTMLElement, isCovered: CoveredAt | null, selecting: CoveredAt | null = isCovered, holdSelection = false): HTMLElement[] {
   const hid: HTMLElement[] = [];
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))) {
     if (el.closest('[data-kb-over-ink]')) continue;
@@ -263,7 +263,7 @@ export function reachable(root: HTMLElement, isCovered: CoveredAt | null, select
       if (hide) {
         write(el, rec, 'aria-hidden', 'true');
         write(el, rec, 'data-kb-unread', '');
-        writeSelection(el, rec, selecting !== null && (selecting === isCovered ? true : textCovered(el, root, selecting, 'data-kb-covered')?.covered === true));
+        if (!holdSelection) writeSelection(el, rec, selecting !== null && (selecting === isCovered ? true : textCovered(el, root, selecting, 'data-kb-covered')?.covered === true));
       }
     } else if (rec) {
       found.delete(el);

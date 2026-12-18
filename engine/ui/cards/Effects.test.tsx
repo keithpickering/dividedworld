@@ -869,13 +869,13 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     });
 
     /* A cover whose `at` is whatever `range.at` says now (the press's stamp is ignored unless `range.press` is set), and whose `reading` covers everything; `bump` says it again as a new version. */
-    const range = { at: [400, 500] as [number, number], press: null as [number, number] | null };
+    const range = { at: [400, 500] as [number, number], press: null as [number, number] | null, reading: null as [number, number] | null };
     let bump: () => void = () => {};
     const Moving = ({ children, obscure }: EffectProps): ReactNode => {
       const [version, set] = useState(1);
       bump = () => set((v) => v + 1);
       useEffect(() => {
-        obscure({ at: (x, _y, press) => { const [lo, hi] = press !== undefined && range.press ? range.press : range.at; return x >= lo && x < hi; }, reading: () => true, version });
+        obscure({ at: (x, _y, press) => { const [lo, hi] = press !== undefined && range.press ? range.press : range.at; return x >= lo && x < hi; }, reading: (x) => (range.reading ? x >= range.reading[0] && x < range.reading[1] : true), version });
       }, [obscure, version]);
       return <>{children}</>;
     };
@@ -898,7 +898,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
 
     test('a link wholly unread but open by `at` leaves Tab and a screen reader, yet is selectable and quotable', async () => {
       stub();
-      range.at = [400, 500]; range.press = null;
+      range.at = [400, 500]; range.press = null; range.reading = null;
       const { container } = mountLinked();
       await waitFor(() => expect(link(container).getAttribute('aria-hidden')).toBe('true'));
       expect(link(container).getAttribute('tabindex')).toBe('-1');
@@ -942,7 +942,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
 
       test('a version bump while a selection lies in the box changes nothing drawn; letting the selection go draws it', async () => {
         stub();
-        range.at = [400, 500]; range.press = null;
+        range.at = [400, 500]; range.press = null; range.reading = null;
         const { container } = mountLinked();
         await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
         select(container);
@@ -955,9 +955,28 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
       });
 
+      test('a link a version bump newly covers leaves Tab and a screen reader at once, though its selection side waits for the hold to end', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null; range.reading = [400, 500];
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        expect(link(container).hasAttribute('tabindex')).toBe(false);
+        select(container);
+        range.at = [100, 300]; range.reading = [100, 300];
+        act(() => bump());
+        expect(link(container).getAttribute('tabindex')).toBe('-1');
+        expect(link(container).getAttribute('aria-hidden')).toBe('true');
+        expect(link(container).hasAttribute('data-kb-unread')).toBe(true);
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        release();
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+        range.reading = null;
+      });
+
       test('a selection outside the words box holds nothing', async () => {
         stub();
-        range.at = [400, 500]; range.press = null;
+        range.at = [400, 500]; range.press = null; range.reading = null;
         const { container } = mountLinked();
         await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
         const mark = container.querySelector('.kb-mark')!.firstChild!;
@@ -969,7 +988,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
 
       test('a version bump while a press is down is held until pointerup', async () => {
         stub();
-        range.at = [400, 500]; range.press = null;
+        range.at = [400, 500]; range.press = null; range.reading = null;
         const { container } = mountLinked();
         await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
         press(container);
@@ -982,7 +1001,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
 
       test('a press that is cancelled lets the judgment go too', async () => {
         stub();
-        range.at = [400, 500]; range.press = null;
+        range.at = [400, 500]; range.press = null; range.reading = null;
         const { container } = mountLinked();
         await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
         press(container);
