@@ -6,7 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
  * post's content area as Moment.tsx measures it (`[data-kb-content-area]`'s top plus its border, `clientTop`), and the tag's right edge is at or
  * left of the left edge, less the 8px room, of the first visible item on the date bar to the right of the date (`.kb-act-meta > :not(time)` with a width, as the
  * measure picks them). Where the bar has no such item, the tag stops within the bar.
- * Stories: Lens "washed clean, as it landed", at a desktop's width and a phone's.
+ * Stories: Lens "washed clean, as it landed", at a desktop's width and a phone's. Only the phone's tag is wide enough for its reach to bind
+ * (a poison that dropped the room turned the phone red and left the desktop green); the desktop's reach case is kept as a bound that holds.
  */
 test.use({ bypassCSP: true });
 
