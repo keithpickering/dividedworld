@@ -12,12 +12,26 @@ import { readEntrants } from './entrants.ts';
 import { lateShift } from './late.ts';
 import { feelTokens, type ActiveFeel } from './motion.ts';
 
+/* Per test: what the stagger's first frame holds (the real one cuts a backdrop off), and whether `animate` throws. */
+const rig = vi.hoisted(() => ({ plainFrame: false, throws: false }));
+vi.mock('./motion.ts', async (orig) => {
+  const real = await orig<typeof import('./motion.ts')>();
+  return {
+    ...real,
+    staggerItem: (...args: Parameters<typeof real.staggerItem>) => {
+      const p = real.staggerItem(...args);
+      return rig.plainFrame ? { ...p, initial: { y: 8 }, animate: { ...(p.animate as object), opacity: undefined, filter: undefined, y: 0 } } : p;
+    },
+  };
+});
+
 const played: Array<{ el: Element; delay: number }> = [];
 /* What an animation does when it ends, as motion does it: the promise settles first, and the last frame is written to the element on the frame's render step after. */
 const ends: Array<{ settle: () => void; commit: () => void }> = [];
 vi.mock('motion/react', async (orig) => ({
   ...(await orig<typeof import('motion/react')>()),
   animate: (el: HTMLElement, frames: Record<string, unknown[]>, t: { delay?: number }) => {
+    if (rig.throws) throw new Error('no animation');
     played.push({ el, delay: t.delay ?? 0 });
     const last = () => { for (const [k, v] of Object.entries(frames)) el.style.setProperty(k, String(v[v.length - 1])); };
     last();
@@ -59,7 +73,7 @@ const feel: ActiveFeel = { name: 'smooth', ...feelTokens('smooth') };
 let host: HTMLElement;
 beforeEach(installAnimate);
 /* Fake timers are never left on for the next test, whether an assertion failed or not. */
-afterEach(() => { vi.useRealTimers(); host?.remove(); played.length = 0; ends.length = 0; anims.length = 0; Element.prototype.animate = realAnimate; });
+afterEach(() => { rig.plainFrame = false; rig.throws = false; vi.useRealTimers(); host?.remove(); played.length = 0; ends.length = 0; anims.length = 0; Element.prototype.animate = realAnimate; });
 
 function screenOf(rows: number): HTMLElement {
   host = document.createElement('div');
@@ -413,6 +427,35 @@ describe('the rows a press brought', () => {
     rows.forEach((tr, i) => { tr.getBoundingClientRect = () => ({ top: i * 40, bottom: i * 40 + 40 }) as DOMRect; });
     enterRows(feel, rows, 100);
     expect(played.length).toBeLessThanOrEqual(3);
+  });
+  test('each row whose first frame cuts a backdrop off wears the cut-off mark until its animation has ended and its last frame is written', async () => {
+    const rows = Array.from(screenOf(2).querySelectorAll<HTMLElement>('tr'));
+    enterRows(feel, rows);
+    expect(rows.map((r) => r.hasAttribute('data-kb-cut-off'))).toEqual([true, true]);
+    ends.forEach((e) => e.settle());
+    expect(rows.map((r) => r.hasAttribute('data-kb-cut-off'))).toEqual([true, true]);
+    await endAll();
+    expect(rows.map((r) => r.hasAttribute('data-kb-cut-off'))).toEqual([false, false]);
+  });
+  test('stop clears the mark on every row at once', () => {
+    const rows = Array.from(screenOf(2).querySelectorAll<HTMLElement>('tr'));
+    const stop = enterRows(feel, rows);
+    expect(rows.every((r) => r.hasAttribute('data-kb-cut-off'))).toBe(true);
+    stop();
+    expect(rows.some((r) => r.hasAttribute('data-kb-cut-off'))).toBe(false);
+  });
+  test('a row whose first frame cuts nothing off never wears the mark', () => {
+    rig.plainFrame = true;
+    const rows = Array.from(screenOf(2).querySelectorAll<HTMLElement>('tr'));
+    enterRows(feel, rows);
+    expect(played).toHaveLength(2);
+    expect(rows.some((r) => r.hasAttribute('data-kb-cut-off'))).toBe(false);
+  });
+  test('a row whose animation throws is left with no mark', () => {
+    rig.throws = true;
+    const rows = Array.from(screenOf(2).querySelectorAll<HTMLElement>('tr'));
+    expect(() => enterRows(feel, rows)).not.toThrow();
+    expect(rows.some((r) => r.hasAttribute('data-kb-cut-off'))).toBe(false);
   });
   test('nothing under Off', () => {
     const rows = Array.from(screenOf(3).querySelectorAll<HTMLElement>('tr'));

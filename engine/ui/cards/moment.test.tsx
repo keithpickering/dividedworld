@@ -26,6 +26,7 @@ import { createPlays } from './plays.ts';
 import { useRef } from 'react';
 import { useKayfa } from '../context.tsx';
 import { FoldedRow } from '../thread/fold.tsx';
+import { CoveredCtx } from '../thread/cover.tsx';
 import { usePostRow } from '../thread/row.tsx';
 import type { CardUi, EffectProps } from './types.ts';
 
@@ -94,6 +95,23 @@ describe('a moment hands a play its count of casts that named it (the refund out
     render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CueProvider></KayfaProvider>);
     expect(got.get('sign')).toBe(2);
     expect(got.get('cast-a')).toBeUndefined();
+  });
+});
+
+describe('a moment gives its effects the moment\'s row\'s cover (EffectProps.covered, #1841)', () => {
+  test('inside a shut cover each effect is given covered: true, and false once the cover opens', () => {
+    const got: boolean[] = [];
+    const Spy = ({ covered, children }: EffectProps) => { got.push(covered); return <>{children}</>; };
+    const api = buildWorld({}, instance);
+    const kayfa = { api, instance, ui: { cards: [ui('smear', { Effect: Spy })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const m = moment([{ act: card('k1', 'smear', 1), state: null }]);
+    const drawn = (shut: boolean) => <KayfaProvider value={kayfa}><CueProvider memory={null}><CoveredCtx.Provider value={shut}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CoveredCtx.Provider></CueProvider></KayfaProvider>;
+    const view = render(drawn(true));
+    expect(got.length).toBeGreaterThan(0);
+    expect(new Set(got)).toEqual(new Set([true]));
+    got.length = 0;
+    view.rerender(drawn(false));
+    expect(got.at(-1)).toBe(false);
   });
 });
 

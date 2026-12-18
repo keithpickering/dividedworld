@@ -43,6 +43,7 @@ import { useKayfa } from '../context.tsx';
 import { entrance, type EntranceFill } from './entrance.ts';
 import { readEntrants } from './entrants.ts';
 import { lateBatch, lateShift, OPEN_MS } from './late.ts';
+import { cutsOff, holdCutOff } from './cutoff.ts';
 import { play } from './moves.ts';
 import { stagger, staggerItem, useFeel, type ActiveFeel } from './motion.ts';
 
@@ -83,7 +84,10 @@ function playRows(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
     const from = p.initial as TargetAndTransition;
     const { transition, transitionEnd: _e, ...to } = p.animate as TargetAndTransition & { transitionEnd?: unknown };
     const frames = Object.fromEntries(Object.keys(to).map((k) => [k, [(from as Record<string, unknown>)[k], (to as Record<string, unknown>)[k]]]));
-    const stay = borrow(el);
+    const loan = borrow(el);
+    /* A row whose first frame cuts a backdrop off (an opacity, a filter) holds the cut-off mark until its loan ends, after Motion has written the last frame (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.5). */
+    const unmark = cutsOff(from as Record<string, unknown>) ? holdCutOff(el) : () => {};
+    const stay = () => { loan(); unmark(); };
     try {
       const a = animate(el, frames as never, transition as Transition as never);
       /* Not at once: when the animation ends motion writes its last frame to the element on the frame's render step, after this promise has settled, so a loan ended here would be written over. */

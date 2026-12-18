@@ -1,0 +1,17 @@
+{
+  "plan": "docs/plans/2026-12-17-covered-landings-plan.md",
+  "boundary": {
+    "1": ["engine/ui/cards/landing-beats.ts", "engine/ui/thread/cover.tsx"],
+    "2": ["engine/ui/cards/Effects.tsx", "engine/ui/thread/cover.tsx"],
+    "3": ["engine/ui/cards/owed.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/thread/cover.tsx.patch", "target": "engine/ui/thread/cover.tsx", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/ui/cards/landing-beats.ts.patch", "target": "engine/ui/cards/landing-beats.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/ui/thread/behind-covers.acceptance.test.tsx", "target": "engine/ui/thread/behind-covers.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/landing-behind.acceptance.test.ts", "target": "engine/ui/cards/landing-behind.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/moment-covered.acceptance.test.tsx", "target": "engine/ui/cards/moment-covered.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/cards/owed.ts", "target": "engine/ui/cards/owed.ts", "task": "3", "kind": "stub" },
+    { "source": "files/engine/ui/cards/owed.acceptance.test.ts", "target": "engine/ui/cards/owed.acceptance.test.ts", "task": "3", "kind": "test" }
+  ]
+}

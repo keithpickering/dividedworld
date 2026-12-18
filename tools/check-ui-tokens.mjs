@@ -928,6 +928,8 @@ export function lookFaults(file, text, light = LIGHT) {
             if (!local) fault('strength', line, mix.text, `${prop}: ${mix.text} mixes at ${pct}, which is no strength; a color-mix takes ${STRENGTH_LIST}${tail}`, prop);
             return;
           }
+          /* A switch, set only to 0% or 100% (the glass's solid stand-in, docs/plans/2026-12-17-glass-stand-in-design.md), draws one of the mix's two tokens wherever it rests; its transition passes through blends of those two alone. */
+          if (local.decls.length > 0 && local.decls.every((d2) => /^(?:0|100)%$/.test(d2.value.replace(/!\s*important/i, '').trim()))) return;
           for (const d2 of local.decls) {
             const v = d2.value.replace(/!\s*important/i, '').trim();
             const ok = /^var\(\s*--kb-glass-strength-([\w-]+)\s*\)$/.exec(v);

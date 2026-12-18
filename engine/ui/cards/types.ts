@@ -343,12 +343,12 @@ export interface EffectProps {
   /**
    * Given only to the effect of a card with `CardUi.entrance`, while the post's landing run is one of its plays and the run's phase is `covered` or `opened`; absent at every other time. `opened` is the card's beat:
    * the engine's landing has ended and nothing of it is drawn. An effect starts its arrival on the change to `opened`; it may run on after the prop is gone (the run ends, `landing` is absent, the arrival is still
-   * drawing); and with motion off no phase is ever seen, so an effect shows its arrival's end state without it.
+   * drawing); and with motion off no phase is ever seen, so an effect shows its arrival's end state without it. An effect that is covered when its `opened` beat comes is given no `landing` then, and is given that beat once it is uncovered, one play at a time in play order; a fold's (`CardUi.foldsRow`) never waits.
    */
   readonly landing?: { readonly play: Id; readonly phase: 'covered' | 'opened' };
   /**
    * While true, no landing starts on this post (landings.ts `hold`): an effect whose own arrival is running holds the post's next landing back until it has ended. Stable for the card on the post, and released when the
-   * effect unmounts. In a moment and in History it does nothing.
+   * effect unmounts. An entrance effect holds in the same commit it sees `opened` (as a layout effect or the render's own call), so the next owed play does not start in between. In a moment and in History it does nothing.
    */
   readonly holdLandings: (held: boolean) => void;
   /**
@@ -373,7 +373,7 @@ export interface EffectProps {
    * Absent in a moment and History.
    */
   readonly reactions?: ReactionDeck;
-  /** True while any cover over this post is shut for this reader (`CoveredCtx`): an effect that starts on sight waits until it is false. Given to every effect. */
+  /** True while any cover over this post is shut for this reader (`CoveredCtx`): an effect that starts on sight waits until it is false. Given to every effect, in a moment too, from the moment's own row. */
   readonly covered: boolean;
   /** The post's marks, drawn where the card's effect puts them (a takeover's only; null for every other card). */
   readonly marks: ReactNode;
@@ -640,7 +640,7 @@ export interface CardUi {
   /**
    * The card draws its own arrival. Its effect is given `EffectProps.landing` while the post's landing run is one of its plays and the run is at `covered` or `opened`, and `EffectProps.holdLandings`
    * to keep a landing from starting on the post while its own arrival plays; a shut cover of the landing's host (`Landing.tsx`) does not wait for the post to settle before it falls, since this
-   * card's effect arrives as the landing ends; and where the card also has `foldsRow`, the post's row is drawn open through the landing (`useRowFolding`, thread/fold.tsx) and shuts at `opened`, by the fold's own close motion.
+   * card's effect arrives as the landing ends; and where the card also has `foldsRow`, the post's row is drawn open through the landing (`useRowFolding`, thread/fold.tsx) and shuts at `opened`, by the fold's own close motion. An effect covered when its `opened` beat comes is given that beat once it is uncovered, one play at a time in play order, and a fold's never waits.
    */
   readonly entrance?: true;
   /** The card is played on the post itself: its ghost mark mounts this in the post's effect slot, innermost, instead of opening the play form. */

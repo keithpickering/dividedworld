@@ -586,10 +586,16 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     const sh = shownRef.current;
     if (sh.ready && !sh.failure && sameRoute(sh.route, found.route) && sh.key === keyOf(found.route, found.params, url.searchParams, url.pathname)) return none;
     const address = url.pathname + url.search;
-    if (takePrefetch(address)) return none;
+    /*
+     * The address the load that is out reads (a key chose a link, and the focus resting on it asks for it again; Enter on a focused link):
+     * that load is its read, so none is made beside it (#1889). Asked again when a waiting read gets its turn, as the move may have begun since.
+     */
+    const loading = () => { const p = pendingRef.current; if (!p) return false; const out = new URL(p.to, w.location.href); return out.pathname + out.search === address; };
+    if (loading() || takePrefetch(address)) return none;
     /* The read itself. The entry is made when it starts, never while it waits at the gate, so a waiting address is not held. */
     const begin = (): Promise<unknown> => {
-      /* Held by the time a waiting read gets its turn (a press read it): nothing is read twice. */
+      /* Out by the time a waiting read gets its turn (a move began), or held (a press read it): nothing is read twice. */
+      if (loading()) return Promise.resolve();
       const held = prefetched.current.get(prefetchKey(address));
       if (held) return held.promise;
       /* Entries answered and left unused for the kept time go, and the oldest past the cap are given up. */

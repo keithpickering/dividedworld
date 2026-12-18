@@ -14,6 +14,7 @@ import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Act } from '../data/api.ts';
 import { feelTokens } from '../glass/motion.ts';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
+import { ShutCardsCtx } from '../thread/cover.tsx';
 import { Landing } from './Landing.tsx';
 import { landingBeats, LANDING_FRAMED_MS, SETTLE_CAP_MS } from './landing-beats.ts';
 import { landingsOf } from './landings.ts';
@@ -47,12 +48,14 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
   key, name: key, alignment: 'sweet', rarity: 'common', reaches: ['post', 'thread'], stack: 3, playPrice: () => 0, validateConfig: (c: unknown) => ok(c), lasts: { unit: 'day', count: 1 },
   canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post', 'thread'] }, t, e, now), ...extra,
 });
-const instanceCards: CardRules[] = [rules('fab'), rules('tapper', { alignment: 'salty' })];
+const instanceCards: CardRules[] = [rules('fab'), rules('tapper', { alignment: 'salty' }), rules('shutter'), rules('inner'), rules('folder')];
 const instance: Instance = { ...testInstance, cards: instanceCards };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', describe: () => `${key}.`, ...extra });
 const Draws = ({ children }: EffectProps): ReactNode => <div>{children}</div>;
-const cards = [look('fab', { Effect: Draws }), look('tapper')];
+const cards = [look('fab', { Effect: Draws }), look('tapper'), look('shutter', { Effect: Draws, coversRow: true }), look('inner', { Effect: Draws, coversRow: true }), look('folder', { Effect: Draws, foldsRow: true })];
+/** The row's shut cards, outermost first, as `FoldedRow` provides them; `rowOrder` in `kayfa()` gives the rank `behindCovers` reads. */
+const row = vi.hoisted(() => ({ shut: [] as readonly string[] }));
 const landingUi = { throws: { sweet: 'throw-sweet', salty: 'throw-salty', back: 'throw-back' }, hits: { sweet: 'hit-sweet', salty: 'hit-salty', back: 'hit-back' } };
 
 const T0 = '2026-10-29T12:00:00.000Z';
@@ -68,15 +71,17 @@ const TAP = landingBeats('tap', feelTokens('smooth').pace);
 function Stage({ plays, post: act, settles }: { plays: ReturnType<typeof createPlays>; post: Act; settles: Settling }) {
   const seat = useRef<HTMLElement | null>(null);
   return (
-    <div data-kb-post-row data-testid={`row-${act.id}`}>
-      <div data-kb-content-area data-testid={`area-${act.id}`}><div ref={(el) => { seat.current = el; }} /><Landing plays={plays} post={act} seat={seat} settles={settles} /></div>
-    </div>
+    <ShutCardsCtx.Provider value={row.shut}>
+      <div data-kb-post-row data-testid={`row-${act.id}`}>
+        <div data-kb-content-area data-testid={`area-${act.id}`}><div ref={(el) => { seat.current = el; }} /><Landing plays={plays} post={act} seat={seat} settles={settles} /></div>
+      </div>
+    </ShutCardsCtx.Provider>
   );
 }
 
 const animations: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn> }[] = [];
 let world: ReturnType<typeof buildWorld>;
-const kayfa = (): Kayfa => ({ api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {} }, settings: instance.settings } as unknown as Kayfa);
+const kayfa = (): Kayfa => ({ api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {}, rowOrder: ['shutter', 'inner'] }, settings: instance.settings } as unknown as Kayfa);
 
 function mount(posts: Act[], store = createPlays(), settles: Settling = createSettling()) {
   const view = render(<KayfaProvider value={kayfa()}>{posts.map((p) => <Stage key={p.id} plays={store} post={p} settles={settles} />)}</KayfaProvider>);
@@ -101,6 +106,7 @@ beforeEach(() => {
   watched.areas = [];
   watched.answersAtOnce = false;
   feelOff.on = false;
+  row.shut = [];
   animations.length = 0;
   world = buildWorld({}, instance);
   /* jsdom has no Web Animations: record each one and its cancel. */
@@ -185,6 +191,60 @@ describe('a run', () => {
     arrive(store, [play('x1', 'tapper')]);
     expect(document.querySelector('.kb-landing-layer .kb-postcard')).not.toBeNull();
     expect(document.querySelector('.kb-landing-flood')).toBeNull();
+  });
+
+  test('a play that lands in a row with a shut cover taps: its own card and no flood', () => {
+    row.shut = ['shutter'];
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1', 'fab')]);
+    expect(document.querySelector('.kb-landing-layer .kb-postcard')).not.toBeNull();
+    expect(document.querySelector('.kb-landing-flood')).toBeNull();
+    expect(sound.play).toHaveBeenCalledWith('throw-sweet', expect.anything());
+  });
+
+  test('a second play of the shut cover\'s own card floods', () => {
+    row.shut = ['shutter'];
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1', 'shutter')]);
+    expect(document.querySelector('.kb-landing-flood')).not.toBeNull();
+  });
+
+  test('a coversRow card ranked inside the shut cover taps: it would be drawn under it', () => {
+    row.shut = ['shutter'];
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1', 'inner')]);
+    expect(document.querySelector('.kb-landing-layer .kb-postcard')).not.toBeNull();
+    expect(document.querySelector('.kb-landing-flood')).toBeNull();
+  });
+
+  test('a foldsRow card floods under a shut cover: its bar is outside the grid', () => {
+    row.shut = ['shutter'];
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1', 'folder')]);
+    expect(document.querySelector('.kb-landing-flood')).not.toBeNull();
+  });
+
+  test('the look is fixed when the run starts: a cover the reader opens mid-flight leaves it a tap, the run ends and the withheld play floods', () => {
+    row.shut = ['shutter'];
+    const settles = createSettling();
+    const p1 = post('p1');
+    const { store, landings, rerender } = mount([p1], createPlays(), settles);
+    frame('p1');
+    arrive(store, [play('x1', 'fab'), play('x2', 'fab')]);
+    expect(landings.state('p1').run).toMatchObject({ play: 'x1', phase: 'flying' });
+    expect(document.querySelector('.kb-landing-flood')).toBeNull();
+    /* The reader opens the cover: the row's shut list empties and the host renders again. */
+    row.shut = [];
+    rerender(<KayfaProvider value={kayfa()}>{[<Stage key="p1" plays={store} post={p1} settles={settles} />]}</KayfaProvider>);
+    expect(landings.state('p1').run).toMatchObject({ play: 'x1', phase: 'flying' });
+    expect(document.querySelector('.kb-landing-flood')).toBeNull();
+    tick(TAP.endsAt + 32);
+    expect(landings.state('p1').run).toMatchObject({ play: 'x2' });
+    expect(document.querySelector('.kb-landing-flood')).not.toBeNull();
   });
 
   test('a face-down play asks for the back, draws the card back and no flood', () => {
