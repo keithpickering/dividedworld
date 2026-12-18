@@ -1203,5 +1203,11 @@ test('a ruling\'s place is read trimmed and case-insensitively, a non-text place
     const five = repairRuling(mv(5), facts);
     assert.equal(five.request?.ruling, 'fulfill', f.office);
     assert.deepEqual(five.trims.filter((t) => /place/.test(t.path)), [{ path: 'request.move.place', predicate: 'isPlace', before: 1, after: 0 }], f.office);
+    for (const thread of [undefined, '', ' ']) {
+      const nowhere = repairRuling(mv('here'), { answering: ['r1'], thread, ...f });
+      assert.equal(nowhere.request?.ruling, 'fulfill', f.office);
+      assert.equal(nowhere.request?.move?.place, null, f.office);
+      assert.deepEqual(nowhere.trims.filter((t) => /place/.test(t.path)), [{ path: 'request.move.place', predicate: 'hasHere', before: 1, after: 0 }], f.office);
+    }
   }
 });

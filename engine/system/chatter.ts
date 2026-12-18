@@ -38,7 +38,7 @@ import { cutAtWord, type Rule, type Trim } from './validate.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads.
-import { MOD_PLACE_WORDS, predicateCatalogLines, punishmentList, punishmentsOf, repairBossMove, repairModMove, repairPlace, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove } from './judgment.ts';
+import { MOD_PLACE_WORDS, predicateCatalogLines, punishmentList, punishmentsOf, repairBossMove, repairModMove, requestKinds, ruleParamsText, type BossMoveContext, type Dropped, type ModMove, type ModMoveContext, type RepairedMove, withPlace } from './judgment.ts';
 
 /** A card the persona may play today: a Cast lands on the post it replies to, a Set on its own post. */
 export interface OfferedCard {
@@ -91,6 +91,7 @@ export interface RulingFacts {
   readonly office: 'boss' | 'mod';
   readonly mod?: ModMoveContext;
   readonly boss?: BossMoveContext;
+  /** The turn's thread (any case): where a fulfilled request's move that says "here" lands, in either office. */
   readonly thread?: string;
 }
 
@@ -240,13 +241,6 @@ export function cutAtSentence(text: string, most: number): string {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-
-/** A kept Boss move gains its place (`repairPlace`), the turn's thread as "here"; a dropped one stays dropped. */
-function withPlace(r: RepairedMove, rawMove: unknown, here: string | undefined): RepairedMove {
-  if (r.move === null) return r;
-  const placed = repairPlace(typeof rawMove === 'object' && rawMove !== null ? (rawMove as Record<string, unknown>)['place'] : undefined, here);
-  return { ...r, move: { ...r.move, place: placed.place }, trims: [...r.trims, ...placed.trims] };
-}
 
 /**
  * A ruling after every bound: `reply` is one of the replies this turn answers and `ruling` one of the three, else the block is dropped (`answering`, `oneOf(fulfill, reject, confer)`)

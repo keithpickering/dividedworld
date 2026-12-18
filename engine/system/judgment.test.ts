@@ -58,6 +58,15 @@ test('repairModMove: a landing line that is not text is none and recorded as isS
   for (const line of [undefined, null, 'Fine.']) assert.equal(repairModMove({ ...good, line }, ctx).trims.some((t) => t.path === 'move.line'), false);
 });
 
+test('repairModMove: "here" in a call whose thread is blank or absent is no place, recorded as hasHere, and the move stands', () => {
+  for (const here of [undefined, '', '  ']) {
+    const out = repairModMove({ ...good, place: 'here' }, { ...ctx, here });
+    assert.notEqual(out.move, null);
+    assert.equal(out.move!.place, null);
+    assert.deepEqual(out.trims.filter((t) => t.path === 'move.place'), [{ path: 'move.place', predicate: 'hasHere', before: 1, after: 0 }]);
+  }
+});
+
 test('no move is no move, and nothing is recorded', () => {
   for (const raw of [undefined, null]) assert.deepEqual(repairModMove(raw, ctx), { move: null, trims: [], dropped: null });
 });
