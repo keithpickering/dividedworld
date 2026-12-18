@@ -284,10 +284,10 @@ test('4. Feelin\' Fab fills the area at the density its words cost, and lies und
   });
   expect(want.area, 'the effect\'s body is the box\'s area').toBe(true);
   await expect.poll(() => page.evaluate(() => window.__kbOriginFab?.size(0) ?? null), { message: 'the foil\'s backing size is the area\'s at the density the words cost' }).toEqual({ w: want.w, h: want.h });
-  /* Under the words: the canvas is below them in z-order (a hit test could not say so: the foil takes no pointer). */
+  /* Under the words: the canvas is below them in z-order (a hit test could not say so: the foil takes no pointer). The canvas lies in a slot of the area's `ground` band, which isolates, so its place against the words is its band layer's (engine/ui/cards/effect-bands.ts). */
   const z = await box(page).evaluate((b) => {
-    const cv = b.querySelector<HTMLElement>('canvas.dw-fab-foil')!, w = b.querySelector<HTMLElement>('.dw-fab-words')!;
-    return { canvas: Number(getComputedStyle(cv).zIndex), words: Number(getComputedStyle(w).zIndex) };
+    const layer = b.querySelector<HTMLElement>('.kb-origin-area > [data-kb-band="ground"]:has(canvas.dw-fab-foil)')!, w = b.querySelector<HTMLElement>('.dw-fab-words')!;
+    return { canvas: Number(getComputedStyle(layer).zIndex), words: Number(getComputedStyle(w).zIndex) };
   });
   expect(z.canvas, 'the foil is under the words (z-index)').toBeLessThan(z.words);
 });
@@ -1173,7 +1173,8 @@ test("24. Heads Will Roll: the space fills the box's area, the words are over it
   await expect(area(page).locator('.dw-hwr-head')).toHaveCount(3);
   const words = area(page).getByText('The physics in the original engine').first();
   await expect(words).toBeVisible();
-  expect(await words.evaluate((el) => { const g = el.closest('.dw-hwr')!.querySelector('.dw-hwr-ground')!; return Boolean(g.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING); }), 'the words come after the ground, so they are over it').toBe(true);
+  /* The ground is a piece in the area's `ground` band (engine/ui/cards/effect-bands.ts), the area's first child, at the band's z-index under the area's flow. */
+  expect(await words.evaluate((el) => { const g = el.closest('[data-kb-content-area]')!.querySelector(':scope > [data-kb-band="ground"] .dw-hwr-ground')!; return Boolean(g.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && Number(getComputedStyle(g.closest('[data-kb-band]')!).zIndex) < 0; }), 'the words come after the ground, in its band under the area\'s flow, so they are over it').toBe(true);
   /* Sampled each frame for two seconds, in the page: every head's box is inside the area's padding box, and the heads were somewhere else by the end. */
   /* The defect (KB_POISON=season-two-head): one head held past the area's left border each frame. Fails at "no head crosses the area's borders". */
   if (POISON === 'season-two-head') { await area(page).locator('.dw-hwr-head').first().waitFor(); await page.evaluate(() => { const head = document.querySelector<HTMLElement>('.kb-origin-area .dw-hwr-head')!; const hold = () => { head.style.transform = 'translate(-60px, -10px)'; requestAnimationFrame(hold); }; requestAnimationFrame(hold); }); }

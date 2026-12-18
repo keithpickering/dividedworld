@@ -306,7 +306,9 @@ function Spun({ mode = 'light', bright = false }: Args) {
     };
     window.__kbOriginShine = {
       hosts: () => [...document.querySelectorAll('[data-kb-fab]')].map((el) => {
-        const r = (el.querySelector(':scope > canvas') ?? el).getBoundingClientRect(), o = el.getBoundingClientRect();
+        /* The box it paints is its canvas's, in the `ground` band of the content area it stands in (engine/ui/cards/effect-bands.ts), not in the host. */
+        const canvas = (el.closest('[data-kb-content-area]') ?? el).querySelector(':scope > [data-kb-band="ground"] canvas.dw-fab-foil');
+        const r = (canvas ?? el).getBoundingClientRect(), o = el.getBoundingClientRect();
         return { draws: probe.draws(el), top: r.top, bottom: r.bottom, width: r.width, own: { top: o.top, bottom: o.bottom, width: o.width }, share: probe.share(el), inBox: el.closest('.kb-origin') !== null };
       }),
       frames: probe.frames,
