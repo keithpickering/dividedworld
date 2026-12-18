@@ -154,6 +154,45 @@ describe('the phone sheet and the light as it closes', () => {
     expect(unregistered()).toBeGreaterThan(before);
     register.mockRestore();
   });
+
+  /*
+   * #1885: the close ended with one frame of the open sheet. The exit's end (glass/play.ts) runs on an animation frame: it took the exit's final values off the
+   * drawer there, and the hide was a state update React committed in a later task, after that frame was drawn. So the drawer is read at the end of every
+   * animation frame callback, the last moment before a frame can be drawn: once the close has begun it is hidden, or it still wears the exit (here its
+   * opacity, which Motion writes inline as a run finishes), and never the shown sheet at rest.
+   */
+  test('the close never draws a frame of the open sheet: the exit\'s values come off the drawer only in the frame that hides it', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    phone();
+    setup();
+    const hand = await handButton();
+    const drawer = document.querySelector<HTMLElement>('.kb-hand-drawer')!;
+    await userEvent.click(hand);
+    await act(async () => { for (const r of runs) r.settle(); });
+    await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+    runs.length = 0;
+    const drawn: { hidden: boolean; opacity: string }[] = [];
+    const raf = window.requestAnimationFrame.bind(window);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => raf((t) => { cb(t); drawn.push({ hidden: drawer.hidden, opacity: drawer.style.opacity }); }));
+    await userEvent.click(hand);
+    expect(drawer).toHaveAttribute('data-kb-exiting', '');
+    expect(runs.some((r) => r.el === drawer)).toBe(true);
+    /* Motion writes each run's final values inline as it finishes: the sheet's exit and each card's gather end at opacity 0. */
+    for (const r of runs) r.el.style.opacity = '0';
+    /* The sheet's exit ends a frame before the last card's gather: the drawer stays as the exit left it until the last one is in. */
+    const frame = () => act(async () => { await new Promise((r) => raf(() => r(null))); });
+    await act(async () => { for (const r of runs) if (r.el === drawer) r.settle(); });
+    await frame();
+    await frame();
+    expect(drawer.hidden).toBe(false);
+    await act(async () => { for (const r of runs) if (r.el !== drawer) r.settle(); });
+    await waitFor(() => expect(drawer.hidden).toBe(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn.filter((d) => !d.hidden && d.opacity === '')).toEqual([]);
+    /* And the hidden drawer keeps nothing of the exit: a filter left on it would make it the containing block of the glass's fixed smoke. */
+    for (const p of ['opacity', 'transform', 'filter', 'clip-path', 'mask-image']) expect(drawer.style.getPropertyValue(p), p).toBe('');
+  });
 });
 
 describe('the hand on the Main board is a modal', () => {
