@@ -1017,6 +1017,53 @@ describe('the frame with a slot', () => {
     expect(screen.getByText('now')).toBeInTheDocument();
   });
 
+  /* Stick Around flips the context between the post's slot and null while the frame stays mounted: each branch must leave exactly what it draws. */
+  function flipping(startPlated: boolean) {
+    const slot = slotOf();
+    const api = buildWorld({}, instance);
+    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }], [], at(1)));
+    const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+    function Host() {
+      const [plated, setPlated] = useState(startPlated);
+      return (
+        <article>
+          <button type="button" onClick={() => setPlated((v) => !v)}>flip</button>
+          <time>then</time><div className="kb-act-meta"><time>then</time></div>
+          <div className="kb-act-main" data-kb-content-area="">
+            <MomentSlotCtx.Provider value={plated ? slot : null}>
+              <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />
+            </MomentSlotCtx.Provider>
+          </div>
+        </article>
+      );
+    }
+    render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><Host /></CueProvider></LensProvider></KayfaProvider>);
+    return slot;
+  }
+
+  test('a frame given a slot and then none draws the old frame: the ring, the tag and the cut are placed', async () => {
+    flipping(true);
+    await screen.findByText('then', { selector: 'span' });
+    expect(document.querySelector('.kb-moment-body')).not.toHaveAttribute('data-kb-clipped');
+    await userEvent.click(screen.getByRole('button', { name: 'flip' }));
+    await screen.findByRole('button', { name: 'Reset' });
+    expect(document.querySelector('.kb-moment-tag')).toHaveAttribute('data-kb-hung');
+    expect(document.querySelector('.kb-moment-body')).toHaveAttribute('data-kb-clipped');
+    expect(document.querySelector('[data-kb-content-area]')).toHaveAttribute('data-kb-moment-clipped');
+  });
+
+  test('a frame with no slot and then one leaves no cut and no mask on the body', async () => {
+    flipping(false);
+    await screen.findByRole('button', { name: 'Reset' });
+    expect(document.querySelector('.kb-moment-body')).toHaveAttribute('data-kb-clipped');
+    expect(document.querySelector('[data-kb-content-area]')).toHaveAttribute('data-kb-moment-clipped');
+    await userEvent.click(screen.getByRole('button', { name: 'flip' }));
+    await waitFor(() => expect(document.querySelector('.kb-moment-ring')).toBeNull());
+    expect(document.querySelector('.kb-moment-body')).not.toHaveAttribute('data-kb-clipped');
+    expect(document.querySelector('.kb-moment-body')!.getAttribute('style') ?? '').not.toContain('--kb-moment-clip');
+    expect(document.querySelector('[data-kb-moment-clipped]')).toBeNull();
+  });
+
   test('the present\'s bare frame is marked "present" with a plate that has no Reset and no note, and its way back is named', () => {
     const slot = slotOf();
     const api = buildWorld({}, instance);
