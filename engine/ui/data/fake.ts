@@ -464,7 +464,7 @@ export interface Fake extends KayfaApi {
   emailOf(account: Id): string;
   /** The `next` the last code was asked with, null where none was. */
   lastNext(): string | null;
-  /** STUB (one-account acceptance pack, Task 6): the `door` the last code was asked with; undefined until a call carries one. The build records it. */
+  /** The `door` (time on the form, and what its hidden website field held) the last code was asked with; undefined until a call carries one. */
   readonly lastDoor?: { readonly shownFor: number; readonly website: string };
   /** STUB (one-account acceptance pack, Task 8): sets what `linksPage` answers. The build writes the real one, with the closes it makes. */
   setLinks(page: LinksPage | null): void;
@@ -680,6 +680,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
+  let lastDoorAsked: { readonly shownFor: number; readonly website: string } | undefined;
   const views = new Map<Id, number>();
   /** Presence (0041): one row per character, written only by that character's own polls. */
   const presence = new Map<Id, { kind: PresencePlace['kind']; place: Id | null; board: Id | null; placeSince: number; onlineSince: number; seenAt: number }>();
@@ -4819,12 +4820,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     now: () => now(),
     session: () => sessionNow(),
     onSession(listener) { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
-    requestCode(email, invite, next, _conduct) {
+    requestCode(email, invite, next, _conduct, door) {
       const address = email.trim().toLowerCase();
       if (address.length < 3 || address.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(address)) return refuse('is not an email address', 'email');
       pendingInvite.set(address, invite);
       lastAsked = address;
       lastNextAsked = next;
+      if (door !== undefined) lastDoorAsked = door;
       // Said of the invite alone, never of the address: an answer that differs would say whether it has an account.
       const valid = invite !== null && invites.some((i) => i.code === invite && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
       if (invite === null || settings.registrationMode === 'open' || valid) return ok({ message: CODE_MESSAGE });
@@ -7440,7 +7442,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
   };
 
-  return Object.assign(api, {
+  const built = Object.assign(api, {
     signInAs(account: Id | null) {
       if (account === null) return setSession({ email: null, account: null });
       const a = accounts.get(account);
@@ -7480,4 +7482,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     seed,
     marker: FAKE_BACKEND_MARKER,
   });
+  /* A getter, which Object.assign would have read once and frozen. */
+  Object.defineProperty(built, 'lastDoor', { get: () => lastDoorAsked, enumerable: true });
+  return built;
 }

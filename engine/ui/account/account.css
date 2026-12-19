@@ -474,6 +474,16 @@
   max-width: 320px;
 }
 
+/* The honeypot field: off-screen (not display:none, which a bot may skip), out of the layout and of the tab order. */
+.kb-door .kb-door-pot {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 .kb-door .kb-door-invite {
   letter-spacing: var(--kb-glass-tracking-label);
 }

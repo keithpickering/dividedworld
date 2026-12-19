@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LOST_ANSWER } from '../data/api.ts';
@@ -154,7 +154,7 @@ describe('Sign in', () => {
     expect(status).not.toHaveTextContent('Another code was asked for.');
     await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(spy).toHaveBeenLastCalledWith('known@example.test', null, null);
+    expect(spy).toHaveBeenLastCalledWith('known@example.test', null, null, null, expect.objectContaining({ website: '' }));
     await waitFor(() => expect(status).toHaveTextContent('Another code was asked for.'));
     expect(screen.getByRole('status')).toBe(status);
   });
@@ -851,5 +851,54 @@ describe('Sign in, as an entrance reads it', () => {
     const found = readEntrants(document.body, 5000);
     expect(found.some((f) => f.el === status)).toBe(false);
     expect(found.some((f) => f.el.contains(status))).toBe(false);
+  });
+});
+
+describe('the hidden website field and the time on the page', () => {
+  test('one input named website sits in an aria-hidden element, out of the tab order, autocomplete off, and Tab never reaches it', async () => {
+    const view = open(world(), 'sign-in');
+    await screen.findByLabelText('Email address');
+    const field = view.container.querySelector<HTMLInputElement>('input[name="website"]');
+    expect(field).not.toBeNull();
+    expect(field!.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(field!.getAttribute('tabindex')).toBe('-1');
+    expect(field!.getAttribute('autocomplete')).toBe('off');
+    expect(field!.labels?.length ?? 0).toBe(0);
+    await userEvent.click(screen.getByLabelText('Email address'));
+    for (let i = 0; i < 8; i++) { await userEvent.tab(); expect(document.activeElement).not.toBe(field); }
+  });
+
+  test('asking for a code passes door: whole-number shownFor and an empty website when untouched', async () => {
+    const w = world();
+    open(w, 'sign-in');
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(Number.isInteger(w.fake.lastDoor!.shownFor) && w.fake.lastDoor!.shownFor >= 0).toBe(true);
+    expect(w.fake.lastDoor!.website).toBe('');
+  });
+
+  test('what a bot typed into the field is passed as website', async () => {
+    const w = world();
+    const view = open(w, 'sign-in');
+    await screen.findByLabelText('Email address');
+    fireEvent.change(view.container.querySelector<HTMLInputElement>('input[name="website"]')!, { target: { value: 'http://spam.test' } });
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(w.fake.lastDoor!.website).toBe('http://spam.test');
+  });
+
+  test('five seconds on the page before the send says shownFor of at least 5000', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const w = world();
+      open(w, 'sign-in');
+      await screen.findByLabelText('Email address');
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      const user = userEvent.setup({ advanceTimers: (ms) => { vi.advanceTimersByTime(ms); } });
+      await user.type(screen.getByLabelText('Email address'), 'known@example.test');
+      await user.click(screen.getByRole('button', { name: 'Send a code' }));
+      await screen.findByLabelText('Code from the email');
+      expect(w.fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(5000);
+    } finally { vi.useRealTimers(); }
   });
 });
