@@ -486,6 +486,33 @@
     "sha256": "72536861ccc5040efe0ffde823327f993d6a5967130105aef1d5fe6d233a4734"
   },
   {
+    "file": "glass/arm-pepperoni.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -27.2,
+    "peak": -9.5,
+    "sha256": "2ec52450bbb59d23e619751d177366eea26c1ed63c6cf74e640e50b307508f9a"
+  },
+  {
+    "file": "glass/arm-salty.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -28.8,
+    "peak": -11.4,
+    "sha256": "ba2da88f544f482ba6082467636eefc88358f84c5791c96f589ad8ed3799322d"
+  },
+  {
+    "file": "glass/arm-sweet.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -27.9,
+    "peak": -9.1,
+    "sha256": "d2989e1d08335ccf63e0ee281a895ed10fea0c023c74a39a848953872d8b0ffe"
+  },
+  {
     "file": "glass/confirm.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",

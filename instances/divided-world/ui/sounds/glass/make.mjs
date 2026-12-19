@@ -37,6 +37,10 @@
  * The pane's open and close (docs/plans/2026-12-16-pane-sounds-plan.md, Task 2; docs/research/2026-12-16-pane-sounds/candidates.mjs, B): `pane-open-<feel>` and
  * `pane-close-<feel>` for `smooth`, `snappy` and `still`, a breath of air swept up (open) or down (close) over a small falling sub (`still` is the sub alone), in the band's two delays at a lower
  * send (`PANE_ROOM`). The files are mono; they are quieter than the loudest file, so they do not move the one constant, and no other file's bytes change.
+ *
+ * The arming of a card (docs/plans/2026-12-19-hand-sounds-plan.md, Task 2; docs/research/2026-12-19-hand-sounds/candidates.mjs, A): `arm-sweet`, `arm-salty` and `arm-pepperoni`, a latch's
+ * click and the few notes of the flavor's own chord, cut short. Salty and pepperoni open on `steel`, the play landing's struck steel (sounds/landing/make.mjs), which the glass had no voice for.
+ * They are quieter than the loudest file, so they do not move the one constant, and no other file's bytes change.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,6 +78,8 @@ const CHORD = {
 };
 /** A beat's length in seconds, before a chord's own `gap`. */
 const BEAT = 0.055;
+/** The play landing's struck steel (sounds/landing/make.mjs), which the glass set has no other voice for: partials as [ratio, level]. */
+const STEEL = [[1, 1], [2.76, 0.6], [5.4, 0.42], [8.93, 0.28], [13.34, 0.16], [18.64, 0.1]];
 /** The reaction's impact, in seconds into the file: the engine's LAND_LEAD_MS (engine/ui/glass/cues.ts). */
 const LAND_LEAD = 0.15;
 /** Snappy is the smooth sound with every time in its pane times this, and every frequency unchanged. */
@@ -163,6 +169,24 @@ class Scene {
     const lp = biquad(knock, 'lowpass', () => GLASS.hammer, 1);
     for (let k = 0; k < lp.length; k++) sum[k] += lp[k] * envelope(k / RATE, 0, peak * GLASS.knock, 0.025, 0.001);
     this.put(at, sum);
+  }
+
+  /**
+   * A struck steel, the play landing's (sounds/landing/make.mjs): six partials, the first two triangle waves, a low thud of noise under them.
+   * `bright` scales the partials above the third.
+   */
+  steel(at, root, dur = 0.4, peak = 0.1, bright = 1) {
+    const tri = (p) => 2 * Math.abs(2 * (p - Math.floor(p + 0.5))) - 1;
+    const x = new Float64Array(Math.ceil((dur + 0.1) * RATE));
+    STEEL.forEach(([ratio, level], i) => {
+      const f = root * ratio * (1 + (i % 2 ? 0.004 : -0.003));
+      if (f >= RATE / 2) return;
+      const d = dur / (1 + i * 0.55), p = peak * level * (i > 2 ? bright : 1);
+      for (let k = 0; k < x.length && k / RATE < d; k++) x[k] += (i < 2 ? tri(f * (k / RATE)) : Math.sin(TAU * f * (k / RATE))) * envelope(k / RATE, 0, p, d, 0.004);
+    });
+    const thud = biquad(this.noise(0.12), 'lowpass', () => 900, 1);
+    for (let k = 0; k < thud.length; k++) x[k] += thud[k] * envelope(k / RATE, 0, peak * 1.2, 0.08, 0.002);
+    this.put(at, x);
   }
 
   /** One half of the band's latch: a dry click. */
@@ -354,6 +378,12 @@ for (const [feel, speed] of [['smooth', 1], ['snappy', SNAP]]) {
 /* Still: the sub alone, from time 0. */
 add('pane-open-still', (s) => drop(s, 0, 110, 48, 0.45, 0.18, 0.06), PANE_ROOM);
 add('pane-close-still', (s) => drop(s, 0, 80, 44, 0.32, 0.1, 0.06), PANE_ROOM);
+
+/* Arming a card (docs/plans/2026-12-19-hand-sounds-plan.md, Task 2; docs/research/2026-12-19-hand-sounds/candidates.mjs, A): a latch's click and the few notes
+   that name the flavor's own chord, quick and cut short, so the play's landing is the rest of it. Salty's and pepperoni's roots are the landing's steel. */
+add('arm-sweet', (s) => { s.click(0, 3000, 5, 0.2, 0.02); [0, 7, 11].forEach((n, i) => s.ping(i * 0.05, hz(n + 12), 0.3, 0.12 * [0.8, 0.8, 1.05][i], 1.2)); });
+add('arm-salty', (s) => { s.click(0, 1800, 5, 0.24, 0.025); s.steel(0, hz(-12), 0.45, 0.11); s.steel(0.06, hz(6), 0.4, 0.1, 1.1); });
+add('arm-pepperoni', (s) => { s.click(0, 2400, 5, 0.22, 0.02); s.steel(0, hz(0), 0.35, 0.07); s.ping(0.045, hz(17), 0.3, 0.1, 1.2); s.ping(0.1, hz(22), 0.32, 0.12, 1.2); });
 
 /* The fill's ticks: the bench's Type voice (VOICES.type). The send of the room is low, so a tick sits in the pane's space without a tail of its own. */
 const FILL_ROOM = { delays: ROOM.delays, feed: 0.1 };
