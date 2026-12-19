@@ -2010,10 +2010,12 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * On a phone narrower than 380px the one row (avatar, picker, bell, Menu, hand) leaves the picker too little with a card armed, and the HUD keeps
- * its one row of controls, so the avatar, which only repeats the mask's face beside its name, is not drawn there.
+ * On a phone narrower than 386px the one row (avatar, picker, bell, Menu, hand) leaves the picker too little for a long mask name, and the HUD
+ * keeps its one row of controls, so the avatar, which only repeats the mask's face beside its name, is not drawn there. The bound was 380px until
+ * the bell took Menu's width (issue #2018): the cluster grew 6px, and the owner's answer on it moved the bound so the demo's longest name,
+ * Pipewrench, stands whole at 380 to 385 too, with a few pixels to spare for a renderer that sets it wider (e2e/phone-hud-buttons.spec.ts).
  */
-@media (max-width: 379px) {
+@media (max-width: 385px) {
   :where(:root[data-kb-layout='phone']) .kb-hud-avatar {
     display: none;
   }
