@@ -21,7 +21,8 @@
 -- way an admin's "known and allowed" is: the community already lives with them. It never fails on a collision.
 --
 -- register_attempts is the door's hourly counter, one row for each key for each request, counted under one advisory
--- lock so two requests at once cannot both pass a count under the limit. door_check says which kind of address asked
+-- lock for each key, taken in sorted order, so two requests on one key at once cannot both pass a count under the limit
+-- while requests on other keys never queue behind them. door_check says which kind of address asked
 -- and raises one door flag on a variant's account. A door flag, like every state, ends: by an admin's close
 -- (link_flag_closes), and the next variant after it raises a new one.
 --
@@ -57,6 +58,11 @@ create table link_flag_closes (flag bigint primary key references link_flags (id
 
 create table register_attempts (key text not null, at timestamptz not null default now());
 create index register_attempts_key_at on register_attempts (key, at);
+-- The prune reads by age alone. Pruning only the asked keys' rows would keep each call to its own keys' few rows, but
+-- would leave the rows of a key never asked again forever, so the table grows with every address ever tried. This index
+-- makes the global prune cost the rows that expired and not the table's size: each row is deleted once, so the cost
+-- is a constant for each request at any size.
+create index register_attempts_at on register_attempts (at);
 
 alter table login_keys enable row level security;
 alter table known_links enable row level security;
@@ -123,7 +129,9 @@ declare
   per_address integer := coalesce((select (s.value ->> 'perAddress')::integer from settings s where s.key = 'door' and jsonb_typeof(s.value -> 'perAddress') = 'number'), 3);
   address_k text := 'address:' || address_key(address);
 begin
-  perform pg_advisory_xact_lock(hashtext('register_attempt'));
+  -- One lock for each key, taken in sorted order (so two asks cannot deadlock): two asks on one key queue and the second
+  -- sees the first's row, while asks on unrelated keys never wait for each other.
+  perform pg_advisory_xact_lock(hashtext(k)) from (select distinct k from unnest(array[ip_key, address_k]) k where k is not null order by k) keys;
   delete from register_attempts where at < now() - interval '1 hour';
   if ip_key is not null and (select count(*) from register_attempts where key = ip_key) >= per_ip then return false; end if;
   if (select count(*) from register_attempts where key = address_k) >= per_address then return false; end if;
@@ -141,6 +149,8 @@ begin
   if exists (select 1 from auth.users where lower(btrim(email, E' \t\r\n')) = lower(btrim(address, E' \t\r\n'))) then return 'same'; end if;
   select login into holder from login_keys where key = address_key(address);
   if holder is null then return 'none'; end if;
+  -- One lock on the account, so two variant asks at once raise one flag.
+  perform pg_advisory_xact_lock(hashtext(holder::text));
   if exists (select 1 from accounts where id = holder) and not exists (
     select 1 from link_flags f where f.a = holder and f.signal = 'door'
       and not exists (select 1 from link_flag_closes c where c.flag = f.id)) then

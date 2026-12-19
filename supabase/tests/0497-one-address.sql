@@ -120,3 +120,64 @@ begin
   perform pg_temp.expect(not has_function_privilege('service_role', 'public.address_key(text)', 'execute'), 'service_role calls address_key');
   perform pg_temp.expect(not has_function_privilege('service_role', 'public.login_keys_hold()', 'execute'), 'service_role calls login_keys_hold');
 end $$;
+
+-- ---- register_attempt (the builder's own: limits at their edge, the hour, the setting) ----
+create function pg_temp.door(per_ip integer, per_address integer) returns void language plpgsql as $$
+begin
+  if per_ip is null then
+    delete from settings where key = 'door';
+  else
+    insert into settings (key, value) values ('door', jsonb_build_object('ipHeader', null, 'perIp', per_ip, 'perAddress', per_address, 'minSeconds', 2, 'throwaway', true))
+    on conflict (key) do update set value = excluded.value;
+  end if;
+end $$;
+
+do $$
+declare
+  i integer;
+begin
+  perform pg_temp.door(null, null);
+  delete from register_attempts where true;
+  for i in 1..10 loop perform pg_temp.expect(register_attempt('ip:q', 'q' || i || '@x.io') is true, 'IP call ' || i); end loop;
+  perform pg_temp.expect(register_attempt('ip:q', 'q11@x.io') is false, 'the 11th IP call');
+  perform pg_temp.expect((select count(*) from register_attempts where key = 'ip:q') = 10, 'a false left an IP row');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where key = 'address:' || pg_temp.keyof('q11@x.io')), 'a false left an address row');
+  -- The fold, three then a fourth.
+  perform pg_temp.expect(register_attempt('ip:f1', 'f+1@x.io') and register_attempt('ip:f2', 'F@x.io') and register_attempt('ip:f3', 'f+2@x.io'), 'three for one fold');
+  perform pg_temp.expect(register_attempt('ip:f4', 'f+3@x.io') is false, 'the 4th for one fold');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where key = 'ip:f4'), 'a false on the address left an IP row');
+  -- An hour: 59 minutes counts, 61 minutes counts for nothing and is pruned, a day-old row is pruned too.
+  for i in 1..3 loop insert into register_attempts (key, at) values ('address:' || pg_temp.keyof('h1@x.io'), now() - interval '59 minutes'); end loop;
+  perform pg_temp.expect(register_attempt('ip:h1', 'h1@x.io') is false, 'rows 59 minutes old count');
+  for i in 1..3 loop insert into register_attempts (key, at) values ('address:' || pg_temp.keyof('h2@x.io'), now() - interval '61 minutes'); end loop;
+  insert into register_attempts (key, at) values ('ip:unrelated', now() - interval '2 hours');
+  perform pg_temp.expect(register_attempt('ip:h2', 'h2@x.io') is true, 'rows 61 minutes old count for nothing');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where at < now() - interval '1 hour'), 'rows over an hour old stayed, of any key');
+  -- The setting.
+  delete from register_attempts where true;
+  perform pg_temp.door(2, 1);
+  perform pg_temp.expect(register_attempt('ip:s', 's1@x.io') and register_attempt('ip:s', 's2@x.io'), 'two from one IP');
+  perform pg_temp.expect(register_attempt('ip:s', 's3@x.io') is false, 'door.perIp 2 held the third');
+  perform pg_temp.expect(register_attempt('ip:t', 's1@x.io') is false, 'door.perAddress 1 held the second');
+  perform pg_temp.door(null, null);
+end $$;
+
+-- ---- door_check (the builder's own) ----
+do $$
+declare
+  holder uuid;
+  flag bigint;
+begin
+  insert into auth.users (email) values ('dc.holder@gmail.com') returning id into holder;
+  insert into accounts (id, created_at) values (holder, now());
+  delete from link_flags where true;
+  perform pg_temp.expect(door_check('DC.Holder@GMAIL.com ') = 'same', 'same is not case-sensitive');
+  perform pg_temp.expect(door_check('dc.other@gmail.com') = 'none', 'none');
+  perform pg_temp.expect(door_check('dcholder+a@googlemail.com') = 'variant', 'variant');
+  perform pg_temp.expect(door_check('dcholder+b@gmail.com') = 'variant', 'variant again');
+  perform pg_temp.expect((select count(*) from link_flags where a = holder and b is null and signal = 'door') = 1, 'one flag while it is open');
+  select id into flag from link_flags where a = holder;
+  insert into link_flag_closes (flag, as_) values (flag, 'dismissed');
+  perform door_check('dcholder+c@gmail.com');
+  perform pg_temp.expect((select count(*) from link_flags where a = holder) = 2, 'a new flag after the close');
+end $$;
