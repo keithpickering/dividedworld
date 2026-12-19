@@ -74,8 +74,13 @@ const TICKS = ['fill.text:0', 'fill.text:1', 'fill.text:2'];
 
 /** What was heard since the last call, as names in the order the sources started, and forgotten. */
 const heard = () => started.splice(0).map((s) => s.name);
-const wait = (ms: number) => act(async () => { await new Promise<void>((r) => setTimeout(r, ms)); });
-const handButton = () => screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+/* The deal's ticks are dropped by design when their timer fires more than 60 ms after its time, so the clock is the test's own: `handButton` finds the button on the real clock (a `findBy` polls with
+ * timers), then puts the test on vitest's fake one before the first press, and `wait` moves it by the time it would have waited. */
+const wait = (ms: number) => act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(ms); else await new Promise<void>((r) => setTimeout(r, ms)); });
+const user = () => userEvent.setup({ advanceTimers: (ms) => { if (vi.isFakeTimers()) vi.advanceTimersByTime(ms); } });
+/* Testing Library only knows jest's fake timers: it drains its async wrapper with a `setTimeout(0)` that it advances only where a `jest` global answers, so vitest's clock is named to it. */
+const onFakeClock = <T,>(found: Promise<T>) => found.then((el) => { vi.useFakeTimers(); vi.stubGlobal('jest', { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) }); return el; });
+const handButton = () => onFakeClock(screen.findByRole('button', { name: /^Hand, 3 postcards/u }));
 
 /** A signed-in account holding three kinds of card, on the Main board, with the glass's motion as `motion` says. */
 async function frame(motion: 'full' | 'reduce') {
@@ -118,6 +123,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   release?.();
   release = null;
   resetSound();
@@ -128,7 +135,7 @@ describe('the hand\'s deal and gather', () => {
   test('opening is heard as pane.open once and, within 500 ms, one tick for each card in order', async () => {
     const hand = await frame('full');
     const from = performance.now();
-    await userEvent.click(hand);
+    await user().click(hand);
     await wait(700);
     const at = started.map((s) => s.at - from);
     const got = heard();
@@ -139,10 +146,10 @@ describe('the hand\'s deal and gather', () => {
 
   test('closing, once the opening\'s ticks are done, is heard as pane.close once and the same ticks', async () => {
     const hand = await frame('full');
-    await userEvent.click(hand);
+    await user().click(hand);
     await wait(700);
     expect(heard().filter((n) => n.startsWith('fill.'))).toEqual(TICKS);
-    await userEvent.click(hand);
+    await user().click(hand);
     await wait(700);
     const got = heard();
     expect(got.filter((n) => n === 'pane.close:smooth')).toHaveLength(1);
@@ -151,16 +158,16 @@ describe('the hand\'s deal and gather', () => {
 
   test('at full motion each is heard with its ticks, and at reduced motion with none', async () => {
     const hand = await frame('full');
-    await userEvent.click(hand);
+    await user().click(hand);
     await wait(700);
     expect(heard()).toContain('fill.text:0');
     cleanup();
     listen();
     const still = await frame('reduce');
-    await userEvent.click(still);
+    await user().click(still);
     await wait(700);
     expect(heard()).toEqual(['pane.open:still']);
-    await userEvent.click(still);
+    await user().click(still);
     await wait(700);
     expect(heard()).toEqual(['pane.close:still']);
   });
