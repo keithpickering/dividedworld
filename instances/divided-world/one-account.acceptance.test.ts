@@ -61,7 +61,10 @@ test('it has eight sections: the seven, then oneAccount, in the Spec\'s words', 
   const last = conduct.sections[7]!;
   assert.equal(last.key, 'oneAccount');
   assert.equal(last.title, 'One account per person.');
-  assert.equal(last.text, "You get six characters; that's your cover. Your characters can't react to each other, and a second account would just be a way around that.");
+  /* The number is the characters-per-player setting's, filled when the page is drawn (the guide's `{{setting:path}}`), so it stays true when the setting changes. */
+  assert.equal(last.text, "You get {{setting:charactersPerPlayer}} characters; that's your cover. Your characters can't react to each other, and a second account would just be a way around that.");
+  /* The marker names a setting this instance holds (the page's fill is tested beside the screen, in ui/conduct.test.tsx). */
+  assert.equal(typeof defaults.charactersPerPlayer, 'number');
 });
 
 test('Divided World\'s door is the Spec\'s: the Cloudflare header, ten from an IP, three for an address, two seconds, throwaway refused', () => {

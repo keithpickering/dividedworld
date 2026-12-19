@@ -6,6 +6,8 @@
  * Version 2 adds the eighth section, one account per person (issue #1933, docs/plans/2026-12-18-one-account-design.md); the seven of
  * version 1 stand unchanged before it.
  *
+ * The eighth section's number is `{{setting:charactersPerPlayer}}`, which the conduct page fills from the settings in force, so the code stays true when the setting is retuned.
+ *
  * Plain, out of character and American English: the glass never speaks as The System or a character (CLAUDE.md, "The fiction may lie; the log
  * never does"). Each `text` is Markdown, drawn through the guide's renderer.
  */
@@ -21,6 +23,6 @@ export const conduct: ConductUi = Object.freeze({
     { key: 'onBoard', title: 'Keep it on the board.', text: 'No threats, and nothing that follows a player off the site.' },
     { key: 'reportAbuse', title: 'Don\'t report play as abuse to win.', text: 'Reporting play as abuse to win the game is itself a breach of this code.' },
     { key: 'outing', title: 'Don\'t out a mask with outside knowledge.', text: 'Don\'t reveal on the board who plays a mask using what you know from outside the game. Guessing in character from clues is the game.' },
-    { key: 'oneAccount', title: 'One account per person.', text: 'You get six characters; that\'s your cover. Your characters can\'t react to each other, and a second account would just be a way around that.' },
+    { key: 'oneAccount', title: 'One account per person.', text: 'You get {{setting:charactersPerPlayer}} characters; that\'s your cover. Your characters can\'t react to each other, and a second account would just be a way around that.' },
   ]),
 });
