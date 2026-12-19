@@ -1,0 +1,164 @@
+{
+  "plan": "docs/plans/2026-12-19-adflock-toys-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/audio/mixer.ts",
+      "engine/ui/audio/types.ts"
+    ],
+    "2": [
+      "tools/check-sounds.mjs"
+    ],
+    "3": [
+      "instances/divided-world/ui/adflock/ads.ts",
+      "instances/divided-world/ui/adflock/deal.ts",
+      "instances/divided-world/flags.ts"
+    ],
+    "4": [
+      "instances/divided-world/ui/sounds.ts",
+      "instances/divided-world/ui/adflock/sounds.ts"
+    ],
+    "5": [
+      "instances/divided-world/ui/adflock/arrival.ts"
+    ],
+    "6": [
+      "instances/divided-world/ui/adflock/music.ts",
+      "instances/divided-world/ui/sounds.ts"
+    ],
+    "7": [
+      "instances/divided-world/ui/adflock/toys/wiggler/model.ts"
+    ],
+    "8": [
+      "instances/divided-world/ui/adflock/toys/keygen/model.ts"
+    ],
+    "9": [
+      "instances/divided-world/ui/adflock/toys/catch/model.ts"
+    ],
+    "10": [
+      "instances/divided-world/ui/adflock/ads.ts",
+      "instances/divided-world/ui/adflock/words.ts",
+      "instances/divided-world/flags.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/audio/types.ts.stub.patch",
+      "target": "engine/ui/audio/types.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/audio/mixer-loop-from.acceptance.test.ts",
+      "target": "engine/ui/audio/mixer-loop-from.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/check-sounds-music.acceptance.test.ts",
+      "target": "tools/check-sounds-music.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/ads.ts.stub.patch",
+      "target": "instances/divided-world/ui/adflock/ads.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/deal.ts.stub.patch",
+      "target": "instances/divided-world/ui/adflock/deal.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/ads.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/ads.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/sounds.ts",
+      "target": "instances/divided-world/ui/adflock/sounds.ts",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/sounds.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/sounds.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/arrival.ts",
+      "target": "instances/divided-world/ui/adflock/arrival.ts",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/arrival.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/arrival.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/music.ts",
+      "target": "instances/divided-world/ui/adflock/music.ts",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/music.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/music.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/toys/wiggler/model.ts",
+      "target": "instances/divided-world/ui/adflock/toys/wiggler/model.ts",
+      "task": "7",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/toys/wiggler/model.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/toys/wiggler/model.acceptance.test.ts",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/toys/keygen/model.ts",
+      "target": "instances/divided-world/ui/adflock/toys/keygen/model.ts",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/toys/keygen/keygen-model.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/toys/keygen/keygen-model.acceptance.test.ts",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/toys/catch/model.ts",
+      "target": "instances/divided-world/ui/adflock/toys/catch/model.ts",
+      "task": "9",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/toys/catch/catch-model.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/toys/catch/catch-model.acceptance.test.ts",
+      "task": "9",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/words.ts",
+      "target": "instances/divided-world/ui/adflock/words.ts",
+      "task": "10",
+      "kind": "stub"
+    },
+    {
+      "source": "files/instances/divided-world/ui/adflock/lift.acceptance.test.ts",
+      "target": "instances/divided-world/ui/adflock/lift.acceptance.test.ts",
+      "task": "10",
+      "kind": "test"
+    }
+  ]
+}
