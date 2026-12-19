@@ -52,6 +52,15 @@
   cursor: pointer;
 }
 
+/*
+ * The glass's focus ring (glass/base.css, `.kb-glass :focus-visible`): the plate stands in a post, outside any `.kb-glass` element, which would bring the glass's font, color and link tokens onto the board with its ring,
+ * so the plate carries the ring alone, from the same token and at the same offset, on a ground that is the glass's.
+ */
+.kb-moment-plate :focus-visible {
+  outline: var(--kb-glass-focus);
+  outline-offset: 3px;
+}
+
 /* The note comes last and goes to the right where the line has room; where it wraps, it stands on its own line, still last. */
 .kb-moment-plate-note {
   margin: 0 0 0 auto;

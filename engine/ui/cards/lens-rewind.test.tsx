@@ -94,8 +94,10 @@ describe('the Lens of a rewind play', () => {
     expect(tile).toHaveClass('kb-kit-tile', 'kb-glass-lit');
     await userEvent.click(tile);
     expect(tile).toHaveAttribute('aria-pressed', 'true');
-    const frame = await within(post).findByRole('group', { name: 'The present' });
-    expect(within(frame).getByText('The second words.')).toBeInTheDocument();
+    /* The group is the plate (docs/plans/2026-12-19-moment-plate-design.md, 2.1): it holds the label and the way back, and the post holds the words and the effects. */
+    const plate = await within(post).findByRole('group', { name: 'The present' });
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(within(post).getByText('The second words.')).toBeInTheDocument();
     expect(post).not.toHaveTextContent('The first words.');
     const wraps = [...post.querySelectorAll('[data-kb-wrap]')].map((e) => e.getAttribute('data-kb-wrap')).sort();
     expect(wraps).toEqual(['early', 'late']);

@@ -120,7 +120,8 @@
   --kb-row-clip: inset(0 round var(--kb-row-corner-tl) var(--kb-row-corner-tr) var(--kb-row-corner-br) var(--kb-row-corner-bl));
 }
 
-.kb-acts > .kb-act:first-child > .kb-act-grid {
+.kb-acts > .kb-act:first-child > .kb-act-grid,
+.kb-acts > .kb-act:first-child > .kb-moment-plate-slot {
   --kb-row-corner-tl: var(--kb-acts-corner-left);
   --kb-row-corner-tr: var(--kb-acts-corner);
 }
@@ -605,7 +606,8 @@
    * after it. These repeat the one-column rules above for side-by-side posts and override the side rules (a postbit that is no longer at the
    * bottom left, actions that now span the bottom); the panels-open reset needs no repeat, the side one already clears both corners.
    */
-  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid {
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-act-grid,
+  :is(.kb-acts > .kb-act:first-child, .kb-acts > .kb-acts-head + .kb-act) > .kb-moment-plate-slot {
     --kb-row-corner-tl: var(--kb-acts-corner-left);
     --kb-row-corner-tr: var(--kb-acts-corner);
   }
@@ -908,4 +910,64 @@
 .kb-act:has([data-kb-floating]) {
   position: relative;
   z-index: 4;
+}
+
+/*
+ * A moment's plate and edge in a thread (moment-plate flag; docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.4). The post gives the plate a slot (`.kb-moment-plate-slot`) before its row: empty, so it has no height
+ * until a plate is portaled into it. The edge (`.kb-moment-edge`, moment-plate.css) is the ring around the plate and the row together, drawn only while the engine has marked the article `data-kb-moment`; its top is the slot's
+ * top, not the article's, since the article's top (a post after another) is the 4px spacer between posts, which the article's border and 1px of padding make (`.kb-act + .kb-act`), and `inset: 0` is the padding box.
+ */
+.kb-act[data-kb-moment] {
+  position: relative;
+}
+
+.kb-act > .kb-moment-edge {
+  display: none;
+}
+
+.kb-act[data-kb-moment] > .kb-moment-edge {
+  display: block;
+}
+
+.kb-act + .kb-act > .kb-moment-edge {
+  top: 1px;
+}
+
+/* The first post's plate takes the row's top corners, and the row (and the cells at its top) square their own while the plate is on; the edge follows the frame's corners where it meets them. */
+.kb-moment-plate-slot > .kb-moment-plate {
+  border-radius: var(--kb-row-corner-tl, 0px) var(--kb-row-corner-tr, 0px) 0 0;
+}
+
+.kb-acts > .kb-act.kb-act[data-kb-moment]:is(:first-child, .kb-acts-head + .kb-act) > .kb-act-grid {
+  --kb-row-corner-tl: 0px;
+  --kb-row-corner-tr: 0px;
+}
+
+.kb-acts > .kb-act.kb-act[data-kb-moment]:is(:first-child, .kb-acts-head + .kb-act) > .kb-act-grid > :is(.kb-postbit, .kb-postbit-system, .kb-act-meta),
+.kb-acts > .kb-act.kb-act[data-kb-moment]:is(:first-child, .kb-acts-head + .kb-act) > .kb-fold-bar {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.kb-acts > .kb-act:first-child > .kb-moment-edge {
+  border-top-left-radius: var(--kb-acts-corner-left);
+  border-top-right-radius: var(--kb-acts-corner);
+}
+
+.kb-acts > .kb-act:last-child > .kb-moment-edge {
+  border-bottom-left-radius: var(--kb-acts-corner-left);
+  border-bottom-right-radius: var(--kb-acts-corner);
+}
+
+@media (max-width: 40em) {
+  .kb-acts > .kb-acts-head + .kb-act > .kb-moment-edge {
+    border-top-left-radius: var(--kb-acts-corner-left);
+    border-top-right-radius: var(--kb-acts-corner);
+  }
+}
+
+/* The foot while a moment shows: what Quote, Edit, Report and the rest would do is to the post as it stands now, so it is inert (the attribute) and dimmed; it keeps its place and height. */
+.kb-act-foot[data-kb-unavailable],
+.kb-act-panels[data-kb-unavailable] {
+  opacity: 0.55;
 }

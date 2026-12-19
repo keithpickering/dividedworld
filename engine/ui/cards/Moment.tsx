@@ -20,14 +20,18 @@
  * the edges accordingly, so it can show the effect accurately"); it is laid over the body and clips nothing. Elsewhere (the ORIGIN box) the ring is the moment's own box. The post's
  * own words are not restyled.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { engineFlags } from '../../flags.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, PlayMoment } from '../data/api.ts';
 import { when } from '../thread/lines.tsx';
+import { WHERE } from '../where.ts';
 import { bodyBox, bodyOf, layoutOffset, placeLayer, sameBox, type BodyBox } from './body.ts';
 import { MomentEffects, inkOf, momentParts, useOnInk } from './Effects.tsx';
 import { useLensStore, type LensStore } from './Lens.tsx';
+import { MomentPlate } from './MomentPlate.tsx';
+import { MomentSlotCtx } from './moment-slot.tsx';
 import type { CardPlay, CardView, EffectPlace } from './types.ts';
 import './moment.css';
 
@@ -103,6 +107,18 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
   /* A strip portaled out of the frame takes the frame's ink with it, its alignment's color where the play has none (as `.kb-moment` falls back in moment.css). */
   const stripInk = ink ?? (rules?.alignment === 'salty' ? 'var(--kb-glass-salty)' : 'var(--kb-glass-sweet)');
   const into = listInto !== undefined ? listInto : !content && ring.foot !== null ? ring.foot : undefined;
+  /* Where the moment-plate flag is lit and the place gave a slot (the thread's post; moment-slot.tsx), the frame draws no ring, tag, list or mask: the plate is portaled into the slot, and the slot's frame wears the edge's mark. */
+  const slot = useContext(MomentSlotCtx);
+  const plated = engineFlags.lit('moment-plate', WHERE) && slot !== null;
+  const frameBox = plated ? slot.frame : null;
+  /* The ink the plate and the edge are drawn in, the alignment's color where the play has none (as `.kb-moment` falls back in moment.css). */
+  const edgeInk = ink ?? (rules?.alignment === 'salty' ? 'var(--kb-glass-salty)' : 'var(--kb-glass-sweet)');
+  useLayoutEffect(() => {
+    if (frameBox === null) return undefined;
+    frameBox.setAttribute('data-kb-moment', bare ? 'present' : 'moment');
+    frameBox.style.setProperty('--kb-moment-ink', edgeInk);
+    return () => { frameBox.removeAttribute('data-kb-moment'); frameBox.style.removeProperty('--kb-moment-ink'); };
+  }, [frameBox, bare, edgeInk]);
   const list = read === 'read' && !bare ? (
     <div className="kb-moment-list" data-kb-strip={into !== undefined ? '' : undefined} style={{ '--kb-moment-ink': stripInk } as CSSProperties}>
       {own !== null && <p className="kb-moment-own">{own}.</p>}
@@ -111,6 +127,23 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
       <p>Nothing you do to this post is saved.</p>
     </div>
   ) : null;
+  if (plated) {
+    return (
+      <div ref={(el) => { if (frame) frame.current = el; }} tabIndex={-1} className="kb-moment" data-kb-alignment={rules?.alignment} data-kb-content={content ? '' : undefined} style={ink ? ({ '--kb-moment-ink': ink } as CSSProperties) : undefined}>
+        {/* The body stands at the child position it has in the old frame below, so a frame whose slot is given or taken away (Stick Around's view lifts a post's words and takes the slot) keeps the effects it holds mounted. */}
+        {null}
+        {null}
+        <div className="kb-moment-body" data-kb-quotable="hidden">{children}</div>
+        {slot.plate !== null && createPortal(
+          <MomentPlate
+            label={label} at={at} status={status} reset={reset} back={back ? (from) => backToNow(from, play, back) : undefined} backLabel={backLabel}
+            note={!bare} run={run} ink={edgeInk} keep={slot.keep}
+          />,
+          slot.plate,
+        )}
+      </div>
+    );
+  }
   return (
     <div ref={(el) => { ring.host.current = el; if (frame) frame.current = el; }} tabIndex={-1} className="kb-moment" role="group" aria-label={at === undefined ? label : `${label}, ${when(at)}`} data-kb-alignment={rules?.alignment} data-kb-content={content ? '' : undefined} style={ink ? ({ '--kb-moment-ink': ink } as CSSProperties) : undefined}>
       {said && <p className="kb-moment-status kb-small kb-muted">{status}</p>}

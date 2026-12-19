@@ -129,7 +129,7 @@ describe('the buttons', () => {
 });
 
 describe('scroll anchoring while the plate keeps the page still (issue #2048, F1)', () => {
-  const scroller = () => document.scrollingElement ?? document.documentElement;
+  const scroller = (): HTMLElement => (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
   /* `frame()` is one animation frame: what was asked for before it runs, and what that asks for waits for the next. */
   beforeEach(() => { scroller().style.overflowAnchor = ''; });
   afterEach(() => { scroller().style.overflowAnchor = ''; });

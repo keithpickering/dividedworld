@@ -234,6 +234,55 @@ describe('a post shown in a moment draws the moment\'s row', () => {
   });
   const article = async () => screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
 
+  test('the post gives a slot for the plate, empty and before the row, and an edge, drawn by nothing until a moment marks the article', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    const slot = post.querySelector<HTMLElement>(':scope > .kb-moment-plate-slot')!;
+    expect(slot).not.toBeNull();
+    expect(slot.childElementCount).toBe(0);
+    expect(slot.compareDocumentPosition(post.querySelector('[data-kb-post-row]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(post.querySelector(':scope > .kb-moment-edge')).toHaveAttribute('aria-hidden', 'true');
+    expect(post).not.toHaveAttribute('data-kb-moment');
+    expect(post.querySelector('.kb-act-foot')).not.toHaveAttribute('inert');
+    expect(post.querySelector('.kb-act-foot')).not.toHaveAttribute('data-kb-unavailable');
+  });
+
+  test('a shown moment puts its plate in the slot, outside the row, marks the article, and makes the foot and its panels inert; Back to now returns all of it', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await show(momentOf(w, 'folder'), 'play-plain');
+    const slot = post.querySelector<HTMLElement>(':scope > .kb-moment-plate-slot')!;
+    await waitFor(() => expect(slot.querySelector('.kb-moment-plate')).not.toBeNull());
+    expect(slot.querySelector('.kb-moment-plate')!.closest('[data-kb-post-row]')).toBeNull();
+    expect(post).toHaveAttribute('data-kb-moment', 'moment');
+    expect(post.querySelector('.kb-moment-ring, .kb-moment-tag, .kb-moment-list')).toBeNull();
+    for (const part of ['.kb-act-foot', '.kb-act-panels']) {
+      expect(post.querySelector(part)).toHaveAttribute('inert');
+      expect(post.querySelector(part)).toHaveAttribute('data-kb-unavailable');
+    }
+    await show(null);
+    await waitFor(() => expect(slot.querySelector('.kb-moment-plate')).toBeNull());
+    expect(post).not.toHaveAttribute('data-kb-moment');
+    for (const part of ['.kb-act-foot', '.kb-act-panels']) {
+      expect(post.querySelector(part)).not.toHaveAttribute('inert');
+      expect(post.querySelector(part)).not.toHaveAttribute('data-kb-unavailable');
+    }
+  });
+
+  test('the slot stands before a folded moment\'s bar, so the plate is above it', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await show(momentOf(w, 'folder'), 'play-plain');
+    await waitFor(() => expect(post.querySelector('.kb-fold-bar')).not.toBeNull());
+    const slot = post.querySelector(':scope > .kb-moment-plate-slot')!;
+    expect(slot.compareDocumentPosition(post.querySelector('.kb-fold-bar')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test('a moment whose plays held a fold draws the fold\'s bar; Back to now takes it away', async () => {
     const w = world([]);
     open(w);
