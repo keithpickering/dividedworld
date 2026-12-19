@@ -135,6 +135,35 @@ describe('the post offers no "Play card"', () => {
   });
 });
 
+/* The posts a card is played on are in the window, so arming from the hand brings it back (window-state.ts: `armed`); putting a card back does not. */
+describe('arming and the window', () => {
+  const winAttr = () => document.documentElement.getAttribute('data-kb-window');
+  const away = async (user: ReturnType<typeof userEvent.setup>, how: 'Minimize' | 'Close') => {
+    await user.click(within(screen.getByRole('group', { name: 'Window' })).getByRole('button', { name: how }));
+    await waitFor(() => expect(winAttr()).toBe(how === 'Minimize' ? 'minimized' : 'closed'));
+  };
+
+  test.each(['Minimize', 'Close'] as const)('arming a card while %s opens the window', async (how) => {
+    const user = userEvent.setup();
+    const w = world();
+    await open(w);
+    await away(user, how);
+    await arm(user);
+    expect(winAttr()).toBeNull();
+  });
+
+  test('putting the armed card back opens nothing', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    await open(w);
+    await arm(user);
+    await away(user, 'Minimize');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(here(2)).toBeNull());
+    expect(winAttr()).toBe('minimized');
+  });
+});
+
 /* The ghost mark (marks-and-the-lens design, section 1): the armed card's play control is the last mark of the post's strip, in the post's date row, and never in the 2003 body or action row. */
 describe('where the ghost mark stands', () => {
   test('on a post with no plays it is a mark of its own in the date row, a dashed "+" in the card\'s color, and in no body', async () => {

@@ -171,6 +171,16 @@ canvas[data-kb-landing='page'] {
   z-index: -1;
 }
 
+/* While the board's window is away (engine/ui/frame/window.tsx) the layers that follow a post's box while they run are not drawn: the
+   glitter that clings (shine/flakes.ts, on the body), the landed flakes' tiles (shine/landing.ts), and a float or a tooltip anchored in the
+   page (glass/Float.tsx, glass/Tooltip.tsx), which would be placed against a box that is not laid out. They go on when the window is back. */
+:root[data-kb-window] canvas.kb-shine-cling,
+:root[data-kb-window] canvas[data-kb-landing],
+:root[data-kb-window] .kb-float,
+:root[data-kb-window] .kb-tooltip-wrap {
+  display: none;
+}
+
 /* The page: a column with the HUD's height kept clear at its foot. */
 .kb-page {
   box-sizing: border-box;
