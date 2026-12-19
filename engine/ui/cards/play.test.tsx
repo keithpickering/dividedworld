@@ -1024,10 +1024,10 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
   const sprayRules: CardRules = { ...taggerRules, key: 'spray', name: 'Spray', reaches: ['post', 'character'], canApply: (target, effects, _c, now) => landsOn({ key: 'spray', reaches: ['post', 'character'] }, target, effects, now) };
   const spray: CardUi = { ...tagger, key: 'spray' };
   const withTagger: Instance = { ...instance, cards: [...instance.cards, taggerRules, sprayRules] };
-  async function onPost() {
+  async function onPost(sounds: Partial<typeof CUE_WORLD> = {}) {
     const w = world(withTagger);
     w.fake.seed.cards(w.me, { whoops: 2, 'stick-around': 1, tagger: 2, spray: 1 });
-    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, tagger, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, tagger, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
     await screen.findByRole('article', { name: /^Post 4 /u });
     await screen.findByRole('button', { name: /^Hand, \d postcards?/u });
     return w;
@@ -1127,6 +1127,35 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
     await user.click(within(await screen.findByRole('dialog', { name: 'Leave?' })).getByRole('button', { name: 'Leave' }));
     expect(screen.queryByTestId('compose')).toBeNull();
     expect(within(post(2)).queryByRole('button', { name: 'Play Tagger on post 2' })).toBeNull();
+  });
+
+  test('arming another card while a compose holds work sounds nothing on the press or on Stay, and card.arm (in its flavor) once on Leave, with no card.disarm', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const user = userEvent.setup();
+    await onPost(CUE_WORLD);
+    const flavor = withTagger.cards.find((c) => c.key === 'spray')!.alignment;
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const cards = () => { const got = heard().filter((k) => k.startsWith('card.')); return got; };
+    await armTagger(user);
+    await user.click(within(post(2)).getByRole('button', { name: 'Play Tagger on post 2' }));
+    await user.click(await screen.findByRole('button', { name: 'Scribble' }));
+    await settle();
+    cards();
+    await user.click(handButton());
+    await user.click(within(drawer()).getAllByRole('button', { name: /^Spray, / })[0]!);
+    await screen.findByRole('dialog', { name: 'Leave?' });
+    await settle();
+    expect(cards()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    await settle();
+    expect(cards()).toEqual([]);
+    await user.click(handButton());
+    await user.click(within(drawer()).getAllByRole('button', { name: /^Spray, / })[0]!);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Leave?' })).getByRole('button', { name: 'Leave' }));
+    await settle();
+    expect(cards()).toEqual([`card.arm:${flavor}`]);
+    resetSound();
   });
 
   test('a second card replaces the first compose, after the same ask: the other posts offer nothing while one is open', async () => {
