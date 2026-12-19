@@ -22,7 +22,7 @@ test('an address of a mail provider, or of a domain that only ends in a listed n
   assert.equal(isThrowaway('x@gmail.com'), false);
   assert.equal(isThrowaway('x@outlook.com'), false);
   assert.equal(isThrowaway('x@proton.me'), false);
-  assert.equal(isThrowaway('x@notmailinator.com'), false);
+  assert.equal(isThrowaway('x@plainmailinator.com'), false);
 });
 
 test('an address with no @ is not a throwaway, even where it is a listed domain', () => {
