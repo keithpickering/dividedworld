@@ -98,6 +98,19 @@ import overdrive from './sounds/music/overdrive.mp3?url';
 import { MUSIC_FADE_MS } from './adflock/music.ts';
 import { GLASS_URLS } from './glass-urls.ts';
 import boardNavigate from './sounds/board/board-navigate.wav?url';
+import adflockChord from './sounds/adflock/adflock-chord.wav?url';
+import adflockDing from './sounds/adflock/adflock-ding.wav?url';
+import adflockChimes from './sounds/adflock/adflock-chimes.wav?url';
+import adflockError from './sounds/adflock/adflock-error.wav?url';
+import adflockSqueak from './sounds/adflock/adflock-squeak.wav?url';
+import adflockGrowl from './sounds/adflock/adflock-growl.wav?url';
+import adflockStomploop from './sounds/adflock/adflock-stomp-loop.wav?url';
+import adflockWhoosh from './sounds/adflock/adflock-whoosh.wav?url';
+import adflockBlip from './sounds/adflock/adflock-blip.wav?url';
+import adflockBonk from './sounds/adflock/adflock-bonk.wav?url';
+import adflockWhiff from './sounds/adflock/adflock-whiff.wav?url';
+import adflockFanfare from './sounds/adflock/adflock-fanfare.wav?url';
+import adflockWahwah from './sounds/adflock/adflock-wahwah.wav?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -148,6 +161,8 @@ export const GLASS_LEVEL = 0.5;
 export const GLASS_MENU_LEVEL = 0.5;
 /** The board's click (docs/plans/2026-12-16-board-click-plan.md, Task 3): the level of board.navigate, a knob of its own. The file is the sound card's whole signal, so this is a level and not its measured loudness; the owner sets it by ear. */
 export const BOARD_LEVEL = 1;
+/** AdFlock's sounds (docs/plans/2026-12-19-adflock-toys-plan.md, Task 4): the level of every `adflock.` slot, a knob of its own. The files hold the bench's mix (docs/research/2026-12-19-adflock-toys/bench.html), so this is a level and not their measured loudness; the owner sets it by ear. */
+export const ADFLOCK_LEVEL = 0.6;
 const glassUrl = (name: string): string => {
   const url = GLASS_URLS[name];
   if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
@@ -169,6 +184,7 @@ const glassSlots: readonly SoundSlot[] = [
   ...Array.from({ length: 4 }, (_, i) => glass(`fill-text-${i}`, 'Click')), ...Array.from({ length: 4 }, (_, i) => glass(`fill-set-${i}`, 'Click')),
   ...Array.from({ length: 10 }, (_, i) => glass(`fill-count-${i}`, 'Click')),
   glass('toggle-on', 'Click'), glass('toggle-off', 'Click'), glass('toast', 'Alert chimes'), glass('refusal', 'Refused'),
+  glass('arm-sweet', 'Sweet card armed'), glass('arm-salty', 'Salty card armed'), glass('arm-pepperoni', 'Pepperoni card armed'),
 ];
 
 /**
@@ -322,6 +338,21 @@ export const sounds: SoundsUi = Object.freeze({
     slot('adflock.mayhem', 'music/mayhem.mp3', mayhem, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.715692, glideMs: MUSIC_FADE_MS / 3 }),
     slot('adflock.overdrive', 'music/overdrive.mp3', overdrive, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.717891, glideMs: MUSIC_FADE_MS / 3 }),
     ...glassSlots,
+    /* AdFlock's pop-ups, its Wiggler, its keygen and its catch games (the toys play them; ui/adflock/sounds.ts builds the alerts' keys); adflock.click is the board's click file again, at AdFlock's own level. */
+    Object.freeze({ key: 'adflock.chord', src: adflockChord, bus: 'game', caption: 'Pop-up chord', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.ding', src: adflockDing, bus: 'game', caption: 'Pop-up ding', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.chimes', src: adflockChimes, bus: 'game', caption: 'Pop-up chimes', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.error', src: adflockError, bus: 'game', caption: 'Error thunk', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.click', src: boardNavigate, bus: 'game', caption: 'Click', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.squeak', src: adflockSqueak, bus: 'game', caption: 'Wiggler squeaks', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.growl', src: adflockGrowl, bus: 'game', caption: 'Wiggler growls', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.stomp', src: adflockStomploop, bus: 'game', caption: 'Wiggler stomps', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL, loop: true }),
+    Object.freeze({ key: 'adflock.whoosh', src: adflockWhoosh, bus: 'game', caption: 'Wiggler launches', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.blip', src: adflockBlip, bus: 'game', caption: 'Keygen blips', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.bonk', src: adflockBonk, bus: 'game', caption: 'Bonk', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.whiff', src: adflockWhiff, bus: 'game', caption: 'Whiff', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.fanfare', src: adflockFanfare, bus: 'game', caption: 'Winner fanfare', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.wahwah', src: adflockWahwah, bus: 'game', caption: 'Wah-wah', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'board.navigate', src: boardNavigate, bus: 'interface', caption: 'Page click', captionKind: 'incidental', ink: '', gain: BOARD_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 'important', 0.35),

@@ -17,7 +17,7 @@
  *
  * Privacy. The deal draws on the screen's `random` and on nothing about the post's author, its caster or anyone's reactions.
  */
-import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { areaOfRow, bodyBox, bodyOf, placeLayer, rowOf, underBand, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -26,9 +26,12 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { WHERE } from '../../../../engine/ui/where.ts';
 import { dividedWorldFlags } from '../../flags.ts';
 import { seeded } from '../seeded.ts';
+import { frameTime } from '../steel-chair/clock.ts';
+import { lidArcOf, lidAt, type LidArc } from '../steel-chair/lid.ts';
 import { dealt, type Ad, type Toy, type Track } from './ads.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
+import { LANDING_CAPTION, LANDING_MS } from './sounds.ts';
 import { TOYS } from './toys/index.ts';
 import type { ToyProps } from './toys/types.ts';
 import './adflock.css';
@@ -84,6 +87,41 @@ function useWindowMusic(track: Track | undefined, box: { readonly current: HTMLE
   }, [track, box]);
 }
 
+/** A toy in flight on the air layer (the Wiggler's launch): what it draws, the box it leaves from in the layer's px, and the lid's arc it flies. */
+interface Flight { readonly id: number; readonly arc: LidArc; readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly draw: ReactNode }
+
+/**
+ * One flight, on the lid's arc (steel-chair/lid.ts `lidAt`), turning in the plane by the arc's `spinX`. Its own frame loop moves it and ends with it: the loop stops when the arc is done (`done` removes it) or the effect unmounts.
+ * The air layer it is drawn on is `overflow: visible` and a sibling of the clipped flock layer (adflock.css), and the post's ancestors up to the page were read for a clip as the lid's were (steel-chair/Effect.tsx):
+ * only `.kb-frame` and `body` cut, at the screen's edges. e2e/adflock-wiggler.spec.ts watches a flight leave a thread post's row and ORIGIN box and be seen outside it.
+ */
+function FlightOf({ flight, done }: { readonly flight: Flight; readonly done: (id: number) => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    /* Aged by the frames' own time, capped by `frameTime` as the lid's is (steel-chair/clock.ts), so a watcher on virtual frames (e2e/lid-watch.ts) sees the same arc on every machine. */
+    let last = 0, t = 0, raf = 0;
+    const frame = (ts: number): void => {
+      t += last ? frameTime((ts - last) / 1000) : 0;
+      last = ts;
+      const at = lidAt(flight.arc, t);
+      const node = el.current;
+      if (node) {
+        node.style.transform = `translate(${at.position.x - flight.arc.start.x}px, ${at.position.y - flight.arc.start.y}px) rotate(${flight.arc.spinX * t}rad)`;
+        node.style.opacity = String(at.opacity);
+      }
+      if (at.done) done(flight.id);
+      else raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [flight, done]);
+  return <div ref={el} className="dw-adflock-flight" style={{ left: px(flight.left), top: px(flight.top), width: px(flight.width), height: px(flight.height) }}>{flight.draw}</div>;
+}
+
+/** The sound of his landing out of sight, LANDING_MS after he leaves: Steel Chair's can-settle takes (steel-chair/Effect.tsx plays the lid's the same way). */
+const LANDING_KEY = 'steel-chair.can-settle';
+const LANDING_TAKES = 2;
+
 /** A window as the effect holds it: where it stands, how often its × has dodged, and whether its next move slides. */
 interface Win extends Placed { readonly id: number; readonly dodged: number; readonly glide: boolean }
 
@@ -113,6 +151,15 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const music = dividedWorldFlags.lit('adflock-toys', WHERE) && !still && moment === null;
   const root = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
+  const air = useRef<HTMLDivElement>(null);
+  const [flights, setFlights] = useState<readonly Flight[]>([]);
+  const flightNo = useRef(0);
+  const sound = useSound();
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  const landings = useRef(new Set<ReturnType<typeof setTimeout>>());
+  /* The landing is the effect's, not the toy's: the window may be closed while he is in the air, and the landing is still heard. Only the post going (the effect unmounting) silences it. */
+  useEffect(() => { const held = landings.current; return () => { for (const t of held) clearTimeout(t); held.clear(); }; }, []);
   const geo = useRef<Geometry | null>(null);
   const [wins, setWins] = useState<readonly Win[] | null>(null);
   const isDealt = useRef(false);
@@ -130,6 +177,8 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const measure = useCallback((): Geometry | null => {
     const el = root.current, flockEl = layer.current;
     if (!el || !flockEl) return null;
+    /* The air layer is placed as the flock layer is, so a flight's box is the row's. */
+    const mirror = (): void => { const a = air.current; if (a) for (const k of ['left', 'top', 'width', 'height'] as const) a.style[k] = flockEl.style[k]; };
     const grid = rowOf(el);
     el.toggleAttribute('data-dw-in-row', grid !== null);
     if (grid) {
@@ -153,6 +202,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       flockEl.style.top = px(-ht);
       flockEl.style.width = px(g.width + hl + hr);
       flockEl.style.height = px(g.height + ht + hb);
+      mirror();
       const area = areaOfRow(grid);
       const words = area ? wordsBoxOf(area) ?? area : null;
       const w = words ? rect(words) : g;
@@ -160,6 +210,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     }
     const box = bodyBox(el, bodyOf(el));
     placeLayer(flockEl, box);
+    mirror();
     return { layer: { width: box.w, height: box.h }, words: { left: 0, top: 0, width: box.w, height: box.h } };
   }, [flock.overhang]);
 
@@ -291,6 +342,20 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   spawnRef.current = spawn;
   const stableSpawn = useCallback((): void => spawnRef.current(), []);
   const stableRandom = useCallback((): number => randomRef.current(), []);
+  /* A toy's flight: its own generator, seeded from one draw of the screen's random, so the arc's six draws and the landing's take move no one else's. A null `draw` is no flight (reduced motion), and the landing is the same. */
+  const stableLaunch = useCallback((from: DOMRect, draw: ReactNode): void => {
+    const a = air.current;
+    if (!a) return;
+    const box = a.getBoundingClientRect();
+    const left = from.left - box.left, top = from.top - box.top;
+    const own = seeded(String(randomRef.current()));
+    const arc = lidArcOf(own, { x: left + from.width / 2, y: top + from.height / 2 }, { width: box.width, height: box.height });
+    if (draw !== null) setFlights((was) => [...was, { id: ++flightNo.current, arc, left, top, width: from.width, height: from.height, draw }]);
+    const take = 1 + Math.floor(own() * LANDING_TAKES);
+    const t = setTimeout(() => { landings.current.delete(t); void soundRef.current.play(`${LANDING_KEY}-${take}`, { caption: LANDING_CAPTION }); }, LANDING_MS);
+    landings.current.add(t);
+  }, []);
+  const flightDone = useCallback((id: number): void => setFlights((was) => was.filter((f) => f.id !== id)), []);
 
   const press = (w: Win): void => {
     const g = geo.current;
@@ -333,24 +398,27 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       {children}
       <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
-          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still} music={music} random={stableRandom} spawn={stableSpawn}
+          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still || moment !== null} music={music} random={stableRandom} spawn={stableSpawn} launch={stableLaunch}
             onPress={() => press(w)} onCta={spawn} onNoThanks={() => close(w.id)} onRaise={() => raise(w.id)}
             onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
         ))}
+      </div>
+      <div ref={air} className="dw-adflock-air" aria-hidden="true">
+        {flights.map((f) => <FlightOf key={f.id} flight={f} done={flightDone} />)}
       </div>
     </div>
   );
 }
 
 interface WindowProps {
-  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly still: boolean; readonly music: boolean; readonly random: () => number; readonly spawn: () => void; readonly bar: (el: HTMLElement | null) => void;
+  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly still: boolean; readonly music: boolean; readonly random: () => number; readonly spawn: () => void; readonly launch: (from: DOMRect, draw: ReactNode) => void; readonly bar: (el: HTMLElement | null) => void;
   readonly onPress: () => void; readonly onCta: () => void; readonly onNoThanks: () => void; readonly onRaise: () => void;
   readonly onBarDown: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarMove: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarUp: () => void;
   readonly onBarKey: (e: ReactKeyboardEvent<HTMLElement>) => void;
 }
 
 /** One pop-up window. Its level is its place among the windows, a small number: the layer is its own context, far under the row's levels. */
-function AdWindow({ win, level, maxH, reduced, still, music, random, spawn, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
+function AdWindow({ win, level, maxH, reduced, still, music, random, spawn, launch, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
   const { ad } = win;
   const title = useId();
   const image = ad.art.includes('/');
@@ -368,7 +436,7 @@ function AdWindow({ win, level, maxH, reduced, still, music, random, spawn, bar,
       </div>
       <div className="dw-ad-bd">
         {ad.toy
-          ? <Suspense fallback={<div className="dw-ad-stage" />}><ToyOf ad={ad} toy={ad.toy} reduced={reduced} random={random} still={still} spawn={spawn} setCta={setCta} /></Suspense>
+          ? <Suspense fallback={<div className="dw-ad-stage" />}><ToyOf ad={ad} toy={ad.toy} reduced={reduced} random={random} still={still} spawn={spawn} setCta={setCta} launch={launch} /></Suspense>
           : <div className="dw-ad-art" aria-hidden="true">{image ? <img src={ad.art} alt="" /> : ad.art}</div>}
         {ad.text !== '' ? <div>{ad.text}</div> : null}
         <button type="button" className="dw-ad-cta" onClick={cta ? cta.press : onCta}>{cta ? cta.words : ad.cta}</button>

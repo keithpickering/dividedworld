@@ -62,7 +62,7 @@ import { VisitPanel, readVisit } from './Visit.tsx';
 import { OlderButton, useOlder } from './Older.tsx';
 import { useCaughtFate, useSprungWords } from './sprung.ts';
 import { ReportLink, type ReportTo } from '../conduct/Report.tsx';
-import { APPEAL_KIND, AppealForm, REPORT_KIND, ReportForm, formTabName, useAppealRead, useReportRead, type LensForm } from './Forms.tsx';
+import { APPEAL_KIND, AppealForm, REPORT_KIND, ReportForm, formName, useAppealRead, useReportRead, type LensForm } from './Forms.tsx';
 import { PREPARED_FAILED, usePrepared, useRest } from '../glass/prepared.ts';
 import { Spinner } from '../glass/Spinner.tsx';
 import { Tag } from '../glass/Tag.tsx';
@@ -524,7 +524,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
   return (
     <>
       <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} onClick={press} {...rest}>
-        <span className="kb-kit-tile-label">As it landed</span>{read.busy && <Spinner />}
+        <span className="kb-kit-tile-label">As it landed</span><Spinner />
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
@@ -671,7 +671,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   return (
     <>
       <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} aria-busy={busy ? 'true' : undefined} onClick={() => void press()}>
-        <span className="kb-kit-tile-label">Take back</span>{busy && <Spinner />}
+        <span className="kb-kit-tile-label">Take back</span><Spinner />
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
       {refusal && <RefusalLine className="kb-lens-note">{refusal}</RefusalLine>}
@@ -1029,7 +1029,7 @@ export interface LensProps {
   } | undefined;
   /** The visit's Mod's pronouns, as the thread knows them (the character holding the office now); the engine's it/its where the thread has none. */
   readonly modPronouns?: PronounSet | undefined;
-  /** A form the panel is open on (Forms.tsx): a post's report or an appeal. It is the panel's one tab while it is open, and the cards' and the visit's are not offered with it. */
+  /** A form the panel is open on (Forms.tsx): a post's report or an appeal. It is the panel's one view while it is open (a heading in the bar, no tabs), and the cards' and the visit's are not offered with it. */
   readonly form?: LensForm | undefined;
   /** Spin a thread from a form's answer (the Mod's verdict or ruling): the Lens has closed. Absent, the form offers none. */
   readonly onSpinAct?: ((act: Id, name: string, opener: HTMLElement) => void) | undefined;
@@ -1074,7 +1074,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const billed = markedPlays(shownPlays(asThen(here.billed, then), api.now()), now, keeping, postAt);
   const admin = useLensAdmin();
   const cardKinds = kindsOf(billed);
-  /* A form is the panel's one tab while it is open; a visit's tab is ahead of the cards'. */
+  /* A form is the panel's one view while it is open; a visit's tab is ahead of the cards'. */
   const onForm = form !== undefined && open.card === form.kind;
   /* A form's answer spins a thread from the post's host: the Lens closes first, as it does for a card's or a visit's Spin thread. */
   const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { lensCue('close'); store.close(); onSpinAct(act, label, open.opener); } } : {};
@@ -1082,8 +1082,9 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const card = kinds.includes(open.card) ? open.card : null;
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
   /*
-   * A tab that reads (Report, Appeal, the visit) shows once its read has landed (the glass-load design, section 4): its tab is busy
-   * meanwhile, and a press on the visit's tab among others moves to it when the story is in. The panel is drawn from what was read.
+   * A view that reads (Report, Appeal, the visit) shows once its read has landed (the glass-load design, section 4): the visit's tab,
+   * or a form's body and the spinner by its heading, is busy meanwhile, and a press on the visit's tab among others moves to it when
+   * the story is in. The panel is drawn from what was read.
    */
   const reportP = useReportRead();
   const appealP = useAppealRead(form?.kind === APPEAL_KIND ? form.infraction : '');
@@ -1152,21 +1153,23 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     const moment = replaying ? post?.querySelector<HTMLElement>('.kb-moment') ?? null : null;
     return moment?.closest<HTMLElement>('[data-kb-content-area]') ?? moment ?? post;
   };
-  /* On open, focus moves to the open tab. */
-  useLayoutEffect(() => { tabs.current.get(open.card)?.focus({ preventScroll: true }); }, []);
-  /* A form opened over the tab that was open (Appeal, from the visit's tab) takes the control that was pressed with it: focus goes to the form's tab. */
-  useLayoutEffect(() => { if (onForm) tabs.current.get(open.card)?.focus({ preventScroll: true }); }, [onForm, open.card]);
+  const body = useRef<HTMLDivElement>(null);
+  /* On open, focus moves to the open tab, or to a form's body. */
+  useLayoutEffect(() => { (onForm ? body.current : tabs.current.get(open.card))?.focus({ preventScroll: true }); }, []);
+  /* A form opened over the tab that was open (Appeal, from the visit's tab) takes the control that was pressed with it: focus goes to the form's body. */
+  useLayoutEffect(() => { if (onForm) body.current?.focus({ preventScroll: true }); }, [onForm, open.card]);
   /* The strip of tabs is one row that scrolls, with the current tab kept in view, and a fade at the edge where more wait. */
   const tabRow = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState<TabFade>('none');
-  /* The tabs do not all fit: the bar offers All, a grid of every kind. A form's one tab never needs it. */
+  /* The tabs do not all fit: the bar offers All, a grid of every kind. A form's one view draws no strip, so it never needs it. */
   const [overflows, setOverflows] = useState(false);
   const [grid, setGrid] = useState(false);
   const allButton = useRef<HTMLButtonElement>(null);
   const showAll = overflows && !onForm;
   const gridOn = grid && showAll;
   const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays, economy);
-  useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card]);
+  /* All arriving on the bar narrows the row after the tab was centered, so the open tab is brought into view again when it does. */
+  useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card, showAll]);
   useEffect(() => {
     const el = tabRow.current;
     if (!el) return undefined;
@@ -1178,7 +1181,6 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     return () => { el.removeEventListener('scroll', read); resized?.disconnect(); };
   }, [card, kinds.length]);
   /* The body scrolls inside the panel; its foot fades while more lies below it (the box's `data-kb-more`), and its top once it is scrolled off it (`data-kb-above`). */
-  const body = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const [above, setAbove] = useState(false);
   const decidable = card !== null && !onVisit && !onForm && !gridOn && card !== VISIT_KIND;
@@ -1211,7 +1213,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
 
   const rules = instance.cards.find((c) => c.key === card);
   const cardUi = ui.cards.find((c) => c.key === card);
-  const name = onForm ? formTabName(form) : onVisit ? tabName(visitState(visit.visit)) : kindName(instance, card, here.plays);
+  const name = onForm ? formName(form) : onVisit ? tabName(visitState(visit.visit)) : kindName(instance, card, here.plays);
   const ofKind = billed.filter((p) => p.card === card);
   const ink = onVisit || onForm ? 'var(--kb-visit-ink)' : inkOf(ui, ofKind[0]!, [...ofKind].sort(inPlayOrder), onInk) ?? cardUi?.art.color;
   /* A card whose rules stack lists its rows by layer, top first; any other in billing order. */
@@ -1292,7 +1294,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     }
   };
 
-  /* A tab's icon is its card's art; the visit's tab and a face-down back show none, and a form's tab (report, appeal) is no card. */
+  /* A tab's icon is its card's art; the visit's tab and a face-down back show none, and a form (report, appeal) draws no tabs. */
   const tabArtOf = (kind: string) => { const key = tabCard(kind, here.plays); return key === undefined || kind === VISIT_KIND ? undefined : ui.cards.find((c) => c.key === key)?.art; };
 
   return (
@@ -1303,10 +1305,14 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       data={{ 'kb-lens': placed, 'kb-card': card, 'kb-alignment': rules?.alignment, 'kb-tinted': ink ? 'true' : undefined, 'kb-more': more ? 'true' : 'false', 'kb-above': above ? 'true' : 'false' }}
     >
       <DialogBar close={<CloseCross onClick={dismiss} />}>
+        {onForm ? <>
+          <h2 id={tabId(form.kind)} className="kb-lens-form-title kb-glass-display">{formName(form)}</h2>
+          {formP?.busy && <Spinner />}
+        </> : <>
         <div className="kb-lens-tabstrip" data-kb-fade={fade}>
-        <div ref={tabRow} className="kb-lens-tabs" role="tablist" aria-label={onForm ? 'Form' : visit ? 'Visit and card kinds' : 'Card kinds'} onKeyDown={move}>
+        <div ref={tabRow} className="kb-lens-tabs" role="tablist" aria-label={visit ? 'Visit and card kinds' : 'Card kinds'} onKeyDown={move}>
           {kinds.map((kind) => {
-            const label = onForm ? formTabName(form) : kind === VISIT_KIND && visit ? tabName(visitState(visit.visit)) : kindName(instance, kind, here.plays);
+            const label = kind === VISIT_KIND && visit ? tabName(visitState(visit.visit)) : kindName(instance, kind, here.plays);
             const selected = kind === card;
             return (
               <PreparedTab
@@ -1322,10 +1328,11 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
             <span className="kb-glass-upright">All {kinds.length}</span>
           </button>
         )}
+        </>}
       </DialogBar>
       {/* Before the body: the body is the dialog's last child, which the frame's own checks lay their probes in. */}
       <div className="kb-lens-fade" aria-hidden="true" />
-      <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} role="tabpanel" id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
+      <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} {...(onForm ? { role: 'region', 'aria-busy': formP?.busy ? 'true' : undefined } : { role: 'tabpanel' })} id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
         {!gridOn && !onVisit && !onForm && aboutLine !== null && <p className="kb-lens-about">{aboutLine}</p>}

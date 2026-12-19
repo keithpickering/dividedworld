@@ -28,7 +28,7 @@ import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
 import { gearOf, gearUi } from './cosmetics.ts';
 import { webpInfo } from '../../../tools/art-files.mjs';
-import { BOARD_LEVEL, gainOf } from './sounds.ts';
+import { ADFLOCK_LEVEL, BOARD_LEVEL, gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
 import { objectOf } from './steel-chair/objects.ts';
 import { frontDoorId, frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
@@ -1787,6 +1787,23 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.toggle-off', file: 'glass/toggle-off.wav', caption: 'Click', ink: '' },
     { key: 'glass.toast', file: 'glass/toast.wav', caption: 'Alert chimes', ink: '' },
     { key: 'glass.refusal', file: 'glass/refusal.wav', caption: 'Refused', ink: '' },
+    { key: 'glass.arm-sweet', file: 'glass/arm-sweet.wav', caption: 'Sweet card armed', ink: '' },
+    { key: 'glass.arm-salty', file: 'glass/arm-salty.wav', caption: 'Salty card armed', ink: '' },
+    { key: 'glass.arm-pepperoni', file: 'glass/arm-pepperoni.wav', caption: 'Pepperoni card armed', ink: '' },
+    { key: 'adflock.chord', file: 'adflock/adflock-chord.wav', caption: 'Pop-up chord', ink: 'var(--kb-salty)' },
+    { key: 'adflock.ding', file: 'adflock/adflock-ding.wav', caption: 'Pop-up ding', ink: 'var(--kb-salty)' },
+    { key: 'adflock.chimes', file: 'adflock/adflock-chimes.wav', caption: 'Pop-up chimes', ink: 'var(--kb-salty)' },
+    { key: 'adflock.error', file: 'adflock/adflock-error.wav', caption: 'Error thunk', ink: 'var(--kb-salty)' },
+    { key: 'adflock.click', file: 'board/board-navigate.wav', caption: 'Click', ink: 'var(--kb-salty)' },
+    { key: 'adflock.squeak', file: 'adflock/adflock-squeak.wav', caption: 'Wiggler squeaks', ink: 'var(--kb-salty)' },
+    { key: 'adflock.growl', file: 'adflock/adflock-growl.wav', caption: 'Wiggler growls', ink: 'var(--kb-salty)' },
+    { key: 'adflock.stomp', file: 'adflock/adflock-stomp-loop.wav', caption: 'Wiggler stomps', ink: 'var(--kb-salty)', loop: true },
+    { key: 'adflock.whoosh', file: 'adflock/adflock-whoosh.wav', caption: 'Wiggler launches', ink: 'var(--kb-salty)' },
+    { key: 'adflock.blip', file: 'adflock/adflock-blip.wav', caption: 'Keygen blips', ink: 'var(--kb-salty)' },
+    { key: 'adflock.bonk', file: 'adflock/adflock-bonk.wav', caption: 'Bonk', ink: 'var(--kb-salty)' },
+    { key: 'adflock.whiff', file: 'adflock/adflock-whiff.wav', caption: 'Whiff', ink: 'var(--kb-salty)' },
+    { key: 'adflock.fanfare', file: 'adflock/adflock-fanfare.wav', caption: 'Winner fanfare', ink: 'var(--kb-salty)' },
+    { key: 'adflock.wahwah', file: 'adflock/adflock-wahwah.wav', caption: 'Wah-wah', ink: 'var(--kb-salty)' },
     { key: 'board.navigate', file: 'board/board-navigate.wav', caption: 'Page click', ink: '' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
@@ -1806,7 +1823,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and eighty-one slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and ninety-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1816,7 +1833,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(181);
+    expect(slots).toHaveLength(198);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
@@ -1843,8 +1860,8 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL); so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
-      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL); so are AdFlock's sounds' (ADFLOCK_LEVEL), whose files hold the bench's mix, but not its music, which is measured; so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
+      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('adflock.') && !row.file.startsWith('music/') ? ADFLOCK_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });
