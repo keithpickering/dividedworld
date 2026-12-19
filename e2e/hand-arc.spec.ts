@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * The hand arc on the Main board's moment (docs/plans/2026-11-12-hand-arc-design.md, sections 2 to 4), at 1440 by 900: the hand opens as a modal dialog
  * that holds Tab to its cards and gives focus back to the hand button on Esc; a press on the board outside the cards closes it and acts on nothing under
- * it; a hovered card is the topmost thing at its own center; armed and closed, the peek over the hand button takes no press; under reduced motion the
+ * it; a hovered card is the topmost thing at its own center; armed and closed, a press on the peek's part above the seam puts the card back, and a double click on the arc's rightmost card leaves it armed; under reduced motion the
  * lift is at once. The last test holds the arc's x to the hand button at a narrower window (a card measured from the fifth column, not from 944px).
  */
 test.use({ bypassCSP: true, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
@@ -77,16 +77,26 @@ test('hovering a card makes it the topmost element at its own center', async ({ 
   expect(top).toBe(true);
 });
 
-test('armed and closed, the peek takes no press', async ({ page }) => {
+test('armed and closed, a press on the peek above the seam puts the card back', async ({ page }) => {
   await arm(page);
-  const peek = page.locator('.kb-hand-peek-card');
+  const peek = page.locator('button.kb-hand-peek-press');
   await expect(peek).toBeVisible();
-  const inside = await page.evaluate(() => {
-    const p = document.querySelector('.kb-hand-peek-card')!;
-    const r = p.getBoundingClientRect();
-    return p.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-  });
-  expect(inside, 'the peek is the topmost element at its own center').toBe(false);
+  const box = (await peek.boundingBox())!;
+  /* The part above the seam: the card's top 90px, the HUD (z-index 30) covering the rest. */
+  const x = box.x + box.width / 2, y = box.y + 40;
+  const hit = await page.evaluate(([px, py]) => document.querySelector('button.kb-hand-peek-press')!.contains(document.elementFromPoint(px!, py!)), [x, y]);
+  expect(hit, 'the peek button is the topmost element above the seam').toBe(true);
+  await page.mouse.click(x, y);
+  await expect(page.locator('button.kb-hand-peek-press')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: BUTTON })).toBeFocused();
+});
+
+test('a double click on the arc\'s rightmost card leaves it armed, the peek standing where the second press lands', async ({ page }) => {
+  await open(page);
+  const card = page.locator('li.kb-hand-card').last().locator('button').first();
+  await card.dblclick({ force: true });
+  await page.waitForTimeout(300);
+  await expect(page.locator('button.kb-hand-peek-press')).toHaveCount(1);
 });
 
 test('under reduced motion a hovered card is in its lifted pose at once, with no transition', async ({ page }) => {
