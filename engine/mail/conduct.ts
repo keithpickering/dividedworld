@@ -1,5 +1,5 @@
 /**
- * The seven moderation emails (conduct design, sections 6 and 7; plan Task 3) as typed blocks for the
+ * The moderation emails (seven, and the admins' link-flags alert) (conduct design, sections 6 and 7; plan Task 3) as typed blocks for the
  * mail shell. The words are plain, out of character and never the voice of The System or a character
  * ("The fiction may lie; the log never does"). None names the reporter.
  *
@@ -15,9 +15,8 @@
  */
 import type { Block, Mail } from './types.ts';
 
-export const CONDUCT_TEMPLATES = ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted'] as const;
-/* STUB (one-account acceptance pack, Task 4): 'linkFlags' is a template in the type and not yet in the list, and its words are placeholders. The build adds it to the list and writes the Spec's words. */
-export type ConductTemplate = (typeof CONDUCT_TEMPLATES)[number] | 'linkFlags';
+export const CONDUCT_TEMPLATES = ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted', 'linkFlags'] as const;
+export type ConductTemplate = (typeof CONDUCT_TEMPLATES)[number];
 
 export interface ConductWords {
   readonly subject?: string;
@@ -129,7 +128,19 @@ export const TEMPLATES: Readonly<Record<ConductTemplate, Template>> = {
       note: CONDUCT_NOTE,
     },
   },
-  linkFlags: { slots: [], words: { subject: 'STUB', preheader: 'STUB', heading: 'STUB', paragraphs: ['STUB'], note: '' } },
+  linkFlags: {
+    slots: [],
+    words: {
+      subject: 'New account-link flags',
+      preheader: 'The account checks raised new flags for an admin to look at.',
+      heading: 'New account-link flags',
+      paragraphs: [
+        'The account checks raised new flags. They are on the links page, /admin/links, with what each check saw.',
+        'Nothing has been done to any account. A flag is a hint for an admin to judge.',
+      ],
+      note: 'You get this because you are an admin here.',
+    },
+  },
 };
 
 /** The rows the facts block shows, in order, each with the slot that fills it. */
@@ -152,6 +163,15 @@ function fill(words: string, slots: readonly string[], values: Readonly<Record<s
 export function renderMail(template: ConductTemplate, facts: Readonly<Record<string, unknown>>, options: { readonly override?: ConductMailOverride } = {}): Mail {
   const t = TEMPLATES[template];
   if (t === undefined) throw new Error(`no mail template "${String(template)}"`);
+  return renderTemplate(template, t, facts, options.override?.[template]);
+}
+
+/** A mail of a template with no slots (engine/mail/door.ts), by the same renderer: a fact given throws. */
+export function renderSlotless(name: string, words: Required<ConductWords>, facts: Readonly<Record<string, unknown>>): Mail {
+  return renderTemplate(name, { slots: [], words }, facts, undefined);
+}
+
+function renderTemplate(template: string, t: Template, facts: Readonly<Record<string, unknown>>, override: ConductWords | undefined): Mail {
   for (const key of Object.keys(facts)) if (!t.slots.includes(key)) throw new Error(`${template}: unknown slot "${key}" (the slots are ${t.slots.join(', ') || 'none'})`);
   const values: Record<string, string> = {};
   const val = (slot: string) => values[slot] ?? '';
@@ -161,7 +181,7 @@ export function renderMail(template: ConductTemplate, facts: Readonly<Record<str
     if (typeof v !== 'string') throw new Error(`${template}: slot "${slot}" is not text`);
     values[slot] = v;
   }
-  const w = { ...t.words, ...Object.fromEntries(Object.entries(options.override?.[template] ?? {}).filter(([, v]) => v !== undefined)) } as Required<ConductWords>;
+  const w = { ...t.words, ...Object.fromEntries(Object.entries(override ?? {}).filter(([, v]) => v !== undefined)) } as Required<ConductWords>;
   const f = (s: string, where: string) => fill(s, t.slots, values, `${template} ${where}`);
 
   const blocks: Block[] = [{ type: 'heading', text: f(w.heading, 'heading') }];

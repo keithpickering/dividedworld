@@ -1,7 +1,7 @@
 # Divided World's Supabase project settings that the code relies on, for the local stack and
 # `supabase config push`. A push writes the CLI's default for any setting left out: where Auth's
-# links point and what its emails say are set here for that reason; token lifetimes, rate limits
-# and SMTP are not yet, so a push before they are written here resets them. site_url is
+# links point, what its emails say and its rate limits are set here for that reason; token
+# lifetimes and SMTP are not yet, so a push before they are written here resets them. site_url is
 # production's, so links from the local stack point there too.
 project_id = "dividedworld"
 
@@ -13,6 +13,18 @@ additional_redirect_urls = []
 # login made straight through Auth can do nothing; sign-up stays on for the account function,
 # which asks Auth for a code that may make a login only with an invite that opens.
 enable_signup = true
+
+[auth.rate_limit]
+# Auth's own limits, under the account function's door (the one-account design, section 3). Each
+# is Supabase's documented default, written down so a push keeps it rather than resetting it.
+# Emails Auth sends an hour, across the project.
+email_sent = 2
+# Sign-in and sign-up requests per 5 minutes, per IP.
+sign_in_sign_ups = 30
+# Code and link verifications per 5 minutes, per IP.
+token_verifications = 30
+# Session refreshes per 5 minutes, per IP.
+token_refresh = 150
 
 [auth.email]
 # Sign-in is passwordless (the owner's answer 13, on #4): a code, and a link beside it, sent by

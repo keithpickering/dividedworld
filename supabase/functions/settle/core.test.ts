@@ -29,7 +29,7 @@ const day: SettlementInput = {
 };
 
 /** A database that holds what has been settled, as apply_settlement() does. */
-function fakeDb(input: SettlementInput = day, databaseSettings: Record<string, unknown> = { economy: instance.settings.economy }, failInput: { at?: string; claim?: boolean } = {}, settledElsewhere: readonly string[] = []) {
+function fakeDb(input: SettlementInput = day, databaseSettings: Record<string, unknown> = { economy: instance.settings.economy }, failInput: { at?: string; claim?: boolean; votes?: boolean } = {}, settledElsewhere: readonly string[] = []) {
   const settled = new Set<string>();
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   let lastEnd: string | null = null;
@@ -60,6 +60,11 @@ function fakeDb(input: SettlementInput = day, databaseSettings: Record<string, u
         settled.add(key);
         lastEnd = String(args.window_end);
         return { applied: true, settlement: settled.size, entries: (args.entries as unknown[]).length } as T;
+      }
+      // The vote check (one account, Task 9): the flags it raised.
+      if (fn === 'flag_vote_feeding') {
+        if (failInput.votes) throw new DatabaseError('flag_vote_feeding: the connection dropped', '08006', 500);
+        return 0 as T;
       }
       throw new Error(`unexpected ${fn}`);
     },
@@ -110,7 +115,7 @@ test('a run settles the next window: reads its input, runs the instance\'s class
   const { db, calls } = fakeDb();
   const out = await runSettlement(db, instance, new Date(TO).toISOString());
   assert.equal(out.status, 'applied');
-  assert.deepEqual(calls.map((c) => c.fn), ['next_settlement_window', 'claim_settlement_window', 'instance_settings', 'settlement_input', 'apply_settlement', 'next_settlement_window']);
+  assert.deepEqual(calls.map((c) => c.fn), ['next_settlement_window', 'claim_settlement_window', 'instance_settings', 'settlement_input', 'apply_settlement', 'flag_vote_feeding', 'next_settlement_window']);
   const apply = calls[4]!.args;
   assert.deepEqual(apply.entries, [
     // Heat: Cat's, Eve's and Fay's whole votes and half of Dee's, each paying the Heel two votes' worth (heel.heatVotes); a shrug: the other half of Dee's.
@@ -184,6 +189,32 @@ test('a run with nothing to settle reads no settings and calls nothing but the w
   const { db, calls } = fakeDb();
   await runSettlement(db, instance, new Date(FROM).toISOString());
   assert.deepEqual(calls.map((c) => c.fn), ['next_settlement_window']);
+});
+
+test('the vote check runs after each window apply_settlement applies, with that window\'s end, and never for a window another run applied (one account, Task 9)', async () => {
+  const { db, calls } = fakeDb(day, { economy: instance.settings.economy }, {}, [new Date(FROM).toISOString()]);
+  await runSettlement(db, instance, new Date(FROM + 3 * 24 * H).toISOString());
+  const seq = calls.filter((c) => c.fn === 'apply_settlement' || c.fn === 'flag_vote_feeding').map((c) => `${c.fn} ${String(c.args.until ?? c.args.window_end)}`);
+  const end = (n: number) => new Date(FROM + n * 24 * H).toISOString();
+  assert.deepEqual(seq, [
+    `apply_settlement ${end(1)}`,
+    `apply_settlement ${end(2)}`, `flag_vote_feeding ${end(2)}`,
+    `apply_settlement ${end(3)}`, `flag_vote_feeding ${end(3)}`,
+  ]);
+});
+
+test('a vote check that throws is logged, and the run\'s outcome is what it would have been (one account, Task 9)', async () => {
+  const until = new Date(FROM + 2 * 24 * H).toISOString();
+  const plain = await runSettlement(fakeDb().db, instance, until);
+  const { db, calls } = fakeDb(day, { economy: instance.settings.economy }, { votes: true });
+  const errors: unknown[] = [];
+  const log = console.error;
+  console.error = (...a: unknown[]) => { errors.push(a); };
+  let out;
+  try { out = await runSettlement(db, instance, until); } finally { console.error = log; }
+  assert.deepEqual(out, plain);
+  assert.equal(calls.filter((c) => c.fn === 'apply_settlement').length, 2, 'the second window is still settled');
+  assert.ok(errors.some((e) => JSON.stringify(e).includes('flag_vote_feeding: the connection dropped')), 'logged for an operator');
 });
 
 test('a settlement whose tally or reveal could not be written says so in the log and the outcome', async () => {

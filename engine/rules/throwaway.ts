@@ -1,5 +1,19 @@
-// STUB (docs/plans/2026-12-18-one-account-acceptance, Task 4): the one function, which throws, so the acceptance test fails on what it asserts and not on a missing
-// import. The build replaces this file whole.
-export function isThrowaway(_address: string): boolean {
-  throw new Error('not built');
+/**
+ * Whether an address is a throwaway (docs/plans/2026-12-18-one-account-plan.md, Task 4). The list is
+ * `throwaway-domains.json`, written by tools/refresh-throwaway.mjs from a public CC0 list, with the mainstream
+ * providers refused there. JSON is imported with `with { type: 'json' }` so it loads the same way in Node's
+ * tests, the web build and Deno's edge functions.
+ */
+import domains from './throwaway-domains.json' with { type: 'json' };
+
+const LIST: ReadonlySet<string> = new Set(domains as readonly string[]);
+
+/** Whether the address's domain, or any domain it is a subdomain of, is on the list. Case-insensitive; trims. An address with no '@' is not. */
+export function isThrowaway(address: string): boolean {
+  const trimmed = address.trim().toLowerCase();
+  const at = trimmed.lastIndexOf('@');
+  if (at < 0) return false;
+  const labels = trimmed.slice(at + 1).split('.');
+  for (let i = 0; i < labels.length; i++) if (LIST.has(labels.slice(i).join('.'))) return true;
+  return false;
 }

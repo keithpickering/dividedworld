@@ -1,9 +1,32 @@
-// STUB (docs/plans/2026-12-18-one-account-acceptance, Task 4): the type and the one function, which throws, so the acceptance test fails on what it asserts and not
-// on a missing import. The build replaces this file whole.
+/**
+ * The email the door sends (docs/plans/2026-12-18-one-account-plan.md, Task 4): the variant-address mail, sent when
+ * an address that differs from an account's only by dots, capitals or a +tag asks to sign in or up. It has no
+ * slots, and carries no address, so it proves nothing about whose account it is ("A response never proves a
+ * private fact"). Plain words, out of character. Rendered by the conduct mail's own renderer, which refuses any
+ * fact a template has no slot for.
+ */
+import { renderSlotless, type ConductWords } from './conduct.ts';
 import type { Mail } from './types.ts';
 
 export type DoorTemplate = 'variantAddress';
 
-export function renderDoorMail(_template: DoorTemplate, _facts: Readonly<Record<string, unknown>> = {}): Mail {
-  throw new Error('not built');
+const DOOR_WORDS: Readonly<Record<DoorTemplate, Required<ConductWords>>> = {
+  variantAddress: {
+    subject: 'About signing in here',
+    preheader: 'This address matches an account that already exists.',
+    heading: 'This address already has an account',
+    paragraphs: [
+      'Someone asked to sign in or sign up with this address. It matches an account that already exists here: addresses that differ only by dots, capital letters or a +tag count as one address.',
+      'Sign in with the address you first used.',
+      'If you have never made an account here, reply to this email and an admin will sort it out.',
+    ],
+    note: 'If you did not ask, you can ignore this email.',
+  },
+};
+
+/** The variant email. No slots: any fact given throws. */
+export function renderDoorMail(template: DoorTemplate, facts: Readonly<Record<string, unknown>> = {}): Mail {
+  const words = DOOR_WORDS[template];
+  if (words === undefined) throw new Error(`no door mail template "${String(template)}"`);
+  return renderSlotless(template, words, facts);
 }
