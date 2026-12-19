@@ -1,0 +1,145 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { E2eWindow } from './glass-screens.ts';
+import { VIRTUAL_FRAMES } from './lid-watch.ts';
+
+/**
+ * The Wiggler's flight (docs/plans/2026-12-19-adflock-toys-plan.md, Task 7; its Review focus, "the lid's lesson", steel-chair.spec.ts): when he breaks out of his window he is drawn on the effect's air layer
+ * (`.dw-adflock-air`, a sibling of the clipped flock layer), and nothing between that layer and the page may clip him, or he is cut off at the post's border. This is the browser's word on what the stylesheets
+ * and the ancestors say: a thread post holds the Wiggler's ad, the four segments are pressed by key, and every frame of his flight is read. At some frame the middle of his box is past a border of the post's row, most of it is left after every clipping ancestor's padding box (`overflow` other than visible, `contain: paint`, `clip-path`, `clip`). His window is first dragged to the row's right edge (a tall row holds the arc for its whole 1.2 s otherwise, and the HUD covers the left); the topmost element at a point of it is the flight itself, not a post
+ * or a layer drawn over it. Then the flight is removed, and his flower is left on the empty stage.
+ *
+ * `KB_POISON=adflock-air` plants the defect by hand (the air layer gets `overflow: hidden`) and the test is red; the clipping ancestors found are printed on every run.
+ */
+const POISON = process.env.KB_POISON ?? '';
+if (POISON && POISON !== 'adflock-air') throw new Error(`KB_POISON names "${POISON}", which is no poison of e2e/adflock-wiggler.spec.ts: adflock-air`);
+test.use({ bypassCSP: true });
+
+const TAG = 'THE-WORDS-OF-THE-WIGGLER-POST';
+/* A flock is dealt to cover the words' box: a long post takes a full hand. */
+const PARAGRAPH = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings.';
+const WORDS = [TAG, ...Array.from({ length: 5 }, (_, i) => `Paragraph ${i + 2}. ${PARAGRAPH} ${PARAGRAPH}`)].join('\n\n');
+const PLAY = '00000000-0000-4000-8000-000000000b01';
+const article = (page: Page) => page.locator('article', { has: page.locator('.kb-act-main', { hasText: TAG }) }).last();
+
+/** Seeds a thread whose one post wears AdFlock and opens it, with the game's sound off; each load deals a fresh flock (`seed` picks it). */
+async function open(page: Page, seed: string): Promise<void> {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
+  await page.goto(`/b/general?seed=${seed}`);
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  const thread = await page.evaluate(({ words, play }) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { characters } = w.__kbDemo;
+    const made = fake.seed.thread('general', characters.spritey, 'The Wiggler', 'The thread the Wiggler is in.');
+    for (let i = 0; i < 2; i++) fake.seed.post(made.thread, characters.spritey, `Neighbor post ${i + 1}: ${'ordinary words '.repeat(30)}`);
+    const post = fake.seed.post(made.thread, characters.spritey, words);
+    for (let i = 0; i < 2; i++) fake.seed.post(made.thread, characters.spritey, `Neighbor post ${i + 3}: ${'ordinary words '.repeat(30)}`);
+    const caster = fake.seed.character(fake.seed.account('wiggler-caster', { seasoned: true }), 'Casty', 'face');
+    fake.seed.card(caster, post, 'adflock', { layer: 1, live: true, config: {}, message: 'The Wiggler', id: play });
+    return made.thread;
+  }, { words: WORDS, play: PLAY });
+  await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  await expect(article(page)).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+test('the Wiggler leaves his window and the post, and is seen outside it, clipped by nothing', async ({ page }) => {
+  test.setTimeout(120_000);
+  /* Each load is dealt fresh and a hand holds at most nine of the fourteen: load until the Wiggler's window is dealt. */
+  /* Frames of 1/60 s whatever the machine (lid-watch.ts), held until the watcher stands (`__releaseFrames`); added once, since an init script runs on every load. */
+  await page.addInitScript(VIRTUAL_FRAMES);
+  let dealt = false;
+  for (let load = 0; load < 12 && !dealt; load++) {
+    await open(page, `wiggler-${load}`);
+    /* The flock waits for its post to be framed before its first window arrives, and the post sits below two neighbors: bring it into view. */
+    await article(page).scrollIntoViewIfNeeded();
+    await expect.poll(() => article(page).locator('.dw-ad').count(), { message: 'a flock is dealt' }).toBeGreaterThan(0);
+    /* The windows arrive one at a time (instances/divided-world/ui/adflock/arrival.ts), the layer marked `data-dw-arriving` until the last has landed: the whole hand is read once it has. */
+    await expect(article(page).locator('.dw-adflock-layer[data-dw-arriving]'), 'every window of the hand has arrived').toHaveCount(0, { timeout: 15_000 });
+    dealt = (await article(page).locator('.dw-ad-title', { hasText: 'Hot Wigglers in your thread' }).count()) > 0;
+    if (dealt) await expect(article(page).locator('.dw-wig-stage'), 'his stage is drawn').toBeAttached({ timeout: 15_000 });
+  }
+  expect(dealt, 'a load dealt the Wiggler in twelve tries').toBe(true);
+  if (POISON === 'adflock-air') await page.addStyleTag({ content: '.dw-adflock-air { overflow: hidden !important; }' });
+  /* Centered, so that he has room above and below the post: at the top of the window he would fly under the frame's header, which covers him. */
+  await article(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  /* The arc leaves through the side border nearer to where it starts (lid.ts), and a tall row is still holding him when the arc ends at 1.2 s: so his window is dragged by its title bar to the row's right edge first. */
+  const bar = article(page).locator('.dw-ad', { has: page.locator('.dw-wig-stage') }).locator('.dw-ad-tb');
+  const from = (await bar.boundingBox())!;
+  const layer = (await article(page).locator('.dw-adflock-layer').boundingBox())!;
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(layer.x + layer.width + 200, from.y + from.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await page.evaluate(() => {
+    const out = { frames: 0, outside: 0, visible: 0, painted: 0, covers: '', clippers: [] as string[], gone: false };
+    (window as unknown as { __wig: typeof out }).__wig = out;
+    const art = [...document.querySelectorAll('article')].find((a) => a.querySelector('.dw-wig-stage'))!;
+    const row = art.querySelector<HTMLElement>('.kb-act-grid')!;
+    const clips = (el: Element): boolean => {
+      const s = getComputedStyle(el);
+      return s.overflowX !== 'visible' || s.overflowY !== 'visible' || /paint|strict|content/.test(s.contain) || s.clipPath !== 'none' || (s.clip !== 'auto' && s.clip !== '');
+    };
+    let seen = false;
+    const tick = (): void => {
+      const flight = art.querySelector<HTMLElement>('.dw-adflock-flight');
+      if (flight) {
+        seen = true;
+        const f = flight.getBoundingClientRect();
+        const r = row.getBoundingClientRect();
+        out.frames++;
+        /* Outside: the middle of his box is past a border of the row. */
+        const cx = (f.left + f.right) / 2, cy = (f.top + f.bottom) / 2;
+        if (f.width > 0 && (cx <= r.left || cx >= r.right || cy <= r.top || cy >= r.bottom)) {
+          out.outside++;
+          /* What is left of his box after every clipping ancestor's padding box, and whether that is a good part of it and he is seen (opacity). */
+          let box = { left: f.left, top: f.top, right: f.right, bottom: f.bottom };
+          for (let el = flight.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+            if (!clips(el)) continue;
+            const c = el.getBoundingClientRect();
+            box = { left: Math.max(box.left, c.left + el.clientLeft), top: Math.max(box.top, c.top + el.clientTop), right: Math.min(box.right, c.left + el.clientLeft + el.clientWidth), bottom: Math.min(box.bottom, c.top + el.clientTop + el.clientHeight) };
+            const tag = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`;
+            if (!out.clippers.includes(tag)) out.clippers.push(tag);
+          }
+          const left = Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top);
+          if (left >= 0.6 * f.width * f.height && Number(flight.style.opacity || '1') > 0.2) {
+            out.visible++;
+            /* The flight takes no pointer (its layer does not), so it and its parts are let through for the probe. */
+            const nodes = [flight, ...flight.querySelectorAll<HTMLElement>('.dw-wig-part')];
+            const saved = nodes.map((n) => n.style.pointerEvents);
+            nodes.forEach((n) => { n.style.pointerEvents = 'auto'; });
+            let hit = false;
+            for (let gx = 0; gx < 5 && !hit; gx++) for (let gy = 0; gy < 5 && !hit; gy++) {
+              const x = box.left + (box.right - box.left) * (gx + 0.5) / 5, y = box.top + (box.bottom - box.top) * (gy + 0.5) / 5;
+              if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+              const top = document.elementFromPoint(x, y);
+              if (top && flight.contains(top)) hit = true; else if (top) out.covers = `${top.tagName.toLowerCase()}.${[...top.classList].join('.')}`;
+            }
+            nodes.forEach((n, i) => { n.style.pointerEvents = saved[i]!; });
+            if (hit) out.painted++;
+          }
+        }
+      } else if (seen) { out.gone = true; return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as { __releaseFrames: () => void }).__releaseFrames();
+  });
+  /* The four segments, by key: Space down and up on each. */
+  for (let k = 1; k <= 4; k++) {
+    const segment = article(page).locator(`button[aria-label="Wiggler segment ${k} of 4"]`);
+    await segment.focus();
+    await page.keyboard.press('Space');
+  }
+  await page.waitForFunction(() => (window as unknown as { __wig: { gone: boolean } }).__wig.gone, undefined, { timeout: 30_000 });
+  const seen = await page.evaluate(() => (window as unknown as { __wig: { frames: number; outside: number; visible: number; painted: number; covers: string; clippers: string[]; gone: boolean } }).__wig);
+  console.log(`${seen.frames} frames in flight, ${seen.outside} outside the post's row (the middle of his box past a border), ${seen.visible} of them seen; clipping ancestors: ${seen.clippers.join(', ') || 'none'}; painted ${seen.painted}${seen.covers ? `, last covered by ${seen.covers}` : ''}`);
+  expect(seen.frames, 'a flight was drawn').toBeGreaterThan(0);
+  expect(seen.outside, `he was outside the post's row (the middle of his box past a border) at some frame (clipping ancestors on the way up: ${seen.clippers.join(', ') || 'none'})`).toBeGreaterThan(0);
+  expect(seen.visible, `and a good part of him was seen there (not cut away by ${seen.clippers.join(', ') || 'any ancestor'})`).toBeGreaterThan(0);
+  expect(seen.painted, 'and painted there: the topmost element at a point of him is the flight, nothing covers it').toBeGreaterThan(0);
+  expect(seen.gone, 'the flight is removed when its arc is done').toBe(true);
+  await expect(article(page).locator('[data-wig-flower]'), 'his flower is left on the empty stage').toHaveCount(1);
+  await expect(article(page).locator('.dw-wig-stage button'), 'and no segment').toHaveCount(0);
+});

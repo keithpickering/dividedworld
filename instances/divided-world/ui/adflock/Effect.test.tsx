@@ -27,13 +27,16 @@ vi.mock('./ads.ts', async (original) => {
 /* A toy that presses the window's `setCta`, so a test sees the call to action relabeled and restored. */
 vi.mock('./toys/index.ts', async () => {
   const { lazy } = await import('react');
-  const Probe = ({ setCta, spawn, random }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number }) => {
+  const Probe = ({ setCta, spawn, random, launch, still }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number; still: boolean; launch?: (from: DOMRect, draw: unknown) => void }) => {
+    (window as { __toyStill?: boolean[] }).__toyStill = [...((window as { __toyStill?: boolean[] }).__toyStill ?? []), still];
     ((window as { __toySeen?: unknown[][] }).__toySeen ??= []).push([random, spawn, setCta]);
     return (
       <div className="dw-ad-stage">
         <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
         <button type="button" onClick={() => setCta(null)}>toy restores</button>
         <button type="button" onClick={spawn}>toy spawns</button>
+        <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, null)}>toy launches bare</button>
+        <button type="button" onClick={() => { const f = (window as { __toyFrom?: { left: number; top: number } }).__toyFrom ?? { left: 40, top: 30 }; launch?.({ left: f.left, top: f.top, width: 50, height: 40, right: f.left + 50, bottom: f.top + 40, x: f.left, y: f.top, toJSON: () => ({}) } as DOMRect, <i data-flown="" />); }}>toy launches</button>
       </div>
     );
   };
@@ -70,7 +73,7 @@ vi.mock('../../../../engine/ui/cards/framed.ts', () => ({
 vi.mock('../../../../engine/ui/where.ts', () => ({ get WHERE() { return heard.where; } }));
 import { AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
-import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, alertKey } from './sounds.ts';
+import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
 import { ARRIVAL_GAP } from './arrival.ts';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
@@ -686,7 +689,7 @@ describe('AdFlock: followed', () => {
 
 describe('AdFlock: an ad with a toy', () => {
   const toyAd = (key: string, extra: Partial<Ad> = {}): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' }, ...extra });
-  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; });
+  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; delete (window as { __toyFrom?: unknown }).__toyFrom; });
 
   test('a toy ad is a large window that draws its toy\'s stage in place of its art, and its empty text is not drawn', async () => {
     pool.ads = [toyAd('toy')];
@@ -745,6 +748,181 @@ describe('AdFlock: an ad with a toy', () => {
     expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a']);
     fireEvent.click(screen.getByRole('button', { name: 'Cta a' }));
     expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a', 'Title b']);
+  });
+
+  test('the air layer is a sibling of the flock layer, placed as it is, and holds nothing until a toy launches', async () => {
+    pool.ads = [toyAd('toy')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    const air = document.querySelector<HTMLElement>('.dw-adflock-air')!;
+    const flock = document.querySelector<HTMLElement>('.dw-adflock-layer')!;
+    expect(air.parentElement).toBe(flock.parentElement);
+    for (const k of ['left', 'top', 'width', 'height'] as const) expect(air.style[k], k).toBe(flock.style[k]);
+    expect(air.style.width).not.toBe('');
+    expect(air.children.length).toBe(0);
+    expect(air.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('the air layer is never clipped and takes no pointer, which the stylesheet says', () => {
+    const css = readFileSync(join(__dirname, 'adflock.css'), 'utf8');
+    const rule = /\.dw-adflock-air\s*\{([^}]*)\}/.exec(css)![1]!;
+    expect(rule).toMatch(/overflow:\s*visible/);
+    expect(rule).toMatch(/pointer-events:\s*none/);
+    expect(rule).not.toMatch(/clip|contain/);
+  });
+
+  test('a toy that launches is flown from its box on the lid\'s arc and removed when the arc is done, its frame loop ending with it', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try {
+      pool.ads = [toyAd('toy')];
+      mountRow({ settings: { 'adFlock.most': 1 } });
+      const press = await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+      fireEvent.click(press);
+      const air = document.querySelector<HTMLElement>('.dw-adflock-air')!;
+      const flight = air.querySelector<HTMLElement>('.dw-adflock-flight')!;
+      expect(flight.querySelector('[data-flown]')).not.toBeNull();
+      expect(flight.style.width).toBe('50px');
+      expect(flight.style.height).toBe('40px');
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(flight.style.transform).toMatch(/^translate\(.*\) rotate\(.*rad\)$/);
+      expect(flight.style.transform).not.toBe('translate(0px, 0px) rotate(0rad)');
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(air.querySelector('.dw-adflock-flight')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  /** Launches the toy from a box at (`left`, `top`) in a layer whose own corner stands at (`at.x`, `at.y`), and returns the flight and a way to read its transform after `ms` of frames. */
+  async function flown(from: { left: number; top: number }, at: { x: number; y: number }, random: () => number = seeded('flight')) {
+    (window as { __toyFrom?: unknown }).__toyFrom = from;
+    pool.ads = [toyAd('toy')];
+    renderInWorld(<Posted props={propsOf([])} gap={20} above={20} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 1 } } as never, chance: { random, seed: () => 0 } });
+    const go = await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    const base = rectOf;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.classList.contains('dw-adflock-air') ? { x: at.x, y: at.y, left: at.x, top: at.y, right: at.x + 300, bottom: at.y + 200, width: 300, height: 200, toJSON: () => ({}) } : base(this);
+    });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    fireEvent.click(go);
+    const flight = document.querySelector<HTMLElement>('.dw-adflock-flight')!;
+    const at1 = (ms: number): { x: number; y: number } => {
+      act(() => { vi.advanceTimersByTime(ms); });
+      const m = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\)/.exec(flight.style.transform)!;
+      return { x: Number(m[1]), y: Number(m[2]) };
+    };
+    return { flight, at1 };
+  }
+
+  test('a flight starts where the toy\'s box stands in the air layer (the box less the layer\'s own corner)', async () => {
+    try {
+      const { flight } = await flown({ left: 40, top: 30 }, { x: 10, y: 20 });
+      expect(flight.style.left).toBe('30px');
+      expect(flight.style.top).toBe('10px');
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a flight leaves toward the side border nearer to the middle of its box, quickly, and rises first', async () => {
+    try {
+      /* A box whose middle (165) is on the right half of a layer 300 wide, near its top: it goes right at about the lid's speed, and up. */
+      const right = await flown({ left: 140, top: 30 }, { x: 0, y: 0 });
+      const a = right.at1(150);
+      expect(a.x).toBeGreaterThan(18);
+      expect(a.y).toBeLessThan(0);
+      vi.useRealTimers();
+      cleanup();
+      delete (window as { __toyFrom?: unknown }).__toyFrom;
+      const left = await flown({ left: 40, top: 30 }, { x: 0, y: 0 });
+      expect(left.at1(150).x).toBeLessThan(-18);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a box near the top of the layer is flown only as fast as keeps its peak inside (never out through the top)', async () => {
+    try {
+      const { at1 } = await flown({ left: 140, top: 0 }, { x: 0, y: 0 });
+      const a = at1(150);
+      expect(a.x).toBeGreaterThan(5);
+      expect(a.x).toBeLessThan(19);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('the landing\'s take is drawn from the flight\'s own generator: across launches both takes come up', async () => {
+    const takes = new Set<string>();
+    for (let i = 0; i < 10; i++) {
+      heard.plays.length = 0;
+      try {
+        await flown({ left: 40, top: 30 }, { x: 0, y: 0 }, () => (i + 0.5) / 10);
+        act(() => { vi.advanceTimersByTime(LANDING_MS); });
+        for (const p of heard.plays) if (p.key.startsWith('steel-chair.can-settle-')) takes.add(p.key);
+      } finally { vi.useRealTimers(); cleanup(); }
+    }
+    expect([...takes].sort()).toEqual(['steel-chair.can-settle-1', 'steel-chair.can-settle-2']);
+  });
+
+  test('the air layer is placed as the flock layer is in a content area too (no row)', () => {
+    pool.ads = [ad('a', null)];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const air = document.querySelector<HTMLElement>('.dw-adflock-air')!;
+    const flock = document.querySelector<HTMLElement>('.dw-adflock-layer')!;
+    expect(flock.style.width).not.toBe('');
+    for (const k of ['left', 'top', 'width', 'height'] as const) expect(air.style[k], k).toBe(flock.style[k]);
+  });
+
+  test('a flight in the air ends with the effect: its frame loop is cancelled', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try {
+      pool.ads = [toyAd('toy')];
+      const view = mountRow({ settings: { 'adFlock.most': 1 } });
+      fireEvent.click(await within(windows()[0]!).findByRole('button', { name: 'toy launches' }));
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('the landing is the effect\'s: a can-settle take with the landing words LANDING_MS after the launch, heard though the window was closed, and a launch with no drawing flies nothing but lands the same', async () => {
+    pool.ads = [toyAd('toy')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    const bare = await within(w).findByRole('button', { name: 'toy launches bare' });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(bare);
+      expect(document.querySelector('.dw-adflock-flight')).toBeNull();
+      fireEvent.click(closeOf(w));
+      expect(windows().length).toBe(0);
+      const takes = () => heard.plays.filter((p) => /^steel-chair\.can-settle-[12]$/.test(p.key));
+      act(() => { vi.advanceTimersByTime(LANDING_MS - 1); });
+      expect(takes().length).toBe(0);
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(takes().length).toBe(1);
+      expect(takes()[0]!.opts).toEqual({ caption: LANDING_CAPTION });
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a landing not yet heard is silenced only when the whole effect unmounts', async () => {
+    pool.ads = [toyAd('toy')];
+    const view = mountRow({ settings: { 'adFlock.most': 1 } });
+    const go = await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(go);
+      view.unmount();
+      act(() => { vi.advanceTimersByTime(LANDING_MS * 2); });
+      expect(heard.plays.filter((p) => p.key.startsWith('steel-chair.can-settle-'))).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('in a moment the toy is handed a still (no clock, no sound, no flight), as a version\'s is', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ moment: { at: 1 }, settings: { 'adFlock.most': 1 } });
+    await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    expect((window as { __toyStill?: boolean[] }).__toyStill!.every((x) => x === true)).toBe(true);
+    cleanup();
+    delete (window as { __toyStill?: boolean[] }).__toyStill;
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    expect((window as { __toyStill?: boolean[] }).__toyStill!.every((x) => x === false)).toBe(true);
   });
 
   test('a toy that asks to spawn opens another window', async () => {
