@@ -210,16 +210,16 @@ const WHOOPS_GOOP_LEVEL = 0.4;
 const WHOOPS_SPLAT_LEVEL = 0.6;
 
 /**
- * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 to 14): sounds the board itself makes, apart from the game, so they are on the
- * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
- * -70 LUFS and gainOf brings them up by their peak alone; looped ten times they measure -13.5 and -8.3 LUFS, and these levels bring that to TARGET_LUFS.
- */
-/**
  * AdFlock's cracktro music (docs/plans/2026-12-19-adflock-toys-plan.md, Task 6): the two tracks play as the files were mixed, brought to TARGET_LUFS by their measured loudness (gainOf:
  * -7.5 dB for Mayhem, -6.4 dB for Overdrive, the manifest's -10.5 and -11.6 LUFS), times this knob, which is 1. Each loops from the start of bar 8 (docs/research/2026-12-19-adflock-toys/README.md), and
  * its gain follows the window's fade over `MUSIC_FADE_MS`: a time constant of a third of it, which brings a gain change to 95% in the fade.
  */
 export const ADFLOCK_MUSIC_LEVEL = 1;
+/**
+ * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 to 14): sounds the board itself makes, apart from the game, so they are on the
+ * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
+ * -70 LUFS and gainOf brings them up by their peak alone; looped ten times they measure -13.5 and -8.3 LUFS, and these levels bring that to TARGET_LUFS.
+ */
 const BANNER_TOY_BUMP_LEVEL = 0.669;
 const BANNER_TOY_COIN_LEVEL = 0.324;
 

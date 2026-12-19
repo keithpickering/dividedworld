@@ -50,8 +50,8 @@ const upWords = (n: number): string => `${n} ${n === 1 ? 'ad' : 'ads'} up`;
 let musicIds = 0;
 
 /**
- * A window's music (music.ts; lit only): its track's loop starts when the window arrives, silent. The window tells the board whether it is on screen (an IntersectionObserver on its own box; a
- * page without one counts every window as on screen), and ramps the loop to 1 over `MUSIC_FADE_MS` (the slot's glide) while the board says its music plays, and to 0 while it does not. A window that
+ * A window's music (music.ts; lit only): its track's loop starts when the window arrives, silent. The window tells the board whether it is on screen (an IntersectionObserver on its own box; off screen until it first
+ * reports, and a page without one counts every window as on screen), and ramps the loop to 1 over `MUSIC_FADE_MS` (the slot's glide) while the board says its music plays, and to 0 while it does not. A window that
  * closes or unmounts stops the loop, drops its observer and subscription and leaves the board, so a window that goes never silences the others.
  */
 function useWindowMusic(track: Track | undefined, box: { readonly current: HTMLElement | null }): void {
@@ -63,7 +63,8 @@ function useWindowMusic(track: Track | undefined, box: { readonly current: HTMLE
     if (track === undefined || !el) return;
     const id = ++musicIds;
     const arrived = id;
-    let inView = true;
+    /* Off screen until the observer's first report says otherwise (it reports on the next frame), so a window that loads below the fold never takes the music from one in view. */
+    let inView = typeof IntersectionObserver !== 'function';
     const loop = soundRef.current.loop(`adflock.${track}`, { id: `adflock-music-${id}` });
     const follow = (): void => loop.setGain(musicBoard.playing() === id ? 1 : 0);
     const stopFollowing = musicBoard.subscribe(follow);

@@ -762,7 +762,22 @@ describe('AdFlock: the music', () => {
     expect(heard.loops.map((l) => l.key)).toEqual(['adflock.overdrive']);
     expect(observers.length).toBe(1);
     expect(observers[0]!.seen).toEqual([windows()[0]]);
+    expect(heard.loops[0]!.gains.at(-1), 'silent before its observer reports').toBe(0);
+    see(0, true);
     expect(heard.loops[0]!.gains.at(-1), 'the only window plays, at full').toBe(1);
+  });
+
+  test('a window holds no music until its observer first says it is on screen, so a flock that loads below the fold never takes the music from one in view', () => {
+    pool.ads = [track('a')];
+    mountArea(one);
+    see(0, true);
+    expect(heard.loops[0]!.gains.at(-1)).toBe(1);
+    pool.ads = [track('b', 'overdrive')];
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, ...one.settings } } as never, chance: { random: seeded('u'), seed: () => 0 } });
+    expect(heard.loops[1]!.gains.at(-1), 'the newer window, not yet seen, is silent').toBe(0);
+    expect(heard.loops[0]!.gains.at(-1), 'the window in view keeps its music').toBe(1);
+    see(1, false);
+    expect(heard.loops[0]!.gains.at(-1)).toBe(1);
   });
 
   test('an ad with no music starts no loop and watches nothing', () => {
@@ -786,11 +801,13 @@ describe('AdFlock: the music', () => {
     pool.ads = [track('a')];
     const first = mountArea(one);
     const firstGain = () => heard.loops[0]!.gains.at(-1);
+    see(0, true);
     expect(firstGain()).toBe(1);
     /* a second post's flock */
     pool.ads = [track('b', 'overdrive')];
     const second = renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, ...one.settings } } as never, chance: { random: seeded('u'), seed: () => 0 } });
     expect(heard.loops.map((l) => l.id).length).toBe(2);
+    see(1, true);
     expect(firstGain(), 'the older window\'s music is faded out').toBe(0);
     expect(heard.loops[1]!.gains.at(-1)).toBe(1);
     see(1, false);
@@ -806,6 +823,7 @@ describe('AdFlock: the music', () => {
   test('closing the window stops its loop, tears down its observer and takes it off the board', () => {
     pool.ads = [track('k')];
     mountArea(one);
+    see(0, true);
     expect(musicBoard.playing()).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'no thanks' }));
     expect(windows().length).toBe(0);
@@ -818,6 +836,9 @@ describe('AdFlock: the music', () => {
     pool.ads = [track('a'), track('b', 'overdrive')];
     const { unmount } = mountArea({ settings: { 'adFlock.most': 2 } });
     expect(heard.loops.length).toBe(2);
+    see(0, true);
+    see(1, true);
+    expect(musicBoard.playing()).not.toBeNull();
     unmount();
     expect(heard.loops.map((l) => l.stops)).toEqual([[MUSIC_FADE_MS], [MUSIC_FADE_MS]]);
     expect(observers.every((o) => o.gone)).toBe(true);
