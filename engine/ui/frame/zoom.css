@@ -24,3 +24,13 @@
 @media (pointer: coarse) {
   .kb-zoom { z-index: 26; }
 }
+/* The probe: where the window's own left edge and width lie now (frame.css sets the two properties, and `round()` and `calc()` only resolve in layout). It is never seen and holds no height. */
+.kb-zoom-probe {
+  position: fixed;
+  top: 0;
+  height: 0;
+  left: var(--kb-window-left, 0px);
+  width: var(--kb-window-width, 100vw);
+  visibility: hidden;
+  pointer-events: none;
+}

@@ -5,9 +5,13 @@
  * can travel (motion is reduced, by the device or the player's setting, `motionReduced()`; the browser has no `animate`; no box is mounted) it
  * resolves at once and draws nothing, and `travels()` says so beforehand, so a caller changes its state in the same tick it was pressed.
  *
+ * A zoom always ends: if the animation's `finished` has not settled in twice its length, a timer cancels it, so no state a zoom holds (a press
+ * turned away, an item drawn unseen) outlives it (CLAUDE.md, "No player is ever stuck"). Each zoom holds a token and only the latest one clears
+ * the box's state, so a zoom a move or a newer zoom overtook ends without touching the newer one's, and `travel` tells its caller it was overtaken.
+ *
  * The store here is the little the frame's two sides share: the title bar's last box while the window was open (`noteBar`), where the bar will
  * stand when the window comes back (`barPlace`), the minimize's zoom that waits for the taskbar item to be laid out (`awayFrom`), whether the
- * item is still hidden for it, and whether a zoom is running, which turns a second press away.
+ * item is still hidden for it, and whether the zoom back is running, which turns a second press away.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { motionReduced } from '../appearance.ts';
@@ -51,21 +55,57 @@ export function useItemHidden(): boolean {
   return useSyncExternalStore(subscribe, () => hiding, () => false);
 }
 
-export async function zoom(from: DOMRect, to: DOMRect): Promise<void> {
+/** The latest zoom's token, its animation, and the timer that ends it. Only the latest clears the box's state. */
+let latest = 0;
+let animation: Animation | null = null;
+
+function settle(): void {
+  running = false;
+  box?.removeAttribute('data-kb-zooming');
+}
+
+/**
+ * Runs the caption from one box to the other. Resolves true when this zoom ended as the latest, false when a newer zoom or `cancelZoom`
+ * overtook it (its caller then does nothing: the state it held is the newer one's). Resolves at once, true, where nothing travels.
+ */
+export async function travel(from: DOMRect, to: DOMRect): Promise<boolean> {
   const el = box;
-  if (!travels() || el === null) return;
+  if (!travels() || el === null) return true;
+  animation?.cancel();
+  const mine = ++latest;
   running = true;
   el.setAttribute('data-kb-zooming', '');
   const at = (r: DOMRect): Keyframe => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-  const frames = [at(from), at(to)];
+  const own = el.animate([at(from), at(to)], { duration: ZOOM_MS, easing: ZOOM_EASING });
+  animation = own;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await el.animate(frames, { duration: ZOOM_MS, easing: ZOOM_EASING }).finished;
+    /* An animation that never settles (a tab the browser has parked, a stub) is cancelled by the timer, which settles it. */
+    await Promise.race([own.finished, new Promise<void>((resolve) => { timer = setTimeout(() => { own.cancel(); resolve(); }, ZOOM_MS * 2); })]);
   } catch {
-    /* A cancelled animation (the box unmounted) is an ended one: the state change it was holding goes ahead. */
+    /* A cancelled animation (the box unmounted, a newer zoom) is an ended one. */
   } finally {
-    running = false;
-    el.removeAttribute('data-kb-zooming');
+    clearTimeout(timer);
+    if (mine === latest) { animation = null; settle(); }
   }
+  return mine === latest;
+}
+
+export async function zoom(from: DOMRect, to: DOMRect): Promise<void> {
+  await travel(from, to);
+}
+
+/** Ends whatever zoom runs or waits, and shows the item: the window came back by another road (a move) or the frame went. The overtaken zoom's caller does nothing. */
+export function cancelZoom(): void {
+  const was = pending !== null || hiding || running;
+  latest += 1;
+  pending = null;
+  hiding = false;
+  const a = animation;
+  animation = null;
+  settle();
+  a?.cancel();
+  if (was) changed();
 }
 
 /**
@@ -79,31 +119,23 @@ export function awayFrom(bar: DOMRect): void {
   changed();
 }
 
-/** The item calls this when it is laid out: it zooms the waiting bar to the item's box, shows the item when the zoom ends, and says when. */
-export function takeAway(item: HTMLElement | null, then: () => void): void {
+/** The item calls this when it is laid out: it zooms the waiting bar to the item's box and shows the item when the zoom ends, unless it was overtaken. */
+export function takeAway(item: HTMLElement | null): void {
   const from = pending;
   pending = null;
   if (from === null) return;
   if (item === null) { hiding = false; changed(); return; }
-  void zoom(from, item.getBoundingClientRect()).then(() => { hiding = false; changed(); then(); });
-}
-
-/** The item's unmount (the window came back by a move, say) drops a zoom that was waiting. */
-export function dropAway(): void {
-  pending = null;
-  if (hiding && !running) { hiding = false; changed(); }
+  void travel(from, item.getBoundingClientRect()).then((latestOne) => { if (latestOne) { hiding = false; changed(); } });
 }
 
 /* The bar's box while the window was open, with where the window's own left and width stood then, so a resize while away moves it. */
 let bar: { rect: DOMRect; left: number; width: number } | null = null;
+let probe: HTMLElement | null = null;
 
-/** The window's left edge and width as the root's custom properties lay them out now, read through the box: `var()` resolves in layout, where a parse would not. */
+/** The window's left edge and width as the root's custom properties lay them out now, read through the probe (zoom.css): `var()` resolves in layout, where a parse would not. */
 function windowNow(): { left: number; width: number } {
-  if (box === null) return { left: 0, width: window.innerWidth };
-  const keep = box.style.cssText;
-  box.style.cssText = 'left: var(--kb-window-left, 0px); width: var(--kb-window-width, 100vw); top: 0; height: 0';
-  const r = box.getBoundingClientRect();
-  box.style.cssText = keep;
+  if (probe === null) return { left: 0, width: window.innerWidth };
+  const r = probe.getBoundingClientRect();
   return { left: r.left, width: r.width };
 }
 
@@ -125,18 +157,23 @@ export function barPlace(): DOMRect {
 
 export function Zoom() {
   const ref = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box = ref.current;
+    probe = probeRef.current;
     return () => {
-      /* An unmount ends a zoom: the animation's `finished` settles by its cancel, and nothing is left hidden or waiting. */
-      box?.getAnimations?.().forEach((a) => a.cancel());
+      /* An unmount ends a zoom: its animation is cancelled, and nothing is left hidden, waiting or running. */
+      cancelZoom();
       box = null;
-      running = false;
-      pending = null;
-      hiding = false;
+      probe = null;
       bar = null;
       changed();
     };
   }, []);
-  return <div ref={ref} className="kb-zoom" aria-hidden="true" />;
+  return (
+    <>
+      <div ref={ref} className="kb-zoom" aria-hidden="true" />
+      <div ref={probeRef} className="kb-zoom-probe" aria-hidden="true" />
+    </>
+  );
 }

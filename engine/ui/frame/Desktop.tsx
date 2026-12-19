@@ -24,7 +24,7 @@ import { useFavicon } from './favicon.ts';
 import { useWindowed } from './windowed.ts';
 import { useWindow } from './window.tsx';
 import { isAway } from './window-state.ts';
-import { barPlace, dropAway, takeAway, travels, useItemHidden, whenShown, zoom, zooming } from './Zoom.tsx';
+import { barPlace, cancelZoom, takeAway, travel, travels, useItemHidden, whenShown, zooming } from './Zoom.tsx';
 
 export function Desktop() {
   const windowed = useWindowed();
@@ -53,7 +53,8 @@ function restore(from: HTMLElement | null, open: () => void): void {
 function restoreNow(from: HTMLElement | null, open: () => void): void {
   if (zooming()) return;
   if (from === null || !travels()) { open(); return; }
-  void zoom(from.getBoundingClientRect(), barPlace()).then(open);
+  /* Only a zoom that ended as the latest opens the window: one a move or a newer zoom overtook leaves the window as that other road left it. */
+  void travel(from.getBoundingClientRect(), barPlace()).then((latestOne) => { if (latestOne) open(); });
 }
 
 function Away({ state, open }: { readonly state: 'minimized' | 'closed'; readonly open: (from: HTMLElement | null) => void }) {
@@ -69,12 +70,16 @@ function Away({ state, open }: { readonly state: 'minimized' | 'closed'; readonl
   /* Minimize's zoom, waiting for the item to be laid out, goes on to its box. A layout effect: the item is drawn hidden from its first paint. */
   const hidden = useItemHidden();
   useLayoutEffect(() => {
-    if (state === 'minimized') takeAway(item.current, () => {});
-    return dropAway;
+    if (state === 'minimized') takeAway(item.current);
   }, [state]);
+  /* The desktop going (the window came back by a move, say) drops a zoom still waiting or running. */
+  useLayoutEffect(() => cancelZoom, []);
   useEffect(() => {
-    if (state === 'closed') { setSelected(true); desk.current?.focus({ preventScroll: true }); }
-    else if (!hidden) item.current?.focus({ preventScroll: true });
+    if (state === 'closed') { setSelected(true); desk.current?.focus({ preventScroll: true }); return; }
+    if (hidden) return;
+    /* The caption has reached the item: focus follows unless the player has since put it somewhere (it is on the bar they pressed, or nowhere). */
+    const there = document.activeElement;
+    if (there === null || there === document.body || there.closest('.kb-titlebar')) item.current?.focus({ preventScroll: true });
   }, [state, hidden]);
   const fromIcon = () => desk.current?.querySelector('img') ?? desk.current;
 
