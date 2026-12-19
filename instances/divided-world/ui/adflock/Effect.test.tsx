@@ -241,6 +241,23 @@ describe('AdFlock: the flock', () => {
     expect(windows().length).toBeGreaterThan(0);
   });
 
+  test('the flock is dealt once: a window closed stays closed when the cover shuts and opens again', () => {
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    const ctl: { set: (c: boolean) => void } = { set: () => {} };
+    function Held() {
+      const [covered, set] = useState(false);
+      ctl.set = set;
+      return <Posted props={propsOf([], { covered })} gap={20} above={20} />;
+    }
+    renderInWorld(<Held />, { settings: { cardSettings: { ...CARDS, 'adFlock.cover': 0.5 } } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    const dealt = windows().length;
+    expect(dealt).toBeGreaterThan(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    act(() => ctl.set(true));
+    act(() => ctl.set(false));
+    expect(windows().length).toBe(dealt - 1);
+  });
+
   test('a page with no row and a shut cover draws only the words', () => {
     pool.ads = [ad('a', null)];
     mountArea({ covered: true });
@@ -630,7 +647,9 @@ describe('AdFlock: an ad with a toy', () => {
     expect(w.querySelector('.dw-ad-stage')).not.toBeNull();
     expect(w.querySelector('.dw-ad-art')).toBeNull();
     expect(w.textContent).not.toContain('🐛');
-    expect(w.querySelectorAll('.dw-ad-bd > div:not(.dw-ad-stage)').length, 'no empty text line').toBe(0);
+    const bd = w.querySelector('.dw-ad-bd')!;
+    const empty = [...bd.children].filter((c) => c.tagName === 'DIV' && c.textContent === '' && !c.classList.contains('dw-ad-stage'));
+    expect(empty.length, 'no empty text line').toBe(0);
   });
 
   test('while its toy loads, the window shows an empty stage already, and a plain ad stays normal and keeps its art', async () => {
@@ -667,6 +686,21 @@ describe('AdFlock: an ad with a toy', () => {
     const view = renderInWorld(<ToyOf toy={{ kind: 'wiggler' }} ad={toyAd('toy')} reduced={false} random={() => 0} still={false} spawn={() => {}} setCta={setCta} />);
     view.unmount();
     expect(setCta).toHaveBeenLastCalledWith(null);
+  });
+
+  test('an ad\'s call to action opens an ad chosen by the random, not always the first', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 1 } } as never, chance: { random: () => 0.99, seed: () => 0 } });
+    expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a']);
+    fireEvent.click(screen.getByRole('button', { name: 'Cta a' }));
+    expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a', 'Title b']);
+  });
+
+  test('a toy that asks to spawn opens another window', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 3 } });
+    fireEvent.click(await within(windows()[0]!).findByRole('button', { name: 'toy spawns' }));
+    expect(windows().length).toBe(2);
   });
 
   test('setCta relabels the call to action and redirects it, and null gives the ad\'s own back (its words, opening another ad)', async () => {
