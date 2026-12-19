@@ -26,8 +26,8 @@ function open(mode: 'sign-in' | 'register' = 'sign-in') {
 /** The hidden field, once the form is on the screen. */
 const hidden = async (container: HTMLElement): Promise<HTMLInputElement> => {
   await screen.findByLabelText('Email address');
-  const field = container.querySelector<HTMLInputElement>('input[name="website"]');
-  if (field === null) throw new Error('the form has no input named website');
+  const field = container.querySelector<HTMLInputElement>('input[name="kb_xq7"]');
+  if (field === null) throw new Error('the form has no input named kb_xq7');
   return field;
 };
 /** The `door` a call to requestCode carried, found by its shape wherever it stands among the arguments. */
@@ -42,10 +42,10 @@ const agree = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 describe('the hidden field', () => {
-  test.each(['sign-in', 'register'] as const)('%s has one input named website, inside an element that is aria-hidden, out of the tab order, with autocomplete off', async (mode) => {
+  test.each(['sign-in', 'register'] as const)('%s has one input named kb_xq7, inside an element that is aria-hidden, out of the tab order, with autocomplete off', async (mode) => {
     const { view } = open(mode);
     const field = await hidden(view.container);
-    expect(view.container.querySelectorAll('input[name="website"]')).toHaveLength(1);
+    expect(view.container.querySelectorAll('input[name="kb_xq7"]')).toHaveLength(1);
     expect(field.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(field.getAttribute('tabindex')).toBe('-1');
     expect(field.getAttribute('autocomplete')).toBe('off');

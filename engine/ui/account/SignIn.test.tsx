@@ -870,10 +870,10 @@ describe('Sign in, as an entrance reads it', () => {
 });
 
 describe('the hidden website field and the time on the page', () => {
-  test('one input named website sits in an aria-hidden element, out of the tab order, autocomplete off, and Tab never reaches it', async () => {
+  test('one input named kb_xq7 sits in an aria-hidden element, out of the tab order, autocomplete off, and Tab never reaches it', async () => {
     const view = open(world(), 'sign-in');
     await screen.findByLabelText('Email address');
-    const field = view.container.querySelector<HTMLInputElement>('input[name="website"]');
+    const field = view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]');
     expect(field).not.toBeNull();
     expect(field!.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(field!.getAttribute('tabindex')).toBe('-1');
@@ -896,7 +896,7 @@ describe('the hidden website field and the time on the page', () => {
     const w = world();
     const view = open(w, 'sign-in');
     await screen.findByLabelText('Email address');
-    fireEvent.change(view.container.querySelector<HTMLInputElement>('input[name="website"]')!, { target: { value: 'http://spam.test' } });
+    fireEvent.change(view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]')!, { target: { value: 'http://spam.test' } });
     await ask('known@example.test');
     await screen.findByLabelText('Code from the email');
     expect(w.fake.lastDoor!.website).toBe('http://spam.test');
@@ -920,7 +920,7 @@ describe('the hidden website field and the time on the page', () => {
   test('password managers are told to leave the field alone', async () => {
     const view = open(world(), 'sign-in');
     await screen.findByLabelText('Email address');
-    const field = view.container.querySelector<HTMLInputElement>('input[name="website"]')!;
+    const field = view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]')!;
     expect(field.getAttribute('data-1p-ignore')).toBe('');
     expect(field.getAttribute('data-lpignore')).toBe('true');
     expect(field.getAttribute('data-bwignore')).toBe('true');

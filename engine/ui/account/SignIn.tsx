@@ -226,9 +226,9 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
                 </label>
               </>
             )}
-            {/* The honeypot: a field no player sees, reaches by Tab or hears. It is off-screen, not display:none, so a bot that fills every field fills it. Two risks, both held: a bot must fill it, and a password manager or browser autofill must not (it would refuse a real person without a word), so it is named website, autocomplete is off, and the managers' ignore hints are set. */}
+            {/* The honeypot: a field no player sees, reaches by Tab or hears. It is off-screen, not display:none, so a bot that fills every field fills it. Two risks, both held: a bot must fill it, and a password manager or browser autofill must not (it would refuse a real person without a word), so it is named kb_xq7 (a meaningless name: browsers and password managers key their autofill on names like website, url, company or address, so nothing recognizable is left to match; the wire key the door carries stays website), autocomplete is off, and the managers' ignore hints are set. */}
             <div aria-hidden="true" className="kb-door-pot">
-              <input type="text" name="website" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
+              <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
             </div>
             {alert}
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null}>Send a code</GlassButton>{stay}</ButtonRow>
