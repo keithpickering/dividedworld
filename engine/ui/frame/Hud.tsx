@@ -48,7 +48,8 @@
  * Every close (that press, Esc, the Close the hand button, the hand button, arming a card) returns focus to the hand button. On the phone Tab and Shift+Tab
  * wrap inside the dialog (the cards, the Close button and the Vending Machine button), since the Hand leaves Tab alone there.
  * Arming a card closes the hand and, on the Main board, leaves the armed card's postcard peeking from behind
- * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the phone
+ * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the peek is
+ * a button, and a press on it puts the card back and focuses the hand button; the phone
  * draws no peek, since a post's + mark stands there, and its hand button carries the armed card's name instead. Pressing
  * the armed card in the hand puts it back and leaves the hand open, on both.
  *
@@ -688,8 +689,11 @@ export function Hud() {
    */
   const peeked = wide && !handOpen && armed !== null ? faces.find((f) => f.key === armed) ?? null : null;
   const modal = handOpen;
-  const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
-  const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
+  const cardName = armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
+  /* One function makes the armed card's words, for the phone's hand button and for the Main board's peek button alike. */
+  const armedWords = cardName !== null ? `${playing ? 'Playing' : 'Armed'} · ${cardName}, press to put it back` : null;
+  const armedName = !wide ? cardName : null;
+  const handName = !wide && armedWords !== null ? armedWords : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   /* The wallet as it is settled is past its cap when an estimate runs over it (the same reading as the orbs' own note, which the Phone board's HUD draws here). */
   const walletCap = player.wallet?.cap ?? settings.walletCap;
   const pastCap = player.wallet !== null && pastTheCap(player.wallet.balance, player.pending, walletCap);
@@ -728,11 +732,15 @@ export function Hud() {
         </Pane>
       )}
       {signedIn && peeked && (
-        <div className="kb-hand-peek" aria-hidden="true" style={{ '--kb-fan-z': 1 } as CSSProperties}>
-          <div className="kb-hand-peek-card">
-            <Postcard face={peeked} size="fan" armed />
-            <span className="kb-hand-armed kb-glass-skew-tag"><span className="kb-glass-upright">{playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post'}</span></span>
-          </div>
+        <div className="kb-hand-peek" style={{ '--kb-fan-z': 1 } as CSSProperties}>
+          {/* A press on the card (never the second press of a double click, which armed the arc's rightmost card under it) puts it back and returns focus to the hand button. */}
+          <button type="button" className="kb-hand-peek-card" aria-label={armedWords ?? undefined} onClick={(e) => { if (e.detail > 1) return; play.arm(null); handButton.current?.focus(); }}>
+            <Postcard face={peeked} size="fan" armed aria-hidden="true" />
+            <span className="kb-hand-armed kb-glass-skew-tag" aria-hidden="true">
+              <span className="kb-glass-upright kb-hand-armed-rest">{playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post'}</span>
+              <span className="kb-glass-upright kb-hand-armed-put">Put it back</span>
+            </span>
+          </button>
         </div>
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>

@@ -294,7 +294,9 @@ describe('the hand on the Main board is a modal', () => {
     expect(hand).toHaveAttribute('aria-expanded', 'false');
     expect(hand).toHaveFocus();
     const peek = document.querySelector('.kb-hand-peek')!;
-    expect(peek).toHaveAttribute('aria-hidden', 'true');
+    expect(peek).not.toHaveAttribute('aria-hidden');
+    const press = within(peek as HTMLElement).getByRole('button', { name: 'Armed · Stick Around, press to put it back' });
+    expect(press.querySelector('.kb-hand-armed')!.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(peek).toHaveTextContent('Stick Around');
     expect(peek).toHaveTextContent('Armed · pick a post');
     /* Opening again takes the keyboard to the armed card, and the peek is put away. */
@@ -313,7 +315,12 @@ describe('the hand on the Main board is a modal', () => {
 function OpenCompose() {
   const play = usePlay()!;
   const target = { post: { id: 'p7', seq: 7 }, title: 't', author: 'Gloomba', to: '/t/x', plays: {}, know: async () => {} } as unknown as Parameters<typeof play.openCompose>[1];
-  return <button type="button" onClick={() => play.openCompose('stick-around', target)}>Open compose</button>;
+  return (
+    <>
+      <button type="button" onClick={() => play.openCompose('stick-around', target)}>Open compose</button>
+      <button type="button" onClick={() => play.holdCompose('Leave without playing? Your work isn\'t saved.')}>Hold work</button>
+    </>
+  );
 }
 
 describe('the peek while a compose is open', () => {
@@ -328,6 +335,24 @@ describe('the peek while a compose is open', () => {
     expect(document.querySelector('.kb-hand-peek')).not.toHaveTextContent('Armed');
     await userEvent.keyboard('{Escape}');
     expect(document.querySelector('.kb-hand-peek')).toHaveTextContent('Armed · pick a post');
+  });
+});
+
+describe('the peek is a button while a compose is open', () => {
+  test('named Playing · card, press to put it back; with work held, a press asks first and the card stays armed until Leave', async () => {
+    setup(<OpenCompose />);
+    const hand = await handButton();
+    await userEvent.click(hand);
+    await userEvent.click(card(STICK));
+    await userEvent.click(screen.getByRole('button', { name: 'Open compose' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hold work' }));
+    const peekButton = screen.getByRole('button', { name: 'Playing · Stick Around, press to put it back' });
+    await userEvent.click(peekButton);
+    const ask = await screen.findByRole('dialog', { name: 'Leave?' });
+    expect(screen.getByRole('button', { name: 'Playing · Stick Around, press to put it back' })).toBeInTheDocument();
+    await userEvent.click(within(ask).getByRole('button', { name: 'Leave' }));
+    expect(document.querySelector('.kb-hand-peek')).toBeNull();
+    expect(hand).toHaveFocus();
   });
 });
 

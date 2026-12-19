@@ -946,11 +946,13 @@ describe('the hand', () => {
     setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Hand, 3 postcards' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: 'Stick Around, Sweet, Cast, common postcard' }));
-    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Stick Around is armed. Press Play Stick Around on a post, the dashed + mark beside its date, to play it there, or Esc to put it back.');
+    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Stick Around is armed. Press Play Stick Around on a post, the dashed + mark beside its date, to play it there, or press the armed card or Esc to put it back.');
     /* Arming put the hand away (the Main board's modal); the button keeps its words, and the armed card stands over it as the peek. */
     expect(screen.getByRole('button', { name: 'Hand, 3 postcards' })).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelector('.kb-hand-peek')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: /^Armed/u })).toBeNull();
+    /* The only button named Armed is the peek's: the hand button is not renamed. */
+    expect(screen.getAllByRole('button', { name: 'Armed · Stick Around, press to put it back' })).toHaveLength(1);
+    expect(document.querySelector('.kb-hand-peek')!.contains(screen.getByRole('button', { name: 'Armed · Stick Around, press to put it back' }))).toBe(true);
   });
   test('Close the hand closes it', async () => {
     width(390);
