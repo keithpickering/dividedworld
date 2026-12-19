@@ -53,7 +53,7 @@
   background-image: linear-gradient(to right, var(--kb-titlebar-idle-from), var(--kb-titlebar-idle-to)), none;
   --kb-titlebar-words: var(--kb-titlebar-idle-words);
 }
-/* The strip inside the bevel is the bar's height less its 1px top border and its 1px padding above and below: 15px at the default size. The icon is 0.875rem so it sits clear of the bevel at any text size. */
+/* The strip inside the bevel is the bar's height less its 1px top border and its 1px padding above and below: 15px on a desktop at the default size, 23px on a phone. The icon (--kb-titlebar-icon-size) is a little shorter than the strip, so it sits clear of the bevel at any text size. */
 .kb-titlebar-icon { flex: none; width: var(--kb-titlebar-icon-size); height: var(--kb-titlebar-icon-size); image-rendering: pixelated; }
 .kb-titlebar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; color: var(--kb-titlebar-words); }
 .kb-titlebar-buttons { flex: none; display: flex; align-items: center; gap: 0; }
@@ -73,8 +73,7 @@
   cursor: default;
 }
 .kb-titlebar-btn svg { width: var(--kb-titlebar-glyph); height: var(--kb-titlebar-glyph); }
-/* The three buttons touch, at every width. */
-/* A finger's target reaches 7px past the drawing, above and below, wherever the pointer is coarse; the drawing stays Windows'. */
+/* The three buttons touch, at every width. A finger's target reaches 7px past the drawing, above and below, wherever the pointer is coarse; the drawing stays Windows'. */
 @media (pointer: coarse) {
   /* z-index 26: over the toolbar (25), which stands under the bar's foot on a phone and would take the reach's 5px below the drawing. */
   .kb-titlebar-btn { position: relative; z-index: 26; }

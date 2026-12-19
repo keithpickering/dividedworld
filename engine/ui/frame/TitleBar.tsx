@@ -4,7 +4,8 @@
  * (read once, on mount, from `link[rel~="icon"]`), then the title in an `aria-hidden` span (the browser's tab and a screen
  * reader already say it), then the caption buttons: Minimize (drawn, and `aria-disabled` while there is no `onMinimize`),
  * Maximize or Restore (always drawn, and `aria-disabled` while `canMaximize` is false, as Minimize is) and Close (not drawn
- * without `onClose`). A double click on the bar outside the buttons does what Maximize does, when it is usable. The three buttons touch.
+ * without `onClose`). The three buttons touch. A double click on the bar outside the buttons does what Maximize does, when
+ * it is usable.
  *
  * The buttons are one `role="group"` named Window with one tab stop, moved by Left, Right, Home and End over the buttons
  * that are not disabled, as Toolbar.tsx's group is.
