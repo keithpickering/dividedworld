@@ -1,9 +1,10 @@
 /**
  * The two error screens the glass draws in place of a page's content (the glass-load plan, Task 4): "Error" when a load
- * fails, times out or drops ("You're offline" when the device says so), and "There's nothing here" when no screen answers to the address. They sit in
- * the glass's head and a pane, in the glass's own voice, and they name no address: the ids an address carries are
- * the reader's, and a screen that says them back says more than the reader asked. The frame's own pair (frame/Unavailable.tsx)
- * stays for the board; Routes draws these when the app gives them (its `failures`).
+ * fails, times out or drops ("You're offline" when the device says so), and "There's nothing here" when no screen
+ * answers to the address. They sit in the glass's head and a pane, in the glass's own voice, and they name no address:
+ * the ids an address carries are the reader's, and a screen that says them back says more than the reader asked. The
+ * head is bare (no slab): the panel is the title's frame (#1977). The frame's own pair (frame/Unavailable.tsx) stays
+ * for the board; Routes draws these when the app gives them (its `failures`).
  */
 import type { ReactNode } from 'react';
 import { CONTACT_PATH } from '../contact/Contact.tsx';

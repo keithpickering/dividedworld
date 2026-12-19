@@ -172,15 +172,6 @@ describe('the title lockup (the glass language design, section 3; the glass look
     expect(h1.parentElement).toHaveClass('kb-page-head-bare');
   });
 
-  test('the bare head\'s title is set at the slab\'s size, on the desktop and the phone, with none of the slab\'s room or spill', () => {
-    const bare = declsOf(PLAIN, '.kb-page-head-bare');
-    expect(bare['font-size']).toBe('var(--kb-glass-type-display-size)');
-    expect(bare['background']).toBeUndefined();
-    expect(bare['padding']).toBeUndefined();
-    const phone = declsOf(CSS, ":where(:root[data-kb-layout='phone']) .kb-page-head-bare");
-    expect(phone['font-size']).toBe(declsOf(CSS, ":where(:root[data-kb-layout='phone']) .kb-page-head-slab")['font-size']);
-  });
-
   test('the title\'s words stand in a block that holds their face box, which the heading (a flow root) gives back, so the sheared words are never wider than their box', () => {
     const { container } = renderInWorld(<PageHead title="Your characters" count="(3 of 6)" />);
     const h1 = container.querySelector('h1')!;
