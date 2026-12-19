@@ -92,6 +92,16 @@ describe('the admin pages strip', () => {
     expect(screen.queryByText(/No admin address is set/u)).toBeNull();
   });
 
+  test('shows no such warning where the read answers null (not an admin)', async () => {
+    const fake = world();
+    fake.seed.mailWaiting(0);
+    vi.spyOn(fake, 'adminAddressSet').mockResolvedValue(null);
+    open(fake);
+    await screen.findByRole('navigation', { name: 'Admin pages' });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText(/No admin address is set/u)).toBeNull();
+  });
+
   test('shows no such warning where the read fails', async () => {
     const fake = world();
     fake.seed.mailWaiting(0);
