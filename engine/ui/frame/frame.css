@@ -1245,7 +1245,8 @@ button.kb-hud-secret:hover {
  * On a phone, while a card is armed the Hand button holds "Armed · Whoops!" and takes the bell's room, so the bell steps aside until the card is
  * played or put back; its count is still on the Alerts page and the bell is back the moment it is. Menu stands first in the buttons' cluster,
  * and the hand spans the bell's column and its own (the cluster, `.kb-hud-side`, below). The bell keeps its column's width unseen under the
- * hand, out of reach and out of the reading order as `display: none` would leave it, so the cluster is as wide armed as it was.
+ * hand, out of reach and out of the reading order as `display: none` would leave it, so the cluster is as wide armed as it was: 184px at 100% text
+ * (Menu 48, a gap and the armed hand's 8rem), the wider of the two states since the bell and Menu are 48px (issue #2043).
  */
 :where(:root[data-kb-layout='phone']) .kb-hud:has(.kb-hud-hand[data-kb-armed]) .kb-hud-alerts {
   grid-column: 2;
@@ -2075,14 +2076,29 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * On a phone narrower than 386px the one row (avatar, picker, bell, Menu, hand) leaves the picker too little for a long mask name, and the HUD
+ * On a phone narrower than 372px the one row (avatar, picker, bell, Menu, hand) leaves the picker too little for a long mask name, and the HUD
  * keeps its one row of controls, so the avatar, which only repeats the mask's face beside its name, is not drawn there. The bound was 380px until
- * the bell took Menu's width (issue #2018): the cluster grew 6px, and the owner's answer on it moved the bound so the demo's longest name,
- * Pipewrench, stands whole at 380 to 385 too, with a few pixels to spare for a renderer that sets it wider (e2e/phone-hud-buttons.spec.ts).
+ * the bell took Menu's width (issue #2018): the cluster grew 6px, and the owner's answer on it moved the bound to 386px so the demo's longest name,
+ * Pipewrench, stands whole at 380 to 385 too. It is 372px now that the bell and Menu are 48px (issue #2043): the cluster is 16px narrower, so the
+ * picker is 96px at 372px with the avatar, and 96px at 320px without it, with a few pixels to spare for a renderer that sets the name wider
+ * (e2e/phone-hud-buttons.spec.ts, e2e/hud-narrow.acceptance.spec.ts).
+ *
+ * Where the avatar is not drawn the picker takes its column too, so the empty column's gap goes to the picker and the picker starts at the bar's
+ * content edge: columns 1 to 2 at 100% text, the whole row past it. Each selector is the one that beats that size's own place for the picker
+ * (`grid-column: 2` below, and `grid-column: 2 / -1` above), which is why the past-100% one repeats the `.kb-hud` of that rule and stands after it.
+ * Not `grid-column-start` alone: the one-row place's end is `auto`, so the picker would span only the empty avatar column.
  */
-@media (max-width: 385px) {
+@media (max-width: 371px) {
   :where(:root[data-kb-layout='phone']) .kb-hud-avatar {
     display: none;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hud .kb-hud-swap {
+    grid-column: 1 / 3;
+  }
+
+  :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-swap {
+    grid-column: 1 / -1;
   }
 }
 
@@ -2099,10 +2115,11 @@ button.kb-hud-secret:hover {
  * sized by one rule from contents of one width (each a 22px glyph; the bell's count and either one's wait stand over the box, out of its
  * flow). Two things hold the cluster's width while a card is armed or put back, when the bell steps aside and the hand takes its room:
  * the ghost below, which keeps the last two columns as wide as the armed hand at its widest (the 8rem its words wrap in; the owner's answer on #2018 took it from 9rem, so the
- * picker beside the cluster keeps room for the demo's longest mask name on a 380px phone that shows the avatar), and the hand's
+ * picker beside the cluster keeps room for the demo's longest mask name on a 372px phone that shows the avatar), and the hand's
  * hold (Hud.tsx), the default hand's words unseen, which keeps the last column as wide as the default hand needs. So the cluster is the
- * wider of the two states, default (bell, Menu, hand) or armed (Menu, armed hand), in either state, and no wider: past 100% text it
- * spans its own row instead, and the hand takes the rest of that row.
+ * wider of the two states, default (bell, Menu, hand: 48 + 8 + 48 + 8 + 64 = 176px) or armed (Menu, armed hand: 48 + 8 + 128 = 184px, the wider
+ * one, so the default hand stands 72px wide in the 184px), in either state, and no wider: past 100% text it spans its own row instead, and
+ * the hand takes the rest of that row.
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-side {
   grid-row: var(--kb-hud-controls-row, 2);
@@ -2274,10 +2291,11 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * The phone's bell, Menu and hand are one kind of box, 48 tall, sized by their contents with the xs step either side and 60px at the
- * least, in the cluster's one row (`.kb-hud-side`). The bell and Menu were two (the bell a fixed 52 by 48 from board 05-phone.html,
- * Menu sized by this rule), which made them a few pixels apart (issue #2018); the bell is this rule's now, so the two are one width. The
- * box is its border's: the bell is a link, whose box is its content's unless a rule says otherwise, and Menu and the hand are buttons,
+ * The phone's bell, Menu and hand are one kind of box, 48 tall, sized by their contents with the xs step either side, in the cluster's one
+ * row (`.kb-hud-side`). The bell and Menu were once sized apart (the bell a fixed 52 by 48 from board 05-phone.html, Menu by this rule),
+ * which made them a few pixels apart (issue #2018); both are sized here now. The least width is 60px for the hand, whose words are wider,
+ * and 48px for the bell and Menu, by the one rule below so the two stay one width: each holds a 22px glyph, so the least width, not the
+ * padding, sets them (issue #2043). The box is its border's: the bell is a link, whose box is its content's unless a rule says otherwise, and Menu and the hand are buttons,
  * whose box the browser makes their border's, so one width on the two measured different boxes.
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-alerts,
@@ -2289,6 +2307,11 @@ button.kb-hud-secret:hover {
   min-width: 60px;
   height: 48px;
   padding: 0 var(--kb-glass-space-xs);
+}
+
+/* The bell and Menu: 48px, one rule so they stay one width. */
+:where(:root[data-kb-layout='phone']) :is(.kb-hud-alerts, .kb-hud-menu) {
+  min-width: 48px;
 }
 
 /* The default order: the bell, Menu, then the hand, which takes the rest of the cluster. */
@@ -2515,7 +2538,7 @@ button.kb-hud-secret:hover {
  * An armed card is the Phone board's hand button's words (the owner's answer on #80): "Armed · Whoops!"
  * in the phone's smallest size, wrapping to two lines in the button's height so a longer card name
  * never widens it into the mask picker beside it. Its width is the buttons' cluster's (`.kb-hud-side`):
- * in the one row, the 8rem its words wrap in at the least, which the cluster holds armed or not.
+ * in the one row, the 8rem its words wrap in at the least, which the cluster holds armed or not (184px at 100% text, the armed state the wider).
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span.kb-hud-hand-armed:first-child {
   font-size: var(--kb-glass-type-label-size);

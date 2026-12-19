@@ -41,7 +41,24 @@ vi.mock('./toys/index.ts', async () => {
   const slow = lazy(async () => ({ default: Probe as never }));
   return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
 });
+/* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop; `where` says whether `adflock-toys` is lit (the tests are). */
+const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], where: 'dev' as 'dev' | 'deployed' }));
+vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
+  const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
+  const sound = {
+    play: async () => null,
+    caption() {},
+    loop(key: string, o: { id: string }) {
+      const l = { key, id: o.id, gains: [] as number[], stops: [] as number[] };
+      heard.loops.push(l);
+      return { setGain(g: number) { l.gains.push(g); }, setRate() {}, setTone() {}, stop(ms: number) { l.stops.push(ms); } };
+    },
+  };
+  return { ...actual, useSound: () => sound };
+});
+vi.mock('../../../../engine/ui/where.ts', () => ({ get WHERE() { return heard.where; } }));
 import { AdFlockEffect, ToyOf } from './Effect.tsx';
+import { MUSIC_FADE_MS, musicBoard } from './music.ts';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
@@ -101,6 +118,8 @@ const topOf = (w: HTMLElement) => parseFloat(w.style.top);
 
 beforeEach(() => {
   pool.ads = [];
+  heard.loops.length = 0;
+  heard.where = 'dev';
   document.documentElement.setAttribute('data-kb-motion', 'full');
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return rectOf(this); });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -407,6 +426,7 @@ describe('AdFlock: moving a window', () => {
     const now = windows().find((w) => w.textContent === first.textContent)!;
     expect(z(now)).toBeGreaterThan(z(windows().find((w) => w !== now)!));
     for (const w of windows()) expect(z(w)).toBeLessThan(100);
+    expect(Math.min(...windows().map(z)), 'the lowest window stands at level 1, over the layer\'s own content').toBe(1);
   });
 });
 
@@ -717,5 +737,176 @@ describe('AdFlock: an ad with a toy', () => {
     expect(within(w).queryByRole('button', { name: 'Go there' })).toBeNull();
     fireEvent.click(within(w).getByRole('button', { name: 'Own words' }));
     expect(windows().length, 'the ad\'s own call to action opens another ad').toBe(2);
+  });
+});
+
+describe('AdFlock: the music', () => {
+  /* The observers a test makes: the effect watches each music window's box, and a test says what the observer saw. */
+  let observers: { cb: (e: { isIntersecting: boolean; target: Element }[]) => void; seen: Element[]; gone: boolean }[];
+  beforeEach(() => {
+    observers = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      o = { cb: undefined as never, seen: [] as Element[], gone: false };
+      constructor(cb: never) { this.o.cb = cb; observers.push(this.o); }
+      observe(el: Element) { this.o.seen.push(el); }
+      unobserve() {}
+      disconnect() { this.o.gone = true; }
+    });
+  });
+  const track = (key: string, music: Ad['music'] = 'mayhem', extra: Partial<Ad> = {}): Ad => ad(key, 'nothanks', { noThanks: 'no thanks', music, ...extra });
+  const see = (i: number, isIntersecting: boolean): void => act(() => { const o = observers[i]!; o.cb([{ isIntersecting, target: o.seen[0]! }]); });
+  const one = { settings: { 'adFlock.most': 1 } };
+
+  test('a window whose ad has music starts its track\'s loop when it arrives, watches its own box, and is silent until the board says it plays', () => {
+    pool.ads = [track('k', 'overdrive')];
+    mountArea(one);
+    expect(heard.loops.map((l) => l.key)).toEqual(['adflock.overdrive']);
+    expect(observers.length).toBe(1);
+    expect(observers[0]!.seen).toEqual([windows()[0]]);
+    expect(heard.loops[0]!.gains.at(-1), 'silent before its observer reports').toBe(0);
+    see(0, true);
+    expect(heard.loops[0]!.gains.at(-1), 'the only window plays, at full').toBe(1);
+  });
+
+  test('a window holds no music until its observer first says it is on screen, so a flock that loads below the fold never takes the music from one in view', () => {
+    pool.ads = [track('a')];
+    mountArea(one);
+    see(0, true);
+    expect(heard.loops[0]!.gains.at(-1)).toBe(1);
+    pool.ads = [track('b', 'overdrive')];
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, ...one.settings } } as never, chance: { random: seeded('u'), seed: () => 0 } });
+    expect(heard.loops[1]!.gains.at(-1), 'the newer window, not yet seen, is silent').toBe(0);
+    expect(heard.loops[0]!.gains.at(-1), 'the window in view keeps its music').toBe(1);
+    see(1, false);
+    expect(heard.loops[0]!.gains.at(-1)).toBe(1);
+  });
+
+  test('an ad with no music starts no loop and watches nothing', () => {
+    pool.ads = [ad('plain', 'nothanks', { noThanks: 'no thanks' })];
+    mountArea(one);
+    expect(heard.loops).toEqual([]);
+    expect(observers).toEqual([]);
+  });
+
+  test('its gain follows the board: it falls to 0 when its window leaves the screen and returns to 1 when it comes back', () => {
+    pool.ads = [track('k')];
+    mountArea(one);
+    see(0, false);
+    expect(heard.loops[0]!.gains.at(-1)).toBe(0);
+    expect(musicBoard.playing()).toBeNull();
+    see(0, true);
+    expect(heard.loops[0]!.gains.at(-1)).toBe(1);
+  });
+
+  test('of two windows on the page the newer plays, and the older takes the music back when the newer leaves the screen or closes', () => {
+    pool.ads = [track('a')];
+    const first = mountArea(one);
+    const firstGain = () => heard.loops[0]!.gains.at(-1);
+    see(0, true);
+    expect(firstGain()).toBe(1);
+    /* a second post's flock */
+    pool.ads = [track('b', 'overdrive')];
+    const second = renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, ...one.settings } } as never, chance: { random: seeded('u'), seed: () => 0 } });
+    expect(heard.loops.map((l) => l.id).length).toBe(2);
+    see(1, true);
+    expect(firstGain(), 'the older window\'s music is faded out').toBe(0);
+    expect(heard.loops[1]!.gains.at(-1)).toBe(1);
+    see(1, false);
+    expect(firstGain(), 'the newer left the screen').toBe(1);
+    see(1, true);
+    expect(firstGain()).toBe(0);
+    second.unmount();
+    expect(firstGain(), 'the newer window\'s effect is gone').toBe(1);
+    first.unmount();
+    expect(musicBoard.playing()).toBeNull();
+  });
+
+  test('closing the window stops its loop, tears down its observer and takes it off the board', () => {
+    pool.ads = [track('k')];
+    mountArea(one);
+    see(0, true);
+    expect(musicBoard.playing()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'no thanks' }));
+    expect(windows().length).toBe(0);
+    expect(heard.loops[0]!.stops).toEqual([MUSIC_FADE_MS]);
+    expect(observers[0]!.gone).toBe(true);
+    expect(musicBoard.playing()).toBeNull();
+  });
+
+  test('a closed window\'s loop is told nothing more: the board\'s later changes reach only the windows still open', () => {
+    pool.ads = [track('a'), track('b', 'overdrive')];
+    mountArea({ settings: { 'adFlock.most': 2 } });
+    see(0, true);
+    see(1, true);
+    const [older, newer] = heard.loops as [typeof heard.loops[0], typeof heard.loops[0]];
+    const closing = newer.gains.at(-1) === 1 ? newer : older;
+    const staying = closing === newer ? older : newer;
+    const gone = observers[heard.loops.indexOf(closing)]!;
+    const close = within(windows().find((w) => observers[heard.loops.indexOf(closing)]!.seen.includes(w))!).getByRole('button', { name: 'no thanks' });
+    fireEvent.click(close);
+    expect(gone.gone).toBe(true);
+    const told = closing.gains.length;
+    see(heard.loops.indexOf(staying), false);
+    see(heard.loops.indexOf(staying), true);
+    expect(staying.gains.slice(-2)).toEqual([0, 1]);
+    expect(closing.gains.length, 'the closed window\'s loop hears nothing after its close').toBe(told);
+  });
+
+  test('each window\'s loop has an id of its own, so one window\'s caption is never released by another\'s', () => {
+    pool.ads = [track('a'), track('b', 'overdrive')];
+    mountArea({ settings: { 'adFlock.most': 2 } });
+    const ids = heard.loops.map((l) => l.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(id).not.toBe('');
+  });
+
+  test('unmounting the effect stops every loop, tears down every observer and leaves the board empty', () => {
+    pool.ads = [track('a'), track('b', 'overdrive')];
+    const { unmount } = mountArea({ settings: { 'adFlock.most': 2 } });
+    expect(heard.loops.length).toBe(2);
+    see(0, true);
+    see(1, true);
+    expect(musicBoard.playing()).not.toBeNull();
+    unmount();
+    expect(heard.loops.map((l) => l.stops)).toEqual([[MUSIC_FADE_MS], [MUSIC_FADE_MS]]);
+    expect(observers.every((o) => o.gone)).toBe(true);
+    expect(musicBoard.playing()).toBeNull();
+  });
+
+  test('a post under a shut cover has no windows and so starts no music', () => {
+    pool.ads = [track('k')];
+    mountArea({ ...one, covered: true });
+    expect(heard.loops).toEqual([]);
+  });
+
+  test('a moment starts none', () => {
+    pool.ads = [track('k')];
+    mountArea({ ...one, moment: { at: 1 } });
+    expect(windows().length).toBe(1);
+    expect(heard.loops).toEqual([]);
+    expect(observers).toEqual([]);
+  });
+
+  test('a version\'s still starts none', () => {
+    pool.ads = [track('k')];
+    renderInWorld(<AdFlockEffect {...({ ...propsOf([]), still: true } as EffectProps)} />, { settings: { cardSettings: { ...CARDS, ...one.settings } } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    expect(heard.loops).toEqual([]);
+  });
+
+  test('where adflock-toys is dark, none starts', () => {
+    heard.where = 'deployed';
+    pool.ads = [track('k')];
+    mountArea(one);
+    expect(windows().length).toBe(1);
+    expect(heard.loops).toEqual([]);
+    expect(observers).toEqual([]);
+  });
+
+  test('with no IntersectionObserver the window counts as on screen', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    pool.ads = [track('k')];
+    mountArea(one);
+    expect(heard.loops[0]!.gains.at(-1)).toBe(1);
   });
 });
