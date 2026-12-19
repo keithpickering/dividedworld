@@ -6,11 +6,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
-import { type Body } from './body.ts';
+import { charged, type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
-import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COIN_REACH, EASY_COINS, FLOAT_ROW, GRAVITY, LAUNCH, RISE_MS, ROWS, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, BOUNCE, CHARGE_MS, CHARGE_SQUASH, CLEAR_PAD, COIN_REACH, EASY_COINS, FLOAT_ROW, GRAVITY, LAUNCH, RISE_MS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, SUPER_JUMP, TILE, WALK } from './numbers.ts';
 import { COIN_FRAMES } from './art.ts';
-import { begin, busy, coinBox, coinCells, drawBox, grab, keepCoinClear, letGo, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
+import { begin, busy, cancel, coinBox, coinCells, drawBox, grab, keepCoinClear, letGo, press, pressable, squashOf, step, type Cell, type Events, type Mushroom, type Rect, type Room, type World } from './world.ts';
 
 /** A hand-made level: `cols` of ground, with pits, floating blocks and `?` blocks where asked. */
 function level(cols: number, x: number, { pits = [] as number[], floats = [] as number[], questions = [] as number[] } = {}): Level {
@@ -190,8 +190,15 @@ test('a mushroom takes presses only standing or walking, and never while its dra
   assert.equal(pressable(m, r), true);
   const box = drawBox(m.body, r);
   assert.equal(pressable(m, room(l, { clear: [{ x: box.x + box.width - 1, y: box.y, width: 40, height: 10 }] })), false, 'over the content');
-  const up: Body = { ...m.body, mode: 'jumping', vy: 3, y: 2 };
-  assert.equal(pressable({ ...m, body: up }, r), false, 'in the air');
+  const up: Body = { ...m.body, mode: 'jumping', vy: 3, y: 2, vx: 0 };
+  assert.equal(pressable({ ...m, body: up }, r), false, 'in the air with no speed across');
+  const flying: Mushroom = { ...m, body: { ...up, vx: WALK } };
+  assert.equal(pressable(flying, r), true, 'in the air, going across, not yet turned');
+  assert.equal(pressable({ ...flying, body: { ...flying.body, turned: true } }, r), false, 'turned');
+  assert.equal(pressable({ ...flying, body: { ...flying.body, mode: 'falling' } }, r), true, 'falling');
+  for (const mode of ['rising', 'perched', 'gone'] as const) assert.equal(pressable({ ...flying, body: { ...flying.body, mode } }, r), false, mode);
+  const fbox = drawBox(flying.body, r);
+  assert.equal(pressable(flying, room(l, { clear: [{ x: fbox.x, y: fbox.y, width: 40, height: 10 }] })), false, 'in the air, over the content');
 });
 
 test('over 200 seeded levels with presses at random, every spent block has its mushroom out, mushrooms never outnumber the ? blocks and the first, none is ever inside a tile, and no two stay in each other', () => {
@@ -437,11 +444,12 @@ test('a held mushroom collects no coin it stands on', () => {
   assert.deepEqual(run(w0, room(l), 1).events.collected, []);
 });
 
-test('a held mushroom is pressable even over content, and a world of held and standing ones is not busy', () => {
+test('a held mushroom is pressable even over content, and a world of charged-held and standing ones is not busy', () => {
   const l = level(40, 30);
   const r = room(l);
   const w = grab({ ...begin(l), mushrooms: [walker(0, 10, WALK), walker(1, 20, 0)], next: 2 }, 0);
-  assert.equal(busy(w), false);
+  assert.equal(busy(w), true, 'a hold counts its time in frames until it is charged');
+  assert.equal(busy(run(w, r, CHARGE_MS / 1000 + 0.1).world), false, 'charged, it needs none');
   assert.equal(pressable(w.mushrooms[0]!, r), true);
   const box = drawBox(w.mushrooms[0]!.body, r);
   assert.equal(pressable(w.mushrooms[0]!, room(l, { clear: [{ x: box.x, y: box.y, width: 40, height: 10 }] })), true, 'its pointer is already on it');
@@ -693,4 +701,107 @@ test('a launched mushroom rising into a faller\'s foot takes it on its top, whic
   }
   assert.ok(perched, 'it landed on the launched one');
   assert.equal(bounces, 1, 'one bounce');
+});
+
+/** A world with one mushroom held for `ms`. */
+const holding = (m: Mushroom, l: Level, ms: number, others: Mushroom[] = []): World =>
+  run(grab({ ...begin(l), coin: FAR, mushrooms: [m, ...others], next: others.length + 1 }, m.id), room(l), ms / 1000).world;
+
+test('a hold charges on the step it reaches CHARGE_MS, the charged event comes once, and a new hold charges again', () => {
+  const l = level(40, 30);
+  const r = room(l);
+  let w = grab({ ...begin(l), coin: FAR, mushrooms: [walker(0, 10, 0)] }, 0);
+  const seen: number[] = [];
+  let at = -1;
+  for (let i = 0; i < CHARGE_MS / 1000 / STEP + 200; i++) {
+    const s = step(w, r, STEP);
+    w = s.world;
+    seen.push(...s.events.charged);
+    if (s.events.charged.length && at < 0) at = i + 1;
+    assert.equal(charged(w.mushrooms[0]!.body), i + 1 >= at && at > 0, `step ${i}`);
+  }
+  assert.deepEqual(seen, [0], 'once');
+  assert.ok(Math.abs(at * STEP * 1000 - CHARGE_MS) < 2 * STEP * 1000, `at ${at}`);
+  const again = grab(letGo(cancel(w, 0), 0, l, false), 0);
+  assert.deepEqual(run(again, r, CHARGE_MS / 1000 + 0.2).events.charged, [0], 'a second hold');
+});
+
+test('a charged stander let go jumps super; a cancelled one stays on the ground', () => {
+  const l = level(40, 30);
+  const w = holding(walker(0, 10, 0), l, CHARGE_MS + 100);
+  const up = letGo(w, 0, l, false).mushrooms[0]!.body;
+  assert.deepEqual([up.mode, up.vy, up.vx], ['jumping', SUPER_JUMP, 0]);
+  const back = cancel(w, 0).mushrooms[0]!.body;
+  assert.deepEqual([back.mode, back.vx, back.y], ['standing', 0, 1]);
+  assert.equal(cancel(w, 9), w, 'no such mushroom');
+  assert.equal(cancel(letGo(w, 0, l, false), 0).mushrooms[0]!.body.mode, 'jumping', 'not held: untouched');
+  const s = begin(l);
+  assert.equal(cancel(s, 0), s, 'nothing held');
+});
+
+test('the squash: charged holds squash CHARGE_SQUASH, an uncharged one none, a charged one under a perch the larger', () => {
+  const l = level(40, 30);
+  const fresh = holding(walker(0, 10, 0), l, 500);
+  assert.equal(squashOf(fresh, 0), 0);
+  const w = holding(walker(0, 10, 0), l, CHARGE_MS + 50);
+  assert.equal(squashOf(w, 0), CHARGE_SQUASH);
+  assert.equal(squashOf(begin(l), 0), 0);
+  /* A perch's swell exceeds CHARGE_SQUASH at its middle; and the larger wins throughout. */
+  assert.ok(SQUASH_DEPTH > CHARGE_SQUASH);
+  const on = { ...w, mushrooms: [...w.mushrooms, { ...faller(1, 10.1, 1 + BODY_H + 0.2), body: { ...faller(1, 10.1, 1 + BODY_H + 0.2).body, mode: 'perched' as const }, perch: { on: 0, ms: SQUASH_MS / 2 } }] };
+  assert.equal(squashOf(on, 0), SQUASH_DEPTH * Math.sin(Math.PI / 2));
+  const early = { ...on, mushrooms: [on.mushrooms[0]!, { ...on.mushrooms[1]!, perch: { on: 0, ms: SQUASH_MS - 1 } }] };
+  assert.equal(squashOf(early, 0), CHARGE_SQUASH, 'the charge holds where the perch has barely pressed');
+});
+
+/** A jumper in the air going `vx`, high over the ground so it stays up a while. */
+const jumper = (id: number, x: number, vx: number, y = 2): Mushroom => ({ id, origin: null, body: { x, y, vx, vy: 5, mode: 'jumping', goneMs: 0, acc: 0 } });
+
+test('a turn in the air reverses the speed once, and the world press acts on that mushroom', () => {
+  const l = level(40, 30);
+  const w = { ...begin(l), coin: FAR, mushrooms: [jumper(0, 10, WALK)] };
+  const t = press(w, 0, l);
+  assert.equal(t.mushrooms[0]!.body.vx, -WALK);
+  assert.equal(t.mushrooms[0]!.body.turned, true);
+  assert.equal(press(t, 0, l), t, 'only once');
+  const after = run(t, room(l), 0.2).world.mushrooms[0]!.body;
+  assert.ok(after.x < 10, 'it flies back');
+  assert.equal(after.turned, true);
+  const still = { ...w, mushrooms: [jumper(0, 10, 0)] };
+  assert.equal(press(still, 0, l), still, 'no speed across');
+});
+
+test('a turned mushroom that lands has its turn back', () => {
+  const l = level(40, 30);
+  const t = press({ ...begin(l), coin: FAR, mushrooms: [jumper(0, 10, WALK, 1)] }, 0, l);
+  const landed = run(t, room(l), 1.5).world.mushrooms[0]!.body;
+  assert.equal(landed.mode, 'walking');
+  assert.equal(landed.turned, undefined);
+});
+
+test('a turned mushroom that bounces off another\'s top has its turn back', () => {
+  const l = level(40, 30);
+  const low = walker(1, 10, 0);
+  const up: Mushroom = { ...faller(0, 10.2, 1 + BODY_H + 0.05, WALK), body: { ...faller(0, 10.2, 1 + BODY_H + 0.05, WALK).body, turned: true } };
+  const w: World = { ...begin(l), coin: FAR, mushrooms: [up, low], next: 2 };
+  let bounced = false;
+  run(w, room(l), 0.6, (x) => {
+    const b = x.mushrooms.find((m) => m.id === 0)!.body;
+    if (b.mode === 'jumping' && b.vy > 0 && !bounced) { bounced = true; assert.equal(b.turned, undefined, 'turn given back'); }
+  });
+  assert.ok(bounced, 'it bounced');
+});
+
+test('a charged mushroom launched by a bump under it is jumping at LAUNCH with no charge', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const m = onTop(0, 20.75, 'walking', WALK);
+  let w = grab({ ...begin(l), coin: FAR, mushrooms: [m, bumper(1, 20.75)], next: 2 }, 0);
+  /* Charge it first, standing it still: the bumper is held back until the hold has run. */
+  w = { ...w, mushrooms: [{ ...w.mushrooms[0]!, body: { ...w.mushrooms[0]!.body, heldMs: CHARGE_MS + 1 } }, w.mushrooms[1]!] };
+  assert.equal(charged(w.mushrooms[0]!.body), true);
+  for (let i = 0; i < 200 && w.mushrooms[0]!.body.mode === 'held'; i++) w = step(w, room(l), STEP).world;
+  const b = w.mushrooms[0]!.body;
+  assert.deepEqual([b.mode, b.vy, b.vx], ['jumping', LAUNCH, WALK]);
+  assert.equal(b.heldMs, undefined);
+  assert.equal(charged(b), false);
 });

@@ -5,7 +5,10 @@
  * - A lit `?` block bumped from below goes spent, and a mushroom rises out of its top and walks away from the side the bumper came from.
  * - Two mushrooms whose boxes overlap while moving toward each other both turn; a standing one stays. Ones moving apart are left to part.
  * - One a pointer is held on stays where it is, whatever it was doing (section 18): to the others it is a standing one, which walkers turn at
- *   and a falling one perches on, and it collects no coin. It needs no frames; let go, it resumes, or acts as a press if the hold was a tap.
+ *   and a falling one perches on, and it collects no coin. Held for CHARGE_MS it is charged: it squashes, and let go it jumps twice as high
+ *   (the `charged` event, once per hold; docs/plans/2026-12-19-mushroom-charge-design.md). It needs frames until then; let go, it resumes, or
+ *   acts as a press if the hold was a tap; cancelled, it resumes whatever it was.
+ * - A press on one in the air with speed across turns it round, once a jump: landing or a bounce gives the turn back (design, section 4).
  * - One whose foot comes down on another's top (or whose top comes up under another's foot) carries that one: the upper perches on its top while
  *   the lower squashes and springs back, then bounces up at a jump's speed plus the lower one's own rise (design, section 13).
  * - The first mushroom, lost to a pit, comes back where it started (body.ts): walking, while another is out; standing, after a game over. One
@@ -15,16 +18,16 @@
  *   EASY_COINS of a game within a plain jump, the rest anywhere in open sky (section 14). Where no tile is open, none shows until one is.
  *   A block bumped from below collects a coin on the tile just above it, as a touch would (section 17).
  * - A block bumped from below launches each standing, walking or held mushroom whose foot is on its top, any part of it over the block, at half a
- *   jump's speed and its own across (a held one's old speed, and it is no longer held), so it hops and lands as it was (section 19).
+ *   jump's speed and its own across (a held one's old speed, and it is no longer held or charged), so it hops and lands as it was (section 19).
  * - The moment no mushroom is on the banner, the game is over: the count goes to 0, and a coin out of a plain jump's reach moves into it.
  *
  * Lengths in tiles, as body.ts gives them; a `Rect` is in the layer's px from its top left (BannerToyProps.clear). Pure: no DOM, no clock;
  * chance comes from the room's `random`.
  */
 import type { BannerToyRect } from '../../../../engine/ui/types.ts';
-import { grab as grabBody, letGo as letGoBody, press as pressBody, rise, start, tick, type Body } from './body.ts';
+import { cancel as cancelBody, charged, grab as grabBody, letGo as letGoBody, press as pressBody, rise, start, tick, type Body } from './body.ts';
 import { solid, type Level } from './level.ts';
-import { BODY_H, BODY_W, BOUNCE, CLEAR_PAD, COUNTER, COIN_REACH, DRAW_H, EASY_COINS, DRAW_W, FLOAT_ROW, LAUNCH, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, BOUNCE, CHARGE_SQUASH, CLEAR_PAD, COUNTER, COIN_REACH, DRAW_H, EASY_COINS, DRAW_W, FLOAT_ROW, LAUNCH, MAX_STEPS, ROWS, SQUASH_DEPTH, SQUASH_MS, STEP, TILE, WALK } from './numbers.ts';
 
 export interface Cell { readonly col: number; readonly row: number }
 export type Rect = BannerToyRect;
@@ -93,19 +96,24 @@ export function letGo(w: World, id: number, l: Level, tap: boolean): World {
   return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
 }
 
-/** Stub (acceptance pack): the build replaces it. */
-export function cancel(w: World, _id: number): World {
-  return w;
+/** The hold on mushroom `id` ends without a release (body.ts's cancel): it resumes as it was, charged or not; one not held leaves the world as it is. */
+export function cancel(w: World, id: number): World {
+  const m = w.mushrooms.find((x) => x.id === id);
+  if (!m) return w;
+  const body = cancelBody(m.body);
+  return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
 }
 
 /**
  * How far mushroom `id` is squashed now, as a share of its height: 0, or while one perches on it, a swell to SQUASH_DEPTH and back over the perch,
- * so it springs back up as the one on it bounces. The drawing squashes it by this and lowers the one on it by as much.
+ * so it springs back up as the one on it bounces; CHARGE_SQUASH while it is held charged, the larger of the two when both. The drawing squashes
+ * it by this and lowers the one on it by as much.
  */
 export function squashOf(w: World, id: number): number {
+  const held = w.mushrooms.some((m) => m.id === id && charged(m.body)) ? CHARGE_SQUASH : 0;
   const on = w.mushrooms.find((m) => m.perch?.on === id);
-  if (!on?.perch) return 0;
-  return SQUASH_DEPTH * Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - on.perch.ms / SQUASH_MS)));
+  if (!on?.perch) return held;
+  return Math.max(held, SQUASH_DEPTH * Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - on.perch.ms / SQUASH_MS))));
 }
 
 /** How far across, in tiles, two mushrooms already in each other must overlap for the higher to be set on the other's top: more than walkers turning at a touch ever do (they turn within a step's travel, 0.05). */
@@ -121,9 +129,9 @@ function inside(l: Level, x: number, y: number): boolean {
   return false;
 }
 
-/** Whether anything moves, so the drawing needs frames. */
+/** Whether anything moves or counts a hold, so the drawing needs frames: any mushroom but a standing one or a charged hold. */
 export function busy(w: World): boolean {
-  return w.mushrooms.some((m) => m.body.mode !== 'standing' && m.body.mode !== 'held');
+  return w.mushrooms.some((m) => m.body.mode !== 'standing' && !(m.body.mode === 'held' && charged(m.body)));
 }
 
 /** A mushroom's drawing on the layer, in px. */
@@ -136,10 +144,15 @@ export function counterBox(width: number): Rect {
   return { x: width - COUNTER.right - COUNTER.width, y: COUNTER.top, width: COUNTER.width, height: COUNTER.height };
 }
 
-/** Whether a mushroom takes a press: standing or walking, with its drawing over none of the banner's content; a held one always (its pointer is already on it). */
+/**
+ * Whether a mushroom takes a press: standing or walking, or in the air with speed across and no turn used yet, with its drawing over none of the
+ * banner's content; a held one always (its pointer is already on it).
+ */
 export function pressable(m: Mushroom, r: Room): boolean {
-  if (m.body.mode === 'held') return true;
-  if (m.body.mode !== 'standing' && m.body.mode !== 'walking') return false;
+  const b = m.body;
+  if (b.mode === 'held') return true;
+  const air = (b.mode === 'jumping' || b.mode === 'falling') && b.vx !== 0 && !b.turned;
+  if (b.mode !== 'standing' && b.mode !== 'walking' && !air) return false;
   const box = drawBox(m.body, r);
   return !r.clear.some((c) => overlap(box, c));
 }
@@ -233,6 +246,7 @@ function once(w: World, r: Room, ev: Events): World {
       ev.relit.push(origin);
       continue;
     }
+    if (!charged(m.body) && charged(body)) ev.charged.push(m.id);
     kept.push({ ...m, body });
   }
   const mushrooms = [...kept, ...born];
@@ -247,7 +261,7 @@ function once(w: World, r: Room, ev: Events): World {
     const b = m.body;
     if (b.mode !== 'standing' && b.mode !== 'walking' && b.mode !== 'held') continue;
     if (!bumps.some((k) => Math.abs(b.y - (k.row + 1)) < E && b.x < k.col + 1 - E && b.x + BODY_W > k.col + E)) continue;
-    const { resumeVx = b.vx, ...rest } = b;
+    const { resumeVx = b.vx, heldMs: _h, ...rest } = b;
     mushrooms[i] = { ...m, body: { ...rest, mode: 'jumping', vy: LAUNCH, vx: resumeVx } };
   }
 
@@ -279,7 +293,8 @@ function once(w: World, r: Room, ev: Events): World {
     }
     const ms = m.perch.ms - STEP * 1000;
     if (ms > E) { mushrooms[i] = { ...m, perch: { on: m.perch.on, ms }, body: { ...m.body, y: target } }; continue; }
-    mushrooms[i] = { ...loose, body: { ...m.body, y: target, vy: BOUNCE + Math.max(0, mushrooms[j]!.body.vy), mode: 'jumping' } };
+    const { turned: _t, ...bouncer } = m.body;
+    mushrooms[i] = { ...loose, body: { ...bouncer, y: target, vy: BOUNCE + Math.max(0, mushrooms[j]!.body.vy), mode: 'jumping' } };
     ev.bounced.push(m.id);
   }
 

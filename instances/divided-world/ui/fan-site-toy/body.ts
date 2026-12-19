@@ -7,11 +7,12 @@
  * tile (col, row) fills [col, col + 1] across and [row, row + 1] up. Pure: no DOM, no clock; the caller hands each frame's seconds.
  */
 import { solid, type Level } from './level.ts';
-import { BODY_H, BODY_W, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, RISE_MS, STEP, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, CHARGE_MS, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, RISE_MS, STEP, SUPER_JUMP, WALK } from './numbers.ts';
 
 /**
  * `perched`: on another mushroom's top, held there by world.ts until it bounces; a step of its own moves it not at all. `held`: a pointer or
- * key is down on it, so it stays where it is, as a stander does, until let go.
+ * key is down on it, so it stays where it is, as a stander does, until let go; its `heldMs` counts the hold, and from CHARGE_MS it is charged
+ * (design, section 1): the next let go is a super jump. `turned`: in the air, it has used its one turn (design, section 4); landing gives it back.
  */
 export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone' | 'rising' | 'perched' | 'held';
 export interface Body {
@@ -29,8 +30,9 @@ export interface Body {
   readonly riseVx?: number;
   /** While held: the speed across it goes back to when let go (0 for one that was standing). */
   readonly resumeVx?: number;
-  /** Stub (acceptance pack): the hold's clock, and the one turn in the air. */
+  /** While held: how long, in ms of steps. */
   readonly heldMs?: number;
+  /** In the air, once a press has turned it round. */
   readonly turned?: true;
 }
 export interface Bump { readonly col: number; readonly row: number }
@@ -51,38 +53,45 @@ export function rise(cell: { readonly col: number; readonly row: number }, vx: n
   return { x: cell.col + 0.5 - BODY_W / 2, y: cell.row + 1 - BODY_H, vx: 0, vy: 0, mode: 'rising', goneMs: 0, acc: 0, riseTo: cell.row + 1, riseVx: vx };
 }
 
-/** A press: standing, it walks away from the nearer edge; walking, it jumps; in the air or gone, nothing. */
+/** A press: standing, it walks away from the nearer edge; walking, it jumps; in the air with speed across and not yet turned, it turns round; else nothing. */
 export function press(b: Body, l: Level): Body {
   if (b.mode === 'standing') {
     const facing = b.x + BODY_W / 2 > l.cols / 2 ? -1 : 1;
     return { ...b, mode: 'walking', vx: WALK * facing };
   }
   if (b.mode === 'walking') return { ...b, mode: 'jumping', vy: JUMP };
+  if ((b.mode === 'jumping' || b.mode === 'falling') && b.vx !== 0 && !b.turned) return { ...b, vx: -b.vx, turned: true };
   return b;
 }
 
 /** A pointer or key goes down on it: standing or walking, it is held where it is, remembering its speed; in any other mode, nothing (the same body). */
 export function grab(b: Body): Body {
   if (b.mode !== 'standing' && b.mode !== 'walking') return b;
-  return { ...b, mode: 'held', vx: 0, resumeVx: b.vx };
+  return { ...b, mode: 'held', vx: 0, resumeVx: b.vx, heldMs: 0 };
 }
 
-/** The hold ends: a held body goes back to standing or to walking at its old speed, and when `tap` it is then pressed; any other body is the same one. */
+/** Whether a body is held long enough to jump super (design, section 1). */
+export function charged(b: Body): boolean {
+  return b.mode === 'held' && (b.heldMs ?? 0) >= CHARGE_MS;
+}
+
+/**
+ * The hold ends: a charged body jumps at SUPER_JUMP, keeping its old speed across (tap or not); else it goes back to standing or to walking at its
+ * old speed, and when `tap` it is then pressed. Any other body is the same one.
+ */
 export function letGo(b: Body, l: Level, tap: boolean): Body {
   if (b.mode !== 'held') return b;
-  const { resumeVx = 0, ...rest } = b;
+  const { resumeVx = 0, heldMs: _h, ...rest } = b;
+  if (charged(b)) return { ...rest, mode: 'jumping', vy: SUPER_JUMP, vx: resumeVx };
   const back: Body = resumeVx === 0 ? { ...rest, mode: 'standing', vx: 0 } : { ...rest, mode: 'walking', vx: resumeVx };
   return tap ? press(back, l) : back;
 }
 
-/** Stub (acceptance pack): the build replaces it. */
-export function charged(_b: Body): boolean {
-  return false;
-}
-
-/** Stub (acceptance pack): the build replaces it. */
+/** The hold ends without a release (a cancel, a blur): a held body goes back as it was, charged or not, and never jumps; any other body is the same one. */
 export function cancel(b: Body): Body {
-  return b;
+  if (b.mode !== 'held') return b;
+  const { resumeVx = 0, heldMs: _h, ...rest } = b;
+  return resumeVx === 0 ? { ...rest, mode: 'standing', vx: 0 } : { ...rest, mode: 'walking', vx: resumeVx };
 }
 
 /** The columns a span across covers. */
@@ -107,7 +116,8 @@ export function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
     const goneMs = b.goneMs + STEP * 1000;
     return { body: goneMs >= RESPAWN_MS ? start(l) : { ...b, goneMs }, bumped: null };
   }
-  if (b.mode === 'standing' || b.mode === 'held') return { body: b, bumped: null };
+  if (b.mode === 'held') return { body: { ...b, heldMs: (b.heldMs ?? 0) + STEP * 1000 }, bumped: null };
+  if (b.mode === 'standing') return { body: b, bumped: null };
   let { x, y, vx, vy } = b;
   let mode: Mode = b.mode;
   let bumped: Bump | null = null;
@@ -148,7 +158,9 @@ export function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
     }
   }
   if (y < -BODY_H) return { body: { ...b, x, y, vx: 0, vy: 0, mode: 'gone', goneMs: 0 }, bumped };
-  return { body: { ...b, x, y, vx, vy, mode }, bumped };
+  const { turned: _t, ...rest } = b;
+  /* Landing gives the turn back. */
+  return { body: { ...(mode === 'standing' || mode === 'walking' ? rest : b), x, y, vx, vy, mode }, bumped };
 }
 
 /** A frame of `dt` real seconds: whole STEPs, at most MAX_STEPS (a frame after a long pause drops the rest), the remainder kept. */
