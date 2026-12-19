@@ -17,14 +17,20 @@
  *
  * Privacy. The deal draws on the screen's `random` and on nothing about the post's author, its caster or anyone's reactions.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { areaOfRow, bodyBox, bodyOf, placeLayer, rowOf, underBand, wordsBoxOf } from '../../../../engine/ui/cards/body.ts';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { WHERE } from '../../../../engine/ui/where.ts';
+import { dividedWorldFlags } from '../../flags.ts';
 import { seeded } from '../seeded.ts';
-import { ADS, type Ad } from './ads.ts';
+import { dealt, type Ad, type Toy, type Track } from './ads.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
+import { MUSIC_FADE_MS, musicBoard } from './music.ts';
+import { TOYS } from './toys/index.ts';
+import type { ToyProps } from './toys/types.ts';
 import './adflock.css';
 
 /** How far an arrow key moves a window, px. */
@@ -40,6 +46,44 @@ export const ENDS = 'Drag a window aside by its title bar, or close it. A new fl
 export const LENS_REPORT = "Drag any window aside by its title bar, or with the arrow keys on a focused title bar, to read what is under it. Some × buttons dodge, open another ad, or do nothing, and then the ad's small line of words closes it. An ad's button opens another ad. Closing is for this load only: the ads come back the next time the page loads.";
 const upWords = (n: number): string => `${n} ${n === 1 ? 'ad' : 'ads'} up`;
 
+/** Each window with music is a number on the page's music board; the arrival is a number too, rising with each (the board's order, not a time). */
+let musicIds = 0;
+
+/**
+ * A window's music (music.ts; lit only): its track's loop starts when the window arrives, silent. The window tells the board whether it is on screen (an IntersectionObserver on its own box; off screen until it first
+ * reports, and a page without one counts every window as on screen), and ramps the loop to 1 over `MUSIC_FADE_MS` (the slot's glide) while the board says its music plays, and to 0 while it does not. A window that
+ * closes or unmounts stops the loop, drops its observer and subscription and leaves the board, so a window that goes never silences the others.
+ */
+function useWindowMusic(track: Track | undefined, box: { readonly current: HTMLElement | null }): void {
+  const sound = useSound();
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  useEffect(() => {
+    const el = box.current;
+    if (track === undefined || !el) return;
+    const id = ++musicIds;
+    const arrived = id;
+    /* Off screen until the observer's first report says otherwise (it reports on the next frame), so a window that loads below the fold never takes the music from one in view. */
+    let inView = typeof IntersectionObserver !== 'function';
+    const loop = soundRef.current.loop(`adflock.${track}`, { id: `adflock-music-${id}` });
+    const follow = (): void => loop.setGain(musicBoard.playing() === id ? 1 : 0);
+    const stopFollowing = musicBoard.subscribe(follow);
+    const tell = (): void => musicBoard.set(id, { arrived, open: true, inView });
+    const watch = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((seen) => { const last = seen[seen.length - 1]; if (last) { inView = last.isIntersecting; tell(); } })
+      : null;
+    watch?.observe(el);
+    tell();
+    follow();
+    return () => {
+      watch?.disconnect();
+      stopFollowing();
+      musicBoard.remove(id);
+      loop.stop(MUSIC_FADE_MS);
+    };
+  }, [track, box]);
+}
+
 /** A window as the effect holds it: where it stands, how often its × has dodged, and whether its next move slides. */
 interface Win extends Placed { readonly id: number; readonly dodged: number; readonly glide: boolean }
 
@@ -49,7 +93,14 @@ const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 /** A box's size from `getBoundingClientRect`, kept finite. */
 const rect = (el: Element): DOMRect => el.getBoundingClientRect();
 
-export function AdFlockEffect({ post, plays, covered, still, moment, show, followed, children }: EffectProps) {
+/** The effect the engine draws: the flock of the pool the build deals (`dealt`: the eleven where `adflock-toys` is dark), fixed for the load. */
+export function AdFlockEffect(props: EffectProps) {
+  const [ads] = useState(() => dealt(WHERE));
+  return <AdFlock {...props} ads={ads} />;
+}
+
+/** A flock dealt from `ads`, which the gallery (Ads.stories.tsx) gives one ad at a time. */
+export function AdFlock({ ads, post, plays, covered, still, moment, show, followed, children }: EffectProps & { readonly ads: readonly Ad[] }) {
   const { settings, chance } = useKayfa();
   const random = chance.random;
   /* A moment is the post as it was at a time, drawn again each time it is shown: its flock is seeded from its play, so it is the same flock each time. A live post draws from the screen's random. */
@@ -58,11 +109,13 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, follo
   const randomRef = useRef(random);
   randomRef.current = momentRandom ?? random;
   const reduced = useMotionReduced();
+  /* The music plays where `adflock-toys` is lit, in a live post's flock: a moment and a version's still are the post as it was, and make no sound. */
+  const music = dividedWorldFlags.lit('adflock-toys', WHERE) && !still && moment === null;
   const root = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const geo = useRef<Geometry | null>(null);
   const [wins, setWins] = useState<readonly Win[] | null>(null);
-  const dealt = useRef(false);
+  const isDealt = useRef(false);
   const spawned = useRef(0);
   const next = useRef(1);
   const bars = useRef(new Map<number, HTMLElement>());
@@ -116,10 +169,10 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, follo
     const g = still || !covered ? measure() : null;
     if (still || covered || !g) return;
     geo.current = g;
-    if (dealt.current) return;
-    dealt.current = true;
-    setWins(deal(ADS, g.words, g.layer, flock, randomRef.current).map((p) => ({ ...p, id: next.current++, dodged: 0, glide: false })));
-  }, [still, covered, measure, flock]);
+    if (isDealt.current) return;
+    isDealt.current = true;
+    setWins(deal(ads, g.words, g.layer, flock, randomRef.current).map((p) => ({ ...p, id: next.current++, dodged: 0, glide: false })));
+  }, [still, covered, measure, flock, ads]);
 
   /* The row or the area changes size: the layer follows and every window is kept inside it. */
   useEffect(() => {
@@ -225,13 +278,19 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, follo
   /** Another ad on the words, if this load has spawns left. */
   const spawn = (): void => {
     const g = geo.current;
-    if (!g || spawned.current >= flock.spawns || ADS.length === 0) return;
+    if (!g || spawned.current >= flock.spawns || ads.length === 0) return;
     spawned.current++;
     const r = randomRef.current;
-    const pick = ADS[Math.floor(r() * ADS.length)]!;
+    const pick = ads[Math.floor(r() * ads.length)]!;
     const more = scatter(pick, g.words, g.layer, r);
     setWins((was) => [...(was ?? []), { ...more, id: next.current++, dodged: 0, glide: false }]);
   };
+
+  /* What a toy is handed is the same function on every render, so a toy may depend on it without restarting on a drag. */
+  const spawnRef = useRef(spawn);
+  spawnRef.current = spawn;
+  const stableSpawn = useCallback((): void => spawnRef.current(), []);
+  const stableRandom = useCallback((): number => randomRef.current(), []);
 
   const press = (w: Win): void => {
     const g = geo.current;
@@ -274,7 +333,7 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, follo
       {children}
       <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
-          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced}
+          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still} music={music} random={stableRandom} spawn={stableSpawn}
             onPress={() => press(w)} onCta={spawn} onNoThanks={() => close(w.id)} onRaise={() => raise(w.id)}
             onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
         ))}
@@ -284,19 +343,23 @@ export function AdFlockEffect({ post, plays, covered, still, moment, show, follo
 }
 
 interface WindowProps {
-  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly bar: (el: HTMLElement | null) => void;
+  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly still: boolean; readonly music: boolean; readonly random: () => number; readonly spawn: () => void; readonly bar: (el: HTMLElement | null) => void;
   readonly onPress: () => void; readonly onCta: () => void; readonly onNoThanks: () => void; readonly onRaise: () => void;
   readonly onBarDown: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarMove: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarUp: () => void;
   readonly onBarKey: (e: ReactKeyboardEvent<HTMLElement>) => void;
 }
 
 /** One pop-up window. Its level is its place among the windows, a small number: the layer is its own context, far under the row's levels. */
-function AdWindow({ win, level, maxH, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
+function AdWindow({ win, level, maxH, reduced, still, music, random, spawn, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
   const { ad } = win;
   const title = useId();
   const image = ad.art.includes('/');
+  /* A toy may take the call to action for a while (`setCta`): its words and what a press does. Null is the ad's own. */
+  const [cta, setCta] = useState<{ words: string; press(): void } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useWindowMusic(music ? ad.music : undefined, box);
   return (
-    <div role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} data-kb-obstacle="" onPointerDown={onRaise}
+    <div ref={box} role="dialog" aria-labelledby={title} className={`dw-ad dw-ad-${ad.look}`} data-size={ad.size === 'large' ? 'large' : undefined} data-kb-obstacle="" onPointerDown={onRaise}
       style={{ left: px(win.x), top: px(win.y), zIndex: level, ...(maxH !== undefined ? { maxHeight: px(maxH) } : {}), ...(win.glide ? { transition: 'left .18s, top .18s' } : {}), width: sizeOf(ad, Infinity).w }}>
       <div ref={bar} className="dw-ad-tb" role="group" tabIndex={0} aria-label={`${ad.title}, title bar: drag it, or press an arrow key, to move this window`}
         onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} onKeyDown={onBarKey}>
@@ -304,11 +367,22 @@ function AdWindow({ win, level, maxH, bar, onPress, onCta, onNoThanks, onRaise, 
         <button type="button" className="dw-ad-x" data-tiny={ad.decoy === 'nothanks' ? '' : undefined} aria-label={`Close ${ad.title}`} onClick={(e) => { e.stopPropagation(); onPress(); }}>×</button>
       </div>
       <div className="dw-ad-bd">
-        <div className="dw-ad-art" aria-hidden="true">{image ? <img src={ad.art} alt="" /> : ad.art}</div>
-        <div>{ad.text}</div>
-        <button type="button" className="dw-ad-cta" onClick={onCta}>{ad.cta}</button>
+        {ad.toy
+          ? <Suspense fallback={<div className="dw-ad-stage" />}><ToyOf ad={ad} toy={ad.toy} reduced={reduced} random={random} still={still} spawn={spawn} setCta={setCta} /></Suspense>
+          : <div className="dw-ad-art" aria-hidden="true">{image ? <img src={ad.art} alt="" /> : ad.art}</div>}
+        {ad.text !== '' ? <div>{ad.text}</div> : null}
+        <button type="button" className="dw-ad-cta" onClick={cta ? cta.press : onCta}>{cta ? cta.words : ad.cta}</button>
         {ad.decoy === 'nothanks' && ad.noThanks ? <button type="button" className="dw-ad-nt" onClick={onNoThanks}>{ad.noThanks}</button> : null}
       </div>
     </div>
   );
+}
+
+/** An ad's toy, by its kind. The registry's types are per kind; a window holds whichever kind its ad names, so the props are read as the union's. */
+export function ToyOf(props: ToyProps<Toy>) {
+  const Component = TOYS[props.toy.kind] as ComponentType<ToyProps<Toy>>;
+  /* A toy that goes (its window closed, or its component swapped) gives the call to action back: the window never keeps words for a toy that is not there. */
+  const { setCta } = props;
+  useEffect(() => () => setCta(null), [setCta]);
+  return <Component {...props} />;
 }

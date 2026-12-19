@@ -96,6 +96,21 @@ describe('Desktop while the window is away', () => {
     expect(container.querySelector('button.kb-taskbar-item')).toBeNull();
   });
 
+  test('the icon on Close and the item on Minimize take focus without scrolling the page', () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      state = 'closed';
+      const closed = world();
+      expect(focus.mock.contexts.at(-1)).toBe(closed.container.querySelector('button.kb-desktop-icon'));
+      expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }]);
+      closed.unmount();
+      state = 'minimized';
+      const minimized = world();
+      expect(focus.mock.contexts.at(-1)).toBe(minimized.container.querySelector('button.kb-taskbar-item'));
+      expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }]);
+    } finally { focus.mockRestore(); }
+  });
+
   test('open and not windowed: nothing at all', () => {
     state = 'open';
     windowed = false;

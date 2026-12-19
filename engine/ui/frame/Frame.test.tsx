@@ -235,10 +235,13 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(decl(at('.kb-hud-aura'), 'grid-row')).toBe('1');
     expect(decl(at('.kb-hud-aura'), 'grid-column')).toBe('1 / -1');
     expect(decl(at('.kb-hud-aura'), 'justify-self')).toBe('center');
-    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    /* The bell, Menu and Hand are the buttons' cluster's (`.kb-hud-side`, issue #2018), in its one row; the cluster is in the bar's controls row. */
+    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-side']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in the cluster's row`).toBe('1');
     expect(decl(at('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 1)');
     expect(decl(at('.kb-hud-orbs-note'), 'grid-column')).toBe('1 / -1');
-    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} one row lower at larger text`).toBe('var(--kb-hud-buttons-row, 3)');
+    expect(decl(big('.kb-hud-side'), 'grid-row'), 'the buttons\' cluster one row lower at larger text').toBe('var(--kb-hud-buttons-row, 3)');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} keeps the cluster's row at larger text`).toBeUndefined();
     expect(decl(big('.kb-hud-swap'), 'grid-row')).toBeUndefined();
     expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 2)');
     expect(big('.kb-hud-aura')).toEqual([]);
@@ -943,11 +946,13 @@ describe('the hand', () => {
     setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Hand, 3 postcards' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: 'Stick Around, Sweet, Cast, common postcard' }));
-    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Stick Around is armed. Press Play Stick Around on a post, the dashed + mark beside its date, to play it there, or Esc to put it back.');
+    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Stick Around is armed. Press Play Stick Around on a post, the dashed + mark beside its date, to play it there, or press the armed card or Esc to put it back.');
     /* Arming put the hand away (the Main board's modal); the button keeps its words, and the armed card stands over it as the peek. */
     expect(screen.getByRole('button', { name: 'Hand, 3 postcards' })).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelector('.kb-hand-peek')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: /^Armed/u })).toBeNull();
+    /* The only button named Armed is the peek's: the hand button is not renamed. */
+    expect(screen.getAllByRole('button', { name: 'Armed · Stick Around, press to put it back' })).toHaveLength(1);
+    expect(document.querySelector('.kb-hand-peek')!.contains(screen.getByRole('button', { name: 'Armed · Stick Around, press to put it back' }))).toBe(true);
   });
   test('Close the hand closes it', async () => {
     width(390);
@@ -1746,6 +1751,240 @@ describe('the title bar: the frame wears it', () => {
     expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
     expect(document.querySelector('.kb-window-status')).toHaveTextContent('');
     await waitFor(() => expect(document.activeElement).toBe(within(group()).getByRole('button', { name: 'Minimize' })));
+  });
+
+  describe('the caption travels (Task 5)', () => {
+    /* A browser that animates: each animation waits until the test finishes it. */
+    let runs: { done: () => void; frames: Keyframe[] }[];
+    /* Where each part stands: the title bar, the item, the icon's picture, and the window's own left and width (the probe). */
+    let boxes: Record<string, [number, number, number, number]>;
+    beforeEach(() => {
+      runs = [];
+      boxes = { 'kb-titlebar': [10, 0, 800, 18], 'kb-taskbar-item': [100, 700, 150, 30], 'kb-desktop-icon-img': [20, 50, 32, 32], 'kb-zoom-probe': [6, 0, 808, 0] };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const key = Object.keys(boxes).find((k) => (k === 'kb-desktop-icon-img' ? this.matches('.kb-desktop-icon img') : this.classList.contains(k)));
+        const [left, top, width, height] = key ? boxes[key]! : [0, 0, 0, 0];
+        return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+      document.documentElement.setAttribute('data-kb-motion', 'full');
+      (Element.prototype as { animate?: unknown }).animate = function (frames: Keyframe[]) {
+        let done!: () => void;
+        const finished = new Promise<void>((r) => { done = r; });
+        runs.push({ done, frames });
+        return { finished, cancel: () => done() };
+      };
+    });
+    afterEach(() => { delete (Element.prototype as { animate?: unknown }).animate; });
+    const item = () => document.querySelector<HTMLElement>('button.kb-taskbar-item')!;
+    const away = () => document.documentElement.getAttribute('data-kb-window');
+
+    test('Minimize takes the window away at once and the item stays unseen until the zoom ends', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      expect(away()).toBe('minimized');
+      expect(runs).toHaveLength(1);
+      expect(item().style.opacity).toBe('0');
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      await waitFor(() => expect(document.activeElement).toBe(item()));
+    });
+
+    test('the item brings the window back only when its zoom resolves, and a press during the zoom is ignored', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      await userEvent.click(item());
+      expect(runs).toHaveLength(2);
+      expect(away(), 'still away while it travels').toBe('minimized');
+      await userEvent.click(item());
+      expect(runs, 'the press during the zoom starts nothing').toHaveLength(2);
+      await act(async () => { runs[1]!.done(); });
+      await waitFor(() => expect(away()).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(within(group()).getByRole('button', { name: 'Minimize' })));
+    });
+
+    test('a press on the item while Minimize\'s own zoom still runs is not lost: the window comes back when that zoom ends and its own has run', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await userEvent.click(item());
+      expect(runs, 'the restore waits for the minimize zoom').toHaveLength(1);
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(runs).toHaveLength(2));
+      expect(away()).toBe('minimized');
+      await act(async () => { runs[1]!.done(); });
+      await waitFor(() => expect(away()).toBeNull());
+    });
+
+    test('a press that waits on Minimize\'s zoom and is overtaken by a move starts nothing: no zoom flies over the open window', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await userEvent.click(item());
+      expect(runs, 'the press waits on the minimize zoom').toHaveLength(1);
+      act(() => window.history.back());
+      await waitFor(() => expect(away()).toBeNull());
+      await act(async () => { await Promise.resolve(); });
+      expect(runs, 'the waiting press starts no zoom once the window is back by the move').toHaveLength(1);
+      expect(away()).toBeNull();
+    });
+
+    test('two presses on the item while Minimize\'s zoom runs bring one zoom back, not two', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await userEvent.click(item());
+      await userEvent.click(item());
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(runs).toHaveLength(2));
+      await act(async () => { await Promise.resolve(); });
+      expect(runs, 'the second waiting press finds the zoom back running').toHaveLength(2);
+      await act(async () => { runs[1]!.done(); });
+      await waitFor(() => expect(away()).toBeNull());
+    });
+
+    test('a move that brings the window back during the zoom back ends that zoom: no caption flies over the open window', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      await userEvent.click(item());
+      expect(runs).toHaveLength(2);
+      expect(document.querySelector('.kb-zoom')!.hasAttribute('data-kb-zooming')).toBe(true);
+      act(() => window.history.back());
+      await waitFor(() => expect(away()).toBeNull());
+      expect(document.querySelector('.kb-zoom')!.hasAttribute('data-kb-zooming'), 'the caption is gone the moment the window is back').toBe(false);
+    });
+
+    const px = (b: [number, number, number, number]): Keyframe => ({ left: `${b[0]}px`, top: `${b[1]}px`, width: `${b[2]}px`, height: `${b[3]}px` });
+
+    test('the caption goes from the bar\'s box to the item\'s, and back from the item\'s box to the bar\'s, moved by a resize of the window', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      expect(runs[0]!.frames).toEqual([px(boxes['kb-titlebar']!), px(boxes['kb-taskbar-item']!)]);
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      boxes['kb-zoom-probe'] = [0, 0, 908, 0];
+      await userEvent.click(item());
+      expect(runs[1]!.frames).toEqual([px(boxes['kb-taskbar-item']!), px([4, 0, 900, 18])]);
+    });
+
+    test('the icon\'s picture is where the zoom back starts', async () => {
+      window.history.replaceState(null, '', '/');
+      document.head.insertAdjacentHTML('beforeend', '<link rel="icon" href="/icon.png">');
+      setup();
+      await hud();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      fireEvent.doubleClick(document.querySelector('button.kb-desktop-icon')!);
+      document.head.querySelectorAll('link[rel="icon"]').forEach((l) => l.remove());
+      expect(runs[0]!.frames).toEqual([px(boxes['kb-desktop-icon-img']!), px(boxes['kb-titlebar']!)]);
+    });
+
+    test('a zoom whose animation never ends is ended by the timer: the item is shown and the window comes back', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      expect(item().style.opacity).toBe('0');
+      await waitFor(() => expect(item().style.opacity).toBe(''), { timeout: 2000 });
+      await userEvent.click(item());
+      await waitFor(() => expect(away()).toBeNull(), { timeout: 2000 });
+    });
+
+    test('a zoom back that a move outlived does not reopen the window over a later Minimize', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      await userEvent.click(item());
+      expect(runs).toHaveLength(2);
+      act(() => window.history.back());
+      await waitFor(() => expect(away()).toBeNull());
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      expect(away()).toBe('minimized');
+      await act(async () => { runs[1]!.done(); });
+      await waitFor(() => expect(runs.length).toBeGreaterThan(2));
+      expect(away(), 'the old zoom\'s end did not open the window').toBe('minimized');
+      expect(item().style.opacity, 'and did not show the item early').toBe('0');
+      await act(async () => { runs[2]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      expect(away()).toBe('minimized');
+    });
+
+    test('a move that opens the window while Minimize\'s zoom runs drops it: nothing stays hidden, running or reopens', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      act(() => window.history.back());
+      await waitFor(() => expect(away()).toBeNull());
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await act(async () => { runs[0]!.done(); });
+      await act(async () => { runs[1]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      await userEvent.click(item());
+      expect(runs.length, 'the press starts the zoom back').toBe(3);
+    });
+
+    test('the icon brings the window back after its picture\'s zoom, and Close does not zoom', async () => {
+      window.history.replaceState(null, '', '/');
+      setup();
+      await hud();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      expect(away()).toBe('closed');
+      expect(runs).toHaveLength(0);
+      const icon = document.querySelector<HTMLElement>('button.kb-desktop-icon')!;
+      fireEvent.doubleClick(icon);
+      expect(runs).toHaveLength(1);
+      expect(away()).toBe('closed');
+      fireEvent.doubleClick(icon);
+      expect(runs).toHaveLength(1);
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(away()).toBeNull());
+    });
+
+    test('a resize while the window is open reads the bar again, so the icon\'s zoom after Close lands where the bar now is', async () => {
+      window.history.replaceState(null, '', '/');
+      setup();
+      await hud();
+      boxes['kb-titlebar'] = [40, 0, 700, 18];
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      fireEvent.doubleClick(document.querySelector<HTMLElement>('button.kb-desktop-icon')!);
+      expect(runs[0]!.frames[1]).toEqual(px([40, 0, 700, 18]));
+    });
+
+    test('a resize while the window is away does not read the bar, which is not laid out then', async () => {
+      window.history.replaceState(null, '', '/');
+      setup();
+      await hud();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      /* Not laid out, the bar measures nothing. */
+      boxes['kb-titlebar'] = [0, 0, 0, 0];
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      fireEvent.doubleClick(document.querySelector<HTMLElement>('button.kb-desktop-icon')!);
+      expect(runs[0]!.frames[1], 'the bar\'s place is the box read while open').toEqual(px([10, 0, 800, 18]));
+    });
+
+    test('reduced motion: nothing travels and the states change at once', async () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      expect(item().style.opacity).toBe('');
+      await userEvent.click(item());
+      expect(away()).toBeNull();
+      expect(runs).toHaveLength(0);
+    });
   });
 
   test('Close on the Index closes at once, and the icon (focused, selected) brings the window back to the Index', async () => {

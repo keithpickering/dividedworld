@@ -93,8 +93,24 @@ import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
 import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
 import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
+import mayhem from './sounds/music/mayhem.mp3?url';
+import overdrive from './sounds/music/overdrive.mp3?url';
+import { MUSIC_FADE_MS } from './adflock/music.ts';
 import { GLASS_URLS } from './glass-urls.ts';
 import boardNavigate from './sounds/board/board-navigate.wav?url';
+import adflockChord from './sounds/adflock/adflock-chord.wav?url';
+import adflockDing from './sounds/adflock/adflock-ding.wav?url';
+import adflockChimes from './sounds/adflock/adflock-chimes.wav?url';
+import adflockError from './sounds/adflock/adflock-error.wav?url';
+import adflockSqueak from './sounds/adflock/adflock-squeak.wav?url';
+import adflockGrowl from './sounds/adflock/adflock-growl.wav?url';
+import adflockStomploop from './sounds/adflock/adflock-stomp-loop.wav?url';
+import adflockWhoosh from './sounds/adflock/adflock-whoosh.wav?url';
+import adflockBlip from './sounds/adflock/adflock-blip.wav?url';
+import adflockBonk from './sounds/adflock/adflock-bonk.wav?url';
+import adflockWhiff from './sounds/adflock/adflock-whiff.wav?url';
+import adflockFanfare from './sounds/adflock/adflock-fanfare.wav?url';
+import adflockWahwah from './sounds/adflock/adflock-wahwah.wav?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -120,10 +136,10 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
-const slot = (key: string, file: string, src: string, caption: string, ink: string, captionKind: CaptionKind, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
+const slot = (key: string, file: string, src: string, caption: string, ink: string, captionKind: CaptionKind, { loop, level = 1, tone, glideMs, resonance, loopFrom, bus = 'game' }: { readonly loop?: true; readonly loopFrom?: number; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
-  return Object.freeze({ key, src, bus, caption, captionKind, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
+  return Object.freeze({ key, src, bus, caption, captionKind, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}), ...(loopFrom !== undefined ? { loopFrom } : {}) });
 };
 /** The gain of a landing throw: the air is played as the file was made, the file holding its own mix under the hit (as GLASS_LEVEL and BOARD_LEVEL are levels and not loudnesses); the manifest's loudness would bring it up to the hit's. */
 export const LANDING_THROW_GAIN = 1;
@@ -145,6 +161,8 @@ export const GLASS_LEVEL = 0.5;
 export const GLASS_MENU_LEVEL = 0.5;
 /** The board's click (docs/plans/2026-12-16-board-click-plan.md, Task 3): the level of board.navigate, a knob of its own. The file is the sound card's whole signal, so this is a level and not its measured loudness; the owner sets it by ear. */
 export const BOARD_LEVEL = 1;
+/** AdFlock's sounds (docs/plans/2026-12-19-adflock-toys-plan.md, Task 4): the level of every `adflock.` slot, a knob of its own. The files hold the bench's mix (docs/research/2026-12-19-adflock-toys/bench.html), so this is a level and not their measured loudness; the owner sets it by ear. */
+export const ADFLOCK_LEVEL = 0.6;
 const glassUrl = (name: string): string => {
   const url = GLASS_URLS[name];
   if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
@@ -206,6 +224,12 @@ const WHOOPS_GOOP_LEVEL = 0.4;
 /** The ink's splat: tuned by ear (design section 5). */
 const WHOOPS_SPLAT_LEVEL = 0.6;
 
+/**
+ * AdFlock's cracktro music (docs/plans/2026-12-19-adflock-toys-plan.md, Task 6): the two tracks play as the files were mixed, brought to TARGET_LUFS by their measured loudness (gainOf:
+ * -7.5 dB for Mayhem, -6.4 dB for Overdrive, the manifest's -10.5 and -11.6 LUFS), times this knob, which is 1. Each loops from the start of bar 8 (docs/research/2026-12-19-adflock-toys/README.md), and
+ * its gain follows the window's fade over `MUSIC_FADE_MS`: a time constant of a third of it, which brings a gain change to 95% in the fade.
+ */
+export const ADFLOCK_MUSIC_LEVEL = 1;
 /**
  * Fan Site's banner toy (docs/plans/2026-12-07-fan-site-banner-design.md, sections 12 to 14): sounds the board itself makes, apart from the game, so they are on the
  * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
@@ -310,7 +334,24 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
+    slot('adflock.mayhem', 'music/mayhem.mp3', mayhem, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.715692, glideMs: MUSIC_FADE_MS / 3 }),
+    slot('adflock.overdrive', 'music/overdrive.mp3', overdrive, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.717891, glideMs: MUSIC_FADE_MS / 3 }),
     ...glassSlots,
+    /* AdFlock's pop-ups, its Wiggler, its keygen and its catch games (the toys play them; ui/adflock/sounds.ts builds the alerts' keys); adflock.click is the board's click file again, at AdFlock's own level. */
+    Object.freeze({ key: 'adflock.chord', src: adflockChord, bus: 'game', caption: 'Pop-up chord', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.ding', src: adflockDing, bus: 'game', caption: 'Pop-up ding', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.chimes', src: adflockChimes, bus: 'game', caption: 'Pop-up chimes', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.error', src: adflockError, bus: 'game', caption: 'Error thunk', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.click', src: boardNavigate, bus: 'game', caption: 'Click', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.squeak', src: adflockSqueak, bus: 'game', caption: 'Wiggler squeaks', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.growl', src: adflockGrowl, bus: 'game', caption: 'Wiggler growls', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.stomp', src: adflockStomploop, bus: 'game', caption: 'Wiggler stomps', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL, loop: true }),
+    Object.freeze({ key: 'adflock.whoosh', src: adflockWhoosh, bus: 'game', caption: 'Wiggler launches', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.blip', src: adflockBlip, bus: 'game', caption: 'Keygen blips', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.bonk', src: adflockBonk, bus: 'game', caption: 'Bonk', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.whiff', src: adflockWhiff, bus: 'game', caption: 'Whiff', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.fanfare', src: adflockFanfare, bus: 'game', caption: 'Winner fanfare', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
+    Object.freeze({ key: 'adflock.wahwah', src: adflockWahwah, bus: 'game', caption: 'Wah-wah', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'board.navigate', src: boardNavigate, bus: 'interface', caption: 'Page click', captionKind: 'incidental', ink: '', gain: BOARD_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 'important', 0.35),

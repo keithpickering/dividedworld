@@ -1476,6 +1476,123 @@
     "sha256": "d40903fb7878514cf3d3caa28450d062ab3f8e2eeafb62a784599523aaf7cfff"
   },
   {
+    "file": "adflock/adflock-chord.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -15.2,
+    "peak": -1.8,
+    "sha256": "65b7833235cdfa788f16f9d4d3cb32a002865b74feb36a42b81a0109f1fbb310"
+  },
+  {
+    "file": "adflock/adflock-ding.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -15.9,
+    "peak": -1.9,
+    "sha256": "4db3176c149c17f1853c316bed267c8d749f3cc6447e99c90ab7d4559792a07a"
+  },
+  {
+    "file": "adflock/adflock-chimes.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -14.5,
+    "peak": -1.9,
+    "sha256": "d7b67235dc3665c56d97fabe7fa062bdae97d3780c83305eda42559cd0baa65e"
+  },
+  {
+    "file": "adflock/adflock-error.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -14.7,
+    "peak": -2.2,
+    "sha256": "90e05bc0b61e7541a48a6be7e4a1f59f3df74791a0f5b48aa2aa27c5b20c2461"
+  },
+  {
+    "file": "adflock/adflock-squeak.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -2,
+    "sha256": "012222dc60f750b678eb965e00f125018bc5b683c71d0ae6456fe67bb6934dea"
+  },
+  {
+    "file": "adflock/adflock-growl.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -10.5,
+    "peak": -1.9,
+    "sha256": "6c417a8ca27faf68083b3c73a8009390677336159efaf002d80194fbedaea2aa"
+  },
+  {
+    "file": "adflock/adflock-stomp-loop.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -17.2,
+    "peak": -2.2,
+    "sha256": "e965e71408d940c063dd325056ba8850e6485c31919bf5550b1ab5b061c05106"
+  },
+  {
+    "file": "adflock/adflock-whoosh.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -15.5,
+    "peak": -1.8,
+    "sha256": "55f9d36500307cc996e7aa5c30afdd215d60618110283148f8322214a6ec8b0c"
+  },
+  {
+    "file": "adflock/adflock-blip.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -0.1,
+    "sha256": "3f71214c3d27d50b6de3d8ba25b16ebda51961c9c462b3857c4cc3eff6449a44"
+  },
+  {
+    "file": "adflock/adflock-bonk.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -2.8,
+    "sha256": "09d21eda82a5f7cba0f1ca5decf6b7ad480ec173b64a33a37782d350faa9ccc2"
+  },
+  {
+    "file": "adflock/adflock-whiff.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -1.5,
+    "sha256": "729e1b063cbcf9f2e0e6e087f2b0f1167fc51d97e836791c294bf448dcf98d36"
+  },
+  {
+    "file": "adflock/adflock-fanfare.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -10.4,
+    "peak": -1.9,
+    "sha256": "d92150ca6b62e25ec90361c84ac383e2f027116f60897ad2e65ea58432499cce"
+  },
+  {
+    "file": "adflock/adflock-wahwah.wav",
+    "source": "Synthesized by ui/sounds/adflock/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -8.1,
+    "peak": -2,
+    "sha256": "86f50484c8898ae07fb73acbc9e4fe9ca3d29a3068596b753712a80aa4047049"
+  },
+  {
     "file": "board/board-navigate.wav",
     "source": "Synthesized by ui/sounds/board/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
@@ -1555,5 +1672,23 @@
     "lufs": -23.4,
     "peak": -4,
     "sha256": "085bf69cdd8ee1cd27e1fd39d2b31d33c032585637f8df3a36ab5d462aedede3"
+  },
+  {
+    "file": "music/mayhem.mp3",
+    "source": "ElevenLabs Music",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -10.5,
+    "peak": 0,
+    "sha256": "c3c1194ff13a93df582174cbce56c377af2d9591d6303c1bdb62260d8407d707"
+  },
+  {
+    "file": "music/overdrive.mp3",
+    "source": "ElevenLabs Music",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -11.6,
+    "peak": 0.4,
+    "sha256": "8c86df79a2a2f7bb1ce2b44914f3c0a9445a135c343dcae238acf5255c62909a"
   }
 ]

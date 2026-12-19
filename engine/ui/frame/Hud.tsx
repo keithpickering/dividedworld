@@ -48,7 +48,8 @@
  * Every close (that press, Esc, the Close the hand button, the hand button, arming a card) returns focus to the hand button. On the phone Tab and Shift+Tab
  * wrap inside the dialog (the cards, the Close button and the Vending Machine button), since the Hand leaves Tab alone there.
  * Arming a card closes the hand and, on the Main board, leaves the armed card's postcard peeking from behind
- * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the phone
+ * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the peek is
+ * a button, and a press on it puts the card back and focuses the hand button; the phone
  * draws no peek, since a post's + mark stands there, and its hand button carries the armed card's name instead. Pressing
  * the armed card in the hand puts it back and leaves the hand open, on both.
  *
@@ -688,8 +689,11 @@ export function Hud() {
    */
   const peeked = wide && !handOpen && armed !== null ? faces.find((f) => f.key === armed) ?? null : null;
   const modal = handOpen;
-  const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
-  const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
+  const cardName = armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
+  /* One function makes the armed card's words, for the phone's hand button and for the Main board's peek button alike. */
+  const armedWords = cardName !== null ? `${playing ? 'Playing' : 'Armed'} · ${cardName}, press to put it back` : null;
+  const armedName = !wide ? cardName : null;
+  const handName = !wide && armedWords !== null ? armedWords : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   /* The wallet as it is settled is past its cap when an estimate runs over it (the same reading as the orbs' own note, which the Phone board's HUD draws here). */
   const walletCap = player.wallet?.cap ?? settings.walletCap;
   const pastCap = player.wallet !== null && pastTheCap(player.wallet.balance, player.pending, walletCap);
@@ -728,10 +732,19 @@ export function Hud() {
         </Pane>
       )}
       {signedIn && peeked && (
-        <div className="kb-hand-peek" aria-hidden="true" style={{ '--kb-fan-z': 1 } as CSSProperties}>
+        <div className="kb-hand-peek" style={{ '--kb-fan-z': 1 } as CSSProperties}>
+          {/*
+            * The card stands as a picture, and an empty button over it takes the press: a press (never the second press of a double click, which armed
+            * the arc's rightmost card under it) puts the card back and returns focus to the hand button. The button holds none of the drawn words, so
+            * its name is the whole of what it says (WCAG 2.5.3: the words drawn inside a button are read as its label, hidden or not).
+            */}
           <div className="kb-hand-peek-card">
-            <Postcard face={peeked} size="fan" armed />
-            <span className="kb-hand-armed kb-glass-skew-tag"><span className="kb-glass-upright">{playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post'}</span></span>
+            <button type="button" className="kb-hand-peek-press" aria-label={armedWords ?? undefined} onClick={(e) => { if (e.detail > 1) return; play.arm(null); handButton.current?.focus(); }} />
+            <Postcard face={peeked} size="fan" armed aria-hidden="true" />
+            <span className="kb-hand-armed kb-glass-skew-tag" aria-hidden="true">
+              <span className="kb-glass-upright kb-hand-armed-rest">{playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post'}</span>
+              <span className="kb-glass-upright kb-hand-armed-put">Put it back</span>
+            </span>
           </div>
         </div>
       )}
@@ -922,6 +935,8 @@ export function Hud() {
                         ? <span className="kb-hud-hand-armed kb-glass-display-face kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
                         : <><span className="kb-glass-display-face kb-glass-upright">Hand</span> <span className={`kb-hud-hand-count ${wide ? '' : 'kb-glass-display-face '}kb-glass-upright kb-num`}>{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
+                    {/* The phone's default hand words, unseen: they hold the cluster's last column at the default hand's width while a card is armed, so arming changes no width (frame.css, `.kb-hud-side`). The dot stands over the button, out of its flow, so it is not held. */}
+                    {!wide && <span className="kb-hud-hand-hold" aria-hidden="true"><span className="kb-glass-display-face">Hand</span> <span className="kb-glass-display-face kb-num">{held}</span></span>}
                   </div>
                 </div>
               )}
