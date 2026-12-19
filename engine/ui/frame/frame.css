@@ -2574,7 +2574,7 @@ button.kb-hud-secret:hover {
   border: 0;
   background: none;
   color: var(--kb-tb-white);
-  font: 11px/1.2 var(--kb-font-chrome);
+  font: var(--kb-size-chrome)/1.2 var(--kb-font-chrome);
   text-align: center;
   cursor: default;
   z-index: 1;
@@ -2617,7 +2617,7 @@ button.kb-hud-secret:hover {
   background: var(--kb-meter-face);
   box-shadow: var(--kb-sb-bevel);
   color: var(--kb-tb-black);
-  font: 11px/1 var(--kb-font-chrome);
+  font: var(--kb-size-chrome)/1 var(--kb-font-chrome);
   cursor: default;
   z-index: 1;
 }
