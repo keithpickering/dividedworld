@@ -416,6 +416,17 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     expect(typed()).toBe('a [B] ');
   });
 
+  test('an inverse form on a post with no line colors is drawn on the phosphor ink, and the ghosts of the words it stands for draw no empty piece', () => {
+    mount({ body: 'a bb', runs: [run(2, 4, { text: '[B]', ink: 'inverse' }, 'replace')] });
+    mash(6);
+    expect(typed()).toBe('a [B]');
+    const form = document.querySelector<HTMLElement>('[data-kb-slog-shown] .dw-slog-inverse')!;
+    expect(form.textContent).toBe('[B]');
+    expect(form.getAttribute('style')).toContain('var(--dw-slog-ink)');
+    const empty = [...document.querySelectorAll('[data-kb-slog-out] [data-kb-slog-at]')].filter((e) => e.textContent === '' && e.childNodes.length === 0);
+    expect(empty).toHaveLength(0);
+  });
+
   test('a play landing before the cursor keeps the place: the same words of the post are out, and the form before them is drawn', () => {
     const first = mount({ body: 'a b c d' });
     mash(4);
