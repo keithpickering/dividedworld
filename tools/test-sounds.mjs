@@ -6,7 +6,7 @@
  * The guard fails an instance's ui/sounds/ folder that holds an .mp3 with no manifest entry, an entry
  * with no file, an entry with a blank or missing source, license or maker, two entries for one file, a
  * file over 300 KB, or a file that is not an MP3 (docs/plans/2026-11-11-laugh-track-plan.md, Task 6), and
- * a generated subfolder (a make.mjs and the WAVs it writes) that holds anything else, a WAV with no entry, over 300 KB or with no RIFF/WAVE header, and an entry whose lufs, peak or sha256 is missing, mistyped or not the file's (docs/plans/2026-11-12-laugh-track-band-plan.md, Task 2).
+ * a `music/` subfolder (MP3s up to 1 MiB, listed, nothing else in it; docs/plans/2026-12-19-adflock-toys-plan.md, Task 2), a generated subfolder (a make.mjs and the WAVs it writes) that holds anything else, a WAV with no entry, over 300 KB or with no RIFF/WAVE header, and an entry whose lufs, peak or sha256 is missing, mistyped or not the file's (docs/plans/2026-11-12-laugh-track-band-plan.md, Task 2).
  * This reads no file in the repository: each case writes a repository-shaped scratch folder in
  * os.tmpdir() and runs the check's function over it, and once the command, whose exit code is what
  * the build reads.
@@ -132,6 +132,17 @@ red('a directory named like a wav', scratch({ 'x.wav': null }, []), /x\.wav.*is 
   check('a make.mjs that is a directory is reported once', faults.filter((f) => /make\.mjs/.test(f)).length === 1 && /make\.mjs.*is not a regular file/.test(faults.join('|')), faults.join(' | '));
   fs.rmSync(root, { recursive: true, force: true });
 }
+/* music/ is the one other subfolder: MP3s up to 1 MiB, listed as music/<name>.mp3, with no make.mjs. */
+const MUSIC_MAX = 1024 * 1024;
+const mp3Of = (size) => Buffer.concat([ID3, Buffer.alloc(size - ID3.length)]);
+red('a music mp3 one byte over 1 MiB', scratch({ 'music/a.mp3': mp3Of(MUSIC_MAX + 1) }, [entry('music/a.mp3', {}, mp3Of(MUSIC_MAX + 1))]), /music\/a\.mp3.*is over 1 MiB/);
+red('a wav in music/', scratch({ 'music/a.wav': WAV }, [entry('music/a.wav', {}, WAV)]), /music\/a\.wav.*is not an \.mp3 file/);
+red('a make.mjs in music/', scratch({ 'music/make.mjs': MAKE }, []), /music\/make\.mjs.*is not an \.mp3 file/);
+red('a folder inside music/', scratch({ 'music/deeper': null }, []), /music\/deeper.*is not a regular file/);
+red('a music mp3 not in the manifest', scratch({ 'music/a.mp3': ID3 }, []), /music\/a\.mp3.*has no manifest entry/);
+red('a manifest row for a music mp3 with no file', scratch({}, [entry('music/x.mp3')]), /music\/x\.mp3.*names no file in the folder/);
+red('a music file that is not an MP3', scratch({ 'music/a.mp3': WAV }, [entry('music/a.mp3', {}, WAV)]), /music\/a\.mp3.*is not an MP3/);
+red('a 400 KB mp3 at the top', scratch({ 'a.mp3': mp3Of(400 * 1024) }, [entry('a.mp3', {}, mp3Of(400 * 1024))]), /a\.mp3.*is over 300 KB/);
 red('a wav in the sounds folder itself', scratch({ 'a.wav': WAV }, [entry('a.wav', {}, WAV)]), /a\.wav.*is not an MP3 file name/);
 
 red('a wav file', scratch({ 'a.wav': Buffer.from('RIFF') }, []), /a\.wav.*is not an MP3 file name/);
@@ -150,6 +161,8 @@ red('an entry with no file name', scratch({}, [{ source: 's', license: 'l', make
 
 green('a file of exactly 300 KB', scratch({ 'a.mp3': Buffer.concat([ID3, Buffer.alloc(300 * 1024 - ID3.length)]) }, [entry('a.mp3', {}, Buffer.concat([ID3, Buffer.alloc(300 * 1024 - ID3.length)]))]));
 green('a generated folder with its make.mjs and a measured wav', scratch({ 'chip/make.mjs': MAKE, 'chip/a.wav': WAV, 'b.mp3': ID3 }, [entry('chip/a.wav', {}, WAV), entry('b.mp3')]));
+green('a 900 KB music mp3, listed', scratch({ 'music/a.mp3': mp3Of(900 * 1024) }, [entry('music/a.mp3', {}, mp3Of(900 * 1024))]));
+green('a music mp3 of exactly 1 MiB, listed', scratch({ 'music/a.mp3': mp3Of(MUSIC_MAX) }, [entry('music/a.mp3', {}, mp3Of(MUSIC_MAX))]));
 green('an empty manifest in an empty folder', scratch({}, []));
 green('a folder with one valid ID3 file', scratch({ 'a.mp3': ID3 }, [entry('a.mp3')]));
 green('a folder with one valid frame-sync file', scratch({ 'a.mp3': SYNC }, [entry('a.mp3', {}, SYNC)]));
