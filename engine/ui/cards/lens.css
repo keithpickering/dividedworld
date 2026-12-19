@@ -651,7 +651,7 @@
   :root:not([data-kb-motion='full']) .kb-lens-action > .kb-kit-tile-label,
   :root:not([data-kb-motion='full']) .kb-lens-action > .kb-spinner { transition: none; }
 }
-/* A tab that reads before it shows: its spinner stands beside its label (glass/prepared.ts). */
+/* A tab that reads before it shows: its spinner stands beside its label (glass/prepared.ts). An action's loader is sized to its label's line. */
 .kb-lens-tab .kb-spinner,
 .kb-lens-action .kb-spinner { height: 1em; }
 
