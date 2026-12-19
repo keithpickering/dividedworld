@@ -449,6 +449,9 @@ const strayAt = (o: Record<string, unknown>, path: string): string | undefined =
 
 /** Every setting the engine reads, each with what it must be. */
 const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | null } = {
+  /* STUB (one-account pack, Task 3): the two new settings are not checked yet. */
+  door: () => null,
+  linkSignals: () => null,
   walletCap: (v) => (isWhole(v, 1) ? null : 'a whole number of hundredths, at least 1'),
   vote: (v) => (isWhole(v, 1) ? null : 'a whole number of hundredths, at least 1'),
   debateDays: whole(1, 'days', 365),
@@ -604,6 +607,16 @@ export function settingsProblems(settings: Settings): string[] {
   // No sentence relates the window to the floor: SQL's settings_held checks each row alone, and writeTokensMost computes the most from the pair, never
   // below 1, so no pair of valid rows stops the instance (design section 4; the owner's answer on #582).
   return out;
+}
+
+/* STUB (one-account acceptance pack, Task 3): the defaults are empty and the readers throw, so the acceptance test fails on what it asserts. The build writes the real ones. */
+export const DEFAULT_DOOR = {} as Required<NonNullable<Settings['door']>>;
+export const DEFAULT_LINK_SIGNALS = {} as Required<NonNullable<Settings['linkSignals']>>;
+export function doorOf(_settings: Settings): NonNullable<Settings['door']> {
+  throw new Error('not built');
+}
+export function linkSignalsOf(_settings: Settings): NonNullable<Settings['linkSignals']> {
+  throw new Error('not built');
 }
 
 function duplicates<T>(items: readonly T[], key: (t: T) => string): string[] {

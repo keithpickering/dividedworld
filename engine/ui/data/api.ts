@@ -3056,6 +3056,15 @@ export interface AdminJobs {
   readonly vault: { readonly functionsUrl: boolean; readonly jobsKey: boolean };
 }
 
+/* STUB (one-account acceptance pack, Task 8): the links page's shapes, as the Spec gives them. The build writes their comments. */
+export interface LinkAccount { readonly account: Id; readonly characters: readonly string[] }
+export interface LinkFlag {
+  readonly id: number; readonly signal: 'door' | 'network' | 'votes'; readonly at: string;
+  readonly evidence: Readonly<Record<string, number>>; readonly a: LinkAccount; readonly b: LinkAccount | null;
+}
+export interface KnownLink { readonly a: LinkAccount; readonly b: LinkAccount; readonly at: string }
+export interface LinksPage { readonly flags: readonly LinkFlag[]; readonly more: boolean; readonly known: readonly KnownLink[] }
+
 /** The admin queue page (queue_page, 0121); null for a caller who is not an admin. */
 export interface QueuePage {
   readonly queue: Awaited<ReturnType<KayfaApi['adminQueue']>>;
@@ -3416,6 +3425,12 @@ export interface KayfaApi {
   jobStatus(): Promise<readonly JobRow[]>;
   /** The Jobs page in one read (`admin_jobs`); null for a caller who is not an admin. */
   adminJobs(): Promise<AdminJobs | null>;
+  /** STUB (one-account acceptance pack, Task 8): the links page in one read (`admin_links`); null for a caller who is not an admin. */
+  linksPage(): Promise<LinksPage | null>;
+  /** STUB (one-account acceptance pack, Task 8): an admin closes an open flag (`close_link_flag`). */
+  closeLinkFlag(flag: number, as: 'dismissed' | 'known' | 'acted'): Promise<Answer<null>>;
+  /** STUB (one-account acceptance pack, Task 8): an admin removes a known link (`remove_known_link`). */
+  removeKnownLink(a: Id, b: Id): Promise<Answer<null>>;
   /** The reports screen in one read; null for a caller who is not an admin. */
   reportsPage(): Promise<ReportsPage | null>;
   /** An admin decides an open report with one to six outcomes (`decide_report`); each tells the author what it says, the reporter is told the same whatever was decided. */

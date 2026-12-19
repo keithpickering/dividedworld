@@ -163,7 +163,15 @@ async function answer(deps: { auth: Auth; service: Db; player: (token: string) =
   }
 }
 
-export async function runAccount(deps: { auth: Auth; service: Db; player: (token: string) => Db; clock: Clock; site: string }, request: unknown): Promise<AccountAnswer> {
+/** STUB (one-account acceptance pack, Task 5): the door's deps, typed and not yet read. The build reads them. */
+export interface DoorDeps {
+  readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
+  readonly ip?: string | null;
+  readonly secret?: string;
+  readonly sendVariant?: (address: string) => Promise<void>;
+}
+
+export async function runAccount(deps: { auth: Auth; service: Db; player: (token: string) => Db; clock: Clock; site: string } & DoorDeps, request: unknown): Promise<AccountAnswer> {
   const start = deps.clock.now();
   let out: AccountAnswer;
   try {
