@@ -2388,6 +2388,7 @@ test('a Mod\'s turn that grants a thread move hands the ruling to write_staff_tu
   const asked = d.of('write_staff_turn')[0]!.in_ruling;
   assert.deepEqual([asked.reply, asked.ruling], [R1, 'fulfill']);
   assert.equal((asked.move as any).kind, 'moveThread');
+  assert.equal('place' in (asked.move as object), false, 'a move that lands on the staff board sends no place key');
   assert.ok(!('weekly_moves' in asked), 'a Mod passes no phase numbers');
   assert.equal(d.state.requests[0]!.turn, d.state.turns[0]!.post, 'the ruling is tied to the turn\'s post');
   assert.deepEqual(d.state.requests.map((x) => [x.ruling, x.move]), [['fulfill', { queued: true, structural: false }]]);

@@ -5,7 +5,7 @@
  *
  *   MOD_MOVE_RULE, FILING_RULE   the shapes the model layer repairs against: a move of any shape passes, so a bad move never costs the line
  *   repairModMove(raw, ctx)      the Mod's one optional move, bound by bound: dropped, clamped or kept, every drop and trim named, a kept move given its place
- *   MOD_PLACE_WORDS, repairPlace, withPlace   where a move lands: "here" (the thread the call read) or "staff", the words that say so and their repair
+ *   MOD_PLACE_WORDS, repairPlace, withPlace, sendableMove   where a move lands: "here" (the thread the call read) or "staff", the words that say so and their repair
  *   repairFiling(raw, ctx, max)  a filing's post (line breaks kept, at most `outcomePostMost(max)`) and its move
  *   modPrompt(...)               the persona's prompt for a Mod's duty: the persona, its career, memory and notes, its order in the Boss's words, the rules in force,
  *                                the catalog of predicates, and what its move may be
@@ -233,6 +233,13 @@ export function repairPlace(raw: unknown, here: string | undefined): { readonly 
  */
 export function repairModMove(raw: unknown, ctx: ModMoveContext): RepairedMove {
   return withPlace(repairModMoveHeld(raw, ctx), raw, ctx.here);
+}
+
+/** A kept move as it is sent to the database: a null place (the staff board) is no key at all, and a thread's place stays. */
+export function sendableMove<M extends { readonly place?: string | null }>(move: M): Omit<M, 'place'> | M {
+  if (move.place !== null) return move;
+  const { place: _none, ...rest } = move;
+  return rest;
 }
 
 /** A repaired move given its place (`repairPlace`, `here` as the call's thread): a kept move gains it and its trim; a dropped one stays dropped, with no place. */
