@@ -211,8 +211,7 @@ export const wordsRead: Readonly<Record<string, readonly string[]>> = Object.fre
  * The settings beside the economy each reason states, by key in `Settings`: the earning carries each in its params, under the same key,
  * so a settled line is said with the number it was settled under, and a test can retune them as it does `wordsRead`'s.
  */
-/** A key of `Settings` whose value is a number: the only kind a reason's words can state. */
-/* STUB (one-account acceptance pack, Task 3): the two new optional settings must not add undefined to this key list; the build makes them required and drops this. */
+/** A key of `Settings` whose value is a number: the only kind a reason's words can state. `-?` keeps an optional setting (`door`, `linkSignals`) from adding `undefined` to the list. */
 type NumberSetting = { [K in keyof Settings]-?: Settings[K] extends number ? K : never }[keyof Settings];
 export const settingsRead: Readonly<Record<string, readonly NumberSetting[]>> = Object.freeze({
   'tweener.litTheFuse': ['debateDays'],
