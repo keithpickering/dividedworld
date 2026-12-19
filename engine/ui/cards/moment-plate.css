@@ -7,7 +7,6 @@
 /* world: glass */
 
 .kb-moment-plate {
-  --kb-moment-ink: var(--kb-glass-sweet);
   position: relative;
   z-index: 200;
   box-sizing: border-box;
@@ -17,12 +16,12 @@
   column-gap: var(--kb-glass-space-xs);
   row-gap: var(--kb-glass-space-3xs);
   padding: var(--kb-glass-space-2xs) var(--kb-glass-space-xs);
-  border-bottom: var(--kb-glass-line-frame) solid var(--kb-moment-ink);
+  border-bottom: var(--kb-glass-line-frame) solid var(--kb-moment-ink, var(--kb-glass-sweet));
   background: var(--kb-glass-ground);
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-quiet);
+  font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-snug);
   overflow-wrap: anywhere;
 }
@@ -34,6 +33,7 @@
 .kb-moment-plate-time,
 .kb-moment-plate-status,
 .kb-moment-plate-note {
+  color: var(--kb-glass-text-2);
   font-weight: var(--kb-glass-weight-quiet);
 }
 
@@ -67,19 +67,20 @@
  * The ring's edge: a layer over the bordered box a moment is shown in (the box the engine marks `data-kb-moment`), a 2px line in the play's ink standing 2px outside the box, with a 2px line
  * of the glass's ground between. It names no pointer and no reader: `aria-hidden`, and it takes no press. It takes its box's corner radii.
  */
+/* The ink is read with a fallback, never set here: the frame sets `--kb-moment-ink` on the box the edge stands in, and a value on the edge would hide it. */
 .kb-moment-edge {
-  --kb-moment-ink: var(--kb-glass-sweet);
   position: absolute;
   inset: 0;
   z-index: 16;
   box-sizing: border-box;
   border-radius: inherit;
   pointer-events: none;
-  outline: var(--kb-glass-line-frame) solid var(--kb-moment-ink);
+  outline: var(--kb-glass-line-frame) solid var(--kb-moment-ink, var(--kb-glass-sweet));
   outline-offset: var(--kb-glass-line-frame);
   box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ground);
 }
 
+/* Forced colors drop the box shadow, so the ground's line between goes and the ring stands as one CanvasText line 2px out. */
 @media (forced-colors: active) {
   .kb-moment-edge {
     outline-color: CanvasText;
