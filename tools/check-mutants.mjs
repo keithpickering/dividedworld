@@ -81,7 +81,10 @@
  * lists so is static, held to no test (`STATIC_REASON`, design docs/plans/2026-12-15-mutation-pick-cost-design.md,
  * section 2): it is in `static` and in the sample, never in `survivors`, needs no answer (an answer naming it is stale),
  * and is logged with its id. A pick some run tested is judged by the runs that tested it. The node run has no
- * `ignoreStatic` (Stryker refuses it without `perTest` coverage), so it tests every pick it is given. A pick that no report
+ * `ignoreStatic` (Stryker refuses it without `perTest` coverage), so the check judges it from the source
+ * (`runsOnlyAsItLoads`, #2013): a pick in no function's body or parameters and no instance field's initializer, that holds
+ * no function, is left out of the node run, which lists it as static. Instrumented, such a line can fail the dry run: a
+ * flag registry's `flags({...})` entry, which tools/check-flags.mjs reads as a plain literal. A pick that no report
  * lists, or lists `Ignored` without `static: true` (the enumeration and the run disagree) is a PROBLEM that names it,
  * never a pass. A survivor is killed by a new test, or listed in the PR description under `## Equivalent mutants`, one
  * line each, `path:line:column mutator: reason` (`answers`; the id may be in backticks, the path may hold spaces, a CRLF
@@ -531,6 +534,39 @@ export function isModuleString(path) {
   return !path.getFunctionParent() && !path.findParent((p) => p.isClassBody());
 }
 
+/**
+ * A pick whose code runs only as its file loads, judged from the source for the node run, whose command runner has no
+ * `ignoreStatic` (#2013): its span lies in no function's body or parameters and no instance field's initializer, and holds
+ * no function, method, accessor or constructor (whose code a test would call later). A flag registry's `flags({...})`
+ * entry is one; a module-level arrow mutated whole is not. Spans in report form (1-based); a `.tsx` file is read as TSX.
+ * @param {string} source
+ * @param {{ file: string, line: number, column: number, endLine: number, endColumn: number }} c
+ * @returns {boolean}
+ */
+export function runsOnlyAsItLoads(source, c) {
+  const sf = ts.createSourceFile(c.file, source, ts.ScriptTarget.Latest, true, /\.tsx$/.test(c.file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const at = (line, column) => sf.getPositionOfLineAndCharacter(line - 1, column - 1);
+  const start = at(c.line, c.column);
+  const end = at(c.endLine, c.endColumn);
+  /* The innermost node that holds the span. */
+  let node = sf;
+  for (;;) {
+    const inner = node.getChildren(sf).find((k) => k.getStart(sf) <= start && end <= k.end);
+    if (!inner) break;
+    node = inner;
+  }
+  /* What the span covers: the node itself, or (a span over several of its children) those children. */
+  const covered = node.getStart(sf) === start && node.end === end ? [node] : node.getChildren(sf).filter((k) => k.getStart(sf) < end && start < k.end);
+  const holdsCode = (n) => ts.isFunctionLike(n) || n.getChildren(sf).some(holdsCode);
+  if (covered.some(holdsCode)) return false;
+  for (let n = node; n.parent; n = n.parent) {
+    const p = n.parent;
+    if (ts.isFunctionLike(p) && (p.body === n || p.parameters?.includes(n))) return false;
+    if (ts.isPropertyDeclaration(p) && p.initializer === n && !p.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)) return false;
+  }
+  return true;
+}
+
 /** The instrumenter's ignorer interface: a reason to leave a node's mutants out, or nothing. */
 const moduleStrings = { shouldIgnore: (path) => (isModuleString(path) ? MODULE_STRING_REASON : undefined) };
 
@@ -798,6 +834,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const seen = new Map();
   /** the picks of each run that left a problem of its own */
   const failed = [];
+  /** the picks the node run was to test that run only as their file loads, so it was not given them */
+  const nodeStatic = [];
   try {
     const byRunner = { vitest: { picked: [], tests: new Set() }, node: { picked: [], tests: new Set() } };
     /* The tests each file has (`testsFor`) decide which runs it is in; the budget then chooses among them, for each runner. */
@@ -806,25 +844,34 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       const mine = picksOf(c.file);
       if (!mine.length) { log(`  ${c.file}: 0 sampled (no mutant to pick on its changed lines; no test is asked for, nothing is run)`); continue; }
       const r = testsFor(c.file, testFiles, read, prTests);
-      const into = [];
-      if (r.vitest.length) into.push('vitest');
-      if (r.node.length || !r.vitest.length) into.push('node');
-      for (const k of into) byRunner[k].picked.push(...mine);
-      found.push({ file: c.file, mine, r });
+      if (r.vitest.length) byRunner.vitest.picked.push(...mine);
+      /* The node run has no ignoreStatic, so a pick that runs only as its file loads is left out of it and read as static
+         from it (`runsOnlyAsItLoads`, #2013): instrumented, a flag registry's line fails a test that reads it as written. */
+      let node = false;
+      if (r.node.length || !r.vitest.length) {
+        const source = read(c.file);
+        const loads = mine.filter((p) => runsOnlyAsItLoads(source, p));
+        nodeStatic.push(...loads);
+        const tested = mine.filter((p) => !loads.includes(p));
+        byRunner.node.picked.push(...tested);
+        node = tested.length > 0;
+      }
+      found.push({ file: c.file, mine, r, node });
     }
     const chosenBy = {};
     for (const k of ['vitest', 'node']) {
-      const lists = found.filter((f) => f.r[k].length || (k === 'node' && !f.r.vitest.length)).map((f) => ({ file: f.file, tests: f.r[k] }));
+      const lists = found.filter((f) => (k === 'node' ? f.node : f.r.vitest.length)).map((f) => ({ file: f.file, tests: f.r[k] }));
       const got = budgetTests(lists, prTests, testBudget[k]);
       chosenBy[k] = new Map(got.map((g) => [g.file, g.tests]));
       for (const g of got) for (const t of g.tests) byRunner[k].tests.add(t);
     }
     for (const f of found) {
       const n = (k) => `${chosenBy[k].get(f.file)?.length ?? 0} of ${f.r[k].length}`;
-      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget`);
+      const loads = nodeStatic.filter((c) => c.file === f.file).length;
+      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget${loads ? `; ${loads} pick(s) that run only as the file loads left out of the node run` : ''}`);
     }
     for (const k of ['vitest', 'node']) {
-      const all = new Set(found.flatMap((f) => f.r[k]));
+      const all = new Set(found.filter((f) => (k === 'node' ? f.node : true)).flatMap((f) => f.r[k]));
       if (byRunner[k].tests.size < all.size) log(`budget: ${byRunner[k].tests.size} of ${all.size} ${k} test file(s) run (${k.toUpperCase()}_TEST_BUDGET)`);
     }
     /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
@@ -886,6 +933,12 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
         seen.get(id).push({ run: entries[i][1].label, loads, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
     });
+    /* The node run lists each pick it was not given as static, as a vitest run with ignoreStatic would. */
+    for (const c of nodeStatic) {
+      const id = pickId(c);
+      if (!seen.has(id)) seen.set(id, []);
+      seen.get(id).push({ run: 'node', loads: true, status: STATIC });
+    }
   } catch (e) {
     problems.push(e.message);
   } finally {

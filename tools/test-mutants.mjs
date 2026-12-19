@@ -319,6 +319,33 @@ check('the TZ Stryker\'s vitest run gets is the one vitest.config.ts sets', fs.r
 check('globEscape makes [ ] * ? { } ! literal, and leaves a plain path alone', globEscape('web/[id].tsx') === 'web/[[]id[]].tsx' && globEscape('web/a*b?{c}!.ts') === 'web/a[*]b[?][{]c[}][!].ts' && globEscape('engine/rules/a.ts') === 'engine/rules/a.ts');
 check('mutateEntry is the escaped path, then :start-end', mutateEntry('web/[id].tsx', 3, 4) === 'web/[[]id[]].tsx:3-4');
 
+/* ---- runsOnlyAsItLoads: a pick the node run holds to no test, since its command runner has no ignoreStatic (#2013) ---- */
+{
+  /** The pick on `line` whose code starts at `column` (both 1-based), as a candidate in report form. */
+  const loadsOnly = (source, line, text, file = 'engine/x.ts') => {
+    const lines = source.split('\n');
+    const column = lines[line - 1].indexOf(text) + 1;
+    if (column < 1) throw new Error(`${text} is not on line ${line}`);
+    /* the span's end: `text` on one line */
+    const c = { file, line, column, endLine: line, endColumn: column + text.length, mutatorName: 'X', replacement: 'y' };
+    return typeof cm.runsOnlyAsItLoads === 'function' ? cm.runsOnlyAsItLoads(source, c) : 'missing';
+  };
+  const reg = "export const engineFlags = flags({ 'window-toy': { plan: 'docs/plans/2026-12-18-x-plan.md' } });\n";
+  check('runsOnlyAsItLoads: a flag registry\'s entry, written at module level, runs only as its file loads', loadsOnly(reg, 1, "{ plan: 'docs/plans/2026-12-18-x-plan.md' }") === true, String(loadsOnly(reg, 1, "{ plan: 'docs/plans/2026-12-18-x-plan.md' }")));
+  check('runsOnlyAsItLoads: the registry\'s whole object, too', loadsOnly(reg, 1, "{ 'window-toy': { plan: 'docs/plans/2026-12-18-x-plan.md' } }") === true);
+  const fn = 'export function isAdult(age: number): boolean {\n  return age >= 18;\n}\n';
+  check('runsOnlyAsItLoads: a comparison inside a function body runs when it is called, not as its file loads', loadsOnly(fn, 2, 'age >= 18') === false);
+  check('runsOnlyAsItLoads: a function\'s body block is the function\'s', loadsOnly('export function f() { return 1; }\n', 1, '{ return 1; }') === false);
+  const arrow = 'export const isMinor = (age: number): boolean => age < 18;\n';
+  check('runsOnlyAsItLoads: a module-level arrow function, mutated whole, holds code a test calls, so it is not load-only', loadsOnly(arrow, 1, '(age: number): boolean => age < 18') === false);
+  check('runsOnlyAsItLoads: an arrow\'s concise body runs when it is called', loadsOnly(arrow, 1, 'age < 18') === false);
+  check('runsOnlyAsItLoads: a module-level object that holds a method holds code a test calls', loadsOnly('export const o = { f() { return 1; } };\n', 1, '{ f() { return 1; } }') === false);
+  check('runsOnlyAsItLoads: a parameter\'s default runs when the function is called', loadsOnly('export function f(n = 1 + 2) { return n; }\n', 1, '1 + 2') === false);
+  check('runsOnlyAsItLoads: an instance field\'s initializer runs when the class is constructed', loadsOnly('export class Box { label = 1 + 2; }\n', 1, '1 + 2') === false);
+  check('runsOnlyAsItLoads: a static field\'s initializer runs as its file loads', loadsOnly('export class Box { static label = 1 + 2; }\n', 1, '1 + 2') === true);
+  check('runsOnlyAsItLoads: a module-level expression in a .tsx file runs as its file loads', loadsOnly('export const n = <b>{1 + 2}</b>;\n', 1, '1 + 2', 'web/x.tsx') === true);
+}
+
 /* ---- end to end: the real check, Stryker and all, on a scratch repository ---- */
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mutants-test-'));
 const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
@@ -780,6 +807,26 @@ try {
   const mixedLog = [];
   const mixedRun = await checkMutants({ base: mixed.base, root: mixed.dir, log: (l) => mixedLog.push(l) });
   check('a type beside a change with a pick still runs, and names its survivors', !mixedRun.ok && mixedRun.problems.length === 0 && mixedRun.survivors.length > 0 && mixedRun.survivors.every((x) => x.key.startsWith('engine/mutants/age.ts:7:')) && mixedLog.some((l) => /^  stryker \(node\)/.test(l)) && mixedLog.some((l) => /age\.ts: \d+ sampled/.test(l)), JSON.stringify(mixedRun) + '\n' + mixedLog.join('\n'));
+
+  /* A flag registry's line in the node run (#2013): its test reads the module's source as a plain literal, as
+     tools/check-flags.mjs does, so a sandbox that instruments the line fails the dry run. The node run has no
+     ignoreStatic, so the check itself must hold the pick static and leave it out of the node run. */
+  {
+    const regRepo = repoWith('registry', 'registry.test.ts', 'registry.ts', 'registry.ts');
+    const regLog = [];
+    const reg = await checkMutants({ base: regRepo.base, root: regRepo.dir, log: (l) => regLog.push(l) });
+    check('static (node): a module-level registry line a node test reads as a literal is static, no Stryker run instruments it, and the check is green', reg.ok && reg.problems.length === 0 && reg.sample.length === 1 && reg.static.join() === reg.sample[0] && reg.survivors.length === 0 && !regLog.some((l) => /^  stryker \(node\)/.test(l)) && regLog.some((l) => /^  static /.test(l) && l.includes(reg.sample[0])), JSON.stringify(reg) + '\n' + regLog.join('\n'));
+    /* Beside a pick the node run tests, the registry's pick is still left out of the run's mutate list. */
+    /* The head adds both lines, so both are changed and each has a pick. */
+    const both = repoWith('registry-both', 'registry.test.ts', 'registry.ts', 'registry.ts');
+    fs.appendFileSync(path.join(both.dir, 'engine/mutants/registry.ts'), 'export const twice = (n: number): number => n * 2;\n');
+    fs.appendFileSync(path.join(both.dir, 'engine/mutants/registry.test.ts'), "import { twice } from './registry.ts';\ntest('twice', () => assert.equal(twice(3), 6));\n");
+    git(both.dir, 'commit', '-q', '--amend', '--no-edit', '-a');
+    const bothLog = [];
+    const br = await checkMutants({ base: both.base, root: both.dir, log: (l) => bothLog.push(l) });
+    const nodeLine = bothLog.find((l) => /^  stryker \(node\)/.test(l)) ?? '';
+    check('static (node): beside a function the node run tests, the registry line is static and not in the node run\'s mutate list, the function\'s pick is, and the check is green', br.ok && br.problems.length === 0 && br.sample.length === 2 && br.static.length === 1 && br.static[0].startsWith('engine/mutants/registry.ts:1:') && nodeLine.includes('registry.ts:2:') && !nodeLine.includes('registry.ts:1:'), JSON.stringify(br) + '\n' + bothLog.join('\n'));
+  }
 
   /* Static picks: code that runs only as its file loads is held to no test (STATIC_REASON). */
   {
