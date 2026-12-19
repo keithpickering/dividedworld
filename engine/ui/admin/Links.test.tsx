@@ -181,6 +181,8 @@ describe('a decision and its close', () => {
     await userEvent.click(within(form).getByRole('radio', { name: 'Ban' }));
     await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
     expect(await screen.findByText(/did not close: try later\. Press Decide again/)).toBeInTheDocument();
+    for (const radio of within(form).getAllByRole('radio')) expect(radio).toBeDisabled();
+    expect(within(form).getByLabelText('A note for the player')).toBeDisabled();
     await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
     await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
     expect(decide).toHaveBeenCalledTimes(1);

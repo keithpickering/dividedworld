@@ -185,6 +185,8 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
   const [refusal, setRefusal] = useState<string | null>(null);
   /* Once decide has gone through, a second press only retries the close: the outcome is never given twice. */
   const decidedAlready = useRef(false);
+  /* The same fact for the draw: the fields lock, so no other outcome is picked and silently not applied. */
+  const [locked, setLocked] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   const noteUsed = picked === null || picked !== 'lift';
@@ -204,6 +206,7 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
         const decided = await api.decide({ account: account.account as Id }, picked, picked === 'suspend' ? new Date(ends).toISOString() : undefined, noteUsed && words !== '' ? words : undefined);
         if (!decided.ok) { setRefusal(decided.error); return; }
         decidedAlready.current = true;
+        setLocked(true);
       }
       const closed = await api.closeLinkFlag(flag.id, 'acted');
       if (!closed.ok) { setRefusal(`The outcome was recorded, but the flag did not close: ${closed.error.replace(/[.]?$/u, ".")} Press Decide again to close the flag without deciding twice, or Dismiss it.`); return; }
@@ -222,7 +225,7 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
         <legend>Outcome for the {which} account ({names(account)})</legend>
         {ACCOUNT_OUTCOMES.map(([k, label]) => (
           <label key={k} className="kb-reports-outcome">
-            <input ref={k === ACCOUNT_OUTCOMES[0][0] ? first : undefined} type="radio" name={`${id}-outcome`} checked={picked === k} onChange={() => { setRefusal(null); setPicked(k); }} />
+            <input ref={k === ACCOUNT_OUTCOMES[0][0] ? first : undefined} type="radio" name={`${id}-outcome`} checked={picked === k} disabled={locked} onChange={() => { setRefusal(null); setPicked(k); }} />
             {label}
           </label>
         ))}
@@ -230,12 +233,12 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
       {picked === 'suspend' && (
         <div className="kb-reports-field">
           <label htmlFor={`${id}-until`}>Suspended until (UTC)</label>
-          <input id={`${id}-until`} className="kb-write-update-input" type="datetime-local" value={until} onChange={(e) => { setRefusal(null); setUntil(e.target.value); }} />
+          <input id={`${id}-until`} className="kb-write-update-input" type="datetime-local" value={until} disabled={locked} onChange={(e) => { setRefusal(null); setUntil(e.target.value); }} />
         </div>
       )}
       <div className="kb-reports-field">
         <label htmlFor={`${id}-note`}>A note for the player</label>
-        <textarea id={`${id}-note`} className="kb-write-update-input" value={note} maxLength={1000} disabled={!noteUsed} aria-describedby={noteUsed ? undefined : `${id}-nonote`} onChange={(e) => setNote(e.target.value)} />
+        <textarea id={`${id}-note`} className="kb-write-update-input" value={note} maxLength={1000} disabled={!noteUsed || locked} aria-describedby={noteUsed ? undefined : `${id}-nonote`} onChange={(e) => setNote(e.target.value)} />
         {!noteUsed && <p id={`${id}-nonote`} className="kb-queue-note">No word goes to the player with this outcome.</p>}
       </div>
       <p>A suspension ends on its date by itself; a ban ends when an admin lifts it. The note goes into the player&apos;s mail. Deciding closes this flag.</p>
