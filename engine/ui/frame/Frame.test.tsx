@@ -235,10 +235,13 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(decl(at('.kb-hud-aura'), 'grid-row')).toBe('1');
     expect(decl(at('.kb-hud-aura'), 'grid-column')).toBe('1 / -1');
     expect(decl(at('.kb-hud-aura'), 'justify-self')).toBe('center');
-    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    /* The bell, Menu and Hand are the buttons' cluster's (`.kb-hud-side`, issue #2018), in its one row; the cluster is in the bar's controls row. */
+    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-side']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in the cluster's row`).toBe('1');
     expect(decl(at('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 1)');
     expect(decl(at('.kb-hud-orbs-note'), 'grid-column')).toBe('1 / -1');
-    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} one row lower at larger text`).toBe('var(--kb-hud-buttons-row, 3)');
+    expect(decl(big('.kb-hud-side'), 'grid-row'), 'the buttons\' cluster one row lower at larger text').toBe('var(--kb-hud-buttons-row, 3)');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} keeps the cluster's row at larger text`).toBeUndefined();
     expect(decl(big('.kb-hud-swap'), 'grid-row')).toBeUndefined();
     expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 2)');
     expect(big('.kb-hud-aura')).toEqual([]);
