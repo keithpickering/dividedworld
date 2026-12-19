@@ -666,6 +666,108 @@ describe('Console Slog under a cover', () => {
   });
 });
 
+/*
+ * Issue #1951: the words Console Slog redraws are judged as the engine judges a post's (#1936, #1949; Effects.tsx's `useJudgedWords`): `covered` by `at` for a selection and a quote, `unread` by `reading` for Tab and a screen
+ * reader, a press noted with its stamp while it is down, a selection's start judged again, and the pieces a selection lies on held. Under Hot Box, the typed words in a pointer's clearing can be selected.
+ */
+describe('Console Slog under a cover that reads differently from its press (Hot Box)', () => {
+  /**
+   * Hot Box's cover, as a model: `reading` is the sweep (x ≥ 120 by default), `at` the sweep less a clearing (`clear`), and a press stamped `openedBy` is judged as the cover stood before it opened that clearing. `faster` says
+   * the `reading` is only a faster `at` (Whoops!'s). `again` says the cover anew, as a card does when it changes.
+   */
+  const hot = (o: { from?: number; clear?: readonly [number, number] | null; openedBy?: number | null; faster?: boolean } = {}) => {
+    const covers = createCovers();
+    const t = { from: o.from ?? 120, clear: o.clear ?? null, openedBy: o.openedBy ?? null, faster: o.faster ?? false };
+    let version = 0;
+    const again = () => covers.set('hot', {
+      at: (x, _y, press) => x >= t.from && !(t.clear && x >= t.clear[0] && x < t.clear[1] && (press === undefined || press !== t.openedBy)),
+      reading: (x) => x >= t.from,
+      ...(t.faster ? { readingIsFasterAt: true as const } : null),
+      version: version++,
+    });
+    again();
+    return { covers, t, again: () => act(() => again()) };
+  };
+  const shownText = (sel: string) => [...document.querySelectorAll(`[data-kb-slog-shown] ${sel}`)].map((e) => e.textContent).join('').trim();
+  const selectstart = (from: EventTarget = document.body) => act(() => { from.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+  const letGo = () => { window.getSelection()!.removeAllRanges(); act(() => { document.dispatchEvent(new Event('selectionchange')); }); };
+
+  test('the words in a clearing are open to a selection and a quote, and still unread by Tab and a screen reader; past it they are covered for both', () => {
+    measure();
+    const { covers } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    /* Words of 'ab ' at 10 px a character: those starting at 120 to 180 are in the clearing, 210 on past it. */
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab');
+    expect(shownText('[data-kb-unread]')).toBe('ab ab ab ab ab ab');
+    const clearing = [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-unread]:not([data-kb-covered])')];
+    expect(clearing.map((e) => e.textContent).join('').trim()).toBe('ab ab ab');
+    for (const el of clearing) {
+      expect(el.getAttribute('aria-hidden')).toBe('true');
+      expect(el.getAttribute('data-kb-quotable')).toBe('shown');
+    }
+    for (const el of document.querySelectorAll('[data-kb-slog-shown] [data-kb-covered]')) {
+      expect(el.getAttribute('aria-hidden')).toBe('true');
+      expect(el.getAttribute('data-kb-quotable')).toBe('hidden');
+    }
+  });
+
+  test('a cover whose reading is only a faster `at` is judged once, by its reading, for a selection too', () => {
+    measure();
+    const { covers } = hot({ clear: [120, 210], faster: true });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+    expect(shownText('[data-kb-unread]')).toBe('ab ab ab ab ab ab');
+  });
+
+  test('a clearing a press opens stays out of the selection that press starts while it is down, and is open once it is up', () => {
+    measure();
+    const { covers, t, again } = hot();
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+    /* The press goes down; the card opens its clearing for it and says so. */
+    const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 150, clientY: 5 });
+    act(() => { region().dispatchEvent(down); });
+    t.clear = [120, 210]; t.openedBy = down.timeStamp;
+    again();
+    expect(shownText('[data-kb-covered]'), 'judged with the press\'s stamp while it is down').toBe('ab ab ab ab ab ab');
+    act(() => { region().dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 150, clientY: 5 })); });
+    again();
+    expect(shownText('[data-kb-covered]'), 'judged with no stamp once it is up').toBe('ab ab ab');
+  });
+
+  test('a selection starting judges the words again by `at`, though the cover said nothing new', () => {
+    measure();
+    const { covers, t } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab');
+    /* The clearing closes by itself, with no new version. */
+    t.clear = null;
+    selectstart();
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+  });
+
+  test('the words a selection lies on keep their pieces while the cover changes under them, and are drawn anew once it lets go', () => {
+    measure();
+    const { covers, t, again } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    const first = [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-unread]:not([data-kb-covered])')][0]!;
+    const node = first.firstChild!;
+    window.getSelection()!.setBaseAndExtent(node, 0, node, 2);
+    t.clear = null;
+    again();
+    expect(first.isConnected, 'the piece the selection lies on is kept').toBe(true);
+    expect(first.firstChild).toBe(node);
+    expect(first.hasAttribute('data-kb-covered')).toBe(false);
+    letGo();
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+  });
+});
+
 describe('Console Slog in its monitor', () => {
   /** Smoke over the viewport's x from `from` (the gate judges a tap there covered). */
   const over = (from: number): Covers => { const covers = createCovers(); covers.set('smoke', { at: (x) => x >= from, version: 0 }); return covers; };
