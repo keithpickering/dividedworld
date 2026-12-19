@@ -1,5 +1,5 @@
 /**
- * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): one tab of the Lens's panel, opened from "Report" in a post's
+ * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): the one view of the Lens's panel, opened from "Report" in a post's
  * foot links and from "Appeal" in a filed visit's tab. Their words are the glass's plain voice; the Mod's own are quoted as its words.
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';

@@ -1056,8 +1056,9 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const card = kinds.includes(open.card) ? open.card : null;
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
   /*
-   * A tab that reads (Report, Appeal, the visit) shows once its read has landed (the glass-load design, section 4): its tab is busy
-   * meanwhile, and a press on the visit's tab among others moves to it when the story is in. The panel is drawn from what was read.
+   * A view that reads (Report, Appeal, the visit) shows once its read has landed (the glass-load design, section 4): the visit's tab,
+   * or a form's body and the spinner by its heading, is busy meanwhile, and a press on the visit's tab among others moves to it when
+   * the story is in. The panel is drawn from what was read.
    */
   const reportP = useReportRead();
   const appealP = useAppealRead(form?.kind === APPEAL_KIND ? form.infraction : '');
