@@ -40,7 +40,8 @@
  *
  *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes):
  *            @stryker-mutator/vitest-runner, coverageAnalysis perTest, in groups (`vitestGroups`): the vitest test files
- *            split over `workers` runs (at most one for each file), each run mutating every pick of the vitest files
+ *            split over `workers` runs (at most one for each file), balanced by each file's test count (`testCount`),
+ *            each run mutating every pick of the vitest files
  *            against its own group's tests, all the groups running at once. The groups share the machine's pool of test
  *            processes (`testProcesses`, from the cores and the memory): each group's `concurrency` is the pool, less one
  *            slot when a node run exists, divided by the number of groups, and at least 1.
@@ -421,20 +422,42 @@ export function dropGlobRanges(changed, read) {
 }
 
 /**
- * The vitest run's groups: the test files, duplicates dropped, sorted by path (JavaScript's default string order), file
- * k of the sorted list in group k mod n, where n = min(max(1, floor(workers)), the number of files). Each group keeps
- * the sorted order. No files: [].
+ * How many tests a test file declares: the lines that start, after indentation, with a `test` or `it` call, modifiers
+ * such as `.each(...)` or `.skip` included. A stand-in for how long the file runs, which is what the vitest groups are
+ * balanced on (#2055); a `.each` counts once. No source: 0.
+ * @param {string | null | undefined} source
+ * @returns {number}
+ */
+export function testCount(source) {
+  return source == null ? 0 : (source.match(/^[ \t]*(?:test|it)(?:\.\w+)*[ \t]*\(/gm) ?? []).length;
+}
+
+/**
+ * The vitest run's groups: the test files, duplicates dropped, sorted by path (JavaScript's default string order), then
+ * dealt heaviest first, each to the lightest group so far (the lowest-numbered of the lightest on a tie), where a file
+ * weighs `weigh(file)`, any weight below 1 or not a number counting as 1. Files of equal weight are dealt in path
+ * order, so equal weights, and no `weigh`, deal file k of the sorted list to group k mod n. n = min(max(1,
+ * floor(workers)), the number of files). Each group keeps the sorted order. No files: []. Dealt by count alone, the
+ * groups ran heavy files together past the check's cap whichever way the names fell (#2055).
  * @param {string[]} tests
  * @param {number} workers
+ * @param {(file: string) => number} [weigh]
  * @returns {string[][]}
  */
-export function vitestGroups(tests, workers) {
+export function vitestGroups(tests, workers, weigh = () => 1) {
   const sorted = [...new Set(tests)].sort();
   const n = Math.min(Math.max(1, Number.isNaN(workers) ? 1 : Math.floor(workers)), sorted.length);
+  const weight = new Map(sorted.map((t) => { const w = Number(weigh(t)); return [t, w >= 1 ? w : 1]; }));
   /** @type {string[][]} */
   const groups = Array.from({ length: n }, () => []);
-  sorted.forEach((t, k) => groups[k % n].push(t));
-  return groups;
+  const loads = groups.map(() => 0);
+  /* Array.prototype.sort is stable, so files of equal weight keep their path order. */
+  for (const t of [...sorted].sort((a, b) => weight.get(b) - weight.get(a))) {
+    const g = loads.indexOf(Math.min(...loads));
+    groups[g].push(t);
+    loads[g] += weight.get(t);
+  }
+  return groups.map((g) => g.sort());
 }
 
 /** Why a pick no run tested needs no answer. */
@@ -891,7 +914,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       if (byRunner[k].tests.size < all.size) log(`budget: ${byRunner[k].tests.size} of ${all.size} ${k} test file(s) run (${k.toUpperCase()}_TEST_BUDGET)`);
     }
     /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
-    const groups = vitestGroups([...byRunner.vitest.tests], workers);
+    const groups = vitestGroups([...byRunner.vitest.tests], workers, (t) => testCount(read(t)));
     /* A node run, if there is one, takes a process of the pool and runs beside the groups: they share the rest. */
     const hasNode = byRunner.node.picked.length > 0;
     const share = Math.max(1, Math.floor((testProcesses(cores, memoryBytes) - (hasNode ? 1 : 0)) / Math.max(1, groups.length)));
