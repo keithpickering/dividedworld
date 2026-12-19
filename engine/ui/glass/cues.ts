@@ -11,6 +11,7 @@ export const GLASS_CUES = [
   'menu.open', 'menu.back', 'tab.major', 'tab.minor', 'pane.screen', 'pane.strip',
   'dialog.open', 'dialog.close', 'dialog.confirm', 'btn.primary', 'btn.secondary', 'btn.quiet',
   'dead', 'toggle.on', 'toggle.off', 'step', 'toast', 'refusal', 'pane.open', 'pane.close',
+  'card.arm', 'card.disarm',
 ] as const;
 export type GlassCue = (typeof GLASS_CUES)[number];
 export type CueVoice = 'hand' | 'pane' | 'event';
@@ -21,6 +22,8 @@ export interface CueVariant {
   readonly step?: number;
   readonly feel?: 'smooth' | 'snappy' | null;
   readonly side?: 'left' | 'right';
+  /** A card's flavor, read by `card.arm` alone. An empty flavor is none. */
+  readonly flavor?: string;
 }
 
 /** What to hand the mixer for one cue. */
@@ -44,13 +47,14 @@ const VOICES: Readonly<Record<CueVoice, Omit<CuePlay, 'key'>>> = {
   event: { group: 'glass.event', voices: 4, fadeMs: 0, lateMs: 250, captioned: true },
 };
 
-type Reads = 'quadrant' | 'step' | 'feel' | 'feel-side' | 'nothing';
+type Reads = 'quadrant' | 'step' | 'feel' | 'feel-side' | 'flavor' | 'nothing';
 const readsOf = (cue: GlassCue): Reads => {
   switch (cue) {
     case 'react.press': case 'react.land': return 'quadrant';
     case 'react.tick': case 'tab.major': case 'tab.minor': case 'step': return 'step';
     case 'dialog.open': case 'dialog.close': case 'pane.open': case 'pane.close': return 'feel';
     case 'pane.screen': case 'pane.strip': return 'feel-side';
+    case 'card.arm': return 'flavor';
     default: return 'nothing';
   }
 };
@@ -66,6 +70,7 @@ export const cueName = (cue: GlassCue, variant?: CueVariant): string => {
   switch (readsOf(cue)) {
     case 'quadrant': return variant?.quadrant ? `${cue}:${variant.quadrant}` : cue;
     case 'step': { const n = stepOf(variant); return n === null ? cue : `${cue}:${n}`; }
+    case 'flavor': return variant?.flavor ? `${cue}:${variant.flavor}` : cue;
     case 'feel': return `${cue}:${variant?.feel ?? 'still'}`;
     case 'feel-side': return `${cue}:${variant?.feel ?? 'still'}:${variant?.side ?? 'right'}`;
     default: return cue;
