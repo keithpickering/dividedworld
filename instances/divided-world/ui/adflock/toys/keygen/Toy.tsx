@@ -42,7 +42,6 @@ export default function KeygenToy({ toy, ad, reduced, still, spawn, setCta }: To
     if (still || lines === 0 || !r.done) return;
     r.startedAt = Date.now();
     r.shown = 0;
-    r.done = false;
     tick();
   }, [still, lines, tick]);
 
@@ -55,8 +54,8 @@ export default function KeygenToy({ toy, ad, reduced, still, spawn, setCta }: To
     const r = run.current;
     if (r.timer !== null) clearTimeout(r.timer);
     run.current = { startedAt: null, shown: 0, done: true, timer: null };
+    setView({ shown: 0, progress: 0 });
   }, [still, lines]);
-  useEffect(() => { setView({ shown: 0, progress: 0 }); }, [still, lines]);
 
   const nameId = `${ids}-name`;
   const auraId = `${ids}-aura`;

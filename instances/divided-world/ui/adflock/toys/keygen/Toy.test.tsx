@@ -154,4 +154,47 @@ describe('the keygen toy', () => {
     expect(screen.getByRole('log', { name: toy.logo })).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: toy.logo })).toBeTruthy();
   });
+  test('the name field starts empty, and the bar is drawn as far as the run has come', () => {
+    const m = mount();
+    expect((screen.getByLabelText(toy.nameLabel) as HTMLInputElement).value).toBe('');
+    m.press();
+    expect((screen.getByRole('progressbar').firstElementChild as HTMLElement).style.width).toBe('25%');
+  });
+
+  test('a finished run leaves no timer running', () => {
+    const m = mount();
+    m.press();
+    act(() => { vi.advanceTimersByTime(STEP_MS * toy.log.length); });
+    expect(m.spawn).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('a toy drawn still and then live runs from the call to action the window holds now', () => {
+    const m = mount({ still: true });
+    m.press();
+    expect(played.keys).toEqual([]);
+    m.view.rerender(<KeygenToy toy={toy} ad={ad} reduced={false} random={() => 0} still={false} spawn={m.spawn} setCta={m.setCta} />);
+    m.press();
+    expect(played.keys).toEqual(['adflock.blip']);
+  });
+
+  test('a run stopped by a still starts again once the toy is live', () => {
+    const m = mount();
+    m.press();
+    m.view.rerender(<KeygenToy toy={toy} ad={ad} reduced={false} random={() => 0} still={true} spawn={m.spawn} setCta={m.setCta} />);
+    m.view.rerender(<KeygenToy toy={toy} ad={ad} reduced={false} random={() => 0} still={false} spawn={m.spawn} setCta={m.setCta} />);
+    expect(lines()).toBe('');
+    m.press();
+    expect(played.keys).toEqual(['adflock.blip', 'adflock.blip']);
+  });
+
+  test('a shorter log runs to its own last line', () => {
+    const m = mount();
+    const short = { ...toy, log: toy.log.slice(0, 2) };
+    m.view.rerender(<KeygenToy toy={short} ad={ad} reduced={false} random={() => 0} still={false} spawn={m.spawn} setCta={m.setCta} />);
+    m.press();
+    act(() => { vi.advanceTimersByTime(STEP_MS * 10); });
+    expect(played.keys).toEqual(['adflock.blip', 'adflock.error']);
+    expect(m.spawn).toHaveBeenCalledTimes(1);
+  });
 });
