@@ -93,7 +93,7 @@ test.describe('no full screen', () => {
     await expect(maximize).toHaveCount(1, { timeout: 5_000 });
     expect((await buttons(page)).map((b) => b.name)).toEqual(['Minimize', 'Maximize', 'Close']);
     await expect(maximize).toHaveAttribute('aria-disabled', 'true', { timeout: 5_000 });
-    await maximize.click({ timeout: 5_000 });
+    await maximize.click({ timeout: 5_000, force: true });
     expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
     await group(page).getByRole('button', { name: 'Close' }).focus();
     await page.keyboard.press('ArrowLeft');
