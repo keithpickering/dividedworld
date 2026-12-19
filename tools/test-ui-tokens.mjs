@@ -116,6 +116,8 @@ check('any other story is held to it', fires('engine/ui/account/X.stories.tsx', 
 check('a tokens.css anywhere else under engine/ui/ is held to it', fires('engine/ui/glass/sub/tokens.css', `:root { --kb-x: #fff; }`).length === 1);
 check('a file outside engine/ui is not held to it (an instance holds the values)', fires('instances/divided-world/ui/theme.css', `:root { --kb-fg: #000; }`).length === 0);
 check('a test file is not held to it (it may assert a computed color)', fires('engine/ui/x.test.tsx', `expect(c).toBe('#000');`).length === 0);
+check('a test double (test-*, never in a player\'s build) is not held to it', fires('engine/ui/cards/test-play.tsx', `const ink = { color: '#ff2bd6' };`).length === 0);
+check('a screen whose name only holds test- is held to it', fires('engine/ui/cards/contest-play.tsx', `const ink = { color: '#ff2bd6' };`).length === 1);
 
 /* ---- the world labels ---- */
 {

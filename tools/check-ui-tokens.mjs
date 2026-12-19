@@ -107,7 +107,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 /** The files the guard reads. */
 export const SOURCE = /^engine\/ui\/.*\.(css|ts|tsx)$/;
-const EXEMPT = /^engine\/ui\/tokens\.css$|^engine\/ui\/glass\/tokens\.css$|\.test\.tsx?$/;
+/* The token files hold the values; a test may assert a computed color, and so may a test double (`test-*`, as tools/check-mutants.mjs's DOUBLES names them), which a player's build never runs. */
+const EXEMPT = /^engine\/ui\/tokens\.css$|^engine\/ui\/glass\/tokens\.css$|\.test\.tsx?$|(?:^|\/)test-[^/]*\.tsx?$/;
 
 /** CSS's named colors (CSS Color 4), lowercased. */
 const NAMED = new Set(('aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood '
