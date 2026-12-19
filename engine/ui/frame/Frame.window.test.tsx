@@ -6,12 +6,12 @@ import { AnimatePresence } from 'motion/react';
 import { useTipsStore } from '../tips/Tips.tsx';
 import type { TipsStore } from '../tips/store.ts';
 import { Leaving } from '../glass/Held.tsx';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Link, useNavigationGuard } from '../router.tsx';
 import { PageTitle } from '../title.ts';
-import { drawn, here, hud, pub, resetFrame, restoreFrame, setup, width } from './test-frame.tsx';
+import { drawn, here, hud, pub, resetFrame, restoreFrame, setup } from './test-frame.tsx';
 
 beforeEach(resetFrame);
 afterEach(restoreFrame);
