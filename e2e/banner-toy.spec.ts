@@ -85,9 +85,15 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       const rest = (await box(page)).y;
       const samples: { up: number; over: boolean; events: string }[] = [];
       for (let i = 0; i < 120; i++) {
-        const b = await box(page);
-        const over = b.x < search.x + search.width && search.x < b.x + b.width && b.y < search.y + search.height && search.y < b.y + b.height;
-        samples.push({ up: rest - b.y, over, events: await mushroom(page).evaluate((m) => getComputedStyle(m).pointerEvents) });
+        /* Its place and whether it takes a press, read in one go: it moves between two reads, and in the air it now takes one where it is clear. */
+        const { b, events } = await mushroom(page).evaluate((m) => {
+          const r = m.getBoundingClientRect();
+          return { b: { x: r.x, y: r.y, width: r.width, height: r.height }, events: getComputedStyle(m).pointerEvents };
+        });
+        /* On a phone the search is not drawn and its box is empty (no height): nothing there to catch a press, and the toy keeps clear of no empty box. */
+        const over = search.width > 0 && search.height > 0
+          && b.x < search.x + search.width && search.x < b.x + b.width && b.y < search.y + search.height && search.y < b.y + b.height;
+        samples.push({ up: rest - b.y, over, events });
         await page.waitForTimeout(8);
       }
       const aloft = samples.filter((s) => s.up > 16);
