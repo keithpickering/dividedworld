@@ -356,7 +356,7 @@ test('an instance with no class or no board is a problem', () => {
 
 test('every setting the engine reads must be present', () => {
   for (const key of Object.keys(settings) as (keyof Settings)[]) {
-    if (key === 'door' || key === 'linkSignals') continue; // optional (one-account plan, Task 3): see the tests at the end of this file
+    if (OPTIONAL_SETTINGS.includes(key)) continue; // optional (one-account plan, Task 3): see the tests at the end of this file
     const { [key]: _gone, ...rest } = settings;
     assert.match(settingsProblems(rest as Settings).join('\n'), new RegExp(`setting "${key}"`), `dropping ${key} should be a problem`);
   }
@@ -2436,7 +2436,14 @@ test('an instance no longer carries a calendar in its system content', () => {
 });
 
 // The one-account settings (plan Task 3): `door` and `linkSignals` are optional; given, every field is required and a stray key is a problem.
-import { DEFAULT_DOOR, DEFAULT_LINK_SIGNALS, doorOf, linkSignalsOf } from './instance.ts';
+import { DEFAULT_DOOR, DEFAULT_LINK_SIGNALS, OPTIONAL_SETTINGS, SETTING_KEYS, doorOf, linkSignalsOf } from './instance.ts';
+
+test('SETTING_KEYS is every setting, the optional ones among them; only the optional ones go unreported when absent', () => {
+  assert.ok(SETTING_KEYS.includes('door') && SETTING_KEYS.includes('linkSignals'));
+  for (const k of OPTIONAL_SETTINGS) assert.ok(SETTING_KEYS.includes(k), k);
+  const missing = settingsProblems({} as Settings).map((p) => /^setting "([A-Za-z]+)" is missing$/u.exec(p)?.[1]).filter((k): k is string => !!k);
+  assert.deepEqual([...missing, ...OPTIONAL_SETTINGS].sort(), [...SETTING_KEYS].sort());
+});
 
 const { door: _fixtureDoor, linkSignals: _fixtureSignals, ...bareSettings } = settings;
 const oneAccountSettings = (over: Record<string, unknown>) => settingsProblems({ ...bareSettings, ...over } as unknown as Settings);
@@ -2457,6 +2464,7 @@ test('door.ipHeader: null, or 1 to 64 lowercase letters, digits and hyphens', ()
 test('door numbers: perIp and perAddress whole 1 to 1000; minSeconds whole 0 to 60; throwaway boolean', () => {
   const problemsFor = (over: Record<string, unknown>) => oneAccountSettings({ door: { ...goodDoor, ...over } }).filter((p) => /\bdoor\b/u.test(p));
   for (const k of ['perIp', 'perAddress']) {
+    assert.deepEqual(problemsFor({ [k]: 1 }), []);
     assert.deepEqual(problemsFor({ [k]: 1000 }), []);
     for (const bad of [0, 1001, 1.5, '3', null]) assert.notDeepEqual(problemsFor({ [k]: bad }), [], `${k} ${JSON.stringify(bad)}`);
   }
@@ -2480,9 +2488,11 @@ test('door: a stray key is a problem, and every field is required', () => {
 
 test('linkSignals numbers: votes whole 1 to 10000; days and networkDays whole 1 to 365; share above 0 and at most 1', () => {
   const problemsFor = (over: Record<string, unknown>) => oneAccountSettings({ linkSignals: { ...goodSignals, ...over } }).filter((p) => /\blinkSignals\b/u.test(p));
+  assert.deepEqual(problemsFor({ votes: 1 }), []);
   assert.deepEqual(problemsFor({ votes: 10000 }), []);
   for (const bad of [0, 10001, 1.5, '10']) assert.notDeepEqual(problemsFor({ votes: bad }), [], `votes ${JSON.stringify(bad)}`);
   for (const k of ['days', 'networkDays']) {
+    assert.deepEqual(problemsFor({ [k]: 1 }), []);
     assert.deepEqual(problemsFor({ [k]: 365 }), []);
     for (const bad of [0, 366, 1.5, '14']) assert.notDeepEqual(problemsFor({ [k]: bad }), [], `${k} ${JSON.stringify(bad)}`);
   }

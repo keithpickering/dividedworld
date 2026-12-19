@@ -647,7 +647,10 @@ export function settingsProblems(settings: Settings): string[] {
 }
 
 /** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
-const OPTIONAL_SETTINGS: readonly string[] = ['door', 'linkSignals'];
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals']);
+
+/** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
+export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));
 
 /** The door's numbers where an instance gives none (the one-account plan, Task 3). */
 export const DEFAULT_DOOR: Required<NonNullable<Settings['door']>> = Object.freeze({ ipHeader: null, perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
