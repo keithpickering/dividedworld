@@ -12,7 +12,7 @@ import { BODY_H, BODY_W, CHARGE_MS, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, RISE_M
 /**
  * `perched`: on another mushroom's top, held there by world.ts until it bounces; a step of its own moves it not at all. `held`: a pointer or
  * key is down on it, so it stays where it is, as a stander does, until let go; its `heldMs` counts the hold, and from CHARGE_MS it is charged
- * (design, section 1): the next let go is a super jump. `turned`: in the air, it has used its one turn (design, section 4); landing gives it back.
+ * (charge design, section 1): the next let go is a super jump. `turned`: in the air, it has used its one turn (charge design, section 3); landing gives it back.
  */
 export type Mode = 'standing' | 'walking' | 'jumping' | 'falling' | 'gone' | 'rising' | 'perched' | 'held';
 export interface Body {
@@ -158,9 +158,12 @@ export function tick(b: Body, l: Level): { body: Body; bumped: Bump | null } {
     }
   }
   if (y < -BODY_H) return { body: { ...b, x, y, vx: 0, vy: 0, mode: 'gone', goneMs: 0 }, bumped };
-  const { turned: _t, ...rest } = b;
   /* Landing gives the turn back. */
-  return { body: { ...(mode === 'standing' || mode === 'walking' ? rest : b), x, y, vx, vy, mode }, bumped };
+  if (b.turned && (mode === 'standing' || mode === 'walking')) {
+    const { turned: _t, ...rest } = b;
+    return { body: { ...rest, x, y, vx, vy, mode }, bumped };
+  }
+  return { body: { ...b, x, y, vx, vy, mode }, bumped };
 }
 
 /** A frame of `dt` real seconds: whole STEPs, at most MAX_STEPS (a frame after a long pause drops the rest), the remainder kept. */

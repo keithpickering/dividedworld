@@ -805,3 +805,19 @@ test('a charged mushroom launched by a bump under it is jumping at LAUNCH with n
   assert.equal(b.heldMs, undefined);
   assert.equal(charged(b), false);
 });
+
+test('a hold that would charge on the very step a bump launches it lists no charge: the launch ends the hold first', () => {
+  const l = level(40, 5, { floats: [20, 21, 22] });
+  const held = (heldMs: number): Mushroom => ({ ...onTop(0, 20.75, 'held'), body: { ...onTop(0, 20.75, 'held').body, heldMs } });
+  /* The step the bump lands on, counted with a hold far from its charge. */
+  let w: World = { ...begin(l), coin: FAR, mushrooms: [held(0), bumper(1, 20.75)], next: 2 };
+  let at = 0;
+  for (let i = 1; i < 240 && !at; i++) { const s = step(w, room(l), STEP); w = s.world; if (s.events.bumped.length) at = i; }
+  assert.ok(at > 0, 'the bumper meets the block');
+  /* Now a hold that reaches CHARGE_MS on that same step. */
+  w = { ...begin(l), coin: FAR, mushrooms: [held(CHARGE_MS - (at - 0.5) * STEP * 1000), bumper(1, 20.75)], next: 2 };
+  const charges: number[] = [];
+  for (let i = 1; i <= at; i++) { const s = step(w, room(l), STEP); w = s.world; charges.push(...s.events.charged); }
+  assert.equal(w.mushrooms[0]!.body.mode, 'jumping', 'launched');
+  assert.deepEqual(charges, [], 'no power-up for a hold the launch ended');
+});

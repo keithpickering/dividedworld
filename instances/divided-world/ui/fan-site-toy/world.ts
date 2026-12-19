@@ -8,7 +8,7 @@
  *   and a falling one perches on, and it collects no coin. Held for CHARGE_MS it is charged: it squashes, and let go it jumps twice as high
  *   (the `charged` event, once per hold; docs/plans/2026-12-19-mushroom-charge-design.md). It needs frames until then; let go, it resumes, or
  *   acts as a press if the hold was a tap; cancelled, it resumes whatever it was.
- * - A press on one in the air with speed across turns it round, once a jump: landing or a bounce gives the turn back (design, section 4).
+ * - A press on one in the air with speed across turns it round, once a jump: landing or a bounce gives the turn back (charge design, section 3).
  * - One whose foot comes down on another's top (or whose top comes up under another's foot) carries that one: the upper perches on its top while
  *   the lower squashes and springs back, then bounces up at a jump's speed plus the lower one's own rise (design, section 13).
  * - The first mushroom, lost to a pit, comes back where it started (body.ts): walking, while another is out; standing, after a game over. One
@@ -55,7 +55,7 @@ export interface World {
 }
 /** What the world is stepped in: the level, the layer's height in px, the banner's content boxes, and a source of chance. */
 export interface Room { readonly level: Level; readonly height: number; readonly clear: readonly Rect[]; readonly random: () => number }
-/** What a step did, for the drawing: blocks to nudge, mushrooms to add and take away, blocks to light again, coins collected, bounces, and each game over with the count it ended on. */
+/** What a step did, for the drawing: blocks to nudge, mushrooms to add and take away, blocks to light again, coins collected, bounces, each game over with the count it ended on, and holds that became charged. */
 export interface Events { bumped: Cell[]; spawned: number[]; removed: number[]; relit: Cell[]; collected: Cell[]; bounced: number[]; over: number[]; charged: number[] }
 
 const E = 1e-6;
@@ -72,7 +72,7 @@ export function begin(l: Level, r?: Room): World {
   return r ? { ...w, coin: placeCoin(w, r) } : w;
 }
 
-/** A press on mushroom `id` (body.ts's press: standing it walks, walking it jumps, else nothing). */
+/** A press on mushroom `id` (body.ts's press: standing it walks, walking it jumps, in the air with its turn it turns round, else nothing). */
 export function press(w: World, id: number, l: Level): World {
   const m = w.mushrooms.find((x) => x.id === id);
   if (!m) return w;
@@ -88,7 +88,7 @@ export function grab(w: World, id: number): World {
   return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
 }
 
-/** The hold on mushroom `id` ends (body.ts's letGo): it resumes, or with `tap` acts as a press from where it was held; one not held leaves the world as it is. */
+/** The hold on mushroom `id` ends (body.ts's letGo): charged, it jumps at SUPER_JUMP; else it resumes, or with `tap` acts as a press from where it was held; one not held leaves the world as it is. */
 export function letGo(w: World, id: number, l: Level, tap: boolean): World {
   const m = w.mushrooms.find((x) => x.id === id);
   if (!m) return w;
@@ -221,6 +221,8 @@ function once(w: World, r: Room, ev: Events): World {
   const born: Mushroom[] = [];
   const kept: Mushroom[] = [];
   const bumps: Cell[] = [];
+  /* Holds that reached CHARGE_MS this step, listed once the launches below have run: a launch ends a hold before it is charged. */
+  const charging: number[] = [];
   const out = (m: Mushroom) => m.body.mode !== 'gone';
   const playing = w.mushrooms.some(out);
   for (const m of w.mushrooms) {
@@ -246,7 +248,7 @@ function once(w: World, r: Room, ev: Events): World {
       ev.relit.push(origin);
       continue;
     }
-    if (!charged(m.body) && charged(body)) ev.charged.push(m.id);
+    if (!charged(m.body) && charged(body)) charging.push(m.id);
     kept.push({ ...m, body });
   }
   const mushrooms = [...kept, ...born];
@@ -264,6 +266,7 @@ function once(w: World, r: Room, ev: Events): World {
     const { resumeVx = b.vx, heldMs: _h, ...rest } = b;
     mushrooms[i] = { ...m, body: { ...rest, mode: 'jumping', vy: LAUNCH, vx: resumeVx } };
   }
+  for (const id of charging) if (mushrooms.some((m) => m.id === id && charged(m.body))) ev.charged.push(id);
 
   /*
    * The perched: each stays on the top of the one under it, x and all, until its time is up, then bounces. One whose carrier is gone falls. A
