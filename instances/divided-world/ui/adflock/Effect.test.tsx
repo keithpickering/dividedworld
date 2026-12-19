@@ -982,6 +982,24 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     expect(vi.getTimerCount(), 'nothing is left running').toBe(0);
   });
 
+  test('the layer is marked arriving from the deal until the last window lands, and never in a moment', () => {
+    framing.auto = false;
+    const { unmount } = mountThree();
+    const layer = (): Element => document.querySelector('.dw-adflock-layer')!;
+    expect(layer().hasAttribute('data-dw-arriving'), 'dealt and waiting to be framed').toBe(true);
+    frame(true);
+    pass(GAP);
+    expect(windows().length).toBe(2);
+    expect(layer().hasAttribute('data-dw-arriving'), 'one still to come').toBe(true);
+    pass(GAP);
+    expect(windows().length).toBe(3);
+    expect(layer().hasAttribute('data-dw-arriving'), 'every window has landed').toBe(false);
+    unmount();
+    framing.auto = true;
+    mountThree({ moment: { at: 1 } });
+    expect(layer().hasAttribute('data-dw-arriving'), 'a moment has every window at once').toBe(false);
+  });
+
   test('the area watched is the content area of the post\'s row, or the body where there is no row', () => {
     pool.ads = [ad('a', null), ad('b', null)];
     mountRow();

@@ -411,7 +411,8 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   return (
     <div ref={root} className="dw-adflock">
       {children}
-      <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
+      {/* `data-dw-arriving` while some dealt window has yet to land: what a test waits on to see the whole hand, since the windows come one at a time. */}
+      <div ref={layer} className="dw-adflock-layer" data-dw-arriving={arriving ? '' : undefined} {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
           <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still} music={music} random={stableRandom} spawn={stableSpawn}
             onPress={() => press(w)} onCta={() => { say('adflock.click', { caption: null }); spawn(); }} onNoThanks={() => { say('adflock.click', { caption: null }); close(w.id); }} onRaise={() => raise(w.id)}
