@@ -27,13 +27,14 @@ const manifest: BoardManifest = {
     { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'size' },
     /* The select is the phone's display size (20px) where the board draws 19px, so its type is not compared; its width is what the row leaves it. */
     { id: 'hud-swap', role: 'combobox', name: 'Posting as', within: 'hud', origin: 'hud', box: 'position', type: false, buildShift: { y: 41.2 } },
-    /* The bell, Menu and Hand sit in auto columns, each as wide as its words, so the bell's x is the sum of Menu's and Hand's widths to its right.
-       02-phone holds Menu and Hand whole (size and place); here the bell is held in its row and its size, and Hand by its place: a renderer that
-       sets "Hand" a few pixels wider (CI's headless shell drew it 4.25px wider than this board, and the bell 8.25px left) moves no rule this
-       board decides. */
+    /* The bell, Menu and Hand are one cluster at the row's right (issue #2018 and the owner's answer on it): the bell and Menu one width, the
+       hand the rest of a cluster as wide as its widest state, the armed hand's 9rem with Menu, so the bell's x is the cluster's width short of
+       the row's end. 02-phone holds Menu and Hand whole (size and place); here the bell is held in its row and its size, and Menu and Hand by
+       their places, 16px left of the board's: the bell is 60px where the board draws 52, and the hand takes the cluster's rest, which a
+       renderer that sets "Hand" a few pixels wider no longer moves. */
     { id: 'hud-alerts', role: 'link', name: 'Alerts, 5 new', buildName: 'Alerts 5 new', within: 'hud', origin: 'hud', type: false, box: 'height', buildShift: { y: 41.1 } },
-    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', origin: 'hud', type: false, buildShift: { y: 41 } },
-    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards', within: 'hud', origin: 'hud', type: false, box: 'position', buildShift: { y: 41 } },
+    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', origin: 'hud', type: false, buildShift: { x: -16, y: 41 } },
+    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards', within: 'hud', origin: 'hud', type: false, box: 'position', buildShift: { x: -16, y: 41 } },
     { id: 'dismiss-1', role: 'button', name: 'Dismiss', nth: 0, box: 'size', type: false },
     { id: 'dismiss-2', role: 'button', name: 'Dismiss', nth: 1, box: 'size', type: false },
   ],

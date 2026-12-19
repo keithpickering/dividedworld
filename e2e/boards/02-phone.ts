@@ -60,7 +60,8 @@ const manifest: BoardManifest = {
     { id: 'hud-swap', role: 'combobox', name: 'Posting as', within: 'hud', box: 'position', buildShift: { x: -6, y: 42.2 } }, // the select stands 6px left of the board's, 2px further than it did: the bar's gap is the `xs` step, 8px where the board draws 10px, and its buttons' padding the `xs` step, 8px where it was 6px (the spacing scale's mapping, docs/plans/2026-12-03-glass-language-design.md section 10; the gap is held to `xs` for the picker's room, e2e/glass-text.spec.ts)
     /* Menu and the hand's words are the `body` role's phone size, 17px, where the board draws them at 18px (the scale's mapping of an 18px phone size, docs/plans/2026-12-03-glass-language-design.md section 10). */
     { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', buildSize: 17, buildShift: { y: 40.1 } },
-    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards, open', within: 'hud', buildSize: 17, buildShift: { y: 40.1 } },
+    /* REVISED by the owner's answer on #2018: the bell, Menu and the hand are one cluster as wide as its widest state, the armed hand's 9rem with Menu, so the default hand takes the rest of it, 12px wider and starting 12px left, its right edge where it was. */
+    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards, open', within: 'hud', buildSize: 17, buildShift: { x: -12, y: 40.1, width: 12 } },
   ],
 };
 
