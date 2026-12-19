@@ -63,9 +63,11 @@ function Away({ state, open }: { readonly state: 'minimized' | 'closed'; readonl
       <button ref={desk} className="kb-desktop-icon" type="button" data-kb-selected={selected ? '' : undefined}
         onPointerDown={(e) => { pointer.current = e.pointerType; }}
         onClick={(e) => {
-          /* A click whose detail is 0 is the keyboard's (or a script's); a touch's and a pen's open at once; only a mouse's single click selects. */
+          /* A click whose detail is 0 is the keyboard's (or a script's); a touch's and a pen's open at once; only a mouse's single click selects.
+             The press before the click names its pointer where the click does not, and is used once, so a stale mouse press names no later click. */
           const kind = (e.nativeEvent as PointerEvent).pointerType || pointer.current;
-          if (e.detail === 0 || (kind !== 'mouse' && kind !== '')) { open(); return; }
+          pointer.current = '';
+          if (e.detail === 0 || kind !== 'mouse') { open(); return; }
           setSelected(true);
         }}
         onDoubleClick={open}>

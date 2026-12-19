@@ -115,7 +115,8 @@ describe('Desktop while the window is away', () => {
   test('a mouse click selects the icon and opens nothing; a double click opens', () => {
     const { container } = world();
     const icon = container.querySelector('button.kb-desktop-icon') as HTMLElement;
-    fireEvent.click(icon, { pointerType: 'mouse', detail: 1 });
+    fireEvent.pointerDown(icon, { pointerType: 'mouse' });
+    fireEvent.click(icon, { detail: 1 });
     expect(icon.hasAttribute('data-kb-selected')).toBe(true);
     expect(sent).toEqual([]);
     fireEvent.doubleClick(icon);
@@ -132,6 +133,17 @@ describe('Desktop while the window is away', () => {
     fireEvent.click(icon, { detail: 0 });
     expect(sent).toEqual([{ type: 'open' }, { type: 'open' }, { type: 'open' }]);
     expect(icon.hasAttribute('data-kb-selected')).toBe(false);
+  });
+
+  test('a click that no mouse made (no pointer type, a stale mouse press before it) opens', () => {
+    const { container } = world();
+    const icon = container.querySelector('button.kb-desktop-icon') as HTMLElement;
+    fireEvent.click(icon, { detail: 1 });
+    expect(sent).toEqual([{ type: 'open' }]);
+    fireEvent.pointerDown(icon, { pointerType: 'mouse' });
+    fireEvent.click(icon, { detail: 1 });
+    fireEvent.click(icon, { detail: 1 });
+    expect(sent).toEqual([{ type: 'open' }, { type: 'open' }]);
   });
 
   test('a press anywhere else clears the selection; a press on the icon keeps it', () => {
