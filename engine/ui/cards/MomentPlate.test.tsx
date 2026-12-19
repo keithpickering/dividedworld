@@ -195,4 +195,14 @@ describe('scroll anchoring while the plate keeps the page still (issue #2048, F1
     frame();
     expect(scroller().style.overflowAnchor).toBe('auto');
   });
+
+  test('while another plate still holds the anchor off, a plate going asks for no restore, and the value does not come back until the last has gone', () => {
+    scroller().style.overflowAnchor = 'auto';
+    const a = render(<MomentPlate label="As it landed" keep />);
+    const b = render(<MomentPlate label="As it landed" keep />);
+    a.unmount();
+    expect(frames).toHaveLength(0);
+    b.unmount();
+    expect(frames).toHaveLength(1);
+  });
 });

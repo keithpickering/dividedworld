@@ -289,6 +289,15 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     expect(document.activeElement).toBe(plateControl);
   });
 
+  test('the foot\'s Edit button opens the editor on the author\'s own post', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    expect(within(post).queryByRole('textbox')).toBeNull();
+    await userEvent.click(within(post).getByRole('button', { name: 'Edit' }));
+    expect(await within(post).findByRole('textbox')).toBeInTheDocument();
+  });
+
   test('the slot stands before a folded moment\'s bar, so the plate is above it', async () => {
     const w = world([]);
     open(w);

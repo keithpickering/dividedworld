@@ -37,4 +37,25 @@ describe('the post\'s slot', () => {
     unsubscribe();
     expect(told).not.toHaveBeenCalled();
   });
+
+  test('a slot starts empty and keeping the page still, and says so to a reader who asks before any element arrives', () => {
+    const { result } = renderHook(() => useMomentSlot());
+    expect(result.current.host.get()).toEqual({ plate: null, frame: null, keep: true });
+  });
+
+  test('a reader is told of each element that arrives until it unsubscribes, and not after', () => {
+    const { result } = renderHook(() => useMomentSlot());
+    const told = vi.fn();
+    const unsubscribe = result.current.host.subscribe(told);
+    const plate = document.createElement('div');
+    const frame = document.createElement('article');
+    result.current.plate(plate);
+    result.current.frame(frame);
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(result.current.host.get()).toMatchObject({ plate, frame });
+    unsubscribe();
+    result.current.plate(null);
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(result.current.host.get().plate).toBeNull();
+  });
 });

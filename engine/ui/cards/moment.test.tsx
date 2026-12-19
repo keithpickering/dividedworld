@@ -1080,6 +1080,17 @@ describe('the frame with a slot', () => {
     expect(document.querySelector('[data-kb-moment-clipped]')).toBeNull();
   });
 
+  test('a face-down play (which has no card rules) in the slot is still marked, in the sweet ink the glass falls back to', () => {
+    const slot = slotOf();
+    const api = buildWorld({}, instance);
+    const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+    render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><MomentSlotCtx.Provider value={slot}>
+      <MomentFrame play={{ ...play, faceDown: true }} read="read" label="As it landed" back={() => {}} named={[]} unrecorded={false}><span>words</span></MomentFrame>
+    </MomentSlotCtx.Provider></CueProvider></LensProvider></KayfaProvider>);
+    expect(slot.frame).toHaveAttribute('data-kb-moment', 'moment');
+    expect(slot.frame.style.getPropertyValue('--kb-moment-ink')).toBe('var(--kb-glass-sweet)');
+  });
+
   test('the present\'s bare frame is marked "present" with a plate that has no Reset and no note, and its way back is named', () => {
     const slot = slotOf();
     const api = buildWorld({}, instance);
