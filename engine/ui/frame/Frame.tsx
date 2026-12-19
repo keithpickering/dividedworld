@@ -181,7 +181,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
    */
   const readBar = () => { const bar = document.querySelector('.kb-titlebar'); if (bar) noteBar(bar.getBoundingClientRect()); };
   useEffect(() => {
-    if (!engineFlags.lit('window-toy', WHERE) || windowState !== 'open') return;
+    if (windowState !== 'open') return;
     readBar();
     window.addEventListener('resize', readBar);
     return () => window.removeEventListener('resize', readBar);
@@ -247,7 +247,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         <GlassHostCtx.Provider value={host}>
         {/* The glass's haze behind the board's window, drawn only while windowed (Desktop.tsx). A sibling before the frame, so it is under the frame's own ground by tree order (frame.css). */}
         <Desktop />
-        {windowToy && <Zoom />}
+        <Zoom />
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           {/* The window's ground (frame.css, .kb-frame-ground), first: at z -1 in the page's own stacking order, so every layer inside the frame at the same z,
               the page's landed glitter and the posts paint over it by tree order. An element, since axe cannot read a pseudo-element's background and reports every
