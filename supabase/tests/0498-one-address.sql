@@ -1,0 +1,227 @@
+-- One address, one login, the builder's own tests (docs/plans/2026-12-18-one-account-plan.md, Task 1): what the frozen acceptance file leaves to the build. The fold's edges, the backfill with its
+-- collisions, a null address, and the email set to null. It raises an exception when a check fails.
+
+create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
+begin if ok is not true then raise exception '%', what; end if; end $$;
+
+create function pg_temp.keyof(folded text) returns text language sql as $$
+  select encode(extensions.digest(folded, 'sha256'), 'hex')
+$$;
+
+-- ---- The fold's edges ----
+do $$
+begin
+  perform pg_temp.expect(fold_address('a.b+c@Example.ORG') = 'a.b@example.org', 'a non-gmail address keeps its dots: ' || fold_address('a.b+c@Example.ORG'));
+  perform pg_temp.expect(fold_address(E'\t x.y@gmail.com \n') = 'xy@gmail.com', 'tabs and newlines are trimmed: ' || fold_address(E'\t x.y@gmail.com \n'));
+  perform pg_temp.expect(fold_address('a@b@gmail.com') = 'a@b@gmail.com', 'split at the last @, so the domain is gmail.com and the local part is a@b: ' || fold_address('a@b@gmail.com'));
+  perform pg_temp.expect(fold_address('nobody') = 'nobody', 'no @: lowercased as is');
+  perform pg_temp.expect(fold_address(null) is null, 'null folds to null');
+  perform pg_temp.expect(fold_address('x@gmail.com.evil.io') = 'x@gmail.com.evil.io', 'only the whole domain gmail.com is special');
+  perform pg_temp.expect(fold_address('a.b@notgmail.com') = 'a.b@notgmail.com', 'a domain that ends in gmail.com keeps its dots');
+  perform pg_temp.expect(fold_address(fold_address('A.b+c@googlemail.com')) = fold_address('A.b+c@googlemail.com'), 'the fold is idempotent');
+end $$;
+
+-- ---- An email set to null releases its key; a null address counts and checks as none ----
+do $$
+declare
+  who uuid;
+begin
+  insert into auth.users (email) values ('goes.null@example.org') returning id into who;
+  perform pg_temp.expect(exists (select 1 from login_keys where login = who), 'the login holds a key');
+  update auth.users set email = null where id = who;
+  perform pg_temp.expect(not exists (select 1 from login_keys where login = who), 'a login with no address holds no key');
+  perform pg_temp.expect(door_check(null) = 'none', 'a null address is none');
+end $$;
+
+-- ---- The backfill: a login present when it runs gets its key, oldest first; a collision is a known link and never an error ----
+do $$
+declare
+  old_one uuid;
+  new_one uuid;
+  third uuid;
+  bare uuid;
+begin
+  -- Logins as they stood before the migration: no key rows, the unique guard out of the way.
+  alter table auth.users disable trigger all;
+  delete from login_keys where true;
+  insert into auth.users (email, created_at) values ('bf.name@gmail.com', '2001-01-01T00:00:00Z') returning id into old_one;
+  insert into auth.users (email, created_at) values ('b.f.name+x@googlemail.com', '2002-01-01T00:00:00Z') returning id into new_one;
+  insert into auth.users (email, created_at) values ('BF.Name@gmail.com', '2003-01-01T00:00:00Z') returning id into third;
+  insert into auth.users (email, created_at) values ('bf.bare@example.org', '2004-01-01T00:00:00Z') returning id into bare;
+  insert into accounts (id, created_at) values (old_one, now()), (new_one, now()), (third, now());
+  alter table auth.users enable trigger all;
+
+  perform login_keys_backfill();
+
+  perform pg_temp.expect((select login from login_keys where key = pg_temp.keyof('bfname@gmail.com')) = old_one, 'the oldest login of a fold holds its key');
+  perform pg_temp.expect(not exists (select 1 from login_keys where login in (new_one, third)), 'a later login of a held fold gets no row');
+  perform pg_temp.expect(exists (select 1 from login_keys where login = bare), 'a login with no collision gets its key');
+  perform pg_temp.expect((select count(*) from known_links where by is null) >= 2, 'each later account is linked to the holder');
+  perform pg_temp.expect(exists (select 1 from known_links where a = least(old_one, new_one) and b = greatest(old_one, new_one) and by is null), 'old and new are a known link');
+  perform pg_temp.expect(exists (select 1 from known_links where a = least(old_one, third) and b = greatest(old_one, third) and by is null), 'old and third are a known link');
+  perform pg_temp.expect(not exists (select 1 from known_links where a = bare or b = bare), 'a login with no account is in no link');
+  -- Run again: nothing fails, nothing doubles.
+  perform login_keys_backfill();
+  perform pg_temp.expect((select count(*) from known_links where a in (old_one, new_one, third) and b in (old_one, new_one, third)) = 2, 'the backfill is repeatable');
+end $$;
+
+-- ---- A collision with a login without an account records no link ----
+do $$
+declare
+  holder uuid;
+  later uuid;
+begin
+  alter table auth.users disable trigger all;
+  delete from login_keys where true;
+  insert into auth.users (email, created_at) values ('nl.one@gmail.com', '2001-01-01T00:00:00Z') returning id into holder;
+  insert into auth.users (email, created_at) values ('nlone@gmail.com', '2002-01-01T00:00:00Z') returning id into later;
+  insert into accounts (id, created_at) values (later, now());
+  alter table auth.users enable trigger all;
+  perform login_keys_backfill();
+  perform pg_temp.expect(not exists (select 1 from known_links where a = later or b = later), 'one side with no account: no known link');
+end $$;
+
+-- ---- A keyless login signs in as before: an update that does not change its email is not refused ----
+do $$
+declare
+  holder uuid;
+  keyless uuid;
+  before_keys text;
+begin
+  alter table auth.users disable trigger all;
+  delete from login_keys where true;
+  insert into auth.users (email, created_at) values ('kl.one@gmail.com', '2001-01-01T00:00:00Z') returning id into holder;
+  insert into auth.users (email, created_at) values ('klone+x@gmail.com', '2002-01-01T00:00:00Z') returning id into keyless;
+  alter table auth.users enable trigger all;
+  perform login_keys_backfill();
+  perform pg_temp.expect(not exists (select 1 from login_keys where login = keyless), 'the later login is keyless');
+  before_keys := (select string_agg(login || key, ',' order by login) from login_keys);
+  update auth.users set email = email where id = keyless;
+  update auth.users set encrypted_password = 'x' where id = keyless;
+  perform pg_temp.expect(not exists (select 1 from login_keys where login = keyless), 'an update that changed nothing gave the keyless login a key');
+  perform pg_temp.expect((select string_agg(login || key, ',' order by login) from login_keys) is not distinct from before_keys, 'login_keys changed');
+end $$;
+
+-- ---- A blank email is no email ----
+do $$
+declare
+  a uuid;
+  b uuid;
+begin
+  insert into auth.users (email) values ('') returning id into a;
+  insert into auth.users (email) values ('   ') returning id into b;
+  perform pg_temp.expect(not exists (select 1 from login_keys where login in (a, b)), 'a blank email held a key');
+  perform pg_temp.expect(door_check('') = 'none', 'a blank address is none');
+end $$;
+
+-- ---- The helpers are for no role ----
+do $$
+begin
+  perform pg_temp.expect(not has_function_privilege('service_role', 'public.address_key(text)', 'execute'), 'service_role calls address_key');
+  perform pg_temp.expect(not has_function_privilege('service_role', 'public.login_keys_hold()', 'execute'), 'service_role calls login_keys_hold');
+end $$;
+
+-- ---- register_attempt (the builder's own: limits at their edge, the hour, the setting) ----
+create function pg_temp.door(per_ip integer, per_address integer) returns void language plpgsql as $$
+begin
+  if per_ip is null then
+    delete from settings where key = 'door';
+  else
+    insert into settings (key, value) values ('door', jsonb_build_object('ipHeader', null, 'perIp', per_ip, 'perAddress', per_address, 'minSeconds', 2, 'throwaway', true))
+    on conflict (key) do update set value = excluded.value;
+  end if;
+end $$;
+
+do $$
+declare
+  i integer;
+begin
+  perform pg_temp.door(null, null);
+  delete from register_attempts where true;
+  for i in 1..10 loop perform pg_temp.expect(register_attempt('ip:q', 'q' || i || '@x.io') is true, 'IP call ' || i); end loop;
+  perform pg_temp.expect(register_attempt('ip:q', 'q11@x.io') is false, 'the 11th IP call');
+  perform pg_temp.expect((select count(*) from register_attempts where key = 'ip:q') = 10, 'a false left an IP row');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where key = 'address:' || pg_temp.keyof('q11@x.io')), 'a false left an address row');
+  -- The fold, three then a fourth.
+  perform pg_temp.expect(register_attempt('ip:f1', 'f+1@x.io') and register_attempt('ip:f2', 'F@x.io') and register_attempt('ip:f3', 'f+2@x.io'), 'three for one fold');
+  perform pg_temp.expect(register_attempt('ip:f4', 'f+3@x.io') is false, 'the 4th for one fold');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where key = 'ip:f4'), 'a false on the address left an IP row');
+  -- An hour: 59 minutes counts, 61 minutes counts for nothing and is pruned, a day-old row is pruned too.
+  for i in 1..3 loop insert into register_attempts (key, at) values ('address:' || pg_temp.keyof('h1@x.io'), now() - interval '59 minutes'); end loop;
+  perform pg_temp.expect(register_attempt('ip:h1', 'h1@x.io') is false, 'rows 59 minutes old count');
+  for i in 1..3 loop insert into register_attempts (key, at) values ('address:' || pg_temp.keyof('h2@x.io'), now() - interval '61 minutes'); end loop;
+  insert into register_attempts (key, at) values ('ip:unrelated', now() - interval '2 hours');
+  perform pg_temp.expect(register_attempt('ip:h2', 'h2@x.io') is true, 'rows 61 minutes old count for nothing');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where at < now() - interval '1 hour'), 'rows over an hour old stayed, of any key');
+  -- The setting.
+  delete from register_attempts where true;
+  perform pg_temp.door(2, 1);
+  perform pg_temp.expect(register_attempt('ip:s', 's1@x.io') and register_attempt('ip:s', 's2@x.io'), 'two from one IP');
+  perform pg_temp.expect(register_attempt('ip:s', 's3@x.io') is false, 'door.perIp 2 held the third');
+  perform pg_temp.expect(register_attempt('ip:t', 's1@x.io') is false, 'door.perAddress 1 held the second');
+  perform pg_temp.door(null, null);
+end $$;
+
+-- ---- door_check (the builder's own) ----
+do $$
+declare
+  holder uuid;
+  flag bigint;
+begin
+  insert into auth.users (email) values ('dc.holder@gmail.com') returning id into holder;
+  insert into accounts (id, created_at) values (holder, now());
+  delete from link_flags where true;
+  perform pg_temp.expect(door_check('DC.Holder@GMAIL.com ') = 'same', 'same is not case-sensitive');
+  perform pg_temp.expect(door_check('dc.other@gmail.com') = 'none', 'none');
+  perform pg_temp.expect(door_check('dcholder+a@googlemail.com') = 'variant', 'variant');
+  perform pg_temp.expect(door_check('dcholder+b@gmail.com') = 'variant', 'variant again');
+  perform pg_temp.expect((select count(*) from link_flags where a = holder and b is null and signal = 'door') = 1, 'one flag while it is open');
+  select id into flag from link_flags where a = holder;
+  insert into link_flag_closes (flag, as_) values (flag, 'dismissed');
+  perform door_check('dcholder+c@gmail.com');
+  perform pg_temp.expect((select count(*) from link_flags where a = holder) = 2, 'a new flag after the close');
+end $$;
+
+-- ---- A login whose stored address is not lowercase, or is SSO, still answers 'same' for its own address, and gets no flag ----
+do $$
+declare
+  mixed uuid;
+  sso uuid;
+begin
+  insert into auth.users (email) values ('Mixed.Own@Example.org') returning id into mixed;
+  insert into auth.users (email, is_sso_user) values ('Sso.Own@Example.org', true) returning id into sso;
+  insert into accounts (id, created_at) values (mixed, now()), (sso, now());
+  delete from link_flag_closes where true;
+  perform pg_temp.expect(exists (select 1 from login_keys where login = mixed) and exists (select 1 from login_keys where login = sso), 'both hold their own login_keys row');
+  delete from link_flags where true;
+  perform pg_temp.expect(door_check(' mixed.own@EXAMPLE.org ') = 'same', 'own-mixed: a mixed-case stored address answers same: ' || door_check(' mixed.own@EXAMPLE.org '));
+  perform pg_temp.expect(door_check('Mixed.Own@Example.org') = 'same', 'own-mixed: its own spelling answers same');
+  perform pg_temp.expect(door_check('sso.own@example.org') = 'same', 'own-sso: an SSO login answers same: ' || door_check('sso.own@example.org'));
+  perform pg_temp.expect((select count(*) from link_flags where a in (mixed, sso)) = 0, 'flags-on-own: no door flag on the account of the address it asked with');
+end $$;
+
+-- ---- door_check's read of auth.users is served by an index, not a scan of every login ----
+-- It runs on every sign-in and sign-up ask, so a read that grows with the number of logins is a read that grows with the instance.
+-- The plan is taken for the statement as door_check holds it (read from the function's own source, so the guard cannot drift from
+-- it), as a generic plan with the sequential scan off: on a table this small the planner scans whatever the indexes are, so the
+-- question is whether an index can serve the read at all. A plan that says "Seq Scan on users" has none.
+do $$
+declare
+  src text;
+  q text;
+  ln record;
+  plan text := '';
+begin
+  insert into auth.users (email) select 'plan.guard' || n || '@example.org' from generate_series(1, 3000) n;
+  analyze auth.users;
+  select regexp_replace(substring(prosrc from '(select 1 from auth\.users where .*?)\) then return ''same'''), '\maddress\M', '$1', 'g') into q
+    from pg_proc where proname = 'door_check' and pronamespace = 'public'::regnamespace;
+  perform pg_temp.expect(q is not null, 'the same-address read of auth.users was found in door_check''s source');
+  set local enable_seqscan = off;
+  set local plan_cache_mode = force_generic_plan;
+  execute 'prepare plan_guard(text) as ' || q;
+  for ln in execute 'explain execute plan_guard(''plan.guard77@example.org'')' loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
+  deallocate plan_guard;
+  perform pg_temp.expect(plan !~ 'Seq Scan on users', 'door_check reads auth.users through an index: ' || plan);
+  perform pg_temp.expect(plan ~ 'Index', 'the plan names an index: ' || plan);
+end $$;

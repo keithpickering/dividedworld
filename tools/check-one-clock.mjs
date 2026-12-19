@@ -40,6 +40,7 @@ export const WALL_CLOCK = {
   'engine/ui/reactions/send.ts': { count: 1, why: 'a pressed reaction\'s grace (REACTION_GRACE_MS) starts from the press: its `due` is a time on the page\'s own clock, compared with no data time' },
   'engine/ui/cards/cues.ts': { count: 5, why: 'the cue store\'s pacing (CUE_DELAY_MS): when a mark entered view and when the last cue stopped, against the same clock, to arm one setTimeout; compared with no data time' },
   'engine/ui/reactions/Reactions.tsx': { count: 5, why: 'the time a pending reaction\'s grace has left, for its ring, its name, its seconds and the ticks of its last three, and the staged page\'s own grace: elapsed time against a `due` set on the same clock, compared with no data time' },
+  'engine/ui/account/SignIn.tsx': { count: 2, why: 'how long the sign-in form has been open (the one-account door\'s `shownFor`): when the form first rendered and when a code is asked for, elapsed time between two reads of the same clock, compared with no data time' },
   'engine/ui/glass/cue-recorder.ts': { count: 1, why: 'a test helper\'s stamp of when each cue was played, so a test measures one cue\'s time from another\'s: elapsed time on the test\'s own (fake) clock, compared with no data time' },
 };
 

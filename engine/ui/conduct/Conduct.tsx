@@ -24,7 +24,7 @@ export const CONDUCT_PATH = '/conduct';
 export function ConductSections() {
   const { ui, settings } = useKayfa();
   const sections = useMemo(() => ui.conduct.sections.map((s) => ({ ...s, blocks: parse(s.text) })), [ui.conduct.sections]);
-  /* The code names no setting and no marker; the renderer's fill is the page's own path and an empty marker. */
+  /* A section may name a setting (Divided World's eighth fills its count from charactersPerPlayer), so the live settings go to the fill; markers stay empty. */
   const fill: Fill = { settings, path: CONDUCT_PATH, marker: () => null };
   return (
     <>

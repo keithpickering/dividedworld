@@ -48,7 +48,7 @@ import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
-  AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, AllowedAddress, Apology, KnownLink, LinkAccount, LinkFlag, LinksPage, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
@@ -1541,8 +1541,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (a.ok) { await reloading; await reloadSession(); }
       return a.ok ? { ok: true, value: {} } : a;
     },
-    async requestCode(email, invite, next, conduct) {
-      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}) }, NOT_DONE);
+    async requestCode(email, invite, next, conduct, door) {
+      const a = await edge('account', { action: 'requestCode', email, invite, next, ...(typeof conduct === 'number' ? { conduct } : {}), ...(door ? { shownFor: door.shownFor, website: door.website } : {}) }, NOT_DONE);
       return a.ok ? { ok: true, value: { message: String(a.value['message'] ?? ''), ...(str(a.value['invite']) ? { invite: a.value['invite'] } : {}) } } : a;
     },
     verifyCode: async (email, code) => signedIn(await edge('account', { action: 'verifyCode', email, code }, NOT_DONE)),
@@ -2489,6 +2489,42 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async jobStatus(): Promise<readonly JobRow[]> {
       return rowsOf((await read(() => client.rpc('job_status'))).data).map(toJobRow);
     },
+    async linksPage(): Promise<LinksPage | null> {
+      /* admin_links answers null for a caller who is not an admin: that is no page, not an empty one. */
+      const d = (await read(() => client.rpc('admin_links'))).data as Row | null;
+      if (!isObject(d)) return null;
+      const account = (v: unknown): LinkAccount => {
+        const x = isObject(v) ? v : {};
+        return { account: String(x['account'] ?? ''), characters: Array.isArray(x['characters']) ? (x['characters'] as unknown[]).map(String) : [] };
+      };
+      const x = d;
+      return {
+        flags: rowsOf(x['flags']).map((f): LinkFlag => ({
+          id: num(f['id']), signal: f['signal'] === 'network' || f['signal'] === 'votes' ? f['signal'] : 'door', at: String(f['at'] ?? ''),
+          evidence: Object.fromEntries(Object.entries(isObject(f['evidence']) ? f['evidence'] : {}).map(([k, v]) => [k, num(v)])),
+          a: account(f['a']), b: isObject(f['b']) ? account(f['b']) : null,
+        })),
+        more: x['more'] === true,
+        known: rowsOf(x['known']).map((k): KnownLink => ({ a: account(k['a']), b: account(k['b']), at: String(k['at'] ?? '') })),
+        allowed: rowsOf(x['allowed']).map((w): AllowedAddress => ({ id: num(w['id']), address: String(w['address'] ?? ''), holder: account(w['holder']), at: String(w['at'] ?? '') })),
+      };
+    },
+    async closeLinkFlag(flag, as): Promise<Answer<null>> {
+      const a = await rpcWrite(() => client.rpc('close_link_flag', { flag, as_: as }));
+      return a.ok ? { ok: true, value: null } : a;
+    },
+    async removeKnownLink(a, b): Promise<Answer<null>> {
+      const r = await rpcWrite(() => client.rpc('remove_known_link', { a, b }));
+      return r.ok ? { ok: true, value: null } : r;
+    },
+    async allowDoorAddress(flag, address): Promise<Answer<null>> {
+      const r = await rpcWrite(() => client.rpc('allow_door_address', { flag, address }));
+      return r.ok ? { ok: true, value: null } : r;
+    },
+    async removeAllowedAddress(allowance): Promise<Answer<null>> {
+      const r = await rpcWrite(() => client.rpc('remove_address_allowance', { allowance }));
+      return r.ok ? { ok: true, value: null } : r;
+    },
     async adminJobs(): Promise<AdminJobs | null> {
       /* A caller who is not an admin has no page (admin_jobs would refuse them); is_admin is the one way to ask. */
       if ((await read(() => client.rpc('is_admin'))).data !== true) return null;
@@ -2501,6 +2537,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         }),
         vault: { functionsUrl: rows[0]?.['url_set'] === true, jobsKey: rows[0]?.['key_set'] === true },
       };
+    },
+    async adminAddressSet(): Promise<boolean | null> {
+      /* admin_address_set answers null for a caller who is not an admin: no answer, not an unset address. */
+      const d = (await read(() => client.rpc('admin_address_set'))).data;
+      return typeof d === 'boolean' ? d : null;
     },
     async reportsPage(): Promise<ReportsPage | null> {
       /* A caller who is not an admin has no page (admin_reports would refuse them); is_admin is the one way to ask. */

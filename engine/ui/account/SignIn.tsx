@@ -70,6 +70,10 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
   /* Set when Auth refused the sign-in because the login is barred: shown plainly, the bar's own screen, while signed out. */
   const [barred, setBarred] = useState<{ readonly until: string | null | undefined } | null>(null);
   const codeField = useRef<HTMLInputElement>(null);
+  /* The door's two quiet tells: when the form first rendered (set once), and what the hidden website field holds. A person never fills that field and rarely sends in under a second; the account function reads both. */
+  const shownAt = useRef<number | null>(null);
+  shownAt.current ??= Date.now();
+  const [website, setWebsite] = useState('');
   /* The emailed link's token, held in memory only: the address loses its fragment as the screen stands (the query stays, `next` with it), so no history entry holds it. A provider above (link hand, LinkHand.tsx) keeps it, and whether this page's press signed in, across the screen starting afresh under the account the press signed in; with none the screen's own state holds it. */
   const hand = useLinkHand();
   const [start] = useState(() => hand ? hand.read(location.hash, location.path) : { tokenHash: tokenHashOf(location.hash), pressed: false });
@@ -109,7 +113,8 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
     try {
       const who = registering && invite.trim() !== '' ? invite.trim() : null;
       const kept = next === '/' ? null : next;
-      const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version) : api.requestCode(email.trim(), who, kept));
+      const door = { shownFor: Math.max(0, Math.floor(Date.now() - shownAt.current!)), website };
+      const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
       if (!r.ok) { setRefusal({ text: `${r.field === 'email' ? 'The address ' : ''}${r.error}`, field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
       setSent(r.value);
       setCode('');
@@ -221,6 +226,10 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
                 </label>
               </>
             )}
+            {/* The honeypot: a field no player sees, reaches by Tab or hears. It is off-screen, not display:none, so a bot that fills every field fills it. Two risks, both held: a bot must fill it, and a password manager or browser autofill must not (it would refuse a real person without a word), so it is named kb_xq7 (a meaningless name: browsers and password managers key their autofill on names like website, url, company or address, so nothing recognizable is left to match; the wire key the door carries stays website), autocomplete is off, and the managers' ignore hints are set. */}
+            <div aria-hidden="true" className="kb-door-pot">
+              <input type="text" name="kb_xq7" tabIndex={-1} autoComplete="off" data-1p-ignore="" data-lpignore="true" data-bwignore="true" data-form-type="other" value={website} onChange={(e) => setWebsite(e.target.value)} />
+            </div>
             {alert}
             <ButtonRow><GlassButton type="submit" kind="primary" busy={busy !== null}>Send a code</GlassButton>{stay}</ButtonRow>
           </form>

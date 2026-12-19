@@ -69,7 +69,7 @@ describe('instanceUiProblems', () => {
   test('reports a conduct mail override with an unknown template, field or slot', () => {
     const withMail = (mail: unknown) => instanceUiProblems({ ...ui(good), conduct: { ...goodConduct(), mail: mail as never } }, rules);
     assert.deepEqual(withMail({ nudge: { subject: 'Hi about {thread}' } }), []);
-    assert.deepEqual(withMail({ nope: { subject: 'x' } }), ['the conduct mail has a template "nope", which is not one of the engine\'s (reportRead, nudge, hidden, hiddenUntilEdited, suspended, banned, lifted)']);
+    assert.deepEqual(withMail({ nope: { subject: 'x' } }), ['the conduct mail has a template "nope", which is not one of the engine\'s (reportRead, nudge, hidden, hiddenUntilEdited, suspended, banned, lifted, linkFlags)']);
     assert.deepEqual(withMail({ nudge: { subject: 'Until {until}' } }), ['the conduct mail "nudge" uses the slot {until}, which that template does not have']);
     assert.deepEqual(withMail({ reportRead: { heading: 'Outcome {outcome}' } }), ['the conduct mail "reportRead" uses the slot {outcome}, which that template does not have']);
     assert.deepEqual(withMail({ nudge: { colour: 'x' } }), ['the conduct mail "nudge" has a field "colour", which is not subject, preheader, heading, paragraphs or note']);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_FLOOR_MS, runAccount, type Auth, type Session } from './core.ts';
+import { ANSWER_FLOOR_MS, ipFrom, ipKey, ipOf, ipSecretOf, runAccount, variantMail, type Auth, type Session } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 
@@ -31,11 +31,13 @@ function world(options: { mode?: 'open' | 'invite' | 'closed' } = {}) {
     verifyLink: async (hash) => { now += 90; calls.push('verifyLink'); return hash === LINK ? { session: { ...session, user: { ...session.user, ...override } } } : { refused: 'link' }; },
   };
   const mode = options.mode ?? 'invite';
-  const service: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`service:${fn}:${JSON.stringify(args)}`); return (fn === 'invite_open' ? (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') : null) as T; } };
+  const service: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`service:${fn}:${JSON.stringify(args)}`); if (fn === 'register_attempt') return true as T; if (fn === 'door_check') return 'none' as T; return (fn === 'invite_open' ? (mode === 'closed' ? 'closed' : mode === 'open' || args.code === INVITE ? 'opens' : 'nothing') : null) as T; } };
   const player = (token: string): Db => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { calls.push(`player(${token}):${fn}:${JSON.stringify(args)}`); return { account: 'u1', opened: true } as T; } });
   const answer = async (request: unknown) => {
     const start = now;
-    const out = await runAccount({ auth, service, player, clock, site: SITE }, request);
+    // A person has had the form open a while unless the case says otherwise (the door's time check, step 6).
+    const asked = typeof request === 'object' && request !== null && (request as { action?: unknown }).action === 'requestCode' && !('shownFor' in request) ? { ...request, shownFor: 5_000 } : request;
+    const out = await runAccount({ auth, service, player, clock, site: SITE }, asked);
     return { ...out, took: now - start };
   };
   return { answer, calls, clock, answerWith: (user: Partial<Session['user']>) => { override = user; } };
@@ -276,8 +278,8 @@ test('asking for a code for a banned account\'s address answers as for any other
     const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
     // Auth bans the known address's login: it says so only to a correct code, never to a request for one.
     const auth: Auth = { requestCode: async (e, options) => { seen.push({ email: e, options }); }, verifyCode: async (e) => (e === KNOWN ? { refused: 'barred' } : { refused: 'code' }), verifyLink: async () => ({ refused: 'link' }) };
-    const service: Db = { rpc: async <T>() => 'opens' as T };
-    const out = await runAccount({ auth, service, player: () => ({ rpc: async <T>() => null as T }), clock, site: SITE }, { action: 'requestCode', email });
+    const service: Db = { rpc: async <T>(fn: string) => (fn === 'register_attempt' ? true : fn === 'door_check' ? 'none' : 'opens') as T };
+    const out = await runAccount({ auth, service, player: () => ({ rpc: async <T>() => null as T }), clock, site: SITE }, { action: 'requestCode', email, shownFor: 5_000 });
     await out.later?.();
     return { status: out.status, body: out.body, took: now };
   };
@@ -369,4 +371,175 @@ test('next is never logged', async () => {
     await (await w.answer({ action: 'requestCode', email: UNKNOWN, next: '//evil.example/secret-thread' })).later?.();
   } finally { console.error = real; }
   assert.ok(!JSON.stringify(seen).includes('secret-thread'));
+});
+
+// ---- The door (Task 5): the builder's own cases; the acceptance pack holds the Spec's ----
+
+/** A world with the door's pieces: it writes down every service call, and answers as the cases ask. */
+function door(o: { attempt?: unknown; variants?: string[]; noteThrows?: boolean; ip?: string | null; secret?: string; sendThrows?: boolean } = {}) {
+  let now = 0;
+  const clock = { now: () => now, sleep: async (ms: number) => { now += ms; } };
+  const rpcs: { fn: string; args: Record<string, unknown> }[] = [];
+  const sent: string[] = [];
+  const service: Db = {
+    rpc: async <T>(fn: string, args: Record<string, unknown>) => {
+      rpcs.push({ fn, args });
+      if (fn === 'register_attempt') return ('attempt' in o ? o.attempt : true) as T;
+      if (fn === 'door_check') return ((o.variants ?? []).includes(String(args.address)) ? 'variant' : 'none') as T;
+      if (fn === 'note_network' && o.noteThrows) throw new Error('note_network is down');
+      return (fn === 'invite_open' ? 'opens' : null) as T;
+    },
+  };
+  const auth: Auth = { requestCode: async () => {}, verifyCode: async (e, c) => (e === KNOWN && c === CODE ? { session } : { refused: 'code' }), verifyLink: async () => ({ refused: 'link' }) };
+  const answer = async (request: unknown) => {
+    const start = now;
+    const out = await runAccount({
+      auth, service, player: () => ({ rpc: async <T>() => ({ account: 'u1' }) as T }), clock, site: SITE,
+      ...(o.ip === undefined ? {} : { ip: o.ip }), ...(o.secret === undefined ? {} : { secret: o.secret }),
+      sendVariant: async (a) => { sent.push(a); if (o.sendThrows) throw new Error('mailer down'); },
+    }, request);
+    return { ...out, took: now - start };
+  };
+  return { answer, rpcs, sent };
+}
+
+test('the IP key is "ip:" and the hex of HMAC-SHA-256(secret, ip): a known vector, stable, and different for another IP or secret', async () => {
+  // RFC 4231 test case 2: key "Jefe", data "what do ya want for nothing?".
+  assert.equal(await ipKey('what do ya want for nothing?', 'Jefe'), 'ip:5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843');
+  assert.equal(await ipKey('1.2.3.4', 's'), await ipKey('1.2.3.4', 's'));
+  assert.notEqual(await ipKey('1.2.3.4', 's'), await ipKey('1.2.3.5', 's'));
+  assert.notEqual(await ipKey('1.2.3.4', 's'), await ipKey('1.2.3.4', 't'));
+  for (const none of [null, undefined, '']) assert.equal(await ipKey(none, 's'), null);
+  assert.equal(await ipKey('1.2.3.4', undefined), null, 'no key to make it with: no ip key, never the raw ip');
+});
+
+test('an ip with no secret is no ip: the count is asked with a null key and the raw ip goes nowhere', async () => {
+  const w = door({ ip: '9.9.9.9' });
+  await w.answer({ action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
+  assert.deepEqual(w.rpcs.find((c) => c.fn === 'register_attempt')?.args, { ip_key: null, address: UNKNOWN });
+  assert.ok(!JSON.stringify(w.rpcs).includes('9.9.9.9'));
+});
+
+test('a count that does not say true is a 429, the same for every address, held to the floor', async () => {
+  for (const attempt of [false, null]) {
+    const a = await door({ attempt }).answer({ action: 'requestCode', email: KNOWN, shownFor: 5_000 });
+    const b = await door({ attempt }).answer({ action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
+    assert.equal(a.status, 429);
+    assert.deepEqual([a.status, a.body, a.took], [b.status, b.body, b.took]);
+    assert.equal(a.took, ANSWER_FLOOR_MS);
+    assert.equal(a.later, undefined);
+  }
+});
+
+test('a throwaway address with its root dot is refused too (the shape check lets it through, then the throwaway check holds it)', async () => {
+  const w = door();
+  const out = await w.answer({ action: 'requestCode', email: 'x@mailinator.com.', shownFor: 5_000 });
+  assert.equal(out.status, 400);
+  assert.deepEqual(out.body, { field: 'email', error: 'use an address you keep: this site does not take throwaway addresses' });
+  assert.equal(w.rpcs.length, 0, 'nothing is counted');
+});
+
+test('a variant and a stranger answer alike (status, body, floor); only the later differs; a sendVariant that throws is caught in later', async () => {
+  const w = door({ variants: [UNKNOWN], sendThrows: true });
+  const variant = await w.answer({ action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
+  const none = await door().answer({ action: 'requestCode', email: 'stranger@test.invalid', shownFor: 5_000 });
+  assert.deepEqual([variant.status, variant.body, variant.took], [none.status, none.body, none.took]);
+  const errors: unknown[][] = [];
+  const log = console.error;
+  console.error = (...a: unknown[]) => { errors.push(a); };
+  try { await assert.doesNotReject(() => variant.later!()); } finally { console.error = log; }
+  assert.deepEqual(w.sent, [UNKNOWN]);
+  assert.equal(errors.length, 1, 'the failed send is logged');
+});
+
+test('a sign-in notes the network after its session is had, even where the account does not open; a throw is logged and the answer is unchanged', async () => {
+  const w = door({ ip: '9.9.9.9', secret: 's', noteThrows: true });
+  const errors: unknown[][] = [];
+  const log = console.error;
+  console.error = (...a: unknown[]) => { errors.push(a); };
+  let out;
+  try { out = await w.answer({ action: 'verifyCode', email: KNOWN, code: CODE }); } finally { console.error = log; }
+  assert.equal(out.status, 200);
+  assert.deepEqual(w.rpcs.filter((c) => c.fn === 'note_network').map((c) => c.args), [{ login: 'u1', key: await ipKey('9.9.9.9', 's') }]);
+  assert.equal(errors.length, 1);
+  assert.ok(!JSON.stringify(errors).includes('9.9.9.9'));
+});
+
+test('ipFrom: no header named reads no header; a named one is its value through ipOf; a named one that is absent is none', () => {
+  const read: string[] = [];
+  const headers = { get: (name: string) => { read.push(name); return name === 'x-real-ip' ? '6.6.6.6, 203.0.113.7' : null; } };
+  assert.equal(ipFrom(null, headers), null);
+  assert.deepEqual(read, [], 'no header is read where none is named');
+  assert.equal(ipFrom('x-real-ip', headers), '203.0.113.7');
+  assert.deepEqual(read, ['x-real-ip']);
+  assert.equal(ipFrom('x-other', headers), null);
+});
+
+test('ipOf: the last entry of a comma list, trimmed; none for an absent, empty or over-long value', () => {
+  assert.equal(ipOf('203.0.113.7'), '203.0.113.7');
+  assert.equal(ipOf('6.6.6.6, 10.0.0.1 ,  203.0.113.7 '), '203.0.113.7');
+  assert.equal(ipOf(null), null);
+  assert.equal(ipOf(undefined), null);
+  assert.equal(ipOf(''), null);
+  assert.equal(ipOf('  '), null);
+  assert.equal(ipOf('1.2.3.4,'), null);
+  assert.equal(ipOf('a'.repeat(64)), 'a'.repeat(64));
+  assert.equal(ipOf('a'.repeat(65)), null);
+});
+
+test('ipSecretOf: the set variable as it is, else a labeled derivation of the service key; never empty', () => {
+  assert.equal(ipSecretOf('own', 'svc'), 'own');
+  assert.equal(ipSecretOf('', 'svc'), 'door-ip:svc');
+  assert.equal(ipSecretOf(undefined, 'svc'), 'door-ip:svc');
+});
+
+const THEME = {
+  name: 'Fixture Forum',
+  site: 'https://example.test',
+  assets: { smoke: 'https://example.test/s.jpg', cutPanel: 'https://example.test/p.png', cutButton: 'https://example.test/b.png', coin: 'https://example.test/c.png' },
+  fonts: [],
+  stacks: { display: 'Impact, sans-serif', body: 'Arial, sans-serif' },
+  colors: { ground: '#000010', field: '#101020', text: '#e0e0e0', text2: '#c0c0c0', hi: '#ffffff', pale: '#ddddff', neon: '#00ff88', neonText: '#00ee77', violet: '#9966ff', ink: '#001008' },
+};
+
+test('the variant email with no reply-to address is still sent: the no-reply wording, and no reply-to (replyTo null, which the mailer sends as no header)', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  await variantMail(null, async (m) => { sent.push(m); }, () => 'k', THEME)('a@example.test');
+  assert.equal(sent.length, 1);
+  const m = sent[0]!;
+  assert.equal(m.to, 'a@example.test');
+  assert.equal(m.replyTo, null);
+  assert.equal(m.subject, 'About signing in here');
+  assert.match(m.text, /this email has no reply address yet/);
+  assert.doesNotMatch(m.text, /reply to this email/i);
+  assert.match(m.html, /this email has no reply address yet/);
+  assert.equal(m.idempotencyKey, 'kayfabb-door-k');
+});
+
+test('where the settings could not be read (replyTo undefined) the variant email is not sent: neither wording is known to be true then', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  await variantMail(undefined, async (m) => { sent.push(m); }, () => 'k', THEME)('a@example.test');
+  assert.deepEqual(sent, []);
+});
+
+test('the variant email goes to the address with the admins as reply-to, the variant subject, a text body, an html body and a door idempotency key', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  await variantMail('admins@example.test', async (m) => { sent.push(m); }, () => 'uuid-1', THEME)('a@example.test');
+  assert.equal(sent.length, 1);
+  const m = sent[0]!;
+  assert.equal(m.to, 'a@example.test');
+  assert.equal(m.replyTo, 'admins@example.test');
+  assert.equal(m.subject, 'About signing in here');
+  assert.match(m.text, /already has an account/i);
+  assert.match(m.html, /<html/i);
+  assert.match(m.html, /already has an account/);
+  assert.match(m.text, /reply to this email from this address/);
+  assert.equal(m.idempotencyKey, 'kayfabb-door-uuid-1');
+});
+
+test('the variant email is rendered for a provider, not for Go templates: words holding "{{" are escaped text, not a refusal', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  const mail = { subject: 'S', preheader: 'P', blocks: [{ type: 'paragraph' as const, text: 'braces {{ here }}' }] };
+  await variantMail('admins@example.test', async (m) => { sent.push(m); }, () => 'k', THEME, mail)('a@example.test');
+  assert.match(sent[0]!.html, /braces \{\{ here \}\}/);
 });

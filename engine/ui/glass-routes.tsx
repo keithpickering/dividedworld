@@ -36,6 +36,7 @@ import type { ReportsScreen } from './admin/Reports.tsx';
 import type { MachineScreen } from './admin/Machine.tsx';
 import type { TrophiesScreen } from './admin/Trophies.tsx';
 import type { JobsScreen } from './admin/Jobs.tsx';
+import type { LinksScreen } from './admin/Links.tsx';
 import type { TradesScreen } from './admin/Trades.tsx';
 import type { Wardrobe } from './wardrobe/Wardrobe.tsx';
 import type { LogScreen } from './log/Log.tsx';
@@ -73,6 +74,7 @@ export interface GlassScreens {
   readonly machine: GlassScreen<Props<typeof MachineScreen>>;
   readonly trophies: GlassScreen<Props<typeof TrophiesScreen>>;
   readonly jobs: GlassScreen<Props<typeof JobsScreen>>;
+  readonly links: GlassScreen<Props<typeof LinksScreen>>;
   readonly trades: GlassScreen<Props<typeof TradesScreen>>;
   readonly wardrobe: GlassScreen<Props<typeof Wardrobe>>;
   readonly log: GlassScreen<Props<typeof LogScreen>>;
@@ -106,6 +108,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const MachineC = s.machine.Component;
   const TrophiesC = s.trophies.Component;
   const JobsC = s.jobs.Component;
+  const LinksC = s.links.Component;
   const TradesC = s.trades.Component;
   const WardrobeC = s.wardrobe.Component;
   const LogC = s.log.Component;
@@ -148,6 +151,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
     { path: '/admin/machine', ...chunk(s.machine), render: () => <MachineC /> },
     { path: '/admin/trophies', ...chunk(s.trophies), render: () => <TrophiesC /> },
     { path: '/admin/jobs', ...chunk(s.jobs), render: () => <JobsC /> },
+    { path: '/admin/links', ...chunk(s.links), render: () => <LinksC /> },
     { path: '/admin/trades', ...chunk(s.trades), render: () => <TradesC /> },
     { path: '/wardrobe', ...chunk(s.wardrobe), render: () => <WardrobeC /> },
     { path: '/log', load: loadLogDoc, key: logKey, render: (_, doc) => <LogC doc={doc as Props<typeof LogScreen>['doc']} /> },

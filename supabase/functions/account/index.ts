@@ -11,8 +11,11 @@
  * they answer one it does not (its /otp asked to make no login may refuse an unknown address
  * outright; its failures may differ in time) is Auth's, measured on the owner's test project (#3).
  */
-import { runAccount } from './core.ts';
-import { mailTheme } from '../_shared/instance.ts';
+import { ipFrom, ipSecretOf, runAccount, variantMail, type DoorDeps } from './core.ts';
+import { DEFAULT_DOOR, doorOf } from '../../../engine/rules/instance.ts';
+import { chooseInstance, mailTheme } from '../_shared/instance.ts';
+import { resendMailer } from '../_shared/mail/resend.ts';
+import { withDatabaseSettings } from '../_shared/settings.ts';
 import { gotrue } from '../_shared/gotrue.ts';
 import { postgrest } from '../_shared/rpc.ts';
 import { CORS, boundedJson, environment } from '../_shared/serve.ts';
@@ -28,9 +31,26 @@ Deno.serve(async (request) => {
   const env = environment((name) => Deno.env.get(name));
   const { tooLong, body } = await boundedJson(request, 4 * 1024);
   if (tooLong) return answer(413, { error: 'that request is too long' });
+  const service = postgrest({ url: env.url, key: env.secret });
+  // The settings once per request. Where the rows cannot be read the door's defaults hold (and say so), so a sign-in never fails on them.
+  let door: NonNullable<DoorDeps['door']> = DEFAULT_DOOR;
+  // undefined until the settings are read: variantMail sends nothing while it is unknown whether an admin address is set.
+  let replyTo: string | null | undefined;
+  try {
+    const settings = (await withDatabaseSettings(chooseInstance(Deno.env.get('KAYFABB_PROFILE')), service)).settings;
+    door = doorOf(settings);
+    replyTo = settings.conduct.adminAddress;
+  } catch (e) {
+    console.error('account: the settings could not be read, so the door uses its defaults', e instanceof Error ? e.message : 'unknown');
+  }
   const out = await runAccount({
     auth: gotrue({ url: env.url, key: env.publishable }),
-    service: postgrest({ url: env.url, key: env.secret }),
+    service,
+    door,
+    ip: ipFrom(door.ipHeader, request.headers),
+    secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
+    // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins; with no admin address the email is still sent, in the wording with no reply line; with the settings unread it is not sent.
+    sendVariant: variantMail(replyTo, (message) => resendMailer({ env: (name) => Deno.env.get(name) }).send(message), () => crypto.randomUUID(), mailTheme),
     player: (token) => postgrest({ url: env.url, key: env.publishable, bearer: token }),
     clock,
     site: mailTheme.site,

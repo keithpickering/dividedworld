@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LOST_ANSWER } from '../data/api.ts';
@@ -154,7 +154,7 @@ describe('Sign in', () => {
     expect(status).not.toHaveTextContent('Another code was asked for.');
     await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
-    expect(spy).toHaveBeenLastCalledWith('known@example.test', null, null);
+    expect(spy).toHaveBeenLastCalledWith('known@example.test', null, null, null, expect.objectContaining({ website: '' }));
     await waitFor(() => expect(status).toHaveTextContent('Another code was asked for.'));
     expect(screen.getByRole('status')).toBe(status);
   });
@@ -272,6 +272,21 @@ describe('Sign in', () => {
     const ids = (invite.getAttribute('aria-describedby') ?? '').split(' ');
     expect(ids).toContain(alert.id);
     expect(ids).toContain('kb-invite-help');
+  });
+
+  test('registering asks for a code with the address less the spaces around it, even where the field hands the screen the spaces', async () => {
+    const w = world();
+    const asked = vi.spyOn(w.fake, 'requestCode');
+    open(w, 'register');
+    await agree();
+    /* An email field normally strips them itself; a browser or a paste path that does not must still not reach the backend with them. */
+    const field = await screen.findByLabelText('Email address');
+    Object.defineProperty(field, 'value', { configurable: true, get: () => '  new@example.test  ' });
+    fireEvent.input(field);
+    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+    await screen.findByLabelText('Code from the email');
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0]![0]).toBe('new@example.test');
   });
 
   test('the missing acknowledgement is tied to its checkbox', async () => {
@@ -851,5 +866,88 @@ describe('Sign in, as an entrance reads it', () => {
     const found = readEntrants(document.body, 5000);
     expect(found.some((f) => f.el === status)).toBe(false);
     expect(found.some((f) => f.el.contains(status))).toBe(false);
+  });
+});
+
+describe('the hidden website field and the time on the page', () => {
+  test('one input named kb_xq7 sits in an aria-hidden element, out of the tab order, autocomplete off, and Tab never reaches it', async () => {
+    const view = open(world(), 'sign-in');
+    await screen.findByLabelText('Email address');
+    const field = view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]');
+    expect(field).not.toBeNull();
+    expect(field!.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(field!.getAttribute('tabindex')).toBe('-1');
+    expect(field!.getAttribute('autocomplete')).toBe('off');
+    expect(field!.labels?.length ?? 0).toBe(0);
+    await userEvent.click(screen.getByLabelText('Email address'));
+    for (let i = 0; i < 8; i++) { await userEvent.tab(); expect(document.activeElement).not.toBe(field); }
+  });
+
+  test('asking for a code passes door: whole-number shownFor and an empty website when untouched', async () => {
+    const w = world();
+    open(w, 'sign-in');
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(Number.isInteger(w.fake.lastDoor!.shownFor) && w.fake.lastDoor!.shownFor >= 0).toBe(true);
+    expect(w.fake.lastDoor!.website).toBe('');
+  });
+
+  test('what a bot typed into the field is passed as website', async () => {
+    const w = world();
+    const view = open(w, 'sign-in');
+    await screen.findByLabelText('Email address');
+    fireEvent.change(view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]')!, { target: { value: 'http://spam.test' } });
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(w.fake.lastDoor!.website).toBe('http://spam.test');
+  });
+
+  test('five seconds on the page before the send says shownFor of at least 5000', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const w = world();
+      open(w, 'sign-in');
+      await screen.findByLabelText('Email address');
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      const user = userEvent.setup({ advanceTimers: (ms) => { vi.advanceTimersByTime(ms); } });
+      await user.type(screen.getByLabelText('Email address'), 'known@example.test');
+      await user.click(screen.getByRole('button', { name: 'Send a code' }));
+      await screen.findByLabelText('Code from the email');
+      expect(w.fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(5000);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('password managers are told to leave the field alone', async () => {
+    const view = open(world(), 'sign-in');
+    await screen.findByLabelText('Email address');
+    const field = view.container.querySelector<HTMLInputElement>('input[name="kb_xq7"]')!;
+    expect(field.getAttribute('data-1p-ignore')).toBe('');
+    expect(field.getAttribute('data-lpignore')).toBe('true');
+    expect(field.getAttribute('data-bwignore')).toBe('true');
+    expect(field.getAttribute('data-form-type')).toBe('other');
+    expect(field.getAttribute('autocomplete')).toBe('off');
+  });
+
+  test('a clock that runs backward gives shownFor 0, and a fractional clock gives a whole number', async () => {
+    const w = world();
+    const times = [10_000.4];
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => times[0]!);
+    open(w, 'sign-in');
+    await screen.findByLabelText('Email address');
+    times[0] = 5_000;
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(w.fake.lastDoor!.shownFor).toBe(0);
+    spy.mockRestore();
+    cleanup();
+    const w2 = world();
+    const t2 = [1000];
+    vi.spyOn(Date, 'now').mockImplementation(() => t2[0]!);
+    open(w2, 'sign-in');
+    await screen.findByLabelText('Email address');
+    t2[0] = 1000 + 2500.7;
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(w2.fake.lastDoor!.shownFor).toBe(2500);
   });
 });

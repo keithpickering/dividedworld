@@ -58,7 +58,7 @@ import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-pag
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
-  AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, BoardName, LinkFlag, LinksPage, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
@@ -464,6 +464,10 @@ export interface Fake extends KayfaApi {
   emailOf(account: Id): string;
   /** The `next` the last code was asked with, null where none was. */
   lastNext(): string | null;
+  /** The `door` (time on the form, and what its hidden website field held) the last code was asked with; undefined until a call carries one. */
+  readonly lastDoor?: { readonly shownFor: number; readonly website: string };
+  /** Sets what `linksPage` answers (null for a caller who is not an admin); `closeLinkFlag`, `removeKnownLink`, `allowDoorAddress` and `removeAllowedAddress` change it as the SQL would. */
+  setLinks(page: LinksPage | null): void;
   readonly clock: { now(): number; advance(ms: number): void };
   readonly broadcast: {
     /** Every event the server would have sent, held or not. */
@@ -588,7 +592,7 @@ const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 
  */
 type WriteName = { [K in keyof KayfaApi]: KayfaApi[K] extends (...a: never[]) => Promise<infer R> ? (R extends Answer<unknown> ? K : never) : never }[keyof KayfaApi] | 'markRead' | 'signOut';
 const WRITES: ReadonlySet<string> = new Set(Object.keys({
-  requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
+  closeLinkFlag: true, removeKnownLink: true, allowDoorAddress: true, removeAllowedAddress: true, requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
   setPreferences: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
@@ -632,6 +636,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /* ----------------------------------------------------------------------- time ---- */
   let offset = 0;
+  /* What the links page answers: set by `setLinks`, changed by the two closes. */
+  let links: LinksPage | null = null;
+  /* The next allowed address's id, as the SQL's identity gives one. */
+  let nextAllowance = 1;
   const base = options.now ?? (() => START);
   const now = () => base() + offset;
   const span = (s: Span) => s.count * (s.unit === 'minute' ? MINUTE : s.unit === 'hour' ? 60 * MINUTE : s.unit === 'day' ? DAY : s.unit === 'week' ? 7 * DAY : 30 * DAY);
@@ -676,6 +684,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** The address the last code was asked for, which `TEST_LINK` signs in. */
   let lastAsked: string | null = null;
   let lastNextAsked: string | null = null;
+  let lastDoorAsked: { readonly shownFor: number; readonly website: string } | undefined;
   const views = new Map<Id, number>();
   /** Presence (0041): one row per character, written only by that character's own polls. */
   const presence = new Map<Id, { kind: PresencePlace['kind']; place: Id | null; board: Id | null; placeSince: number; onlineSince: number; seenAt: number }>();
@@ -4815,12 +4824,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     now: () => now(),
     session: () => sessionNow(),
     onSession(listener) { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
-    requestCode(email, invite, next, _conduct) {
+    requestCode(email, invite, next, _conduct, door) {
       const address = email.trim().toLowerCase();
       if (address.length < 3 || address.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(address)) return refuse('is not an email address', 'email');
       pendingInvite.set(address, invite);
       lastAsked = address;
       lastNextAsked = next;
+      if (door !== undefined) lastDoorAsked = door;
       // Said of the invite alone, never of the address: an answer that differs would say whether it has an account.
       const valid = invite !== null && invites.some((i) => i.code === invite && i.usedBy === null && now() < i.issuedAt + span(settings.inviteLifetime));
       if (invite === null || settings.registrationMode === 'open' || valid) return ok({ message: CODE_MESSAGE });
@@ -6113,6 +6123,45 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       };
     },
     jobStatus(): readonly JobRow[] { return jobRowsNow(); },
+    linksPage(): LinksPage | null { return links; },
+    closeLinkFlag(flag, as) {
+      /* As close_link_flag does: a flag that is open, 'known' only for a pair; a known link drops every open flag of the pair, in either order. */
+      if (links === null) return refuse('only an admin closes a flag');
+      const f = links.flags.find((x) => x.id === flag);
+      if (f === undefined) return refuse('that flag is not open');
+      if (as !== 'known') { links = { ...links, flags: links.flags.filter((x) => x.id !== flag) }; return ok(null); }
+      if (f.b === null) return refuse('a flag with one account cannot be a known link');
+      const same = (x: LinkFlag): boolean => x.b !== null && ((x.a.account === f.a.account && x.b.account === f.b!.account) || (x.a.account === f.b!.account && x.b.account === f.a.account));
+      links = { ...links, flags: links.flags.filter((x) => !same(x)), known: [{ a: f.a, b: f.b, at: iso(now()) }, ...links.known] };
+      return ok(null);
+    },
+    allowDoorAddress(flag, address) {
+      /* As allow_door_address does, but for the fold: the fake holds no account's address, so any address passes that check. */
+      if (links === null) return refuse('only an admin allows an address');
+      const typed = address.trim().toLowerCase();
+      if (typed === '') return refuse('type the address the newcomer asked with');
+      const f = links.flags.find((x) => x.id === flag);
+      if (f === undefined) return refuse('that flag is not open');
+      if (f.signal !== 'door') return refuse('only a door flag has an address to allow');
+      const allowed = links.allowed ?? [];
+      if (allowed.some((w) => w.address === typed)) return refuse('that address is already allowed');
+      links = { ...links, flags: links.flags.filter((x) => x.id !== flag), allowed: [{ id: nextAllowance++, address: typed, holder: f.a, at: iso(now()) }, ...allowed] };
+      return ok(null);
+    },
+    removeAllowedAddress(allowance) {
+      if (links === null) return refuse('only an admin removes an allowed address');
+      const allowed = links.allowed ?? [];
+      if (!allowed.some((w) => w.id === allowance)) return refuse('that allowance is not there');
+      links = { ...links, allowed: allowed.filter((w) => w.id !== allowance) };
+      return ok(null);
+    },
+    removeKnownLink(a, b) {
+      if (links === null) return refuse('only an admin removes a known link');
+      const at = links.known.findIndex((k) => (k.a.account === a && k.b.account === b) || (k.a.account === b && k.b.account === a));
+      if (at < 0) return refuse('those accounts have no known link');
+      links = { ...links, known: links.known.filter((_, i) => i !== at) };
+      return ok(null);
+    },
     adminJobs(): AdminJobs | null {
       if (!core.isAdmin()) return null;
       return {
@@ -6123,6 +6172,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         vault: { ...jobVault },
       };
     },
+    adminAddressSet(): boolean | null { return core.isAdmin() ? conductAddress : null; },
     reportsPage(): ReportsPage | null {
       if (!core.isAdmin()) return null;
       const wordsOf = (v: Id): string => String(acts.get(v)?.payload['body'] ?? '');
@@ -7433,7 +7483,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
   };
 
-  return Object.assign(api, {
+  const built = Object.assign(api, {
     signInAs(account: Id | null) {
       if (account === null) return setSession({ email: null, account: null });
       const a = accounts.get(account);
@@ -7442,6 +7492,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     emailOf: (account: Id) => accounts.get(account)!.email,
     lastNext: () => lastNextAsked,
+    setLinks: (page: LinksPage | null) => { links = page; },
     clock: { now, advance: (ms: number) => { offset += ms; } },
     broadcast: {
       log,
@@ -7472,4 +7523,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     seed,
     marker: FAKE_BACKEND_MARKER,
   });
+  /* A getter, which Object.assign would have read once and frozen. */
+  Object.defineProperty(built, 'lastDoor', { get: () => lastDoorAsked, enumerable: true });
+  return built;
 }

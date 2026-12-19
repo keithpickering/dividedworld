@@ -30,15 +30,15 @@ over every new path: Task 5's tests compare an address with a login and one with
 the fold. Nothing in #1494 is merged or copied by this build; the PR says that whichever of the two lands second takes
 the checks out of its own code.
 
-## Task 1. One address, one login: migration 0495
+## Task 1. One address, one login: migration 0498
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0495_one_address.sql` (new), `supabase/tests/0495-one-address.sql` (new, the builder's).
+**Files:** `supabase/migrations/0498_one_address.sql` (new), `supabase/tests/0498-one-address.sql` (new, the builder's).
 The header comment carries the design's sections 2 and 3 reasoning: the fold lives in SQL alone, the unique constraint
 is the race guard, and why the address key is a plain digest and the IP key an HMAC.
 
-Boundary: supabase/migrations/0495_one_address.sql
+Boundary: supabase/migrations/0498_one_address.sql
 
 Spec:
 
@@ -98,19 +98,27 @@ door_check(address text) returns text
 - A second login with a variant address, inserted into `auth.users` directly, fails with a unique violation and
   leaves no login.
 
-Acceptance: `supabase/tests/0495-one-address.acceptance.sql`
+Acceptance: `supabase/tests/0498-one-address.acceptance.sql`
 
-## Task 2. The network and vote-feeding signals, the admin reads, the alert: migration 0496
+**Added after the owner's answer on #2007 (commits b46ca963, c2f8dbc5).** A second person whose address folds into an
+account's (a `+tag` at a provider that does not alias it) was held forever, with no way out. The migration gains
+`address_allowances` and `address_allowance_uses`: an admin, acting on the holder's open door flag, records the one
+exact address the newcomer replied from, lowercased and trimmed. `login_keys_hold` lets that address's login be made
+(holding no key), and `door_check` answers it `'none'`, so a code is sent and no flag is raised; every other spelling is
+still a variant. The allowance binds to the holder: it works only while the holder's login holds the fold. The
+functions are Task 2's, and the screen is Task 8's.
+
+## Task 2. The network and vote-feeding signals, the admin reads, the alert: migration 0499
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0496_link_signals.sql` (new), `supabase/tests/0496-link-signals.sql` (new). It widens
+**Files:** `supabase/migrations/0499_link_signals.sql` (new), `supabase/tests/0499-link-signals.sql` (new). It widens
 `mail_outbox`'s template check with `'linkFlags'` (the check is in `0341_conduct_mail.sql`; replace it by name). It
 copies `settings_held` whole from its latest (find it: `grep -ln "function public.settings_held" supabase/migrations/*.sql | tail -1`)
 and adds the `door` and `linkSignals` cases, holding Task 3's shapes; `supabase/tests/0079-settings-held.sql` gains
 their poisons and goods (#1494's build met this).
 
-Boundary: supabase/migrations/0496_link_signals.sql
+Boundary: supabase/migrations/0499_link_signals.sql
 
 Spec:
 
@@ -161,7 +169,14 @@ remove_known_link(a uuid, b uuid) returns void
 - Network examples: accounts X and Y each sign in once with key `k` → one flag (X, Y), evidence `sign_ins` 2. A third
   sign-in by X with `k` raises nothing while it is open. A row 31 days old is pruned and counts for nothing.
 
-Acceptance: `supabase/tests/0496-link-signals.acceptance.sql`
+Acceptance: `supabase/tests/0499-link-signals.acceptance.sql`
+
+**Added after the owner's answer on #2007.** The migration also holds `allow_door_address(flag, address)` (the address
+must fold into the flag's account's key and be no login's address yet; it is recorded and the flag is closed as
+`'known'`), `remove_address_allowance(allowance)` (refused once the allowance has been used), `admin_links`' list of
+allowances not yet used, and `open_account` replaced whole, so that a login made from an allowed address opens its
+account as a known link with the holder and writes the allowance's use. Granted to `authenticated`, each checking
+`is_admin()` inside, like the other admin functions. Test: `supabase/tests/0499-door-allowance.sql`.
 
 ## Task 3. The two settings
 
@@ -234,8 +249,8 @@ export const CONDUCT_TEMPLATES: readonly [...today's seven, 'linkFlags'];
 //   note 'You get this because you are an admin here.'
 
 // engine/mail/door.ts
-export type DoorTemplate = 'variantAddress';
-/** The variant email. No slots: any fact given throws. */
+export type DoorTemplate = 'variantAddress' | 'variantAddressNoReply';
+/** The variant email, in the wording its template names. No slots: any fact given throws. */
 export function renderDoorMail(template: DoorTemplate, facts?: Readonly<Record<string, unknown>>): Mail;
 // Its words, exactly:
 //   subject 'About signing in here'
@@ -243,9 +258,16 @@ export function renderDoorMail(template: DoorTemplate, facts?: Readonly<Record<s
 //   heading 'This address already has an account'
 //   paragraphs ['Someone asked to sign in or sign up with this address. It matches an account that already exists here: addresses that differ only by dots, capital letters or a +tag count as one address.',
 //               'Sign in with the address you first used.',
-//               'If you have never made an account here, reply to this email and an admin will sort it out.']
+//               'If you have never made an account here, reply to this email from this address and say you are a different person. An admin can let this address have a login of its own; then ask for a code again.']
 //   note 'If you did not ask, you can ignore this email.'
+// 'variantAddressNoReply' is sent where the instance has no admin address (Settings.conduct.adminAddress): the same subject,
+// preheader, heading, first two paragraphs and note, and this third paragraph, which has no reply line:
+//   'If you have never made an account here, this email has no reply address yet. Ask for a code again later; once the admins have set one, the email you get will say how to ask them for a login.'
 ```
+
+(Amendment 07 to the acceptance test carries the third paragraph and the second wording: the owner's answers on #2007 and
+#1981. #2007: the newcomer's way through is the links page's allowance, see Tasks 1, 2 and 8. #1981: with no admin address
+the email is still sent, since the form said a code may be coming.)
 
 - `isThrowaway`: `'x@mailinator.com'`, `'x@MAILINATOR.com'`, `' x@sub.mailinator.com '`, `'x@guerrillamail.com'` are
   true; `'x@gmail.com'`, `'x@outlook.com'`, `'x@proton.me'`, `'x@notmailinator.com'`, `'mailinator.com'` are false.
@@ -263,7 +285,8 @@ Model: sonnet
 `supabase/functions/account/index.ts` (the edge: reads the instance's settings with `withDatabaseSettings`
 (`supabase/functions/_shared/settings.ts`) once per request, reads the IP from the header `doorOf(...).ipHeader` names,
 builds `sendVariant` from the Resend mailer and reply-to address the `mail` function uses (find how
-`supabase/functions/mail/index.ts` builds them), and passes `secret` as the HMAC key). The header comment gains the
+`supabase/functions/mail/index.ts` builds them; with no admin address `variantMail(null, ...)` still sends, in
+`'variantAddressNoReply'`'s wording and with `replyTo: null`, which the mailer sends as no reply-to header), and passes `secret` as the HMAC key). The header comment gains the
 door's order and why each step is where it is.
 
 Boundary: supabase/functions/account/core.ts
@@ -276,7 +299,7 @@ Spec:
   door?: NonNullable<Settings['door']>;          // DEFAULT_DOOR where absent
   ip?: string | null;                             // the trusted header's value; null or absent: none
   secret?: string;                                // the HMAC key for the IP; required where ip is given
-  sendVariant?: (address: string) => Promise<void>; // sends renderDoorMail('variantAddress') to the address
+  sendVariant?: (address: string) => Promise<void>; // sends renderDoorMail('variantAddress') to the address ('variantAddressNoReply' where the instance has no admin address)
 }
 // A requestCode request may carry `shownFor` (milliseconds the page was open) and `website` (the honeypot).
 ```
@@ -290,7 +313,7 @@ Spec:
    `'use an address you keep: this site does not take throwaway addresses'`. Nothing is counted.
 4. `service.rpc('register_attempt', { ip_key, address })`, where `ip_key` is `'ip:' + hex(HMAC-SHA-256(secret, ip))`
    or null where there is no ip, and `address` is the address as given. False: 429, error exactly
-   `'too many asks from here or for this address; try again within the hour'`.
+   `'too many requests from here or for this address; try again within the hour'`.
 5. The invite, as today, deciding `create`.
 6. Where `create` is true and `shownFor` is missing, not a finite number, or below `door.minSeconds * 1000`: the
    ordinary 202 answer (with the invite's note as today) and no `later`.
@@ -306,6 +329,8 @@ sign-in answer is unchanged.
   body and floor are identical; only the `later` differs.
 - `register_attempt` is called with the same `ip_key` for the same ip and secret, and a different one for a different
   ip; never with the raw ip.
+- The sign-in form and the answer are the same whether or not the instance has an admin address; only the email's wording
+  and its reply-to differ (#1981).
 - A thrown `sendVariant` is caught inside `later` (the edge already catches a `later`'s throw; the core's must not
   throw past it either).
 
@@ -330,7 +355,7 @@ requestCode(email: string, invite: string | null, next: string | null, conduct?:
 // engine/ui/data/fake.ts records the last `door` it was given as `fake.lastDoor` (undefined until a call carries one).
 ```
 
-- The form renders one more input, `name="website"`, inside an element with `aria-hidden="true"`; the input has
+- The form renders one more input, `name="kb_xq7"` (the owner's answer on #1980: a name autofill does not target; the door still carries it as `website`), inside an element with `aria-hidden="true"`; the input has
   `tabindex="-1"` and `autocomplete="off"`, and no label a screen reader reaches. It is not focusable by Tab.
 - Asking for a code passes `door`: `shownFor` is the milliseconds since the form first rendered (a whole number, at
   least 0), and `website` is the hidden input's value (`''` when untouched).
@@ -349,7 +374,7 @@ comment pointing to the design), `instances/divided-world/ui/conduct.ts` (versio
 last), `supabase/tests/setup/fixtures.sql` only if a fixture must name the new settings (it need not: both are
 optional), `instances/divided-world/settings.test.ts`.
 
-The section, exactly: `{ key: 'oneAccount', title: 'One account per person.', text: 'You get six characters; that\'s
+The section, exactly: `{ key: 'oneAccount', title: 'One account per person.', text: 'You get {{setting:charactersPerPlayer}} characters; that\'s
 your cover. Your characters can\'t react to each other, and a second account would just be a way around that.' }`.
 The file's header comment says version 2 adds it (issue #1933).
 
@@ -416,6 +441,18 @@ export function LinksScreen(): JSX.Element;
   it with `'known'` and the pair appears under `Known links`; `Remove` calls `removeKnownLink(a, b)`.
 
 Acceptance: `engine/ui/admin/Links.acceptance.test.tsx`
+
+**Added after the owner's answer on #2007.** A door flag also shows a labeled address field and an `Allow this address`
+button (the form is named `Allow an address`), which calls `allow_door_address`; the flag closes as known. Under the
+open flags, `Allowed addresses` lists the allowances not yet used, each with a `Remove`. This is the newcomer's step the
+variant email names: they reply from the address they want, and an admin allows exactly that address.
+
+**Added after the owner's answer on #1981.** While `Settings.conduct.adminAddress` is unset, every admin page's strip
+says so (`engine/ui/admin/AdminPages.tsx`: "No admin address is set (Settings.conduct.adminAddress). Until it is,
+moderation emails wait unsent, and the door's variant-address email goes out with no reply address: it tells a newcomer
+to sign in with the address they first used, or to ask for a code again later."), because the client holds no settings
+rows. The strip is not shown on the Reports page, which has its own notice. It reads `admin_address_set` (0499), one
+boolean, rather than `reportsPage`, once per page, and a read that fails shows nothing.
 
 ## Task 9. The settlement job runs the vote check; Auth's limits in the config
 

@@ -111,7 +111,7 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
  * retired cut classes, the strip of the admin's pages is a nav of tabs and never of buttons, the queue's moves and the reports' items are panes, Write an update is a pane
  * cut as a dialog and the machine's Boss move is a Tag.
  */
-const ADMIN_SCREENS = ['The admin queue', "The machine's admin page", 'The reports admin page', 'The jobs admin page', 'The trophies admin page', 'Updates, with Write an update open'] as const;
+const ADMIN_SCREENS = ['The admin queue', "The machine's admin page", 'The reports admin page', 'The jobs admin page', 'The links admin page', 'The trophies admin page', 'Updates, with Write an update open'] as const;
 for (const [label, viewport] of SIZES) {
   test(`at ${label} the admin's screens stand on the glass's parts`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -135,7 +135,7 @@ for (const [label, viewport] of SIZES) {
       if (facts.retired.length > 0) wrong.push(`${name}: retired cut classes on ${facts.retired.join(', ')}`);
       if (name !== 'Updates, with Write an update open') {
         if (facts.strip === null) wrong.push(`${name}: no strip of admin pages`);
-        else if (facts.strip.tabs !== 6 || facts.strip.buttons !== 0 || facts.strip.current !== 1) wrong.push(`${name}: the strip is ${JSON.stringify(facts.strip)}, not six tabs with one current and no button`);
+        else if (facts.strip.tabs !== 7 || facts.strip.buttons !== 0 || facts.strip.current !== 1) wrong.push(`${name}: the strip is ${JSON.stringify(facts.strip)}, not seven tabs with one current and no button`);
       }
       if (facts.rowsNotPanes > 0) wrong.push(`${name}: ${facts.rowsNotPanes} of ${facts.rows} rows are not solid panes`);
       if (name === 'The admin queue' && facts.rows === 0) wrong.push(`${name}: no move rows were read`);

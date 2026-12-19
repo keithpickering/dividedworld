@@ -387,6 +387,38 @@ function jobGraceRule(v: unknown): string | null {
   return null;
 }
 
+/** The fields of the `door` setting (the one-account plan, Task 3): the Door's header, its per-IP and per-address counts, its minimum seconds and whether throwaway addresses are refused. */
+const DOOR_FIELDS = ['ipHeader', 'perIp', 'perAddress', 'minSeconds', 'throwaway'] as const;
+/** The fields of the `linkSignals` setting: the votes a link needs, its days, its share of the votes and its network's days. */
+const LINK_SIGNAL_FIELDS = ['votes', 'days', 'share', 'networkDays'] as const;
+/** The header a proxy sets the caller's address in: lowercase letters, digits and hyphens, 1 to 64 characters. */
+const IP_HEADER = /^[a-z0-9-]{1,64}$/;
+
+/** The `door` setting: every field held as its words say, and nothing else in the object. */
+function doorRule(v: unknown): string | null {
+  const shape = 'an object giving ipHeader (null, or a header name of 1 to 64 lowercase letters, digits and hyphens), perIp and perAddress (whole numbers from 1 to 1000), minSeconds (a whole number from 0 to 60) and throwaway (true or false)';
+  if (!isPlain(v)) return shape;
+  const extra = strayAt(v, 'door');
+  if (extra !== undefined) return `${shape}; "${extra}" is not a door field`;
+  if (!(v.ipHeader === null || (typeof v.ipHeader === 'string' && IP_HEADER.test(v.ipHeader)))) return `${shape}; "ipHeader" is not`;
+  if (!inRange(v.perIp, 1, 1000) || !inRange(v.perAddress, 1, 1000)) return `${shape}; "perIp" or "perAddress" is not`;
+  if (!inRange(v.minSeconds, 0, 60)) return `${shape}; "minSeconds" is not`;
+  if (typeof v.throwaway !== 'boolean') return `${shape}; "throwaway" is not`;
+  return null;
+}
+
+/** The `linkSignals` setting: every field held as its words say, and nothing else in the object. */
+function linkSignalsRule(v: unknown): string | null {
+  const shape = 'an object giving votes (a whole number from 1 to 10000), days and networkDays (whole numbers from 1 to 365) and share (a number above 0 and at most 1)';
+  if (!isPlain(v)) return shape;
+  const extra = strayAt(v, 'linkSignals');
+  if (extra !== undefined) return `${shape}; "${extra}" is not a linkSignals field`;
+  if (!inRange(v.votes, 1, 10000)) return `${shape}; "votes" is not`;
+  if (!inRange(v.days, 1, 365) || !inRange(v.networkDays, 1, 365)) return `${shape}; "days" or "networkDays" is not`;
+  if (!(typeof v.share === 'number' && v.share > 0 && v.share <= 1)) return `${shape}; "share" is not`;
+  return null;
+}
+
 /**
  * The fields each strict setting knows, by dotted path from the settings: the one table the rules below read their known fields from
  * and `dropUnknownFields` drops against, so the rule that refuses a field and the drop that removes it cannot disagree
@@ -422,6 +454,8 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   'cosmetics.events.cardRarity': RARITIES,
   'cosmetics.events.eventRarity': RARITIES,
   jobGraceMinutes: JOBS.map((j) => j.name),
+  door: [...DOOR_FIELDS],
+  linkSignals: [...LINK_SIGNAL_FIELDS],
   reachRarity: BEYOND_POST,
   reachLasts: BEYOND_POST,
 };
@@ -449,6 +483,8 @@ const strayAt = (o: Record<string, unknown>, path: string): string | undefined =
 
 /** Every setting the engine reads, each with what it must be. */
 const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | null } = {
+  door: doorRule,
+  linkSignals: linkSignalsRule,
   walletCap: (v) => (isWhole(v, 1) ? null : 'a whole number of hundredths, at least 1'),
   vote: (v) => (isWhole(v, 1) ? null : 'a whole number of hundredths, at least 1'),
   debateDays: whole(1, 'days', 365),
@@ -582,7 +618,11 @@ export function settingsProblems(settings: Settings): string[] {
   if (typeof settings !== 'object' || settings === null) return ['the settings are missing'];
   const out: string[] = [];
   for (const [key, rule] of Object.entries(SETTINGS) as [keyof Settings, (v: unknown) => string | null][]) {
-    if (!(key in settings) || settings[key] === undefined) { out.push(`setting "${key}" is missing`); continue; }
+    if (!(key in settings) || settings[key] === undefined) {
+      // The optional settings (OPTIONAL_SETTINGS) may be left out: the readers give their defaults.
+      if (!OPTIONAL_SETTINGS.includes(key as string)) out.push(`setting "${key}" is missing`);
+      continue;
+    }
     const why = rule(settings[key]);
     if (why) out.push(`setting "${key}" is ${JSON.stringify(settings[key])}; it must be ${why}`);
   }
@@ -604,6 +644,25 @@ export function settingsProblems(settings: Settings): string[] {
   // No sentence relates the window to the floor: SQL's settings_held checks each row alone, and writeTokensMost computes the most from the pair, never
   // below 1, so no pair of valid rows stops the instance (design section 4; the owner's answer on #582).
   return out;
+}
+
+/** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals']);
+
+/** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
+export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));
+
+/** The door's numbers where an instance gives none (the one-account plan, Task 3). */
+export const DEFAULT_DOOR: Required<NonNullable<Settings['door']>> = Object.freeze({ ipHeader: null, perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
+/** The link signals' numbers where an instance gives none. */
+export const DEFAULT_LINK_SIGNALS: Required<NonNullable<Settings['linkSignals']>> = Object.freeze({ votes: 10, days: 14, share: 0.5, networkDays: 30 });
+/** The door's numbers: the setting where it is given, the default where it is not. */
+export function doorOf(settings: Settings): NonNullable<Settings['door']> {
+  return settings.door ?? DEFAULT_DOOR;
+}
+/** The link signals' numbers: the setting where it is given, the default where it is not. */
+export function linkSignalsOf(settings: Settings): NonNullable<Settings['linkSignals']> {
+  return settings.linkSignals ?? DEFAULT_LINK_SIGNALS;
 }
 
 function duplicates<T>(items: readonly T[], key: (t: T) => string): string[] {
