@@ -13,7 +13,8 @@
  * way (cancelled, a lost capture, a blur, the page hidden, a new level) only resumes (docs/plans/2026-12-19-mushroom-charge-design.md,
  * sections 1 and 2). In the air, a pointer or key going down turns it, once in each stretch in the air, at once and in silence (section 3);
  * the click that follows is swallowed once that pointer comes up. A pointer down on one, and a double or triple click that chases it just
- * after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's, pure. From the first coin of a game a counter shows the count in the top-right corner, until the game is over (section 14).
+ * after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's, pure.
+ * From the first coin of a game a counter shows the count in the top-right corner, until the game is over (section 14).
  *
  * An Easter egg: nothing names it but its buttons. It sends nothing and keeps nothing.
  */
