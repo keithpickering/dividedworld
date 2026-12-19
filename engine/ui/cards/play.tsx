@@ -28,7 +28,6 @@ import { createContext, useId, useCallback, useContext, useEffect, useMemo, useR
 import { useKayfa } from '../context.tsx';
 import { usePlayer } from '../player.tsx';
 import { useNavigationGuard } from '../router.tsx';
-import { useWindow } from '../frame/window.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import type { Act, Answer, Id } from '../data/api.ts';
 import { PlayForm } from './PlayForm.tsx';
@@ -222,13 +221,10 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     if (card !== null) setSaid(`${nameOf(card)} is armed. Press Play ${nameOf(card)} on a post, the dashed + mark beside its date, to play it there, or ${phone.current ? 'press Armed' : 'Esc'} to put it back.`);
     else if (was !== null) setSaid(`${nameOf(was)} is put back.`);
   }, [nameOf, setArmed, setSaid]);
-  const { send: sendWindow } = useWindow();
   const arm = useCallback((card: string | null) => {
-    /* The posts a card is played on are in the window: arming brings it back from the taskbar or the desktop. Putting a card back does not. */
-    if (card !== null) sendWindow({ type: 'armed' });
     if (composeNow.current !== null && card !== composeNow.current.card) { leave(() => { endCompose(false); apply(card); }); return; }
     apply(card);
-  }, [apply, leave, endCompose, sendWindow]);
+  }, [apply, leave, endCompose]);
   const { open: readOpen, early: readEarly, busy: readBusy, failed: readFailed } = prepared;
   const openForm = useCallback((card: string, target: PlayTarget) => {
     const key = askOf(card, target);

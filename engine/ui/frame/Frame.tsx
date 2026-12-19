@@ -15,7 +15,6 @@
  * hand is open and for which post, and the play form, so the HUD's hand and every post's own buttons read
  * one state. It also holds the page's one tip (engine/ui/tips/Tips.tsx), above the HUD and the page both so a spotlight can cut out either.
  */
-import { useIsPresent } from 'motion/react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { signInHref } from '../account/next.ts';
 import { useMotionReduced, useThemeKey } from '../appearance.ts';
@@ -119,19 +118,6 @@ export function Frame({ children }: { readonly children: ReactNode }) {
     if (windowState !== 'open') movedWhileAway.current = true;
     send({ type: 'moved', closes });
   }, [addressKey]);
-
-  /*
-   * A frame held for the glass's exit (web/src/App.tsx, Leaving) and then present again is the same element, not a fresh frame, and the router it
-   * read while held is the one it reads now, so no move reaches it: the window it was left in would stay away over a board the player came back to.
-   * A return from the glass shows the window open, as a fresh mount does.
-   */
-  const present = useIsPresent();
-  const wasPresent = useRef(present);
-  useLayoutEffect(() => {
-    const was = wasPresent.current;
-    wasPresent.current = present;
-    if (present && !was) { movedWhileAway.current = true; send({ type: 'open' }); }
-  }, [present]);
 
   /* The caption button last pressed, which the window's return puts focus back on; the scroll the window had when it was minimized. */
   const lastCaption = useRef<'Minimize' | 'Close'>('Minimize');

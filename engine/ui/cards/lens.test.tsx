@@ -7,9 +7,7 @@
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useMemo, useState } from 'react';
-import { WindowCtx } from '../frame/window.tsx';
-import type { WindowState } from '../frame/window-state.ts';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import { dayAndTime } from '../characters/format.ts';
@@ -1047,25 +1045,6 @@ describe('the page\'s one Lens', () => {
     grab.toggle({ owner: 'a', card: 'k1', opener: document.body });
     expect(grab.get()?.card).toBe('k1');
     view.unmount();
-    expect(grab.get()).toBeNull();
-  });
-
-  test('the window going away closes it, and it stays shut when the window is back', () => {
-    let grab!: ReturnType<typeof useLensStore>;
-    let setWindow!: (s: WindowState) => void;
-    function Probe() { grab = useLensStore(); return null; }
-    function Host() {
-      const [state, set] = useState<WindowState>('open');
-      setWindow = set;
-      const value = useMemo(() => ({ state, send: () => {} }), [state]);
-      return <WindowCtx.Provider value={value}><LensProvider><Probe /></LensProvider></WindowCtx.Provider>;
-    }
-    render(<Host />);
-    grab.toggle({ owner: 'a', card: 'k1', opener: document.body });
-    expect(grab.get()?.card).toBe('k1');
-    act(() => setWindow('minimized'));
-    expect(grab.get()).toBeNull();
-    act(() => setWindow('open'));
     expect(grab.get()).toBeNull();
   });
 
