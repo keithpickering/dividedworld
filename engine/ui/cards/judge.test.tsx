@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SecretGlyph } from '../emoji/SecretEmoji.tsx';
-import { judgeWords, reachable, unitCovered, wordCovered } from './judge.ts';
+import { heldStretch, judgeWords, keepHeld, reachable, reselect, selectionTouches, unitCovered, wordCovered } from './judge.ts';
 
 const WIDTH = 100;
 let restore: (() => void) | null = null;
@@ -169,7 +169,7 @@ describe('judgeWords', () => {
 });
 
 describe('reachable', () => {
-  const covered = '<span data-kb-at="0" data-kb-covered="" aria-hidden="true">covered words</span>';
+  const covered = '<span data-kb-at="0" data-kb-unread="" aria-hidden="true">covered words</span>';
   const open = '<span data-kb-at="20">open words</span>';
 
   test('a link whose words are all covered gets tabindex -1, and its own back once it is open', () => {
@@ -177,9 +177,15 @@ describe('reachable', () => {
     const link = root.querySelector('a')!;
     expect(reachable(root, () => false)).toEqual([link]);
     expect(link.getAttribute('tabindex')).toBe('-1');
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.hasAttribute('tabindex')).toBe(false);
+  });
+
+  test('Tab follows `reading`: a link whose words are covered only for a selection (data-kb-covered, not data-kb-unread) stays in the Tab order', () => {
+    const root = mount('<a href="/x"><span data-kb-at="0" data-kb-covered="" data-kb-quotable="hidden">selection-covered words</span></a>');
+    expect(reachable(root, () => false)).toEqual([]);
+    expect(root.querySelector('a')!.hasAttribute('tabindex')).toBe(false);
   });
 
   test('a link with one open word keeps its tabindex', () => {
@@ -193,7 +199,7 @@ describe('reachable', () => {
     const link = root.querySelector('a')!;
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('-1');
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('0');
   });
@@ -203,13 +209,13 @@ describe('reachable', () => {
     const link = root.querySelector('a')!;
     reachable(root, () => false);
     link.setAttribute('tabindex', '3');
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('3');
   });
 
   test('a mention\'s link, as the renderer draws it, is taken out of the Tab order when its name is covered and kept when clear of the cover', () => {
-    const link = (id: string, at: number, covers: boolean) => `<strong class="kb-mention"><span class="kb-who"><a href="/c/${id}" class="kb-who-link"><span class="kb-mini" aria-hidden="true"></span><span class="kb-who-name"><span data-kb-at="${at}"${covers ? ' data-kb-covered="" aria-hidden="true"' : ''}>@Name</span></span></a></span></strong>`;
+    const link = (id: string, at: number, covers: boolean) => `<strong class="kb-mention"><span class="kb-who"><a href="/c/${id}" class="kb-who-link"><span class="kb-mini" aria-hidden="true"></span><span class="kb-who-name"><span data-kb-at="${at}"${covers ? ' data-kb-unread="" aria-hidden="true"' : ''}>@Name</span></span></a></span></strong>`;
     const root = mount(`${link('a', 0, true)} ${link('b', 20, false)}`);
     const [a, b] = [...root.querySelectorAll('a')];
     expect(reachable(root, () => false)).toEqual([a]);
@@ -240,7 +246,7 @@ describe('reachable', () => {
     const root = mount(`<a href="/x" tabindex="-1">${covered}</a>`);
     const link = root.querySelector('a')!;
     expect(reachable(root, () => false)).toEqual([]);
-    link.querySelector('[data-kb-covered]')!.removeAttribute('data-kb-covered');
+    link.querySelector('[data-kb-unread]')!.removeAttribute('data-kb-unread');
     reachable(root, () => false);
     expect(link.getAttribute('tabindex')).toBe('-1');
   });
@@ -319,6 +325,113 @@ describe('reachable, words the renderer did not tag (a [url]\'s)', () => {
   });
 });
 
+describe('reachable, a link by two judgments (Tab and a screen reader by `isCovered`, a selection by `selecting`)', () => {
+  const boxes = () => {
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value() { return [{ left: 0, right: 100, top: 0, bottom: 10, width: 100, height: 10 }]; } });
+    restore = () => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+  };
+  const yes = () => true;
+  const no = () => false;
+
+  test('a link wholly unread but open by `at` is out of Tab and aria-hidden, yet selectable and quotable', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    const link = root.querySelector('a')!;
+    expect(reachable(root, yes, no)).toEqual([link]);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+    expect(link.hasAttribute('data-kb-unread')).toBe(true);
+    expect(link.hasAttribute('data-kb-covered')).toBe(false);
+    expect(link.getAttribute('data-kb-quotable')).toBe('shown');
+  });
+
+  test('a link wholly covered by both is hidden in every way', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, yes, yes);
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+    expect(link.hasAttribute('data-kb-unread')).toBe(true);
+    expect(link.hasAttribute('data-kb-covered')).toBe(true);
+    expect(link.getAttribute('data-kb-quotable')).toBe('hidden');
+  });
+
+  test('with no second judge the two are one, as before', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    reachable(root, yes);
+    expect(root.querySelector('a')!.hasAttribute('data-kb-covered')).toBe(true);
+  });
+
+  test('everything written is restored when the link opens, and an attribute the page drew since is left', () => {
+    boxes();
+    const root = mount('<a href="/x" data-kb-quotable="gap">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, yes, no);
+    reachable(root, no, no);
+    expect(link.hasAttribute('tabindex')).toBe(false);
+    for (const a of ['aria-hidden', 'data-kb-unread', 'data-kb-covered']) expect(link.hasAttribute(a), a).toBe(false);
+    expect(link.getAttribute('data-kb-quotable')).toBe('gap');
+    reachable(root, yes, no);
+    link.setAttribute('data-kb-quotable', 'hidden');
+    reachable(root, no, no);
+    expect(link.getAttribute('data-kb-quotable')).toBe('hidden');
+  });
+
+  test('the selection side moves with the second judge while the link stays unread', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a>');
+    const link = root.querySelector('a')!;
+    reachable(root, yes, no);
+    reachable(root, yes, yes);
+    expect(link.hasAttribute('data-kb-covered')).toBe(true);
+    expect(link.getAttribute('data-kb-quotable')).toBe('hidden');
+    reachable(root, yes, no);
+    expect(link.hasAttribute('data-kb-covered')).toBe(false);
+    expect(link.getAttribute('data-kb-quotable')).toBe('shown');
+    expect(link.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('the selection side is held only for the links `holdSelection` names; the rest are written, and Tab is written for all', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a><a href="/y">other</a>');
+    const [a, b] = [...root.querySelectorAll('a')];
+    reachable(root, yes, no);
+    reachable(root, yes, yes, (el) => el === a);
+    expect(a!.hasAttribute('data-kb-covered')).toBe(false);
+    expect(a!.getAttribute('data-kb-quotable')).toBe('shown');
+    expect(b!.hasAttribute('data-kb-covered')).toBe(true);
+    expect(a!.getAttribute('tabindex')).toBe('-1');
+    reachable(root, yes, yes, () => false);
+    expect(a!.hasAttribute('data-kb-covered')).toBe(true);
+  });
+
+  test('`reselect` leaves the links `holdSelection` names as they are', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a><a href="/y">other</a>');
+    const [a, b] = [...root.querySelectorAll('a')];
+    reachable(root, yes, no);
+    reselect(root, yes, (el) => el === a);
+    expect(a!.hasAttribute('data-kb-covered')).toBe(false);
+    expect(b!.hasAttribute('data-kb-covered')).toBe(true);
+  });
+
+  test('`reselect` judges only the selection side again, on links already hidden', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a><a href="/y">other</a>');
+    const [a, b] = [...root.querySelectorAll('a')];
+    reachable(root, yes, no);
+    reselect(root, yes);
+    expect(a!.hasAttribute('data-kb-covered')).toBe(true);
+    expect(b!.hasAttribute('data-kb-covered')).toBe(true);
+    reselect(root, no);
+    expect(a!.hasAttribute('data-kb-covered')).toBe(false);
+    expect(a!.getAttribute('data-kb-quotable')).toBe('shown');
+  });
+});
+
 describe('wordCovered', () => {
   const range = (root: HTMLElement): Range => { const r = document.createRange(); r.selectNodeContents(root); return r; };
 
@@ -333,5 +446,86 @@ describe('wordCovered', () => {
     measure(root);
     expect(wordCovered(range(root), under(40))).toBe(false);
     expect(wordCovered(range(root), under(60))).toBe(true);
+  });
+});
+
+/* The partial hold (Effects.tsx, issue #1949): which stretch of the words a selection lies on, and the ranges drawn with that stretch kept as it was. */
+describe('holding only what a selection lies on', () => {
+  const ranges = (...r: [number, number][]) => r;
+
+  test('the drawn ranges are kept inside the held stretch and the latest are used outside it', () => {
+    expect(keepHeld(ranges([6, 10]), ranges([0, 5], [17, 22]), [0, 6])).toEqual([[17, 22]]);
+    expect(keepHeld(ranges([6, 10]), ranges([0, 5], [17, 22]), [6, 10])).toEqual([[0, 5], [6, 10], [17, 22]]);
+  });
+
+  test('a latest range across the held stretch is split at both of its edges, so both cuts exist', () => {
+    expect(keepHeld([], ranges([0, 30]), [10, 20])).toEqual([[0, 10], [20, 30]]);
+    expect(keepHeld(ranges([0, 30]), [], [10, 20])).toEqual([[10, 20]]);
+    expect(keepHeld(ranges([5, 15]), ranges([12, 25]), [10, 20])).toEqual([[10, 15], [20, 25]]);
+  });
+
+  test('ranges that meet at an edge stay in order and do not overlap', () => {
+    expect(keepHeld(ranges([10, 15]), ranges([0, 10]), [10, 20])).toEqual([[0, 10], [10, 15]]);
+    expect(keepHeld(ranges([15, 20]), ranges([20, 30]), [10, 20])).toEqual([[15, 20], [20, 30]]);
+  });
+
+  test('a stretch held to the end keeps everything drawn from its start', () => {
+    expect(keepHeld(ranges([0, 5], [12, 14]), ranges([3, 8], [20, 22]), [10, Infinity])).toEqual([[3, 8], [12, 14]]);
+    expect(keepHeld(ranges([0, 5]), ranges([3, 8]), [0, Infinity])).toEqual([[0, 5]]);
+  });
+
+  /* "alpha " at 0, "beta" at 6, " gamma" at 10 to 16, and a picture standing for a codeword from 16 to 30. */
+  const pieces = () => {
+    const before = document.createElement('p');
+    before.textContent = 'before';
+    document.body.append(before);
+    const root = mount('<span data-kb-at="0">alpha </span><span data-kb-at="6">beta</span><span data-kb-at="10"> gamma</span><span data-kb-at="16" data-kb-at-end="30"><img alt=""></span>');
+    const after = document.createElement('p');
+    after.textContent = 'after';
+    document.body.append(after);
+    const text = (at: number) => root.querySelector(`[data-kb-at="${at}"]`)!.firstChild!;
+    return { root, before: before.firstChild!, after: after.firstChild!, text };
+  };
+  const select = (a: Node, ao: number, b: Node, bo: number): Selection => { const s = window.getSelection()!; s.setBaseAndExtent(a, ao, b, bo); return s; };
+  afterEach(() => { window.getSelection()?.removeAllRanges(); });
+
+  test('no selection, or one outside the words, holds nothing', () => {
+    const { root, before } = pieces();
+    window.getSelection()!.removeAllRanges();
+    expect(heldStretch(root, window.getSelection(), true)).toBeNull();
+    expect(heldStretch(root, null, true)).toBeNull();
+    expect(heldStretch(root, select(before, 0, before, 3), true)).toBeNull();
+  });
+
+  test('a selection holds the pieces it lies on, from the first one\'s start to the last one\'s end', () => {
+    const { root, text } = pieces();
+    expect(heldStretch(root, select(text(0), 1, text(0), 3), false)).toEqual([0, 6]);
+    expect(heldStretch(root, select(text(6), 1, text(10), 2), false)).toEqual([6, 16]);
+    expect(heldStretch(root, select(text(10), 1, root, 4), false)).toEqual([10, 30]);
+  });
+
+  test('one that starts before the words holds from 0, and one that ends after them holds to the end', () => {
+    const { root, text, before, after } = pieces();
+    expect(heldStretch(root, select(before, 1, text(6), 2), false)).toEqual([0, 10]);
+    expect(heldStretch(root, select(text(6), 2, after, 1), false)).toEqual([6, Infinity]);
+    expect(heldStretch(root, select(before, 1, after, 1), false)).toEqual([0, Infinity]);
+  });
+
+  test('a caret holds its piece only when asked to (a press is down)', () => {
+    const { root, text } = pieces();
+    expect(heldStretch(root, select(text(6), 2, text(6), 2), false)).toBeNull();
+    expect(heldStretch(root, select(text(6), 2, text(6), 2), true)).toEqual([6, 10]);
+  });
+
+  test('whether a selection lies on an element: a caret counts only when asked to', () => {
+    const { root, text } = pieces();
+    const piece = root.querySelector('[data-kb-at="6"]')!;
+    expect(selectionTouches(piece, select(text(0), 1, text(6), 1), false)).toBe(true);
+    expect(selectionTouches(piece, select(text(0), 1, text(0), 3), false)).toBe(false);
+    expect(selectionTouches(piece, select(text(6), 1, text(6), 1), false)).toBe(false);
+    expect(selectionTouches(piece, select(text(6), 1, text(6), 1), true)).toBe(true);
+    window.getSelection()!.removeAllRanges();
+    expect(selectionTouches(piece, window.getSelection(), true)).toBe(false);
+    expect(selectionTouches(piece, null, true)).toBe(false);
   });
 });

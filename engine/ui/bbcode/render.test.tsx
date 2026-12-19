@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { BbCode, type QuoteOf } from './render.tsx';
 import { TextLayer, type TextRun } from './layers.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
@@ -732,6 +732,72 @@ describe('the cover (cover.tsx): a post whose words a card covers part of', () =
     expect(out().textContent).toBe('the quick brown');
   });
 
+  /* A held stretch's edges (Effects.tsx): offsets a piece is cut at though no range starts or ends there, so the pieces a selection lies on keep their offsets while a range beside them goes. */
+  describe('the cuts kept for a held stretch', () => {
+    const cut = (text: string, ranges: readonly (readonly [number, number])[], cuts: readonly number[]) =>
+      render(<RouterProvider><div data-testid="out"><TextLayer runs={[]}><CoverPieces on covered={ranges} unread={ranges} cuts={cuts}><BbCode text={text} /></CoverPieces></TextLayer></div></RouterProvider>);
+
+    test('a piece is cut at each cut inside it, and drawn plain where no range covers it', () => {
+      cut('the quick brown', [], [4, 9]);
+      expect(pieces().map((p) => [p.getAttribute('data-kb-at'), p.textContent, p.hasAttribute('data-kb-covered')])).toEqual([['0', 'the ', false], ['4', 'quick', false], ['9', ' brown', false]]);
+    });
+
+    test('a cut at a piece\'s own edge, or past the text, cuts nothing', () => {
+      cut('the quick brown', [[4, 9]], [0, 4, 15, Infinity]);
+      expect(pieces().map((p) => p.textContent)).toEqual(['the ', 'quick', ' brown']);
+    });
+
+    test('with cuts as with none, a piece is marked by the ranges alone', () => {
+      cut('the quick brown', [[4, 9]], [2]);
+      expect(pieces().map((p) => [p.textContent, p.hasAttribute('data-kb-covered')])).toEqual([['th', false], ['e ', false], ['quick', true], [' brown', false]]);
+    });
+  });
+
+  describe('the two range lists: `covered` (at) and `unread` (reading)', () => {
+    const two = (text: string, at: readonly (readonly [number, number])[], reading: readonly (readonly [number, number])[]) =>
+      render(<RouterProvider><div data-testid="out"><TextLayer runs={[]}><CoverPieces on covered={at} unread={reading}><BbCode text={text} /></CoverPieces></TextLayer></div></RouterProvider>);
+    const attrs = (p: HTMLElement) => ({
+      covered: p.hasAttribute('data-kb-covered'), unread: p.hasAttribute('data-kb-unread'), hidden: p.getAttribute('aria-hidden'), quotable: p.getAttribute('data-kb-quotable'),
+    });
+
+    test('covered and unread: data-kb-covered, quotable hidden, data-kb-unread and aria-hidden', () => {
+      two('the quick brown', [[4, 9]], [[4, 9]]);
+      expect(attrs(pieces()[1]!)).toEqual({ covered: true, unread: true, hidden: 'true', quotable: 'hidden' });
+    });
+
+    test('unread only: data-kb-unread and aria-hidden, quotable shown, not data-kb-covered', () => {
+      two('the quick brown', [], [[4, 9]]);
+      expect(pieces().map((p) => [p.textContent, attrs(p)])).toEqual([
+        ['the ', { covered: false, unread: false, hidden: null, quotable: null }],
+        ['quick', { covered: false, unread: true, hidden: 'true', quotable: 'shown' }],
+        [' brown', { covered: false, unread: false, hidden: null, quotable: null }],
+      ]);
+    });
+
+    test('neither: a plain piece with none of the four attributes', () => {
+      two('the quick brown', [[4, 9]], [[4, 9]]);
+      expect(attrs(pieces()[0]!)).toEqual({ covered: false, unread: false, hidden: null, quotable: null });
+      expect(attrs(pieces()[2]!)).toEqual({ covered: false, unread: false, hidden: null, quotable: null });
+    });
+
+    test('a piece is cut at each list\'s own boundary', () => {
+      two('the quick brown', [[4, 9]], [[0, 9]]);
+      expect(pieces().map((p) => [p.getAttribute('data-kb-at'), p.textContent, attrs(p).covered, attrs(p).unread])).toEqual([
+        ['0', 'the ', false, true], ['4', 'quick', true, true], ['9', ' brown', false, false],
+      ]);
+    });
+
+    test('covered and unread being the same array draws as covered alone does', () => {
+      const ranges = [[4, 9]] as const;
+      const { container } = two('the quick brown', ranges, ranges);
+      const both = container.innerHTML;
+      cleanup();
+      const alone = covered('the quick brown', ranges).container.innerHTML;
+      expect(both).toBe(alone);
+      expect(attrs(pieces()[1]!)).toEqual({ covered: true, unread: true, hidden: 'true', quotable: 'hidden' });
+    });
+  });
+
   test('with the cover on and nothing covered, every text piece is a plain piece', () => {
     covered('one two', []);
     expect(pieces().map((p) => [p.getAttribute('data-kb-at'), p.textContent])).toEqual([['0', 'one two']]);
@@ -839,6 +905,50 @@ describe('the cover (cover.tsx): a post whose words a card covers part of', () =
       coveredWith('hi :example: there', [], [wrapRun]);
       expect(out().querySelector('img')).toBeNull();
       expect(out().querySelector('i[data-band] [data-kb-at="3"]')).toHaveTextContent(':example:');
+    });
+  });
+
+  /* Sibling pieces each carry a key of their own: with the cover lists cutting a post's words into several pieces, and the lists changed, React reports no duplicate key and the new ranges are what is drawn. */
+  describe('the pieces a cover cuts are keyed apart', () => {
+    const ART = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    const pool = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
+    type Ranges = readonly (readonly [number, number])[];
+    const tree = (text: string, ranges: Ranges, runs: readonly TextRun[]) => (
+      <RouterProvider><KayfaProvider value={{ ui: { secretEmoji: pool } } as unknown as Kayfa}><div data-testid="out"><TextLayer runs={runs}><CoverPieces on covered={ranges} unread={ranges}><BbCode text={text} /></CoverPieces></TextLayer></div></KayfaProvider></RouterProvider>
+    );
+    const units = () => [...out().querySelectorAll<HTMLElement>('[data-kb-at]')].map((p) => [p.getAttribute('data-kb-at'), p.querySelector('img') ? 'img' : p.textContent, p.hasAttribute('data-kb-covered')]);
+    const duplicateKeys = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter((c) => /same key/u.test(String(c[0])));
+    const drawTwice = (text: string, first: Ranges, second: Ranges, runs: readonly TextRun[] = []) => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const { rerender } = render(tree(text, first, runs));
+        const was = units();
+        rerender(tree(text, second, runs));
+        return { was, now: units(), reported: duplicateKeys(spy) };
+      } finally { spy.mockRestore(); }
+    };
+
+    test('two secret emoji in one piece of words', () => {
+      const { was, now, reported } = drawTwice('a :example: b :example: c', [[12, 13]], [[24, 25]]);
+      expect(reported).toEqual([]);
+      expect(was).toEqual([['0', 'a ', false], ['2', 'img', false], ['11', ' ', false], ['12', 'b', true], ['13', ' ', false], ['14', 'img', false], ['23', ' c', false]]);
+      expect(now).toEqual([['0', 'a ', false], ['2', 'img', false], ['11', ' b ', false], ['14', 'img', false], ['23', ' ', false], ['24', 'c', true]]);
+    });
+
+    test('plain words cut into several pieces by the covered ranges', () => {
+      const { was, now, reported } = drawTwice('the quick brown fox jumps', [[4, 9], [16, 19]], [[10, 15]]);
+      expect(reported).toEqual([]);
+      expect(was.map((u) => u[2])).toEqual([false, true, false, true, false]);
+      expect(now).toEqual([['0', 'the quick ', false], ['10', 'brown', true], ['15', ' fox jumps', false]]);
+    });
+
+    test('two replace stretches in one text', () => {
+      const replace = (start: number, end: number): TextRun => ({ start, end, key: `r${start}`, z: 0, mode: 'replace', render: ({ key }) => <mark key={key} data-strip="x">X</mark> });
+      const { was, now, reported } = drawTwice('the quick brown fox', [[4, 9]], [[10, 15]], [replace(4, 9), replace(10, 15)]);
+      expect(reported).toEqual([]);
+      expect(was.map((u) => [u[0], u[2]])).toEqual([['0', false], ['4', true], ['9', false], ['10', false], ['15', false]]);
+      expect(now.map((u) => [u[0], u[2]])).toEqual([['0', false], ['4', false], ['9', false], ['10', true], ['15', false]]);
+      expect(out().querySelectorAll('mark[data-strip]')).toHaveLength(2);
     });
   });
 
