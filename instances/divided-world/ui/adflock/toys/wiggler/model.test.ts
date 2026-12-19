@@ -99,3 +99,10 @@ test('bodyAt at rest has the segments SPACING behind the head, and the ones behi
   const start = bodyAt(0, 100);
   assert.deepEqual(start.map((p) => [p.x, p.facing]), [[0, 1], [16, -1], [32, -1], [48, -1], [64, -1]]);
 });
+
+test('release of -1 (the toy\'s cancel: a pointer that left, a blur) cancels the held press like any other segment', () => {
+  const w = release(press(wiggler(), 1, 0), -1, 40);
+  assert.deepEqual(look(w, 40).segments, [Y, Y, Y, Y]);
+  assert.equal(look(w, 189).head, 'annoyed');
+  assert.equal(look(w, 190).head, 'calm');
+});

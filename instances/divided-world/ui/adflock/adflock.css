@@ -17,6 +17,14 @@
   pointer-events: none;
 }
 
+/* The air layer (Effect.tsx): placed as the flock layer is and never clipped, so a toy that leaves its window (the Wiggler) flies out of the post. It takes no pointer. */
+.dw-adflock-air {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+.dw-adflock-flight { position: absolute; will-change: transform; }
+
 .dw-ad {
   position: absolute;
   box-sizing: border-box;

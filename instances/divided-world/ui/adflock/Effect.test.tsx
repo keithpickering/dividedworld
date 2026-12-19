@@ -26,13 +26,14 @@ vi.mock('./ads.ts', async (original) => {
 /* A toy that presses the window's `setCta`, so a test sees the call to action relabeled and restored. */
 vi.mock('./toys/index.ts', async () => {
   const { lazy } = await import('react');
-  const Probe = ({ setCta, spawn, random }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number }) => {
+  const Probe = ({ setCta, spawn, random, launch }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number; launch?: (from: DOMRect, draw: unknown) => void }) => {
     ((window as { __toySeen?: unknown[][] }).__toySeen ??= []).push([random, spawn, setCta]);
     return (
       <div className="dw-ad-stage">
         <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
         <button type="button" onClick={() => setCta(null)}>toy restores</button>
         <button type="button" onClick={spawn}>toy spawns</button>
+        <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, <i data-flown="" />)}>toy launches</button>
       </div>
     );
   };
@@ -715,6 +716,60 @@ describe('AdFlock: an ad with a toy', () => {
     expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a']);
     fireEvent.click(screen.getByRole('button', { name: 'Cta a' }));
     expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a', 'Title b']);
+  });
+
+  test('the air layer is a sibling of the flock layer, placed as it is, and holds nothing until a toy launches', async () => {
+    pool.ads = [toyAd('toy')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    const air = document.querySelector<HTMLElement>('.dw-adflock-air')!;
+    const flock = document.querySelector<HTMLElement>('.dw-adflock-layer')!;
+    expect(air.parentElement).toBe(flock.parentElement);
+    for (const k of ['left', 'top', 'width', 'height'] as const) expect(air.style[k], k).toBe(flock.style[k]);
+    expect(air.style.width).not.toBe('');
+    expect(air.children.length).toBe(0);
+    expect(air.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('the air layer is never clipped and takes no pointer, which the stylesheet says', () => {
+    const css = readFileSync(join(__dirname, 'adflock.css'), 'utf8');
+    const rule = /\.dw-adflock-air\s*\{([^}]*)\}/.exec(css)![1]!;
+    expect(rule).toMatch(/overflow:\s*visible/);
+    expect(rule).toMatch(/pointer-events:\s*none/);
+    expect(rule).not.toMatch(/clip|contain/);
+  });
+
+  test('a toy that launches is flown from its box on the lid\'s arc and removed when the arc is done, its frame loop ending with it', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try {
+      pool.ads = [toyAd('toy')];
+      mountRow({ settings: { 'adFlock.most': 1 } });
+      const press = await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+      fireEvent.click(press);
+      const air = document.querySelector<HTMLElement>('.dw-adflock-air')!;
+      const flight = air.querySelector<HTMLElement>('.dw-adflock-flight')!;
+      expect(flight.querySelector('[data-flown]')).not.toBeNull();
+      expect(flight.style.width).toBe('50px');
+      expect(flight.style.height).toBe('40px');
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(flight.style.transform).toMatch(/^translate\(.*\) rotate\(.*rad\)$/);
+      expect(flight.style.transform).not.toBe('translate(0px, 0px) rotate(0rad)');
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(air.querySelector('.dw-adflock-flight')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a flight in the air ends with the effect: its frame loop is cancelled', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try {
+      pool.ads = [toyAd('toy')];
+      const view = mountRow({ settings: { 'adFlock.most': 1 } });
+      fireEvent.click(await within(windows()[0]!).findByRole('button', { name: 'toy launches' }));
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
   test('a toy that asks to spawn opens another window', async () => {
