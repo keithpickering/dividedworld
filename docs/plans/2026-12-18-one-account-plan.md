@@ -330,7 +330,7 @@ requestCode(email: string, invite: string | null, next: string | null, conduct?:
 // engine/ui/data/fake.ts records the last `door` it was given as `fake.lastDoor` (undefined until a call carries one).
 ```
 
-- The form renders one more input, `name="website"`, inside an element with `aria-hidden="true"`; the input has
+- The form renders one more input, `name="kb_xq7"` (the owner's answer on #1980: a name autofill does not target; the door still carries it as `website`), inside an element with `aria-hidden="true"`; the input has
   `tabindex="-1"` and `autocomplete="off"`, and no label a screen reader reaches. It is not focusable by Tab.
 - Asking for a code passes `door`: `shownFor` is the milliseconds since the form first rendered (a whole number, at
   least 0), and `website` is the hidden input's value (`''` when untouched).
@@ -349,7 +349,7 @@ comment pointing to the design), `instances/divided-world/ui/conduct.ts` (versio
 last), `supabase/tests/setup/fixtures.sql` only if a fixture must name the new settings (it need not: both are
 optional), `instances/divided-world/settings.test.ts`.
 
-The section, exactly: `{ key: 'oneAccount', title: 'One account per person.', text: 'You get six characters; that\'s
+The section, exactly: `{ key: 'oneAccount', title: 'One account per person.', text: 'You get {{setting:charactersPerPlayer}} characters; that\'s
 your cover. Your characters can\'t react to each other, and a second account would just be a way around that.' }`.
 The file's header comment says version 2 adds it (issue #1933).
 

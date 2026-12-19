@@ -4,6 +4,7 @@
  */
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
+import { Accept } from '../../../engine/ui/conduct/Accept.tsx';
 import { Conduct } from '../../../engine/ui/conduct/Conduct.tsx';
 import { renderInWorld } from '../../../engine/ui/test-world.tsx';
 import { conduct } from './conduct.ts';
@@ -25,5 +26,11 @@ describe('the one-account section\'s number', () => {
     cleanup();
     renderInWorld(<Conduct />, { path: '/conduct', conduct, settings: { charactersPerPlayer: 12 } });
     expect(oneAccount()).toMatch(/^You get 12 characters;/u);
+  });
+
+  test('the screen that asks an account to accept the code fills it the same way', () => {
+    renderInWorld(<Accept />, { path: '/conduct', conduct, settings: { charactersPerPlayer: 4 } });
+    expect(oneAccount()).toMatch(/^You get four characters;/u);
+    expect(screen.queryByText(/\{\{/u)).toBeNull();
   });
 });
