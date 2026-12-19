@@ -672,16 +672,16 @@ describe('Console Slog under a cover', () => {
  */
 describe('Console Slog under a cover that reads differently from its press (Hot Box)', () => {
   /**
-   * Hot Box's cover, as a model: `reading` is the sweep (x ≥ 120 by default), `at` the sweep less a clearing (`clear`), and a press stamped `openedBy` is judged as the cover stood before it opened that clearing. `faster` says
+   * Hot Box's cover, as a model: `reading` is the sweep (x ≥ `sweep`, 120 by default), `at` the sweep less a clearing (`clear`), and a press stamped `openedBy` is judged as the cover stood before it opened that clearing. `faster` says
    * the `reading` is only a faster `at` (Whoops!'s). `again` says the cover anew, as a card does when it changes.
    */
-  const hot = (o: { from?: number; clear?: readonly [number, number] | null; openedBy?: number | null; faster?: boolean } = {}) => {
+  const hot = (o: { sweep?: number; clear?: readonly [number, number] | null; openedBy?: number | null; faster?: boolean } = {}) => {
     const covers = createCovers();
-    const t = { from: o.from ?? 120, clear: o.clear ?? null, openedBy: o.openedBy ?? null, faster: o.faster ?? false };
+    const t = { sweep: o.sweep ?? 120, clear: o.clear ?? null, openedBy: o.openedBy ?? null, faster: o.faster ?? false };
     let version = 0;
     const again = () => covers.set('hot', {
-      at: (x, _y, press) => x >= t.from && !(t.clear && x >= t.clear[0] && x < t.clear[1] && (press === undefined || press !== t.openedBy)),
-      reading: (x) => x >= t.from,
+      at: (x, _y, press) => x >= t.sweep && !(t.clear && x >= t.clear[0] && x < t.clear[1] && (press === undefined || press !== t.openedBy)),
+      reading: (x) => x >= t.sweep,
       ...(t.faster ? { readingIsFasterAt: true as const } : null),
       version: version++,
     });
