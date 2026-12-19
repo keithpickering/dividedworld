@@ -922,6 +922,8 @@ export function Hud() {
                         ? <span className="kb-hud-hand-armed kb-glass-display-face kb-glass-upright">{playing ? 'Playing' : 'Armed'} · {armedName}</span>
                         : <><span className="kb-glass-display-face kb-glass-upright">Hand</span> <span className={`kb-hud-hand-count ${wide ? '' : 'kb-glass-display-face '}kb-glass-upright kb-num`}>{held}</span>{sealedCount > 0 && <span className="kb-hud-hand-dot" aria-hidden="true" data-kb-art />}</>}
                     </button>
+                    {/* The phone's default hand words, unseen: they hold the cluster's last column at the default hand's width while a card is armed, so arming changes no width (frame.css, `.kb-hud-side`). The dot stands over the button, out of its flow, so it is not held. */}
+                    {!wide && <span className="kb-hud-hand-hold" aria-hidden="true"><span className="kb-glass-display-face">Hand</span> <span className="kb-glass-display-face kb-num">{held}</span></span>}
                   </div>
                 </div>
               )}
