@@ -28,6 +28,14 @@ export const defaults: Settings = deepFreeze<Settings>({
   /** At most 0.20 orb a day, about a common card a week from reacting alone. */
   crowdPayMost: 10,
   charactersPerPlayer: 6,
+  /**
+   * The account function's door (docs/plans/2026-12-18-one-account-design.md, section 3). The IP trusted is the one in the header
+   * Cloudflare sets, as the design names for Divided World; ten asks an hour from one network, three for one address, two seconds on the
+   * page before a new login, and throwaway addresses refused.
+   */
+  door: { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true },
+  /** The signals an admin reads on the links page (the same design, section 5): ten votes in fourteen days, half to one account; thirty days of sign-in networks. */
+  linkSignals: { votes: 10, days: 14, share: 0.5, networkDays: 30 },
   /** Daily, at 10:00 UTC: overnight across the Americas and mid-morning in Europe, so Aura is waiting when players wake (the launch design, section 5). */
   settlementCron: '0 10 * * *',
   /** Hourly, at a minute of its own, so the count never lands with the settlement's. */
