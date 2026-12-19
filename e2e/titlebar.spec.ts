@@ -106,6 +106,21 @@ test.describe('a phone', () => {
     await expect.poll(async () => (await page.locator('.kb-tb').boundingBox())!.y, { message: 'the toolbar is back, held at the window\'s top' }).toBe(0);
     expect((await bar(page).boundingBox())!.y + (await bar(page).boundingBox())!.height, 'the bar is still scrolled away').toBeLessThanOrEqual(0);
   });
+
+  test('Settings\' preview bar is the phone\'s height, its buttons inside it', async ({ page }) => {
+    /* The glass draws no toolbar, so nothing sets --kb-titlebar-height on the root there: the preview's bar finds its own phone height. */
+    await page.goto('/settings?section=board');
+    const preview = page.locator('.kb-acct-titlebar-preview .kb-titlebar');
+    await preview.scrollIntoViewIfNeeded();
+    const barBox = (await preview.boundingBox())!;
+    expect(barBox.height).toBeCloseTo(26, 0);
+    for (const b of await preview.locator('.kb-titlebar-btn').all()) {
+      const box = (await b.boundingBox())!;
+      expect(box.height).toBeCloseTo(22, 0);
+      expect(box.y).toBeGreaterThanOrEqual(barBox.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+    }
+  });
 });
 
 test('the bar goes gray while a modal is open', async ({ page }, testInfo) => {

@@ -41,6 +41,8 @@
 }
 @media (max-width: 560px) {
   .kb-titlebar {
+    /* The frame's root sets the height where a toolbar is drawn; a bar drawn with none (Settings' preview, on the glass) takes the phone's own. */
+    height: var(--kb-titlebar-height, 1.625rem);
     --kb-titlebar-btn-w: 1.5rem;
     --kb-titlebar-btn-h: 1.375rem;
     --kb-titlebar-glyph: 1.25rem;
