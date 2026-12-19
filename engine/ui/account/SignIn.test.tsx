@@ -901,4 +901,38 @@ describe('the hidden website field and the time on the page', () => {
       expect(w.fake.lastDoor!.shownFor).toBeGreaterThanOrEqual(5000);
     } finally { vi.useRealTimers(); }
   });
+
+  test('password managers are told to leave the field alone', async () => {
+    const view = open(world(), 'sign-in');
+    await screen.findByLabelText('Email address');
+    const field = view.container.querySelector<HTMLInputElement>('input[name="website"]')!;
+    expect(field.getAttribute('data-1p-ignore')).toBe('');
+    expect(field.getAttribute('data-lpignore')).toBe('true');
+    expect(field.getAttribute('data-bwignore')).toBe('true');
+    expect(field.getAttribute('data-form-type')).toBe('other');
+    expect(field.getAttribute('autocomplete')).toBe('off');
+  });
+
+  test('a clock that runs backward gives shownFor 0, and a fractional clock gives a whole number', async () => {
+    const w = world();
+    const times = [10_000.4];
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => times[0]!);
+    open(w, 'sign-in');
+    await screen.findByLabelText('Email address');
+    times[0] = 5_000;
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(w.fake.lastDoor!.shownFor).toBe(0);
+    spy.mockRestore();
+    cleanup();
+    const w2 = world();
+    const t2 = [1000];
+    vi.spyOn(Date, 'now').mockImplementation(() => t2[0]!);
+    open(w2, 'sign-in');
+    await screen.findByLabelText('Email address');
+    t2[0] = 1000 + 2500.7;
+    await ask('known@example.test');
+    await screen.findByLabelText('Code from the email');
+    expect(w2.fake.lastDoor!.shownFor).toBe(2500);
+  });
 });
