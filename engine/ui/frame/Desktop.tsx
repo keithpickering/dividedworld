@@ -9,9 +9,13 @@
  * While the window is away the desktop also holds what brings it back, outside the `aria-hidden` paint: the icon (the document's icon under
  * the site's name; closed or minimized) and the taskbar item (the icon and the page's title; minimized only). A mouse selects the icon with one
  * click and opens with two; a touch, a pen and the keyboard open it at once, so nobody has to double anything without a mouse. A press anywhere
- * else lets go of the selection. Focus goes to the item when the window is minimized and to the icon, selected, when it is closed.
+ * else lets go of the selection. Focus goes to the item when the window is minimized (once the caption has reached it) and to the icon, selected, when it is closed.
+ *
+ * The caption travels (Zoom.tsx; design, section 5): Minimize's zoom ends at the item, which is drawn at opacity 0 until it does; the item and the icon, pressed
+ * to open, zoom from their own box (the icon's picture) to where the title bar will stand, and the window is back when that zoom ends. A press while a zoom runs is
+ * ignored. Where nothing travels (reduced motion, no animation, no box) the window is back in the press itself.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { Smoke } from '../glass/Smoke.tsx';
 import { PAGE_LAYER } from '../glass/smoke-hold.ts';
@@ -20,6 +24,7 @@ import { useFavicon } from './favicon.ts';
 import { useWindowed } from './windowed.ts';
 import { useWindow } from './window.tsx';
 import { isAway } from './window-state.ts';
+import { barPlace, cancelZoom, takeAway, travel, travels, useItemHidden, whenShown, zooming } from './Zoom.tsx';
 
 export function Desktop() {
   const windowed = useWindowed();
@@ -31,12 +36,29 @@ export function Desktop() {
       <div className="kb-desktop-paint" aria-hidden="true">
         <Smoke surface="desktop" loop layer={PAGE_LAYER} />
       </div>
-      {away && <Away state={state === 'closed' ? 'closed' : 'minimized'} open={() => send({ type: 'open' })} />}
+      {away && <Away state={state === 'closed' ? 'closed' : 'minimized'} open={(from) => restore(from, () => send({ type: 'open' }))} />}
     </div>
   );
 }
 
-function Away({ state, open }: { readonly state: 'minimized' | 'closed'; readonly open: () => void }) {
+/** Brings the window back from `from`'s box: at once where nothing travels, else when the caption reaches the bar's place. One at a time. */
+function restore(from: HTMLElement | null, open: () => void): void {
+  if (zooming()) return;
+  /* Minimize's own zoom still runs (the item is drawn unseen): the press waits for it, then goes on as any press would, a second one having found the zoom back running.
+     A move that brought the window back meanwhile took the item and the icon off the desktop, and the press is spent: nothing flies over the open window. */
+  const shown = whenShown();
+  if (shown !== null) { void shown.then(() => { if (from?.isConnected === true) restoreNow(from, open); }); return; }
+  restoreNow(from, open);
+}
+
+function restoreNow(from: HTMLElement | null, open: () => void): void {
+  if (zooming()) return;
+  if (from === null || !travels()) { open(); return; }
+  /* Only a zoom that ended as the latest opens the window: one a move or a newer zoom overtook leaves the window as that other road left it. */
+  void travel(from.getBoundingClientRect(), barPlace()).then((latestOne) => { if (latestOne) open(); });
+}
+
+function Away({ state, open }: { readonly state: 'minimized' | 'closed'; readonly open: (from: HTMLElement | null) => void }) {
   const { ui } = useKayfa();
   const icon = useFavicon();
   const title = useShownTitle();
@@ -46,10 +68,21 @@ function Away({ state, open }: { readonly state: 'minimized' | 'closed'; readonl
   /* The pointer of the press that leads to the click: a mouse's first click only selects. */
   const pointer = useRef('');
 
-  useEffect(() => {
-    if (state === 'closed') { setSelected(true); desk.current?.focus({ preventScroll: true }); }
-    else item.current?.focus({ preventScroll: true });
+  /* Minimize's zoom, waiting for the item to be laid out, goes on to its box. A layout effect: the item is drawn hidden from its first paint. */
+  const hidden = useItemHidden();
+  useLayoutEffect(() => {
+    if (state === 'minimized') takeAway(item.current);
   }, [state]);
+  /* The desktop going (the window came back by a move, say) drops a zoom still waiting or running. */
+  useLayoutEffect(() => cancelZoom, []);
+  useEffect(() => {
+    if (state === 'closed') { setSelected(true); desk.current?.focus({ preventScroll: true }); return; }
+    if (hidden) return;
+    /* The caption has reached the item: focus follows unless the player has since put it somewhere (it is on the bar they pressed, or nowhere). */
+    const there = document.activeElement;
+    if (there === null || there === document.body || there.closest('.kb-titlebar')) item.current?.focus({ preventScroll: true });
+  }, [state, hidden]);
+  const fromIcon = () => desk.current?.querySelector('img') ?? desk.current;
 
   useEffect(() => {
     const clear = (e: PointerEvent) => { if (!desk.current?.contains(e.target as Node)) setSelected(false); };
@@ -67,15 +100,15 @@ function Away({ state, open }: { readonly state: 'minimized' | 'closed'; readonl
              The press before the click names its pointer where the click does not, and is used once, so a stale mouse press names no later click. */
           const kind = (e.nativeEvent as PointerEvent).pointerType || pointer.current;
           pointer.current = '';
-          if (e.detail === 0 || kind !== 'mouse') { open(); return; }
+          if (e.detail === 0 || kind !== 'mouse') { open(fromIcon()); return; }
           setSelected(true);
         }}
-        onDoubleClick={open}>
+        onDoubleClick={() => open(fromIcon())}>
         {picture}
         <span className="kb-desktop-icon-name">{ui.copy.siteName}</span>
       </button>
       {state === 'minimized' && (
-        <button ref={item} className="kb-taskbar-item" type="button" onClick={open}>
+        <button ref={item} className="kb-taskbar-item" type="button" style={hidden ? { opacity: 0 } : undefined} onClick={() => open(item.current)}>
           {icon !== null && <img src={icon} alt="" width={16} height={16} />}
           <span className="kb-taskbar-item-title">{title}</span>
         </button>
