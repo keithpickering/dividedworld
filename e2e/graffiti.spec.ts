@@ -404,6 +404,8 @@ async function arm(page: Page): Promise<void> {
   const hand = page.getByRole('dialog', { name: 'Your hand' });
   if (!(await hand.isVisible())) await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
   await armCard(page, /^Graffiti, /);
+  /* The peek stands where the arming press landed, and under the pointer its tag reads "Put it back" (Hud.tsx); the pointer leaves it, so the tag reads what is armed. */
+  await page.mouse.move(1, 1);
 }
 
 async function playingFlow(page: Page): Promise<void> {
