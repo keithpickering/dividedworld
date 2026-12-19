@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { WAY_OUT } from '../orbs/fill.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
+import { useTipsStore } from '../tips/Tips.tsx';
+import type { TipsStore } from '../tips/store.ts';
 import { Leaving } from '../glass/Held.tsx';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -1926,6 +1928,20 @@ describe('the title bar: the frame wears it', () => {
       expect(rule).not.toContain('.kb-visually-hidden');
     });
 
+    test('the tips are held while the window is away, so no spotlight starts over a page that is not laid out, and let go when it is back', async () => {
+      let tips: TipsStore | null = null;
+      function Probe() { tips = useTipsStore(); return <p>page</p>; }
+      setup(true, undefined, <Probe />);
+      await screen.findByRole('region', { name: 'Game HUD' });
+      expect(tips!.holding()).toBe(false);
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      expect(tips!.holding()).toBe(true);
+      await userEvent.click(await waitFor(() => { const i = document.querySelector<HTMLElement>('button.kb-taskbar-item'); expect(i).not.toBeNull(); return i!; }));
+      expect(tips!.holding()).toBe(false);
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      expect(tips!.holding()).toBe(true);
+    });
+
     test('the layers that follow a post are not drawn while the window is away (base.css, whoops.css)', () => {
       const rules = (f: string) => readFileSync(join(process.cwd(), f), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
       const base = rules('engine/ui/base.css');
@@ -1933,6 +1949,8 @@ describe('the title bar: the frame wears it', () => {
       expect(base).toMatch(/:root\[data-kb-window\] canvas\[data-kb-landing\][^{}]*\{[^}]*display:\s*none/u);
       expect(base).toMatch(/:root\[data-kb-window\] \.kb-float[^{}]*\{[^}]*display:\s*none/u);
       expect(base).toMatch(/:root\[data-kb-window\] \.kb-tooltip-wrap[^{}]*\{[^}]*display:\s*none/u);
+      /* The quote offer is placed once against the selection it read, which is in the hidden page. */
+      expect(base).toMatch(/:root\[data-kb-window\] \.kb-selection-quote[^{}]*\{[^}]*display:\s*none/u);
       const whoops = rules('instances/divided-world/cards/whoops/whoops.css');
       expect(whoops).toMatch(/:root\[data-kb-window\] \.kb-whoops-cursor[^{}]*\{[^}]*display:\s*none/u);
       /* Confetti and drips read their post once and fly free: left alone. */

@@ -28,7 +28,7 @@ import { Link, searchOf, useLocation, useNavigate, useNavigation } from '../rout
 import { Wobble } from '../bbcode/Wobble.tsx';
 import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
-import { TipsProvider } from '../tips/Tips.tsx';
+import { TipsProvider, useTipsStore } from '../tips/Tips.tsx';
 import { restoringOn } from '../glass/back.ts';
 import { BannerToy } from './BannerToy.tsx';
 import { Desktop } from './Desktop.tsx';
@@ -40,7 +40,8 @@ import { WindowScrollbar } from './WindowScrollbar.tsx';
 import { documentSource } from './scroll-source.ts';
 import { TitleBar } from './TitleBar.tsx';
 import { useFullScreen } from './fullscreen.ts';
-import { WindowCtx, useWindowStore } from './window.tsx';
+import { WindowCtx, useWindow, useWindowStore } from './window.tsx';
+import { isAway } from './window-state.ts';
 import { useWindowActive } from './window-active.ts';
 import { useShownTitle } from '../title.ts';
 import './frame.css';
@@ -53,6 +54,21 @@ import { BoardButton } from '../button/BoardButton.tsx';
  */
 function logoWords(name: string): ReactNode[] {
   return name.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-logo-word" data-kb-text={part}>{part}</span>));
+}
+
+/**
+ * The tips are held while the window is away (tips/store.ts, `hold`): a spotlight measures its target as the page moves, and a target in a page
+ * that is not laid out is a zero box at the screen's corner. A tip cannot be showing as the window goes away (its modal makes the title bar
+ * inert), so the hold stops only one decided while away, which waits for the next load as one under any hold does. Let go when the window is back.
+ */
+function HoldTipsWhileAway() {
+  const tips = useTipsStore();
+  const away = isAway(useWindow().state);
+  useLayoutEffect(() => {
+    tips.hold('window', away);
+    return () => tips.hold('window', false);
+  }, [tips, away]);
+  return null;
 }
 
 export function Frame({ children }: { readonly children: ReactNode }) {
@@ -206,6 +222,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   return (
     <WindowCtx.Provider value={win}>
     <TipsProvider>
+      <HoldTipsWhileAway />
       {/* The open thread is read by the play form (a board card is played in a thread on its board, defaulting to this one), which PlayProvider draws: so the thread is provided outside it. */}
       <OpenThreadProvider>
         <PlayProvider>
