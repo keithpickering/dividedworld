@@ -90,7 +90,7 @@ export function TitleBar({ title, active, onMaximize, maximized = false, canMaxi
           {maximized ? GLYPH.restore : GLYPH.maximize}
         </button>
         {onClose && (
-          <button className="kb-titlebar-btn kb-titlebar-close" type="button" aria-label="Close" onClick={onClose}>
+          <button className="kb-titlebar-btn" type="button" aria-label="Close" onClick={onClose}>
             {GLYPH.close}
           </button>
         )}

@@ -282,7 +282,7 @@ describe('Settings, as board 11 draws it', () => {
       const preview = set.querySelector('.kb-titlebar')!.parentElement!;
       expect(preview).toHaveAttribute('aria-hidden', 'true');
       expect(preview).toHaveAttribute('inert');
-      expect(preview.querySelector('.kb-titlebar-close')).toBeNull();
+      expect(preview.querySelector('[aria-label="Close"]')).toBeNull();
       expect(preview.querySelector('[aria-label="Maximize"]')).toHaveAttribute('aria-disabled', 'true');
     });
 
