@@ -11,13 +11,15 @@ export const GROUPS: readonly { readonly title: string; readonly cues: readonly 
   { title: 'The menu', cues: ['menu.open', 'menu.back', 'tab.major', 'tab.minor', 'pane.screen', 'pane.strip'] },
   { title: 'Dialogs', cues: ['dialog.open', 'dialog.close', 'dialog.confirm'] },
   { title: 'Panes', cues: ['pane.open', 'pane.close'] },
+  { title: 'Cards', cues: ['card.arm', 'card.disarm'] },
   { title: 'Controls', cues: ['btn.primary', 'btn.secondary', 'btn.quiet', 'dead', 'toggle.on', 'toggle.off', 'step'] },
   { title: 'Alerts', cues: ['toast', 'refusal'] },
 ];
 
 const FEELS = ['smooth', 'snappy', 'still'] as const;
+const FLAVORS = ['sweet', 'salty', 'pepperoni'] as const;
 
-/** The variant a map name stands for after its cue (`tab.major:3`, `dialog.open:still`, `pane.screen:snappy:left`, `react.press:calmPositive`); `{}` for the bare name. */
+/** The variant a map name stands for after its cue (`tab.major:3`, `dialog.open:still`, `pane.screen:snappy:left`, `react.press:calmPositive`, `card.arm:sweet`); `{}` for the bare name. */
 function variantOf(tail: string): CueVariant {
   if (tail === '') return {};
   const parts = tail.split(':');
@@ -27,6 +29,7 @@ function variantOf(tail: string): CueVariant {
     const side = parts[1];
     return { feel: first === 'still' ? null : (first as 'smooth' | 'snappy'), ...(side === 'left' || side === 'right' ? { side } : {}) };
   }
+  if ((FLAVORS as readonly string[]).includes(first)) return { flavor: first };
   return { quadrant: first };
 }
 

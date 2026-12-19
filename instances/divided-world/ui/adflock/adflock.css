@@ -113,6 +113,20 @@
   box-shadow: 0 0 0 4px #fff;
 }
 
+/* The keygen toy (toys/keygen/Toy.tsx): its stage grows to its pieces, and its scroller holds still where motion is reduced or the ad is drawn in a still (`is-still`). */
+.dw-ad-stage.dw-ad-kg { height: auto; display: grid; gap: 4px; padding: 2px 4px 4px; border: 0; overflow: hidden; }
+.dw-ad-kg-logo { font: bold 22px/1 "Courier New", monospace; letter-spacing: 2px; text-align: center; background: linear-gradient(#0ff, #f0f 60%, #ff0); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 6px 0 0; }
+.dw-ad-kg-sub { text-align: center; color: #8f8; font-size: 10px; }
+.dw-ad-kg-scroll { white-space: nowrap; overflow: hidden; color: #ff0; border-top: 1px dotted #335; border-bottom: 1px dotted #335; padding: 2px 0; }
+.dw-ad-kg-scroll > span { display: inline-block; padding-left: 100%; animation: dw-ad-kg-scroll 14s linear infinite; }
+.dw-ad-kg-scroll.is-still > span { animation: none; padding-left: 0; }
+@keyframes dw-ad-kg-scroll { to { transform: translateX(-100%); } }
+.dw-ad-kg-row { display: grid; grid-template-columns: 64px 1fr; gap: 6px; align-items: center; }
+.dw-ad-kg-row input { background: #000; color: #0f0; border: 1px solid #6b6bff; font: 11px "Courier New", monospace; padding: 2px 4px; min-width: 0; }
+.dw-ad-kg-bar { height: 10px; border: 1px solid #3a3a8a; background: #000; }
+.dw-ad-kg-bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #0f0 0 6px, #060 6px 8px); }
+.dw-ad-kg-log { color: #f55; font-size: 10px; min-height: 4.2em; }
+
 /* The catching toy (toys/catch/Toy.tsx) */
 .dw-ad-catch-root { position: relative; }
 /* A finger on the duck's sky is a press, not the start of a scroll that would count as a miss. */

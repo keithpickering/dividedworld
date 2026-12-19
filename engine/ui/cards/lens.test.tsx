@@ -3962,6 +3962,17 @@ describe('the kinds grid', () => {
     expect(into).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'center' });
   });
 
+  test('the open tab is brought into view again when All arrives and narrows the row', async () => {
+    const row = await opened();
+    const selected = within(row).getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')!;
+    const into = vi.mocked(Element.prototype.scrollIntoView);
+    into.mockClear();
+    overflow(row, true);
+    await within(lens()).findByRole('button', { name: 'All 12' });
+    expect(into.mock.instances).toContain(selected);
+    expect(into).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'center' });
+  });
+
   test('a Lens on a form draws no All button', async () => {
     width(false);
     const w = world();

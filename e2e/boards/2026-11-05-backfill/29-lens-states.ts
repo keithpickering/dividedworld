@@ -9,7 +9,10 @@
  * The departures are board 28's (its header): the panel 8px shorter, the bar and what is under it lower by 28's shifts (`CHAMFER_CLEAR` and the constants after it), the headline a paragraph in the glass's type with the story's own percent, the Close 52px, type
  * not compared. The board's three tools wrap to two rows in its 460px panel (Write in ink alone on the second), where the plan sets them as one row, so
  * Write in ink is found but its place is not compared; and the author's panel's play (the board's plate has a note line and a wrapped name) is held by its buttons from the message's
- * bottom edge. Stick Around's story has Whoops! first and Stick Around second in billing, as the board's tabs have them.
+ * bottom edge. Stick Around's story has Whoops! first and Stick Around second in billing, as the board's tabs have them. On the first side the two tabs are found but their
+ * places are not compared: the build's tab row (252px beside All) is too narrow for both, and the open tab, Stick Around, is scrolled wholly into it (issue #907), so Whoops!
+ * stands partly off the row's left where the board draws the row unscrolled. The board's row matched only while a placement cleared the row's scroll and left the open tab
+ * cut off at its right. The second side opens on Whoops!, the first tab, so its row is unscrolled and its tabs are compared as before.
  */
 import type { BoardManifest } from '../../board-match.ts';
 import { CHAMFER_CLEAR, CLOSE_X, CLOSE_Y, ENDS_Y, HEADLINE_Y, TAB_ICON_SHIFT, TAB_ICON_WIDTH, dialog, part } from './28-lens.ts';
@@ -22,8 +25,8 @@ const manifest: BoardManifest = {
   build: { story: 'boards-01-lens--lens-stick-around-who' },
   landmarks: [
     dialog({ nth: 0, buildNth: 0 }),
-    part('tab-whoops', 'tab', 'WHOOPS!', { box: 'position', buildShift: { y: CHAMFER_CLEAR } }),
-    part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', buildShift: { x: TAB_ICON_SHIFT, y: CHAMFER_CLEAR } }),
+    part('tab-whoops', 'tab', 'WHOOPS!', { box: 'none' }),
+    part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'none' }),
     part('close', 'button', 'Close', { box: 'position', buildShift: { x: CLOSE_X, y: CLOSE_Y } }),
     part('headline', 'text', 'Holding you on this post', { box: 'position', buildShift: { y: HEADLINE_Y } }),
     part('ends', 'text', "Ends when you check the caster's sentence, scroll past either end of the post, or press Break free.", { box: 'position', buildShift: { y: ENDS_Y } }),

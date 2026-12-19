@@ -1787,6 +1787,9 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.toggle-off', file: 'glass/toggle-off.wav', caption: 'Click', ink: '' },
     { key: 'glass.toast', file: 'glass/toast.wav', caption: 'Alert chimes', ink: '' },
     { key: 'glass.refusal', file: 'glass/refusal.wav', caption: 'Refused', ink: '' },
+    { key: 'glass.arm-sweet', file: 'glass/arm-sweet.wav', caption: 'Sweet card armed', ink: '' },
+    { key: 'glass.arm-salty', file: 'glass/arm-salty.wav', caption: 'Salty card armed', ink: '' },
+    { key: 'glass.arm-pepperoni', file: 'glass/arm-pepperoni.wav', caption: 'Pepperoni card armed', ink: '' },
     { key: 'adflock.chord', file: 'adflock/adflock-chord.wav', caption: 'Pop-up chord', ink: 'var(--kb-salty)' },
     { key: 'adflock.ding', file: 'adflock/adflock-ding.wav', caption: 'Pop-up ding', ink: 'var(--kb-salty)' },
     { key: 'adflock.chimes', file: 'adflock/adflock-chimes.wav', caption: 'Pop-up chimes', ink: 'var(--kb-salty)' },
@@ -1820,7 +1823,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and ninety-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and ninety-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1830,7 +1833,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(195);
+    expect(slots).toHaveLength(198);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);

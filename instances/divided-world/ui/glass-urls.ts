@@ -4,6 +4,9 @@
  * sounds.ts, so the imports are written out; sounds.test.ts holds this list to the files in the folder, so a WAV added there and not here fails.
  */
 
+import g_arm_pepperoni from './sounds/glass/arm-pepperoni.wav?url';
+import g_arm_salty from './sounds/glass/arm-salty.wav?url';
+import g_arm_sweet from './sounds/glass/arm-sweet.wav?url';
 import g_confirm from './sounds/glass/confirm.wav?url';
 import g_dead from './sounds/glass/dead.wav?url';
 import g_dialog_close_smooth from './sounds/glass/dialog-close-smooth.wav?url';
@@ -94,6 +97,9 @@ import g_toggle_on from './sounds/glass/toggle-on.wav?url';
 import g_undo from './sounds/glass/undo.wav?url';
 
 export const GLASS_URLS: Readonly<Record<string, string>> = Object.freeze({
+  'arm-pepperoni': g_arm_pepperoni,
+  'arm-salty': g_arm_salty,
+  'arm-sweet': g_arm_sweet,
   'confirm': g_confirm,
   'dead': g_dead,
   'dialog-close-smooth': g_dialog_close_smooth,

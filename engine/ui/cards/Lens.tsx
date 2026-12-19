@@ -1140,7 +1140,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const showAll = overflows && !onForm;
   const gridOn = grid && showAll;
   const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays, economy);
-  useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card]);
+  /* All arriving on the bar narrows the row after the tab was centered, so the open tab is brought into view again when it does. */
+  useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card, showAll]);
   useEffect(() => {
     const el = tabRow.current;
     if (!el) return undefined;
