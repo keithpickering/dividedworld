@@ -34,7 +34,7 @@ const names = (): string[] => [
   ...['screen', 'strip'].flatMap((k) => FEELS.flatMap((f) => SIDES.map((s) => `${k}-${f}-${s}`))),
   ...['open', 'close'].flatMap((d) => FEELS.map((f) => `dialog-${d}-${f}`)), 'dialog-open-still', 'dialog-close-still',
   ...['open', 'close'].flatMap((d) => [...FEELS, 'still'].map((f) => `pane-${d}-${f}`)),
-  'menu-back',
+  'menu-back', 'arm-sweet', 'arm-salty', 'arm-pepperoni',
   ...range(4).map((i) => `fill-text-${i}`), ...range(4).map((i) => `fill-set-${i}`), ...range(10).map((i) => `fill-count-${i}`),
 ].map((n) => `${n}.wav`);
 const NAMES = names();
@@ -180,7 +180,7 @@ test('every value of the glass map is a slot\'s key', () => {
 });
 
 test('each variant cue maps to the slot carrying the same variant', () => {
-  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close', 'pane.open': 'pane-open', 'pane.close': 'pane-close', 'fill.text': 'fill-text', 'fill.set': 'fill-set', 'fill.count': 'fill-count' };
+  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close', 'pane.open': 'pane-open', 'pane.close': 'pane-close', 'fill.text': 'fill-text', 'fill.set': 'fill-set', 'fill.count': 'fill-count', 'card.arm': 'arm' };
   const want = (cue: string, variant: string[]): string => {
     const base = SLOT_OF[cue];
     assert.ok(base, `${cue} has a variant and no slot family here`);
@@ -193,7 +193,7 @@ test('each variant cue maps to the slot carrying the same variant', () => {
     seen++;
     assert.equal(key, want(cue!, variant), `${name} maps to ${key}`);
   }
-  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3 + 3 + 3 + 4 + 4 + 10);
+  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3 + 3 + 3 + 4 + 4 + 10 + 3);
 });
 
 test('each of the six pane slots is named by its own pane cue', () => {
@@ -213,7 +213,7 @@ test('cuePlay gives a play for every glass cue at a quadrant, the lowest step th
   // The glass sends react.tick only at steps 1 to 3 (graceTicks), and the map names no step below 1 for it, so it gets step 1; the other stepped cues are named from step 0.
   const at = (cue: string) => (cue === 'react.tick' ? 1 : 0);
   for (const cue of GLASS_CUES) {
-    const variant = { quadrant: MAP[0], step: at(cue), feel: 'smooth' as const, side: 'left' as const };
+    const variant = { quadrant: MAP[0], step: at(cue), feel: 'smooth' as const, side: 'left' as const, flavor: 'sweet' as const };
     assert.notEqual(cuePlay(glassSounds.cues, cue, variant), null, `${cue} plays nothing`);
   }
 });

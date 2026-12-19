@@ -184,6 +184,7 @@ const glassSlots: readonly SoundSlot[] = [
   ...Array.from({ length: 4 }, (_, i) => glass(`fill-text-${i}`, 'Click')), ...Array.from({ length: 4 }, (_, i) => glass(`fill-set-${i}`, 'Click')),
   ...Array.from({ length: 10 }, (_, i) => glass(`fill-count-${i}`, 'Click')),
   glass('toggle-on', 'Click'), glass('toggle-off', 'Click'), glass('toast', 'Alert chimes'), glass('refusal', 'Refused'),
+  glass('arm-sweet', 'Sweet card armed'), glass('arm-salty', 'Salty card armed'), glass('arm-pepperoni', 'Pepperoni card armed'),
 ];
 
 /**
