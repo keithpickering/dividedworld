@@ -29,10 +29,32 @@
  * for it (engine/rules/next.ts) passes it for the instance's own site, and one that fails, or is the index,
  * is dropped without a word, so the answer, its status and its floor are the same for every address and
  * every `next`. It is never logged.
+ *
+ * The door (docs/plans/2026-12-18-one-account-design.md, sections 3, 8 and 9; plan Task 5). Asking for a code goes through
+ * these steps in this order, each before the answer, and every answer, the refusals included, still waits for the floor:
+ *   1. The address's shape (400): nothing else can be judged on what is no address.
+ *   2. The honeypot (`website`, a field no person sees): filled, the answer is the ordinary 202 with no `later`, so a bot
+ *      learns nothing and nothing is counted, sent or checked. After the shape, so a bad address still says so; before
+ *      the throwaway check, so a bot is not told which of its addresses are refused.
+ *   3. A throwaway address (400, when the instance refuses them): before anything is counted, so a refusal costs no one a
+ *      try, and the same words for every such address.
+ *   4. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
+ *      given. Before the invite and the time on the page, so every ask that gets this far is counted whatever else is
+ *      wrong with it; false is 429. A 429 is the same for every address.
+ *   5. The invite, as before, deciding whether a login may be made.
+ *   6. The time on the page (`shownFor`), judged only where a login may be made: too little is the ordinary 202 with no
+ *      `later`, so a script that submits at once is answered like anyone and sends nothing.
+ *   7. The answer. Its `later` asks `door_check(address)`: a 'variant' (the address differs from an account's only by
+ *      dots, capitals or a +tag) gets the variant email and no code, anything else asks Auth as before. That check runs
+ *      after the answer, so what the database knows about the address never reaches the answer or its timing.
+ * A sign-in that has a session notes the network it came from (`note_network(login, key)`, the same key the count used),
+ * whether or not its account opened; that is best effort, so its failure is logged and the sign-in answers as it would.
  */
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 import { sameSitePath } from '../../../engine/rules/next.ts';
+import { DEFAULT_DOOR } from '../../../engine/rules/instance.ts';
+import { isThrowaway } from '../../../engine/rules/throwaway.ts';
 
 /** Long enough to cover a code's check and its round trips, so the floor is what shows. */
 export const ANSWER_FLOOR_MS = 1_000;
@@ -116,13 +138,41 @@ function redirect(site: string, create: boolean, next: unknown): string {
   return url.toString();
 }
 
-async function answer(deps: { auth: Auth; service: Db; player: (token: string) => Db; site: string }, request: unknown): Promise<AccountAnswer> {
+type Deps = { auth: Auth; service: Db; player: (token: string) => Db; site: string } & DoorDeps;
+
+const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** `ip:` and the hex of HMAC-SHA-256(secret, ip), or null where there is no ip (or no key to make it with): the raw ip never leaves this function. */
+export async function ipKey(ip: string | null | undefined, secret: string | undefined): Promise<string | null> {
+  if (typeof ip !== 'string' || ip === '' || secret === undefined || secret === '') return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return `ip:${hex(await crypto.subtle.sign('HMAC', key, enc.encode(ip)))}`;
+}
+
+/** After a session is had: note the network it signed in from. Best effort; a failure is logged and changes nothing. */
+async function noteNetwork(deps: Deps, session: Session): Promise<void> {
+  try {
+    const key = await ipKey(deps.ip, deps.secret);
+    if (key !== null) await deps.service.rpc('note_network', { login: session.user.id, key });
+  } catch (e) {
+    console.error('note_network failed', e instanceof Error ? e.message : 'unknown');
+  }
+}
+
+async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
   if (typeof request !== 'object' || request === null) return refused('action', 'a request is an object naming its action');
   const r = request as Fields;
   switch (r.action) {
     case 'requestCode': {
       const address = email(r);
       if (typeof address !== 'string') return address;
+      const door = deps.door ?? DEFAULT_DOOR;
+      // The honeypot: exactly the ordinary answer, and nothing else happens.
+      if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message: SENT_CODE } };
+      if (door.throwaway && isThrowaway(address)) return refused('email', NO_THROWAWAY);
+      const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key: await ipKey(deps.ip, deps.secret), address });
+      if (counted !== true) return { status: 429, body: { error: RATE_LIMITED } };
       // An invite given is checked, a fact about the code and never the address. One that opens
       // may make a login; one that does not (spent, mistyped, longer than any code, not text)
       // makes none, but the code is still sent, so a returning player whose form kept an old
@@ -136,7 +186,19 @@ async function answer(deps: { auth: Auth; service: Db; player: (token: string) =
       // The version of the code the register form's checkbox agreed to rides with the login (Auth keeps it in the user's metadata) until the account opens; anything
       // but a positive whole number is no version, and nothing is then recorded as accepted.
       const conduct = typeof r.conduct === 'number' && Number.isSafeInteger(r.conduct) && r.conduct >= 1 ? r.conduct : undefined;
-      return { status: 202, body: { message: SENT_CODE, ...note }, later: () => deps.auth.requestCode(address, { create, invite, redirect: redirect(deps.site, create, r.next), ...(conduct === undefined ? {} : { conduct }) }) };
+      const ordinary = { status: 202, body: { message: SENT_CODE, ...note } };
+      // Too quick for a person: the ordinary answer, and nothing is sent.
+      if (create && !(typeof r.shownFor === 'number' && Number.isFinite(r.shownFor) && r.shownFor >= door.minSeconds * 1000)) return ordinary;
+      return {
+        ...ordinary,
+        later: async () => {
+          if (await deps.service.rpc<string>('door_check', { address }) === 'variant') {
+            try { await deps.sendVariant?.(address); } catch (e) { console.error('the variant email failed', e instanceof Error ? e.message : 'unknown'); }
+            return;
+          }
+          await deps.auth.requestCode(address, { create, invite, redirect: redirect(deps.site, create, r.next), ...(conduct === undefined ? {} : { conduct }) });
+        },
+      };
     }
     case 'verifyCode': {
       const address = email(r);
@@ -147,6 +209,7 @@ async function answer(deps: { auth: Auth; service: Db; player: (token: string) =
       /* Said only after a correct code, so it proves nothing to anyone who does not hold the address; plain, never "try again". The hint is the one the screens read as a bar. */
       if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
       if ('refused' in out) return refused('code', NO_MATCH);
+      await noteNetwork(deps, out.session);
       return opened(deps, out.session);
     }
     case 'verifyLink': {
@@ -156,6 +219,7 @@ async function answer(deps: { auth: Auth; service: Db; player: (token: string) =
       /* The same plain answer as a code's: a banned login following its emailed link lands on the bar, never "try again". */
       if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
       if ('refused' in out) return refused('link', NO_LINK);
+      await noteNetwork(deps, out.session);
       return opened(deps, out.session);
     }
     default:
@@ -163,15 +227,22 @@ async function answer(deps: { auth: Auth; service: Db; player: (token: string) =
   }
 }
 
-/** STUB (one-account acceptance pack, Task 5): the door's deps, typed and not yet read. The build reads them. */
+const NO_THROWAWAY = 'use an address you keep: this site does not take throwaway addresses';
+const RATE_LIMITED = 'too many asks from here or for this address; try again within the hour';
+
+/** What the door reads, handed in by the edge: the instance's door setting, the trusted header's IP, the HMAC key, and the variant email's sender. */
 export interface DoorDeps {
+  /** Where absent, DEFAULT_DOOR. */
   readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
+  /** The trusted header's value; null or absent: none. */
   readonly ip?: string | null;
+  /** The HMAC key for the IP; with none, the IP is treated as absent. */
   readonly secret?: string;
+  /** Sends renderDoorMail('variantAddress') to the address. */
   readonly sendVariant?: (address: string) => Promise<void>;
 }
 
-export async function runAccount(deps: { auth: Auth; service: Db; player: (token: string) => Db; clock: Clock; site: string } & DoorDeps, request: unknown): Promise<AccountAnswer> {
+export async function runAccount(deps: Deps & { clock: Clock }, request: unknown): Promise<AccountAnswer> {
   const start = deps.clock.now();
   let out: AccountAnswer;
   try {
