@@ -372,7 +372,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   proseIcons,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
   guide: Object.freeze({ markdown: strategyGuide, hints }),
-  /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
+  /* The code of conduct (conduct.ts), whatever its version: the words are the instance's, the page at /conduct the glass's. */
   conduct,
   /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
   licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),

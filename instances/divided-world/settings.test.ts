@@ -13,10 +13,9 @@ test('the defaults hold every setting the engine reads, in range', () => {
   assert.deepEqual(settingsProblems(defaults), []);
 });
 
-test('the one-account door and link signals are given, in range: the Cloudflare header names the IP (one-account design, sections 3 and 5)', () => {
+test('the one-account door and link signals are given (in range: the test above): the Cloudflare header names the IP (one-account design, sections 3 and 5)', () => {
   assert.deepEqual(defaults.door, { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
   assert.deepEqual(defaults.linkSignals, { votes: 10, days: 14, share: 0.5, networkDays: 30 });
-  assert.deepEqual(settingsProblems({ ...defaults }).filter((p) => /door|linkSignals/u.test(p)), []);
 });
 
 test('the toast defaults are the alerts design\'s section 8: news of your own characters toasts, followed threads, hints and season news do not', () => {
