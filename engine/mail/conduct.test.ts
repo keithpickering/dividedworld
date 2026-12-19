@@ -25,8 +25,8 @@ const values: Record<string, string> = {
 };
 const factsFor = (t: ConductTemplate) => Object.fromEntries(TEMPLATES[t].slots.map((s) => [s, values[s]!]));
 
-test('the seven templates', () => {
-  assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted']);
+test('the seven moderation templates and the link-flags alert', () => {
+  assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted', 'linkFlags']);
 });
 
 test('reportRead has no slots and says the design words', () => {
