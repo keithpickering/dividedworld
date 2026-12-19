@@ -2490,14 +2490,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return rowsOf((await read(() => client.rpc('job_status'))).data).map(toJobRow);
     },
     async linksPage(): Promise<LinksPage | null> {
-      /* A caller who is not an admin has no page (admin_links would refuse them); is_admin is the one way to ask. */
-      if ((await read(() => client.rpc('is_admin'))).data !== true) return null;
+      /* admin_links answers null for a caller who is not an admin: that is no page, not an empty one. */
       const d = (await read(() => client.rpc('admin_links'))).data as Row | null;
+      if (!isObject(d)) return null;
       const account = (v: unknown): LinkAccount => {
         const x = isObject(v) ? v : {};
         return { account: String(x['account'] ?? ''), characters: Array.isArray(x['characters']) ? (x['characters'] as unknown[]).map(String) : [] };
       };
-      const x = isObject(d) ? d : {};
+      const x = d;
       return {
         flags: rowsOf(x['flags']).map((f): LinkFlag => ({
           id: num(f['id']), signal: f['signal'] === 'network' || f['signal'] === 'votes' ? f['signal'] : 'door', at: String(f['at'] ?? ''),

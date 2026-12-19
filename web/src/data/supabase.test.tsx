@@ -3244,9 +3244,9 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(h.to('rpc/remove_known_link')[0]?.body).toEqual({ a: 'p', b: 'r' });
     const refused = harness(() => json({ code: '55000', message: 'that flag is not open', hint: 'kayfabb.refusal' }, 400));
     expect(await refused.api.closeLinkFlag(5, 'dismissed')).toEqual({ ok: false, error: 'that flag is not open' });
-    const player = harness((r) => (r.url.pathname.endsWith('/rpc/is_admin') ? json(false) : json({}, 404)));
+    const player = harness((r) => (r.url.pathname.endsWith('/rpc/admin_links') ? json(null) : json({}, 404)));
     expect(await player.api.linksPage()).toBeNull();
-    expect(player.to('rpc/admin_links')).toHaveLength(0);
+    expect(player.to('rpc/is_admin')).toHaveLength(0);
   });
 
   it('reads the reports screen from admin_reports and admin_failed_mail, sends a decision as decide_report and an approval as decide, and gives a player no page', async () => {
