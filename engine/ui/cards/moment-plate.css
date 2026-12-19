@@ -1,0 +1,89 @@
+/*
+ * A moment's plate and its ring's edge (MomentPlate.tsx; docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.2). The plate is the glass's own caption: the glass's ground and text, its body face
+ * at the label size, the label in the strong weight, the time and the note a step quieter, Reset and the way back underlined links as moment.css draws them. One line on a desktop; on a phone it wraps,
+ * the note last and to the right where there is room. Its edge is the play's ink, on the side that meets the row (the bottom). The plate stands over everything a row draws: it is outside the row,
+ * and the row's grid is a stacking context of its own (`.kb-act-grid { isolation: isolate }`, thread.css), so the row's layers and covers (from thread/cover.tsx `ROW_Z_BASE` up) and the landing's
+ * flood all stand inside it, and the plate's one level, positioned, is over the lot: nothing a moment draws takes a press from it.
+ */
+/* world: glass */
+
+.kb-moment-plate {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--kb-glass-space-xs);
+  row-gap: var(--kb-glass-space-3xs);
+  padding: var(--kb-glass-space-2xs) var(--kb-glass-space-xs);
+  border-bottom: var(--kb-glass-line-frame) solid var(--kb-moment-ink, var(--kb-glass-sweet));
+  background: var(--kb-glass-ground);
+  color: var(--kb-glass-text);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.kb-moment-plate-label {
+  font-weight: var(--kb-glass-weight-strong);
+}
+
+.kb-moment-plate-time,
+.kb-moment-plate-status,
+.kb-moment-plate-note {
+  color: var(--kb-glass-text-2);
+  font-weight: var(--kb-glass-weight-quiet);
+}
+
+/* Reset and the way back: underlined links, as moment.css draws `.kb-moment-reset` and `.kb-moment-back`. */
+.kb-moment-plate-link {
+  margin: 0;
+  padding: 0 var(--kb-glass-space-3xs);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--kb-glass-weight-quiet);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* The note comes last and goes to the right where the line has room; where it wraps, it stands on its own line, still last. */
+.kb-moment-plate-note {
+  margin: 0 0 0 auto;
+  text-align: right;
+}
+
+@media (forced-colors: active) {
+  .kb-moment-plate {
+    border-bottom-color: CanvasText;
+  }
+}
+
+/*
+ * The ring's edge: a layer over the bordered box a moment is shown in (the box the engine marks `data-kb-moment`), a 2px line in the play's ink standing 2px outside the box, with a 2px line
+ * of the glass's ground between. It names no pointer and no reader: `aria-hidden`, and it takes no press. It takes its box's corner radii.
+ */
+/* The ink is read with a fallback, never set here: the frame sets `--kb-moment-ink` on the box the edge stands in, and a value on the edge would hide it. */
+.kb-moment-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  box-sizing: border-box;
+  border-radius: inherit;
+  pointer-events: none;
+  outline: var(--kb-glass-line-frame) solid var(--kb-moment-ink, var(--kb-glass-sweet));
+  outline-offset: var(--kb-glass-line-frame);
+  box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ground);
+}
+
+/* Forced colors drop the box shadow, so the ground's line between goes and the ring stands as one CanvasText line 2px out. */
+@media (forced-colors: active) {
+  .kb-moment-edge {
+    outline-color: CanvasText;
+  }
+}
