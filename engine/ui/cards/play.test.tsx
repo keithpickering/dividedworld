@@ -23,6 +23,10 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps, ConfigFormProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 /* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
 vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
@@ -95,9 +99,9 @@ function world(server: Instance = instance) {
 }
 
 /** `hand` is how many postcards the world's player holds: three (two Whoops! and a Stick Around) unless the test dealt more. */
-async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards, on: Instance = instance, hand = 3) {
+async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards, on: Instance = instance, hand = 3, sounds: Partial<typeof CUE_WORLD> = {}) {
   /* The screens on the compiled instance, given the settings the backend reads, as the app gives them (web/src/App.tsx). */
-  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: on, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: on, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
   await screen.findByRole('article', { name: /^Post 4 /u });
   await screen.findByRole('button', { name: new RegExp(`^Hand, ${hand} postcards`, 'u') });
 }
@@ -638,6 +642,24 @@ describe('the play form', () => {
     /* The play kept the ink the player chose. */
     const played = (await w.fake.postPlays([w.ids[1]!])).plays.at(-1)!;
     expect(played.payload).toMatchObject({ card: 'whoops', layer: 1, message: 'you dropped your ink', config: { color: '#19e3ff' } });
+  });
+
+  test('a card played sounds neither card.arm nor card.disarm after its arming: the put-back that follows a play is silent', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const user = userEvent.setup();
+    const w = world();
+    await open(w, cards, instance, 3, CUE_WORLD);
+    await playHere(user, 2);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual(['card.arm:salty']);
+    const form = screen.getByRole('dialog', { name: 'Whoops!' });
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(here(1)).toBeNull();
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual([]);
+    resetSound();
   });
 
   test.each([

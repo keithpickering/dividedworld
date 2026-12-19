@@ -152,12 +152,30 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the hand\'s s
     await userEvent.keyboard('{Escape}');
     expect(await sounded()).toEqual(close);
   });
-  test('a card picked closes it with pane.close once', async () => {
+  test('a card picked sounds its arming (its flavor) and then closes the hand with pane.close, once each', async () => {
     setup();
     await userEvent.click(await handButton());
     await sounded();
     await userEvent.click(card(STICK));
-    expect(await sounded()).toEqual(close);
+    expect(await sounded()).toEqual(['card.arm:sweet', ...close]);
+  });
+  test('the armed card pressed in the open hand sounds card.disarm and no pane cue', async () => {
+    setup();
+    await userEvent.click(await handButton());
+    await userEvent.click(card(STICK));
+    await sounded();
+    await userEvent.click(await handButton());
+    expect(await sounded()).toEqual(open);
+    await userEvent.click(card(/^Stick Around, Sweet, /u));
+    expect(await sounded()).toEqual(['card.disarm']);
+  });
+  test('Esc with a card armed and the hand closed sounds card.disarm', async () => {
+    setup();
+    await userEvent.click(await handButton());
+    await userEvent.click(card(STICK));
+    await sounded();
+    await userEvent.keyboard('{Escape}');
+    expect(await sounded()).toEqual(['card.disarm']);
   });
   test('a press on the backdrop closes it with pane.close once', async () => {
     setup();
@@ -169,6 +187,17 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the hand\'s s
 });
 
 describe('the hand\'s sounds, the rest', () => {
+  test('on the Phone board the hand button that says Armed sounds card.disarm', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    document.documentElement.setAttribute('data-kb-text-size', '150');
+    setup();
+    await userEvent.click(await handButton());
+    /* A press with no pointer acts on the card whether or not it is in the middle of the phone's sheet. */
+    fireEvent.click(card(STICK), { detail: 0 });
+    await sounded();
+    await userEvent.click(await screen.findByRole('button', { name: /^Armed · Stick Around/u }));
+    expect(await sounded()).toEqual(['card.disarm']);
+  });
   test('a page that mounts with the hand closed sounds nothing', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'full');
     setup(<p>page</p>, true);
