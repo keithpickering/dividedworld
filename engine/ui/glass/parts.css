@@ -87,9 +87,16 @@
   background: radial-gradient(ellipse at 40% 100%, var(--kb-glass-slab-spill), transparent 75%);
 }
 
-/* A bare head's title (PageHead's `bare`, the error screens): the title alone, with none of the slab's pane, room or spill; the panel around it is its frame. The title sets its own size. */
+/*
+ * A bare head's title (PageHead's `bare`, the error screens): the title alone, with none of the slab's pane, room above and below, or spill; the panel around it is its frame.
+ * It keeps the slab's room on the right, past the title's end by what its lean reaches over three lines, since a head in a panel clips on x (above) and the lean carries the
+ * words' top past the title's own box: without it the lockup cuts the last letter (the R of ERROR at a desktop, #1977's final review). The em is the title's size, set here as the slab sets it.
+ */
 .kb-page-head-bare {
+  box-sizing: border-box;
   max-width: 100%;
+  font-size: var(--kb-glass-type-display-size);
+  padding-right: 0.6em;
 }
 
 .kb-page-head-slab > .kb-glass-pane-face,
@@ -220,6 +227,7 @@
  * that is longer than that.
  */
 :where(:root[data-kb-layout='phone']) .kb-page-head-lockup { flex-basis: calc(100% + var(--kb-head-bleed)); }
+:where(:root[data-kb-layout='phone']) .kb-page-head-bare { font-size: min(var(--kb-glass-type-display-size), 17vw); }
 :where(:root[data-kb-layout='phone']) .kb-page-head-slab { font-size: min(var(--kb-glass-type-display-size), 17vw); align-self: stretch; margin-right: calc(-1 * var(--kb-head-bleed)); max-width: none; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-strip { align-self: stretch; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-title { font-size: min(var(--kb-glass-type-display-size), 17vw); }

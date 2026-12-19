@@ -209,7 +209,7 @@ for (const [label, viewport] of SLAB_WINDOWS) {
   test.describe(`at ${label}`, () => {
     test.use({ viewport });
     for (const s of FAILURES) {
-      test(`${s.name}: its head is inside the panel's padding, with no slab, and its title's words stay in the panel`, async ({ page }) => {
+      test(`${s.name}: its head is inside the panel's padding, with no slab, and its title's words stay in the panel and its lockup`, async ({ page }) => {
         await open(page, s);
         await settled(page);
         const found = await page.evaluate(() => {
@@ -219,6 +219,8 @@ for (const [label, viewport] of SLAB_WINDOWS) {
           if (!panel || !head || !h1) return null;
           const p = panel.getBoundingClientRect();
           const b = head.getBoundingClientRect();
+          /* The lockup clips on x (a head in a panel, parts.css), so it is the box the words must stay inside, not only the panel. */
+          const l = head.closest('.kb-page-head-lockup')!.getBoundingClientRect();
           const pad = getComputedStyle(panel);
           /* The words' own runs, as titleInk reads them (glass-layout-page.ts): the heading's box is wider than its words by the lean, which the lockup clips. */
           const words: number[][] = [];
@@ -228,7 +230,7 @@ for (const [label, viewport] of SLAB_WINDOWS) {
             range.selectNodeContents(n);
             for (const r of range.getClientRects()) if (r.width > 0) words.push([r.left, r.top, r.right, r.bottom]);
           }
-          return { panel: [p.left, p.top, p.right, p.bottom], head: [b.left, b.top, b.right, b.bottom], padTop: parseFloat(pad.paddingTop), padLeft: parseFloat(pad.paddingLeft), slabs: document.querySelectorAll('.kb-page-head-slab').length, words };
+          return { panel: [p.left, p.top, p.right, p.bottom], lockup: [l.left, l.right], head: [b.left, b.top, b.right, b.bottom], padTop: parseFloat(pad.paddingTop), padLeft: parseFloat(pad.paddingLeft), slabs: document.querySelectorAll('.kb-page-head-slab').length, words };
         });
         expect(found, 'the error screen draws its panel and its bare head').not.toBeNull();
         const f = found!;
@@ -241,6 +243,9 @@ for (const [label, viewport] of SLAB_WINDOWS) {
         for (const w of f.words) {
           expect(w[0]!, 'the title\'s words start inside the panel').toBeGreaterThanOrEqual(f.panel[0]! - 0.5);
           expect(w[2]!, 'the title\'s words end inside the panel').toBeLessThanOrEqual(f.panel[2]! + 0.5);
+          /* The lean carries the top of the words right, past the title's own box, and the lockup clips on x: its right end must leave room for the lean (#1977's final review: the R of ERROR at a
+             desktop). The left needs no such check: what the shear moves left of the lockup is the face box under the baseline, not ink. */
+          expect(w[2]!, 'the title\'s words end inside the lockup, which clips').toBeLessThanOrEqual(f.lockup[1]! + 0.5);
         }
       });
     }
