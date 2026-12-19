@@ -87,6 +87,12 @@
   background: radial-gradient(ellipse at 40% 100%, var(--kb-glass-slab-spill), transparent 75%);
 }
 
+/* A bare head's title (PageHead's `bare`, the error screens): the slab's type size with none of its pane, room or spill; the panel around it is its frame. */
+.kb-page-head-bare {
+  max-width: 100%;
+  font-size: var(--kb-glass-type-display-size);
+}
+
 .kb-page-head-slab > .kb-glass-pane-face,
 .kb-page-head-slab > .kb-glass-pane-edge {
   left: calc(-1 * var(--kb-glass-space-3xl));
@@ -215,6 +221,7 @@
  * that is longer than that.
  */
 :where(:root[data-kb-layout='phone']) .kb-page-head-lockup { flex-basis: calc(100% + var(--kb-head-bleed)); }
+:where(:root[data-kb-layout='phone']) .kb-page-head-bare { font-size: min(var(--kb-glass-type-display-size), 17vw); }
 :where(:root[data-kb-layout='phone']) .kb-page-head-slab { font-size: min(var(--kb-glass-type-display-size), 17vw); align-self: stretch; margin-right: calc(-1 * var(--kb-head-bleed)); max-width: none; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-strip { align-self: stretch; }
 :where(:root[data-kb-layout='phone']) .kb-page-head-title { font-size: min(var(--kb-glass-type-display-size), 17vw); }

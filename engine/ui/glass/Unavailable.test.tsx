@@ -29,10 +29,28 @@ describe('the two screens\' panel', () => {
   });
 });
 
+describe('the four screens\' heading', () => {
+  test.each([
+    ['offline', () => displayed(() => {}, 'offline')],
+    ['silent', () => displayed(() => {}, 'silent')],
+    ['server', () => displayed(() => {}, 'server')],
+    ['broken', () => displayed(() => {}, 'broken')],
+    ['nothing here', () => notFound()],
+  ] as const)('%s: the title stands in the panel with no slab band behind it', (_name, show) => {
+    const { container } = show();
+    const h1 = container.querySelector('h1')!;
+    expect(h1).toHaveClass('kb-glass-display');
+    expect(container.querySelector('.kb-page-head-slab')).toBeNull();
+    expect(container.querySelector('[data-kb-pane="slab"]')).toBeNull();
+    /* Still a head in a panel: it never bleeds off the panel to the window's edge. */
+    expect(container.querySelector('.kb-page-head')).toHaveAttribute('data-kb-inset');
+  });
+});
+
 describe('GlassCannotDisplay', () => {
   test.each([
     ['offline', "You're offline", 'Your device reports no connection, so nothing was sent. Reconnect, then try again.'],
-    ['silent', "This screen didn't load", "The server didn't answer within 20 seconds, or the connection dropped on the way. Loading a screen changes nothing, so nothing was lost."],
+    ['silent', 'Error', "The server didn't answer within 20 seconds, or the connection dropped on the way. Loading a screen changes nothing, so nothing was lost."],
   ] as const)('%s: its title, line and buttons read exactly', (kind, title, lead) => {
     displayed(() => {}, kind);
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
@@ -44,10 +62,10 @@ describe('GlassCannotDisplay', () => {
 
   test.each([
     ['server', 'The server answered with an error. Your connection is fine, and nothing was lost. Try again in a moment. If it keeps happening, '],
-    ['broken', 'Something went wrong while loading it. Nothing was lost. Try again, and if it keeps happening, '],
+    ['broken', 'Something went wrong while loading this screen. Nothing was lost. Try again, and if it keeps happening, '],
   ] as const)('%s: its words, with "tell an admin" a link to the contact page', (kind, lead) => {
     const { container } = displayed(() => {}, kind);
-    expect(screen.getByRole('heading', { level: 1, name: "This screen didn't load" })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Error' })).toBeInTheDocument();
     expect(container.textContent).toContain(`${lead}tell an admin.`);
     expect(screen.getByRole('link', { name: 'tell an admin' })).toHaveAttribute('href', '/contact');
     expect(screen.getByRole('button', { name: 'Back to the board' })).toBeInTheDocument();

@@ -112,10 +112,10 @@ test('the reveal overlay opens with its boards, with no wait', async ({ page }) 
 
 test('a failed load says so, and Try again loads it', async ({ page }) => {
   await page.goto(`/log?${LATENCY}&fail=log_page`);
-  await expect(page.getByRole('heading', { name: "This screen didn't load" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Error' })).toBeVisible();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(logLines(page).first()).toBeVisible();
-  await expect(page.getByRole('heading', { name: "This screen didn't load" })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Error' })).toHaveCount(0);
 });
 
 /* The spinner's bars exist only while the load is out, so the wait is long and every read of them is one evaluate. */
