@@ -1811,7 +1811,23 @@ describe('the title bar: the frame wears it', () => {
       await waitFor(() => expect(away()).toBeNull());
     });
 
-    const px = (b: [number, number, number, number]): Keyframe => ({ left: `${b[0]}px`, top: `${b[1]}px`, width: `${b[2]}px`, height: `${b[3]}px` });
+    test('a press that waits on Minimize\'s zoom and is overtaken by a move starts nothing: no zoom flies over the open window', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await userEvent.click(item());
+      expect(runs, 'the press waits on the minimize zoom').toHaveLength(1);
+      act(() => window.history.back());
+      await waitFor(() => expect(away()).toBeNull());
+      await act(async () => { await Promise.resolve(); });
+      expect(runs, 'the waiting press starts no zoom once the window is back by the move').toHaveLength(1);
+      expect(away()).toBeNull();
+    });
+
+    const px = (b: [number, number, number, number]): Keyframe =>({ left: `${b[0]}px`, top: `${b[1]}px`, width: `${b[2]}px`, height: `${b[3]}px` });
 
     test('the caption goes from the bar\'s box to the item\'s, and back from the item\'s box to the bar\'s, moved by a resize of the window', async () => {
       setup();

@@ -44,9 +44,10 @@ export function Desktop() {
 /** Brings the window back from `from`'s box: at once where nothing travels, else when the caption reaches the bar's place. One at a time. */
 function restore(from: HTMLElement | null, open: () => void): void {
   if (zooming()) return;
-  /* Minimize's own zoom still runs (the item is drawn unseen): the press waits for it, then goes on as any press would, a second one having found the zoom back running. */
+  /* Minimize's own zoom still runs (the item is drawn unseen): the press waits for it, then goes on as any press would, a second one having found the zoom back running.
+     A move that brought the window back meanwhile took the item and the icon off the desktop, and the press is spent: nothing flies over the open window. */
   const shown = whenShown();
-  if (shown !== null) { void shown.then(() => restoreNow(from, open)); return; }
+  if (shown !== null) { void shown.then(() => { if (from?.isConnected === true) restoreNow(from, open); }); return; }
   restoreNow(from, open);
 }
 
