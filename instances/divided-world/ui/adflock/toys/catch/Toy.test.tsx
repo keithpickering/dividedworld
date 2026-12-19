@@ -323,7 +323,4 @@ test('a version still takes no presses: the holes, Swing and Play again are disa
   cleanup();
   draw(DUCK, { still: true });
   expect(swing().hasAttribute('disabled')).toBe(true);
-  cleanup();
-  const w = draw(PUNCH, { still: true, toy: { ...PUNCH.toy, hits: 0 } as never });
-  w.unmount();
 });
