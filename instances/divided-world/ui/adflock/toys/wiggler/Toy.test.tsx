@@ -62,6 +62,15 @@ describe('the picture', () => {
     expect(seen).toEqual(new Set([`${-28 * 2}px ${-190 * 2}px`, `${-52 * 2}px ${-190 * 2}px`]));
   });
 
+  test('his feet step through the sheet\'s seven frames by the distance walked: a frame every six px', () => {
+    mount();
+    const feet = (): string => document.querySelector<HTMLElement>('div.dw-wig-part')!.style.backgroundPosition;
+    expect(feet()).toBe(`${-107 * 2}px ${-45 * 2}px`);
+    advance(1000);
+    /* About 40 px walked: the seventh frame (the one of 9 rows, at y 146). */
+    expect(feet()).toBe(`${-107 * 2}px ${-146 * 2}px`);
+  });
+
   test('the head is drawn over the first segment, that over the second, and the feet under all', () => {
     mount();
     const z = (el: Element): number => Number((el as HTMLElement).style.zIndex);
