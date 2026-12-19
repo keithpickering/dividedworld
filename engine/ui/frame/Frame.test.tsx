@@ -1791,6 +1791,18 @@ describe('the title bar: the frame wears it', () => {
       await waitFor(() => expect(document.activeElement).toBe(within(group()).getByRole('button', { name: 'Minimize' })));
     });
 
+    test('a press on the item while Minimize\'s own zoom still runs is not lost: the window comes back when that zoom ends and its own has run', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await userEvent.click(item());
+      expect(runs, 'the restore waits for the minimize zoom').toHaveLength(1);
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(runs).toHaveLength(2));
+      expect(away()).toBe('minimized');
+      await act(async () => { runs[1]!.done(); });
+      await waitFor(() => expect(away()).toBeNull());
+    });
+
     test('the icon brings the window back after its picture\'s zoom, and Close does not zoom', async () => {
       window.history.replaceState(null, '', '/');
       setup();

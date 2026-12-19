@@ -30,9 +30,20 @@ export function travels(): boolean {
   return box !== null && typeof box.animate === 'function' && !motionReduced();
 }
 
-/** True while a zoom runs, or the minimize's zoom is waiting for the item: a press on the item or the icon then does nothing. */
+/**
+ * True while the zoom back runs: a press on the item or the icon then does nothing. Minimize's own zoom is not one: it ends at the item, which is
+ * pressable the moment it is laid out (it is only drawn unseen), so a press then waits for that zoom (`whenShown`) rather than being lost.
+ */
 export function zooming(): boolean {
-  return running || pending !== null;
+  return running && !hiding;
+}
+
+/** A promise that resolves when the item is no longer hidden for Minimize's zoom, or null when it is not hidden now. */
+export function whenShown(): Promise<void> | null {
+  if (!hiding) return null;
+  return new Promise((resolve) => {
+    const off = subscribe(() => { if (!hiding) { off(); resolve(); } });
+  });
 }
 
 /** The taskbar item is drawn at opacity 0 while this is true: the caption is on its way to it. */
