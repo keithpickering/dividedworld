@@ -25,6 +25,11 @@ export interface JudgeOptions {
    * button inside it, its own among them, so each is written by one judging.
    */
   readonly tabs?: boolean;
+  /**
+   * A key for the words' layout as the redrawer draws it, which the hook judges again on whenever it changes, once the redraw is drawn: none. A redrawer that wraps its own lines (Console Slog's terminal) moves words with
+   * no change of text and, at times, of size, which neither of the hook's observers hears (issue #2005). The words box needs none: the renderer's wrapping is the browser's, which a resize reports.
+   */
+  readonly layout?: unknown;
 }
 
 /**
@@ -87,7 +92,7 @@ const WINDOW_MOST = 4;
  * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
  * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
  */
-export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr = 'data-kb-at', pressIn = box, tabs = true }: JudgeOptions = {}): Judged {
+export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr = 'data-kb-at', pressIn = box, tabs = true, layout }: JudgeOptions = {}): Judged {
   const now = useSyncExternalStore(covers.subscribe, covers.snapshot, covers.snapshot);
   const on = now.covers.length > 0;
   const split = now.covers.some(splits);
@@ -158,7 +163,7 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     if (next.covered === was.covered && next.unread === was.unread && next.cuts === was.cuts) return;
     shown.current = next;
     if (sync) flushSync(() => setDrawn(next)); else setDrawn(next);
-  }, [box, covers, caretHolds]);
+  }, [box, covers, caretHolds, attr]);
 
   const judge = useCallback(() => {
     if (!box) return;
@@ -175,8 +180,8 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     draw(false);
   }, [box, covers, isCovered, selecting, draw, attr]);
 
-  /* On the covers' version (and when a cover first comes or the last goes). */
-  useLayoutEffect(() => { judge(); }, [judge, on, now.version]);
+  /* On the covers' version (and when a cover first comes or the last goes), and on a redrawer's new layout. */
+  useLayoutEffect(() => { judge(); }, [judge, on, now.version, layout]);
 
   /*
    * On a primary press on a post with a cover on (not one with Shift or on something lifted over the words): noted (`pressed`, `pressedAt`), with its end heard while it is down, its pointerup or cancel, or for one whose pointerup is lost (let go outside the window) the next move with no

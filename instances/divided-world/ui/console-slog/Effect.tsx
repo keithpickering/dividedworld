@@ -509,7 +509,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   /*
    * The words the covers hold (typed or not), judged by the engine's own judging of a post's words (judged.ts; issue #1951), so a selection, a quote, Tab and a screen reader follow the same two judgments here as on any post:
    * `covered` by `at`, `unread` by `reading`, a press noted with its stamp anywhere in the post's words box, a selection's start judged again, and the pieces a selection lies on held. It judges when the covers change, when the
-   * terminal resizes (its columns with it) and when its text changes, never on a press that only types (the untyped words are laid out in place after the cursor, which takes no room, slog.css, so a press moves none and the
+   * terminal resizes, when its text changes and when it is drawn with new units (`layout`: a rewrap at new columns moves words with no change of text, issue #2005), never on a press that only types (the untyped words are laid out in place after the cursor, which takes no room, slog.css, so a press moves none and the
    * text is the same) or a pointer move. Tab and focus are the words box's own judging's, which reaches the terminal's prompt and links.
    */
   const store = useCoversStore();
@@ -518,7 +518,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const el = pre.current;
     setJudged(drawn && el ? { box: el, pressIn: el.closest<HTMLElement>(`[${WORDS_BOX}]`) ?? el } : null);
   }, [drawn]);
-  const slogWords = useJudgedWords(judged?.box ?? null, store, { attr: 'data-kb-slog-at', pressIn: judged?.pressIn ?? null, tabs: false });
+  const slogWords = useJudgedWords(judged?.box ?? null, store, { attr: 'data-kb-slog-at', pressIn: judged?.pressIn ?? null, tabs: false, layout: units });
   const cover = useMemo(() => (slogWords.on ? { covered: slogWords.covered, unread: slogWords.unread } : null), [slogWords.on, slogWords.covered, slogWords.unread]);
   const cuts = useMemo(() => new Set(slogWords.cuts), [slogWords.cuts]);
   const ink = useMemo<Ink>(() => ({ colors, cover, cuts, offsets }), [colors, cover, cuts, offsets]);

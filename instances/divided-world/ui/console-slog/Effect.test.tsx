@@ -685,6 +685,61 @@ describe('Console Slog under a cover', () => {
  * Issue #1951: the words Console Slog redraws are judged as the engine judges a post's (#1936, #1949; judged.ts's `useJudgedWords`): `covered` by `at` for a selection and a quote, `unread` by `reading` for Tab and a screen
  * reader, a press noted with its stamp while it is down, a selection's start judged again, and the pieces a selection lies on held. Under Hot Box, the typed words in a pointer's clearing can be selected.
  */
+/*
+ * Issue #2005: a rewrap moves the terminal's words without changing its text or, at times, its number of lines, so the engine's judging (judged.ts) is told of it as a layout change (`JudgeOptions.layout`) and judges again
+ * once the new wrapping is drawn.
+ */
+describe('Console Slog under a cover, rewrapped', () => {
+  test('a narrower terminal that keeps its number of lines judges the words that moved under the cover, and those that moved out', () => {
+    /* A character is 8 px; a line 20 px. Each word is placed at its column and row, counting the terminal's own breaks. */
+    let columns = 30;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const width = this.tagName === 'SPAN' && this.textContent === 'M'.repeat(50) ? 400 : this.classList.contains('dw-slog-out') ? columns * 8 : 0;
+      const height = this.tagName === 'DIV' && this.textContent === 'M\nM\nM\nM' ? 80 : 0;
+      return { width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const out = document.querySelector('[data-kb-slog-out]');
+        if (!out || !out.contains(this.startContainer)) return [];
+        let row = 0, col = 0;
+        const walk = document.createTreeWalker(out, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        for (let n = walk.nextNode(); n && n !== this.startContainer; n = walk.nextNode()) {
+          if (n.nodeName === 'BR') { row++; col = 0; } else if (n.nodeType === Node.TEXT_NODE) col += (n.nodeValue ?? '').length;
+        }
+        col += this.startOffset;
+        const w = this.toString().length * 8;
+        return [{ left: col * 8, right: col * 8 + w, top: row * 20, bottom: row * 20 + 20, width: w, height: 20, x: col * 8, y: row * 20 }];
+      },
+    });
+    const watchers: { cb: () => void; target: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); } unobserve() {} disconnect() {} });
+    try {
+      /* The smoke lies over the second line. */
+      const covers = createCovers();
+      covers.set('smoke', { at: (_x, y) => y >= 20 && y < 40, version: 0 });
+      mount({ body: 'abcd '.repeat(8), covers });
+      mash(60);
+      const unread = () => [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-unread]')].map((e) => e.textContent).join('').trim();
+      expect(lines(), '30 columns: two lines').toHaveLength(2);
+      expect(unread()).toBe(lines()[1]!.trim());
+      const before = unread();
+      /* The terminal narrows: its observers report, the columns are measured again and the words rewrap, still on two lines. */
+      columns = 25;
+      act(() => { for (const w of watchers) w.cb(); });
+      expect(lines(), '25 columns: still two lines').toHaveLength(2);
+      expect(lines()[1]!.trim(), 'a word moved down onto the smoke').not.toBe(before);
+      expect(unread(), 'the words now on the second line are the ones unread').toBe(lines()[1]!.trim());
+      expect([...document.querySelectorAll('[data-kb-slog-shown] [data-kb-slog-at]:not([data-kb-unread])')].map((e) => e.textContent).join('').trim(), 'the first line is open').toBe(lines()[0]!.trim());
+    } finally {
+      vi.unstubAllGlobals();
+      if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    }
+  });
+});
+
 describe('Console Slog under a cover that reads differently from its press (Hot Box)', () => {
   /**
    * Hot Box's cover, as a model: `reading` is the sweep (x ≥ `sweep`, 120 by default), `at` the sweep less a clearing (`clear`), and a press stamped `openedBy` is judged as the cover stood before it opened that clearing. `faster` says
