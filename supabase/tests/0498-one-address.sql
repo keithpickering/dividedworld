@@ -182,6 +182,24 @@ begin
   perform pg_temp.expect((select count(*) from link_flags where a = holder) = 2, 'a new flag after the close');
 end $$;
 
+-- ---- A login whose stored address is not lowercase, or is SSO, still answers 'same' for its own address, and gets no flag ----
+do $$
+declare
+  mixed uuid;
+  sso uuid;
+begin
+  insert into auth.users (email) values ('Mixed.Own@Example.org') returning id into mixed;
+  insert into auth.users (email, is_sso_user) values ('Sso.Own@Example.org', true) returning id into sso;
+  insert into accounts (id, created_at) values (mixed, now()), (sso, now());
+  delete from link_flag_closes where true;
+  perform pg_temp.expect(exists (select 1 from login_keys where login = mixed) and exists (select 1 from login_keys where login = sso), 'both hold their own login_keys row');
+  delete from link_flags where true;
+  perform pg_temp.expect(door_check(' mixed.own@EXAMPLE.org ') = 'same', 'own-mixed: a mixed-case stored address answers same: ' || door_check(' mixed.own@EXAMPLE.org '));
+  perform pg_temp.expect(door_check('Mixed.Own@Example.org') = 'same', 'own-mixed: its own spelling answers same');
+  perform pg_temp.expect(door_check('sso.own@example.org') = 'same', 'own-sso: an SSO login answers same: ' || door_check('sso.own@example.org'));
+  perform pg_temp.expect((select count(*) from link_flags where a in (mixed, sso)) = 0, 'flags-on-own: no door flag on the account of the address it asked with');
+end $$;
+
 -- ---- door_check's read of auth.users is served by an index, not a scan of every login ----
 -- It runs on every sign-in and sign-up ask, so a read that grows with the number of logins is a read that grows with the instance.
 -- The plan is taken for the statement as door_check holds it (read from the function's own source, so the guard cannot drift from
