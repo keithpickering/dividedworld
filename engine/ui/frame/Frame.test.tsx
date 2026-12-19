@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WAY_OUT } from '../orbs/fill.ts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -16,7 +16,7 @@ import { Routes } from '../routes.tsx';
 import { buildWorld, renderIn, testGlass } from '../test-world.tsx';
 import { boardPlace, forgetBoard, keepBoardPlace } from '../glass/back.ts';
 import { boardSwitch } from '../glass/board.ts';
-import { Link, useLocation } from '../router.tsx';
+import { Link, useLocation, useNavigationGuard } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
@@ -1711,25 +1711,241 @@ describe('the title bar: the frame wears it', () => {
     expect(document.title).toBe('General - Divided World');
   });
 
-  test('signed in, its Window group holds Close, and pressing Close opens My characters keeping the board\'s place', async () => {
+  test('signed in, Close is drawn and does not open My characters: the Menu does', async () => {
     window.history.replaceState(null, '', '/b/general?page=2');
     setup();
     await hud();
     await userEvent.click(await within(group()).findByRole('button', { name: 'Close' }));
-    expect(here()).toBe('/characters');
-    expect(boardPlace()).toMatchObject({ href: '/b/general?page=2' });
+    expect(here()).toBe('/');
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed');
   });
 
-  test('signed out, there is no Close (nor a Menu to stand for)', async () => {
+  test('signed out, Close is drawn too (and there is still no Menu), and it closes the window at the Index', async () => {
+    window.history.replaceState(null, '', '/b/general');
     setup(false);
     await hud();
-    expect(within(group()).queryByRole('button', { name: 'Close' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
+    await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed'));
+    expect(here()).toBe('/');
   });
 
-  test('draws Minimize, disabled, since there is no window to minimize', () => {
+  test('draws Minimize enabled: it takes the window to the taskbar and the status line says so', async () => {
     setup();
-    expect(within(group()).getByRole('button', { name: 'Minimize' })).toHaveAttribute('aria-disabled', 'true');
+    const min = within(group()).getByRole('button', { name: 'Minimize' });
+    expect(min).not.toHaveAttribute('aria-disabled');
+    expect(document.querySelector('.kb-window-status')).toHaveTextContent('');
+    await userEvent.click(min);
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('minimized');
+    expect(document.querySelector('.kb-window-status')).toHaveTextContent('Window minimized.');
+    expect(document.querySelector('.kb-window-status')).toHaveAttribute('role', 'status');
+    const item = await waitFor(() => { const i = document.querySelector<HTMLElement>('button.kb-taskbar-item'); expect(i).not.toBeNull(); return i!; });
+    expect(item).toHaveAccessibleName(document.title || 'Divided World');
+    await waitFor(() => expect(document.activeElement).toBe(item));
+    await userEvent.click(item);
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+    expect(document.querySelector('.kb-window-status')).toHaveTextContent('');
+    await waitFor(() => expect(document.activeElement).toBe(within(group()).getByRole('button', { name: 'Minimize' })));
+  });
+
+  test('Close on the Index closes at once, and the icon (focused, selected) brings the window back to the Index', async () => {
+    window.history.replaceState(null, '', '/');
+    setup();
+    await hud();
+    await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed');
+    expect(document.querySelector('.kb-window-status')).toHaveTextContent('Window closed.');
+    expect(document.querySelector('.kb-taskbar-item')).toBeNull();
+    const icon = document.querySelector<HTMLElement>('button.kb-desktop-icon')!;
+    await waitFor(() => expect(document.activeElement).toBe(icon));
+    expect(icon).toHaveAttribute('data-kb-selected');
+    fireEvent.doubleClick(icon);
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+    expect(here()).toBe('/');
+  });
+
+  test('the root\'s attribute is removed when the frame unmounts while the window is away', async () => {
+    const { unmount } = setup();
+    await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('minimized');
+    unmount();
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+  });
+
+  describe('Close goes through the router\'s guard', () => {
+    let proceed: (() => void) | null = null;
+    function Hold() {
+      useNavigationGuard((p) => { proceed = p; return true; });
+      return <p>holding</p>;
+    }
+    /* Mounted a render late, so its guard registers after the frame's own play guard (the router keeps one), as a screen's does once it has opened. */
+    function Holding() {
+      const [on, setOn] = useState(false);
+      useEffect(() => setOn(true), []);
+      return on ? <Hold /> : null;
+    }
+    beforeEach(() => { proceed = null; });
+
+    test('a move the guard holds closes nothing until it proceeds', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Holding />);
+      await hud();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      expect(proceed).not.toBeNull();
+      expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+      expect(here()).toBe('/b/general');
+      act(() => proceed!());
+      await waitFor(() => expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed'));
+      expect(here()).toBe('/');
+    });
+
+    test('a guard that never proceeds leaves the window open and the address unchanged', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Holding />);
+      await hud();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+      expect(here()).toBe('/b/general');
+    });
+  });
+
+  test('a popped return to the entry Close made opens the window and does not close it', async () => {
+    window.history.replaceState(null, '', '/b/general');
+    setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+    await hud();
+    await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed'));
+    expect((window.history.state as { state: unknown }).state).toEqual({ closes: true });
+    fireEvent.doubleClick(document.querySelector('button.kb-desktop-icon')!);
+    await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+    await waitFor(() => expect(here()).toBe('/b/other'));
+    act(() => window.history.back());
+    await waitFor(() => expect(here()).toBe('/'));
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+  });
+
+  test('a move that lands while the window is away opens it', async () => {
+    window.history.replaceState(null, '', '/b/general');
+    setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+    await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('minimized');
+    fireEvent.click(screen.getByRole('link', { name: 'elsewhere', hidden: true }));
+    await waitFor(() => expect(here()).toBe('/b/other'));
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+  });
+
+  describe('the window\'s return and the scroll and focus it owes (the Task 3 quality review)', () => {
+    /* The document's scroll, as the page would have it, and every scrollTo with whether the window was still away when it was called. */
+    let y = 0;
+    let calls: { y: number; away: boolean }[] = [];
+    beforeEach(() => {
+      y = 0;
+      calls = [];
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+      vi.spyOn(window, 'scrollTo').mockImplementation(((_x: number, to: number) => { calls.push({ y: to, away: document.documentElement.hasAttribute('data-kb-window') }); y = to; }) as typeof window.scrollTo);
+    });
+    afterEach(() => { delete (window as { scrollY?: number }).scrollY; });
+    const min = () => within(group()).getByRole('button', { name: 'Minimize' });
+    const closeBtn = () => within(group()).getByRole('button', { name: 'Close' });
+    const taskbar = () => document.querySelector<HTMLElement>('button.kb-taskbar-item')!;
+
+    /** The board at y 300, a move to /b/other, and the window then minimized or closed there. */
+    async function awayAtOther(how: 'minimize' | 'close') {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      y = 300;
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      calls = [];
+      y = 40;
+      if (how === 'minimize') await userEvent.click(min());
+      else { await userEvent.click(closeBtn()); await waitFor(() => expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed')); }
+    }
+
+    test('a Back that lands while minimized finds the window open when the router restores the board\'s scroll', async () => {
+      await awayAtOther('minimize');
+      expect(document.documentElement.getAttribute('data-kb-window')).toBe('minimized');
+      act(() => window.history.back());
+      await waitFor(() => expect(here()).toBe('/b/general'));
+      const restore = calls.find((c) => c.y === 300);
+      expect(restore).toBeDefined();
+      expect(restore!.away).toBe(false);
+      expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+    });
+
+    test('a Back that lands while closed finds the window open when the router restores the scroll', async () => {
+      await awayAtOther('close');
+      /* Close left /b/other (kept at its scroll of 40) for the Index; Back returns to it. */
+      act(() => window.history.back());
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      const restore = calls.find((c) => c.y === 40);
+      expect(restore).toBeDefined();
+      expect(restore!.away).toBe(false);
+    });
+
+    test('a move that lands while away leaves focus on the page, as after any move', async () => {
+      await awayAtOther('minimize');
+      act(() => window.history.back());
+      await waitFor(() => expect(here()).toBe('/b/general'));
+      await waitFor(() => expect(document.activeElement).toBe(document.querySelector('main.kb-page')));
+    });
+
+    test('the away rule keeps the toasts\' live region and the toasts in the page, and names no catch-all class', async () => {
+      setup();
+      await hud();
+      const frame = document.querySelector('.kb-frame')!;
+      expect(frame.querySelector(':scope > .kb-toasts-live')).not.toBeNull();
+      const css = readFileSync(join(process.cwd(), 'engine/ui/frame/frame.css'), 'utf8');
+      const rule = /:root\[data-kb-window\] \.kb-frame > :not\(([^)]*)\)/u.exec(css)![1]!;
+      expect(rule).toContain('.kb-toasts-live');
+      expect(rule).toContain('.kb-toasts');
+      expect(rule).not.toContain('.kb-visually-hidden');
+    });
+
+    test('Minimize then the item puts the kept scroll back before paint, and focus on Minimize without scrolling', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup();
+      await hud();
+      y = 420;
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      await userEvent.click(min());
+      y = 0;
+      calls = [];
+      await userEvent.click(taskbar());
+      expect(calls).toEqual([{ y: 420, away: false }]);
+      await waitFor(() => expect(document.activeElement).toBe(min()));
+      expect(focus.mock.calls.some(([o], i) => (focus.mock.contexts[i] as HTMLElement) === min() && (o as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    });
+
+    test('Minimize, then a move to another page, and the kept scroll is not put back', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      y = 500;
+      await userEvent.click(min());
+      calls = [];
+      fireEvent.click(screen.getByRole('link', { name: 'elsewhere', hidden: true }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      expect(calls.some((c) => c.y === 500)).toBe(false);
+    });
+
+    test('no scroll is restored after Close, and focus returns to Close after the icon without scrolling', async () => {
+      window.history.replaceState(null, '', '/');
+      setup();
+      await hud();
+      y = 250;
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      await userEvent.click(closeBtn());
+      calls = [];
+      fireEvent.doubleClick(document.querySelector('button.kb-desktop-icon')!);
+      expect(calls.some((c) => c.y === 250)).toBe(false);
+      await waitFor(() => expect(document.activeElement).toBe(closeBtn()));
+      expect(focus.mock.calls.some(([o], i) => (focus.mock.contexts[i] as HTMLElement) === closeBtn() && (o as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    });
   });
 
   test('the toolbar has no Full Screen button, wherever full screen is supported', () => {

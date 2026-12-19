@@ -116,7 +116,32 @@
 }
 /* glass/contrast.css already hides every smoke's layers and motion under high contrast; this also hides the desktop's calm, so the ground is
    all that is left. */
-:root[data-kb-contrast='high'] .kb-desktop > .kb-smoke > :not(.kb-smoke-ground) { display: none; }
+:root[data-kb-contrast='high'] .kb-desktop .kb-smoke > :not(.kb-smoke-ground) { display: none; }
+/* The paint is a wrapper only (Desktop.tsx keeps it aria-hidden beside the icon and the item), so the smoke lies against the desktop itself. */
+.kb-desktop-paint { display: contents; }
+
+/*
+ * While the window is away (window.tsx sets the root's `data-kb-window` to minimized or closed; the window toy's design, section 3) the page is loaded
+ * and not laid out: `display: none` takes every part of the window out of sight, out of the accessibility tree, out of the tab order, and, since every
+ * watcher of a post judges geometry, out of the reads and the effects. What stays is what still works with no window: the HUD and what it draws (its
+ * hand drawer, the backdrop and the peeked card of an armed hand, and the toasts with their live region (`.kb-toasts-live`), which are the frame's children as the HUD's
+ * fragment makes them), the glass host (display: contents; a modal the HUD opens is drawn there) and the status line that says what happened. The
+ * frame's own sizing frame and its height go with the window, so nothing of it lies over the desktop's two buttons.
+ */
+:root[data-kb-window] .kb-frame > :not(.kb-hud, .kb-hand-drawer, .kb-hand-backdrop, .kb-hand-peek, .kb-toasts, .kb-toasts-live, .kb-glass-host, .kb-window-status) {
+  display: none;
+}
+:root[data-kb-window] .kb-frame {
+  min-height: 0;
+  padding: 0;
+  border-width: 0;
+  border-image: none;
+}
+/* The desktop takes presses on its two buttons only (the glass above is the window's, not the desktop's). */
+.kb-desktop-icon,
+.kb-taskbar-item {
+  pointer-events: auto;
+}
 
 /* world: board */
 
@@ -2524,4 +2549,89 @@ button.kb-hud-secret:hover {
   border-radius: 50%;
   background: var(--kb-glass-neon);
   box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ink-neon);
+}
+
+/* world: board */
+
+/*
+ * The desktop's icon and the taskbar's item (Desktop.tsx; the window toy's design, section 2), in Windows Classic's colors in every theme as the
+ * title bar is. The icon stands under the window's top left corner (the window's left edge, or the screen's where the board is maximized), 32px
+ * (48px for a finger) over the site's name in white with a hard black shadow; selected or focused, the words are on the title bar's navy with a
+ * dotted ring. The item is a raised Windows button on the meter's face at the screen's left, its foot 6px above the HUD's band (`--kb-hud-band`,
+ * the HUD's height less the tab that stands above the band, the same line the window's scrollbar ends at: scrollbar.css).
+ */
+.kb-desktop-icon {
+  position: fixed;
+  left: calc(var(--kb-window-left, 0px) + 16px);
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--kb-tb-white);
+  font: var(--kb-size-chrome)/1.2 var(--kb-font-chrome);
+  text-align: center;
+  cursor: default;
+  z-index: 1;
+}
+.kb-desktop-icon img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+@media (pointer: coarse) {
+  .kb-desktop-icon { width: 92px; }
+  .kb-desktop-icon img { width: 48px; height: 48px; }
+}
+.kb-desktop-icon-name {
+  padding: 1px 2px;
+  text-shadow: 1px 1px 0 var(--kb-tb-black);
+  overflow-wrap: anywhere;
+}
+.kb-desktop-icon:focus { outline: none; }
+.kb-desktop-icon[data-kb-selected] .kb-desktop-icon-name,
+.kb-desktop-icon:focus-visible .kb-desktop-icon-name {
+  background: var(--kb-titlebar-default-from);
+  outline: 1px dotted var(--kb-tb-white);
+  outline-offset: -1px;
+  text-shadow: none;
+}
+.kb-taskbar-item {
+  position: fixed;
+  left: 8px;
+  bottom: calc(var(--kb-hud-band, 0px) + 6px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 22px;
+  max-width: min(240px, calc(100vw - 16px));
+  margin: 0;
+  padding: 0 8px 0 4px;
+  border: 0;
+  background: var(--kb-meter-face);
+  box-shadow: var(--kb-sb-bevel);
+  color: var(--kb-tb-black);
+  font: var(--kb-size-chrome)/1 var(--kb-font-chrome);
+  cursor: default;
+  z-index: 1;
+}
+.kb-taskbar-item img { flex: none; width: 16px; height: 16px; }
+.kb-taskbar-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-taskbar-item:active { box-shadow: var(--kb-sb-bevel-pressed); }
+.kb-taskbar-item:focus-visible { outline: 1px dotted var(--kb-tb-black); outline-offset: -5px; }
+@media (pointer: coarse) {
+  .kb-taskbar-item { height: 32px; }
+}
+@media (forced-colors: active) {
+  .kb-taskbar-item { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; box-shadow: none; forced-color-adjust: none; }
+  .kb-desktop-icon { color: ButtonText; forced-color-adjust: none; }
+  .kb-desktop-icon-name { background: ButtonFace; color: ButtonText; text-shadow: none; }
+  .kb-desktop-icon[data-kb-selected] .kb-desktop-icon-name,
+  .kb-desktop-icon:focus-visible .kb-desktop-icon-name { background: Highlight; color: HighlightText; }
 }

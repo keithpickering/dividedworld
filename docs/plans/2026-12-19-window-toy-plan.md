@@ -12,11 +12,19 @@ tests for the changed code. After the last task of a PR run `npm run typecheck` 
 own e2e specs with `node tools/test-e2e.mjs <files>`, with the tails in the PR. No database, bucket or connector is
 touched.
 
-Flags: none. PR 1 changes the bar's look and leaves Minimize disabled and Close the pause menu's, so it is whole. PR 2
-adds a pure module nothing calls. PR 3 is the whole toy with every way back. PR 4 adds motion to a toy that works
-without it.
+Flags: window-toy
 
-**Release order.** No migration and no setting changes shape. One release per PR.
+The mutation check's cap split PR 3 along its tasks, and the owner chose a flag on #2011
+(2026-12-19), "so a deployed instance never shows half the toy". The flag covers Minimize and Close in the title bar
+(`engine/ui/frame/Frame.tsx` reads it through `engineFlags`). While it is dark, Minimize is disabled and Close is the
+pause menu's, as PR 1 left them, so the window never leaves `open` and none of the toy shows on a deployed instance.
+PR 1 changes the bar's look and leaves Minimize disabled and Close the pause menu's, so it is whole. PR 2 adds a pure
+module nothing calls. The toy now lands in three PRs: PR 3 (Task 3) has the states, the desktop, the icon and the item
+behind the flag, PR 4 (Task 5) adds motion to it, dark as well, and PR 5 (Task 4) adds the other ways back and lifts the
+flag.
+
+**Release order.** No migration and no setting changes shape. One release per PR, in order: 3 and 4 are dark, and 5
+lifts `window-toy`, so the toy first reaches a deployed instance whole.
 
 **The layers.** All engine, under `engine/ui/frame/`, with one line in `engine/ui/cards/Lens.tsx`. Divided World: its
 effect layers that follow a post read the root's `data-kb-window` (Task 4). No interface is added.
@@ -24,8 +32,9 @@ effect layers that follow a post read the root's `data-kb-window` (Task 4). No i
 **The masks.** Nothing is sent. The window's state is in the browser's memory and nowhere else.
 
 **Ways out.** Minimized and closed are states a player puts themself in. Their ways out are the taskbar item, the
-desktop icon, any move to a board page, arming a card, a reload and a return from the glass. All are in PR 3 with the
-states.
+desktop icon, any move to a board page, arming a card, a reload and a return from the glass. The item, the icon, a move
+and a reload are in PR 3 with the states; arming a card and the return from the glass are in PR 5. PR 3 is dark, so no
+player can reach a state before all of its ways out are built.
 
 **The world.** The bar, the icon and the item are the board's chrome (`/* world: board */`), in the toolbar's Windows
 Classic tokens (`--kb-meter-*`, `--kb-tb-white`, `--kb-tb-black`); the desktop is the glass's.
@@ -238,13 +247,45 @@ What is public:
 
 Acceptance: `e2e/window-toy.acceptance.spec.ts`
 
-## Task 4. The other ways back, and a quiet page
+## Task 5. The caption travels
 
 Model: sonnet
-PR: 3, after 1, 2
+PR: 4
 
 **Files:**
 
+- `engine/ui/frame/Zoom.tsx` and `engine/ui/frame/zoom.css`, new: one fixed box in the title bar's default gradient
+  (the player's two colors where they have set them: `--kb-titlebar-from` and `--kb-titlebar-to`), `aria-hidden`,
+  taking no press, at the title bar's stacking. `zoom(from: DOMRect, to: DOMRect): Promise<void>` runs it with the Web
+  Animations API over `left`, `top`, `width` and `height`, 230ms, `steps(8, end)`, and resolves at once where motion is
+  reduced (`motionReduced()`, `engine/ui/appearance.ts`) or there is no `animate`.
+- `engine/ui/frame/Frame.tsx` and `Desktop.tsx`: Minimize reads the bar's box, takes the window away, and zooms to the
+  item, which is drawn at no opacity until the zoom ends; the item and the icon zoom from their own box (the icon's
+  picture) to the bar's place, and the window is back when it ends. The bar's place while away is where it would be
+  laid out: the builder keeps the last box read while open, corrected for a resize by reading
+  `--kb-window-left` and `--kb-window-width`. Close does not zoom. Focus moves when the zoom ends.
+- A press on the item or the icon during a zoom is ignored.
+- The builder's own tests first: `engine/ui/frame/Zoom.test.tsx` (resolves at once when reduced; runs one animation
+  with the eight steps otherwise, with `Element.prototype.animate` stubbed), and in `Frame.test.tsx` that the state
+  changes only after `zoom` resolves on a restore and at once on Minimize.
+- Task 3's acceptance spec still passes: its expectations wait for the state, as Playwright's assertions do.
+
+Acceptance: by eye: the owner presses Minimize, the item and the icon at 1280px, at 1600px and on a phone, and sees
+the caption step from the bar to the item and back, and from the icon to the bar; sees Close vanish at once; and with
+Motion set to reduced in Settings sees nothing travel. The PR carries a short screen recording or a strip of frames of
+each.
+
+## Task 4. The other ways back, and a quiet page
+
+Model: sonnet
+PR: 5, after 3, 4
+Lifts: window-toy
+
+**Files:**
+
+- `engine/ui/frame/Frame.tsx`, `engine/flags.ts` and its tests: this task lifts `window-toy`. It deletes the registry
+  entry and every `engineFlags.lit('window-toy', …)` read (Frame.tsx's title bar keeps only the lit branch), and its
+  acceptance sees the toy reachable as deployed.
 - `engine/ui/cards/play.tsx` (`arm`): arming a card (not putting one back) sends `armed` through `useWindow()`, so the
   posts to play it on are there.
 - `engine/ui/cards/Lens.tsx` (`LensProvider`): when `useWindow().state` leaves `open`, `store.close()`.
@@ -282,34 +323,6 @@ reached from it by the link `The long one`. Each case first sees the window away
 | And back from the glass | then the browser's Back | the address is the thread's; `data-kb-window` is absent |
 
 Acceptance: `e2e/window-toy-back.acceptance.spec.ts`
-
-## Task 5. The caption travels
-
-Model: sonnet
-PR: 4
-
-**Files:**
-
-- `engine/ui/frame/Zoom.tsx` and `engine/ui/frame/zoom.css`, new: one fixed box in the title bar's default gradient
-  (the player's two colors where they have set them: `--kb-titlebar-from` and `--kb-titlebar-to`), `aria-hidden`,
-  taking no press, at the title bar's stacking. `zoom(from: DOMRect, to: DOMRect): Promise<void>` runs it with the Web
-  Animations API over `left`, `top`, `width` and `height`, 230ms, `steps(8, end)`, and resolves at once where motion is
-  reduced (`motionReduced()`, `engine/ui/appearance.ts`) or there is no `animate`.
-- `engine/ui/frame/Frame.tsx` and `Desktop.tsx`: Minimize reads the bar's box, takes the window away, and zooms to the
-  item, which is drawn at no opacity until the zoom ends; the item and the icon zoom from their own box (the icon's
-  picture) to the bar's place, and the window is back when it ends. The bar's place while away is where it would be
-  laid out: the builder keeps the last box read while open, corrected for a resize by reading
-  `--kb-window-left` and `--kb-window-width`. Close does not zoom. Focus moves when the zoom ends.
-- A press on the item or the icon during a zoom is ignored.
-- The builder's own tests first: `engine/ui/frame/Zoom.test.tsx` (resolves at once when reduced; runs one animation
-  with the eight steps otherwise, with `Element.prototype.animate` stubbed), and in `Frame.test.tsx` that the state
-  changes only after `zoom` resolves on a restore and at once on Minimize.
-- Task 3's acceptance spec still passes: its expectations wait for the state, as Playwright's assertions do.
-
-Acceptance: by eye: the owner presses Minimize, the item and the icon at 1280px, at 1600px and on a phone, and sees
-the caption step from the bar to the item and back, and from the icon to the bar; sees Close vanish at once; and with
-Motion set to reduced in Settings sees nothing travel. The PR carries a short screen recording or a strip of frames of
-each.
 
 ## Review focus
 
