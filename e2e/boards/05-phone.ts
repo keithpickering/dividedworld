@@ -30,10 +30,10 @@ const manifest: BoardManifest = {
     /* The bell, Menu and Hand are one cluster at the row's right (issue #2018 and the owner's answer on it): the bell and Menu one width, the
        hand the rest of a cluster as wide as its widest state (the default one here, since the armed hand's cap is 8rem), so the bell's x is the
        cluster's width short of the row's end. 02-phone holds Menu and Hand whole (size and place); here the bell is held in its row and its size,
-       and Menu and Hand by their places, 4px left of the board's: the bell is 60px where the board draws 52, and the hand takes the cluster's
-       rest, which a renderer that sets "Hand" a few pixels wider no longer moves. */
+       and Menu and Hand by their places, 4px left of the board's: the bell is 48px where the board draws 52 (issue #2043, one width with Menu, which is 12px narrower than the board's), and the hand takes the
+       cluster's rest, which a renderer that sets "Hand" a few pixels wider no longer moves. */
     { id: 'hud-alerts', role: 'link', name: 'Alerts, 5 new', buildName: 'Alerts 5 new', within: 'hud', origin: 'hud', type: false, box: 'height', buildShift: { y: 41.1 } },
-    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', origin: 'hud', type: false, buildShift: { x: -4, y: 41 } },
+    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', origin: 'hud', type: false, buildShift: { x: -4, y: 41, width: -12 } },
     { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards', within: 'hud', origin: 'hud', type: false, box: 'position', buildShift: { x: -4, y: 41 } },
     { id: 'dismiss-1', role: 'button', name: 'Dismiss', nth: 0, box: 'size', type: false },
     { id: 'dismiss-2', role: 'button', name: 'Dismiss', nth: 1, box: 'size', type: false },
