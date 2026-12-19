@@ -286,8 +286,49 @@ function sweepCuts(m: Model, now: number, reduced: boolean): Pick<Cuts, 'lead' |
 }
 
 /**
+ * Until when the cover's `reading` may answer otherwise than its `at` with no press, somewhere in the post (issue #1949, option (b)): null where the two give the same answer at every point now, so the cover may say
+ * `readingIsFasterAt` and the engine judges the post once, for Tab and a selection alike; otherwise the first ms from which time alone makes them agree, or Infinity where it cannot (a clearing a pointer still holds).
+ * Each term is a place `coverAt` reads one thing for `at` and another for `reading`. What both read alike is not asked: the waved window, the aired band, the lines a sweep let go rests on and its resting clearing, the
+ * sweep's travelling clearing (`lead`), forced colors and reduced motion. Forced colors changes no term's end: `at` then asks `hardDiscs`, which reads a clearing on the motion curve, but only among the clearings
+ * `openClearings` gives it as `reduced` has them (as the mask draws them), so a clearing's term ends as without forced colors; a trail point is a hard disc only for the first `trailHard` of its wake, inside its
+ * term; and a let-go sweep's lines are asked by their own openness from `sweepCuts`, on `reduced`'s curve, never as discs. A press's stamp is not asked either: it narrows `at` only at the press gate, which asks `at` whatever this says. A term counts from when it could
+ * open a point to when it can open none, so it errs toward "they differ", which costs a post a second judgment and never lets a selection take a word `at` covers.
+ */
+export function readingDiffersUntil(m: Model, now: number, reduced: boolean): number | null {
+  let until = Number.NEGATIVE_INFINITY;
+  /*
+   * The pointer's clearings (the mouse's, the touch's, those left behind): `at` has them and `reading` never does. One opens a point until its openness is 0 for good (smoke.ts `openness`): never while the pointer holds it
+   * (no `leftAt`); after `closing` under reduced motion (one ms past it, as `nextWake` wakes); `roll` after it otherwise. One whose `openedAt` is still to come counts too, since time would open it.
+   */
+  for (const c of [m.mouse, m.touch, ...m.rest]) {
+    if (!c) continue;
+    const closing = c.leftAt === null ? Number.POSITIVE_INFINITY : c.leftAt + c.hold;
+    until = Math.max(until, closing + (reduced ? 1 : SMOKE.roll));
+  }
+  const sw = m.sweep, held = sw !== null && sw.releasedAt === null;
+  /*
+   * The trail: `at` reads the fog's own (`trail`: the pointer's points and the sweep's), `reading` the sweep's alone while it is held (`sweepTrail`) and none once it is let go. A point opens nothing from `wake` after
+   * it was left (`trailOpenness`; a hard disc goes sooner). Both are appended in the order their points are left, so the points both hold are a common tail, and the two agree once every point outside it is that old.
+   * Points are compared by where and when they were left: who left them (`by`) matters only to a press.
+   */
+  const read = held ? m.sweepTrail : [];
+  let i = m.trail.length - 1, j = read.length - 1;
+  while (i >= 0 && j >= 0 && m.trail[i]!.x === read[j]!.x && m.trail[i]!.y === read[j]!.y && m.trail[i]!.leftAt === read[j]!.leftAt) { i--; j--; }
+  for (let k = 0; k <= i; k++) until = Math.max(until, m.trail[k]!.leftAt + SMOKE.wake);
+  for (let k = 0; k <= j; k++) until = Math.max(until, read[k]!.leftAt + SMOKE.wake);
+  /*
+   * A sweep let go: `at` still opens the lines it finished while they are at least `trailHard` open (`sweepCuts`), and `reading` does not (a held sweep's are open to both). They close from `releasedAt` as a clearing left
+   * with no hold does: past `trailHard` once `roll * (1 - trailHard)` has gone, and at once under reduced motion; one ms past either, as above. A sweep that finished no line has none.
+   */
+  if (sw && sw.releasedAt !== null && sweepAt(sw.lines, sw.releasedAt - sw.startedAt, sw.width, SWEEP_PX_S).finished >= 0) {
+    until = Math.max(until, sw.releasedAt + (reduced ? 0 : SMOKE.roll * (1 - SMOKE.trailHard)) + 1);
+  }
+  return until > now ? until : null;
+}
+
+/**
  * When the model next needs to be looked at (an epoch ms), or null: a line of the sweep finishing, a post's wave ending, a clearing closing, a trail point
- * shutting (where no frame draws the trail: `frames` is false), the strength moving a hundredth (none where `fixed`: the strength is taken at a fixed moment, so no wake is needed as it thins). `animate` is the forced-colors mask in view, which is moved by this timer and nothing else.
+ * shutting (where no frame draws the trail: `frames` is false), the cover's `reading` and its `at` coming to agree (whatever `frames` is), the strength moving a hundredth (none where `fixed`: the strength is taken at a fixed moment, so no wake is needed as it thins). `animate` is the forced-colors mask in view, which is moved by this timer and nothing else.
  */
 export function nextWake(m: Model, now: number, o: { readonly reduced: boolean; readonly animate: boolean; readonly fixed: boolean; readonly frames: boolean; readonly playedAt: number; readonly ends: number }): number | null {
   const at: number[] = [];
@@ -323,6 +364,12 @@ export function nextWake(m: Model, now: number, o: { readonly reduced: boolean; 
     if (now < clear) at.push(clear);
     else if (now < clear + SMOKE.roll) at.push(ticks ? now + TICK_MS : clear + SMOKE.roll);
   }
+  /*
+   * The cover's reading and its `at` coming to agree by time alone (`readingDiffersUntil`), pushed whatever `frames` is: a frame that turns before it changes nothing the cover says, and where no frame turns (a post out of view,
+   * or drawn with no frames) nothing else would say it.
+   */
+  const agree = readingDiffersUntil(m, now, o.reduced) ?? Number.POSITIVE_INFINITY;
+  if (agree < Number.POSITIVE_INFINITY) at.push(agree);
   if (!o.fixed && Number.isFinite(o.ends) && o.ends > o.playedAt && now < o.ends) {
     const span = o.ends - o.playedAt;
     const s = strength(now, o.playedAt, o.ends);
@@ -587,8 +634,11 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     timer.current = setTimeout(() => stepRef.current(), Math.min(TIMER_MOST, Math.max(1, Math.ceil(wake - api.now()))));
   }, [api]);
   /* The screen is rendered again as of now; with motion the tiles are painted in the next frame too, since no loop paints them. */
+  /* What the cover says to the engine, said again (`syncCover`, below): a change to the model is said within the event that made it, so a clearing opening says at once that `reading` and `at` differ. */
+  const syncRef = useRef<() => void>(() => {});
   const refresh = useCallback(() => {
     seen.current = api.now();
+    syncRef.current();
     setAt(seen.current);
     bump();
     schedule();
@@ -598,6 +648,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
   const changed = useCallback((y?: number) => {
     prune(model.current, api.now());
     if (!latest.current.loop) { refresh(); return; }
+    syncRef.current();
     const reach = holeRadius(latest.current.frame.w) * FOG.reach;
     layerRef.current?.stale(y === undefined ? undefined : { top: y - reach, bottom: y + reach });
   }, [api, refresh]);
@@ -608,7 +659,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
    * are open, and what the press itself opened (`by`) is left out. `reading` is for Tab and a screen reader: the waved window, the aired band and the sweep alone (never the pointer's clearings), with its
    * resting lines once it is let go (`restsNow`). Both read the live model through refs, so one cover object answers for the pointer as it is; a new object is said only when `version` is bumped (`syncCover`), since the engine measures every word of the post for each.
    */
-  const said = useRef<{ version: number; waved: boolean; band: number; held: boolean; finished: number; lead: { x: number; y: number } | null; rests: string } | null>(null);
+  const said = useRef<{ version: number; waved: boolean; band: number; held: boolean; finished: number; lead: { x: number; y: number } | null; rests: string; faster: boolean } | null>(null);
   /*
    * The area is measured once per judgment, not once per point. The engine judges a post's words in one synchronous run (judge.ts `judgeWords`, a layout effect after a version bump), asking `at` or `reading` about
    * some 49 points of every word, so a long post is tens of thousands of asks, and a `getBoundingClientRect` in each forces a layout read each time. The corner is kept from the first ask and dropped in a microtask, so
@@ -643,13 +694,16 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     const was = said.current;
     /* The sweep's clearing moving a trail step of a radius since the last time says it, as does a line finishing (reduced motion draws no travelling clearing) and the sweep let go or held again. */
     const moved = was !== null && ((lead === null) !== (was.lead === null) || (lead !== null && was.lead !== null && Math.hypot(lead.x - was.lead.x, lead.y - was.lead.y) >= SMOKE.trailStep * holeRadius(L.frame.w)));
-    if (was !== null && !moved && was.waved === waved && was.band === band && was.held === held && was.finished === rects.length && was.rests === rests) return;
+    /* Whether `reading` is only a faster `at` now (`readingDiffersUntil`): it flipping either way says it, so the engine judges the post once while they agree and twice while they differ. */
+    const faster = readingDiffersUntil(m, t, L.reduced) === null;
+    if (was !== null && !moved && was.waved === waved && was.band === band && was.held === held && was.finished === rects.length && was.rests === rests && was.faster === faster) return;
     const version = (was?.version ?? 0) + 1;
-    said.current = { version, waved, band, held, finished: rects.length, lead: lead ? { x: lead.x, y: lead.y } : null, rests };
-    const cover: Obscured = { at: (x, y, press) => coverAt(false, x, y, press), reading: (x, y) => coverAt(true, x, y), version };
+    said.current = { version, waved, band, held, finished: rects.length, lead: lead ? { x: lead.x, y: lead.y } : null, rests, faster };
+    const cover: Obscured = { at: (x, y, press) => coverAt(false, x, y, press), reading: (x, y) => coverAt(true, x, y), ...(faster ? { readingIsFasterAt: true as const } : null), version };
     obscure(cover);
   }, [api, moment, obscure, coverAt, restsNow]);
   useEffect(() => { syncCover(); });
+  useLayoutEffect(() => { syncRef.current = syncCover; });
   /* The play is not drawn any more (aired clean, or over): the engine is told it covers nothing, and a cover said again when the effect comes back (a strict render's second mount). */
   useEffect(() => () => { said.current = null; obscure(null); }, [obscure]);
 

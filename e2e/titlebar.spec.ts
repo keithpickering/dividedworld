@@ -37,7 +37,7 @@ test('the bar is drawn, and document.title and the bar say the thread\'s title',
   await shot(page, testInfo, 'titlebar-wide', { clip: { x: 0, y: 0, width: 1280, height: 120 } });
 });
 
-test('the icon sits inside the gradient strip, Minimize and Maximize touch, and Close stands 2px off', async ({ page }) => {
+test('the icon sits inside the gradient strip, the three buttons touch', async ({ page }) => {
   await openThread(page);
   const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
   const b = await box('.kb-titlebar');
@@ -53,7 +53,7 @@ test('the icon sits inside the gradient strip, Minimize and Maximize touch, and 
   if (await buttons.count() >= 3) {
     const [min, max, close] = [await buttons.nth(0).boundingBox(), await buttons.nth(1).boundingBox(), await buttons.nth(2).boundingBox()];
     expect(max!.x - (min!.x + min!.width)).toBe(0);
-    expect(close!.x - (max!.x + max!.width)).toBe(2);
+    expect(close!.x - (max!.x + max!.width)).toBe(0);
   }
 });
 
@@ -105,6 +105,21 @@ test.describe('a phone', () => {
     await page.evaluate(() => window.scrollBy(0, -40));
     await expect.poll(async () => (await page.locator('.kb-tb').boundingBox())!.y, { message: 'the toolbar is back, held at the window\'s top' }).toBe(0);
     expect((await bar(page).boundingBox())!.y + (await bar(page).boundingBox())!.height, 'the bar is still scrolled away').toBeLessThanOrEqual(0);
+  });
+
+  test('Settings\' preview bar is the phone\'s height, its buttons inside it', async ({ page }) => {
+    /* The glass draws no toolbar, so nothing sets --kb-titlebar-height on the root there: the preview's bar finds its own phone height. */
+    await page.goto('/settings?section=board');
+    const preview = page.locator('.kb-acct-titlebar-preview .kb-titlebar');
+    await preview.scrollIntoViewIfNeeded();
+    const barBox = (await preview.boundingBox())!;
+    expect(barBox.height).toBeCloseTo(26, 0);
+    for (const b of await preview.locator('.kb-titlebar-btn').all()) {
+      const box = (await b.boundingBox())!;
+      expect(box.height).toBeCloseTo(22, 0);
+      expect(box.y).toBeGreaterThanOrEqual(barBox.y);
+      expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+    }
   });
 });
 

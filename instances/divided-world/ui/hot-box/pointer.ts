@@ -86,11 +86,10 @@ export function usePointerClearings(areaEl: HTMLElement | null, options: Pointer
     };
     const follow = (e: PointerEvent) => {
       const m = model.current, { x, y } = at(e), t = now();
-      /* A press that finds no clearing under the mouse opens it itself, and is named for it (`by`): that press does not get through (`coveredForPress`). A mouse that has been there has its clearing already, as the reader sees it. */
-      const was = m.mouse !== null;
+      /* A press that finds no clearing under the mouse opens it itself, and is named for it (`by`): that press does not get through (`coveredForPress`). A mouse that has been there has its clearing already, as the reader sees it. The clearing keeps the name as it moves, and so does the wake it drags: a pen dragged under its own press does not open that press, as a finger's does not. */
       const by = m.mouse ? m.mouse.by : e.type === 'pointerdown' ? e.timeStamp : undefined;
       m.mouse = { x, y, openedAt: m.mouse?.openedAt ?? t, leftAt: null, hold: 0, ...(by === undefined ? null : { by }) };
-      track('mouse', x, y, t, e.type === 'pointerdown' && !was ? e.timeStamp : undefined);
+      track('mouse', x, y, t, by);
       return y;
     };
     /* The mouse's clearing closes where it is and rolls out, as when the pointer leaves the area. */
@@ -109,8 +108,10 @@ export function usePointerClearings(areaEl: HTMLElement | null, options: Pointer
         const m = model.current;
         if (!m.touch || lifted(e)) return;
         const { x, y } = at(e), t = now();
-        m.touch = { x, y, openedAt: m.touch.openedAt, leftAt: t, hold: SMOKE.touchHold };
-        track('touch', x, y, t);
+        /* The clearing and the wake are still the press's that opened them (`by`): a finger drifting under a long-press does not open the press itself. */
+        const by = m.touch.by;
+        m.touch = { x, y, openedAt: m.touch.openedAt, leftAt: t, hold: SMOKE.touchHold, ...(by === undefined ? null : { by }) };
+        track('touch', x, y, t, by);
         changed(y);
         return;
       }

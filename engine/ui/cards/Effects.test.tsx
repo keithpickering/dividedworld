@@ -794,6 +794,1293 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     mount();
     expect(measured).toEqual([]);
   });
+
+  /*
+   * A cover with its own `reading` (Hot Box's): Tab and a screen reader are judged by `reading`, a selection (like a press) by `at`, and a press judges `at` again with its own timeStamp.
+   * `reading` covers every word; `at` covers "shut" and "words" (x in [100, 300)), or, once a press's stamp is given, what `moved.to` says.
+   */
+  describe('a cover that has its own reading', () => {
+    const moved = { to: [100, 300] as [number, number] };
+    const Hot = ({ children, obscure }: EffectProps): ReactNode => {
+      useEffect(() => {
+        obscure({ at: (x, _y, press) => { const [lo, hi] = press === undefined ? [100, 300] : moved.to; return x >= lo && x < hi; }, reading: () => true, version: 1 });
+      }, [obscure]);
+      return <>{children}</>;
+    };
+    const Plain = ({ children, obscure }: EffectProps): ReactNode => {
+      useEffect(() => { obscure({ at: (x) => x >= 100 && x < 300, version: 1 }); }, [obscure]);
+      return <>{children}</>;
+    };
+    const TEXT = 'open shut words more';
+    const mountWith = (Effect: (p: EffectProps) => ReactNode, text = TEXT) => {
+      const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect })], glass: {} }, settings: {} } as unknown as Kayfa;
+      const store = createPlays();
+      store.add([play('hot', 1)]);
+      return render(
+        <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+          <article className="kb-act">
+            <button type="button" className="kb-mark" data-kb-card="hot">mark</button>
+            <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={text} /></PostEffects>
+          </article>
+        </RouterProvider></PlayerProvider></KayfaProvider>,
+      );
+    };
+    const texts = (container: HTMLElement, sel: string) => [...container.querySelectorAll(sel)].map((e) => e.textContent);
+    const press = (container: HTMLElement) => {
+      const box = container.querySelector('[data-kb-words-box]')!;
+      const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 0, clientY: 5 });
+      box.dispatchEvent(down);
+      return down;
+    };
+
+    test('words open by `at` are selectable and still hidden from Tab and a screen reader; words covered by `at` are not selectable', async () => {
+      stub();
+      moved.to = [100, 300];
+      const { container } = mountWith(Hot);
+      await waitFor(() => expect(container.querySelector('[data-kb-unread]')).not.toBeNull());
+      expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+      expect(texts(container, '[data-kb-unread]').join('').replace(/\s+/g, ' ').trim()).toBe('open shut words more');
+      const open = container.querySelector('[data-kb-at="0"]')!;
+      expect(open.hasAttribute('data-kb-covered')).toBe(false);
+      expect(open.getAttribute('aria-hidden')).toBe('true');
+      expect(open.getAttribute('data-kb-quotable')).toBe('shown');
+      expect(container.querySelector('[data-kb-covered]')!.getAttribute('data-kb-quotable')).toBe('hidden');
+    });
+
+    test('a press judges `at` again with its own timeStamp, and the words are drawn before the press goes on', async () => {
+      stub();
+      moved.to = [100, 300];
+      const { container } = mountWith(Hot);
+      await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+      moved.to = [300, 400];
+      const down = press(container);
+      expect(down.defaultPrevented).toBe(false);
+      expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+    });
+
+    test('a drag sends no pointerdown, so nothing re-judges `at` mid-drag', async () => {
+      stub();
+      moved.to = [100, 300];
+      const { container } = mountWith(Hot);
+      await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+      moved.to = [300, 400];
+      container.querySelector('[data-kb-words-box]')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 0, clientY: 5 }));
+      expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+    });
+
+    /* A cover whose `at` is whatever `range.at` says now (the press's stamp is ignored unless `range.press` is set), and whose `reading` covers everything; `bump` says it again as a new version. */
+    const range = { at: [400, 500] as [number, number], press: null as [number, number] | null, reading: null as [number, number] | null };
+    let bump: () => void = () => {};
+    const Moving = ({ children, obscure }: EffectProps): ReactNode => {
+      const [version, set] = useState(1);
+      bump = () => set((v) => v + 1);
+      useEffect(() => {
+        obscure({ at: (x, _y, press) => { const [lo, hi] = press !== undefined && range.press ? range.press : range.at; return x >= lo && x < hi; }, reading: (x) => (range.reading ? x >= range.reading[0] && x < range.reading[1] : true), version });
+      }, [obscure, version]);
+      return <>{children}</>;
+    };
+    /* "open" 0-100, the link's "link" 100-200 and "phrase" 200-300, "more" 300-400, "shut" 400-500. */
+    const LINKED = 'open [url=/x]link phrase[/url] more shut';
+    const mountLinked = () => {
+      const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Moving })], glass: {} }, settings: {} } as unknown as Kayfa;
+      const store = createPlays();
+      store.add([play('hot', 1)]);
+      return render(
+        <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+          <article className="kb-act">
+            <button type="button" className="kb-mark" data-kb-card="hot">mark</button>
+            <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={LINKED} /></PostEffects>
+          </article>
+        </RouterProvider></PlayerProvider></KayfaProvider>,
+      );
+    };
+    const link = (container: HTMLElement) => container.querySelector('a')!;
+
+    test('a link wholly unread but open by `at` leaves Tab and a screen reader, yet is selectable and quotable', async () => {
+      stub();
+      range.at = [400, 500]; range.press = null; range.reading = null;
+      const { container } = mountLinked();
+      await waitFor(() => expect(link(container).getAttribute('aria-hidden')).toBe('true'));
+      expect(link(container).getAttribute('tabindex')).toBe('-1');
+      expect(link(container).hasAttribute('data-kb-unread')).toBe(true);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      expect(link(container).getAttribute('data-kb-quotable')).toBe('shown');
+    });
+
+    test('a link wholly covered by `at` as well is hidden in every way', async () => {
+      stub();
+      range.at = [100, 300]; range.press = null;
+      const { container } = mountLinked();
+      await waitFor(() => expect(link(container).hasAttribute('data-kb-covered')).toBe(true));
+      expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+      expect(link(container).getAttribute('aria-hidden')).toBe('true');
+    });
+
+    test('a press judges a link\'s selection again with its own timeStamp, and gives it back when it is open', async () => {
+      stub();
+      range.at = [400, 500]; range.press = [100, 300];
+      const { container } = mountLinked();
+      await waitFor(() => expect(link(container).getAttribute('data-kb-quotable')).toBe('shown'));
+      press(container);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+      range.press = [400, 500];
+      press(container);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      expect(link(container).getAttribute('data-kb-quotable')).toBe('shown');
+      expect(link(container).getAttribute('aria-hidden')).toBe('true');
+    });
+
+    test('a version while a press is down judges a link\'s selection side with the press\'s stamp too, and the next after it is up without', async () => {
+      stub();
+      range.at = [400, 500]; range.press = [100, 300]; range.reading = null;
+      const { container } = mountLinked();
+      await waitFor(() => expect(link(container).getAttribute('data-kb-quotable')).toBe('shown'));
+      press(container);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      act(() => bump());
+      expect(link(container).hasAttribute('data-kb-covered'), 'still as the press leaves the cover').toBe(true);
+      act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      act(() => bump());
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      range.press = null;
+    });
+
+    /* The judgment is held for a drag: redrawing replaces the text nodes a selection lives on (design 2026-11-29, section 2.3). */
+    describe('the judgment is held while a press is down or a selection lies in the words', () => {
+      const select = (container: HTMLElement) => {
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+      };
+      const release = () => { window.getSelection()!.removeAllRanges(); act(() => { document.dispatchEvent(new Event('selectionchange')); }); };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); });
+
+      /* The link's own words: the selection lies on its first text node. */
+      const selectLink = (container: HTMLElement) => {
+        const text = link(container).firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+      };
+
+      test('a link the selection lies on keeps its selection side while a version bump draws the pieces clear of the selection at once; letting go draws it', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        selectLink(container);
+        range.at = [100, 300];
+        act(() => bump());
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual([]);
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        release();
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      });
+
+      test('a link the selection does not lie on has its selection side written at once', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        select(container);
+        range.at = [100, 300];
+        act(() => bump());
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+      });
+
+      test('a link a version bump newly covers leaves Tab and a screen reader at once, though its selection side waits while the selection lies on it', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null; range.reading = [400, 500];
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        expect(link(container).hasAttribute('tabindex')).toBe(false);
+        selectLink(container);
+        range.at = [100, 300]; range.reading = [100, 300];
+        act(() => bump());
+        expect(link(container).getAttribute('tabindex')).toBe('-1');
+        expect(link(container).getAttribute('aria-hidden')).toBe('true');
+        expect(link(container).hasAttribute('data-kb-unread')).toBe(true);
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        release();
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+        range.reading = null;
+      });
+
+      /* Beside a cover that does not split the post, a split cover still holds: one split cover is enough. */
+      test('a link the selection lies on is held on a post whose other cover does not split it', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const Never = ({ children, obscure }: EffectProps): ReactNode => {
+          useEffect(() => { obscure({ at: () => false, version: 1 }); }, [obscure]);
+          return <>{children}</>;
+        };
+        const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Moving }), ui('never', { Effect: Never })], glass: {} }, settings: {} } as unknown as Kayfa;
+        const store = createPlays();
+        store.add([play('hot', 1), play('never', 2)]);
+        const { container } = render(
+          <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+            <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={LINKED} /></PostEffects></article>
+          </RouterProvider></PlayerProvider></KayfaProvider>,
+        );
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        selectLink(container);
+        range.at = [100, 300];
+        act(() => bump());
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      });
+
+      test('a selection outside the words box holds nothing', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const mark = container.querySelector('.kb-mark')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(mark, 0, mark, 2);
+        range.at = [300, 400];
+        act(() => bump());
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
+      /* A press down with its caret (a drag's anchor) in the first piece: that piece waits until the press is up, and the rest is drawn at once. */
+      const caretFirst = (container: HTMLElement) => {
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+      };
+
+      test('a version bump while a press is down holds the caret\'s piece until pointerup', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        press(container);
+        caretFirst(container);
+        range.at = [0, 100];
+        act(() => bump());
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual([]);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['open']);
+      });
+
+      test('a press that is cancelled lets the judgment go too', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        press(container);
+        caretFirst(container);
+        range.at = [0, 100];
+        act(() => bump());
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual([]);
+        act(() => { document.dispatchEvent(new Event('pointercancel', { bubbles: true })); });
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['open']);
+      });
+
+      test('a press with shift extends a selection: it does not judge again, and holds nothing', async () => {
+        stub();
+        range.at = [400, 500]; range.press = [100, 300];
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        container.querySelector('[data-kb-words-box]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, shiftKey: true, clientX: 0, clientY: 5 }));
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
+        range.at = [300, 400];
+        act(() => bump());
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+    });
+
+    /*
+     * Only the words the selection lies on wait (#1949, 3): a re-cut replaces the text nodes of the pieces it changes, so the pieces the selection touches keep their cuts and their marks, and every other piece is drawn at once.
+     * "alpha" 0-100, "beta" 100-200, "gamma" 200-300, "delta" 300-400. `at` and `reading` each cover the words whose x is in one of their intervals.
+     */
+    describe('only the words the selection lies on wait', () => {
+      const FOUR = 'alpha beta gamma delta';
+      const cover = { at: [[100, 200]] as [number, number][], reading: [[100, 200]] as [number, number][] };
+      let bumpFour: () => void = () => {};
+      const within = (list: [number, number][], x: number) => list.some(([lo, hi]) => x >= lo && x < hi);
+      const Four = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        bumpFour = () => set((v) => v + 1);
+        useEffect(() => { obscure({ at: (x) => within(cover.at, x), reading: (x) => within(cover.reading, x), version }); }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const mountFour = () => mountWith(Four, FOUR);
+      const box = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-kb-words-box]')!;
+      /* Each piece's words and how it is drawn: c for a selection's cover, u for unread (with aria-hidden). */
+      const drawn = (container: HTMLElement) => [...box(container).querySelectorAll('[data-kb-at]')].map((e) =>
+        `${e.textContent}${e.hasAttribute('data-kb-covered') ? ':c' : ''}${e.hasAttribute('data-kb-unread') && e.getAttribute('aria-hidden') === 'true' ? ':u' : ''}`);
+      const release = () => { window.getSelection()!.removeAllRanges(); act(() => { document.dispatchEvent(new Event('selectionchange')); }); };
+      const settle = async (container: HTMLElement) => { await waitFor(() => expect(drawn(container)).toEqual(['alpha ', 'beta:c:u', ' gamma delta'])); };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); }); cover.at = [[100, 200]]; cover.reading = [[100, 200]]; });
+
+      test('a version bump during a selection draws every piece clear of it at once, and keeps the pieces it lies on as they were', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        const said = window.getSelection()!.toString();
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta ', 'gamma:u', ' ', 'delta:c']);
+        /* The selection's own text node was never replaced. */
+        expect(box(container).contains(anchor)).toBe(true);
+        expect(window.getSelection()!.anchorNode).toBe(anchor);
+        expect(window.getSelection()!.toString()).toBe(said);
+      });
+
+      test('once the selection is let go, the pieces it lay on catch up', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        release();
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      /* A piece edge inside a held stretch never moves while it is held: a stretch that grows over an edge only `cuts` kept keeps that edge. */
+      test('a held stretch that grows across an edge only a cut kept keeps that edge', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = []; cover.reading = [];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta gamma delta']);
+        const next = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, next, 2);
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        expect(drawn(container)).toEqual(['alpha ', 'beta gamma delta']);
+        expect(window.getSelection()!.anchorNode).toBe(anchor);
+      });
+
+      /* A press with another button (a right click for the menu's Copy, a middle click) replaces no selection: the selection's stretch stays held. */
+      test('a press with another button than the primary keeps the selection\'s pieces held', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = [[0, 100], [300, 400]];
+        box(container).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 5 }));
+        expect(drawn(container)).toEqual(['alpha ', 'beta:u', ' gamma ', 'delta:c']);
+        expect(window.getSelection()!.anchorNode).toBe(anchor);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 2 })); });
+      });
+
+      /* A press whose pointerup was lost (let go outside the window): a move with no button down ends it, so its caret no longer holds. */
+      /* A press elsewhere ends a press whose pointerup was lost, even one whose own listeners stop it there: it is heard first, in capture. */
+      test('a press elsewhere that stops its own propagation still ends a press whose pointerup was lost', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        press(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        const other = document.createElement('div');
+        other.addEventListener('pointerdown', (e) => e.stopPropagation());
+        document.body.append(other);
+        act(() => { other.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, buttons: 1 })); });
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+        other.remove();
+      });
+
+      /* The watch for a lost pointerup is heard only while a press is down: it goes when the press ends, and with the post. */
+      describe('the watch for a lost pointerup goes', () => {
+        const watched = () => {
+          const added = vi.spyOn(document, 'addEventListener');
+          const removed = vi.spyOn(document, 'removeEventListener');
+          const listener = () => added.mock.calls.find(([type]) => type === 'pointermove')?.[1];
+          const gone = () => { const l = listener(); return l !== undefined && removed.mock.calls.some(([type, fn, opt]) => type === 'pointermove' && fn === l && opt === true); };
+          return { listener, gone, restore: () => { added.mockRestore(); removed.mockRestore(); } };
+        };
+
+        test('when the press is up', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          const w = watched();
+          press(container);
+          expect(w.listener()).toBeDefined();
+          act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+          expect(w.gone()).toBe(true);
+          w.restore();
+        });
+
+        test('with the post', async () => {
+          stub();
+          const { container, unmount } = mountFour();
+          await settle(container);
+          const w = watched();
+          press(container);
+          unmount();
+          expect(w.gone()).toBe(true);
+          w.restore();
+        });
+      });
+
+      /* Cuts a held stretch left are given back once nothing is held, though the ranges came out the same as the latest. */
+      test('the cuts of a held stretch go once the selection is let go, though no range changed', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = []; cover.reading = [];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta gamma delta']);
+        release();
+        expect(drawn(container)).toEqual(['alpha beta gamma delta']);
+      });
+
+      /* A keyboard start's caret holds only while the selection is still that caret: once it has moved (to another node, another offset, or out into a range), it holds nothing, even if it comes back. */
+      describe('a keyboard start\'s caret stops holding once the selection is not that caret', () => {
+        const LATEST = ['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c'];
+        const start = (container: HTMLElement) => {
+          const caret = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+          window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+          act(() => { caret.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+          return caret;
+        };
+        const moved = () => act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        const change = () => { cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]]; act(() => bumpFour()); };
+
+        test('a caret that stays holds its piece', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          start(container);
+          moved();
+          change();
+          expect(drawn(container)[0]).toBe('alpha ');
+        });
+
+        test('moved to another offset of the same node', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          const caret = start(container);
+          window.getSelection()!.setBaseAndExtent(caret, 3, caret, 3);
+          moved();
+          change();
+          expect(drawn(container)).toEqual(LATEST);
+        });
+
+        test('moved to another node at the same offset', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          start(container);
+          const other = container.querySelector('[data-kb-at="10"]')!.firstChild!;
+          window.getSelection()!.setBaseAndExtent(other, 1, other, 1);
+          moved();
+          change();
+          expect(drawn(container)).toEqual(LATEST);
+        });
+
+        test('extended into a range and back', async () => {
+          stub();
+          const { container } = mountFour();
+          await settle(container);
+          const caret = start(container);
+          window.getSelection()!.setBaseAndExtent(caret, 1, caret, 4);
+          moved();
+          window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+          moved();
+          change();
+          expect(drawn(container)).toEqual(LATEST);
+        });
+      });
+
+      test('a move with no button down ends a press whose pointerup was lost', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        press(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        act(() => { document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 0 })); });
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      test('a selection that runs on past the box holds from its first piece to the end', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const last = container.querySelector('[data-kb-at="10"]')!.firstChild!;
+        const after = document.createElement('p');
+        after.textContent = 'after the post';
+        document.body.append(after);
+        window.getSelection()!.setBaseAndExtent(last, 2, after.firstChild!, 2);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta', ' gamma delta']);
+        after.remove();
+      });
+
+      test('a select-all holds the whole post, which is the whole of what it selects', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        window.getSelection()!.selectAllChildren(document.body);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta:c:u', ' gamma delta']);
+        release();
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      test('a press down with a caret holds only the caret\'s piece', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        press(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' ', 'beta:c:u', ' ', 'gamma:u', ' ', 'delta:c']);
+        expect(box(container).contains(caret)).toBe(true);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      /* A keyboard start from a caret left in the box (Shift with an arrow): judged again like any start, but the caret's own piece keeps its node, since the selection extends from it. */
+      test('a selectstart aimed inside the box from a caret in it redraws every piece but the caret\'s, and the caret keeps its node', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const caret = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        cover.at = [[0, 100], [300, 400]];
+        const e = new Event('selectstart', { bubbles: true, cancelable: true });
+        caret.dispatchEvent(e);
+        expect(drawn(container)).toEqual(['alpha ', 'beta:u', ' gamma ', 'delta:c']);
+        expect(box(container).contains(caret)).toBe(true);
+        expect(window.getSelection()!.anchorNode).toBe(caret);
+      });
+
+      test('a caret with no press down holds nothing', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
+      test('the selection\'s changes measure nothing, whether a judgment is owed or not', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        let before = measured.length;
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        expect(measured.length).toBe(before);
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        before = measured.length;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 5);
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        release();
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+        expect(measured.length).toBe(before);
+      });
+    });
+
+    /* A selection begun any way at all (a drag from another post, a select-all, the keyboard) is judged against the cover as it stands, not as it stood at this post's last press or version. */
+    describe('a selection that starts judges the selection side again', () => {
+      const selectstart = (target: EventTarget = document.body) => {
+        const e = new Event('selectstart', { bubbles: true, cancelable: true });
+        target.dispatchEvent(e);
+        return e;
+      };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); }); });
+
+      test('a selectstart anywhere in the document draws `covered` by plain `at` before the selection forms', async () => {
+        stub();
+        range.at = [400, 500]; range.press = [100, 300]; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        range.at = [300, 400];
+        const e = selectstart(container.querySelector('.kb-mark')!);
+        expect(e.defaultPrevented).toBe(false);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        range.at = [100, 300];
+        selectstart();
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+      });
+
+      /* A link's words are not in the pieces: where the pieces' ranges stay the same nothing is drawn again, and the selectstart judges the link's selection side itself. */
+      test('a selectstart judges a link\'s selection side again where the pieces do not change', async () => {
+        stub();
+        range.at = [300, 400]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']));
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        range.at = [100, 400];
+        selectstart();
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+      });
+
+      test('the selectstart of a press this box already judged, still down, judges nothing again', async () => {
+        stub();
+        range.at = [400, 500]; range.press = [300, 400]; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        press(container);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        const before = measured.length;
+        selectstart(container.querySelector('[data-kb-at="0"]')!);
+        expect(measured.length).toBe(before);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
+      test('a selectstart aimed outside the box, with a caret inside it, judges again', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+        range.at = [300, 400];
+        selectstart(document.body);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
+      /* A keyboard start from a caret in a link: the link's selection side is held as the caret's piece is, through the redraw it causes, and is judged once the caret has gone. */
+      test('a keyboard start from a caret in a link holds the link while another piece is redrawn, and lets it go after', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const caret = link(container).firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 2, caret, 2);
+        range.at = [100, 500];
+        act(() => { caret.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        expect(texts(container, '[data-kb-covered]:not(a)').join('').trim()).toBe('more shut');
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        window.getSelection()!.removeAllRanges();
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      });
+
+      /* A selection inside a form control or an editable cannot reach a post's words: its start is not judged. */
+      /* A document with no selection to give (its `getSelection` is null) still judges a start. */
+      test('a selectstart where the document gives no selection still judges', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const none = vi.spyOn(document, 'getSelection').mockReturnValue(null);
+        range.at = [300, 400];
+        act(() => { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        none.mockRestore();
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
+      test('a selectstart inside a text field or an editable judges nothing', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const field = document.createElement('textarea');
+        const editable = document.createElement('div');
+        editable.setAttribute('contenteditable', 'true');
+        editable.innerHTML = '<b>words</b>';
+        document.body.append(field, editable);
+        range.at = [300, 400];
+        const before = measured.length;
+        field.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }));
+        editable.querySelector('b')!.firstChild!.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }));
+        expect(measured.length).toBe(before);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
+        field.remove(); editable.remove();
+      });
+
+      test('a post that is not split hears no selectstart', async () => {
+        stub();
+        const { container } = mountWith(Plain);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const before = measured.length;
+        selectstart();
+        expect(measured.length).toBe(before);
+      });
+
+      test('the listener goes with the post', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container, unmount } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        unmount();
+        const before = measured.length;
+        selectstart();
+        expect(measured.length).toBe(before);
+      });
+    });
+
+    test('a collapsed selection inside the words holds nothing: a version bump redraws at once', async () => {
+      stub();
+      range.at = [400, 500]; range.press = null; range.reading = null;
+      const { container } = mountLinked();
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+      window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+      expect(window.getSelection()!.isCollapsed).toBe(true);
+      range.at = [300, 400];
+      act(() => bump());
+      expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      window.getSelection()!.removeAllRanges();
+    });
+
+    test('a press re-judges by every cover registered: a word covered by `at` of only one of them is covered after the press', async () => {
+      stub();
+      const Hot2 = ({ children, obscure }: EffectProps): ReactNode => {
+        useEffect(() => { obscure({ at: (x, _y, press) => { const [lo, hi] = press === undefined ? [400, 500] : [300, 400]; return x >= lo && x < hi; }, reading: () => true, version: 1 }); }, [obscure]);
+        return <>{children}</>;
+      };
+      const Never = ({ children, obscure }: EffectProps): ReactNode => {
+        useEffect(() => { obscure({ at: () => false, version: 1 }); }, [obscure]);
+        return <>{children}</>;
+      };
+      const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Hot2 }), ui('never', { Effect: Never })], glass: {} }, settings: {} } as unknown as Kayfa;
+      const store = createPlays();
+      store.add([play('hot', 1), play('never', 2)]);
+      const { container } = render(
+        <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+          <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={LINKED} /></PostEffects></article>
+        </RouterProvider></PlayerProvider></KayfaProvider>,
+      );
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      press(container);
+      expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+    });
+
+    test('once the covers stop being split, a press no longer re-judges: the press listener is gone', async () => {
+      stub();
+      const mode = { split: true };
+      let flipSplit: () => void = () => {};
+      const Splitting = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        flipSplit = () => set((v) => v + 1);
+        useEffect(() => {
+          obscure({ at: (x, _y, stamp) => { return stamp !== undefined ? x >= 100 && x < 300 : x >= 400 && x < 500; }, ...(mode.split ? { reading: () => true } : null), version });
+        }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Splitting })], glass: {} }, settings: {} } as unknown as Kayfa;
+      const store = createPlays();
+      store.add([play('hot', 1)]);
+      const { container } = render(
+        <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+          <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={LINKED} /></PostEffects></article>
+        </RouterProvider></PlayerProvider></KayfaProvider>,
+      );
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      press(container);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      mode.split = false;
+      act(() => flipSplit());
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      press(container);
+      expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+    });
+
+    test('a cover with no reading is judged once, and a press measures nothing', async () => {
+      stub();
+      const { container } = mountWith(Plain);
+      await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+      expect(texts(container, '[data-kb-unread]')).toEqual(['shut words']);
+      await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+      const settled = measured.length;
+      press(container);
+      expect(measured.length).toBe(settled);
+    });
+
+    /* A cover with no `reading` is not held: a version bump redraws the ranges at once, with a selection in the box or a press down, as before the hold existed. */
+    describe('a cover with no reading is never held', () => {
+      const where = { at: [100, 300] as [number, number], split: false };
+      let flip: () => void = () => {};
+      const Shifting = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        flip = () => set((v) => v + 1);
+        useEffect(() => {
+          const [lo, hi] = where.at;
+          obscure({ at: (x) => x >= lo && x < hi, ...(where.split ? { reading: () => true } : null), version });
+        }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const select = (container: HTMLElement) => {
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+      };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); where.at = [100, 300]; where.split = false; });
+
+      test('a version bump while a selection lies in the box redraws the ranges at once', async () => {
+        stub();
+        const { container } = mountWith(Shifting);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        select(container);
+        where.at = [300, 400];
+        act(() => flip());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+      });
+
+      /*
+       * The owner's answer on #1949: a post that stops being split keeps the stretch the selection lies on, as a split post does, until the selection leaves it; then it settles to its one judgment.
+       * The words of "open" are selected; the cover stops having a reading and now covers "open": they wait, and the rest is drawn at once.
+       */
+      test('a cover that stops having a reading mid-hold keeps the selection\'s stretch until the selection leaves it', async () => {
+        stub();
+        where.split = true;
+        const { container } = mountWith(Shifting);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        select(container);
+        where.split = false; where.at = [0, 100];
+        act(() => flip());
+        expect(texts(container, '[data-kb-covered]')).toEqual([]);
+        window.getSelection()!.removeAllRanges();
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        expect(texts(container, '[data-kb-covered]')).toEqual(['open']);
+        expect(texts(container, '[data-kb-unread]')).toEqual(['open']);
+      });
+    });
+
+    /*
+     * A cover whose `reading` is a faster `at` only some of the time (Hot Box's: the same answer while nothing a pointer opened is open, issue #1949). The post is split while the two differ and not while they agree.
+     * `t.at` is its `at` with no press, `t.press` its `at` for the press stamped `t.stamp`, `t.reading` its `reading`; `t.faster` says `readingIsFasterAt`. `toggle` says it again as a new version.
+     */
+    describe('a cover whose reading is a faster at only some of the time', () => {
+      const t = { at: [100, 300] as [number, number], press: [100, 300] as [number, number], reading: [100, 300] as [number, number], faster: true, stamp: -1, gone: false };
+      let toggle: () => void = () => {};
+      const Toggling = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        toggle = () => set((v) => v + 1);
+        useEffect(() => {
+          const inside = ([lo, hi]: readonly [number, number], x: number) => x >= lo && x < hi;
+          obscure(t.gone ? null : { at: (x, _y, press) => inside(press !== undefined && press === t.stamp ? t.press : t.at, x), reading: (x) => inside(t.reading, x), ...(t.faster ? { readingIsFasterAt: true as const } : null), version });
+        }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const select = (container: HTMLElement, piece = 0) => {
+        const text = container.querySelectorAll('[data-kb-at]')[piece]!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+      };
+      const release = () => { window.getSelection()!.removeAllRanges(); act(() => { document.dispatchEvent(new Event('selectionchange')); }); };
+      const up = () => act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      afterEach(() => {
+        window.getSelection()?.removeAllRanges();
+        Object.assign(t, { at: [100, 300], press: [100, 300], reading: [100, 300], faster: true, stamp: -1, gone: false });
+      });
+
+      /* Harm 1: words selected in a clearing ("open", open to `at` while the cover differs) stay selected when the clearing closes and the two agree again, covering "open". */
+      test('a selection made while the post was split survives the post becoming unsplit, and the hold ends when the selection leaves', async () => {
+        stub();
+        t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        select(container);
+        const node = container.querySelector('[data-kb-at="0"]')!.firstChild;
+        t.faster = true; t.at = [0, 100]; t.reading = [0, 100];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the selected piece waits; the rest is drawn').toEqual([]);
+        expect(container.querySelector('[data-kb-at="0"]')!.firstChild, 'the selection\'s text node is kept').toBe(node);
+        expect(window.getSelection()!.anchorNode).toBe(node);
+        release();
+        expect(texts(container, '[data-kb-covered]')).toEqual(['open']);
+        /* Settled: an unsplit post holds nothing again, and a selection in it does not hold the next judgment. */
+        select(container, 1);
+        t.at = [300, 400]; t.reading = [300, 400];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+      });
+
+      /* Harm 2: a press on an unsplit post opens a clearing ("shut") that the cover's `at` with the press's own stamp leaves out; the post becomes split partway through the press. */
+      test('a post that becomes split partway through a press judges it with that press\'s stamp, and the press\'s selectstart is its own', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'as the cover stood just before the press').toEqual(['shut words']);
+        act(() => { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own selectstart is not judged again').toEqual(['shut words']);
+        up();
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'once the press is up, its clearing counts').toEqual(['words']);
+      });
+
+      const cancel = () => act(() => { document.dispatchEvent(new Event('pointercancel', { bubbles: true })); });
+      const buttonless = () => act(() => { document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 0 })); });
+      const elsewhere = () => act(() => { document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })); });
+      const selectstart = (from: Element = document.body) => act(() => { from.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+      /* A selectstart from inside the words box, as the browser's selection taking a long-press over sends it. */
+      const inBox = (container: HTMLElement) => container.querySelector('[data-kb-at="0"]')!;
+
+      test('a press that ended before the post becomes split is not judged with its stamp: by its pointerup, a move with no button down, a press elsewhere, or its cancel and then either of those', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const ends: (() => void)[] = [
+          up,
+          buttonless,
+          elsewhere,
+          () => { cancel(); buttonless(); },
+          () => { cancel(); elsewhere(); },
+        ];
+        for (const end of ends) {
+          t.faster = true; t.at = [100, 300]; t.reading = [100, 300];
+          act(() => toggle());
+          await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+          const down = press(container);
+          end();
+          t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+          act(() => toggle());
+          expect(texts(container, '[data-kb-covered]')).toEqual(['words']);
+        }
+      });
+
+      /*
+       * Android's long-press: the browser's selection takes the gesture over and sends its pointercancel before that selection's selectstart. The press ends (it holds nothing), but its stamp is kept for the selection side, so its
+       * own clearing stays out of the selection it starts; the gesture's selectstart is its own, and drops the stamp.
+       */
+      test('a press cancelled before its selectstart keeps its stamp for the selection side: its selectstart is its own, and the next judgment after it has none', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        cancel();
+        selectstart(inBox(container));
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own clearing stays out of its selection').toEqual(['shut words']);
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the stamp went with its selectstart').toEqual(['words']);
+      });
+
+      test('a judgment between a press\'s cancel and its selectstart is made with the kept stamp', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        cancel();
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        selectstart(inBox(container));
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['words']);
+      });
+
+      /* A selectstart from outside the box (a select-all, a drag begun elsewhere) is not the cancelled press's own: it is judged on this post as any is, with the kept stamp, which errs toward covered, and the stamp stays. */
+      test('after a press\'s cancel, a selectstart from outside the box is judged on this post, with the kept stamp, and keeps it', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        cancel();
+        /* What the cover says has changed with no version: only a judgment shows it. */
+        t.press = [300, 400];
+        selectstart();
+        expect(texts(container, '[data-kb-covered]'), 'judged, with the kept stamp').toEqual(['more']);
+        t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the stamp is still kept').toEqual(['shut words']);
+        selectstart(inBox(container));
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own selectstart drops it').toEqual(['words']);
+      });
+
+      test('a press still down with a button held does not end at a move', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        act(() => { document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 1 })); });
+        act(() => { container.querySelector('[data-kb-words-box]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 2 })); });
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        up();
+      });
+
+      /*
+       * A post split from the start: its press is judged with its stamp at the press, and a version while it is down (here the cover's press-born clearing, "shut", newly said) is judged with the same stamp, so the clearing
+       * the press opened stays covered for the selection it starts. Once the press is up, the next judgment has no stamp.
+       */
+      test('on a post split from the start, a version while the press is down is judged with its stamp, and the next after it is up without', async () => {
+        stub();
+        t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        t.stamp = down.timeStamp; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own clearing stays covered').toEqual(['shut words']);
+        up();
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['words']);
+      });
+
+      test('a primary press on a post that only holds a stretch it was split in draws it free at once', async () => {
+        stub();
+        t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        select(container);
+        t.faster = true; t.at = [0, 100]; t.reading = [0, 100];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual([]);
+        press(container);
+        expect(texts(container, '[data-kb-covered]'), 'the press replaces the selection: nothing waits').toEqual(['open']);
+        up();
+      });
+
+      /* The listeners on the document and the words box, as a set of what is added and not yet removed (a listener is the same one only with the same type, function and capture). */
+      test('a post that is never split listens for no selection, and every listener a press and a hold add is removed with them', async () => {
+        stub();
+        type Entry = { target: EventTarget; type: string; fn: unknown; capture: boolean };
+        const live: Entry[] = [];
+        const capture = (o: unknown) => (typeof o === 'boolean' ? o : !!(o as { capture?: boolean } | undefined)?.capture);
+        const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
+        EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, fn: unknown, o?: unknown) {
+          if (!live.some((e) => e.target === this && e.type === type && e.fn === fn && e.capture === capture(o))) live.push({ target: this, type, fn, capture: capture(o) });
+          return add.call(this, type, fn as EventListener, o as AddEventListenerOptions);
+        } as typeof add;
+        EventTarget.prototype.removeEventListener = function (this: EventTarget, type: string, fn: unknown, o?: unknown) {
+          const i = live.findIndex((e) => e.target === this && e.type === type && e.fn === fn && e.capture === capture(o));
+          if (i >= 0) live.splice(i, 1);
+          return remove.call(this, type, fn as EventListener, o as EventListenerOptions);
+        } as typeof remove;
+        try {
+          const { container, unmount } = mountWith(Toggling);
+          await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+          const box = container.querySelector('[data-kb-words-box]')!;
+          const on = () => live.filter((e) => e.target === document || e.target === box);
+          const kinds = () => on().filter((e) => e.target === document).map((e) => e.type);
+          const shape = () => on().map((e) => `${e.target === document ? 'document' : 'box'} ${e.type}${e.capture ? ' capture' : ''}`).sort();
+          const before = shape();
+          expect(kinds(), 'unsplit: no selection listener').not.toContain('selectstart');
+          press(container);
+          up();
+          expect(shape(), 'a press on an unsplit post leaves nothing behind').toEqual(before);
+          /* A cancelled press keeps only what drops its stamp (a press elsewhere, a move with no button down), and that goes with the stamp. */
+          press(container);
+          cancel();
+          expect(shape(), 'a cancel leaves only what drops the kept stamp').toEqual([...before, 'document pointerdown capture', 'document pointermove capture'].sort());
+          buttonless();
+          expect(shape()).toEqual(before);
+          /* Split, a selection held across the split ending, a press and its end, the selection let go. */
+          t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+          act(() => toggle());
+          expect(kinds()).toContain('selectstart');
+          select(container);
+          /* A press is let through where it lands (x 0): the press gate adds nothing of its own. */
+          t.faster = true; t.at = [300, 400]; t.reading = [300, 400];
+          act(() => toggle());
+          press(container);
+          up();
+          release();
+          expect(kinds(), 'settled: no selection listener').not.toContain('selectstart');
+          expect(shape(), 'nothing is left of the press or the hold').toEqual(before);
+          unmount();
+          expect(on(), 'and nothing of the post once it is gone').toEqual([]);
+        } finally {
+          EventTarget.prototype.addEventListener = add;
+          EventTarget.prototype.removeEventListener = remove;
+        }
+      });
+
+      /* The stamp is for the whole press: a second version while the same press is down (a picture loading, a resize, any cover's version) is judged with it too, and the first after the press is up without. */
+      test('a post that became split mid-press judges every version while the press is down with its stamp', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own clearing stays covered').toEqual(['shut words']);
+        up();
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'once the press is up, its clearing counts').toEqual(['words']);
+      });
+
+      /* A select-all holds the whole post with no cut; where the judgment drawn already equals the post's one judgment once it is unsplit, nothing is owed when the selection goes, and the hold must still end. */
+      test('a select-all that leaves a post that turned unsplit under it ends the hold, though nothing was owed', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        /* Split with the same answers: the ranges drawn stay the ones drawn before, one array for both. */
+        t.faster = false;
+        act(() => toggle());
+        window.getSelection()!.selectAllChildren(document.body);
+        t.faster = true;
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        release();
+        /* Settled: a selection in the post holds the next judgment no more (here on "more", which the next judgment covers). */
+        select(container, container.querySelectorAll('[data-kb-at]').length - 1);
+        t.at = [300, 400]; t.reading = [300, 400];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'drawn at once: nothing lingers').toEqual(['more']);
+      });
+
+      /* The press is noted only while a cover is on: a cover going forgets it, so a selection started once a cover is back is judged as it starts, not taken for that press's own. */
+      test('a press down as the last cover goes is forgotten: a selection started once a cover is back is judged', async () => {
+        stub();
+        t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        press(container);
+        t.gone = true;
+        act(() => toggle());
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual([]));
+        t.gone = false; t.at = [200, 300];
+        act(() => toggle());
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['words']));
+        t.at = [300, 400];
+        act(() => { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+        up();
+      });
+
+      test('an unsplit post judges nothing for a press: it is only noted', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const before = measured.length;
+        press(container);
+        act(() => { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        up();
+        expect(measured.length).toBe(before);
+      });
+    });
+
+    /*
+     * A cover whose `reading` is only a faster `at` (`readingIsFasterAt`, Whoops!'s `coversReading`): one judgment, by `reading`, for a selection and a screen reader alike, as before the two judgments existed.
+     * Its `reading` covers what `fast.reading` says; its `at` covers nothing and counts the points it is asked, so a judgment that asks it shows.
+     */
+    describe('a cover whose reading is only a faster at', () => {
+      const fast = { reading: [100, 300] as [number, number], asked: 0, stamped: 0 };
+      let bumpFast: () => void = () => {};
+      const Faster = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        bumpFast = () => set((v) => v + 1);
+        useEffect(() => {
+          const [lo, hi] = fast.reading;
+          obscure({ at: (_x, _y, press) => { fast.asked++; if (press !== undefined) fast.stamped++; return false; }, reading: (x) => x >= lo && x < hi, readingIsFasterAt: true, version });
+        }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const reset = () => { fast.reading = [100, 300]; fast.asked = 0; fast.stamped = 0; };
+      afterEach(() => { window.getSelection()?.removeAllRanges(); reset(); });
+
+      test('a selection follows its reading: one judgment, drawn for a selection and a screen reader alike', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        expect(texts(container, '[data-kb-unread]')).toEqual(['shut words']);
+        expect(fast.asked).toBe(0);
+      });
+
+      test('each judgment measures every word once', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const before = measured.length;
+        fast.reading = [300, 400];
+        act(() => bumpFast());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+        /* "open", "shut", "words", "more": four words, each measured once. */
+        expect(measured.length - before).toBe(4);
+      });
+
+      /* The press gate still asks `at` the one point the press lands on (press-gate.ts); what is not made is a judgment of the words. */
+      test('a press does not judge the words again: it measures nothing', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const before = measured.length;
+        press(container);
+        expect(measured.length).toBe(before);
+      });
+
+      test('nothing is held: a version bump with a press down and a selection in the box redraws at once', async () => {
+        stub();
+        reset();
+        const { container } = mountWith(Faster);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        press(container);
+        const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(text, 0, text, 2);
+        fast.reading = [300, 400];
+        act(() => bumpFast());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+        expect(texts(container, '[data-kb-unread]')).toEqual(['more']);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      });
+
+      /* With a cover whose `reading` is a different judgment on the same post (Hot Box's, beside Whoops!'s), the post is split; the faster cover's selection side still asks its `reading`, and a press asks its `at`. */
+      test('beside a cover with a different reading the post is split, and the faster cover is asked its reading for a selection and its at for a press', async () => {
+        stub();
+        reset();
+        fast.reading = [300, 400];
+        const Other = ({ children, obscure }: EffectProps): ReactNode => {
+          useEffect(() => { obscure({ at: (x) => x >= 100 && x < 200, reading: () => true, version: 1 }); }, [obscure]);
+          return <>{children}</>;
+        };
+        const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Other }), ui('fast', { Effect: Faster })], glass: {} }, settings: {} } as unknown as Kayfa;
+        const store = createPlays();
+        store.add([play('hot', 1), play('fast', 2)]);
+        const { container } = render(
+          <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+            <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={TEXT} /></PostEffects></article>
+          </RouterProvider></PlayerProvider></KayfaProvider>,
+        );
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut', 'more']));
+        expect(texts(container, '[data-kb-unread]').join('').replace(/\s+/g, ' ').trim()).toBe('open shut words more');
+        expect(fast.asked).toBe(0);
+        press(container);
+        expect(fast.stamped).toBeGreaterThan(0);
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut']);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      });
+    });
+  });
 });
 
 describe('an effect is given the post\'s counts (EffectProps.tally)', () => {

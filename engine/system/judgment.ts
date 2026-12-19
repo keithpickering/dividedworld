@@ -4,7 +4,8 @@
  * nothing here calls anything. Reports (Task 8), patrols and appeals (Tasks 9 to 11) reuse the Mod's one move and `modPrompt`.
  *
  *   MOD_MOVE_RULE, FILING_RULE   the shapes the model layer repairs against: a move of any shape passes, so a bad move never costs the line
- *   repairModMove(raw, ctx)      the Mod's one optional move, bound by bound: dropped, clamped or kept, every drop and trim named
+ *   repairModMove(raw, ctx)      the Mod's one optional move, bound by bound: dropped, clamped or kept, every drop and trim named, a kept move given its place
+ *   MOD_PLACE_WORDS, repairPlace, withPlace, sendableMove   where a move lands: "here" (the thread the call read) or "staff", the words that say so and their repair
  *   repairFiling(raw, ctx, max)  a filing's post (line breaks kept, at most `outcomePostMost(max)`) and its move
  *   modPrompt(...)               the persona's prompt for a Mod's duty: the persona, its career, memory and notes, its order in the Boss's words, the rules in force,
  *                                the catalog of predicates, and what its move may be
@@ -74,6 +75,8 @@ export interface ModMove {
   readonly line?: string | null;
   /** A group punishment's demand, set by the code to the apology (never the model's); absent on a rule. */
   readonly demand?: { readonly kind: 'apologyAccepted'; readonly params: Record<string, never> };
+  /** Where the move lands (`repairPlace`): a lowercase thread id, or null for a thread of its own on the staff board. Set on every kept move. */
+  readonly place?: string | null;
 }
 
 /** A move (or a line) that could not be repaired without inventing content: where, and the predicate that failed. */
@@ -105,6 +108,8 @@ export interface ModMoveContext {
    * this map, whose board and whose destination are both on the Mod's beat. Absent, or a thread not in it: a `moveThread` is dropped, `knownThread`.
    */
   readonly threadBoards?: ReadonlyMap<string, string>;
+  /** The thread the call read (any case), where a move that says "here" lands. Absent where it read none (a patrol): "here" is then no place, `hasHere`. */
+  readonly here?: string;
 }
 
 export interface RepairedMove {
@@ -196,15 +201,55 @@ function readHours(raw: unknown, lasting: boolean, least: number, most: number, 
 /** The kinds a Mod's office may make. */
 const modKinds = (): string[] => MOVE_KINDS.filter((k) => k.offices.includes('mod')).map((k) => k.key);
 
+/** What a persona is told about where its move lands, once, where the move is described (a Mod's judgment, a staff turn's request block). */
+export const MOD_PLACE_WORDS =
+  'Your move lands as a post. Say where in "place": "here" lands it in this thread, when it answers something said here, and "staff" in a thread of its own on the staff board, when it reaches beyond this thread.';
+
+/**
+ * Where a kept move lands: `raw` is the answer's `place`, `here` the thread the call read (any case). Absent, blank or "staff" is the staff board (null); "here" is the thread
+ * lowercased, or null with the trim `hasHere` where the call read none (absent or blank); anything else is null with the trim `isPlace`. A place never costs the move. Compared trimmed and case-insensitively.
+ */
+export function repairPlace(raw: unknown, here: string | undefined): { readonly place: string | null; readonly trims: readonly Trim[] } {
+  if (raw === undefined || raw === null) return { place: null, trims: [] };
+  const word = typeof raw === 'string' ? raw.trim().toLowerCase() : undefined;
+  if (word === '' || word === 'staff') return { place: null, trims: [] };
+  if (word === 'here') {
+    const thread = here?.trim() ?? '';
+    return thread !== ''
+      ? { place: thread.toLowerCase(), trims: [] }
+      : { place: null, trims: [{ path: 'move.place', predicate: 'hasHere', before: 1, after: 0 }] };
+  }
+  return { place: null, trims: [{ path: 'move.place', predicate: 'isPlace', before: 1, after: 0 }] };
+}
+
 /**
  * The Mod's one move, held to its office. `raw` is the answer's `move` (absent or null: no move, nothing recorded). A move is dropped when the Mod has no
  * allowance (checked first, so the reason is the allowance), when its kind is none the Mod's office makes, when its params do not hold against the kind
  * (the predicate catalog, the parameter's bounds, the band), when its board is none of its beat (a Mod makes no house rule), and when its expiry or its why
  * is missing. An expiry is rounded to whole hours and clamped into `expiryLeastHours` to `ruleDaysMost` days, with a trim; a why past its bound is cut,
  * with a trim. A lasting kind (`moveThread`) takes no expiry: the code sets it to 0, and a given one is dropped with the trim `lastingHasNoExpiry`. A `moveThread`'s
- * thread is one the call was given (`threadBoards`), on a board of the Mod's beat, and the board it goes to is on the beat too.
+ * thread is one the call was given (`threadBoards`), on a board of the Mod's beat, and the board it goes to is on the beat too. A kept move then gains its place
+ * (`withPlace`): the thread the call read (`ctx.here`) or the staff board.
  */
 export function repairModMove(raw: unknown, ctx: ModMoveContext): RepairedMove {
+  return withPlace(repairModMoveHeld(raw, ctx), raw, ctx.here);
+}
+
+/** A kept move as it is sent to the database: a null place (the staff board) is no key at all, and a thread's place stays. */
+export function sendableMove<M extends { readonly place?: string | null }>(move: M): Omit<M, 'place'> | M {
+  if (move.place !== null) return move;
+  const { place: _none, ...rest } = move;
+  return rest;
+}
+
+/** A repaired move given its place (`repairPlace`, `here` as the call's thread): a kept move gains it and its trim; a dropped one stays dropped, with no place. */
+export function withPlace(r: RepairedMove, rawMove: unknown, here: string | undefined): RepairedMove {
+  if (r.move === null) return r;
+  const placed = repairPlace(isObject(rawMove) ? rawMove['place'] : undefined, here);
+  return { ...r, move: { ...r.move, place: placed.place }, trims: [...r.trims, ...placed.trims] };
+}
+
+function repairModMoveHeld(raw: unknown, ctx: ModMoveContext): RepairedMove {
   if (raw === undefined || raw === null) return { move: null, trims: [], dropped: null };
   const no = (path: string, pred: string, trims: readonly Trim[] = []): RepairedMove => ({ move: null, trims, dropped: { path, predicate: pred } });
   if (!isObject(raw)) return no('move', 'isObject');
@@ -502,6 +547,7 @@ export function modPrompt(i: ModPromptInput): string {
       ...(i.thread !== undefined
         ? [`A moveThread move takes this thread, ${i.thread}, to another board. Its params: thread (${i.thread}) and board (the board it goes to, one of your beat above). The thread must be on a board of your beat now. It has no expiry: set expires_in_hours to 0. The thread stays where you put it until the move is reversed or another move takes it elsewhere.`]
         : []),
+      ...(i.thread !== undefined ? [MOD_PLACE_WORDS] : []),
       `${i.thread !== undefined ? 'For any other kind, its' : 'Its'} expires_in_hours is from ${i.expiryLeastHours} to ${days * 24} hours: a rule you set lasts at most ${days} days. Its why is one line, at most ${WHY_MOST} characters, in your own words; the admins read it. A move that does not hold is dropped, not corrected. Its line is the post your move lands with, in your voice; the screens say what it does plainly.`,
     ].join('\n')
     : 'You have no allowance left from the Boss, so you make no move this time: do not answer with a move.';
@@ -569,6 +615,8 @@ const MOVE_SCHEMA = (i: Pick<ModPromptInput, 'beat' | 'conferred' | 'thread'>): 
     why: { type: 'string' },
     // Optional: blank is none, and the move lands with the speaker's stock line.
     line: { type: 'string' },
+    // Optional, and offered where the prompt says what it means (the call read a thread): "here" or "staff"; `repairPlace` holds it.
+    ...(i.thread !== undefined ? { place: { type: 'string', enum: ['here', 'staff'] } } : {}),
   },
   required: ['kind', 'params', 'expires_in_hours', 'why'],
   additionalProperties: false,

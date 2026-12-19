@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemSettings, testSystem } from '../rules/test-system.ts';
 import { DEMAND_KINDS } from './demands.ts';
-import { DEMAND_ID_ROLES, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
+import { DEMAND_ID_ROLES, MOVE_PLACE_WORDS, HANDOFF_MOST, MINUTES_MOST, POINTS_MOST, MEETING_FIELDS, MEETING_PARTS, MEETING_RULE, handoffFactsText, inFarewellWindow, inheritedText, meetingSystemPrompt, movesAsk, partAsk, PROFILE_MOST, namedCharacters, partRule, partSchema, predecessorText, referenceText, repairAnswer, repairProfile, ruleSchema, type HandoffFacts, type InheritedMove, type MachineSlotFacts, type RepairContext } from './meeting.ts';
 import { MEMORY_MOST, noteMost } from './memory.ts';
 import type { TrophyFacts } from './moves.ts';
 import { schemaProblems } from './schema.ts';
@@ -1346,7 +1346,7 @@ const tally = (schema: any): { properties: number; optional: number; unions: num
 
 test('every field of the answer is in exactly one part, and MEETING_RULE is built from the parts', () => {
   assert.deepEqual(MEETING_PARTS.map((p) => p.key), ['moves', 'bundle', 'staff', 'self']);
-  assert.deepEqual(MEETING_PARTS.map((p) => [...p.fields]), [['moves', 'inherited'], ['bundle', 'successor'], ['orders', 'patrols', 'points', 'requests', 'pitch'], ['minutes', 'beats', 'farewell', 'handoff', 'recap']]);
+  assert.deepEqual(MEETING_PARTS.map((p) => [...p.fields]), [['moves', 'inherited'], ['bundle', 'successor'], ['bundle_place', 'orders', 'patrols', 'points', 'requests', 'pitch'], ['minutes', 'beats', 'farewell', 'handoff', 'recap']]);
   const listed = MEETING_PARTS.flatMap((p) => [...p.fields]);
   assert.equal(new Set(listed).size, listed.length, `a field is in two parts: ${listed.join(', ')}`);
   assert.deepEqual([...listed].sort(), Object.keys(MEETING_FIELDS).sort(), 'a field is in no part');
@@ -1398,8 +1398,9 @@ test('a successor naming the Boss\'s standing nominee is dropped as no new nomin
 // The pitch (staff pitches, Task 4) adds six: pitch and its five texts (staff, board, subject, interest, source): 31 of the 40.
 // The self part is 14 of the provider's 40 since it asks for no memory or profile (staff recap, Task 5): the minutes, the farewell, the handoff and the recap (the arc announcements design, section 8), and the beats' list with its item's beat, slots (slot, value), why and
 // announce (title, body, pitch: four properties, the arc announcements design, section 3).
-const DESIGN_PROPERTIES = { moves: 38, bundle: 40, staff: 31, self: 14 } as const;
-const OPTIONAL = { moves: 1, bundle: 2, staff: 9, self: 5 } as const;
+// The move places (Task 2) add each move's place to the moves part (39, required in the asked form), and bundle_place and each request's place to the staff part (33, both optional).
+const DESIGN_PROPERTIES = { moves: 39, bundle: 40, staff: 33, self: 14 } as const;
+const OPTIONAL = { moves: 1, bundle: 2, staff: 11, self: 5 } as const;
 for (const key of ['moves', 'bundle', 'staff', 'self'] as const) {
   const t = tally(partSchema(key));
   test(`the ${key} part's schema is accepted by the provider's rules: ${t.properties} properties, ${t.optional} optional, ${t.unions} unions`, () => {
@@ -1413,7 +1414,7 @@ test('the moves part asks for every field of a move, and its loose params and de
   assert.deepEqual([...schema.required].sort(), ['inherited', 'moves'], 'an empty list says none, so inherited is required; successor has no blank that says none');
   assert.ok(!schema.required.includes('successor'));
   const item = schema.properties.moves.items;
-  assert.deepEqual([...item.required].sort(), ['demand', 'expires_in_hours', 'go_live_at', 'kind', 'params', 'why']);
+  assert.deepEqual([...item.required].sort(), ['demand', 'expires_in_hours', 'go_live_at', 'kind', 'params', 'place', 'why']);
   assert.deepEqual([...item.properties.params.required].sort(), Object.keys(item.properties.params.properties).sort());
   assert.deepEqual([...item.properties.demand.required].sort(), ['kind', 'params']);
   assert.deepEqual([...item.properties.demand.properties.params.required].sort(), Object.keys(item.properties.demand.properties.params.properties).sort());
@@ -1760,8 +1761,8 @@ test('a fulfill of a shown request keeps its move (a Boss request move, repaired
   const r = repairAnswer(withRequests([grant(7), { id: 8, ruling: 'reject', line: 'No.' }]), requestsCtx());
   assert.ok(r.ok, JSON.stringify(r));
   assert.deepEqual(r.requests, [
-    { id: 7, ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: R_THREAD, board: BOARD }, expires_in_hours: 0, why: 'The meeting says yes.', line: null }, line: 'Fine. Done.' },
-    { id: 8, ruling: 'reject', move: null, line: 'No.' },
+    { id: 7, ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: R_THREAD, board: BOARD }, expires_in_hours: 0, why: 'The meeting says yes.', line: null }, line: 'Fine. Done.', place: null },
+    { id: 8, ruling: 'reject', move: null, line: 'No.', place: null },
   ]);
 });
 
@@ -1874,7 +1875,8 @@ test('a malformed requests answer never costs the answer: a non-list, a non-obje
 });
 
 test('the prompt tells the Boss of the requests only when one waits, and the part\'s field list names requests only then', () => {
-  const none = meetingSystemPrompt(promptFacts({}));
+  // The place words (the move places design) say "a request you fulfill" at every meeting, so they are set aside: the rest of the prompt names no request.
+  const none = meetingSystemPrompt(promptFacts({})).replace(MOVE_PLACE_WORDS, '');
   assert.ok(!/requests?\b.*\bfulfill/s.test(none) && !none.includes('"requests"'), none);
   assert.ok(!/the "staff" part \([^)]*requests/.test(none));
   const waiting = meetingSystemPrompt(promptFacts({ requestsWaiting: 2 }));
@@ -2257,10 +2259,10 @@ test('the pitch prompt tells the meeting what to pitch and for whom, and names t
   for (const part of ['at most one thread', 'in the persona\'s own interests (its temperament, its hobby, its beats)', 'in its own voice without making light of what deserves care', 'pitch nothing', 'may decline', 'room for 3 more', 'f1, d2']) assert.ok(text.includes(part), part);
   assert.ok(text.includes('- fan: Fan. Hobby: none yet. Beats: games, help'));
   assert.ok(text.includes('- games: Games'));
-  assert.ok(text.includes('the "staff" part (orders, patrols, points, pitch)'));
+  assert.ok(text.includes('the "staff" part (bundle_place, orders, patrols, points, pitch)'));
   const off = meetingSystemPrompt({ ...bossFacts, posting, pitchesLeft: 0 } as never);
   assert.ok(off.includes('Do not answer with a pitch.') && !off.includes('at most one thread') && !off.includes('Hobby:'));
-  assert.ok(off.includes('the "staff" part (orders, patrols, points)'));
+  assert.ok(off.includes('the "staff" part (bundle_place, orders, patrols, points)'));
 });
 
 /* ------------------------------------------------------------------ the pitch, review fixes ---- */
@@ -2291,4 +2293,64 @@ test('a subject, an interest and a board are one line: whitespace runs become on
   const long = pitched({ ...PITCH, subject: `${'abcd\n'.repeat(45)}abcde` });
   assert.ok(long.pitch!.subject.length <= 200 && !long.pitch!.subject.includes('\n'));
   assert.ok(long.trims.some((t) => t.path === 'pitch.subject' && t.before === 230));
+});
+
+/* ---------------------------------------------------------------- move places (Task 2) ---- */
+
+const placed = (extra: Record<string, unknown>, c: RepairContext = ctx()) => {
+  const r = repairAnswer({ ...answer(undefined), ...extra }, c);
+  assert.ok(r.ok, JSON.stringify(r));
+  return r;
+};
+const placeMove = (place: unknown) => ({ ...move({ kind: 'postsOnBoard', params: { board: BOARD, count: 5 } }), place });
+
+test('a move\'s unshown place is recorded at the index the move had as given, even when an earlier move was dropped', () => {
+  const dropped = { ...placeMove(undefined), kind: 'noSuchKind' };
+  const r = placed({ moves: [dropped, placeMove(THREAD), placeMove(OTHER_THREAD)] });
+  assert.deepEqual(r.moves.map((m) => m.place), [THREAD, null]);
+  assert.deepEqual(r.trims.filter((t) => /place/.test(t.path)), [{ path: 'moves[2].place', predicate: 'isShownThread', before: 1, after: 0 }]);
+});
+
+test('a place that is no text, or is too long, is no place and costs the move nothing', () => {
+  for (const place of [7, true, { id: THREAD }, 'x'.repeat(100)]) {
+    const r = placed({ moves: [placeMove(place)] });
+    assert.equal(r.moves.length, 1, JSON.stringify(place));
+    assert.equal(r.moves[0]!.place, null, JSON.stringify(place));
+    assert.ok(r.trims.some((t) => t.path === 'moves[0].place' && t.predicate === 'isShownThread'), JSON.stringify(r.trims));
+  }
+});
+
+test('a bundle_place that is no text is no place, and the bundle stands', () => {
+  const bundle = { name: 'Story', parts: [{ kind: 'createBoard', params: { name: 'Puns Palace', premise: 'Puns.', description: 'Arr.' }, why: 'Because.' }] };
+  const r = placed({ moves: [], bundle, bundle_place: 7 });
+  assert.equal(r.bundles.length, 1);
+  assert.equal(r.bundles[0]!.place, null);
+  assert.deepEqual(r.trims.filter((t) => t.path === 'bundle_place'), [{ path: 'bundle_place', predicate: 'isShownThread', before: 1, after: 0 }]);
+});
+
+test('a bundle_place beside a bundle that was dropped whole records nothing', () => {
+  const r = placed({ moves: [], bundle: { name: 'Story', parts: [] }, bundle_place: HIDDEN });
+  assert.equal(r.bundles.length, 0);
+  assert.deepEqual(r.trims.filter((t) => t.path === 'bundle_place'), []);
+});
+
+test('a bundle_place that is no text, beside no bundle of its own, records nothing', () => {
+  const none = placed({ moves: [], bundle_place: 7 });
+  assert.deepEqual(none.trims.filter((t) => t.path === 'bundle_place'), []);
+  const dropped = placed({ moves: [], bundle: { name: 'Story', parts: [] }, bundle_place: { thread: 1 } });
+  assert.equal(dropped.bundles.length, 0);
+  assert.deepEqual(dropped.trims.filter((t) => t.path === 'bundle_place'), []);
+});
+
+test('a request\'s place that is no text is no place (isPlace), at the index the request had as given', () => {
+  const c = requestsCtx();
+  const r = repairAnswer({ moves: [], requests: [{ id: 99, ruling: 'reject', line: 'No.' }, { ...grant(7), place: 5 }] }, c);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.requests.map((x) => [x.id, x.ruling, x.place]), [[7, 'fulfill', null]]);
+  assert.deepEqual(r.trims.filter((t) => /place/.test(t.path)), [{ path: 'requests[1].place', predicate: 'isPlace', before: 1, after: 0 }]);
+});
+
+test('a beat\'s bundle has no place', () => {
+  const r = placed({ moves: [] }, { ...ctx(), beats: [] } as RepairContext);
+  assert.deepEqual(r.bundles.filter((b) => b.place !== null), []);
 });

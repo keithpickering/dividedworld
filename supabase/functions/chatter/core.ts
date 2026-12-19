@@ -95,6 +95,7 @@ import {
 } from '../../../engine/system/chatter.ts';
 import { leadInMoods, type PlotRead } from '../../../engine/system/beats.ts';
 import { phaseAt } from '../../../engine/system/phases.ts';
+import { sendableMove } from '../../../engine/system/judgment.ts';
 import type { ConferredGroup } from '../../../engine/system/meeting.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
@@ -584,7 +585,7 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
       const groups = kept.groups;
       const mod = { allowance: standing.allowance, beat: standing.beat.map((b) => b.id.toLowerCase()), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards, ...(groups ? { groups: groups.facts } : {}) };
       return {
-        facts: { answering, office: 'mod', mod },
+        facts: { answering, office: 'mod', thread: planned.thread, mod },
         words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24 }),
         schema: { office: 'mod', ...(groups ? { conferred: groups.conferred } : {}) },
       };
@@ -598,7 +599,7 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
     kept.bank = bank;
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     return {
-      facts: { answering, office: 'boss', boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
+      facts: { answering, office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
       words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength }),
       schema: { office: 'boss' },
       numbers: { weeklyMoves, bankCap },
@@ -619,7 +620,7 @@ interface RulingResult {
 function rulingToWrite(answer: ChatterAnswer, read: RulingRead | null): Record<string, unknown> | null {
   const request = answer.request;
   if (!request || !read) return null;
-  return { reply: request.reply, ruling: request.ruling, move: request.move ?? null, ...(read.numbers ? { weekly_moves: read.numbers.weeklyMoves, bank_cap: read.numbers.bankCap } : {}) };
+  return { reply: request.reply, ruling: request.ruling, move: request.move ? sendableMove(request.move) : null, ...(read.numbers ? { weekly_moves: read.numbers.weeklyMoves, bank_cap: read.numbers.bankCap } : {}) };
 }
 
 /**

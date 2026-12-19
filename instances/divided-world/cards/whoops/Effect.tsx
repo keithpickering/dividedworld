@@ -1528,7 +1528,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   const coverVersion = useRef(0);
   useEffect(() => {
     if (!anyLive) { obscure(null); return; }
-    /* `exact` is a press's, a copy's and a quote's (`LayerInk.covers`, the point's own field). The reading is the engine's judging of every word, 51 points each: `coversReading` takes the cells' word where they all lie well inside the ink or well clear of it and asks `covers` only near an edge, so a judgment works out a fraction of its points. */
+    /* `exact` is a press's, a copy's and a quote's (`LayerInk.covers`, the point's own field). The reading is the engine's judging of every word, 51 points each: `coversReading` takes the cells' word where they all lie well inside the ink or well clear of it and asks `covers` only near an edge, so a judgment works out a fraction of its points. It is `covers` made faster, not a judgment of its own (`readingIsFasterAt`), so the engine judges the words once by it, for a selection, Tab and a screen reader alike. */
     const coveredAt = (exact: boolean) => (x: number, y: number) => {
       const { layers: all, built: ready, surface: el, size: sz } = now.current;
       const live = all.map((_, i) => !cleanOf(i));
@@ -1538,7 +1538,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       const px = (x - rect.left - el.clientLeft) / sz.box.w, py = (y - rect.top - el.clientTop) / sz.box.h;
       return inks.current.some((ink, i) => live[i] && (exact ? ink.covers(px, py) : ink.coversReading(px, py)));
     };
-    obscure({ version: ++coverVersion.current, at: coveredAt(true), reading: coveredAt(false) });
+    obscure({ version: ++coverVersion.current, at: coveredAt(true), reading: coveredAt(false), readingIsFasterAt: true });
   }, [anyLive, coverTick, held, size.box.w, size.box.h, size.left, size.top, surface, near, built, cleanOf, obscure]);
   useEffect(() => () => obscure(null), [obscure]);
   /*

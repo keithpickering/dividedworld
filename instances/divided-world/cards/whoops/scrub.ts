@@ -440,7 +440,7 @@ export class LayerInk {
 
   /**
    * Whether the ink hides the words at a point (shares of the box), as `covers` says, for judging a post's words for a screen reader, Tab and a selection
-   * (the cover's `reading`, Effect.tsx). The engine asks 51 points along every word (engine/ui/cards/judge.ts), so a long post is thousands of points at each
+   * (the cover's `reading`, which it marks as only a faster `at`, `readingIsFasterAt`, so the engine judges all three by it, Effect.tsx). The engine asks 51 points along every word (engine/ui/cards/judge.ts), so a long post is thousands of points at each
    * judgment, and `covers` works out each point it has not seen: the splat there, and every line near it replayed. Most of a word lies well inside the ink
    * or well clear of it, and there the cells already say: where the four cells around the point all hold ink thick enough to hide the words whether washed or
    * not, or all hold none, each by `SURE` past the threshold, the point is taken to say the same; any other point, near an edge of the ink, is asked of `covers`
