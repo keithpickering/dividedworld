@@ -1,14 +1,15 @@
 /*
  * A moment's plate and its ring's edge (MomentPlate.tsx; docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.2). The plate is the glass's own caption: the glass's ground and text, its body face
  * at the label size, the label in the strong weight, the time and the note a step quieter, Reset and the way back underlined links as moment.css draws them. One line on a desktop; on a phone it wraps,
- * the note last and to the right where there is room. Its edge is the play's ink, on the side that meets the row (the bottom). The plate stands over everything a row draws: the row's layers and covers
- * stand from 100 up (thread/cover.tsx `ROW_Z_BASE`, four levels apart) and the landing's flood is inside the row, so 200 is over them, and nothing a moment draws takes a press from it.
+ * the note last and to the right where there is room. Its edge is the play's ink, on the side that meets the row (the bottom). The plate stands over everything a row draws: it is outside the row,
+ * and the row's grid is a stacking context of its own (`.kb-act-grid { isolation: isolate }`, thread.css), so the row's layers and covers (from thread/cover.tsx `ROW_Z_BASE` up) and the landing's
+ * flood all stand inside it, and the plate's one level, positioned, is over the lot: nothing a moment draws takes a press from it.
  */
 /* world: glass */
 
 .kb-moment-plate {
   position: relative;
-  z-index: 200;
+  z-index: 1;
   box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
