@@ -43,6 +43,9 @@ function move(f: Flier, dx: number, dy: number, w: number, h: number): Flier {
 
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+/** A press is the primary pointer's main button: a right or middle click, or a second finger, is neither a hit nor a miss. */
+const primary = (e: { readonly button: number; readonly isPrimary: boolean }): boolean => e.button === 0 && e.isPrimary !== false;
+
 export default function CatchToy({ toy, reduced, random, still, spawn, setCta }: ToyProps<Extract<Toy, { kind: 'catch' }>>) {
   const sound = useSound();
   const root = useRef<HTMLDivElement>(null);
@@ -200,7 +203,7 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
           <button ref={againButton} type="button" className="dw-ad-catch-again" disabled={still} onClick={playAgain}>{WIN_WORDS.again}</button>
         </div>
       ) : (
-        <div ref={stage} className="dw-ad-stage dw-ad-catch" onPointerDown={toy.motion === 'fly' ? () => press('miss') : undefined}>
+        <div ref={stage} className={`dw-ad-stage dw-ad-catch dw-ad-catch-${toy.motion}`} onPointerDown={toy.motion === 'fly' ? (e) => { if (primary(e)) press('miss'); } : undefined}>
           <div className="dw-ad-catch-hud">
             <span>{hud}</span>
             {secs === null ? null : <span>{`TIME: ${clock(secs)}`}</span>}
@@ -229,7 +232,7 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
                 data-x={flier.x.toFixed(1)}
                 data-y={flier.y.toFixed(1)}
                 style={{ transform: `translate(${flier.x}px, ${flier.y}px)` }}
-                onPointerDown={(e) => { e.stopPropagation(); press('hit'); }}
+                onPointerDown={(e) => { e.stopPropagation(); if (primary(e)) press('hit'); }}
               >
                 {toy.sprite}
               </span>

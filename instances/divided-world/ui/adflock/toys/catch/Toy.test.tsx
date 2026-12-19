@@ -35,6 +35,8 @@ const hole = (k: number) => screen.getByRole('button', { name: new RegExp(`^Hole
 const upHole = () => screen.getByRole('button', { name: /the target is up/u });
 const elapse = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const target = () => document.querySelector('.dw-ad-catch-target') as HTMLElement;
+/** A press as a browser sends it from a mouse's main button or a first finger (jsdom's own default is not primary). */
+const PRIMARY = { isPrimary: true, button: 0 } as const;
 const swing = () => screen.getByRole('button', { name: 'Swing: hits when the target crosses the crosshair' });
 
 test('whack: six holes named by number, one of them with the target up, and the HUD', () => {
@@ -154,13 +156,22 @@ test('fly: the HUD counts CAUGHT, shows no time with no limit, and the Swing is 
   expect(swing()).toBeTruthy();
 });
 
+test('fly: a press with another mouse button, or by a pointer that is not the primary one, is neither a hit nor a miss', () => {
+  draw(DUCK);
+  fireEvent.pointerDown(target(), { ...PRIMARY, button: 2 });
+  fireEvent.pointerDown(document.querySelector('.dw-ad-stage')!, { ...PRIMARY, button: 1 });
+  fireEvent.pointerDown(document.querySelector('.dw-ad-stage')!, { isPrimary: false });
+  expect(screen.getByText('CAUGHT: 0/3')).toBeTruthy();
+  expect(played()).toEqual([]);
+});
+
 test('fly: pressing the target is a hit, and pressing the stage elsewhere is a miss', () => {
   draw(DUCK);
-  fireEvent.pointerDown(target());
+  fireEvent.pointerDown(target(), PRIMARY);
   expect(screen.getByText('CAUGHT: 1/3')).toBeTruthy();
   expect(screen.getByText('GOTCHA!')).toBeTruthy();
   expect(played()).toEqual(['adflock.bonk']);
-  fireEvent.pointerDown(document.querySelector('.dw-ad-stage')!);
+  fireEvent.pointerDown(document.querySelector('.dw-ad-stage')!, PRIMARY);
   expect(screen.getByText('*quack*')).toBeTruthy();
   expect(screen.getByText('CAUGHT: 1/3')).toBeTruthy();
   expect(played()).toEqual(['adflock.bonk', 'adflock.whiff']);
@@ -217,7 +228,7 @@ test('fly: reduced motion moves the target in jumps every 400 ms, none between',
 
 test('fly: three catches win, with the prize, the fanfare and the call to action', () => {
   const { setCta } = draw(DUCK);
-  for (let i = 0; i < 3; i++) fireEvent.pointerDown(target());
+  for (let i = 0; i < 3; i++) fireEvent.pointerDown(target(), PRIMARY);
   expect(screen.getByText(WIN_WORDS.heading)).toBeTruthy();
   expect(screen.getAllByText(DUCK.toy.prize).length).toBeGreaterThan(0);
   expect(setCta).toHaveBeenCalledWith({ words: 'CLAIM PRIZE', press: expect.any(Function) });
@@ -252,7 +263,7 @@ test('nothing keeps running after the toy goes, in play or on the prize screen',
   c.unmount();
   expect(vi.getTimerCount()).toBe(0);
   const d = draw(DUCK);
-  for (let i = 0; i < 3; i++) fireEvent.pointerDown(target());
+  for (let i = 0; i < 3; i++) fireEvent.pointerDown(target(), PRIMARY);
   expect(vi.getTimerCount()).toBe(0);
   d.unmount();
 });
