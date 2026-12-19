@@ -628,10 +628,14 @@ describe('Console Slog under a cover', () => {
     expect(held).toBe('ab '.repeat(7));
   });
 
-  test('a resize of the terminal that leaves its columns as they were is judged again, and a report of the size already judged is not', () => {
+  /*
+   * Every report is judged, the observer's first among them, as the engine judges a post's words box (judged.ts): that first report comes after the page has laid out, and a cover whose picture settles with it (Hot Box's
+   * smoke) is judged then. A report of an unchanged size was once skipped here; on the words box that left Hot Box's words open (#1990's e2e run).
+   */
+  test('a resize of the terminal that leaves its columns as they were is judged again, and so is the observer\'s first report', () => {
     measure();
     const watchers: { cb: () => void; target: Element }[] = [];
-    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); this.cb(); } unobserve() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); } unobserve() {} disconnect() {} });
     try {
       const covers = createCovers();
       covers.set('smoke', { at: (x) => x >= 150, version: 0 });
@@ -639,11 +643,11 @@ describe('Console Slog under a cover', () => {
       const spy = vi.spyOn(Range.prototype, 'getClientRects');
       const pre = document.querySelector<HTMLElement>('[data-kb-slog-out]')!;
       const report = () => act(() => { for (const w of watchers) if (w.target === pre) w.cb(); });
-      /* A report with the size the mount judged (the observer's first) judges nothing again. */
+      /* The observer's first report, at the size the mount judged. */
       let before = spy.mock.calls.length;
       report();
-      expect(spy.mock.calls.length).toBe(before);
-      /* A report from the observer on the terminal's text after its box changed. */
+      expect(spy.mock.calls.length).toBeGreaterThan(before);
+      /* A report after the terminal's box changed. */
       Object.defineProperty(pre, 'offsetWidth', { configurable: true, value: 333 });
       before = spy.mock.calls.length;
       report();

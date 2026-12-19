@@ -27,9 +27,6 @@ export interface JudgeOptions {
   readonly tabs?: boolean;
 }
 
-/** A box's size as a key: what a resize report is compared with. */
-const sizeOf = (box: HTMLElement): string => `${box.offsetWidth}x${box.offsetHeight}`;
-
 /**
  * What judging a post's words found, as drawn: whether a cover is registered at all, the stretches covered for a press and a selection (`Obscured.at`), those covered for Tab and a screen reader (`reading ?? at`; the same array while no
  * cover's `reading` is a judgment of its own: `splits`), and the edges of a stretch held for a selection (`cuts`, cover.tsx; empty while nothing is held).
@@ -102,8 +99,6 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
   const latest = useRef<Pick<Drawn, 'covered' | 'unread'>>(NOTHING_DRAWN);
   /* The words as they were when last judged: a mutation that leaves the text alone is the renderer's own cutting (or a card's drawing around the words), and is not a reason to measure. */
   const judgedText = useRef<string | null>(null);
-  /* The box's size when last judged (`sizeOf`): a resize report of that size is not a reason to measure. */
-  const judgedSize = useRef<string | null>(null);
   /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
   const touched = useRef(false);
   const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
@@ -168,7 +163,6 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
   const judge = useCallback(() => {
     if (!box) return;
     judgedText.current = box.textContent;
-    judgedSize.current = sizeOf(box);
     const all = covers.all();
     const was = shown.current;
     const old = latest.current;
@@ -329,8 +323,7 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
       stamps.push(t);
       judge();
     };
-    /* A report of the size last judged (an observer's first, as it starts) moves no word: nothing to measure. */
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (sizeOf(box) !== judgedSize.current) observed(); });
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(observed);
     resize?.observe(box);
     const mutate = new MutationObserver(() => { if (box.textContent !== judgedText.current) observed(); });
     mutate.observe(box, { childList: true, characterData: true, subtree: true });
