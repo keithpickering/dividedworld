@@ -46,4 +46,12 @@ describe('useWindowStore', () => {
     view.unmount();
     expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
   });
+
+  test('a send after the frame unmounted writes no attribute', () => {
+    const view = render(<Host />);
+    const { send } = store();
+    view.unmount();
+    send({ type: 'minimize' });
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+  });
 });

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WAY_OUT } from '../orbs/fill.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { Leaving } from '../glass/Held.tsx';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -49,7 +51,7 @@ const jobRows = (): JobRow[] => {
 
 const accountListeners = new Set<AccountListener>();
 
-function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600, boot: Boot | null = null) {
+function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600, boot: Boot | null = null, wrap: (frame: ReactNode) => ReactNode = (frame) => frame) {
   const api = {
     now: () => Date.now(),
     session: async () => ({ signedIn, account: signedIn ? 'acc' : null }),
@@ -103,7 +105,7 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
     <RouterProvider onMove={keepBoardPlace(isGlass)}>
       <KayfaProvider value={kayfa}>
         <PlayerProvider api={api}>
-          <BootProvider boot={boot}><Frame>{page}</Frame></BootProvider>
+          <BootProvider boot={boot}>{wrap(<Frame>{page}</Frame>)}</BootProvider>
         </PlayerProvider>
       </KayfaProvider>
     </RouterProvider>,
@@ -1837,6 +1839,24 @@ describe('the title bar: the frame wears it', () => {
     expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
   });
 
+  test('a frame held for the glass\'s exit and then present again shows the window open (the other way back from the glass)', async () => {
+    /* The board is held under the glass until the glass has opened (web/src/App.tsx); a Back in that time brings back the same element, not a fresh frame. */
+    let show: (on: boolean) => void = () => {};
+    const Harness = ({ frame }: { readonly frame: ReactNode }) => {
+      const [on, setOn] = useState(true);
+      show = setOn;
+      return <AnimatePresence initial={false}>{on && <Leaving key="board" holdUntil={() => () => {}}>{frame}</Leaving>}</AnimatePresence>;
+    };
+    setup(true, undefined, <p>page</p>, 'invite', 240, (id) => pub(id, id), 600, null, (frame) => <Harness frame={frame} />);
+    await hud();
+    await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('minimized');
+    act(() => show(false));
+    expect(document.querySelector('.kb-frame')).not.toBeNull();
+    act(() => show(true));
+    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+  });
+
   describe('the window\'s return and the scroll and focus it owes (the Task 3 quality review)', () => {
     /* The document's scroll, as the page would have it, and every scrollTo with whether the window was still away when it was called. */
     let y = 0;
@@ -1904,6 +1924,19 @@ describe('the title bar: the frame wears it', () => {
       expect(rule).toContain('.kb-toasts-live');
       expect(rule).toContain('.kb-toasts');
       expect(rule).not.toContain('.kb-visually-hidden');
+    });
+
+    test('the layers that follow a post are not drawn while the window is away (base.css, whoops.css)', () => {
+      const rules = (f: string) => readFileSync(join(process.cwd(), f), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+      const base = rules('engine/ui/base.css');
+      expect(base).toMatch(/:root\[data-kb-window\] canvas\.kb-shine-cling[^{}]*\{[^}]*display:\s*none/u);
+      expect(base).toMatch(/:root\[data-kb-window\] canvas\[data-kb-landing\][^{}]*\{[^}]*display:\s*none/u);
+      expect(base).toMatch(/:root\[data-kb-window\] \.kb-float[^{}]*\{[^}]*display:\s*none/u);
+      expect(base).toMatch(/:root\[data-kb-window\] \.kb-tooltip-wrap[^{}]*\{[^}]*display:\s*none/u);
+      const whoops = rules('instances/divided-world/cards/whoops/whoops.css');
+      expect(whoops).toMatch(/:root\[data-kb-window\] \.kb-whoops-cursor[^{}]*\{[^}]*display:\s*none/u);
+      /* Confetti and drips read their post once and fly free: left alone. */
+      expect(whoops).not.toMatch(/data-kb-window\][^{}]*kb-whoops-drips/u);
     });
 
     test('Minimize then the item puts the kept scroll back before paint, and focus on Minimize without scrolling', async () => {
