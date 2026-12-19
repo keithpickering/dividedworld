@@ -502,11 +502,18 @@ const THEME = {
   colors: { ground: '#000010', field: '#101020', text: '#e0e0e0', text2: '#c0c0c0', hi: '#ffffff', pale: '#ddddff', neon: '#00ff88', neonText: '#00ee77', violet: '#9966ff', ink: '#001008' },
 };
 
-test('the variant email with no reply-to address throws, and sends nothing', async () => {
-  const sent: unknown[] = [];
-  const send = variantMail(null, async (m) => { sent.push(m); }, () => 'k', THEME);
-  await assert.rejects(() => send('a@example.test'), /adminAddress is not set/);
-  assert.equal(sent.length, 0);
+test('the variant email with no reply-to address is still sent: the no-reply wording, and no reply-to (replyTo null, which the mailer sends as no header)', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  await variantMail(null, async (m) => { sent.push(m); }, () => 'k', THEME)('a@example.test');
+  assert.equal(sent.length, 1);
+  const m = sent[0]!;
+  assert.equal(m.to, 'a@example.test');
+  assert.equal(m.replyTo, null);
+  assert.equal(m.subject, 'About signing in here');
+  assert.match(m.text, /will not reach anyone right now/);
+  assert.doesNotMatch(m.text, /reply to this email/i);
+  assert.match(m.html, /will not reach anyone right now/);
+  assert.equal(m.idempotencyKey, 'kayfabb-door-k');
 });
 
 test('the variant email goes to the address with the admins as reply-to, the variant subject, a text body, an html body and a door idempotency key', async () => {
@@ -520,6 +527,7 @@ test('the variant email goes to the address with the admins as reply-to, the var
   assert.match(m.text, /already has an account/i);
   assert.match(m.html, /<html/i);
   assert.match(m.html, /already has an account/);
+  assert.match(m.text, /reply to this email from this address/);
   assert.equal(m.idempotencyKey, 'kayfabb-door-uuid-1');
 });
 

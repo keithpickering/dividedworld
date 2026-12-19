@@ -278,7 +278,9 @@ export function ipSecretOf(own: string | undefined, secret: string): string {
 
 /**
  * The variant email's composition: sent straight to the provider, so rendered with goTemplate false (an author's words may hold `{{`).
- * `replyTo` is the instance's admin address; where it is not set the mail is not sent, since "reply to this email" would reach no one.
+ * `replyTo` is the instance's admin address. Where it is not set the mail is still sent, in the wording with no reply line
+ * ('variantAddressNoReply') and with `replyTo: null`, which the mailer sends as no reply-to header at all (the interface's way to say none): the form promised nothing about whether a code was coming, so the
+ * address's owner must always get an email, and "reply to this email" would reach no one.
  * The mailer, the key and the theme come from the edge; `mail` is the door's variant mail unless a test gives another.
  */
 export function variantMail(
@@ -286,10 +288,9 @@ export function variantMail(
   send: (message: MailMessage) => Promise<unknown>,
   key: () => string,
   theme: MailTheme,
-  mail: Mail = renderDoorMail('variantAddress'),
+  mail: Mail = renderDoorMail(replyTo === null ? 'variantAddressNoReply' : 'variantAddress'),
 ): (address: string) => Promise<void> {
   return async (address) => {
-    if (replyTo === null) throw new Error('Settings.conduct.adminAddress is not set, so the variant email is not sent');
     await send({ to: address, replyTo, subject: mail.subject, text: renderText(mail), html: renderHtml(theme, mail, { goTemplate: false }), idempotencyKey: `kayfabb-door-${key()}` });
   };
 }

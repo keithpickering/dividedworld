@@ -50,9 +50,24 @@ test('the variant email says the Spec\'s words', () => {
   assert.deepEqual(texts(mail.blocks, 'paragraph'), [
     'Someone asked to sign in or sign up with this address. It matches an account that already exists here: addresses that differ only by dots, capital letters or a +tag count as one address.',
     'Sign in with the address you first used.',
-    'If you have never made an account here, reply to this email and an admin will sort it out.',
+    'If you have never made an account here, reply to this email from this address and say you are a different person. An admin can let this address have a login of its own; then ask for a code again.',
   ]);
   assert.deepEqual(texts(mail.blocks, 'note'), ['If you did not ask, you can ignore this email.']);
+});
+
+test('the variant email for an instance with no admin address has no reply line: only its third paragraph differs', () => {
+  const reply = renderDoorMail('variantAddress');
+  const none = renderDoorMail('variantAddressNoReply');
+  assert.equal(none.subject, reply.subject);
+  assert.equal(none.preheader, reply.preheader);
+  assert.deepEqual(texts(none.blocks, 'heading'), texts(reply.blocks, 'heading'));
+  assert.deepEqual(texts(none.blocks, 'note'), texts(reply.blocks, 'note'));
+  assert.deepEqual(texts(none.blocks, 'paragraph'), [
+    ...texts(reply.blocks, 'paragraph').slice(0, 2),
+    'If you have never made an account here, replying to this email will not reach anyone right now. Ask for a code again later; once the admins have a reply address set, the email you get will say how to ask them for a login.',
+  ]);
+  assert.equal(/reply to this email/i.test(everything(none)), false);
+  assert.equal(everything(none).includes('@'), false);
 });
 
 test('the variant email lays its blocks in order, and takes no fact', () => {
@@ -62,6 +77,7 @@ test('the variant email lays its blocks in order, and takes no fact', () => {
   assert.equal(blocks[blocks.length - 1]!.type, 'note');
   assert.doesNotThrow(() => renderDoorMail('variantAddress', {}));
   assert.throws(() => renderDoorMail('variantAddress', { address: 'a@b.c' }));
+  assert.throws(() => renderDoorMail('variantAddressNoReply', { address: 'a@b.c' }));
 });
 
 test('neither email holds an @ anywhere, so neither can carry an address', () => {

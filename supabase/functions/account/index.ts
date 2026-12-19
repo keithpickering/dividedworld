@@ -48,7 +48,7 @@ Deno.serve(async (request) => {
     door,
     ip: ipFrom(door.ipHeader, request.headers),
     secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
-    // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins. Built only when a variant is sent.
+    // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins; with no admin address the email is still sent, in the wording with no reply line.
     sendVariant: variantMail(replyTo, (message) => resendMailer({ env: (name) => Deno.env.get(name) }).send(message), () => crypto.randomUUID(), mailTheme),
     player: (token) => postgrest({ url: env.url, key: env.publishable, bearer: token }),
     clock,

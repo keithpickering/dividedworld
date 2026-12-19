@@ -1,5 +1,5 @@
 import { act, cleanup, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { shortTime } from '../postbit/dates.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
@@ -64,5 +64,32 @@ describe('the admin pages strip', () => {
     open(fake);
     const line = await screen.findByRole('status');
     expect(line).toHaveTextContent(`2 jobs have stopped: mail, write, since ${shortTime(isoAgo(fake, 50), fake.clock.now())}.`);
+  });
+
+  const NO_ADDRESS = 'No admin address is set (Settings.conduct.adminAddress). Until it is, nobody can reply to the moderation emails or to the door\'s variant-address email; that email tells the newcomer to ask for a code again later and to sign in with the address they first used.';
+
+  test('warns plainly, in a status, while no admin address is set', async () => {
+    const fake = world();
+    fake.seed.mailWaiting(0);
+    open(fake);
+    const warning = await screen.findByText(NO_ADDRESS);
+    expect(warning).toHaveAttribute('role', 'status');
+  });
+
+  test('shows no such warning once an admin address is set', async () => {
+    open(world());
+    await screen.findByRole('navigation', { name: 'Admin pages' });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText(/No admin address is set/u)).toBeNull();
+  });
+
+  test('shows no such warning where the read fails', async () => {
+    const fake = world();
+    fake.seed.mailWaiting(0);
+    vi.spyOn(fake, 'reportsPage').mockRejectedValue(new Error('down'));
+    open(fake);
+    await screen.findByRole('navigation', { name: 'Admin pages' });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText(/No admin address is set/u)).toBeNull();
   });
 });

@@ -1,9 +1,12 @@
 /**
  * The admin's pages, reached from each other (the booster packs design, the amendment of 2026-11-07, "the admin pages share sub-navigation"): a strip of
  * tabs under a page's lead (`Tabs as="nav"`), Moves (the queue), Reports, The machine, Trophies, Jobs and Trades, the current one marked `aria-current="page"`. While any scheduled job is stopped, a plain line over the tabs says which and since when, linking to Jobs
- * (the job health design, section 3). The Admin tab of the menu
+ * (the job health design, section 3). While the instance has no admin address (Settings.conduct.adminAddress), a second plain line says so, since moderation
+ * mail and the door's variant-address email both wait on someone being reachable by reply; the client holds no settings rows, so the strip learns it from the
+ * `addressSet` the reports read (`admin_reports`) already returns, once per page, and a read that fails or is refused shows nothing. The Admin tab of the menu
  * still opens the queue; a later admin page adds a tab here. Plain, out-of-character text like the pages around it; the strip stands in a calm of its own, as the lead above it does, so its words are legible on the smoke at a phone.
  */
+import { useEffect, useState } from 'react';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
@@ -33,10 +36,26 @@ function StoppedLine() {
   );
 }
 
+/** Said while no admin address is set. Plain and true: the variant email's no-reply wording is in engine/mail/door.ts. */
+export const NO_ADMIN_ADDRESS = 'No admin address is set (Settings.conduct.adminAddress). Until it is, nobody can reply to the moderation emails or to the door\'s variant-address email; that email tells the newcomer to ask for a code again later and to sign in with the address they first used.';
+
+function NoAddressLine() {
+  const { api } = useKayfa();
+  const [unset, setUnset] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.reportsPage().then((page) => { if (live && page !== null) setUnset(!page.addressSet); }, () => {});
+    return () => { live = false; };
+  }, [api]);
+  if (!unset) return null;
+  return <CalmRegion as="p" role="status" className="kb-admin-pages-stopped">{NO_ADMIN_ADDRESS}</CalmRegion>;
+}
+
 export function AdminPages({ current }: { readonly current: AdminPage }) {
   return (
     <>
       <StoppedLine />
+      <NoAddressLine />
       <Strip current={current} />
     </>
   );
