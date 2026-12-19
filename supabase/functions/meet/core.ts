@@ -698,8 +698,8 @@ export async function runMeeting(
         // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
         // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
-        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: { ...r.move, ...(r.place !== null ? { place: r.place } : {}) } } : {}) })) } : {}),
         // A fulfill's place rides inside its move (the move places design): the repair made "here" the request's thread, and none leaves the key out.
+        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: { ...r.move, ...(r.place !== null ? { place: r.place } : {}) } } : {}) })) } : {}),
         // The pitch, with its source as the item showed it (a feed title, or a day's year and line); none: the key is left out.
         ...(repaired.pitch ? { pitch: { staff: repaired.pitch.staff, board: repaired.pitch.board, subject: repaired.pitch.subject, interest: repaired.pitch.interest, ...pitchSource(repaired.pitch.source, titles, days) } } : {}),
         orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance })),
