@@ -18,7 +18,7 @@ const meta: Meta<typeof MomentPlate> = {
 export default meta;
 type Story = StoryObj<typeof MomentPlate>;
 
-const landed = { label: 'As it landed', at: AT, reset: none, back: none, note: true, ink: 'rgb(255, 120, 40)' } as const;
+const landed = { label: 'As it landed', at: AT, reset: none, back: none, note: true, ink: 'var(--kb-glass-salty)' } as const;
 const spun = { label: 'As it was spun', at: AT, back: none, note: true } as const;
 const present = { label: 'The present', back: none, backLabel: 'Back to the rewind' } as const;
 
