@@ -8,7 +8,7 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { isLive, landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -17,8 +17,9 @@ import { sentence } from '../glass/sentence.ts';
 import { LensHost } from './Lens.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey, usePlayer } from '../player.tsx';
-import { usePlay } from './play.tsx';
-import { buildWorld, renderIn, testCutter, testInstance } from '../test-world.tsx';
+import { PlayProvider, usePlay } from './play.tsx';
+import { buildWorld, renderIn, renderInWorld, testCutter, testInstance } from '../test-world.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps, ConfigFormProps } from './types.ts';
@@ -660,6 +661,34 @@ describe('the play form', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(here(1)).toBeNull();
     expect(heard().filter((k) => k.startsWith('card.'))).toEqual([]);
+  });
+
+  test('an instance swapped after mount is the one arming reads: its card sounds in its new flavor and is named by its new name', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const [first] = instance.cards;
+    const swapped: Instance = { ...instance, cards: [{ ...first!, alignment: 'sweet', name: 'Oops!' }] };
+    function Swap({ children }: { readonly children: ReactNode }) {
+      const k = useKayfa();
+      const [now, setNow] = useState(false);
+      return <KayfaProvider value={{ ...k, instance: now ? swapped : k.instance }}><button type="button" onClick={() => setNow(true)}>swap</button>{children}</KayfaProvider>;
+    }
+    function Pad() {
+      const play = usePlay();
+      return <button type="button" onClick={() => play?.arm('whoops')}>arm it</button>;
+    }
+    const user = userEvent.setup();
+    renderInWorld(<Swap><PlayProvider><Pad /></PlayProvider></Swap>, {
+      instance, ...CUE_WORLD,
+      seed: (fake) => { const me = fake.seed.account('me'); fake.seed.character(me, 'Pipewrench', 'face'); fake.signInAs(me); },
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    await user.click(screen.getByRole('button', { name: 'swap' }));
+    await user.click(screen.getByRole('button', { name: 'arm it' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual(['card.arm:sweet']);
+    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Oops! is armed.');
+    resetSound();
   });
 
   test.each([
