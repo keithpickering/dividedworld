@@ -28,6 +28,9 @@ test('the card cues play in the hand voice and card.arm reads a flavor, nothing 
   assert.equal(voiceOf('card.disarm'), 'hand');
   assert.equal(cueName('card.arm', flavored('pepperoni')), 'card.arm:pepperoni');
   assert.equal(cueName('card.arm', { step: 3, quadrant: 'q' }), 'card.arm');
+  assert.equal(cueName('card.arm'), 'card.arm');
+  assert.equal(cueName('card.arm', {}), 'card.arm');
+  assert.equal(cueName('card.arm', flavored('')), 'card.arm');
   assert.equal(cueName('card.disarm', flavored('sweet')), 'card.disarm');
   assert.equal(cueName('react.press', { ...flavored('sweet'), quadrant: 'q' }), 'react.press:q');
   const map = { 'card.arm:salty': 'a', 'card.arm': 'b', 'card.disarm': 'c' };
