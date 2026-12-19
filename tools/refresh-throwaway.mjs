@@ -20,7 +20,7 @@ export const MAINSTREAM = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmai
 
 /** The list text as sorted, deduplicated lowercase domains; throws, naming them, when a mainstream provider is on it. */
 export function parseList(text) {
-  const domains = [...new Set(text.split(/\r?\n/).map((l) => l.trim().toLowerCase()).filter((l) => l !== '' && !l.startsWith('#')))].sort();
+  const domains = [...new Set(text.split(/\r?\n/).map((l) => l.replace(/#.*$/u, '').trim().toLowerCase()).filter((l) => l !== ''))].sort();
   const bad = MAINSTREAM.filter((d) => domains.includes(d));
   if (bad.length > 0) throw new Error(`the fetched list contains mainstream providers (${bad.join(', ')}); nothing written`);
   if (domains.length === 0) throw new Error('the fetched list is empty; nothing written');

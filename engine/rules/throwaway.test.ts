@@ -8,6 +8,10 @@ test('a listed domain, its subdomains and its capitals are throwaways', () => {
 test('providers, look-alike suffixes, a bare domain, a dot-ended or empty domain are not', () => {
   for (const a of ['x@gmail.com', 'x@xmailinator.example', 'mailinator.com', '', '@', 'x@', 'x@com', 'x@mailinator.com.evil.test']) assert.equal(isThrowaway(a), false, a);
 });
+test('a domain written with its root dot is the same domain: the dot does not slip past the list', () => {
+  for (const a of ['x@mailinator.com.', 'x@sub.mailinator.com.', 'x@MAILINATOR.COM. ']) assert.equal(isThrowaway(a), true, a);
+  assert.equal(isThrowaway('x@gmail.com.'), false);
+});
 test('the domain is what follows the last @', () => {
   assert.equal(isThrowaway('mailinator.com@gmail.com'), false);
   assert.equal(isThrowaway('a@gmail.com@mailinator.com'), true);

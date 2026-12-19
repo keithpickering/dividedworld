@@ -29,6 +29,12 @@ test('the seven moderation templates and the link-flags alert', () => {
   assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted', 'linkFlags']);
 });
 
+test('linkFlags is a heading, two paragraphs and its note, with no button and no address', () => {
+  const m = renderMail('linkFlags', {});
+  assert.deepEqual(m.blocks.map((b) => b.type), ['heading', 'paragraph', 'paragraph', 'note']);
+  assert.equal(JSON.stringify(m).includes('@'), false);
+});
+
 test('reportRead has no slots and says the design words', () => {
   assert.deepEqual(TEMPLATES.reportRead.slots, []);
   const text = renderText(renderMail('reportRead', {}));

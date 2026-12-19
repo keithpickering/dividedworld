@@ -13,7 +13,8 @@ export function isThrowaway(address: string): boolean {
   const trimmed = address.trim().toLowerCase();
   const at = trimmed.lastIndexOf('@');
   if (at < 0) return false;
-  const labels = trimmed.slice(at + 1).split('.');
+  // A domain written with its root dot ('mailinator.com.') is the same domain and is delivered to, so the dot is dropped before the lookup.
+  const labels = trimmed.slice(at + 1).replace(/\.+$/u, '').split('.');
   for (let i = 0; i < labels.length; i++) if (LIST.has(labels.slice(i).join('.'))) return true;
   return false;
 }

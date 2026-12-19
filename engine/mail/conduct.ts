@@ -1,6 +1,6 @@
 /**
- * The moderation emails (seven, and the admins' link-flags alert) (conduct design, sections 6 and 7; plan Task 3) as typed blocks for the
- * mail shell. The words are plain, out of character and never the voice of The System or a character
+ * The moderation emails, the conduct design's seven (sections 6 and 7; plan Task 3) and the admins' link-flags alert (the one-account plan,
+ * Task 4), as typed blocks for the mail shell. The words are plain, out of character and never the voice of The System or a character
  * ("The fiction may lie; the log never does"). None names the reporter.
  *
  * A template declares its slots, and `renderMail` is strict both ways: a slot the facts lack throws, and

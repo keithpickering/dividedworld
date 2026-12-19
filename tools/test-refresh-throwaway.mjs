@@ -22,6 +22,8 @@ check('uppercase folds, duplicates drop, the result is sorted',
   JSON.stringify(parseList('Mailinator.COM\nguerrillamail.com\nmailinator.com\n')) === JSON.stringify(['guerrillamail.com', 'mailinator.com']));
 check('blank lines, comments, CRLF and padding are not domains',
   JSON.stringify(parseList('# c\r\n  b.test \r\n\r\na.test\r\n')) === JSON.stringify(['a.test', 'b.test']));
+check('a comment after a domain is not part of it',
+  JSON.stringify(parseList('a.test # a note\nb.test\t# another\n')) === JSON.stringify(['a.test', 'b.test']));
 check('a list without the mainstream providers is fine', !refuses('mailinator.com\n'));
 check('a list containing gmail.com is refused', refuses('mailinator.com\ngmail.com\n'));
 check('and in uppercase, padded', refuses('mailinator.com\n  GMAIL.com \n'));
