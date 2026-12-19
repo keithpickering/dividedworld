@@ -1,11 +1,11 @@
--- The network and vote-feeding signals, the admin reads, the alert (docs/plans/2026-12-18-one-account-plan.md, Task 2; boundary supabase/migrations/0496_link_signals.sql):
+-- The network and vote-feeding signals, the admin reads, the alert (docs/plans/2026-12-18-one-account-plan.md, Task 2; boundary supabase/migrations/0498_link_signals.sql):
 -- note_network, flag_vote_feeding, admin_links, close_link_flag, remove_known_link, the alert on link_flags and the doors. One file, one case: it raises an exception when a
--- check fails. The tables it reads from (link_flags, link_flag_closes, known_links) are migration 0495's.
+-- check fails. The tables it reads from (link_flags, link_flag_closes, known_links) are migration 0497's.
 --
 -- How the file stands things up. Every scenario makes accounts of its own (a label each), so a flag one scenario raised is never another's. The scenarios that read the
 -- whole of admin_links empty the flag and known-link tables first (`clear`). A vote is a row of `reactions` written by hand (`react`) with the created_at the case names,
 -- against Acts that tests.post writes. The window's end is now(), which is fixed for the file's transaction, so "a day before it" is `now() - interval '1 day'`.
--- The settings rows a case writes are whole (0496 holds the shape of both), and are removed again after the case.
+-- The settings rows a case writes are whole (0498 holds the shape of both), and are removed again after the case.
 --
 -- Not decided by the Spec, so not asserted: a reaction on an Act of a staff character (it has no account), what `by` is on a known link, the words of a refusal, what
 -- as_ the other flags of a pair get when one closes it as known (only that they are closed), the shape of `at` in the page, the page when a flag's account has no character

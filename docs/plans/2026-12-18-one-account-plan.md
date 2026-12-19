@@ -30,15 +30,15 @@ over every new path: Task 5's tests compare an address with a login and one with
 the fold. Nothing in #1494 is merged or copied by this build; the PR says that whichever of the two lands second takes
 the checks out of its own code.
 
-## Task 1. One address, one login: migration 0495
+## Task 1. One address, one login: migration 0497
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0495_one_address.sql` (new), `supabase/tests/0495-one-address.sql` (new, the builder's).
+**Files:** `supabase/migrations/0497_one_address.sql` (new), `supabase/tests/0497-one-address.sql` (new, the builder's).
 The header comment carries the design's sections 2 and 3 reasoning: the fold lives in SQL alone, the unique constraint
 is the race guard, and why the address key is a plain digest and the IP key an HMAC.
 
-Boundary: supabase/migrations/0495_one_address.sql
+Boundary: supabase/migrations/0497_one_address.sql
 
 Spec:
 
@@ -98,19 +98,19 @@ door_check(address text) returns text
 - A second login with a variant address, inserted into `auth.users` directly, fails with a unique violation and
   leaves no login.
 
-Acceptance: `supabase/tests/0495-one-address.acceptance.sql`
+Acceptance: `supabase/tests/0497-one-address.acceptance.sql`
 
-## Task 2. The network and vote-feeding signals, the admin reads, the alert: migration 0496
+## Task 2. The network and vote-feeding signals, the admin reads, the alert: migration 0498
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0496_link_signals.sql` (new), `supabase/tests/0496-link-signals.sql` (new). It widens
+**Files:** `supabase/migrations/0498_link_signals.sql` (new), `supabase/tests/0498-link-signals.sql` (new). It widens
 `mail_outbox`'s template check with `'linkFlags'` (the check is in `0341_conduct_mail.sql`; replace it by name). It
 copies `settings_held` whole from its latest (find it: `grep -ln "function public.settings_held" supabase/migrations/*.sql | tail -1`)
 and adds the `door` and `linkSignals` cases, holding Task 3's shapes; `supabase/tests/0079-settings-held.sql` gains
 their poisons and goods (#1494's build met this).
 
-Boundary: supabase/migrations/0496_link_signals.sql
+Boundary: supabase/migrations/0498_link_signals.sql
 
 Spec:
 
@@ -161,7 +161,7 @@ remove_known_link(a uuid, b uuid) returns void
 - Network examples: accounts X and Y each sign in once with key `k` → one flag (X, Y), evidence `sign_ins` 2. A third
   sign-in by X with `k` raises nothing while it is open. A row 31 days old is pruned and counts for nothing.
 
-Acceptance: `supabase/tests/0496-link-signals.acceptance.sql`
+Acceptance: `supabase/tests/0498-link-signals.acceptance.sql`
 
 ## Task 3. The two settings
 
