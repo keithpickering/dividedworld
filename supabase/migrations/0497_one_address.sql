@@ -146,7 +146,11 @@ declare
   holder uuid;
 begin
   if nullif(btrim(address, E' \t\r\n'), '') is null then return 'none'; end if;
-  if exists (select 1 from auth.users where lower(btrim(email, E' \t\r\n')) = lower(btrim(address, E' \t\r\n'))) then return 'same'; end if;
+  -- GoTrue stores an address lowercased and trimmed, so the stored email is compared to the folded-in-case ask as it stands. That is
+  -- a plain equality on email with is_sso_user = false, which is what Supabase's own users_email_partial_key (unique on (email) where
+  -- is_sso_user = false) serves: one index probe, not a scan of every login. Wrapping the column in lower(btrim(...)) would reach no
+  -- index on auth.users, which is not ours to alter. A login the backfill left without a login_keys row still answers here.
+  if exists (select 1 from auth.users where email = lower(btrim(address, E' \t\r\n')) and is_sso_user = false) then return 'same'; end if;
   select login into holder from login_keys where key = address_key(address);
   if holder is null then return 'none'; end if;
   -- One lock on the account, so two variant asks at once raise one flag.

@@ -181,3 +181,29 @@ begin
   perform door_check('dcholder+c@gmail.com');
   perform pg_temp.expect((select count(*) from link_flags where a = holder) = 2, 'a new flag after the close');
 end $$;
+
+-- ---- door_check's read of auth.users is served by an index, not a scan of every login ----
+-- It runs on every sign-in and sign-up ask, so a read that grows with the number of logins is a read that grows with the instance.
+-- The plan is taken for the statement as door_check holds it (read from the function's own source, so the guard cannot drift from
+-- it), as a generic plan with the sequential scan off: on a table this small the planner scans whatever the indexes are, so the
+-- question is whether an index can serve the read at all. A plan that says "Seq Scan on users" has none.
+do $$
+declare
+  src text;
+  q text;
+  ln record;
+  plan text := '';
+begin
+  insert into auth.users (email) select 'plan.guard' || n || '@example.org' from generate_series(1, 3000) n;
+  analyze auth.users;
+  select regexp_replace(substring(prosrc from '(select 1 from auth\.users where .*?)\) then return ''same'''), '\maddress\M', '$1', 'g') into q
+    from pg_proc where proname = 'door_check' and pronamespace = 'public'::regnamespace;
+  perform pg_temp.expect(q is not null, 'the same-address read of auth.users was found in door_check''s source');
+  set local enable_seqscan = off;
+  set local plan_cache_mode = force_generic_plan;
+  execute 'prepare plan_guard(text) as ' || q;
+  for ln in execute 'explain execute plan_guard(''plan.guard77@example.org'')' loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
+  deallocate plan_guard;
+  perform pg_temp.expect(plan !~ 'Seq Scan on users', 'door_check reads auth.users through an index: ' || plan);
+  perform pg_temp.expect(plan ~ 'Index', 'the plan names an index: ' || plan);
+end $$;
