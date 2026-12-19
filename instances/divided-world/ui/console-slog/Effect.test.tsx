@@ -766,6 +766,68 @@ describe('Console Slog under a cover that reads differently from its press (Hot 
     letGo();
     expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
   });
+
+  test('a held piece stays its own though the words beside it come to look as it does, and a cut it needed goes once the selection moves on', () => {
+    measure();
+    const { covers, t, again } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    const piece = document.querySelector<HTMLElement>('[data-kb-slog-shown] [data-kb-slog-at="12"]')!;
+    expect(piece.hasAttribute('data-kb-unread') && !piece.hasAttribute('data-kb-covered')).toBe(true);
+    const node = piece.firstChild!;
+    window.getSelection()!.setBaseAndExtent(node, 0, node, 2);
+    /* The sweep and the clearing now start at the left edge: the words before the held piece become unread and selectable, as it is. */
+    t.sweep = 0; t.clear = [0, 210];
+    again();
+    expect(piece.isConnected).toBe(true);
+    expect(piece.getAttribute('data-kb-slog-at'), 'the held piece is not merged into the words before it').toBe('12');
+    expect(piece.textContent).toBe('ab ab ab ');
+    expect(piece.firstChild).toBe(node);
+    const before = document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="0"]')!;
+    expect(before.hasAttribute('data-kb-unread') && !before.hasAttribute('data-kb-covered')).toBe(true);
+    /* The selection moves to the covered words past the clearing: the held edge at 12 is no longer needed, and the words from 0 are one piece. */
+    const past = document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="21"]')!.firstChild!;
+    window.getSelection()!.setBaseAndExtent(past, 0, past, 2);
+    act(() => { document.dispatchEvent(new Event('selectionchange')); });
+    expect(document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="12"]')).toBeNull();
+    expect(document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="0"]')!.textContent).toBe('ab '.repeat(7));
+  });
+
+  test('an edit to the post under a standing cover judges the new words', async () => {
+    measure();
+    const { covers } = hot();
+    /* Nine characters, all short of the sweep: nothing is held, so nothing is cut. */
+    const { again } = mount({ body: 'ab '.repeat(3), covers });
+    slow(9);
+    expect(document.querySelector('[data-kb-slog-out] [data-kb-unread]')).toBeNull();
+    again('ab '.repeat(40));
+    /* The terminal's text changed: the words are judged again once the change is heard, the untyped ones past the sweep among them. */
+    await act(async () => { await Promise.resolve(); });
+    const rest = [...document.querySelectorAll('[data-kb-slog-rest] [data-kb-unread]')].map((e) => e.textContent).join('');
+    expect(rest.startsWith('ab ab ')).toBe(true);
+    expect(document.querySelector('[data-kb-slog-rest] [data-kb-slog-at="9"]')?.hasAttribute('data-kb-unread')).toBe(false);
+  });
+
+  test('a resize judges at once each time, while no more than four come in a tenth of a second', () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    measure();
+    const watchers: { cb: () => void; target: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); } unobserve() {} disconnect() {} });
+    try {
+      const { covers } = hot();
+      mount({ body: 'ab '.repeat(40), covers });
+      const pre = document.querySelector<HTMLElement>('[data-kb-slog-out]')!;
+      const spy = vi.spyOn(Range.prototype, 'getClientRects');
+      for (let width = 300; width < 306; width++) {
+        act(() => { vi.advanceTimersByTime(150); });
+        Object.defineProperty(pre, 'offsetWidth', { configurable: true, value: width });
+        const before = spy.mock.calls.length;
+        act(() => { for (const w of watchers) if (w.target === pre) w.cb(); });
+        expect(spy.mock.calls.length, `the resize to ${width} px is judged at once`).toBeGreaterThan(before);
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
 });
 
 describe('Console Slog in its monitor', () => {
