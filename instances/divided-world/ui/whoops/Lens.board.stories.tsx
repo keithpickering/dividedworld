@@ -106,8 +106,10 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
         fake.clock.advance(MINUTE);
         fake.seed.card(long, target.id, hold, { message: 'required reading', ...(ended ? { ends: new Date(fake.clock.now() + 30 * MINUTE).toISOString() } : {}) });
       };
-      if (stickAround && earlier) longName();
-      fake.clock.advance(MINUTE);
+      if (stickAround && earlier) {
+        longName();
+        fake.clock.advance(MINUTE);
+      }
       const top = fake.seed.card(gloomba, target.id, whoops, { layer: 3, config: { color: YELLOW, seed: 303 }, message: 'fine, I\'ll do it myself' });
       /*
        * Five kinds on the post (board 28): a play of each of the instance's other three cards, so the Lens's tab strip has more than it shows. Billing puts the
