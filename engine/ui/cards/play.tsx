@@ -19,9 +19,11 @@
  * form itself is `PlayForm`, opened here so it stands over whichever page the player is on, and so a
  * post that is no longer on screen when the play lands does not take the form down with it.
  *
- * Arming and putting back sound, in the glass's feel and asked in `apply` (the one place every way of arming or putting back passes, never in a state updater, which
- * StrictMode runs twice): `card.arm` in the card's flavor when a card other than the armed one is armed, `card.disarm` when the armed one is put back. A card played
- * or spent (`setArmed(null)` after it) and an account change put nothing back by a press, so they stay silent.
+ * Arming and putting back sound, in the glass's feel, asked in `apply`: the one place every way
+ * of arming or putting back passes, and never a state updater, which StrictMode runs twice.
+ * `card.arm` sounds in the card's flavor when a card other than the armed one is armed, and
+ * `card.disarm` when the armed one is put back. A card played or spent (`setArmed(null)` after
+ * it) and an account change put nothing back by a press, so they stay silent.
  *
  * All of it is the signed-in account's: the armed card, the open form and what was
  * said are kept with the account they were made for and read against the account signed in now, so

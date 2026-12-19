@@ -120,7 +120,8 @@ beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+/* The sound cases set an Interface preference and unlock the mixer; this puts both back even when one of them fails. */
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); resetSound(); });
 
 /* The owner: "why do we have "Play card" in this row at all anymore? It's a game act so it should be Glass": a card is played from the hand, armed, on the glass tile; no post's row offers it. */
 describe('the post offers no "Play card"', () => {
@@ -644,7 +645,7 @@ describe('the play form', () => {
     expect(played.payload).toMatchObject({ card: 'whoops', layer: 1, message: 'you dropped your ink', config: { color: '#19e3ff' } });
   });
 
-  test('a card played sounds neither card.arm nor card.disarm after its arming: the put-back that follows a play is silent', async () => {
+  test('the arming sounds once; the play and the put-back that follows it sound neither card.arm nor card.disarm', async () => {
     resetSound();
     setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
     const user = userEvent.setup();
@@ -659,7 +660,6 @@ describe('the play form', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(here(1)).toBeNull();
     expect(heard().filter((k) => k.startsWith('card.'))).toEqual([]);
-    resetSound();
   });
 
   test.each([
@@ -1136,11 +1136,12 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
     await onPost(CUE_WORLD);
     const flavor = withTagger.cards.find((c) => c.key === 'spray')!.alignment;
     const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    const cards = () => { const got = heard().filter((k) => k.startsWith('card.')); return got; };
+    const cards = () => heard().filter((k) => k.startsWith('card.'));
     await armTagger(user);
     await user.click(within(post(2)).getByRole('button', { name: 'Play Tagger on post 2' }));
     await user.click(await screen.findByRole('button', { name: 'Scribble' }));
     await settle();
+    /* What the first arming sounded is read off here, so the asserts below hear only what follows it. */
     cards();
     await user.click(handButton());
     await user.click(within(drawer()).getAllByRole('button', { name: /^Spray, / })[0]!);
@@ -1155,7 +1156,6 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
     await user.click(within(await screen.findByRole('dialog', { name: 'Leave?' })).getByRole('button', { name: 'Leave' }));
     await settle();
     expect(cards()).toEqual([`card.arm:${flavor}`]);
-    resetSound();
   });
 
   test('a second card replaces the first compose, after the same ask: the other posts offer nothing while one is open', async () => {
