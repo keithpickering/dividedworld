@@ -1,0 +1,26 @@
+/*
+ * The caption's travel (Zoom.tsx; the window toy's design, section 5): one fixed box in the title bar's gradient, the player's two colors where
+ * they have set them and Windows' own where not (titlebar.css reads the same two properties, with the same fallbacks). It has no words and takes
+ * no press, and stands at the title bar's layer, one over where a finger presses (frame.css), so it passes over the page and the toolbar it
+ * leaves and arrives at. It is invisible until Zoom.tsx marks it zooming, and its place is the animation's alone.
+ */
+/* world: board */
+.kb-zoom {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  z-index: 25;
+  opacity: 0;
+  background-image: linear-gradient(to right, var(--kb-titlebar-from, var(--kb-titlebar-default-from)), var(--kb-titlebar-to, var(--kb-titlebar-default-to)));
+  border: 1px solid var(--kb-meter-lo);
+}
+.kb-zoom[data-kb-zooming] { opacity: 1; }
+@media (pointer: coarse) {
+  .kb-zoom { z-index: 26; }
+}
