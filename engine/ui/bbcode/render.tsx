@@ -25,7 +25,7 @@ import { actLoader } from '../thread/locate.tsx';
 import { Mini } from '../mini.tsx';
 import { Link } from '../router.tsx';
 import { Video } from './Video.tsx';
-import { useCoverPieces, type CoverState, type CoveredRange } from './cover.tsx';
+import { coverAttrs, firstCoveredAfter, useCoverPieces, type CoverState, type CoveredRange } from './cover.tsx';
 import { SecretGlyph, splitSecrets, useSecrets, type SecretEntry, type Piece } from '../emoji/SecretEmoji.tsx';
 import { usePictureLoading } from '../pictures.ts';
 import './bbcode.css';
@@ -190,19 +190,6 @@ function cutsBetween(layered: Layered, lo: number, hi: number): number[] {
   return y.length === 0 ? x : [...new Set([...x, ...y])].sort((p, q) => p - q);
 }
 
-/** The index of the first covered range that ends after `o`, in ranges that are ascending and do not overlap, or their count when none does. */
-function firstCoveredAfter(ranges: readonly CoveredRange[], o: number): number {
-  let [lo, hi] = [0, ranges.length];
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (ranges[mid]![1] <= o) lo = mid + 1; else hi = mid; }
-  return lo;
-}
-
-/** Whether the character at `o` lies in a covered range. */
-function isCoveredAt(ranges: readonly CoveredRange[], o: number): boolean {
-  const r = ranges[firstCoveredAfter(ranges, o)];
-  return r !== undefined && r[0] <= o;
-}
-
 /** The offsets a covered range of `ranges` starts or ends at inside `from` to `to` (exclusive of both), ascending. */
 function rangeCuts(ranges: readonly CoveredRange[], from: number, to: number): number[] {
   const found: number[] = [];
@@ -225,22 +212,6 @@ function cutsOf(layered: Layered, from: number, to: number, stands: boolean): nu
     if (found.length > 0) return [...new Set([...inner, ...found])].sort((p, q) => p - q).concat(to);
   }
   return [...inner, to];
-}
-
-/**
- * What a piece at `o` carries, by the two judgments (cover.tsx). Covered for a selection (`at`): `data-kb-covered` (bbcode.css leaves it out of a selection) and `data-kb-quotable="hidden"`. Covered for Tab and a screen reader
- * (`reading`): `data-kb-unread` and `aria-hidden`, and where it is open for a selection, `data-kb-quotable="shown"`, so a quote or a copy of clearing words is not emptied by the `aria-hidden`
- * (the copy walk applies its own judgment of `at` when the copy is made, shown.ts).
- */
-function coverAttrs(cover: Pick<CoverState, 'covered' | 'unread'>, o: number): Record<string, string | boolean> | null {
-  const selectable = !isCoveredAt(cover.covered, o);
-  const unread = isCoveredAt(cover.unread, o);
-  if (selectable && !unread) return null;
-  return {
-    ...(selectable ? null : { 'data-kb-covered': '' }),
-    ...(unread ? { 'data-kb-unread': '', 'aria-hidden': true } : null),
-    'data-kb-quotable': selectable ? 'shown' : 'hidden',
-  };
 }
 
 /**

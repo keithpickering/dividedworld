@@ -316,21 +316,21 @@ function rangesOf(sel: Selection | null, caret: boolean): Range[] {
 }
 
 /**
- * The stretch of the visible text that the selection `sel` lies on in the words under `root`, in the offsets of the pieces the renderer tagged (`[data-kb-at]`): from the start of the first piece it touches to the end of the last
+ * The stretch of the visible text that the selection `sel` lies on in the words under `root`, in the offsets of the pieces the renderer tagged (`[data-kb-at]`, or a redrawer's `attr`): from the start of the first piece it touches to the end of the last
  * (a piece's `-end`, or its start and its words' length). From 0 where it starts before `root`, and to the end (`Infinity`) where it ends after it. Null when it touches no piece: nothing need be held. A caret counts only when
  * `caret` says so (see `rangesOf`).
  */
-export function heldStretch(root: HTMLElement, sel: Selection | null, caret: boolean): readonly [number, number] | null {
+export function heldStretch(root: HTMLElement, sel: Selection | null, caret: boolean, attr = 'data-kb-at'): readonly [number, number] | null {
   let lo = Infinity;
   let hi = -Infinity;
   for (const range of rangesOf(sel, caret)) {
     if (!range.intersectsNode(root)) continue;
     if (!root.contains(range.startContainer)) lo = 0;
     if (!root.contains(range.endContainer)) hi = Infinity;
-    for (const piece of Array.from(root.querySelectorAll<HTMLElement>('[data-kb-at]'))) {
+    for (const piece of Array.from(root.querySelectorAll<HTMLElement>(`[${attr}]`))) {
       if (!range.intersectsNode(piece)) continue;
-      const start = Number(piece.getAttribute('data-kb-at'));
-      const end = piece.getAttribute('data-kb-at-end');
+      const start = Number(piece.getAttribute(attr));
+      const end = piece.getAttribute(`${attr}-end`);
       lo = Math.min(lo, start);
       hi = Math.max(hi, end === null ? start + (piece.textContent?.length ?? 0) : Number(end));
     }
