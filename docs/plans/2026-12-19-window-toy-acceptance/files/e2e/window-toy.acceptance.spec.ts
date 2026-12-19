@@ -38,6 +38,8 @@ test('Minimize: the window goes to an item, the HUD and the desktop stay', async
   await openThread(page);
   const where = page.url();
   await page.evaluate(() => window.scrollTo(0, 600));
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await expectAway(page);
@@ -52,6 +54,8 @@ test('The item restores: the same page, the same scroll, focus back on Minimize'
   await openThread(page);
   const where = page.url();
   await page.evaluate(() => window.scrollTo(0, 600));
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await item(page).click(T);
@@ -69,6 +73,8 @@ test('The item restores: the same page, the same scroll, focus back on Minimize'
 test('The icon, by mouse: one click selects it, a double click opens the window', async ({ page }) => {
   await openThread(page);
   const where = page.url();
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await expect(icon(page)).toBeVisible(T);
@@ -84,6 +90,8 @@ test('The icon, by mouse: one click selects it, a double click opens the window'
 
 test('The icon, by keyboard: Enter on it opens the window', async ({ page }) => {
   await openThread(page);
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await icon(page).focus(T);
@@ -113,6 +121,8 @@ test.describe('a phone', () => {
 
   test('tapping Minimize shows the item and the icon, one tap on the icon opens the window', async ({ page }) => {
     await openThread(page);
+    /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+    await expect(caption(page, 'Minimize')).toBeEnabled(T);
     await caption(page, 'Minimize').tap();
     await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
     await expect(page.locator('.kb-desktop')).toBeAttached(T);
@@ -126,6 +136,8 @@ test.describe('a phone', () => {
 
 test('Not kept: a reload while minimized opens the window', async ({ page }) => {
   await openThread(page);
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await page.reload();
@@ -138,6 +150,8 @@ test.describe('a wide screen', () => {
 
   test('Under the window: the icon stands at the window\'s left edge, 160px in', async ({ page }) => {
     await openThread(page);
+    /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+    await expect(caption(page, 'Minimize')).toBeEnabled(T);
     await caption(page, 'Minimize').click();
     await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
     await expect(icon(page)).toBeVisible(T);

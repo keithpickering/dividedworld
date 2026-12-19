@@ -30,6 +30,8 @@ const expectOpen = async (page: Page) => {
 
 test('Back from minimized: the board, with the window open', async ({ page }) => {
   const { board } = await openThread(page);
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await page.goBack();
@@ -59,6 +61,8 @@ test('Forward again: the entry Close made does not close the window', async ({ p
 
 test('The HUD works: Esc with focus on the item opens the glass', async ({ page }) => {
   await openThread(page);
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await page.locator('button.kb-taskbar-item').focus(T);
@@ -68,6 +72,8 @@ test('The HUD works: Esc with focus on the item opens the glass', async ({ page 
 
 test('And back from the glass: the thread, with the window open', async ({ page }) => {
   const { thread } = await openThread(page);
+  /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
+  await expect(caption(page, 'Minimize')).toBeEnabled(T);
   await caption(page, 'Minimize').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'minimized', T);
   await page.locator('button.kb-taskbar-item').focus(T);
