@@ -47,6 +47,14 @@ test('whack: six holes named by number, one of them with the target up, and the 
   expect(screen.getByText('TIME: 0:15')).toBeTruthy();
 });
 
+test('whack: the sprite shows in the hole the target is up in, and the other holes are empty', () => {
+  draw(PUNCH);
+  expect(upHole().textContent).toBe(PUNCH.toy.sprite);
+  const down = screen.getAllByRole('button', { name: /^Hole \d of 6$/u });
+  expect(down).toHaveLength(5);
+  for (const b of down) expect(b.textContent).toBe('');
+});
+
 test('whack: pressing the hole the target is up in is a hit with its words and a bonk', () => {
   draw(PUNCH);
   fireEvent.click(upHole());
