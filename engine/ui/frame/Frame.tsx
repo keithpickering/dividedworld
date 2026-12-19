@@ -39,6 +39,9 @@ import { WindowScrollbar } from './WindowScrollbar.tsx';
 import { documentSource } from './scroll-source.ts';
 import { TitleBar } from './TitleBar.tsx';
 import { useFullScreen } from './fullscreen.ts';
+import { engineFlags } from '../../flags.ts';
+import { WHERE } from '../where.ts';
+import { useOpenMenu } from './open-menu.ts';
 import { WindowCtx, useWindowStore } from './window.tsx';
 import { useWindowActive } from './window-active.ts';
 import { useShownTitle } from '../title.ts';
@@ -182,10 +185,18 @@ export function Frame({ children }: { readonly children: ReactNode }) {
    */
   const onSearch = path === '/search';
   const box = session.signedIn && !onSearch;
-  /* The window's title bar (TitleBar.tsx): the page's title, in front unless the window has lost focus or a modal is open. Maximize is Full Screen (it moved from the toolbar). Minimize and Close are the window's own (window.tsx): Minimize takes the page to the taskbar item and Close takes it to the desktop, at the Index; the HUD's Menu is the pause menu's, not Close's. All three are drawn signed out too. */
+  /*
+   * The window's title bar (TitleBar.tsx): the page's title, in front unless the window has lost focus or a modal is open. Maximize is Full Screen (it moved from the toolbar).
+   * With the `window-toy` flag lit (tests, the dev server, the e2e build), Minimize and Close are the window's own (window.tsx): Minimize takes the page to the taskbar item and
+   * Close takes it to the desktop, at the Index; the HUD's Menu is the pause menu's, not Close's. All three are drawn signed out too. While the flag is dark (every deployed
+   * build) the bar is what it was before the toy: Minimize is drawn disabled, and Close is the pause menu's, drawn only where the HUD's Menu is (signed in). The window then
+   * never leaves `open`, so the desktop, its icon and the taskbar item, the status line's words and the away CSS never show. The plan's last PR lifts the flag.
+   */
   const title = useShownTitle();
   const active = useWindowActive();
   const fullScreen = useFullScreen();
+  const windowToy = engineFlags.lit('window-toy', WHERE);
+  const { open: openMenu } = useOpenMenu();
   /* The window's drawn scrollbar reads the document's scroll (WindowScrollbar.tsx); it is drawn only while the board is windowed. */
   const scroll = useMemo(() => documentSource(), []);
 
@@ -203,7 +214,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               the page's landed glitter and the posts paint over it by tree order. An element, since axe cannot read a pseudo-element's background and reports every
               text over one as unreadable. It is hidden from the tree and takes no press. */}
           <div className="kb-frame-ground" aria-hidden="true" />
-          <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onMinimize={minimize} onClose={close} />
+          <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onMinimize={windowToy ? minimize : undefined} onClose={windowToy ? close : session.signedIn ? openMenu : undefined} />
           <Toolbar />
           {/* Outside every jolted part, so a jolt never shakes the bar the reader holds. */}
           <WindowScrollbar source={scroll} />
