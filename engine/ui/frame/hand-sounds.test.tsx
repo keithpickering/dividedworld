@@ -32,7 +32,7 @@ const mine = (id: string, name: string): MyCharacter => ({
 });
 
 
-function world(cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cues) {
+function world(cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cues, sealedPacks: unknown[] = []) {
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
@@ -41,6 +41,7 @@ function world(cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cu
     myCharacters: async () => [mine('a', 'Pipewrench')],
     wallet: async () => ({ balance: 240, cap: 600 }),
     myCards: async () => HELD,
+    sealedPacks: async () => sealedPacks,
     estimate: async () => ({ entries: [], lines: [], asOf: null, freshAfter: null }),
     characters: vi.fn(async () => []),
     boards: async () => [],
@@ -59,6 +60,7 @@ function world(cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cu
         { key: 'whoops', name: 'Whoops!', alignment: 'salty', rarity: 'common', playPrice: () => 0 },
         { key: 'stick-around', name: 'Stick Around', alignment: 'sweet', rarity: 'common', playPrice: () => 0 },
       ],
+      packs: [{ key: 'starter', contents: ['whoops', 'stick-around'] }],
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
     },
@@ -68,8 +70,8 @@ function world(cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cu
   return { api, kayfa };
 }
 
-function setup(page = <p>page</p>, strict = false, cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cues) {
-  const { kayfa, api } = world(cues);
+function setup(page = <p>page</p>, strict = false, cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cues, sealedPacks: unknown[] = []) {
+  const { kayfa, api } = world(cues, sealedPacks);
   const tree = (
     <RouterProvider>
       <KayfaProvider value={kayfa}>
@@ -99,8 +101,11 @@ function setupHud(strict: boolean) {
   render(strict ? <StrictMode>{tree}</StrictMode> : tree);
 }
 
-const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-const sounded = async () => { await settle(); return heard(); };
+const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const sounded = async (ms = 20) => { await settle(ms); return heard(); };
+/** The time a deal or a gather of the two kinds held takes to tick, with room to spare (the stagger is under 500ms). */
+const DEAL_MS = 700;
+const TICKS = ['fill.text:0', 'fill.text:1'];
 const handButton = () => screen.findByRole('button', { name: /^Hand, 3 postcards/u });
 const STICK = /^Stick Around, Sweet, Cast, common postcard/u;
 const card = (name: RegExp) => within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name });
@@ -125,46 +130,49 @@ describe('the signed-in HUD warms the pane\'s cues', () => {
 
 describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the hand\'s sounds at %s motion (feel: %s)', (motion, variant) => {
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', motion); });
-  const open = [`pane.open:${variant}`];
-  const close = [`pane.close:${variant}`];
+  /* At full motion the cards are dealt and gathered, and each ticks as it goes; at reduced motion they are there at once and nothing ticks. */
+  const ticks = motion === 'full' ? TICKS : [];
+  const wait = motion === 'full' ? DEAL_MS : 20;
+  const open = [`pane.open:${variant}`, ...ticks];
+  const close = [`pane.close:${variant}`, ...ticks];
 
   test.each([[false], [true]])('the hand button opens it with pane.open once and closes it with pane.close once (StrictMode %s)', async (strict) => {
     setup(<p>page</p>, strict);
     const hand = await handButton();
-    await sounded();
+    await sounded(wait);
     heard();
     await userEvent.click(hand);
-    expect(await sounded()).toEqual(open);
+    expect(await sounded(wait)).toEqual(open);
     await userEvent.click(hand);
-    expect(await sounded()).toEqual(close);
+    expect(await sounded(wait)).toEqual(close);
   });
   test('the hand button\'s key opens it with pane.open once', async () => {
     setup();
     (await handButton()).focus();
     heard();
     await userEvent.keyboard('{Enter}');
-    expect(await sounded()).toEqual(open);
+    expect(await sounded(wait)).toEqual(open);
   });
   test('Esc closes it with pane.close once', async () => {
     setup();
     await userEvent.click(await handButton());
-    await sounded();
+    await sounded(wait);
     await userEvent.keyboard('{Escape}');
-    expect(await sounded()).toEqual(close);
+    expect(await sounded(wait)).toEqual(close);
   });
   test('a card picked closes it with pane.close once', async () => {
     setup();
     await userEvent.click(await handButton());
-    await sounded();
+    await sounded(wait);
     await userEvent.click(card(STICK));
-    expect(await sounded()).toEqual(close);
+    expect(await sounded(wait)).toEqual(close);
   });
   test('a press on the backdrop closes it with pane.close once', async () => {
     setup();
     await userEvent.click(await handButton());
-    await sounded();
+    await sounded(wait);
     fireEvent.pointerDown(document.querySelector('.kb-hand-backdrop')!, { button: 0 });
-    expect(await sounded()).toEqual(close);
+    expect(await sounded(wait)).toEqual(close);
   });
 });
 
@@ -179,7 +187,7 @@ describe('the hand\'s sounds, the rest', () => {
     document.documentElement.setAttribute('data-kb-motion', 'full');
     setupHud(strict);
     await userEvent.click(await handButton());
-    expect(await sounded()).toEqual(['pane.open:smooth']);
+    expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', ...TICKS]);
     await userEvent.click(screen.getByRole('button', { name: 'remount hud' }));
     expect(screen.getByRole('dialog', { name: 'Your hand' })).toBeTruthy();
     expect(await sounded()).toEqual([]);
@@ -190,5 +198,56 @@ describe('the hand\'s sounds, the rest', () => {
     await userEvent.click(await handButton());
     await userEvent.keyboard('{Escape}');
     expect(await sounded()).toEqual([]);
+  });
+});
+
+describe('the deal\'s ticks, how they are started and ended', () => {
+  beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); });
+  const press = (el: HTMLElement) => act(() => { fireEvent.click(el); });
+
+  test('a close begun before the opening\'s ticks are done ends them and starts its own', async () => {
+    setup();
+    const hand = await handButton();
+    await sounded(DEAL_MS);
+    /* Both presses land within the first beat, so the opening's second tick (30ms) is still pending when the close begins: it never sounds, and the close's own two do. */
+    await press(hand);
+    await press(hand);
+    expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', 'fill.text:0', 'pane.close:smooth', ...TICKS]);
+  });
+  test('an unmount ends the ticks that are still pending', async () => {
+    setup();
+    const hand = await handButton();
+    await sounded(DEAL_MS);
+    await press(hand);
+    cleanup();
+    /* The opening's first tick is at 0ms and had sounded by the unmount; the second, 30ms later, never does. */
+    expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', 'fill.text:0']);
+  });
+  test('a sealed pack in the hand ticks as a card does', async () => {
+    setup(<p>page</p>, false, CUE_WORLD.glassSounds.cues, [{ pack: 'p0', kind: 'starter', at: '2026-11-18T00:00:00Z' }]);
+    await userEvent.click(await screen.findByRole('button', { name: /^Hand, 3 postcards, 1 sealed pack/u }));
+    expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', ...TICKS, 'fill.text:2']);
+  });
+  test('the Phone board ticks for the cards in view alone', async () => {
+    document.documentElement.setAttribute('data-kb-text-size', '150');
+    const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 10, width: right - left, height: 10, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('ul.kb-hand-cards')) return rect(0, 100);
+      if (this.matches('li.kb-hand-card')) return this === this.parentElement!.querySelector('li.kb-hand-card') ? rect(10, 50) : rect(200, 240);
+      return rect(0, 0);
+    });
+    try {
+      setup();
+      await userEvent.click(await handButton());
+      expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', 'fill.text:0']);
+    } finally { vi.restoreAllMocks(); }
+  });
+  test('a page that mounts with the hand open ticks nothing, in StrictMode too', async () => {
+    setupHud(true);
+    await userEvent.click(await handButton());
+    await sounded(DEAL_MS);
+    await userEvent.click(screen.getByRole('button', { name: 'remount hud' }));
+    expect(screen.getByRole('dialog', { name: 'Your hand' })).toBeTruthy();
+    expect(await sounded(DEAL_MS)).toEqual([]);
   });
 });
