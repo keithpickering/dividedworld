@@ -1423,6 +1423,20 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
       });
 
+      /* A link's words are not in the pieces: where the pieces' ranges stay the same nothing is drawn again, and the selectstart judges the link's selection side itself. */
+      test('a selectstart judges a link\'s selection side again where the pieces do not change', async () => {
+        stub();
+        range.at = [300, 400]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']));
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        range.at = [100, 400];
+        selectstart();
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+        expect(link(container).getAttribute('data-kb-quotable')).toBe('hidden');
+      });
+
       test('the selectstart of a press this box already judged, still down, judges nothing again', async () => {
         stub();
         range.at = [400, 500]; range.press = [300, 400]; range.reading = null;
@@ -1719,7 +1733,9 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       const cancel = () => act(() => { document.dispatchEvent(new Event('pointercancel', { bubbles: true })); });
       const buttonless = () => act(() => { document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 0 })); });
       const elsewhere = () => act(() => { document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })); });
-      const selectstart = () => act(() => { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+      const selectstart = (from: Element = document.body) => act(() => { from.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+      /* A selectstart from inside the words box, as the browser's selection taking a long-press over sends it. */
+      const inBox = (container: HTMLElement) => container.querySelector('[data-kb-at="0"]')!;
 
       test('a press that ended before the post becomes split is not judged with its stamp: by its pointerup, a move with no button down, a press elsewhere, or its cancel and then either of those', async () => {
         stub();
@@ -1757,7 +1773,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         act(() => toggle());
         expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
         cancel();
-        selectstart();
+        selectstart(inBox(container));
         expect(texts(container, '[data-kb-covered]'), 'the press\'s own clearing stays out of its selection').toEqual(['shut words']);
         act(() => toggle());
         expect(texts(container, '[data-kb-covered]'), 'the stamp went with its selectstart').toEqual(['words']);
@@ -1772,10 +1788,32 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
         act(() => toggle());
         expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
-        selectstart();
+        selectstart(inBox(container));
         expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
         act(() => toggle());
         expect(texts(container, '[data-kb-covered]')).toEqual(['words']);
+      });
+
+      /* A selectstart from outside the box (a select-all, a drag begun elsewhere) is not the cancelled press's own: it is judged on this post as any is, with the kept stamp, which errs toward covered, and the stamp stays. */
+      test('after a press\'s cancel, a selectstart from outside the box is judged on this post, with the kept stamp, and keeps it', async () => {
+        stub();
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        const down = press(container);
+        t.stamp = down.timeStamp; t.faster = false; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        cancel();
+        /* What the cover says has changed with no version: only a judgment shows it. */
+        t.press = [300, 400];
+        selectstart();
+        expect(texts(container, '[data-kb-covered]'), 'judged, with the kept stamp').toEqual(['more']);
+        t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the stamp is still kept').toEqual(['shut words']);
+        selectstart(inBox(container));
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own selectstart drops it').toEqual(['words']);
       });
 
       test('a press still down with a button held does not end at a move', async () => {
@@ -1952,18 +1990,18 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
      * Its `reading` covers what `fast.reading` says; its `at` covers nothing and counts the points it is asked, so a judgment that asks it shows.
      */
     describe('a cover whose reading is only a faster at', () => {
-      const fast = { reading: [100, 300] as [number, number], asked: 0 };
+      const fast = { reading: [100, 300] as [number, number], asked: 0, stamped: 0 };
       let bumpFast: () => void = () => {};
       const Faster = ({ children, obscure }: EffectProps): ReactNode => {
         const [version, set] = useState(1);
         bumpFast = () => set((v) => v + 1);
         useEffect(() => {
           const [lo, hi] = fast.reading;
-          obscure({ at: () => { fast.asked++; return false; }, reading: (x) => x >= lo && x < hi, readingIsFasterAt: true, version });
+          obscure({ at: (_x, _y, press) => { fast.asked++; if (press !== undefined) fast.stamped++; return false; }, reading: (x) => x >= lo && x < hi, readingIsFasterAt: true, version });
         }, [obscure, version]);
         return <>{children}</>;
       };
-      const reset = () => { fast.reading = [100, 300]; fast.asked = 0; };
+      const reset = () => { fast.reading = [100, 300]; fast.asked = 0; fast.stamped = 0; };
       afterEach(() => { window.getSelection()?.removeAllRanges(); reset(); });
 
       test('a selection follows its reading: one judgment, drawn for a selection and a screen reader alike', async () => {
@@ -2016,11 +2054,8 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
       });
 
-      /*
-       * With a cover whose `reading` is a different judgment on the same post (Hot Box's, beside Whoops!'s), the post is split; the faster cover is asked its `reading` for a selection, for a press's re-judge and for a judgment while the
-       * press is down: its `at` must equal its `reading`, so a press's stamp means nothing to it, and its `reading` is the same answer faster.
-       */
-      test('beside a cover with a different reading the post is split, and the faster cover is asked its reading for a selection, a press, and a judgment while the press is down', async () => {
+      /* With a cover whose `reading` is a different judgment on the same post (Hot Box's, beside Whoops!'s), the post is split; the faster cover's selection side still asks its `reading`, and a press asks its `at`. */
+      test('beside a cover with a different reading the post is split, and the faster cover is asked its reading for a selection and its at for a press', async () => {
         stub();
         reset();
         fast.reading = [300, 400];
@@ -2040,14 +2075,8 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(texts(container, '[data-kb-unread]').join('').replace(/\s+/g, ' ').trim()).toBe('open shut words more');
         expect(fast.asked).toBe(0);
         press(container);
-        /* The press gate asks `at` the one point the press lands on (press-gate.ts); the press's judgment of the words asks it nothing. */
-        expect(fast.asked, 'a press').toBeLessThanOrEqual(1);
-        expect(texts(container, '[data-kb-covered]')).toEqual(['shut', 'more']);
-        const asked = fast.asked;
-        fast.reading = [0, 100];
-        act(() => bumpFast());
-        expect(fast.asked, 'a judgment while the press is down').toBe(asked);
-        expect(texts(container, '[data-kb-covered]')).toEqual(['open shut']);
+        expect(fast.stamped).toBeGreaterThan(0);
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut']);
         act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
       });
     });

@@ -490,8 +490,6 @@ const NOTHING_DRAWN: Drawn = { covered: NO_RANGES, unread: NO_RANGES, cuts: NO_C
 const selectionJudge = (c: Obscured): NonNullable<Obscured['reading']> => (c.readingIsFasterAt && c.reading ? c.reading : c.at);
 const splits = (c: Obscured): boolean => selectionJudge(c) !== (c.reading ?? c.at);
 const selectionAt = (c: Obscured, x: number, y: number): boolean => selectionJudge(c).call(c, x, y);
-/* What a press's judgment asks a cover: its `at` with the press's stamp, but the `reading` of a cover whose `reading` is only a faster `at`: that `at` must equal its `reading`, so a stamp means nothing to it. */
-const pressAt = (c: Obscured, x: number, y: number, stamp: number): boolean => (c.readingIsFasterAt && c.reading ? c.reading.call(c, x, y) : c.at(x, y, stamp));
 const sameRanges = (a: readonly CoveredRange[], b: readonly CoveredRange[]): boolean => a === b || (a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]));
 const sameCuts = (a: readonly number[], b: readonly number[]): boolean => a === b || (a.length === b.length && a.every((c, i) => c === b[i]));
 
@@ -517,9 +515,9 @@ const WINDOW_MOST = 4;
  * Every primary press is noted on a post with a cover on (not one with Shift, one on something lifted over the words, or another button's; a post that is not split pays nothing more), and while it is down every judgment of the selection side is made with its stamp, as the press leaves the cover: on a post
  * split from the start and on one that becomes split under it (Hot Box's first touch opening a clearing), whatever judges it (a version, a picture, a resize), and its `selectstart` is its own.
  * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener):
- * - A press (`pointerdown`, not one with Shift, which extends a selection), with the press's `timeStamp` (`pressAt`), so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press
+ * - A press (`pointerdown`, not one with Shift, which extends a selection), with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press
  *   (press-gate.ts). It is drawn before the press's `mousedown` starts the selection.
- * - A selection starting anywhere in the document (`selectstart`), by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`); see that listener for the starts it leaves alone and the caret it holds.
+ * - A selection starting anywhere in the document (`selectstart`), by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), or with a cancelled press's kept stamp; see that listener for the starts it leaves alone and the caret it holds.
  *
  * Only the words a selection lies on wait (issue #1949): drawing the ranges again replaces the text nodes of the pieces it re-cuts (design 2026-11-29, section 2.3), and a selection whose node is replaced is lost. So on a split post each
  * judgment is kept as the latest (`latest`), and what is drawn is the latest everywhere but the stretch of pieces the document's selection lies on in `box` (`heldStretch`): a selection that is not collapsed, or a caret while the press
@@ -554,13 +552,13 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   const endPress = useRef<(() => void) | null>(null);
   /*
    * What a selection follows (a link's words are judged by it, as the pieces are, in `reachable`): on a split post, `at`, or a cover's `reading` where that is only a faster `at`; otherwise the one judgment. While a primary press
-   * noted on this box is down, `at` with that press's stamp (`pressAt`: a cover whose `reading` is only a faster `at` is asked its `reading`): "a press is judged against the cover as it stood just before the press", so every judgment made while it is down (a version, a picture loading, a resize, the post
+   * noted on this box is down, `at` with that press's stamp: "a press is judged against the cover as it stood just before the press", so every judgment made while it is down (a version, a picture loading, a resize, the post
    * becoming split under it) leaves out what the press itself opened, for the selection it starts. The stamp removes only that, so it costs nothing to keep for the whole press; the first judgment after it is up has none. A press that
-   * is cancelled keeps its stamp until its selectstart (`end`), so `pressedAt` is that press's stamp then too.
+   * is cancelled keeps its stamp until its own selectstart, one inside this box (`end`), so `pressedAt` is that press's stamp then too.
    */
   const selecting = useCallback((x: number, y: number) => {
     const stamp = pressedAt.current;
-    return covers.all().some((c) => (stamp === null ? selectionAt(c, x, y) : pressAt(c, x, y, stamp)));
+    return covers.all().some((c) => (stamp === null ? selectionAt(c, x, y) : c.at(x, y, stamp)));
   }, [covers]);
   /*
    * Whether the post still holds the stretch a selection lies on though no cover splits it now (the owner's answer on #1949): a post that stops being split keeps that stretch, as a split post does, until the selection
@@ -642,7 +640,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     };
     /*
      * A cancel ends the press (it holds nothing) but keeps its stamp for the selection side: on Android a long-press gets its pointercancel as the browser's selection takes the gesture over, before that selection's selectstart,
-     * and the press's own clearing must stay out of the selection it starts. That selectstart is the press's own and drops the stamp (`endPress`), as does the next press elsewhere or move with no button down (`lost`, still heard).
+     * and the press's own clearing must stay out of the selection it starts. That selectstart, inside this box, is the press's own and drops the stamp (`endPress`), as does the next press elsewhere or move with no button down (`lost`, still heard).
      * A cancel that was a scroll has no selectstart: the kept stamp then only errs toward covered, and only on that press's own clearing, which closes by itself (Hot Box's `touchHold`), until the next press or buttonless move.
      */
     function end(event?: Event): void {
@@ -673,7 +671,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
         if (primary && lingers.current) draw(true, true);
         return;
       }
-      const at = (x: number, y: number) => covers.all().some((c) => pressAt(c, x, y, down.timeStamp));
+      const at = (x: number, y: number) => covers.all().some((c) => c.at(x, y, down.timeStamp));
       latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', at), shown.current.covered, latest.current.covered) };
       /* Synchronously: the press's `mousedown` follows this event at once and starts the selection, so the words must already be drawn as this press leaves them. A render left to React would come after it. */
       draw(true, primary);
@@ -689,9 +687,9 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
 
   /*
    * On a selection starting anywhere in the document (`selectstart`: a drag begun in another post or outside this one, a select-all, a keyboard start), while the post is split: `covered` (and the selection side of a link's words)
-   * is judged again as the cover stands now, by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), so a clearing that closed since this post's last press or version leaves its
+   * is judged again as the cover stands now, by `selecting`: `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), or `at` with the stamp a cancelled press keeps, so a clearing that closed since this post's last press or version leaves its
    * words out of the selection that forms. It is drawn at once (`flushSync`), before the selection forms, but for the words a selection still lies on as it starts, which wait as they would for any judgment (see above). Not for the
-   * selectstart of a press noted on this box that is still down: that press's judgments are made against the cover as it stood before it (`selecting`), and a re-cut now would replace the node its anchor
+   * selectstart of a press noted on this box that is still down, or of one cancelled as the browser's selection took it over (a start inside this box while its stamp is kept): that press's judgments are made against the cover as it stood before it (`selecting`), and a re-cut now would replace the node its anchor
    * was just placed in. Nor for one inside a form control or an editable (an input, a textarea, a select, `contenteditable`), since a selection there cannot reach a post's words: every split post on the page hears each start, and
    * this keeps typing in the reply box from judging them. A selection started from a caret inside this box and aimed inside it (a keyboard start from there, Shift with an arrow) extends from that caret, so the caret's own piece is
    * held, as a press's caret is, and keeps its node; every other piece is drawn from the new judgment. The caret holds (`keyCaret`) while the selection is still that caret, and a link it lies in keeps its selection side the same
@@ -703,23 +701,25 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const doc = box.ownerDocument;
     const onStart = (event: Event) => {
       if (pressed.current) return;
-      /* The selectstart of a press cancelled as the browser's selection took it over is that press's own, as a live press's is: not judged again, and the stamp it kept goes. */
-      if (pressedAt.current !== null) { endPress.current?.(); return; }
       const target = event.target instanceof Node ? event.target : null;
+      /*
+       * A selectstart inside this box while a cancelled press's stamp is kept is that press's own (the browser's selection taking it over), as a live press's is: not judged again, and the stamp it kept goes. One from
+       * anywhere else (a select-all, a drag begun outside) is judged as any is, with the kept stamp (`selecting`), which errs toward covered, and the stamp stays until its usual drops.
+       */
+      if (pressedAt.current !== null && target !== null && box.contains(target)) { endPress.current?.(); return; }
       const from = target instanceof Element ? target : target?.parentElement;
       if (from?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       const sel = doc.getSelection();
       const caret = !!sel && sel.rangeCount > 0 && sel.isCollapsed && box.contains(sel.anchorNode) && target !== null && box.contains(target);
       keyCaret.current = caret ? { node: sel!.anchorNode!, offset: sel!.anchorOffset } : null;
       if (!covers.all().some(splits)) { draw(true); return; }
-      const at = (x: number, y: number) => covers.all().some((c) => selectionAt(c, x, y));
-      latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', at), shown.current.covered, latest.current.covered) };
+      latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', selecting), shown.current.covered, latest.current.covered) };
       draw(true);
-      reselect(box, at, holds);
+      reselect(box, selecting, holds);
     };
     doc.addEventListener('selectstart', onStart, { capture: true, passive: true });
     return () => doc.removeEventListener('selectstart', onStart, true);
-  }, [box, holding, covers, draw, holds]);
+  }, [box, holding, covers, draw, holds, selecting]);
 
   /*
    * While the post is split, or holds a stretch it was split in: the selection's changes and the end of a press redraw what a selection held, from the latest judgment, and return at once when nothing is owed. That is range arithmetic
