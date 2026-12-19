@@ -67,6 +67,8 @@ async function open(page: Page, url: string, width: number, size: string) {
   await expect(page.locator('.kb-hud-hand')).toBeVisible();
   await expect(page.locator(':root')).toHaveAttribute('data-kb-layout', 'phone');
   if (size !== '100') await page.evaluate((s) => document.documentElement.setAttribute('data-kb-text-size', s), size);
+  /* Every face loaded before a box is read, so no reading is taken across a font's swap. */
+  await page.evaluate(() => document.fonts.ready);
 }
 
 /** Arms the hand's card of this name: the phone puts the sheet away and the Hand button holds the card's name. */
@@ -121,20 +123,19 @@ for (const width of [320, 360, 412, 768]) {
     const at = await read(page);
     const left = at.alerts!.left;
     /* Stick Around's armed words are wider than the 9rem they wrap in, the case that could widen the cluster. */
-    for (const name of ['Stick Around']) {
-      await arm(page, name);
-      const r = await read(page);
-      expect(r.armed).toBe(true);
-      expect(r.alerts, `${name} armed: the bell steps aside`).toBeNull();
-      near(r.menu.width, at.menu.width, `${name} armed: Menu keeps its width`);
-      near(r.menu.left, left, `${name} armed: the cluster starts where it did`);
-      near(r.hand.left - r.menu.right, r.gap, `${name} armed: Menu to Hand`);
-      near(r.hand.right, r.end, `${name} armed: Hand ends at the bar's content edge`);
-      await putBack(page);
-      const back = await read(page);
-      near(back.alerts!.left, left, `${name} put back: the cluster starts where it did`);
-      near(back.hand.right, at.hand.right, `${name} put back: Hand ends where it did`);
-    }
+    const name = 'Stick Around';
+    await arm(page, name);
+    const r = await read(page);
+    expect(r.armed).toBe(true);
+    expect(r.alerts, `${name} armed: the bell steps aside`).toBeNull();
+    near(r.menu.width, at.menu.width, `${name} armed: Menu keeps its width`);
+    near(r.menu.left, left, `${name} armed: the cluster starts where it did`);
+    near(r.hand.left - r.menu.right, r.gap, `${name} armed: Menu to Hand`);
+    near(r.hand.right, r.end, `${name} armed: Hand ends at the bar's content edge`);
+    await putBack(page);
+    const back = await read(page);
+    near(back.alerts!.left, left, `${name} put back: the cluster starts where it did`);
+    near(back.hand.right, at.hand.right, `${name} put back: Hand ends where it did`);
   });
 
   for (const size of ['125', '150', '200']) {
