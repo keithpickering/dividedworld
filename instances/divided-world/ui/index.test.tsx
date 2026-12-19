@@ -1596,7 +1596,7 @@ describe('Divided World\'s sounds', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(soundsDir, 'sounds.json'), 'utf8')) as { file: string; lufs: number; peak: number }[];
   const manifestFiles = manifest.map((m) => m.file);
   /* The table the design gives, one row per slot, in order. */
-  const TABLE: readonly { key: string; file: string; caption: string; ink: string; loop?: true; level?: number }[] = [
+  const TABLE: readonly { key: string; file: string; caption: string; ink: string; loop?: true; level?: number; loopFrom?: number }[] = [
     { key: 'laugh-track.laugh-1', file: 'laugh-1.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.laugh-2', file: 'laugh-2.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.laugh-3', file: 'laugh-3.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
@@ -1814,7 +1814,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.caption, `${row.key}'s caption`).toBe(row.caption);
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
-      expect(slot!.loopFrom, `${row.key}'s loop point`).toBe('loopFrom' in row ? row.loopFrom : undefined);
+      expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
     expect(slots).toHaveLength(181);
   });
