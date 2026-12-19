@@ -266,6 +266,11 @@ export function ipOf(header: string | null | undefined): string | null {
   return value === '' || value.length > 64 ? null : value;
 }
 
+/** The caller's address from the request's headers: none where the door names no header, otherwise `ipOf` of that header's value. */
+export function ipFrom(header: string | null, headers: { get(name: string): string | null }): string | null {
+  return header === null ? null : ipOf(headers.get(header));
+}
+
 /** The key the IP is hashed with: DOOR_IP_SECRET where it is set, otherwise the service's secret key under a label, so the door works with no new setting. */
 export function ipSecretOf(own: string | undefined, secret: string): string {
   return own !== undefined && own !== '' ? own : `door-ip:${secret}`;

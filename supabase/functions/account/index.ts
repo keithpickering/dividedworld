@@ -11,7 +11,7 @@
  * they answer one it does not (its /otp asked to make no login may refuse an unknown address
  * outright; its failures may differ in time) is Auth's, measured on the owner's test project (#3).
  */
-import { ipOf, ipSecretOf, runAccount, variantMail, type DoorDeps } from './core.ts';
+import { ipFrom, ipSecretOf, runAccount, variantMail, type DoorDeps } from './core.ts';
 import { DEFAULT_DOOR, doorOf } from '../../../engine/rules/instance.ts';
 import { chooseInstance, mailTheme } from '../_shared/instance.ts';
 import { resendMailer } from '../_shared/mail/resend.ts';
@@ -46,7 +46,7 @@ Deno.serve(async (request) => {
     auth: gotrue({ url: env.url, key: env.publishable }),
     service,
     door,
-    ip: door.ipHeader === null ? null : ipOf(request.headers.get(door.ipHeader)),
+    ip: ipFrom(door.ipHeader, request.headers),
     secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
     // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins. Built only when a variant is sent.
     sendVariant: variantMail(replyTo, (message) => resendMailer({ env: (name) => Deno.env.get(name) }).send(message), () => crypto.randomUUID(), mailTheme),

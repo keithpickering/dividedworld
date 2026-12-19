@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_FLOOR_MS, ipKey, ipOf, ipSecretOf, runAccount, variantMail, type Auth, type Session } from './core.ts';
+import { ANSWER_FLOOR_MS, ipFrom, ipKey, ipOf, ipSecretOf, runAccount, variantMail, type Auth, type Session } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 
@@ -463,6 +463,16 @@ test('a sign-in notes the network after its session is had, even where the accou
   assert.deepEqual(w.rpcs.filter((c) => c.fn === 'note_network').map((c) => c.args), [{ login: 'u1', key: await ipKey('9.9.9.9', 's') }]);
   assert.equal(errors.length, 1);
   assert.ok(!JSON.stringify(errors).includes('9.9.9.9'));
+});
+
+test('ipFrom: no header named reads no header; a named one is its value through ipOf; a named one that is absent is none', () => {
+  const read: string[] = [];
+  const headers = { get: (name: string) => { read.push(name); return name === 'x-real-ip' ? '6.6.6.6, 203.0.113.7' : null; } };
+  assert.equal(ipFrom(null, headers), null);
+  assert.deepEqual(read, [], 'no header is read where none is named');
+  assert.equal(ipFrom('x-real-ip', headers), '203.0.113.7');
+  assert.deepEqual(read, ['x-real-ip']);
+  assert.equal(ipFrom('x-other', headers), null);
 });
 
 test('ipOf: the last entry of a comma list, trimmed; none for an absent, empty or over-long value', () => {
