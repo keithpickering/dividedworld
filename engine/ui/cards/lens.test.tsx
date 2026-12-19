@@ -1106,7 +1106,9 @@ describe('As it landed', () => {
     return { w, k1, k1b };
   }
   const landedButton = (play: Id) => within(lens().querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!).getByRole('button', { name: 'As it landed' });
+  /* The plate (a group) and the moment's own content, which the plate no longer wraps (docs/plans/2026-12-19-moment-plate-plan.md, Task 3). */
   const frame = async () => within(await article(2)).findByRole('group', { name: /^As it landed/u });
+  const content = async () => { await frame(); return (await article(2)).querySelector<HTMLElement>('.kb-moment')!; };
 
   test('draws the moment\'s version in place of the live body, still, inside the takeover\'s lift', async () => {
     const { k1b } = await landed();
@@ -1115,7 +1117,8 @@ describe('As it landed', () => {
     await userEvent.click(button);
     expect(button).toHaveAttribute('aria-pressed', 'true');
     const post = await article(2);
-    const box = await frame();
+    const plate = await frame();
+    const box = await content();
     expect(box.closest('[data-kb-lift]')).not.toBeNull();
     /* The words as they read then, and the wash as it was saved then: the first layer at 40%, the second as it landed. */
     expect(within(box).getByText('post 2')).toBeInTheDocument();
@@ -1125,7 +1128,9 @@ describe('As it landed', () => {
     expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-still', 'false');
     expect(post.querySelector('[data-kb-washy="live"]')).toBeNull();
     /* The tag, and the card's own words, which are the Lens's now (the moment's view reaches the strip). */
-    expect(within(box).getByText(/^As it landed/u)).toBeInTheDocument();
+    expect(within(plate).getByText(/^As it landed/u)).toBeInTheDocument();
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(box.querySelector('.kb-moment-tag, .kb-moment-list')).toBeNull();
     expect(await within(lens()).findByText('washed 0.4, 0')).toBeInTheDocument();
     /* Pressed again, it is gone. */
     await userEvent.click(button);
@@ -1190,11 +1195,12 @@ describe('As it landed', () => {
   test("after Reset the Lens still shows the moment's view and its control still works, the live view absent; Back to now brings the live view back", async () => {
     const { k1b } = await landed(undefined, voiced);
     await userEvent.click(landedButton(k1b));
-    const box = await frame();
+    const plate = await frame();
+    const box = await content();
     expect(await within(lens()).findByText('moment view')).toBeInTheDocument();
     pressed.moment.mockClear();
-    await userEvent.click(within(box).getByRole('button', { name: 'Reset' }));
-    await waitFor(() => expect(box.querySelector('[data-kb-voiced]')).toHaveAttribute('data-kb-voiced', 'moment'));
+    await userEvent.click(within(plate).getByRole('button', { name: 'Reset' }));
+    await waitFor(async () => expect((await content()).querySelector('[data-kb-voiced]')).toHaveAttribute('data-kb-voiced', 'moment'));
     expect(await within(lens()).findByText('moment view')).toBeInTheDocument();
     expect(within(lens()).queryByText('live view')).toBeNull();
     await userEvent.click(within(lens()).getByRole('button', { name: 'moment press' }));
@@ -1207,8 +1213,10 @@ describe('As it landed', () => {
   test('a moment taken before Card 2 names nothing of it, and one taken over Card 1 lists what else was there', async () => {
     const { k1 } = await landed();
     await userEvent.click(landedButton(k1));
-    const box = await frame();
-    expect(within(box).queryByText(/Also on the post then/u)).toBeNull();
+    const plate = await frame();
+    const box = await content();
+    expect(within(plate).queryByText(/Also on the post then/u)).toBeNull();
+    expect(lens().querySelector('.kb-lens-then')).toBeNull();
     await waitFor(() => expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0'));
   });
 
@@ -1222,6 +1230,9 @@ describe('As it landed', () => {
     await frame();
     expect(thenLines(k1b)).toEqual(['Also on the post then: Card 3']);
     expect(lens().querySelectorAll('.kb-lens-then')).toHaveLength(1);
+    /* It spans the row's foot: the foot's last item, after the buttons, so Return to present, Take back and Go to post keep their line. */
+    const foot = lens().querySelector(`[data-kb-play="${k1b}"] .kb-lens-row-foot`)!;
+    expect(foot.lastElementChild).toBe(lens().querySelector('.kb-lens-then'));
     expect(lens().textContent).not.toMatch(/Nothing you do to this post is saved/u);
     await userEvent.click(landedButton(k1b));
     expect(lens().querySelector('.kb-lens-then')).toBeNull();
@@ -1283,7 +1294,8 @@ describe('As it landed', () => {
   test('while a moment shows, the marks stay pressable and no stroke reaches the live effect', async () => {
     const { k1b } = await landed();
     await userEvent.click(landedButton(k1b));
-    const box = await frame();
+    await frame();
+    const box = await content();
     fireEvent.pointerDown(box.querySelector('[data-kb-washy]')!);
     fireEvent.pointerDown(within(box).getByText('post 2'));
     expect(strokes).not.toHaveBeenCalled();
@@ -1303,8 +1315,10 @@ describe('As it landed', () => {
     expect(within(await article(2)).queryByRole('group', { name: /^As it landed/u })).toBeNull();
     expect(screen.queryByText('Loading the moment…')).toBeNull();
     await act(async () => { release(); });
-    const box = await frame();
+    const plate = await frame();
+    const box = await content();
     expect(box.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(plate.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(box).queryByText(/Loading/u)).toBeNull();
     expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
   });
@@ -1317,7 +1331,8 @@ describe('As it landed', () => {
     expect(within(await article(2)).queryByRole('group', { name: /^As it landed/u })).toBeNull();
     expect(landedButton(k1b)).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(landedButton(k1b));
-    expect(await within(await frame()).findByText('post 2')).toBeInTheDocument();
+    await frame();
+    expect(await within(await content()).findByText('post 2')).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(2);
     /* The note clears in its own state update, which can land after the frame shows. */
     await waitFor(() => expect(within(lens()).queryByText('That didn\u2019t load. Try again.')).toBeNull());
@@ -1342,7 +1357,8 @@ describe('As it landed', () => {
     await userEvent.click(landedButton(k1b));
     await userEvent.click(landedButton(k1b));
     await act(async () => { answer(await real(k1b)); });
-    expect(await within(await frame()).findByText('post 2')).toBeInTheDocument();
+    await frame();
+    expect(await within(await content()).findByText('post 2')).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(1);
   });
 

@@ -3,7 +3,7 @@
  * the mockup they are set against is docs/research/2026-10-31-marks-and-the-lens/, whose three shots are `rest.png`, `lens.png`
  * and `held.png`): post #41 of the boards fixture, carrying four plays of two cards, three Whoops! layers (Mrs. Hooligan's magenta
  * under Pipewrench's orange under Gloomba's yellow, the top one's wash 18% done) and one Stick Around by a character with a very
- * long name. `WashedCleanAsItLanded` is #41 washed clean by its author with the top play's moment shown from its Lens row (As it landed). No board draws these. Open each at 1440 by 1120, and its `Phone` twin at 390 by 844.
+ * long name. `WashedCleanAsItLanded` is #41 washed clean by its author with the top play's moment shown from its Lens row (As it landed). `WashedCleanAsItLandedNamed` is the same with Stick Around played on #41 before the top play, which a moment does not draw, so the row says "Also on the post then: …" under the pressed tile (the moment-plate plan, Task 3). No board draws these. Open each at 1440 by 1120, and its `Phone` twin at 390 by 844.
  *
  * `reader` is a player who wrote none of the thread (a new account with one character, signed in before the thread is read);
  * `author` is the moment's own player, who wrote #41 and so is never held and may wash its ink. `Rest` is the page as it opens,
@@ -58,7 +58,7 @@ const PARTLY = Array.from({ length: ROWS * PASSES }, (_, n) => {
  * Hand a post its plays and their reactions, and sign in who is to read it, then say it is ready. `post` is the number the plays
  * go on, `cards` which kinds (Stick Around, as a third, is the caster with the long name's).
  */
-function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAround: boolean, clean = false, five = false, ended = false): boolean {
+function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAround: boolean, clean = false, five = false, ended = false, earlier = false): boolean {
   const { api, instance } = useKayfa();
   const [ready, setReady] = useState(false);
   /* Looked up in render, so a key the instance lacks fails the story there and is not swallowed by the seeder's catch. */
@@ -99,6 +99,15 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
       const second = fake.seed.card(pipewrench, target.id, whoops, { layer: 2, config: { color: ORANGE, seed: 202 }, message: 'for the archive' });
       react(second, kinds[2], 1);
       fake.clock.advance(MINUTE);
+      /* `earlier`: Stick Around is played before the top layer, so the top play's moment finds it on the post and, as a takeover, names it and does not draw it. */
+      const longName = () => {
+        const account = fake.seed.account('story-long-name');
+        const long = fake.seed.character(account, LONG_NAME, instance.classes[0]!.key);
+        fake.clock.advance(MINUTE);
+        fake.seed.card(long, target.id, hold, { message: 'required reading', ...(ended ? { ends: new Date(fake.clock.now() + 30 * MINUTE).toISOString() } : {}) });
+      };
+      if (stickAround && earlier) longName();
+      fake.clock.advance(MINUTE);
       const top = fake.seed.card(gloomba, target.id, whoops, { layer: 3, config: { color: YELLOW, seed: 303 }, message: 'fine, I\'ll do it myself' });
       /*
        * Five kinds on the post (board 28): a play of each of the instance's other three cards, so the Lens's tab strip has more than it shows. Billing puts the
@@ -111,10 +120,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
         }
       }
       if (stickAround) {
-        const account = fake.seed.account('story-long-name');
-        const long = fake.seed.character(account, LONG_NAME, instance.classes[0]!.key);
-        fake.clock.advance(MINUTE);
-        fake.seed.card(long, target.id, hold, { message: 'required reading', ...(ended ? { ends: new Date(fake.clock.now() + 30 * MINUTE).toISOString() } : {}) });
+        if (!earlier) longName();
         /* Stick Around sets no duration of its own, so the story gives this play an end half an hour after it was played and lets the clock run past it: the row is an ended one, in a state the game can reach (a play an admin or a rule ends). */
         if (ended) fake.clock.advance(2 * 60 * MINUTE);
       }
@@ -134,7 +140,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
       /* A seed refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
     })()).catch((e: unknown) => { console.error('the Lens story could not be seeded', e); });
     return () => { live = false; };
-  }, [api, instance, thread, viewer, post, stickAround, clean, five, ended, whoops, hold, others]);
+  }, [api, instance, thread, viewer, post, stickAround, clean, five, ended, earlier, whoops, hold, others]);
   return ready;
 }
 
@@ -169,12 +175,12 @@ function Look({ post, open, who, landed = false }: { readonly post: number; read
   return null;
 }
 
-interface Props { readonly viewer: Viewer; readonly open: Open; readonly who: boolean; readonly landed?: boolean; readonly five?: boolean; readonly ended?: boolean }
+interface Props { readonly viewer: Viewer; readonly open: Open; readonly who: boolean; readonly landed?: boolean; readonly five?: boolean; readonly ended?: boolean; readonly earlier?: boolean }
 
-function Post({ viewer, open, who, landed = false, five = false, ended = false }: Props) {
+function Post({ viewer, open, who, landed = false, five = false, ended = false, earlier = false }: Props) {
   const { instance } = useKayfa();
   const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
-  const ready = useSeeded(thread, viewer, 41, true, landed, five, ended);
+  const ready = useSeeded(thread, viewer, 41, true, landed, five, ended, earlier);
   const card = open === 'none' ? null : cardOf(instance.cards, open === 'whoops' ? WHOOPS : STICK_AROUND).key;
   const stage: HoldStageValue = { mode: 'thread' };
   return (
@@ -261,3 +267,5 @@ export const WashedCleanAsItLanded: Story = { args: { viewer: 'reader', open: 'w
 export const WashedCleanAsItLandedPhone: Story = { args: { viewer: 'reader', open: 'whoops', who: true, landed: true }, ...phone };
 export const LensAuthorWhoopsWhoPhone: Story = { args: { viewer: 'author', open: 'whoops', who: true }, ...phone };
 export const HeldInsidePhone: StoryObj<typeof Held> = { render: () => <Held />, parameters: { moment: '08-hold' }, globals: { viewport: { value: 'glassPhone390', isRotated: false } } };
+/** The same, with Stick Around played on #41 before the top Whoops!: its moment does not draw a takeover, so under the pressed As it landed the row says "Also on the post then: Stick Around". */
+export const WashedCleanAsItLandedNamed: Story = { args: { viewer: 'reader', open: 'whoops', who: true, landed: true, earlier: true } };

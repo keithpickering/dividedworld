@@ -505,16 +505,14 @@ function HiddenCount({ play, store }: { readonly play: CardPlay; readonly store:
  * As it landed: shows the play's moment in its post's body, in place of the live body, and pressed again shows the post as it is now
  * (docs/plans/2026-11-03-effect-history-design.md, section 4). One moment shows on the page, and it goes with this Lens.
  */
-function AsItLanded({ play, nameOf }: { readonly play: Id; readonly nameOf: (character: Id | null) => string }) {
-  const { api, instance, ui } = useKayfa();
+function AsItLanded({ play }: { readonly play: Id }) {
+  const { api } = useKayfa();
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
   const read = usePrepared<true>(async () => { await store.readMoment(play, () => api.playMoment(play)); return true; }, () => play);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
   const cue = useCue();
-  const kept = useSyncExternalStore(store.subscribe, () => store.kept(play), () => undefined);
-  const then = engineFlags.lit('moment-plate', WHERE) && pressed && kept ? momentParts(kept, instance.cards, ui.cards, nameOf) : null;
   const press = () => {
     if (read.busy) return;
     cue('btn.secondary');
@@ -530,14 +528,27 @@ function AsItLanded({ play, nameOf }: { readonly play: Id; readonly nameOf: (cha
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
-      {then && kept && (then.own !== null || then.named.length > 0 || !kept.recorded) && (
-        <div className="kb-lens-then">
-          {then.own !== null && <p className="kb-lens-note">{then.own}.</p>}
-          {then.named.length > 0 && <p className="kb-lens-note">Also on the post then: {then.named.join(', ')}</p>}
-          {!kept.recorded && <p className="kb-lens-note">What else was on the post then wasn't recorded.</p>}
-        </div>
-      )}
     </>
+  );
+}
+
+/**
+ * What a read moment says of the post then, under the pressed As it landed: its own line, the cards it names and its not-recorded line (moment-plate, Task 3).
+ * The foot's last item, after the buttons, so it spans the foot's width and Return to present, Take back and Go to post keep their line.
+ */
+function MomentThen({ play, nameOf }: { readonly play: Id; readonly nameOf: (character: Id | null) => string }) {
+  const { instance, ui } = useKayfa();
+  const store = useLensStore();
+  const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
+  const kept = useSyncExternalStore(store.subscribe, () => store.kept(play), () => undefined);
+  const then = engineFlags.lit('moment-plate', WHERE) && pressed && kept ? momentParts(kept, instance.cards, ui.cards, nameOf) : null;
+  if (!then || !kept || (then.own === null && then.named.length === 0 && kept.recorded)) return null;
+  return (
+    <div className="kb-lens-then">
+      {then.own !== null && <p className="kb-lens-note">{then.own}.</p>}
+      {then.named.length > 0 && <p className="kb-lens-note">Also on the post then: {then.named.join(', ')}</p>}
+      {!kept.recorded && <p className="kb-lens-note">What else was on the post then wasn't recorded.</p>}
+    </div>
   );
 }
 
@@ -755,12 +766,13 @@ function PlayDetail({ play, caster, card, nameOf, view, tallies, mine, compare, 
           {past || staged ? null : hosted
             ? <p className="kb-lens-note">Spin a thread from this play once you are free of the hold.</p>
             : <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" onClick={() => onSpin(play, name)}><span className="kb-kit-tile-label">Spin thread</span></button>}
-          {!past && moments && !play.reach && <AsItLanded play={play.id} nameOf={nameOf} />}
+          {!past && moments && !play.reach && <AsItLanded play={play.id} />}
           {!past && moments && !play.reach && rewinds && <ReturnToPresent play={play.id} />}
           {!past && backTakeable && <TakeBack play={play} store={store} />}
           {!past && admin && endable(play, now, instance.cards.find((c) => c.key === play.card)?.keeps === true, lockout) && <EndCard play={play.id} end={lockout ? play.revealed!.spring : play.id} card={card} caster={caster} store={store} />}
           {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to} onClick={(e) => { if (plainClick(e)) cue('btn.secondary'); }}><span className="kb-kit-tile-label">Go to post</span></Link>}
         </div>
+        {!past && moments && !play.reach && <MomentThen play={play.id} nameOf={nameOf} />}
       </div>
       {!staged && !past && <Spun play={play.id} />}
     </>
