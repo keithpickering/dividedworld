@@ -23,7 +23,7 @@ const PAGES = {
 } as const;
 
 type Box = { left: number; right: number; width: number };
-type Read = { alerts: Box | null; menu: Box; hand: Box; handNeeds: number; hold: number | null; gap: number; start: number; end: number; armed: boolean; count: boolean };
+type Read = { alerts: Box | null; menu: Box; hand: Box; picker: Box; handNeeds: number; hold: number | null; gap: number; start: number; end: number; armed: boolean; count: boolean };
 
 const read = (page: Page): Promise<Read> =>
   page.evaluate(() => {
@@ -50,6 +50,7 @@ const read = (page: Page): Promise<Read> =>
       hold: hold ? box(hold).width : null,
       alerts: getComputedStyle(alerts).visibility === 'visible' && getComputedStyle(alerts).display !== 'none' ? box(alerts) : null,
       menu: box(one('.kb-hud-menu')),
+      picker: box(one('.kb-hud-swap')),
       hand: box(hand),
       handNeeds,
       gap: parseFloat(cs.columnGap),
@@ -103,6 +104,8 @@ for (const width of [320, 360, 412, 768]) {
       near(r.menu.left - r.alerts!.right, r.gap, `${where}: Alerts to Menu`);
       near(r.hand.left - r.menu.right, r.gap, `${where}: Menu to Hand`);
       near(r.hand.right, r.end, `${where}: Hand ends at the bar's content edge`);
+      /* The picker takes everything else in the row: it reaches the cluster, one gap short. */
+      near(r.alerts!.left - r.picker.right, r.gap, `${where}: the picker reaches the cluster`);
       /* As wide as the wider of the two states needs, and no wider: the default (Alerts, Menu and Hand at its own width) or the armed (Menu and the armed Hand at its widest). */
       const cluster = r.hand.right - r.alerts!.left;
       near(cluster, Math.max(2 * e + 2 * r.gap + r.handNeeds, e + r.gap + ARMED_CAP), `${where}: the cluster's width`);
