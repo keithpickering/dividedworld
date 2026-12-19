@@ -22,7 +22,7 @@ describe('the admin pages strip', () => {
   test('has Trades after Jobs', async () => {
     open(world());
     const nav = await screen.findByRole('navigation', { name: 'Admin pages' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Moves', 'Reports', 'The machine', 'Trophies', 'Jobs', 'Trades']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Moves', 'Reports', 'The machine', 'Trophies', 'Jobs', 'Links', 'Trades']);
   });
 
   test('is a row of tabs (Tabs as a nav), the current page a marked tab and never a button', async () => {
@@ -34,10 +34,10 @@ describe('the admin pages strip', () => {
     const current = links.filter((a) => a.getAttribute('aria-current') === 'page');
     expect(current.map((a) => a.textContent)).toEqual(['Moves']);
     expect(current[0]!.querySelector('.kb-glass-tab-bar')).not.toBeNull();
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/admin/queue', '/admin/reports', '/admin/machine', '/admin/trophies', '/admin/jobs', '/admin/trades']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/admin/queue', '/admin/reports', '/admin/machine', '/admin/trophies', '/admin/jobs', '/admin/links', '/admin/trades']);
   });
 
-  test.each([['moves', 'Moves'], ['reports', 'Reports'], ['machine', 'The machine'], ['trophies', 'Trophies'], ['jobs', 'Jobs'], ['trades', 'Trades']] as const)('on %s, only %s is the current page', async (page, label) => {
+  test.each([['moves', 'Moves'], ['reports', 'Reports'], ['machine', 'The machine'], ['trophies', 'Trophies'], ['jobs', 'Jobs'], ['links', 'Links'], ['trades', 'Trades']] as const)('on %s, only %s is the current page', async (page, label) => {
     renderIn(world(), <AdminPages current={page} />, { path: '/admin/queue' });
     const nav = await screen.findByRole('navigation', { name: 'Admin pages' });
     const current = within(nav).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');

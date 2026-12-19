@@ -1,0 +1,27 @@
+/*
+ * The account links page (Links.tsx): its lists. A flag and a known link are plates of the reports screen (reports.css); this file adds only the list's reset
+ * and the line that names an account. Sizes and colors are the glass's tokens.
+ */
+/* world: glass */
+
+.kb-links-list {
+  display: grid;
+  gap: var(--kb-glass-space-m);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-links-item { margin: 0; }
+
+.kb-links-sentence,
+.kb-links-account {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-links-sentence { color: var(--kb-glass-text); }
+
+.kb-links-label { color: var(--kb-glass-text); }

@@ -14,7 +14,7 @@ import { shortTime } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import './admin-pages.css';
 
-export type AdminPage = 'moves' | 'reports' | 'machine' | 'trophies' | 'jobs' | 'trades';
+export type AdminPage = 'moves' | 'reports' | 'machine' | 'trophies' | 'jobs' | 'links' | 'trades';
 
 /** The strip's line while jobs are stopped: how many, which (in the jobs' order) and since when (the earliest), or null while none is. */
 function StoppedLine() {
@@ -50,6 +50,7 @@ function Strip({ current }: { readonly current: AdminPage }) {
     { id: 'machine', label: 'The machine', to: GLASS_NAV.adminMachine },
     { id: 'trophies', label: 'Trophies', to: GLASS_NAV.adminTrophies },
     { id: 'jobs', label: 'Jobs', to: GLASS_NAV.adminJobs },
+    { id: 'links', label: 'Links', to: GLASS_NAV.adminLinks },
     { id: 'trades', label: 'Trades', to: GLASS_NAV.adminTrades },
   ];
   return (

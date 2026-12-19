@@ -3228,6 +3228,27 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(player.to('rpc/admin_jobs')).toHaveLength(0);
   });
 
+  it('reads the links page from admin_links, closes a flag and removes a known link through their functions, and gives a player no page', async () => {
+    const acct = (account: string, characters: string[]) => ({ account, characters });
+    const body = { flags: [{ id: 5, signal: 'network', at: 't', evidence: { sign_ins: 3, days: 30 }, a: acct('x', ['Mira']), b: acct('y', []) }, { id: 4, signal: 'door', at: 't', evidence: {}, a: acct('x', []), b: null }], more: true, known: [{ a: acct('p', ['Q']), b: acct('r', []), at: 't' }] };
+    const h = harness((r) => {
+      if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
+      if (r.url.pathname.endsWith('/rpc/admin_links')) return json(body);
+      if (r.url.pathname.endsWith('/rpc/close_link_flag') || r.url.pathname.endsWith('/rpc/remove_known_link')) return json(null);
+      return json({}, 404);
+    });
+    expect(await h.api.linksPage()).toEqual(body);
+    expect(await h.api.closeLinkFlag(5, 'known')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/close_link_flag')[0]?.body).toEqual({ flag: 5, as_: 'known' });
+    expect(await h.api.removeKnownLink('p', 'r')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/remove_known_link')[0]?.body).toEqual({ a: 'p', b: 'r' });
+    const refused = harness(() => json({ code: '55000', message: 'that flag is not open', hint: 'kayfabb.refusal' }, 400));
+    expect(await refused.api.closeLinkFlag(5, 'dismissed')).toEqual({ ok: false, error: 'that flag is not open' });
+    const player = harness((r) => (r.url.pathname.endsWith('/rpc/is_admin') ? json(false) : json({}, 404)));
+    expect(await player.api.linksPage()).toBeNull();
+    expect(player.to('rpc/admin_links')).toHaveLength(0);
+  });
+
   it('reads the reports screen from admin_reports and admin_failed_mail, sends a decision as decide_report and an approval as decide, and gives a player no page', async () => {
     const A = '00000000-0000-4000-8000-00000000000a';
     const B = '00000000-0000-4000-8000-00000000000b';

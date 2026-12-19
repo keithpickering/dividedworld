@@ -46,6 +46,7 @@ export const GLASS: Readonly<Record<string, GlassSurface>> = {
   '/admin/machine': 'settings',
   '/admin/trophies': 'settings',
   '/admin/jobs': 'settings',
+  '/admin/links': 'settings',
   '/admin/trades': 'settings',
   /* The dress-up page stands on the page smoke of Settings, for the same reason: no surface of its own. */
   '/wardrobe': 'settings',

@@ -58,7 +58,7 @@ import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-pag
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
-  AdminJob, AdminJobs, AdminQueue, BoardName, LinksPage, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, BoardName, LinkFlag, LinksPage, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
@@ -466,7 +466,7 @@ export interface Fake extends KayfaApi {
   lastNext(): string | null;
   /** The `door` (time on the form, and what its hidden website field held) the last code was asked with; undefined until a call carries one. */
   readonly lastDoor?: { readonly shownFor: number; readonly website: string };
-  /** STUB (one-account acceptance pack, Task 8): sets what `linksPage` answers. The build writes the real one, with the closes it makes. */
+  /** Sets what `linksPage` answers (null for a caller who is not an admin); `closeLinkFlag` and `removeKnownLink` change it as the SQL would. */
   setLinks(page: LinksPage | null): void;
   readonly clock: { now(): number; advance(ms: number): void };
   readonly broadcast: {
@@ -636,6 +636,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /* ----------------------------------------------------------------------- time ---- */
   let offset = 0;
+  /* What the links page answers: set by `setLinks`, changed by the two closes. */
+  let links: LinksPage | null = null;
   const base = options.now ?? (() => START);
   const now = () => base() + offset;
   const span = (s: Span) => s.count * (s.unit === 'minute' ? MINUTE : s.unit === 'hour' ? 60 * MINUTE : s.unit === 'day' ? DAY : s.unit === 'week' ? 7 * DAY : 30 * DAY);
@@ -6119,9 +6121,25 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       };
     },
     jobStatus(): readonly JobRow[] { return jobRowsNow(); },
-    linksPage(): LinksPage | null { return null; },
-    closeLinkFlag() { return ok(null); },
-    removeKnownLink() { return ok(null); },
+    linksPage(): LinksPage | null { return links; },
+    closeLinkFlag(flag, as) {
+      /* As close_link_flag does: a flag that is open, 'known' only for a pair; a known link drops every open flag of the pair, in either order. */
+      if (links === null) return refuse('only an admin closes a flag');
+      const f = links.flags.find((x) => x.id === flag);
+      if (f === undefined) return refuse('that flag is not open');
+      if (as !== 'known') { links = { ...links, flags: links.flags.filter((x) => x.id !== flag) }; return ok(null); }
+      if (f.b === null) return refuse('a flag with one account cannot be a known link');
+      const same = (x: LinkFlag): boolean => x.b !== null && ((x.a.account === f.a.account && x.b.account === f.b!.account) || (x.a.account === f.b!.account && x.b.account === f.a.account));
+      links = { ...links, flags: links.flags.filter((x) => !same(x)), known: [{ a: f.a, b: f.b, at: iso(now()) }, ...links.known] };
+      return ok(null);
+    },
+    removeKnownLink(a, b) {
+      if (links === null) return refuse('only an admin removes a known link');
+      const at = links.known.findIndex((k) => (k.a.account === a && k.b.account === b) || (k.a.account === b && k.b.account === a));
+      if (at < 0) return refuse('those accounts have no known link');
+      links = { ...links, known: links.known.filter((_, i) => i !== at) };
+      return ok(null);
+    },
     adminJobs(): AdminJobs | null {
       if (!core.isAdmin()) return null;
       return {
@@ -7451,7 +7469,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     emailOf: (account: Id) => accounts.get(account)!.email,
     lastNext: () => lastNextAsked,
-    setLinks: () => {},
+    setLinks: (page: LinksPage | null) => { links = page; },
     clock: { now, advance: (ms: number) => { offset += ms; } },
     broadcast: {
       log,

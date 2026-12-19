@@ -3056,13 +3056,16 @@ export interface AdminJobs {
   readonly vault: { readonly functionsUrl: boolean; readonly jobsKey: boolean };
 }
 
-/* STUB (one-account acceptance pack, Task 8): the links page's shapes, as the Spec gives them. The build writes their comments. */
+/** One account on the links page: its id and its characters' names, oldest first (an admin may see who is behind which mask here, and only here). */
 export interface LinkAccount { readonly account: Id; readonly characters: readonly string[] }
+/** An open flag: the signal that raised it, its evidence (`sign_ins` and `days`; `votes`, `of` and `days`; none for the door) and its pair; `b` is null for a door flag, which has one account. */
 export interface LinkFlag {
   readonly id: number; readonly signal: 'door' | 'network' | 'votes'; readonly at: string;
   readonly evidence: Readonly<Record<string, number>>; readonly a: LinkAccount; readonly b: LinkAccount | null;
 }
+/** A pair an admin has said is allowed, and when. */
 export interface KnownLink { readonly a: LinkAccount; readonly b: LinkAccount; readonly at: string }
+/** The links page in one read: open flags newest first (`more` where the page was cut), and the known links. */
 export interface LinksPage { readonly flags: readonly LinkFlag[]; readonly more: boolean; readonly known: readonly KnownLink[] }
 
 /** The admin queue page (queue_page, 0121); null for a caller who is not an admin. */
@@ -3425,11 +3428,11 @@ export interface KayfaApi {
   jobStatus(): Promise<readonly JobRow[]>;
   /** The Jobs page in one read (`admin_jobs`); null for a caller who is not an admin. */
   adminJobs(): Promise<AdminJobs | null>;
-  /** STUB (one-account acceptance pack, Task 8): the links page in one read (`admin_links`); null for a caller who is not an admin. */
+  /** The links page in one read (`admin_links`); null for a caller who is not an admin. */
   linksPage(): Promise<LinksPage | null>;
-  /** STUB (one-account acceptance pack, Task 8): an admin closes an open flag (`close_link_flag`). */
+  /** An admin closes an open flag (`close_link_flag`): 'known' needs a second account, records the pair and closes every open flag of it. */
   closeLinkFlag(flag: number, as: 'dismissed' | 'known' | 'acted'): Promise<Answer<null>>;
-  /** STUB (one-account acceptance pack, Task 8): an admin removes a known link (`remove_known_link`). */
+  /** An admin removes a known link, the pair given in either order (`remove_known_link`). */
   removeKnownLink(a: Id, b: Id): Promise<Answer<null>>;
   /** The reports screen in one read; null for a caller who is not an admin. */
   reportsPage(): Promise<ReportsPage | null>;

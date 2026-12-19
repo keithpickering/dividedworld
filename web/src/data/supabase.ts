@@ -48,7 +48,7 @@ import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
-  AdminJob, AdminJobs, AdminQueue, Apology, LinksPage, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, Apology, KnownLink, LinkAccount, LinkFlag, LinksPage, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
@@ -2489,10 +2489,33 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async jobStatus(): Promise<readonly JobRow[]> {
       return rowsOf((await read(() => client.rpc('job_status'))).data).map(toJobRow);
     },
-    /* STUB (one-account acceptance pack, Task 8): the build reads admin_links, and closes and removes through the two functions. */
-    async linksPage(): Promise<LinksPage | null> { return null; },
-    async closeLinkFlag(): Promise<Answer<null>> { return { ok: true, value: null }; },
-    async removeKnownLink(): Promise<Answer<null>> { return { ok: true, value: null }; },
+    async linksPage(): Promise<LinksPage | null> {
+      /* A caller who is not an admin has no page (admin_links would refuse them); is_admin is the one way to ask. */
+      if ((await read(() => client.rpc('is_admin'))).data !== true) return null;
+      const d = (await read(() => client.rpc('admin_links'))).data as Row | null;
+      const account = (v: unknown): LinkAccount => {
+        const x = isObject(v) ? v : {};
+        return { account: String(x['account'] ?? ''), characters: Array.isArray(x['characters']) ? (x['characters'] as unknown[]).map(String) : [] };
+      };
+      const x = isObject(d) ? d : {};
+      return {
+        flags: rowsOf(x['flags']).map((f): LinkFlag => ({
+          id: num(f['id']), signal: f['signal'] === 'network' || f['signal'] === 'votes' ? f['signal'] : 'door', at: String(f['at'] ?? ''),
+          evidence: Object.fromEntries(Object.entries(isObject(f['evidence']) ? f['evidence'] : {}).map(([k, v]) => [k, num(v)])),
+          a: account(f['a']), b: isObject(f['b']) ? account(f['b']) : null,
+        })),
+        more: x['more'] === true,
+        known: rowsOf(x['known']).map((k): KnownLink => ({ a: account(k['a']), b: account(k['b']), at: String(k['at'] ?? '') })),
+      };
+    },
+    async closeLinkFlag(flag, as): Promise<Answer<null>> {
+      const a = await rpcWrite(() => client.rpc('close_link_flag', { flag, as_: as }));
+      return a.ok ? { ok: true, value: null } : a;
+    },
+    async removeKnownLink(a, b): Promise<Answer<null>> {
+      const r = await rpcWrite(() => client.rpc('remove_known_link', { a, b }));
+      return r.ok ? { ok: true, value: null } : r;
+    },
     async adminJobs(): Promise<AdminJobs | null> {
       /* A caller who is not an admin has no page (admin_jobs would refuse them); is_admin is the one way to ask. */
       if ((await read(() => client.rpc('is_admin'))).data !== true) return null;
