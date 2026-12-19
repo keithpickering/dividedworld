@@ -3,7 +3,8 @@
  * of a button's look but its focus ring), the coin, and a sparkle where one was collected. Only a mushroom takes a press;
  * Toy.tsx gives it presses only while it stands or walks clear of the banner's own content. A press holds the mushroom from the moment it
  * goes down and acts when it is let go, within a moment (design, section 18); so the mushroom takes none of the browser's touch handling, which
- * would scroll or open a menu under a hold, and nothing in the toy is selected by a rapid run of presses beside it.
+ * would scroll or open a menu under a hold, and nothing in the toy is selected by a rapid run of presses beside it. A charged mushroom (held
+ * CHARGE_MS, `data-kb-charged`) flashes: a second picture in the site's lit coloring lies over the first and shows on alternate 100ms beats.
  */
 .kb-toy {
   position: absolute;
@@ -52,6 +53,27 @@
   pointer-events: none;
   /* A rising mushroom's drawing grows from its foot (Toy.tsx). */
   transform-origin: 50% 100%;
+}
+
+/* The lit picture lies over the first, hidden until the mushroom is charged, then shown on alternate 100ms beats. */
+.kb-toy-flash {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
+[data-kb-charged] > .kb-toy-flash {
+  animation: kb-toy-flash 200ms steps(1, end) infinite;
+}
+
+@keyframes kb-toy-flash {
+  0% {
+    visibility: visible;
+  }
+
+  50% {
+    visibility: hidden;
+  }
 }
 
 .kb-toy-mushroom:focus-visible {

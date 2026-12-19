@@ -308,6 +308,8 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.rise', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom rises', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
     slot('banner-toy.coin', 'banner-toy-coin.mp3', bannerToyCoin, 'Coin chimes', 'var(--kb-sweet)', 'incidental', { bus: 'interface', level: BANNER_TOY_COIN_LEVEL }),
     slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
+    /* The power-up of a held mushroom charged (the charge design, section 1): the rise played faster, Toy.tsx at three times its rate. No file of its own. */
+    slot('banner-toy.charge', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom powers up', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
     ...glassSlots,

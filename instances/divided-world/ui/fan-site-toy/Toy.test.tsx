@@ -93,7 +93,7 @@ test('a press sets it walking; a second, while it walks, makes it jump and keep 
   expect(x1 - x2).toBeCloseTo((x0 - x1) / 3, 0);
 });
 
-test('in the air the mushroom takes no press, so a press goes to what is under it', () => {
+test('in the air the mushroom takes one press, a turn, and then none, so a press goes to what is under it', () => {
   const level = flat();
   level.tiles[FLOAT_ROW]!.fill('empty');
   render(<FanSiteToy width={640} height={120} random={seededRng('t')} clear={[]} level={level} />);
@@ -103,7 +103,9 @@ test('in the air the mushroom takes no press, so a press goes to what is under i
   tick(2);
   fireEvent.click(m);
   tick(5);
-  expect(m.style.pointerEvents).toBe('none');
+  expect(m.style.pointerEvents, 'it moves across, so it takes a turn').toBe('auto');
+  fireEvent.click(m);
+  expect(m.style.pointerEvents, 'turned, it takes no more').toBe('none');
   tick(120);
   expect(m.style.pointerEvents).toBe('auto');
 });
@@ -258,9 +260,9 @@ test('a rising mushroom is drawn small enough to fit inside its block and grows 
   expect(drawing().style.transform).toBe('');
 });
 
-test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the six warmed', () => {
+test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a block met from below, a rise an octave up as a mushroom comes out, and the seven warmed', () => {
   render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={question()} />);
-  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.over']);
+  expect(hub.warm).toHaveBeenCalledWith(['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.charge', 'banner-toy.over']);
   fireEvent.click(mushrooms()[0]!);
   expect(played()).toEqual([]);
   tick(1);
@@ -268,7 +270,7 @@ test('the toy\'s sounds: none for a first press, a jump for a jump, a bump for a
   expect(played()).toEqual([['banner-toy.jump']]);
   tick(1);
   fireEvent.click(mushrooms()[0]!);
-  expect(played(), 'a press in the air jumps nothing').toEqual([['banner-toy.jump']]);
+  expect(played(), 'a press in the air jumps nothing, and a turn has no sound').toEqual([['banner-toy.jump']]);
   tick(20);
   expect(played()).toEqual([['banner-toy.jump'], ['banner-toy.bump'], ['banner-toy.rise', { rate: 2 }]]);
 });
@@ -628,13 +630,17 @@ test('a pointer down with a button other than the main one does not hold or pres
   expect(jumps()).toBe(0);
 });
 
-test('a key down and up on a mushroom in the air holds nothing and leaves no mark: the bare click once it walks again presses', () => {
+test('a key down and up on a mushroom in the air turns it and holds nothing: the key up makes no press, and the bare click once it walks again presses', () => {
   const m = walker();
   fireEvent.click(m);
   tick(3);
-  expect(m.style.pointerEvents).toBe('none');
+  expect(m.style.pointerEvents, 'in the air, with its turn').toBe('auto');
+  const x0 = xOf(m);
   keyDown(m, 1000);
+  expect(m.style.pointerEvents, 'turned at the key down').toBe('none');
   keyUp(m, 1050);
+  tick(3);
+  expect(xOf(m), 'it turned: its x now grows').toBeGreaterThan(x0);
   tick(200);
   expect(m.style.pointerEvents).toBe('auto');
   fireEvent.click(m);
@@ -686,4 +692,129 @@ test('a pointer down focuses the mushroom it holds without asking for a focus ri
   expect(document.activeElement).toBe(m);
   expect(focus).toHaveBeenCalledWith({ preventScroll: true, focusVisible: false });
   up(m, 1000 + TAP_MS - 1);
+});
+
+/*
+ * The charge and the turn drawn and heard (docs/plans/2026-12-19-mushroom-charge-plan.md, Task 2; the design's sections 1 to 3).
+ */
+const cancelled = (el: Element, at: number, pointerId = 1) => send(el, PointerEvent, 'pointercancel', at, { pointerId, button: 0 });
+const charges = () => played().filter(([k]) => k === 'banner-toy.charge');
+const flashOf = (el: HTMLElement) => el.querySelector<HTMLElement>('.kb-toy-flash');
+
+test('a hold that charges plays the power-up once, at three times its rate, shows the flash picture on the same transform, and sets data-kb-charged', () => {
+  const m = walker();
+  expect(m.querySelectorAll('img')).toHaveLength(2);
+  expect(flashOf(m)).not.toBeNull();
+  expect(flashOf(m)!.getAttribute('alt')).toBe('');
+  expect(flashOf(m)!.getAttribute('src')).not.toBe(m.querySelector('img')!.getAttribute('src'));
+  down(m, 1000);
+  tick(90);
+  expect(m.hasAttribute('data-kb-charged')).toBe(false);
+  expect(charges()).toEqual([]);
+  tick(40);
+  expect(m.hasAttribute('data-kb-charged')).toBe(true);
+  expect(charges()).toEqual([['banner-toy.charge', { rate: 3 }]]);
+  expect(flashOf(m)!.style.transform).toBe(m.querySelector('img')!.style.transform);
+  expect(m.querySelector('img')!.style.transform).toMatch(/^scale\(/u);
+  tick(60);
+  expect(charges(), 'once for the hold').toHaveLength(1);
+});
+
+test('a charged hold let go jumps with the jump sound, is no longer charged, and rises', () => {
+  const m = walker();
+  down(m, 1000);
+  tick(125);
+  const y0 = yOf(m);
+  hub.play.mockClear();
+  up(m, 3500);
+  expect(m.hasAttribute('data-kb-charged')).toBe(false);
+  expect(played()).toEqual([['banner-toy.jump']]);
+  tick(10);
+  expect(yOf(m)).toBeGreaterThan(y0);
+});
+
+test('a cancelled charged hold resumes with no jump and no sound, for a cancel, a lost capture, a blur and the page hidden', () => {
+  for (const how of ['cancel', 'lost', 'blur', 'hidden'] as const) {
+    cleanup();
+    hub.play.mockClear();
+    const m = walker();
+    const key = how === 'blur';
+    if (key) keyDown(m, 1000); else down(m, 1000);
+    tick(125);
+    hub.play.mockClear();
+    if (how === 'cancel') cancelled(m, 3500);
+    else if (how === 'lost') send(m, PointerEvent, 'lostpointercapture', 3500, { pointerId: 1 });
+    else if (how === 'blur') act(() => { fireEvent.blur(m); });
+    else {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    }
+    expect(m.hasAttribute('data-kb-charged'), how).toBe(false);
+    expect(played(), how).toEqual([]);
+    const y0 = yOf(m);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    tick(10);
+    expect(yOf(m), how).toBe(y0);
+    vi.restoreAllMocks();
+  }
+});
+
+test('the toy warms the power-up with the rest', () => {
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[]} level={open()} />);
+  expect(hub.warm.mock.calls[0]![0]).toContain('banner-toy.charge');
+});
+
+test('a pointer down on a mushroom in the air turns it at once with no sound and no hold; the click after does nothing more, and a second down does not turn it back', () => {
+  const m = walker();
+  fireEvent.click(m);
+  tick(3);
+  hub.play.mockClear();
+  const x0 = xOf(m);
+  down(m, 1000);
+  expect(played(), 'a turn is silent').toEqual([]);
+  tick(3);
+  expect(xOf(m), 'turned').toBeGreaterThan(x0);
+  fireEvent.click(m);
+  expect(played()).toEqual([]);
+  const x1 = xOf(m);
+  down(m, 1100, 2);
+  tick(3);
+  expect(xOf(m)).toBeGreaterThan(x1);
+  up(m, 1150);
+  tick(120);
+  expect(m.hasAttribute('data-kb-charged'), 'nothing was held').toBe(false);
+});
+
+test('a pointer down that turned it in the air and comes up after it landed: the click that follows presses nothing', async () => {
+  const m = walker();
+  fireEvent.click(m);
+  tick(3);
+  expect(jumps()).toBe(1);
+  down(m, 1000);
+  /* The swallow mark of a handled release lasts 100ms; the one made at the down would be gone by the up. */
+  await new Promise((r) => setTimeout(r, 150));
+  tick(80);
+  expect(m.style.pointerEvents, 'landed').toBe('auto');
+  const x0 = xOf(m);
+  up(m, 2500);
+  fireEvent.click(m);
+  expect(jumps(), 'the click is not a press').toBe(1);
+  tick(3);
+  expect(Math.abs(xOf(m) - x0), 'it keeps walking, not held or reset').toBeLessThan(5);
+  fireEvent.click(m);
+  expect(jumps(), 'a later bare click is a plain press').toBe(2);
+});
+
+test('a key down on a mushroom in the air over the banner\'s content turns nothing: it takes no press there, by key as by pointer', () => {
+  const level = open();
+  const w0 = begin(level);
+  const flying: World = { ...w0, mushrooms: [{ ...w0.mushrooms[0]!, body: { ...w0.mushrooms[0]!.body, y: 2, vx: -WALK, vy: 2, mode: 'jumping' } }] };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[{ x: 0, y: 0, width: 640, height: 130 }]} level={level} world={flying} />);
+  const m = screen.getByRole('button', { name: 'Mushroom' });
+  tick(1);
+  const [x0] = place();
+  keyDown(m, 1000);
+  tick(10);
+  expect(place()[0], 'still going left').toBeLessThan(x0);
 });

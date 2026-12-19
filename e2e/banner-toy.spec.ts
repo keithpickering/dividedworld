@@ -66,7 +66,7 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       await expect.poll(async () => Math.abs((await box(page)).x - before.x), { timeout: 3000 }).toBeGreaterThan(32);
     });
 
-    test('the mushroom takes no press while it is off the ground, so it never catches one meant for what it passes over', async ({ page }) => {
+    test('off the ground the mushroom takes a press (its one turn) only clear of the banner\'s content, so it never catches one meant for what it passes over', async ({ page }) => {
       await fanSite(page, size);
       const search = (await page.locator('.kb-banner-side').boundingBox())!;
       /* Where the first run of touching floating blocks it meets begins: the left edge of the rightmost run, left of the mushroom. */
@@ -85,14 +85,21 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       const rest = (await box(page)).y;
       const samples: { up: number; over: boolean; events: string }[] = [];
       for (let i = 0; i < 120; i++) {
-        const b = await box(page);
-        const over = b.x < search.x + search.width && search.x < b.x + b.width && b.y < search.y + search.height && search.y < b.y + b.height;
-        samples.push({ up: rest - b.y, over, events: await mushroom(page).evaluate((m) => getComputedStyle(m).pointerEvents) });
+        /* Its place and whether it takes a press, read in one go: it moves between two reads, and in the air it now takes one where it is clear. */
+        const { b, events } = await mushroom(page).evaluate((m) => {
+          const r = m.getBoundingClientRect();
+          return { b: { x: r.x, y: r.y, width: r.width, height: r.height }, events: getComputedStyle(m).pointerEvents };
+        });
+        /* On a phone the search is not drawn and its box is empty (no height): nothing there to catch a press, and the toy keeps clear of no empty box. */
+        const over = search.width > 0 && search.height > 0
+          && b.x < search.x + search.width && search.x < b.x + b.width && b.y < search.y + search.height && search.y < b.y + b.height;
+        samples.push({ up: rest - b.y, over, events });
         await page.waitForTimeout(8);
       }
       const aloft = samples.filter((s) => s.up > 16);
       expect(aloft.length, 'it rose').toBeGreaterThan(0);
-      for (const s of aloft) expect(s.events).toBe('none');
+      /* In the air it has its turn (docs/plans/2026-12-19-mushroom-charge-design.md, section 3): pressable where it is clear of the content. */
+      expect(aloft.some((s) => !s.over && s.events === 'auto'), 'clear of the content, in the air, it takes its turn').toBe(true);
       for (const s of samples.filter((x) => x.over && x.up > 0)) expect(s.events, 'over the search box, in the air').toBe('none');
     });
   });

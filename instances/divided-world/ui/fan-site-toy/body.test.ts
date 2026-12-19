@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
-import { grab, letGo, press, start, step, type Body } from './body.ts';
+import { cancel, charged, grab, letGo, press, start, step, type Body } from './body.ts';
 import { makeLevel, solid, type Level, type Tile } from './level.ts';
-import { BODY_H, BODY_W, FLOAT_ROW, MAX_STEPS, RESPAWN_MS, STEP, WALK } from './numbers.ts';
+import { BODY_H, BODY_W, CHARGE_MS, FLOAT_ROW, GRAVITY, JUMP, MAX_STEPS, RESPAWN_MS, STEP, SUPER_JUMP, WALK } from './numbers.ts';
 
 /** A hand-made level: `cols` of ground, with pits and floating blocks where asked, the mushroom starting at `x`. */
 function level(cols: number, x: number, { pits = [] as number[], floats = [] as number[] } = {}): Level {
@@ -47,7 +47,7 @@ test('a walking body reaches a wall, turns, and comes back', () => {
   assert.ok(turned, 'it turned at the left wall');
 });
 
-test('a jump keeps the speed across; a press in the air changes nothing', () => {
+test('a jump keeps the speed across; a press in the air turns it once, and a stander in the air takes none', () => {
   const l = level(40, 30);
   let b = run(press(start(l), l), l, 0.2).body;
   const before = b.vx;
@@ -56,7 +56,13 @@ test('a jump keeps the speed across; a press in the air changes nothing', () => 
   assert.equal(b.vx, before);
   b = run(b, l, 0.1).body;
   assert.equal(b.vx, before);
-  assert.deepEqual(press(b, l), b, 'a press in the air');
+  const turned = press(b, l);
+  assert.equal(turned.vx, -before, 'a press in the air turns it');
+  assert.equal(turned.turned, true);
+  assert.equal(turned.mode, 'jumping');
+  assert.equal(press(turned, l), turned, 'only once');
+  const still: Body = { ...b, vx: 0 };
+  assert.equal(press(still, l), still, 'no speed across, nothing to turn');
 });
 
 /** Walks left at a pit whose right edge is at column 20, and jumps when the body's front edge reaches it. Did it land beyond? */
@@ -232,4 +238,104 @@ test('a body in the air, rising, perched or gone is not grabbed, and one not hel
   assert.equal(letGo(s, l, true), s);
   const w = press(s, l);
   assert.equal(letGo(w, l, false), w);
+});
+
+/** A held body charged by stepping it `ms` of steps. */
+const held = (b: Body, l: Level, ms: number): Body => {
+  let h = grab(b);
+  for (let t = 0; t < ms; t += STEP * 1000) h = step(h, l, STEP).body;
+  return h;
+};
+
+test('a hold counts its time in steps, and is charged at CHARGE_MS and not before', () => {
+  const l = level(30, 2);
+  const h0 = grab(start(l));
+  assert.equal(h0.heldMs, 0);
+  assert.equal(charged(h0), false);
+  const a = held(start(l), l, CHARGE_MS - 10);
+  assert.ok(a.heldMs! >= CHARGE_MS - 10 - 1e-6 && a.heldMs! < CHARGE_MS, `heldMs ${a.heldMs}`);
+  assert.equal(charged(a), false);
+  const c = held(start(l), l, CHARGE_MS);
+  assert.equal(charged(c), true);
+  assert.deepEqual([c.x, c.y, c.vx, c.vy, c.mode], [h0.x, h0.y, 0, 0, 'held'], 'held still');
+  assert.equal(charged(start(l)), false, 'not held');
+  assert.equal(charged({ ...c, mode: 'jumping' }), false);
+});
+
+test('a charged stander jumps straight up twice as high, and lands where it left', () => {
+  const l = level(30, 4);
+  const b = letGo(held(start(l), l, CHARGE_MS), l, false);
+  assert.deepEqual([b.mode, b.vy, b.vx], ['jumping', SUPER_JUMP, 0]);
+  assert.equal('heldMs' in b && b.heldMs !== undefined, false);
+  assert.equal(b.resumeVx, undefined);
+  assert.equal(charged(b), false);
+  let apex = 0;
+  const after = run(b, l, 2, (x) => { apex = Math.max(apex, x.y - 1); }).body;
+  assert.ok(Math.abs(apex - SUPER_JUMP ** 2 / (2 * GRAVITY)) < 0.1, `apex ${apex}`);
+  assert.ok(apex > 2 * (JUMP ** 2 / (2 * GRAVITY)) - 0.2);
+  assert.equal(after.mode, 'standing');
+  assert.equal(after.x, b.x);
+});
+
+test('a charged walker jumps at the super speed keeping its speed across, with either tap, and lands walking', () => {
+  const l = level(60, 2);
+  const walking = press(start(l), l);
+  for (const tap of [false, true]) {
+    const b = letGo(held(walking, l, CHARGE_MS), l, tap);
+    assert.deepEqual([b.mode, b.vy, b.vx], ['jumping', SUPER_JUMP, WALK], `tap ${tap}`);
+    const after = run(b, l, 2.2).body;
+    assert.equal(after.mode, 'walking');
+    assert.equal(after.vx, WALK);
+  }
+});
+
+test('an uncharged letGo drops the clock too', () => {
+  const l = level(30, 2);
+  const b = letGo(held(start(l), l, 500), l, false);
+  assert.equal(b.heldMs, undefined);
+  assert.equal(b.mode, 'standing');
+});
+
+test('cancel puts a held body back as it was, never jumping, charged or not; any other body is the same', () => {
+  const l = level(60, 2);
+  const stander = cancel(held(start(l), l, CHARGE_MS));
+  assert.deepEqual([stander.mode, stander.vx, stander.heldMs, stander.resumeVx], ['standing', 0, undefined, undefined]);
+  assert.equal(charged(stander), false);
+  const walking = press(start(l), l);
+  const w = cancel(held(walking, l, CHARGE_MS));
+  assert.deepEqual([w.mode, w.vx], ['walking', WALK]);
+  const u = cancel(held(walking, l, 100));
+  assert.deepEqual([u.mode, u.vx], ['walking', WALK]);
+  assert.equal(cancel(walking), walking);
+  const air: Body = { ...walking, mode: 'jumping', vy: 3 };
+  assert.equal(cancel(air), air);
+});
+
+test('a turned body lands without it and turns again in a later jump; one walked off a ledge takes one turn', () => {
+  const l = level(60, 30);
+  const jump = press(press(start(l), l), l);
+  const turned = press(jump, l);
+  assert.equal(turned.turned, true);
+  const landed = run(turned, l, 1.5).body;
+  assert.equal(landed.mode, 'walking');
+  assert.equal(landed.turned, undefined);
+  const again = press(landed, l);
+  assert.equal(press(again, l).vx, -again.vx);
+  assert.equal(press(again, l).turned, true);
+  /* Off a ledge: a walker stepped over a pit's edge is falling, and takes one turn. */
+  const lp = level(60, 30, { pits: [20, 21, 22, 23, 24, 25] });
+  let seen: Body | undefined;
+  run(press(start(lp), lp), lp, 3, (x) => { if (x.mode === 'falling' && !seen) seen = x; });
+  const f = seen!;
+  assert.equal(f.mode, 'falling');
+  assert.equal(press(f, lp).vx, -f.vx);
+  assert.equal(press(press(f, lp), lp).vx, -f.vx, 'once');
+});
+
+test('rising, perched, held and gone bodies take no turn', () => {
+  const l = level(30, 2);
+  for (const mode of ['rising', 'perched', 'held', 'gone'] as const) {
+    const b: Body = { ...start(l), mode, vx: WALK, y: 3 };
+    assert.equal(press(b, l), b, mode);
+  }
 });

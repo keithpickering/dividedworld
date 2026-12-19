@@ -7,9 +7,14 @@
  * once, and the next frame steps them together. A hold ends at the release, a cancelled pointer or lost capture, the key's button
  * losing focus, the page hidden, a new level, or the toy going; a click that follows a handled release is swallowed, and one that
  * follows neither (a screen reader's activation) is a plain press. A mushroom takes presses only while it stands or walks clear of
- * the banner's own content, so a press elsewhere reaches what is under it. A pointer down on one, and a double or triple click that chases
- * it just after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's,
- * pure. From the first coin of a game a counter shows the count in the top-right corner, until the game is over (section 14).
+ * the banner's own content, so a press elsewhere reaches what is under it.
+ * Held CHARGE_MS a mushroom is charged: it squashes, flashes between its own coloring and the site's lit one (a second picture over the
+ * first, shown on alternate beats by toy.css), and plays its power-up once; let go it jumps twice as high, and a hold that ends any other
+ * way (cancelled, a lost capture, a blur, the page hidden, a new level) only resumes (docs/plans/2026-12-19-mushroom-charge-design.md,
+ * sections 1 and 2). In the air, a pointer or key going down turns it, once in each stretch in the air, at once and in silence (section 3);
+ * the click that follows is swallowed once that pointer comes up. A pointer down on one, and a double or triple click that chases it just
+ * after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's, pure.
+ * From the first coin of a game a counter shows the count in the top-right corner, until the game is over (section 14).
  *
  * An Easter egg: nothing names it but its buttons. It sends nothing and keeps nothing.
  */
@@ -17,15 +22,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSound, useWarmSounds } from '../../../../engine/ui/audio/sound.ts';
 import type { BannerToyProps } from '../../../../engine/ui/types.ts';
 import { seededRng } from '../../../../engine/ui/shine/seeded.ts';
-import { BANNER, block, coin, coinStrip, mushroom, svg, twinkle } from './art.ts';
-import type { Body } from './body.ts';
+import { BANNER, LIT, block, coin, coinStrip, mushroom, svg, twinkle } from './art.ts';
+import { charged, type Body } from './body.ts';
 import { makeLevel, type Level } from './level.ts';
 import { BODY_H, BODY_W, BUMP_MS, BUMP_PX, DRAW_H, DRAW_W, FLOAT_ROW, MULTI_CLICK_MS, ROWS, TAP_MS, TILE } from './numbers.ts';
-import { begin, busy, counterBox, grab, keepCoinClear, letGo, press, pressable, squashOf, step, type Cell, type Room, type World } from './world.ts';
+import { begin, busy, cancel, counterBox, grab, keepCoinClear, letGo, press, pressable, squashOf, step, type Cell, type Room, type World } from './world.ts';
 import './toy.css';
 
 const picture = (doc: string) => `data:image/svg+xml,${encodeURIComponent(doc)}`;
 const MUSHROOM = picture(svg(24, 20, mushroom(BANNER)));
+/** The same mushroom in the site's lit coloring, flashed over the first while it is charged. */
+const FLASH = picture(svg(24, 20, mushroom(LIT)));
 /** The coin standing still, as the counter shows it, and the four frames it turns through on the banner (toy.css steps through them). */
 const COIN = picture(svg(TILE, TILE, coin()));
 const COIN_TURNING = picture(svg(TILE * 4, TILE, coinStrip()));
@@ -82,8 +89,10 @@ const scaleOf = (b: Body) => {
   return `translateY(${(-DRAW_H * (1 - out) * (1 - scale)).toFixed(2)}px) scale(${scale.toFixed(3)})`;
 };
 /** The toy's sounds (sounds.ts: on the interface bus), warmed when it mounts. The rise plays an octave up, twice as fast, so its pulses span about the rise. */
-const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.over'];
+const SOUNDS = ['banner-toy.jump', 'banner-toy.bump', 'banner-toy.rise', 'banner-toy.coin', 'banner-toy.bounce', 'banner-toy.charge', 'banner-toy.over'];
 const RISE_RATE = 2;
+/** The power-up is the rise at three times its rate, a fifth above the rise a mushroom comes out of a block with. */
+const CHARGE_RATE = 3;
 const key = (c: Cell) => `${c.col},${c.row}`;
 
 export default function FanSiteToy({ width, height, random, clear, level: given, world: initial }:
@@ -110,6 +119,10 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   /* The latest sound, read by the frame loop, which outlives a render. */
   const audio = useRef(sound);
   audio.current = sound;
+  /* A sound is garnish: one the page cannot play (a key the instance lacks, which throws in development) never stops the toy's frames or its drawing. */
+  const sing = (key: string, opts?: { readonly rate?: number }) => {
+    try { void audio.current.play(key, opts); } catch (err) { if (import.meta.env.DEV) console.warn('banner toy: a sound did not play', err); }
+  };
   const frame = useRef<number | null>(null);
   const last = useRef<number | null>(null);
   const seen = useRef(true);
@@ -119,6 +132,8 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const swallowed = useRef(new Set<number>());
   /* When a pointer last went down on a mushroom (event time), for the multi-click guard. */
   const lastDown = useRef(-Infinity);
+  /* The pointers that turned a mushroom in the air, to that mushroom: its click comes at the pointer's release, however long after. */
+  const turns = useRef(new Map<number, number>());
 
   /* Writes each mushroom where it is: its place, its cut while it rises, whether it takes a press, whether it shows. */
   const draw = () => {
@@ -130,6 +145,9 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
       /* The drawing, not the button, is scaled, so the cut at the block's top stays in the layer's px. */
       const img = el.firstElementChild as HTMLElement | null;
       if (img) img.style.transform = drawingOf(world.current, m);
+      const flash = el.querySelector<HTMLElement>('.kb-toy-flash');
+      if (flash) flash.style.transform = drawingOf(world.current, m);
+      if (m.body.mode === 'held' && charged(m.body)) el.setAttribute('data-kb-charged', ''); else el.removeAttribute('data-kb-charged');
       el.style.pointerEvents = pressable(m, room.current) ? 'auto' : 'none';
       el.style.opacity = m.body.mode === 'gone' ? '0' : '1';
     }
@@ -149,14 +167,14 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     timers.current.add(t);
   };
 
-  /* Lets go of a hold, as a press when `tap`. True when there was one. */
-  const release = (k: number | string, tap: boolean) => {
+  /* Ends a hold: `how` 'tap' is a release within TAP_MS (a press), 'let go' a release after it (a charged one jumps), 'cancel' an end that is no release. True when there was one. */
+  const release = (k: number | string, how: 'tap' | 'let go' | 'cancel') => {
     const h = holds.current.get(k);
     if (!h) return false;
     holds.current.delete(k);
     const was = world.current;
-    world.current = letGo(was, h.id, level, tap);
-    if (world.current !== was && world.current.mushrooms.find((m) => m.id === h.id)?.body.mode === 'jumping') void sound.play('banner-toy.jump');
+    world.current = how === 'cancel' ? cancel(was, h.id) : letGo(was, h.id, level, how === 'tap');
+    if (world.current !== was && world.current.mushrooms.find((m) => m.id === h.id)?.body.mode === 'jumping') sing('banner-toy.jump');
     draw();
     run();
     return true;
@@ -170,13 +188,15 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const isHeld = (id: number) => [...holds.current.values()].some((h) => h.id === id);
   /* Holds the mushroom under key `k`, once any hold `k` left behind (a pointer id that never came up) is let go. Nothing is recorded when the grab changes nothing. */
   const grabbed = (k: number | string, id: number, at: number) => {
-    release(k, false);
+    release(k, 'cancel');
     const was = world.current;
     world.current = grab(was, id);
     if (world.current === was) return false;
     holds.current.set(k, { id, at });
     swallowed.current.delete(id);
     draw();
+    /* A held mushroom needs frames until it is charged. */
+    run();
     return true;
   };
 
@@ -192,11 +212,12 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     const was = world.current;
     const { world: now, events } = step(was, room.current, dt);
     world.current = now;
-    for (const c of events.bumped) { bump(c); void audio.current.play('banner-toy.bump'); }
-    events.bounced.forEach(() => { void audio.current.play('banner-toy.bounce'); });
-    events.spawned.forEach(() => { void audio.current.play('banner-toy.rise', { rate: RISE_RATE }); });
-    for (const c of events.collected) { shine(c); void audio.current.play('banner-toy.coin'); }
-    events.over.forEach(() => { void audio.current.play('banner-toy.over'); });
+    for (const c of events.bumped) { bump(c); sing('banner-toy.bump'); }
+    events.bounced.forEach(() => { sing('banner-toy.bounce'); });
+    events.charged.forEach(() => { sing('banner-toy.charge', { rate: CHARGE_RATE }); });
+    events.spawned.forEach(() => { sing('banner-toy.rise', { rate: RISE_RATE }); });
+    for (const c of events.collected) { shine(c); sing('banner-toy.coin'); }
+    events.over.forEach(() => { sing('banner-toy.over'); });
     /* A mushroom taken away while its button has focus hands focus to the first mushroom, which is always there. */
     if (events.removed.some((id) => buttons.current.get(id) === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
     if (events.spawned.length || events.removed.length || events.relit.length || events.collected.length || events.over.length || now.coin !== was.coin) reshape();
@@ -217,6 +238,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
       /* The risen mushrooms go with the old level; one that had focus hands it to the first mushroom, which stays. */
       if ([...buttons.current].some(([id, el]) => id !== 0 && el === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
       holds.current.clear();
+      turns.current.clear();
       world.current = begin(level, room.current);
       reshape();
     }
@@ -243,7 +265,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   /* No frames while the page is hidden or the banner is out of view; on again when it comes back, if anything moves. */
   useEffect(() => {
     const onVisible = () => {
-      if (document.hidden) { stop(); for (const k of [...holds.current.keys()]) release(k, false); } else if (busy(world.current)) run();
+      if (document.hidden) { stop(); for (const k of [...holds.current.keys()]) release(k, 'cancel'); } else if (busy(world.current)) run();
     };
     document.addEventListener('visibilitychange', onVisible);
     let watch: IntersectionObserver | null = null;
@@ -258,7 +280,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level]);
 
-  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); timers.current.clear(); holds.current.clear(); }, []);
+  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); timers.current.clear(); holds.current.clear(); turns.current.clear(); }, []);
 
   /* A double or triple click that chases a mushroom lands on the banner beside it and would select a word or a paragraph. Inside the toy's box,
      soon after a pointer went down on a mushroom, it selects nothing; the name and tagline, otherwise, select as they always did. */
@@ -276,7 +298,9 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     const was = world.current;
     world.current = press(was, id, level);
     if (world.current === was) return;
-    if (world.current.mushrooms.find((m) => m.id === id)?.body.mode === 'jumping') void sound.play('banner-toy.jump');
+    /* A turn in the air leaves the mode as it was and has no sound; only a press that sets it jumping does. */
+    const before = was.mushrooms.find((m) => m.id === id)?.body.mode;
+    if (before !== 'jumping' && world.current.mushrooms.find((m) => m.id === id)?.body.mode === 'jumping') sing('banner-toy.jump');
     draw();
     run();
   };
@@ -286,29 +310,39 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     /* CSS keeps a press off a mushroom that is not pressable, but the handler is judged here as well. */
     if (e.button !== 0 || !m || !pressable(m, room.current) || m.body.mode === 'held' || isHeld(id)) return;
     e.preventDefault();
+    const air = m.body.mode === 'jumping' || m.body.mode === 'falling';
     /* Prevented, the press no longer focuses the button itself, so it is focused here; a pointer's focus shows no ring
        (focusVisible is not yet in TypeScript's DOM types), and a key's still does (design, section 20). */
     e.currentTarget.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     e.currentTarget.setPointerCapture?.(e.pointerId);
     lastDown.current = e.timeStamp;
+    /* In the air nothing is held: the press turns it now, and the click that follows does nothing more. */
+    if (air) { onPress(id); turns.current.set(e.pointerId, id); return; }
     grabbed(e.pointerId, id, e.timeStamp);
   };
+  /* A pointer's end that is no release: its hold resumes, and a turn it made leaves no click to swallow. */
+  const ended = (pointerId: number) => { turns.current.delete(pointerId); release(pointerId, 'cancel'); };
   const onPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const turned = turns.current.get(e.pointerId);
+    if (turned !== undefined) { turns.current.delete(e.pointerId); swallowNext(turned); return; }
     const h = holds.current.get(e.pointerId);
-    if (h && release(e.pointerId, e.timeStamp - h.at < TAP_MS)) swallowNext(h.id);
+    if (h && release(e.pointerId, e.timeStamp - h.at < TAP_MS ? 'tap' : 'let go')) swallowNext(h.id);
   };
   const isKey = (e: React.KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, id: number) => {
     if (!isKey(e)) return;
     e.preventDefault();
     if (e.repeat || isHeld(id)) return;
+    const m = world.current.mushrooms.find((x) => x.id === id);
+    /* In the air a key turns it at once and holds nothing; its release then finds no hold and its click is plain. */
+    if (m && (m.body.mode === 'jumping' || m.body.mode === 'falling')) { if (pressable(m, room.current)) onPress(id); return; }
     grabbed(`key:${id}`, id, e.timeStamp);
   };
   const onKeyUp = (e: React.KeyboardEvent<HTMLButtonElement>, id: number) => {
     if (!isKey(e)) return;
     e.preventDefault();
     const h = holds.current.get(`key:${id}`);
-    if (h && release(`key:${id}`, e.timeStamp - h.at < TAP_MS)) swallowNext(id);
+    if (h && release(`key:${id}`, e.timeStamp - h.at < TAP_MS ? 'tap' : 'let go')) swallowNext(id);
   };
   const onClick = (id: number) => {
     if (swallowed.current.delete(id)) return;
@@ -338,11 +372,12 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
         <button key={m.id} ref={(el) => { if (el) buttons.current.set(m.id, el); else buttons.current.delete(m.id); }} type="button" className="kb-toy-mushroom"
           aria-label="Mushroom" onClick={() => onClick(m.id)}
           onPointerDown={(e) => onPointerDown(e, m.id)} onPointerUp={onPointerUp}
-          onPointerCancel={(e) => release(e.pointerId, false)} onLostPointerCapture={(e) => release(e.pointerId, false)}
-          onKeyDown={(e) => onKeyDown(e, m.id)} onKeyUp={(e) => onKeyUp(e, m.id)} onBlur={() => release(`key:${m.id}`, false)}
+          onPointerCancel={(e) => ended(e.pointerId)} onLostPointerCapture={(e) => ended(e.pointerId)}
+          onKeyDown={(e) => onKeyDown(e, m.id)} onKeyUp={(e) => onKeyUp(e, m.id)} onBlur={() => release(`key:${m.id}`, 'cancel')}
           onContextMenu={(e) => e.preventDefault()}
           style={{ width: DRAW_W, height: DRAW_H, transform: transformOf(level, m.body, sinkOf(w, m)), clipPath: clipOf(m.body), pointerEvents: pressable(m, room.current) ? 'auto' : 'none' }}>
           <img alt="" src={MUSHROOM} width={DRAW_W} height={DRAW_H} style={{ transform: drawingOf(w, m) }} />
+          <img className="kb-toy-flash" alt="" src={FLASH} width={DRAW_W} height={DRAW_H} style={{ transform: drawingOf(w, m) }} />
         </button>
       ))}
       {blocks.map((b) => (

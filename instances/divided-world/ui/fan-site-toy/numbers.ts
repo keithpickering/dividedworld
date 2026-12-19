@@ -55,3 +55,9 @@ export const TAP_MS = 200;
  * presses, and selects nothing (design, section 18).
  */
 export const MULTI_CLICK_MS = 800;
+/** How long a hold lasts before the mushroom is charged: it flashes and squashes, and the next let go is a super jump (docs/plans/2026-12-19-mushroom-charge-design.md, section 1). */
+export const CHARGE_MS = 2000;
+/** The charged jump's upward speed: a jump's times root two, so it tops out twice as high, 5 tiles (charge design, section 2). */
+export const SUPER_JUMP = JUMP * Math.SQRT2;
+/** How far a charged mushroom is squashed while it is held, as a share of its height (charge design, section 1). */
+export const CHARGE_SQUASH = 0.15;
