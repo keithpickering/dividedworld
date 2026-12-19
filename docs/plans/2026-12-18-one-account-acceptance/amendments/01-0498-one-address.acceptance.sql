@@ -1,9 +1,9 @@
--- One address, one login (docs/plans/2026-12-18-one-account-plan.md, Task 1; boundary supabase/migrations/0497_one_address.sql): fold_address, login_keys and the trigger that
+-- One address, one login (docs/plans/2026-12-18-one-account-plan.md, Task 1; boundary supabase/migrations/0498_one_address.sql): fold_address, login_keys and the trigger that
 -- keeps it, the doors' grants, register_attempt and door_check. One file, one case: it raises an exception when a check fails.
 --
 -- Not decided by the Spec, so not asserted: the backfill (it runs when the migration does, on a database with no logins, and this file runs after it); the address with no '@'
 -- or an empty local part; what an email change to a variant of another login's address does (the trigger's own words are "after update of email" and no more); who `by`
--- is on a known link; two register_attempt calls at once (one lock; a race is not one file's work); the door setting written with only some of its keys (0498 holds the
+-- is on a known link; two register_attempt calls at once (one lock; a race is not one file's work); the door setting written with only some of its keys (0499 holds the
 -- whole shape, so a whole one is written here, whose other keys the functions do not read); the exact words of an error.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$

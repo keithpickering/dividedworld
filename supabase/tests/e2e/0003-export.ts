@@ -511,7 +511,7 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office) select post_act, thread, (select character from acts where id = post_act), 'exp-boss', post_act, 'confer', 'boss' from pool_turns limit 1;
       -- A staff pitch (0495), no client's: the Boss's pitch for the last meeting, written as the thread and the post its turn wrote, so that its thread and post references round-trip with it.
       insert into staff_pitches (meeting, staff, board, subject, interest, state, thread, post, ended_at) select (select max(id) from meetings), 'exp-boss', 'general', 'An exported pitch', 'exporting', 'written', thread, post_act, now() from pool_turns limit 1;
-      -- The one-account tables (0497, 0498), no client's: a known link, a flag and its close, a sign-in's network and a door attempt, between the first two accounts, carried by the export as every table is.
+      -- The one-account tables (0498, 0499), no client's: a known link, a flag and its close, a sign-in's network and a door attempt, between the first two accounts, carried by the export as every table is.
       insert into known_links (a, b, by) select (array_agg(id order by id))[1], (array_agg(id order by id))[2], null from (select id from accounts order by id limit 2) x;
       insert into link_flags (a, b, signal, evidence) select (array_agg(id order by id))[1], (array_agg(id order by id))[2], 'network', '{"sign_ins": 2, "days": 30}' from (select id from accounts order by id limit 2) x;
       insert into link_flag_closes (flag, as_) select max(id), 'dismissed' from link_flags;

@@ -1,5 +1,5 @@
 -- The network and vote-feeding signals, the admin's reads and closes, and the alert
--- (docs/plans/2026-12-18-one-account-design.md, sections 5, 8, 9 and 10; plan Task 2). It builds on 0497's link_flags, link_flag_closes and known_links.
+-- (docs/plans/2026-12-18-one-account-design.md, sections 5, 8, 9 and 10; plan Task 2). It builds on 0498's link_flags, link_flag_closes and known_links.
 --
 -- Two signals say that two accounts may be one person, both only for an admin to read, never a ruling:
 --  - 'network': the account function notes each sign-in's network (an HMAC of its IP, made with a secret there; this only compares keys), one row in

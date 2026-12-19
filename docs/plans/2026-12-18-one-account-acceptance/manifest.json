@@ -2,10 +2,10 @@
   "plan": "docs/plans/2026-12-18-one-account-plan.md",
   "boundary": {
     "1": [
-      "supabase/migrations/0497_one_address.sql"
+      "supabase/migrations/0498_one_address.sql"
     ],
     "2": [
-      "supabase/migrations/0498_link_signals.sql"
+      "supabase/migrations/0499_link_signals.sql"
     ],
     "3": [
       "engine/rules/instance.ts"
@@ -42,25 +42,25 @@
   "files": [
     {
       "source": "files/supabase/migrations/0495_one_address.sql",
-      "target": "supabase/migrations/0497_one_address.sql",
+      "target": "supabase/migrations/0498_one_address.sql",
       "task": "1",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0495-one-address.acceptance.sql",
-      "target": "supabase/tests/0497-one-address.acceptance.sql",
+      "target": "supabase/tests/0498-one-address.acceptance.sql",
       "task": "1",
       "kind": "test"
     },
     {
       "source": "files/supabase/migrations/0496_link_signals.sql",
-      "target": "supabase/migrations/0498_link_signals.sql",
+      "target": "supabase/migrations/0499_link_signals.sql",
       "task": "2",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0496-link-signals.acceptance.sql",
-      "target": "supabase/tests/0498-link-signals.acceptance.sql",
+      "target": "supabase/tests/0499-link-signals.acceptance.sql",
       "task": "2",
       "kind": "test"
     },

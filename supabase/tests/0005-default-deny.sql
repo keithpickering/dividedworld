@@ -197,7 +197,7 @@ declare
                            'moves_now(uuid[])',
                            -- The jobs' health (0450): job_status() is the schedule, the active flag, the first and last good run and the grace of each kayfabb- job, the same for every caller and readable by a visitor; admin_jobs() adds pg_cron's last run and whether two Vault secrets exist (never a value) and refuses anyone who is not an admin.
                            'job_status()', 'admin_jobs()',
-                           -- The links page (0498): an admin's read and two closes, each checking is_admin() inside (the page is null for anyone else, a close is refused). note_network and flag_vote_feeding are service_role's alone.
+                           -- The links page (0499): an admin's read and two closes, each checking is_admin() inside (the page is null for anyone else, a close is refused). note_network and flag_vote_feeding are service_role's alone.
                            'admin_links()', 'close_link_flag(bigint,text)', 'remove_known_link(uuid,uuid)',
                            -- What an Alerts page's ruling, gift and drew rows name, merged into the page (0423): alerts_page is read as its caller and calls it; public Acts and public names, from the caller's own page.
                            'alert_line_refs(jsonb)',
