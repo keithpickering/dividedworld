@@ -1,7 +1,7 @@
 /**
- * The title bar as a deployed build draws it, while the window-toy flag is dark (docs/plans/2026-12-19-window-toy-plan.md):
- * Minimize is disabled and Close is the pause menu's, signed in only. `WHERE` is mocked to 'deployed' so the frame reads the
- * flag as a deployed build does; Frame.test.tsx holds the lit title bar.
+ * The title bar as a deployed build draws it, now that the window toy's last PR has lifted its flag
+ * (docs/plans/2026-12-19-window-toy-plan.md, Task 4): Minimize and Close are the window's own there too. `WHERE` is mocked to
+ * 'deployed', so a flag left behind around the toy would make these red; Frame.test.tsx holds the rest of the bar.
  */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -70,27 +70,28 @@ const group = () => screen.getByRole('group', { name: 'Window' });
 beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/b/general?page=2'); });
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); });
 
-describe('the title bar while the window-toy flag is dark', () => {
-  test('Minimize is disabled, and pressing it leaves the window open with no taskbar item', async () => {
+describe('the title bar as deployed', () => {
+  test('Minimize takes the page to the taskbar item', async () => {
     setup(true);
     const min = within(group()).getByRole('button', { name: 'Minimize' });
-    expect(min).toHaveAttribute('aria-disabled', 'true');
+    expect(min).not.toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(min);
-    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
-    expect(document.querySelector('.kb-taskbar-item')).toBeNull();
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('minimized');
+    expect(document.querySelector('.kb-taskbar-item')).not.toBeNull();
   });
 
-  test('signed in, Close is the pause menu\'s: it goes to My characters and closes nothing', async () => {
+  test('signed in, Close takes the page to the desktop at the Index, not to My characters', async () => {
     setup(true);
     await screen.findByRole('region', { name: 'Game HUD' });
     await userEvent.click(await within(group()).findByRole('button', { name: 'Close' }));
-    expect(here()).toBe('/characters');
-    expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+    expect(here()).toBe('/');
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed');
   });
 
-  test('signed out, there is no Close', async () => {
+  test('signed out, Close is drawn and closes the window', async () => {
     setup(false);
     await screen.findByRole('region', { name: 'Game HUD' });
-    expect(within(group()).queryByRole('button', { name: 'Close' })).toBeNull();
+    await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+    expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed');
   });
 });
