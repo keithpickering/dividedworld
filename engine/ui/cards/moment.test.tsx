@@ -920,8 +920,8 @@ describe('the frame with a slot', () => {
     for (const gone of ['.kb-moment-ring', '.kb-moment-tag', '.kb-moment-list']) expect(document.querySelector(gone)).toBeNull();
     const moment = document.querySelector<HTMLElement>('.kb-moment')!;
     expect(moment).not.toHaveAttribute('role');
-    /* It takes focus by script (Try again's answer, a press that must not lose its place), so it is named; the plate beside it is the group. */
-    expect(moment).toHaveAttribute('aria-label', 'As it landed');
+    /* The plate beside it is the group and carries the name; a div with no role may not be named (ARIA prohibits it), so it is not. */
+    expect(moment).not.toHaveAttribute('aria-label');
     expect(moment).toHaveAttribute('tabindex', '-1');
     expect(slot.plate.contains(moment)).toBe(false);
     expect(document.querySelector('.kb-moment-body')).not.toHaveAttribute('data-kb-clipped');

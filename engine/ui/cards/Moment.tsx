@@ -129,7 +129,7 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
   ) : null;
   if (plated) {
     return (
-      <div ref={(el) => { if (frame) frame.current = el; }} tabIndex={-1} className="kb-moment" aria-label={label} data-kb-alignment={rules?.alignment} data-kb-content={content ? '' : undefined} style={ink ? ({ '--kb-moment-ink': ink } as CSSProperties) : undefined}>
+      <div ref={(el) => { if (frame) frame.current = el; }} tabIndex={-1} className="kb-moment" data-kb-alignment={rules?.alignment} data-kb-content={content ? '' : undefined} style={ink ? ({ '--kb-moment-ink': ink } as CSSProperties) : undefined}>
         {/* The body's key is the same in the old frame below, so a frame whose slot is given or taken away (Stick Around's view lifts a post's words and takes the slot) keeps the effects it holds mounted. */}
         <div key="body" className="kb-moment-body" data-kb-quotable="hidden">{children}</div>
         {slot.plate !== null && createPortal(

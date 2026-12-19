@@ -285,7 +285,8 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     const slot = post.querySelector<HTMLElement>(':scope > .kb-moment-plate-slot')!;
     expect(document.activeElement).not.toBe(document.body);
     const plateControl = slot.querySelector<HTMLElement>('button');
-    expect(document.activeElement).toBe(plateControl ?? post);
+    expect(plateControl, 'the plate is in the slot when the foot goes inert').not.toBeNull();
+    expect(document.activeElement).toBe(plateControl);
   });
 
   test('the slot stands before a folded moment\'s bar, so the plate is above it', async () => {
