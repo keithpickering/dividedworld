@@ -1784,6 +1784,9 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.toggle-off', file: 'glass/toggle-off.wav', caption: 'Click', ink: '' },
     { key: 'glass.toast', file: 'glass/toast.wav', caption: 'Alert chimes', ink: '' },
     { key: 'glass.refusal', file: 'glass/refusal.wav', caption: 'Refused', ink: '' },
+    { key: 'glass.arm-sweet', file: 'glass/arm-sweet.wav', caption: 'Sweet card armed', ink: '' },
+    { key: 'glass.arm-salty', file: 'glass/arm-salty.wav', caption: 'Salty card armed', ink: '' },
+    { key: 'glass.arm-pepperoni', file: 'glass/arm-pepperoni.wav', caption: 'Pepperoni card armed', ink: '' },
     { key: 'board.navigate', file: 'board/board-navigate.wav', caption: 'Page click', ink: '' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
@@ -1803,7 +1806,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and seventy-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and eighty-two slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1812,7 +1815,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(179);
+    expect(slots).toHaveLength(182);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
