@@ -18,7 +18,7 @@
  *
  * The build is measured with the window's chrome, the title bar (engine/ui/frame/TitleBar.tsx) and the browser toolbar (engine/ui/frame/Toolbar.tsx), taken out. The board-look comps
  * (docs/research/2026-11-06-board-look/) predate both bars and are records, so they are not edited: they draw the banner at the window's top, and the build
- * draws every board page `--kb-toolbar-height` (48px) lower under the two fixed bars the comps never had (on a phone the static title bar pushes the page down by its own 18px). `TOOLBAR_OUT` is the one rule that removes them,
+ * draws every board page `--kb-toolbar-height` (48px) lower under the two fixed bars the comps never had (on a phone the static title bar pushes the page down by its own height, 18px on a desktop and 26px on a phone). `TOOLBAR_OUT` is the one rule that removes them,
  * so the page is the one the comps drew; the toolbar's own place and size are held by e2e/toolbar.spec.ts and e2e/first-load.spec.ts. Without it every
  * build landmark of every board fails on its y by the chrome's height (e2e/board-match.test.ts holds that, and e2e/board-snapshot.spec.ts holds
  * that this rule is what clears it). The padding's variable is set on `:root:has(.kb-tb)` (frame.css), which a plain `:root` rule would lose to,
