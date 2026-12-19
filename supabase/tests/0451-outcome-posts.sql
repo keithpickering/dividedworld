@@ -6,7 +6,7 @@
 --    with {who} filled, once; past the window the tick posts the persona's stock line, and a late model write after it posts nothing; a Mod with no lines records `no line`.
 -- 4. thread_page puts a visit on a page that holds only its outcome post, with `answers`; visit_outcome_posts answers only public posts.
 -- 5. The carried rows: a #1191 concession post is copied into outcome_posts as `intercepted`.
--- 6. A group move's ruling posts in the move's staff thread quoting the move, and its overturn owes no end line; with the ruling refused (the hearer benched) the end line is owed; a move in a thread that is not a staff thread posts nothing.
+-- 6. A group move's ruling posts in the move's staff thread quoting the move, and its overturn owes no end line; with the ruling refused (the hearer benched) the end line is owed; a move in the announcements archive posts nothing.
 -- 7. The Banlist: a filing that fills the bar owes one bans_owed row and posts nothing at once; post_ban_entry posts the code line and the persona's line in the season's Banlist, opening it once with the copy's title;
 --    the season's second ban posts in the same thread; past the grace the tick posts the stock entry; a late model write after it posts nothing; an `increased` ruling that bans owes an entry; a ruling on a ban whose
 --    entry is owed posts the stock entry then the ruling quoting it; on a ban whose entry was refused, the ruling quotes nothing; on a ban from before the migration, nothing. With no banlistThreadTitle a ban records
@@ -544,22 +544,21 @@ begin
   perform pg_temp.expect(exists (select 1 from lines_owed where cause_act = m2 and line_key = 'moveOverturned'), 'the end line is not owed after a refused ruling');
 end $$;
 
--- A move in a thread that is not a staff thread posts nothing.
+-- A move in the announcements archive (the thread of systemAnnouncements, which takes nothing new) posts nothing; in a player's thread it posts (0497, tests/0497-ruling-posts-in-place.sql).
 do $$
 declare
   c uuid := pg_temp.fresh('Op Eve Old Move');
-  ann_t uuid := (select (s.value #>> '{}')::uuid from settings s where s.key = 'systemAnnouncements');
-  t uuid := tests.thread('Op not a staff thread');
+  ann_t uuid := setting_thread('systemAnnouncements');
   m uuid; ap uuid; closed jsonb; n_posts bigint; n_out bigint;
 begin
-  -- The Boss's own move, in a thread that no staff opened: its ruling has nowhere to post.
-  m := pg_temp.landed('op-boss', c, t);
+  perform pg_temp.expect(ann_t is not null, 'the world has no announcements thread');
+  m := pg_temp.landed('op-boss', c, ann_t);
   ap := pg_temp.appeal(c, m);
   n_posts := (select count(*) from acts where kind = 'post');
   n_out := (select count(*) from outcome_posts);
   closed := close_appeal(ap, 'upheld', 'Upheld.', null, null);
   perform pg_temp.expect((closed ->> 'closed')::boolean, 'the old move appeal did not close: ' || closed::text);
-  perform pg_temp.expect((select count(*) from acts where kind = 'post') = n_posts and (select count(*) from outcome_posts) = n_out, 'a move in a thread that is not a staff thread posted');
+  perform pg_temp.expect((select count(*) from acts where kind = 'post') = n_posts and (select count(*) from outcome_posts) = n_out, 'a move in the announcements archive posted');
 end $$;
 
 -- ---- 7. The Banlist ----

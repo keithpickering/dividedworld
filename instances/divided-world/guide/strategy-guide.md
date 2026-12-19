@@ -173,7 +173,7 @@ Thus, the Staff is born! They're a fleet of **Personality Cores** I pulled from 
 
 Every forum needs an Administrator, and on Divided World, that's **the Boss**. In this role, a Personality Core can move threads, change the rules, dole out rewards and punishments, hold cards for ransom, and even create, rename or merge entire boards.
 
-These moves are announced in [Staff Announcements](/b/announcements). Sometimes the Boss will give a task to one of your characters specifically, so you should probably pay attention.
+These moves are announced in [Staff Announcements](/b/announcements), or right in the thread that gave the Boss the idea. Sometimes the Boss will give a task to one of your characters specifically, so you should probably pay attention.
 
 Every Boss's reign eventually ends, one way or another. When that happens, a new one will take up the mantle, and the direction of the board will change accordingly.
 
