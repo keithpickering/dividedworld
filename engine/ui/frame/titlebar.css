@@ -22,7 +22,7 @@
   border-top: 1px solid var(--kb-meter-hi);
   border-left: 1px solid var(--kb-meter-hi);
   border-right: 1px solid var(--kb-meter-lo);
-  font: bold var(--kb-size-chrome)/1 var(--kb-font-chrome);
+  font: bold var(--kb-titlebar-words-size, var(--kb-size-chrome))/1 var(--kb-font-chrome);
   color-scheme: light;
   user-select: none;
   /* The gradient is the strip inside the bevel, painted on the row itself and clipped to its content box. The face is a layer of its own,
@@ -32,6 +32,21 @@
   background-origin: content-box, padding-box;
   background-clip: content-box, padding-box;
   --kb-titlebar-words: var(--kb-tb-white);
+  /* The bar's inner sizes: the desktop's, and the phone's below. */
+  --kb-titlebar-btn-w: 1rem;
+  --kb-titlebar-btn-h: 0.875rem;
+  --kb-titlebar-glyph: 0.75rem;
+  --kb-titlebar-icon-size: 0.875rem;
+  --kb-titlebar-words-size: var(--kb-size-chrome);
+}
+@media (max-width: 560px) {
+  .kb-titlebar {
+    --kb-titlebar-btn-w: 1.5rem;
+    --kb-titlebar-btn-h: 1.375rem;
+    --kb-titlebar-glyph: 1.25rem;
+    --kb-titlebar-icon-size: 1.375rem;
+    --kb-titlebar-words-size: 0.8125rem;
+  }
 }
 .kb-titlebar * { box-sizing: border-box; }
 .kb-titlebar[data-kb-active='false'] {
@@ -39,7 +54,7 @@
   --kb-titlebar-words: var(--kb-titlebar-idle-words);
 }
 /* The strip inside the bevel is the bar's height less its 1px top border and its 1px padding above and below: 15px at the default size. The icon is 0.875rem so it sits clear of the bevel at any text size. */
-.kb-titlebar-icon { flex: none; width: 0.875rem; height: 0.875rem; image-rendering: pixelated; }
+.kb-titlebar-icon { flex: none; width: var(--kb-titlebar-icon-size); height: var(--kb-titlebar-icon-size); image-rendering: pixelated; }
 .kb-titlebar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; color: var(--kb-titlebar-words); }
 .kb-titlebar-buttons { flex: none; display: flex; align-items: center; gap: 0; }
 .kb-titlebar-btn {
@@ -47,8 +62,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1rem;
-  height: 0.875rem;
+  width: var(--kb-titlebar-btn-w);
+  height: var(--kb-titlebar-btn-h);
   padding: 0;
   background: var(--kb-meter-face);
   color: var(--kb-tb-black);
@@ -57,12 +72,17 @@
   box-shadow: inset -1px -1px 0 var(--kb-meter-lo);
   cursor: default;
 }
-.kb-titlebar-btn svg { width: 0.75rem; height: 0.75rem; }
-/* Minimize and Maximize touch, as Windows 98's do; Close stands a 2px gap from the pair. */
-.kb-titlebar-close { margin-left: 2px; }
+.kb-titlebar-btn svg { width: var(--kb-titlebar-glyph); height: var(--kb-titlebar-glyph); }
+/* The three buttons touch, at every width. */
+/* A finger's target reaches 7px past the drawing, above and below, wherever the pointer is coarse; the drawing stays Windows'. */
+@media (pointer: coarse) {
+  /* z-index 26: over the toolbar (25), which stands under the bar's foot on a phone and would take the reach's 5px below the drawing. */
+  .kb-titlebar-btn { position: relative; z-index: 26; }
+  .kb-titlebar-btn::after { content: ''; position: absolute; inset: -7px 0; }
+}
 .kb-titlebar-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
 /* Pressed, as the toolbar's buttons are: the bevel flips, the inner edge goes, and the glyph moves by a pixel. */
 .kb-titlebar-btn:active:not([aria-disabled='true']) { border-color: var(--kb-meter-lo); box-shadow: none; }
 .kb-titlebar-btn:active:not([aria-disabled='true']) svg { transform: translate(1px, 1px); }
-/* Minimize, while nothing minimizes: the glyph is gray, as a disabled caption button is. */
+/* Minimize while nothing minimizes, and Maximize where there is no full screen: the glyph is gray, as a disabled caption button is. */
 .kb-titlebar-btn[aria-disabled='true'] { color: var(--kb-meter-lo); }

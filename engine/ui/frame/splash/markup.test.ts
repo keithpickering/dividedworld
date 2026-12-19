@@ -102,6 +102,16 @@ describe('splash.css', () => {
   test('draws the title bar\'s icon inside the strip and its Minimize and Maximize touching, as titlebar.css does', () => {
     assert.match(css, /\.kb-splash-titlebar-icon\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\);[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 0\.875\)/u);
     assert.match(css, /\.kb-splash-titlebar-buttons\s*\{[^}]*gap:\s*0;/u);
+    assert.doesNotMatch(css, /kb-splash-titlebar-close\s*\{/u);
+  });
+  test('draws Maximize always, gray without full screen, and the phone\'s bar 1.625 rows with its toolbar under it', () => {
+    assert.doesNotMatch(css, /\.kb-splash-titlebar-fs\s*\{[^}]*display:\s*none/u);
+    assert.match(css, /\.kb-splash-titlebar-fs\s*\{[^}]*color:\s*var\(--kb-splash-meter-lo\)/u);
+    assert.match(css, /html\.kb-splash-fs \.kb-splash-titlebar-fs\s*\{[^}]*color:\s*var\(--kb-splash-tb-ink\)/u);
+    const phone = css.slice(css.indexOf('@media (max-width: 560px) {\n  html.kb-splash-board .kb-splash-titlebar {'));
+    assert.match(phone, /\.kb-splash-titlebar\s*\{[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.625\)/u);
+    assert.match(phone, /\.kb-splash-titlebar-btn\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.5\);[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.375\)/u);
+    assert.match(phone, /\.kb-splash-tb\s*\{[^}]*top:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.625\)/u);
   });
   test('sizes the toolbar row from the saved root font size, never from rem', () => {
     const board = css.slice(css.indexOf('html.kb-splash-board .kb-splash-tb'));

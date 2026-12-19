@@ -60,7 +60,7 @@ export function splashHtml(globe: boolean): string {
   <div class="kb-splash-titlebar" aria-hidden="true">
     <img id="kb-splash-titlebar-icon" class="kb-splash-titlebar-icon" alt="" width="16" height="16" hidden>
     <span id="kb-splash-titlebar-title" class="kb-splash-titlebar-title"></span>
-    <span class="kb-splash-titlebar-buttons">${caption(CAPTION.minimize, ' kb-splash-titlebar-off')}${caption(CAPTION.maximize, ' kb-splash-titlebar-fs')}${caption(CAPTION.close, ' kb-splash-titlebar-close')}</span>
+    <span class="kb-splash-titlebar-buttons">${caption(CAPTION.minimize, ' kb-splash-titlebar-off')}${caption(CAPTION.maximize, ' kb-splash-titlebar-fs')}${caption(CAPTION.close)}</span>
   </div>
   <div class="kb-splash-tb">
     <span class="kb-splash-tb-grip kb-splash-tb-hide-sm" aria-hidden="true"></span>

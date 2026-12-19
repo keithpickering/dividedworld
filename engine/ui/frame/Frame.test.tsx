@@ -301,6 +301,8 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(toolbar).toMatch(/\.kb-tb\s*\{[^}]*height:\s*1\.875rem/u);
     expect(toolbar).not.toMatch(/height:\s*var\(--kb-toolbar-height/u);
     expect(css('engine/ui/frame/titlebar.css').replace(/\/\*[\s\S]*?\*\//gu, '')).not.toMatch(/--kb-titlebar-height:\s*1\.125rem/u);
+    /* On a phone the bar is 1.625rem (26px) and the toolbar's own height is unchanged. */
+    expect(/@media \(max-width: 560px\) \{[^@]*?:root:has\(\.kb-tb\)\s*\{[^}]*\}\s*:root:has\(\.kb-tb\)\s*\{([^}]*)\}/u.exec(frame.replace(/\/\*[\s\S]*?\*\//gu, ''))?.[1]).toMatch(/--kb-titlebar-height:\s*1\.625rem/u);
     expect(zOf(frame, '.kb-titlebar')).toBe(tb());
   });
 
@@ -1752,10 +1754,13 @@ describe('the title bar: the frame wears it', () => {
     });
     afterEach(() => { Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }); });
 
-    test('is not drawn where full screen is unsupported', () => {
+    test('is drawn, disabled and doing nothing, where full screen is unsupported', () => {
       Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
       setup();
-      expect(within(group()).queryByRole('button', { name: /Maximize|Restore/u })).toBeNull();
+      const max = within(group()).getByRole('button', { name: 'Maximize' });
+      expect(max).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(max);
+      expect(request).not.toHaveBeenCalled();
     });
 
     test('sits between Minimize and Close, requests full screen, and becomes Restore, which exits', async () => {

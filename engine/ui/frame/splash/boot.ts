@@ -48,7 +48,7 @@ export function bootSplash(env: SplashEnv): void {
     const flag = env.storage ? env.storage.getItem(SPLASH_BOARD_KEY) : null;
     if (flag === '1' && !env.glassPaths.includes(where().pathname)) root.classList.add('kb-splash-board');
   } catch { /* blocked storage: the centered meter */ }
-  // The toolbar's Full Screen button is there only where the browser can (the real toolbar draws it on the same test).
+  // Maximize is always drawn; it is black only where the browser has a full screen, gray otherwise (the real bar's Maximize is disabled on the same test).
   if (doc.fullscreenEnabled) root.classList.add('kb-splash-fs');
 
   // The address, as the banner words it: host, shortened path, one ellipsis.

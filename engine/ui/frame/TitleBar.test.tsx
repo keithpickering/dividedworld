@@ -92,11 +92,38 @@ describe('TitleBar', () => {
     expect(onMaximize).toHaveBeenCalledTimes(1);
   });
 
-  test('no Maximize without canMaximize', () => {
-    bar({ canMaximize: false });
-    expect(screen.queryByRole('button', { name: 'Maximize' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
-    expect(screen.getAllByRole('button')).toHaveLength(2);
+  test('Maximize is drawn but aria-disabled without canMaximize: no call on a press, none on a double click of the bar', () => {
+    const onMaximize = vi.fn();
+    const { container } = bar({ onMaximize, canMaximize: false });
+    const max = screen.getByRole('button', { name: 'Maximize' });
+    expect(max.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(max);
+    fireEvent.doubleClick(container.firstElementChild!);
+    fireEvent.doubleClick(screen.getByText('Home'));
+    expect(onMaximize).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Minimize', 'Maximize', 'Close']);
+  });
+
+  test('the arrow keys skip a disabled Maximize', () => {
+    bar({ canMaximize: false, onMinimize: () => {} });
+    const min = screen.getByRole('button', { name: 'Minimize' });
+    const close = screen.getByRole('button', { name: 'Close' });
+    close.focus();
+    fireEvent.keyDown(close, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(min);
+    fireEvent.keyDown(min, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(close);
+    expect(screen.getByRole('button', { name: 'Maximize' }).tabIndex).toBe(-1);
+  });
+
+  test('the Restore glyph is two outlined windows, a path of its own', () => {
+    const d = () => screen.getByRole('button', { name: /Maximize|Restore/u }).querySelector('path')!.getAttribute('d');
+    bar();
+    const maximizeD = d();
+    cleanup();
+    bar({ maximized: true });
+    expect(d()).toBe('M5 1h8v7h-2V7h1V3H6v2H5zM2 5h8v7H2zm1 2v4h6V7z');
+    expect(d()).not.toBe(maximizeD);
   });
 
   test('no Close without onClose; Close calls it', () => {
@@ -121,7 +148,7 @@ describe('TitleBar', () => {
     expect(onMaximize).toHaveBeenCalledTimes(2);
   });
 
-  test('a double click does nothing when Maximize is not drawn', () => {
+  test('a double click does nothing when Maximize is disabled', () => {
     const onMaximize = vi.fn();
     const { container } = bar({ onMaximize, canMaximize: false });
     fireEvent.doubleClick(container.firstElementChild!);
