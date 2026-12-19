@@ -2573,8 +2573,8 @@ button.kb-hud-secret:hover {
   padding: 2px;
   border: 0;
   background: none;
-  color: #fff;
-  font: 11px/1.2 Tahoma, Verdana, sans-serif;
+  color: var(--kb-tb-white);
+  font: 11px/1.2 var(--kb-font-chrome);
   text-align: center;
   cursor: default;
   z-index: 1;
@@ -2590,14 +2590,14 @@ button.kb-hud-secret:hover {
 }
 .kb-desktop-icon-name {
   padding: 1px 2px;
-  text-shadow: 1px 1px 0 #000;
+  text-shadow: 1px 1px 0 var(--kb-tb-black);
   overflow-wrap: anywhere;
 }
 .kb-desktop-icon:focus { outline: none; }
 .kb-desktop-icon[data-kb-selected] .kb-desktop-icon-name,
 .kb-desktop-icon:focus-visible .kb-desktop-icon-name {
   background: var(--kb-titlebar-default-from);
-  outline: 1px dotted #fff;
+  outline: 1px dotted var(--kb-tb-white);
   outline-offset: -1px;
   text-shadow: none;
 }
@@ -2616,15 +2616,15 @@ button.kb-hud-secret:hover {
   border: 0;
   background: var(--kb-meter-face);
   box-shadow: var(--kb-sb-bevel);
-  color: #000;
-  font: 11px/1 Tahoma, Verdana, sans-serif;
+  color: var(--kb-tb-black);
+  font: 11px/1 var(--kb-font-chrome);
   cursor: default;
   z-index: 1;
 }
 .kb-taskbar-item img { flex: none; width: 16px; height: 16px; }
 .kb-taskbar-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kb-taskbar-item:active { box-shadow: var(--kb-sb-bevel-pressed); }
-.kb-taskbar-item:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+.kb-taskbar-item:focus-visible { outline: 1px dotted var(--kb-tb-black); outline-offset: -5px; }
 @media (pointer: coarse) {
   .kb-taskbar-item { height: 32px; }
 }
