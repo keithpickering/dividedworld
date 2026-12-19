@@ -13,7 +13,9 @@ export interface Placed { readonly ad: Ad; readonly x: number; readonly y: numbe
 interface Size { readonly width: number; readonly height: number }
 
 /** A window's box by look, px: the width is the CSS's (adflock.css), the height is what its words usually make. */
-export const LOOK_SIZE: Readonly<Record<Look, { readonly w: number; readonly h: number }>> = { classic: { w: 230, h: 190 }, loud: { w: 240, h: 205 }, chat: { w: 210, h: 165 }, slick: { w: 250, h: 210 } };
+export const LOOK_SIZE: Readonly<Record<Look, { readonly w: number; readonly h: number }>> = { classic: { w: 230, h: 190 }, loud: { w: 240, h: 205 }, chat: { w: 210, h: 165 }, slick: { w: 250, h: 210 }, keygen: { w: 320, h: 300 } };
+/** A large ad's box, whatever its look: the width the CSS keeps (`.dw-ad[data-size="large"]`) and what its stage and words usually make. */
+export const LARGE = { w: 320, h: 300 } as const;
 /** The gap a window keeps from the layer's side when the layer is narrower than the window (adflock.css: `max-width: calc(100% - 8px)`). */
 export const SIDE_GAP = 8;
 
@@ -22,7 +24,7 @@ export const SIDE_GAP = 8;
  * box of a three-line post, no window overruns the layer's bottom border with its call to action clipped away: a window that cannot fit scrolls, and its controls stay inside.
  */
 export function sizeOf(ad: Ad, layerWidth: number, layerHeight = Infinity): { w: number; h: number } {
-  const own = LOOK_SIZE[ad.look];
+  const own = ad.size === 'large' ? LARGE : LOOK_SIZE[ad.look];
   return { w: Math.max(1, Math.min(own.w, layerWidth - SIDE_GAP)), h: Math.max(1, Math.min(own.h, layerHeight)) };
 }
 
