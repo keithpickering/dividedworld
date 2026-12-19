@@ -97,7 +97,7 @@ test('a report\'s move that says "here" lands in the reported post\'s thread: ap
 });
 
 for (const [door, go] of [['visit', visit], ['report', report]] as const) {
-  test(`[holds] a ${door}'s move that says "staff", nothing, blank or something else carries no place key`, async () => {
+  test(`a ${door}'s move that says "staff", nothing, blank or something else carries no place key`, async () => {
     for (const place of ['staff', undefined, '', 'elsewhere']) {
       const [sent] = await go(place === undefined ? setRule() : setRule({ place }));
       assert.ok(sent, String(place));

@@ -100,7 +100,7 @@ for (const office of ['mod', 'boss'] as const) {
     assert.equal(ruling['move'].place, T1);
   });
 
-  test(`[holds] a ${office}'s turn whose move says "staff", nothing, blank or something else hands no place key`, async () => {
+  test(`a ${office}'s turn whose move says "staff", nothing, blank or something else hands no place key`, async () => {
     for (const place of ['staff', undefined, '', 'elsewhere']) {
       const ruling = await turn(office, place === undefined ? moveThread() : moveThread({ place }));
       assert.equal(ruling['ruling'], 'fulfill', String(place));
