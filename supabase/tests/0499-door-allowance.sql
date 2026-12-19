@@ -226,3 +226,77 @@ begin
   insert into auth.users (email) values ('m.holder+new@example.org');
   perform pg_temp.expect(exists (select 1 from login_keys l join auth.users u on u.id = l.login where u.email = 'm.holder+new@example.org'), 'a login on a free fold holds its key');
 end $$;
+
+-- ---- An allowance whose newcomer login already exists cannot be removed: the login signs in, and its account opens as a known link ----
+do $$
+declare
+  adm uuid := tests.account('dl-admin');
+  holder uuid;
+  allowance bigint;
+  said text;
+begin
+  insert into admins (account) values (adm);
+  insert into auth.users (email) values ('l.holder@example.org') returning id into holder;
+  insert into accounts (id, created_at) values (holder, now());
+  perform door_check('l.holder+new@example.org');
+  said := pg_temp.as_admin(adm, format('select allow_door_address(%s, %L)', pg_temp.door_flag(holder), 'l.holder+new@example.org'));
+  perform pg_temp.expect(said is null, 'the allowance was refused: ' || coalesce(said, ''));
+  select id into allowance from address_allowances where address = 'l.holder+new@example.org';
+  insert into auth.users (email) values ('l.holder+new@example.org');
+  said := pg_temp.as_admin(adm, format('select remove_address_allowance(%s)', allowance));
+  perform pg_temp.expect(said = '22023|kayfabb.refusal|a login already has that address: its account opens at its first sign-in, and the two accounts then become a known link',
+    'an allowance whose login exists was removed or refused otherwise: ' || coalesce(said, 'it was removed'));
+  perform pg_temp.expect(exists (select 1 from address_allowances where id = allowance), 'the refused removal took the allowance');
+end $$;
+
+-- ---- An email change into an allowed address is refused as any variant is: the allowance is for a newcomer's new login ----
+do $$
+declare
+  adm uuid := tests.account('du-admin');
+  holder uuid;
+  other uuid;
+  said text;
+begin
+  insert into admins (account) values (adm);
+  insert into auth.users (email) values ('u.holder@example.org') returning id into holder;
+  insert into accounts (id, created_at) values (holder, now());
+  insert into auth.users (email) values ('u.other@example.org') returning id into other;
+  perform door_check('u.holder+new@example.org');
+  said := pg_temp.as_admin(adm, format('select allow_door_address(%s, %L)', pg_temp.door_flag(holder), 'u.holder+new@example.org'));
+  perform pg_temp.expect(said is null, 'the allowance was refused: ' || coalesce(said, ''));
+  said := pg_temp.refusal(format('update auth.users set email = %L where id = %L', 'u.holder+new@example.org', other));
+  perform pg_temp.expect(said like '23505|%', 'a login changed its email into an allowed address: ' || coalesce(said, 'it went through'));
+  perform pg_temp.expect(exists (select 1 from login_keys where login = other), 'the refused change cost the login its key');
+  perform pg_temp.expect((select email from auth.users where id = other) = 'u.other@example.org', 'the refused change moved the email');
+end $$;
+
+-- ---- open_account: an ordinary login writes no use and no known link; an allowance whose holder is the opening account does nothing ----
+do $$
+declare
+  p uuid := tests.account('do-p');
+  q uuid := tests.account('do-q');
+  plain uuid;
+  me uuid;
+  fl bigint;
+begin
+  insert into settings (key, value) values ('registrationMode', '"open"') on conflict (key) do update set value = excluded.value;
+  insert into auth.users (email) values ('o.plain@example.org') returning id into plain;
+  perform tests.become(plain);
+  perform open_account(null);
+  perform tests.unbecome();
+  perform pg_temp.expect(exists (select 1 from accounts where id = plain), 'the ordinary login has no account');
+  perform pg_temp.expect(not exists (select 1 from address_allowance_uses u where u.account = plain), 'an ordinary login wrote a use row');
+  perform pg_temp.expect(not exists (select 1 from known_links k where plain in (k.a, k.b)), 'an ordinary login has a known link');
+
+  insert into auth.users (email) values ('o.me@example.org') returning id into me;
+  insert into link_flags (a, b, signal, evidence) values (least(p, q), greatest(p, q), 'network', '{"sign_ins": 2, "days": 30}') returning id into fl;
+  alter table address_allowances disable trigger all;
+  insert into address_allowances (address, holder, flag) values ('o.me@example.org', me, fl);
+  alter table address_allowances enable trigger all;
+  perform tests.become(me);
+  perform open_account(null);
+  perform tests.unbecome();
+  perform pg_temp.expect(exists (select 1 from accounts where id = me), 'the account did not open');
+  perform pg_temp.expect(not exists (select 1 from address_allowance_uses u where u.account = me), 'an allowance held by the opening account was used');
+  perform pg_temp.expect(not exists (select 1 from known_links k where me in (k.a, k.b)), 'an allowance held by the opening account made a known link');
+end $$;

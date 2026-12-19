@@ -193,7 +193,9 @@ begin
   if exists (select 1 from address_allowances w where w.address = typed) then
     raise exception 'that address is already allowed' using hint = 'kayfabb.refusal', errcode = '22023';
   end if;
-  insert into address_allowances (address, holder, flag, by) values (typed, f.a, f.id, who);
+  -- Two admins allowing one address at once: the unique address lets one in, and the other is told as above.
+  insert into address_allowances (address, holder, flag, by) values (typed, f.a, f.id, who) on conflict on constraint address_allowances_address_key do nothing;
+  if not found then raise exception 'that address is already allowed' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   insert into link_flag_closes (flag, as_, by) values (f.id, 'known', who);
 end $$;
 
@@ -206,6 +208,9 @@ begin
   if not found then raise exception 'that allowance is not there' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   if exists (select 1 from address_allowance_uses u where u.allowance = remove_address_allowance.allowance) then
     raise exception 'that address has been used: its account is open, and the two accounts are a known link, which can be removed instead' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if exists (select 1 from address_allowances w join auth.users u on lower(btrim(u.email, E' \t\r\n')) = w.address where w.id = remove_address_allowance.allowance) then
+    raise exception 'a login already has that address: its account opens at its first sign-in, and the two accounts then become a known link' using hint = 'kayfabb.refusal', errcode = '22023';
   end if;
   delete from address_allowances w where w.id = remove_address_allowance.allowance;
 end $$;

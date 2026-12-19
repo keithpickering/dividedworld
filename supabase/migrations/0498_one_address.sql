@@ -107,18 +107,17 @@ begin
     delete from login_keys where login = new.id;
     return null;
   end if;
-  -- A fold held by another login is a unique violation, and stands: Auth's insert fails. The one exception is an address an
-  -- admin allowed against the login that holds the fold: it is let through holding no key, and a key it held before is let go.
-  begin
-    insert into login_keys (login, key) values (new.id, address_key(new.email))
-    on conflict (login) do update set key = excluded.key;
-  exception when unique_violation then
-    if not exists (select 1 from address_allowances w join login_keys l on l.login = w.holder and l.key = address_key(new.email)
-                   where w.address = lower(btrim(new.email, E' \t\r\n'))) then
-      raise;
-    end if;
-    delete from login_keys where login = new.id;
-  end;
+  -- A fold held by another login stands: Auth's insert fails on the unique key (which also settles two inserts at once). The one
+  -- exception is a new login on an address an admin allowed against the login that holds the fold: it is let through holding no key.
+  -- Only an insert: an existing login changing its email into an allowed address is refused as any variant is.
+  if TG_OP = 'INSERT'
+     and exists (select 1 from login_keys l where l.key = address_key(new.email) and l.login <> new.id)
+     and exists (select 1 from address_allowances w join login_keys l on l.login = w.holder and l.key = address_key(new.email)
+                 where w.address = lower(btrim(new.email, E' \t\r\n'))) then
+    return null;
+  end if;
+  insert into login_keys (login, key) values (new.id, address_key(new.email))
+  on conflict (login) do update set key = excluded.key;
   return null;
 end $$;
 
