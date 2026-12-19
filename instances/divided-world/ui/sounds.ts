@@ -93,6 +93,9 @@ import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
 import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
 import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
+import mayhem from './sounds/music/mayhem.mp3?url';
+import overdrive from './sounds/music/overdrive.mp3?url';
+import { MUSIC_FADE_MS } from './adflock/music.ts';
 import { GLASS_URLS } from './glass-urls.ts';
 import boardNavigate from './sounds/board/board-navigate.wav?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
@@ -120,10 +123,10 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
-const slot = (key: string, file: string, src: string, caption: string, ink: string, captionKind: CaptionKind, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
+const slot = (key: string, file: string, src: string, caption: string, ink: string, captionKind: CaptionKind, { loop, level = 1, tone, glideMs, resonance, loopFrom, bus = 'game' }: { readonly loop?: true; readonly loopFrom?: number; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
-  return Object.freeze({ key, src, bus, caption, captionKind, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
+  return Object.freeze({ key, src, bus, caption, captionKind, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}), ...(loopFrom !== undefined ? { loopFrom } : {}) });
 };
 /** The gain of a landing throw: the air is played as the file was made, the file holding its own mix under the hit (as GLASS_LEVEL and BOARD_LEVEL are levels and not loudnesses); the manifest's loudness would bring it up to the hit's. */
 export const LANDING_THROW_GAIN = 1;
@@ -211,6 +214,12 @@ const WHOOPS_SPLAT_LEVEL = 0.6;
  * interface bus, captioned only while they sound (the owner, 2026-12-07). The bump and the coin are shorter than the 400 ms loudness gate, so they measure
  * -70 LUFS and gainOf brings them up by their peak alone; looped ten times they measure -13.5 and -8.3 LUFS, and these levels bring that to TARGET_LUFS.
  */
+/**
+ * AdFlock's cracktro music (docs/plans/2026-12-19-adflock-toys-plan.md, Task 6): the two tracks play as the files were mixed, brought to TARGET_LUFS by their measured loudness (gainOf:
+ * -7.5 dB for Mayhem, -6.4 dB for Overdrive, the manifest's -10.5 and -11.6 LUFS), times this knob, which is 1. Each loops from the start of bar 8 (docs/research/2026-12-19-adflock-toys/README.md), and
+ * its gain follows the window's fade over `MUSIC_FADE_MS`: a time constant of a third of it, which brings a gain change to 95% in the fade.
+ */
+export const ADFLOCK_MUSIC_LEVEL = 1;
 const BANNER_TOY_BUMP_LEVEL = 0.669;
 const BANNER_TOY_COIN_LEVEL = 0.324;
 
@@ -310,6 +319,8 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
+    slot('adflock.mayhem', 'music/mayhem.mp3', mayhem, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.715692, glideMs: MUSIC_FADE_MS / 3 }),
+    slot('adflock.overdrive', 'music/overdrive.mp3', overdrive, 'Cracktro music', 'var(--kb-salty)', 'incidental', { loop: true, level: ADFLOCK_MUSIC_LEVEL, loopFrom: 13.717891, glideMs: MUSIC_FADE_MS / 3 }),
     ...glassSlots,
     Object.freeze({ key: 'board.navigate', src: boardNavigate, bus: 'interface', caption: 'Page click', captionKind: 'incidental', ink: '', gain: BOARD_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
