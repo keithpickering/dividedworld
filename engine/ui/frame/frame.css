@@ -1996,7 +1996,7 @@ button.kb-hud-secret:hover {
   grid-column: 1;
 }
 
-/* The row is the cluster's width, so the armed hand's ghost holds nothing there, and at 200% text its 9rem would be wider than a narrow phone's row. */
+/* The row is the cluster's width, so the armed hand's ghost holds nothing there, and at 200% text its 8rem would be wider than a narrow phone's row. */
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-side::before {
   content: none;
 }
@@ -2031,7 +2031,8 @@ button.kb-hud-secret:hover {
  * last is the hand's and takes whatever the cluster has beyond them. The bell and Menu are one width because they are one kind of box,
  * sized by one rule from contents of one width (each a 22px glyph; the bell's count and either one's wait stand over the box, out of its
  * flow). Two things hold the cluster's width while a card is armed or put back, when the bell steps aside and the hand takes its room:
- * the ghost below, which keeps the last two columns as wide as the armed hand at its widest (the 9rem its words wrap in), and the hand's
+ * the ghost below, which keeps the last two columns as wide as the armed hand at its widest (the 8rem its words wrap in; the owner's answer on #2018 took it from 9rem, so the
+ * picker beside the cluster keeps room for the demo's longest mask name on a 380px phone that shows the avatar), and the hand's
  * hold (Hud.tsx), the default hand's words unseen, which keeps the last column as wide as the default hand needs. So the cluster is the
  * wider of the two states, default (bell, Menu, hand) or armed (Menu, armed hand), in either state, and no wider: past 100% text it
  * spans its own row instead, and the hand takes the rest of that row.
@@ -2051,7 +2052,7 @@ button.kb-hud-secret:hover {
   content: '';
   grid-row: 1;
   grid-column: 2 / 4;
-  width: 9rem;
+  width: 8rem;
 }
 
 /* A late settlement's note (LateNote) is in the cluster too: under the buttons, across them, as wide as they are and never wider. */
@@ -2447,7 +2448,7 @@ button.kb-hud-secret:hover {
  * An armed card is the Phone board's hand button's words (the owner's answer on #80): "Armed · Whoops!"
  * in the phone's smallest size, wrapping to two lines in the button's height so a longer card name
  * never widens it into the mask picker beside it. Its width is the buttons' cluster's (`.kb-hud-side`):
- * in the one row, the 9rem its words wrap in at the least, which the cluster holds armed or not.
+ * in the one row, the 8rem its words wrap in at the least, which the cluster holds armed or not.
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-hand > span.kb-hud-hand-armed:first-child {
   font-size: var(--kb-glass-type-label-size);

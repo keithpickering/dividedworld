@@ -14,8 +14,8 @@ test.use({ reducedMotion: 'reduce', bypassCSP: true });
 
 /** Two layout units: Chrome snaps layout boxes to 1/64 px, and an edge read against a sum of two can be one unit off each way. */
 const NEAR = 2 / 64;
-/** The armed Hand's widest, the 9rem its label wraps in (frame.css), at the root's 16px at 100% text. */
-const ARMED_CAP = 144;
+/** The armed Hand's widest, the 8rem its label wraps in (frame.css; the owner's answer on #2018, which took it from 9rem), at the root's 16px at 100% text. */
+const ARMED_CAP = 128;
 
 const PAGES = {
   'no count on the bell': '/?fixture=boards&story=boards-00-hud-past-the-cap--within-the-cap-phone',
@@ -122,7 +122,7 @@ for (const width of [320, 360, 412, 768]) {
     await open(page, PAGES['a count on the bell'], width, '100');
     const at = await read(page);
     const left = at.alerts!.left;
-    /* Stick Around's armed words are wider than the 9rem they wrap in, the case that could widen the cluster. */
+    /* Stick Around's armed words are wider than the 8rem they wrap in, the case that could widen the cluster. */
     const name = 'Stick Around';
     await arm(page, name);
     const r = await read(page);
@@ -164,4 +164,49 @@ for (const width of [320, 360, 412, 768]) {
       near(r.hand.right, r.end, 'Hand ends the row');
     });
   }
+}
+
+/*
+ * The cluster is as wide as its armed state, so the picker beside it is what is left of the row: at every phone width the demo's
+ * longest mask name, Pipewrench, still stands whole in it, with a card armed and without (the owner's answer on #2018 took the
+ * armed cap to 8rem for this). Read every 2px from 360 to 430, the band where the avatar comes back at 380 and the picker is narrowest.
+ */
+async function brokenName(page: Page, name: string) {
+  await expect(page.locator('.kb-hud-picked')).toHaveText(name);
+  return page.evaluate((shown) => {
+    const drawn = document.querySelector<HTMLElement>('.kb-hud-picked')!;
+    const text = drawn.firstChild as Text;
+    const range = document.createRange();
+    const lines: string[] = [];
+    let current = '';
+    let top = Number.NaN;
+    for (let i = 0; i < text.length; i += 1) {
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      const t = Math.round(range.getBoundingClientRect().top);
+      if (t !== top) { if (current !== '') lines.push(current); current = ''; top = t; }
+      current += text.data.charAt(i);
+    }
+    if (current !== '') lines.push(current);
+    const broken = shown.split(' ').filter((w) => !lines.some((l) => l.includes(w)));
+    return { broken, lines, cut: drawn.scrollWidth > drawn.clientWidth };
+  }, name);
+}
+
+for (const armed of [false, true]) {
+  test(`phones 360px to 430px, 100% text${armed ? ', a card armed' : ''}: Pipewrench stands whole in the picker beside the cluster`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/b/general');
+    const picker = page.getByRole('region', { name: 'Game HUD' }).getByRole('combobox', { name: 'Posting as' });
+    await picker.selectOption({ label: 'Pipewrench' });
+    await page.evaluate(() => document.fonts.ready);
+    if (armed) await arm(page, 'Stick Around');
+    for (let width = 360; width <= 430; width += 2) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const r = await brokenName(page, 'Pipewrench');
+      expect(r.broken, `${width}px: a word is broken inside (${r.lines.join(' / ')})`).toEqual([]);
+      expect(r.cut, `${width}px: the name's element is clipped`).toBe(false);
+    }
+  });
 }
