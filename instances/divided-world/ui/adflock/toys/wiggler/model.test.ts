@@ -1,0 +1,101 @@
+/**
+ * The Wiggler's model (docs/plans/2026-12-19-adflock-toys-plan.md, Task 7), beyond the acceptance test's cases: the constants, what is frozen, the
+ * presses and releases that are ignored, and the edges of his path.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ANNOYED_MS, CHARGE, CHARGE_MS, PULSE_MS, SEGMENTS, SPACING, TURN_STEP_MS, WALK, bodyAt, fold, look, press, release, wiggler } from './model.ts';
+
+const Y = 'yellow';
+function allOn(start = 0): { w: ReturnType<typeof wiggler>; m: number } {
+  let w = wiggler();
+  let m = start;
+  for (let i = 0; i < 4; i++) { w = press(w, i, start + i * 300); m = start + i * 300 + 100; w = release(w, i, m); }
+  return { w, m };
+}
+
+test('the constants are the plan\'s', () => {
+  assert.deepEqual([ANNOYED_MS, TURN_STEP_MS, PULSE_MS, CHARGE_MS, SEGMENTS, SPACING, WALK, CHARGE], [150, 120, 160, 3000, 4, 16, 40, 120]);
+});
+
+test('a Wiggler and what it looks like are frozen, and a look is a fresh object each time', () => {
+  const w = press(wiggler(), 0, 0);
+  assert.ok(Object.isFrozen(wiggler()) && Object.isFrozen(w));
+  const a = look(w, 0), b = look(w, 0);
+  assert.notEqual(a, b);
+  assert.notEqual(a.segments, b.segments);
+});
+
+test('a fresh Wiggler is a new one each time', () => {
+  assert.notEqual(wiggler(), wiggler());
+});
+
+test('releasing with nothing pressed changes nothing, and neither does a segment that does not exist', () => {
+  const w = wiggler();
+  assert.deepEqual(look(release(w, 1, 100), 100), look(w, 100));
+  assert.deepEqual(look(press(w, 4, 100), 100), look(w, 100));
+  assert.deepEqual(look(press(w, -1, 100), 100), look(w, 100));
+});
+
+test('a cancelled press that began on a pink segment leaves it pink', () => {
+  let w = release(press(wiggler(), 0, 0), 0, 50);
+  w = release(press(w, 0, 1000), 2, 1020);
+  assert.deepEqual(look(w, 1020).segments, ['pink', Y, Y, Y]);
+  assert.equal(look(w, 1169).head, 'annoyed');
+  assert.equal(look(w, 1170).head, 'calm');
+});
+
+test('the head stays annoyed for as long as a segment is held, however long', () => {
+  const w = press(wiggler(), 3, 0);
+  assert.equal(look(w, 60000).head, 'annoyed');
+  assert.deepEqual(look(w, 60000).segments, [Y, Y, Y, 'red']);
+});
+
+test('three pink segments are not mad, and the fourth press and its release make it', () => {
+  let w = wiggler();
+  for (let i = 0; i < 3; i++) w = release(press(w, i, i * 300), i, i * 300 + 100);
+  assert.equal(look(w, 5000).phase, 'calm');
+  w = press(w, 3, 5000);
+  assert.equal(look(w, 5050).phase, 'calm');
+  assert.equal(look(release(w, 3, 5100), 5100).phase, 'turning');
+});
+
+test('four toggled on in turn make him mad', () => {
+  let w = wiggler();
+  for (let i = 0; i < 4; i++) w = release(press(w, i, i * 300), i, i * 300 + 100);
+  assert.equal(look(w, 1000).head, 'mad');
+});
+
+test('pulsing is empty before a part\'s beat and after the last, and the head is lit on its beat only', () => {
+  const { w, m } = allOn();
+  assert.deepEqual(look(w, m + 4 * 120 + 160).pulsing, []);
+  assert.deepEqual(look(w, m + 4 * 120).pulsing, [3, 4]);
+  assert.deepEqual(look(w, m + 4 * 120 + 40).pulsing, [4]);
+  assert.deepEqual(look(w, m + 130).pulsing, [0, 1]);
+});
+
+test('before it was mad, a Wiggler\'s earlier look is not mad', () => {
+  const { w, m } = allOn(1000);
+  assert.notEqual(look(w, m - 1).head, 'mad');
+  assert.equal(look(w, m - 1).phase, 'calm');
+});
+
+test('fold with a floor of no length stands at 0', () => {
+  assert.deepEqual({ ...fold(37, 0) }, { x: 0, facing: 1 });
+  assert.equal(bodyAt(37, 0).length, 5);
+});
+
+test('fold turns at the far wall facing back and at the near wall facing on', () => {
+  assert.equal(fold(99.5, 100).facing, 1);
+  assert.equal(fold(100.5, 100).facing, -1);
+  assert.equal(fold(199.5, 100).facing, -1);
+  assert.equal(fold(-0.5, 100).facing, -1);
+});
+
+test('bodyAt at rest has the segments SPACING behind the head, and the ones behind the start stand on the path walked back', () => {
+  const b = bodyAt(50, 100);
+  assert.deepEqual(b.map((p) => p.x), [50, 50 - SPACING, 50 - 2 * SPACING, 50 - 3 * SPACING, 14]);
+  assert.deepEqual(b.map((p) => p.facing), [1, 1, 1, 1, -1]);
+  const start = bodyAt(0, 100);
+  assert.deepEqual(start.map((p) => [p.x, p.facing]), [[0, 1], [16, -1], [32, -1], [48, -1], [64, -1]]);
+});
