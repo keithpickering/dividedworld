@@ -28,7 +28,7 @@ const expectOpen = async (page: Page) => {
   await expect(page.locator('main.kb-page')).toBeVisible(T);
 };
 
-test('Back from minimized: the board, with the window open', async ({ page }) => {
+test('[holds] Back from minimized: the board, with the window open', async ({ page }) => {
   const { board } = await openThread(page);
   /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
   await expect(caption(page, 'Minimize')).toBeEnabled(T);
@@ -39,7 +39,7 @@ test('Back from minimized: the board, with the window open', async ({ page }) =>
   await expectOpen(page);
 });
 
-test('Back from closed: the thread, with the window open', async ({ page }) => {
+test('[holds] Back from closed: the thread, with the window open', async ({ page }) => {
   const { thread } = await openThread(page);
   await caption(page, 'Close').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'closed', T);
@@ -48,7 +48,7 @@ test('Back from closed: the thread, with the window open', async ({ page }) => {
   await expectOpen(page);
 });
 
-test('Forward again: the entry Close made does not close the window', async ({ page }) => {
+test('[holds] Forward again: the entry Close made does not close the window', async ({ page }) => {
   await openThread(page);
   await caption(page, 'Close').click();
   await expect(root(page)).toHaveAttribute('data-kb-window', 'closed', T);
@@ -59,7 +59,7 @@ test('Forward again: the entry Close made does not close the window', async ({ p
   await expectOpen(page);
 });
 
-test('The HUD works: Esc with focus on the item opens the glass', async ({ page }) => {
+test('[holds] The HUD works: Esc with focus on the item opens the glass', async ({ page }) => {
   await openThread(page);
   /* On a bar whose Minimize is disabled the press would only wait: the case fails here, by what it is about. */
   await expect(caption(page, 'Minimize')).toBeEnabled(T);
