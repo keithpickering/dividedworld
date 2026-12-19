@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_FLOOR_MS, ipKey, runAccount, type Auth, type Session } from './core.ts';
+import { ANSWER_FLOOR_MS, ipKey, ipOf, ipSecretOf, runAccount, type Auth, type Session } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 
@@ -463,4 +463,22 @@ test('a sign-in notes the network after its session is had, even where the accou
   assert.deepEqual(w.rpcs.filter((c) => c.fn === 'note_network').map((c) => c.args), [{ login: 'u1', key: await ipKey('9.9.9.9', 's') }]);
   assert.equal(errors.length, 1);
   assert.ok(!JSON.stringify(errors).includes('9.9.9.9'));
+});
+
+test('ipOf: the last entry of a comma list, trimmed; none for an absent, empty or over-long value', () => {
+  assert.equal(ipOf('203.0.113.7'), '203.0.113.7');
+  assert.equal(ipOf('6.6.6.6, 10.0.0.1 ,  203.0.113.7 '), '203.0.113.7');
+  assert.equal(ipOf(null), null);
+  assert.equal(ipOf(undefined), null);
+  assert.equal(ipOf(''), null);
+  assert.equal(ipOf('  '), null);
+  assert.equal(ipOf('1.2.3.4,'), null);
+  assert.equal(ipOf('a'.repeat(64)), 'a'.repeat(64));
+  assert.equal(ipOf('a'.repeat(65)), null);
+});
+
+test('ipSecretOf: the set variable as it is, else a labeled derivation of the service key; never empty', () => {
+  assert.equal(ipSecretOf('own', 'svc'), 'own');
+  assert.equal(ipSecretOf('', 'svc'), 'door-ip:svc');
+  assert.equal(ipSecretOf(undefined, 'svc'), 'door-ip:svc');
 });

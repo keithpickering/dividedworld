@@ -255,3 +255,14 @@ export async function runAccount(deps: Deps & { clock: Clock }, request: unknown
   await deps.clock.sleep(Math.max(1, Math.ceil(took / ANSWER_FLOOR_MS)) * ANSWER_FLOOR_MS - took);
   return out;
 }
+
+/** The one address a trusted header carries: the last of a comma list (the one the nearest proxy wrote, not one the caller could have sent), trimmed; none where it is absent, empty or over 64 characters. */
+export function ipOf(header: string | null | undefined): string | null {
+  const value = header?.split(',').pop()?.trim() ?? '';
+  return value === '' || value.length > 64 ? null : value;
+}
+
+/** The key the IP is hashed with: DOOR_IP_SECRET where it is set, otherwise the service's secret key under a label, so the door works with no new setting. */
+export function ipSecretOf(own: string | undefined, secret: string): string {
+  return own !== undefined && own !== '' ? own : `door-ip:${secret}`;
+}

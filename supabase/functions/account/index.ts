@@ -11,7 +11,7 @@
  * they answer one it does not (its /otp asked to make no login may refuse an unknown address
  * outright; its failures may differ in time) is Auth's, measured on the owner's test project (#3).
  */
-import { runAccount, type DoorDeps } from './core.ts';
+import { ipOf, ipSecretOf, runAccount, type DoorDeps } from './core.ts';
 import { DEFAULT_DOOR, doorOf } from '../../../engine/rules/instance.ts';
 import { renderDoorMail } from '../../../engine/mail/door.ts';
 import { renderHtml, renderText } from '../../../engine/mail/render.ts';
@@ -26,19 +26,6 @@ const answer = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
 
 const clock = { now: () => performance.now(), sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
-
-/**
- * The key the IP is made into a name with (HMAC-SHA-256, so the raw address is never stored): DOOR_IP_SECRET where it is set, and otherwise
- * the service's own secret key under a label, so the door works with no new setting. Neither is ever logged or sent.
- */
-const ipSecret = (own: string, secret: string) => own !== '' ? own : `door-ip:${secret}`;
-
-/** The one address the trusted header names: the last of a list, which is the one the nearest proxy wrote, not one the caller could have sent. */
-const ipOf = (header: string | null, request: Request): string | null => {
-  if (header === null) return null;
-  const value = request.headers.get(header)?.split(',').pop()?.trim() ?? '';
-  return value === '' || value.length > 64 ? null : value;
-};
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -61,8 +48,8 @@ Deno.serve(async (request) => {
     auth: gotrue({ url: env.url, key: env.publishable }),
     service,
     door,
-    ip: ipOf(door.ipHeader, request),
-    secret: ipSecret(Deno.env.get('DOOR_IP_SECRET') ?? '', env.secret),
+    ip: door.ipHeader === null ? null : ipOf(request.headers.get(door.ipHeader)),
+    secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
     // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins. Built only when a variant is sent.
     sendVariant: async (address) => {
       if (replyTo === null) throw new Error('Settings.conduct.adminAddress is not set, so the variant email is not sent');
