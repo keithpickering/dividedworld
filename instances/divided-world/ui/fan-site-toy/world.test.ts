@@ -25,7 +25,7 @@ const walker = (id: number, x: number, vx: number, origin: Cell | null = null): 
   ({ id, origin, body: { x, y: 1, vx, vy: 0, mode: vx === 0 ? 'standing' : 'walking', goneMs: 0, acc: 0 } });
 /** Steps a world for `seconds` in frames of 1/60 s, gathering every event. */
 function run(w: World, r: Room, seconds: number, each?: (w: World) => void): { world: World; events: Events } {
-  const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [], over: [] };
+  const all: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [], over: [], charged: [] };
   for (let t = 0; t < seconds - 1e-9; t += 1 / 60) {
     const s = step(w, r, 1 / 60);
     w = s.world;

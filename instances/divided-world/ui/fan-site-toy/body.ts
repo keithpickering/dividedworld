@@ -29,6 +29,9 @@ export interface Body {
   readonly riseVx?: number;
   /** While held: the speed across it goes back to when let go (0 for one that was standing). */
   readonly resumeVx?: number;
+  /** Stub (acceptance pack): the hold's clock, and the one turn in the air. */
+  readonly heldMs?: number;
+  readonly turned?: true;
 }
 export interface Bump { readonly col: number; readonly row: number }
 
@@ -70,6 +73,16 @@ export function letGo(b: Body, l: Level, tap: boolean): Body {
   const { resumeVx = 0, ...rest } = b;
   const back: Body = resumeVx === 0 ? { ...rest, mode: 'standing', vx: 0 } : { ...rest, mode: 'walking', vx: resumeVx };
   return tap ? press(back, l) : back;
+}
+
+/** Stub (acceptance pack): the build replaces it. */
+export function charged(_b: Body): boolean {
+  return false;
+}
+
+/** Stub (acceptance pack): the build replaces it. */
+export function cancel(b: Body): Body {
+  return b;
 }
 
 /** The columns a span across covers. */

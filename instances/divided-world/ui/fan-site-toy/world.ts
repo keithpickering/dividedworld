@@ -53,7 +53,7 @@ export interface World {
 /** What the world is stepped in: the level, the layer's height in px, the banner's content boxes, and a source of chance. */
 export interface Room { readonly level: Level; readonly height: number; readonly clear: readonly Rect[]; readonly random: () => number }
 /** What a step did, for the drawing: blocks to nudge, mushrooms to add and take away, blocks to light again, coins collected, bounces, and each game over with the count it ended on. */
-export interface Events { bumped: Cell[]; spawned: number[]; removed: number[]; relit: Cell[]; collected: Cell[]; bounced: number[]; over: number[] }
+export interface Events { bumped: Cell[]; spawned: number[]; removed: number[]; relit: Cell[]; collected: Cell[]; bounced: number[]; over: number[]; charged: number[] }
 
 const E = 1e-6;
 const same = (a: Cell, b: Cell) => a.col === b.col && a.row === b.row;
@@ -91,6 +91,11 @@ export function letGo(w: World, id: number, l: Level, tap: boolean): World {
   if (!m) return w;
   const body = letGoBody(m.body, l, tap);
   return body === m.body ? w : { ...w, mushrooms: w.mushrooms.map((x) => (x === m ? { ...x, body } : x)) };
+}
+
+/** Stub (acceptance pack): the build replaces it. */
+export function cancel(w: World, _id: number): World {
+  return w;
 }
 
 /**
@@ -351,7 +356,7 @@ function once(w: World, r: Room, ev: Events): World {
 
 /** A frame of `dt` real seconds: whole STEPs, at most MAX_STEPS (a frame after a long pause drops the rest), the remainder kept. */
 export function step(w: World, r: Room, dt: number): { world: World; events: Events } {
-  const events: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [], over: [] };
+  const events: Events = { bumped: [], spawned: [], removed: [], relit: [], collected: [], bounced: [], over: [], charged: [] };
   let acc = w.acc + dt;
   let n = Math.floor(acc / STEP + E);
   acc -= n * STEP;
