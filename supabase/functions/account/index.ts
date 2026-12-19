@@ -11,10 +11,8 @@
  * they answer one it does not (its /otp asked to make no login may refuse an unknown address
  * outright; its failures may differ in time) is Auth's, measured on the owner's test project (#3).
  */
-import { ipOf, ipSecretOf, runAccount, type DoorDeps } from './core.ts';
+import { ipOf, ipSecretOf, runAccount, variantMail, type DoorDeps } from './core.ts';
 import { DEFAULT_DOOR, doorOf } from '../../../engine/rules/instance.ts';
-import { renderDoorMail } from '../../../engine/mail/door.ts';
-import { renderHtml, renderText } from '../../../engine/mail/render.ts';
 import { chooseInstance, mailTheme } from '../_shared/instance.ts';
 import { resendMailer } from '../_shared/mail/resend.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
@@ -51,11 +49,7 @@ Deno.serve(async (request) => {
     ip: door.ipHeader === null ? null : ipOf(request.headers.get(door.ipHeader)),
     secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
     // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins. Built only when a variant is sent.
-    sendVariant: async (address) => {
-      if (replyTo === null) throw new Error('Settings.conduct.adminAddress is not set, so the variant email is not sent');
-      const mail = renderDoorMail('variantAddress');
-      await resendMailer({ env: (name) => Deno.env.get(name) }).send({ to: address, replyTo, subject: mail.subject, text: renderText(mail), html: renderHtml(mailTheme, mail, { goTemplate: false }), idempotencyKey: `kayfabb-door-${crypto.randomUUID()}` });
-    },
+    sendVariant: variantMail(replyTo, (message) => resendMailer({ env: (name) => Deno.env.get(name) }).send(message), () => crypto.randomUUID(), mailTheme),
     player: (token) => postgrest({ url: env.url, key: env.publishable, bearer: token }),
     clock,
     site: mailTheme.site,

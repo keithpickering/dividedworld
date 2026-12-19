@@ -274,6 +274,21 @@ describe('Sign in', () => {
     expect(ids).toContain('kb-invite-help');
   });
 
+  test('registering asks for a code with the address less the spaces around it, even where the field hands the screen the spaces', async () => {
+    const w = world();
+    const asked = vi.spyOn(w.fake, 'requestCode');
+    open(w, 'register');
+    await agree();
+    /* An email field normally strips them itself; a browser or a paste path that does not must still not reach the backend with them. */
+    const field = await screen.findByLabelText('Email address');
+    Object.defineProperty(field, 'value', { configurable: true, get: () => '  new@example.test  ' });
+    fireEvent.input(field);
+    await userEvent.click(screen.getByRole('button', { name: 'Send a code' }));
+    await screen.findByLabelText('Code from the email');
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0]![0]).toBe('new@example.test');
+  });
+
   test('the missing acknowledgement is tied to its checkbox', async () => {
     open(world(), 'register');
     await ask('new@example.test');

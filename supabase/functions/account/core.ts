@@ -55,6 +55,10 @@ import { REFUSAL_HINT } from '../act/core.ts';
 import { sameSitePath } from '../../../engine/rules/next.ts';
 import { DEFAULT_DOOR } from '../../../engine/rules/instance.ts';
 import { isThrowaway } from '../../../engine/rules/throwaway.ts';
+import { renderDoorMail } from '../../../engine/mail/door.ts';
+import { renderHtml, renderText } from '../../../engine/mail/render.ts';
+import type { Mail, MailTheme } from '../../../engine/mail/types.ts';
+import type { MailMessage } from '../../../engine/system/mail.ts';
 
 /** Long enough to cover a code's check and its round trips, so the floor is what shows. */
 export const ANSWER_FLOOR_MS = 1_000;
@@ -265,4 +269,22 @@ export function ipOf(header: string | null | undefined): string | null {
 /** The key the IP is hashed with: DOOR_IP_SECRET where it is set, otherwise the service's secret key under a label, so the door works with no new setting. */
 export function ipSecretOf(own: string | undefined, secret: string): string {
   return own !== undefined && own !== '' ? own : `door-ip:${secret}`;
+}
+
+/**
+ * The variant email's composition: sent straight to the provider, so rendered with goTemplate false (an author's words may hold `{{`).
+ * `replyTo` is the instance's admin address; where it is not set the mail is not sent, since "reply to this email" would reach no one.
+ * The mailer, the key and the theme come from the edge; `mail` is the door's variant mail unless a test gives another.
+ */
+export function variantMail(
+  replyTo: string | null,
+  send: (message: MailMessage) => Promise<unknown>,
+  key: () => string,
+  theme: MailTheme,
+  mail: Mail = renderDoorMail('variantAddress'),
+): (address: string) => Promise<void> {
+  return async (address) => {
+    if (replyTo === null) throw new Error('Settings.conduct.adminAddress is not set, so the variant email is not sent');
+    await send({ to: address, replyTo, subject: mail.subject, text: renderText(mail), html: renderHtml(theme, mail, { goTemplate: false }), idempotencyKey: `kayfabb-door-${key()}` });
+  };
 }

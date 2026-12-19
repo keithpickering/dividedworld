@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANSWER_FLOOR_MS, ipKey, ipOf, ipSecretOf, runAccount, type Auth, type Session } from './core.ts';
+import { ANSWER_FLOOR_MS, ipKey, ipOf, ipSecretOf, runAccount, variantMail, type Auth, type Session } from './core.ts';
 import { DatabaseError, type Db } from '../_shared/rpc.ts';
 import { REFUSAL_HINT } from '../act/core.ts';
 
@@ -481,4 +481,41 @@ test('ipSecretOf: the set variable as it is, else a labeled derivation of the se
   assert.equal(ipSecretOf('own', 'svc'), 'own');
   assert.equal(ipSecretOf('', 'svc'), 'door-ip:svc');
   assert.equal(ipSecretOf(undefined, 'svc'), 'door-ip:svc');
+});
+
+const THEME = {
+  name: 'Fixture Forum',
+  site: 'https://example.test',
+  assets: { smoke: 'https://example.test/s.jpg', cutPanel: 'https://example.test/p.png', cutButton: 'https://example.test/b.png', coin: 'https://example.test/c.png' },
+  fonts: [],
+  stacks: { display: 'Impact, sans-serif', body: 'Arial, sans-serif' },
+  colors: { ground: '#000010', field: '#101020', text: '#e0e0e0', text2: '#c0c0c0', hi: '#ffffff', pale: '#ddddff', neon: '#00ff88', neonText: '#00ee77', violet: '#9966ff', ink: '#001008' },
+};
+
+test('the variant email with no reply-to address throws, and sends nothing', async () => {
+  const sent: unknown[] = [];
+  const send = variantMail(null, async (m) => { sent.push(m); }, () => 'k', THEME);
+  await assert.rejects(() => send('a@example.test'), /adminAddress is not set/);
+  assert.equal(sent.length, 0);
+});
+
+test('the variant email goes to the address with the admins as reply-to, the variant subject, a text body, an html body and a door idempotency key', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  await variantMail('admins@example.test', async (m) => { sent.push(m); }, () => 'uuid-1', THEME)('a@example.test');
+  assert.equal(sent.length, 1);
+  const m = sent[0]!;
+  assert.equal(m.to, 'a@example.test');
+  assert.equal(m.replyTo, 'admins@example.test');
+  assert.equal(m.subject, 'About signing in here');
+  assert.match(m.text, /already has an account/i);
+  assert.match(m.html, /<html/i);
+  assert.match(m.html, /already has an account/);
+  assert.equal(m.idempotencyKey, 'kayfabb-door-uuid-1');
+});
+
+test('the variant email is rendered for a provider, not for Go templates: words holding "{{" are escaped text, not a refusal', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  const mail = { subject: 'S', preheader: 'P', blocks: [{ type: 'paragraph' as const, text: 'braces {{ here }}' }] };
+  await variantMail('admins@example.test', async (m) => { sent.push(m); }, () => 'k', THEME, mail)('a@example.test');
+  assert.match(sent[0]!.html, /braces \{\{ here \}\}/);
 });

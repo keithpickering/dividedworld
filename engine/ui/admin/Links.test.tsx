@@ -236,3 +236,14 @@ describe('more states', () => {
     expect(screen.getByText('7 of 12', { exact: false })).toBeInTheDocument();
   });
 });
+
+describe('known links', () => {
+  test('with none, the section says so and holds no list', async () => {
+    open(page());
+    const heading = await screen.findByRole('heading', { name: 'Known links' });
+    const section = heading.closest('section')!;
+    expect(within(section).getByText('No known links.')).toBeInTheDocument();
+    expect(within(section).queryByRole('list')).toBeNull();
+    expect(within(section).queryAllByRole('listitem')).toHaveLength(0);
+  });
+});
