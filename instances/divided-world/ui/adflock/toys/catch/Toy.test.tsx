@@ -84,7 +84,7 @@ test('whack: five hits win: the prize screen, the fanfare, the call to action re
     elapse(400);
   }
   expect(screen.getByText(WIN_WORDS.heading)).toBeTruthy();
-  expect(screen.getByText(PUNCH.toy.prize)).toBeTruthy();
+  expect(screen.getAllByText(PUNCH.toy.prize).length).toBeGreaterThan(0);
   expect(played()).toContain('adflock.fanfare');
   expect(setCta).toHaveBeenCalledTimes(1);
   const cta = setCta.mock.calls[0]![0];
@@ -131,7 +131,7 @@ test('whack: 15 seconds after the first press the game times out with its words,
   expect(screen.queryByText("TIME'S UP!")).toBeNull();
   expect(screen.getByText('TIME: 0:01')).toBeTruthy();
   elapse(1100);
-  expect(screen.getByText("TIME'S UP!")).toBeTruthy();
+  expect(screen.getAllByText("TIME'S UP!").length).toBeGreaterThan(0);
   expect(played()).toContain('adflock.wahwah');
   expect(setCta).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: WIN_WORDS.again }));
@@ -156,11 +156,11 @@ test('fly: the HUD counts CAUGHT, shows no time with no limit, and the Swing is 
 
 test('fly: pressing the target is a hit, and pressing the stage elsewhere is a miss', () => {
   draw(DUCK);
-  fireEvent.click(target());
+  fireEvent.pointerDown(target());
   expect(screen.getByText('CAUGHT: 1/3')).toBeTruthy();
   expect(screen.getByText('GOTCHA!')).toBeTruthy();
   expect(played()).toEqual(['adflock.bonk']);
-  fireEvent.click(document.querySelector('.dw-ad-stage')!);
+  fireEvent.pointerDown(document.querySelector('.dw-ad-stage')!);
   expect(screen.getByText('*quack*')).toBeTruthy();
   expect(screen.getByText('CAUGHT: 1/3')).toBeTruthy();
   expect(played()).toEqual(['adflock.bonk', 'adflock.whiff']);
@@ -184,12 +184,22 @@ test('fly: the target drifts at 90 px a second and stays inside the stage', () =
   const moved = Math.hypot(Number(target().dataset.x) - x0, Number(target().dataset.y) - y0);
   expect(moved).toBeGreaterThan(40);
   expect(moved).toBeLessThan(50);
-  elapse(30_000);
-  const x = Number(target().dataset.x);
-  const y = Number(target().dataset.y);
-  expect(x).toBeGreaterThanOrEqual(0);
-  expect(y).toBeGreaterThanOrEqual(0);
-  expect(y).toBeLessThanOrEqual(130);
+});
+
+test('fly: a diagonal flier bounces off every wall and is never outside the stage', () => {
+  /* The angle's draw is an eighth of a turn, the start the middle: it runs into the walls on both axes. */
+  const draws = [0.125, 0.5, 0.5];
+  let i = 0;
+  draw(DUCK, { random: () => draws[i++] ?? 0.5 });
+  for (let t = 0; t < 300; t++) {
+    elapse(100);
+    const x = Number(target().dataset.x);
+    const y = Number(target().dataset.y);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(x).toBeLessThanOrEqual(300 - 24);
+    expect(y).toBeLessThanOrEqual(130 - 24);
+  }
 });
 
 test('fly: reduced motion moves the target in jumps every 400 ms, none between', () => {
@@ -207,9 +217,9 @@ test('fly: reduced motion moves the target in jumps every 400 ms, none between',
 
 test('fly: three catches win, with the prize, the fanfare and the call to action', () => {
   const { setCta } = draw(DUCK);
-  for (let i = 0; i < 3; i++) fireEvent.click(target());
+  for (let i = 0; i < 3; i++) fireEvent.pointerDown(target());
   expect(screen.getByText(WIN_WORDS.heading)).toBeTruthy();
-  expect(screen.getByText(DUCK.toy.prize)).toBeTruthy();
+  expect(screen.getAllByText(DUCK.toy.prize).length).toBeGreaterThan(0);
   expect(setCta).toHaveBeenCalledWith({ words: 'CLAIM PRIZE', press: expect.any(Function) });
   expect(played().at(-1)).toBe('adflock.fanfare');
 });
@@ -242,7 +252,78 @@ test('nothing keeps running after the toy goes, in play or on the prize screen',
   c.unmount();
   expect(vi.getTimerCount()).toBe(0);
   const d = draw(DUCK);
-  for (let i = 0; i < 3; i++) fireEvent.click(target());
+  for (let i = 0; i < 3; i++) fireEvent.pointerDown(target());
   expect(vi.getTimerCount()).toBe(0);
   d.unmount();
+});
+
+test('keyboard: when a hole press wins, focus moves to Play again, and Play again hands it to Hole 1', () => {
+  draw(PUNCH);
+  for (let i = 0; i < 4; i++) { fireEvent.click(upHole()); elapse(400); }
+  upHole().focus();
+  fireEvent.click(upHole());
+  const again = screen.getByRole('button', { name: WIN_WORDS.again });
+  expect(document.activeElement).toBe(again);
+  fireEvent.click(again);
+  expect(document.activeElement).toBe(hole(1));
+});
+
+test('keyboard: a timeout moves focus to Play again, and for the fly toy Play again hands it to Swing', () => {
+  draw(PUNCH);
+  hole(1).focus();
+  fireEvent.click(hole(1));
+  elapse(15_100);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: WIN_WORDS.again }));
+  cleanup();
+  draw(DUCK);
+  swing().focus();
+  for (let i = 0; i < 3; i++) fireEvent.click(swing());
+  const again = screen.getByRole('button', { name: WIN_WORDS.again });
+  expect(document.activeElement).toBe(again);
+  fireEvent.click(again);
+  expect(document.activeElement).toBe(swing());
+});
+
+test('keyboard: a game that ends while focus is elsewhere on the page does not take it', () => {
+  const outside = document.createElement('button');
+  document.body.appendChild(outside);
+  draw(PUNCH);
+  outside.focus();
+  for (let i = 0; i < 5; i++) { fireEvent.click(upHole()); elapse(400); }
+  expect(screen.getByRole('button', { name: WIN_WORDS.again })).toBeTruthy();
+  expect(document.activeElement).toBe(outside);
+  outside.remove();
+});
+
+test('the one status region is always there, and holds the hit words, then the prize line after a win', () => {
+  draw(PUNCH);
+  const region = screen.getByRole('status');
+  expect(region.textContent).toBe('');
+  fireEvent.click(upHole());
+  expect(screen.getByRole('status')).toBe(region);
+  expect(region.textContent).toBe(PUNCH.toy.hit);
+  for (let i = 0; i < 4; i++) { elapse(400); fireEvent.click(upHole()); }
+  expect(screen.getByRole('status')).toBe(region);
+  expect(region.textContent).toContain(PUNCH.toy.prize);
+  expect(screen.getAllByRole('status')).toHaveLength(1);
+});
+
+test('the status region holds the timeout words after a timeout', () => {
+  draw(PUNCH);
+  const region = screen.getByRole('status');
+  fireEvent.click(upHole());
+  elapse(15_100);
+  expect(screen.getByRole('status')).toBe(region);
+  expect(region.textContent).toBe("TIME'S UP!");
+});
+
+test('a version still takes no presses: the holes, Swing and Play again are disabled', () => {
+  draw(PUNCH, { still: true });
+  for (const b of screen.getAllByRole('button')) expect((b as HTMLButtonElement).disabled).toBe(true);
+  cleanup();
+  draw(DUCK, { still: true });
+  expect(swing().hasAttribute('disabled')).toBe(true);
+  cleanup();
+  const w = draw(PUNCH, { still: true, toy: { ...PUNCH.toy, hits: 0 } as never });
+  w.unmount();
 });

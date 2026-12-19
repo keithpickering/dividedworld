@@ -45,7 +45,13 @@ const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).pad
 
 export default function CatchToy({ toy, reduced, random, still, spawn, setCta }: ToyProps<Extract<Toy, { kind: 'catch' }>>) {
   const sound = useSound();
+  const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const againButton = useRef<HTMLButtonElement>(null);
+  /* Whether focus was inside the toy when the game ended: the control that had it goes with the stage. */
+  const hadFocus = useRef(false);
+  const wasOver = useRef(false);
+  const focusFirst = useRef(false);
   const [game, setGame] = useState<Catch>(() => catchGame(toy));
   const [now, setNow] = useState(0);
   const [say, setSay] = useState('');
@@ -148,6 +154,7 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
   }, [game.phase]);
 
   const playAgain = () => {
+    focusFirst.current = root.current?.contains(document.activeElement) ?? false;
     setGame(again(game));
     setSay('');
     setCta(null);
@@ -162,63 +169,83 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
     press(crossing({ x: f.x, y: f.y, w: SPRITE, h: SPRITE }, { x: w / 2, y: h / 2 }) ? 'hit' : 'miss');
   };
 
+  const over = game.phase === 'won' || game.phase === 'timeout';
+  /* Read while the old stage is still on the page: on the render that first shows the end, the pressed control has not gone yet. */
+  if (over && !wasOver.current) hadFocus.current = root.current?.contains(document.activeElement) ?? false;
+  wasOver.current = over;
+
+  /* Focus follows the game: to Play again at the end, and back to the first control on Play again. */
+  useEffect(() => {
+    if (over && hadFocus.current) againButton.current?.focus();
+    if (!over && focusFirst.current) {
+      focusFirst.current = false;
+      root.current?.querySelector<HTMLElement>('.dw-ad-catch-hole, .dw-ad-catch-swing')?.focus();
+    }
+  }, [over]);
+
   const secs = left(game, now);
   const hud = `${toy.motion === 'fly' ? 'CAUGHT' : 'HITS'}: ${game.hits}/${toy.hits}`;
 
-  if (game.phase === 'won' || game.phase === 'timeout') {
-    const won = game.phase === 'won';
-    return (
-      <div className="dw-ad-stage dw-ad-catch-over">
-        {won ? <div className={reduced || still ? 'dw-ad-catch-win' : 'dw-ad-catch-win dw-ad-catch-blink'}>{WIN_WORDS.heading}</div> : null}
-        <div className="dw-ad-catch-line">{won ? toy.prize : toy.timeout}</div>
-        <button type="button" className="dw-ad-catch-again" onClick={playAgain}>{WIN_WORDS.again}</button>
-      </div>
-    );
-  }
+  const won = game.phase === 'won';
+  /* The one live region, outside what the end swaps out: the hit and miss words while playing, the prize or timeout line at the end. */
+  const said = !over ? say : won ? `${say} ${toy.prize}`.trim() : toy.timeout;
 
   return (
-    <div ref={stage} className="dw-ad-stage dw-ad-catch" onClick={toy.motion === 'fly' ? () => press('miss') : undefined}>
-      <div className="dw-ad-catch-hud">
-        <span>{hud}</span>
-        {secs === null ? null : <span>{`TIME: ${clock(secs)}`}</span>}
-      </div>
-      <div className="dw-ad-catch-say" role="status">{say}</div>
-      {toy.motion === 'whack' ? (
-        <div className="dw-ad-catch-holes">
-          {Array.from({ length: HOLES }, (_, k) => (
-            <button
-              key={k}
-              type="button"
-              className="dw-ad-catch-hole"
-              aria-label={`Hole ${k + 1} of ${HOLES}${hole === k ? ', the target is up' : ''}`}
-              onClick={() => press(hole === k ? 'hit' : 'miss')}
-            >
-              <span aria-hidden="true">{hole === k ? toy.sprite : ''}</span>
-            </button>
-          ))}
+    <div ref={root} className="dw-ad-catch-root">
+      <div className={over ? 'dw-ad-catch-say dw-ad-catch-said' : 'dw-ad-catch-say'} role="status">{said}</div>
+      {over ? (
+        <div className="dw-ad-stage dw-ad-catch-over">
+          {won ? <div className={reduced || still ? 'dw-ad-catch-win' : 'dw-ad-catch-win dw-ad-catch-blink'}>{WIN_WORDS.heading}</div> : null}
+          <div className="dw-ad-catch-line" aria-hidden="true">{won ? toy.prize : toy.timeout}</div>
+          <button ref={againButton} type="button" className="dw-ad-catch-again" disabled={still} onClick={playAgain}>{WIN_WORDS.again}</button>
         </div>
       ) : (
-        <>
-          <span className="dw-ad-catch-cross" aria-hidden="true">+</span>
-          <span
-            className="dw-ad-catch-target"
-            aria-hidden="true"
-            data-x={flier.x.toFixed(1)}
-            data-y={flier.y.toFixed(1)}
-            style={{ transform: `translate(${flier.x}px, ${flier.y}px)` }}
-            onClick={(e) => { e.stopPropagation(); press('hit'); }}
-          >
-            {toy.sprite}
-          </span>
-          <button
-            type="button"
-            className="dw-ad-catch-swing"
-            aria-label="Swing: hits when the target crosses the crosshair"
-            onClick={(e) => { e.stopPropagation(); swing(); }}
-          >
-            Swing
-          </button>
-        </>
+        <div ref={stage} className="dw-ad-stage dw-ad-catch" onPointerDown={toy.motion === 'fly' ? () => press('miss') : undefined}>
+          <div className="dw-ad-catch-hud">
+            <span>{hud}</span>
+            {secs === null ? null : <span>{`TIME: ${clock(secs)}`}</span>}
+          </div>
+          {toy.motion === 'whack' ? (
+            <div className="dw-ad-catch-holes">
+              {Array.from({ length: HOLES }, (_, k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className="dw-ad-catch-hole"
+                  disabled={still}
+                  aria-label={`Hole ${k + 1} of ${HOLES}${hole === k ? ', the target is up' : ''}`}
+                  onClick={() => press(hole === k ? 'hit' : 'miss')}
+                >
+                  <span aria-hidden="true">{hole === k ? toy.sprite : ''}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <>
+              <span className="dw-ad-catch-cross" aria-hidden="true">+</span>
+              <span
+                className="dw-ad-catch-target"
+                aria-hidden="true"
+                data-x={flier.x.toFixed(1)}
+                data-y={flier.y.toFixed(1)}
+                style={{ transform: `translate(${flier.x}px, ${flier.y}px)` }}
+                onPointerDown={(e) => { e.stopPropagation(); press('hit'); }}
+              >
+                {toy.sprite}
+              </span>
+              <button
+                type="button"
+                className="dw-ad-catch-swing"
+                disabled={still}
+                aria-label="Swing: hits when the target crosses the crosshair"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={swing}
+              >
+                Swing
+              </button>
+            </>
+          )}
+        </div>
       )}
     </div>
   );
