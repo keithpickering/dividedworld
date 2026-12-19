@@ -104,3 +104,14 @@ test('a short layer (192 px, the ORIGIN box of a three-line post): every window 
   assert.ok(sizeOf(ADS.find((a) => a.look === 'slick')!, 965, 192).h <= 192);
   for (const a of ADS) assert.equal(scatter(a, words, layer, seeded('s')).h <= 192, true);
 });
+
+test('a large ad is dealt as a 320 by 300 window, and a keygen ad of no size likewise', () => {
+  const large = { ...ADS[0]!, key: 'big', size: 'large' as const };
+  const keygen = { ...ADS[0]!, key: 'kg', look: 'keygen' as const };
+  for (const a of [large, keygen]) {
+    const [placed] = deal([a], WIDE.words, WIDE.layer, SETTINGS, seeded('large'));
+    assert.deepEqual([placed!.w, placed!.h], [320, 300], a.key);
+    assert.deepEqual(scatter(a, WIDE.words, WIDE.layer, seeded('s')).w, 320);
+  }
+  assert.deepEqual(sizeOf(large, 300, 200), { w: 292, h: 200 }, 'a large ad is cut to a narrow, short layer as any is');
+});
