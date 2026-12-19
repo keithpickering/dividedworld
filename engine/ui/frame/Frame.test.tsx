@@ -1948,6 +1948,29 @@ describe('the title bar: the frame wears it', () => {
       await waitFor(() => expect(away()).toBeNull());
     });
 
+    test('a resize while the window is open reads the bar again, so the icon\'s zoom after Close lands where the bar now is', async () => {
+      window.history.replaceState(null, '', '/');
+      setup();
+      await hud();
+      boxes['kb-titlebar'] = [40, 0, 700, 18];
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      fireEvent.doubleClick(document.querySelector<HTMLElement>('button.kb-desktop-icon')!);
+      expect(runs[0]!.frames[1]).toEqual(px([40, 0, 700, 18]));
+    });
+
+    test('a resize while the window is away does not read the bar, which is not laid out then', async () => {
+      window.history.replaceState(null, '', '/');
+      setup();
+      await hud();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Close' }));
+      /* Not laid out, the bar measures nothing. */
+      boxes['kb-titlebar'] = [0, 0, 0, 0];
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      fireEvent.doubleClick(document.querySelector<HTMLElement>('button.kb-desktop-icon')!);
+      expect(runs[0]!.frames[1], 'the bar\'s place is the box read while open').toEqual(px([10, 0, 800, 18]));
+    });
+
     test('reduced motion: nothing travels and the states change at once', async () => {
       document.documentElement.setAttribute('data-kb-motion', 'reduce');
       setup();
