@@ -1,0 +1,10 @@
+--- a/instances/divided-world/ui/fan-site-toy/numbers.ts
++++ b/instances/divided-world/ui/fan-site-toy/numbers.ts
+@@ -55,3 +55,7 @@
+  * presses, and selects nothing (design, section 18).
+  */
+ export const MULTI_CLICK_MS = 800;
++/** Stub (acceptance pack): the build replaces these with its own, each with a comment naming the design's section. */
++export const CHARGE_MS = 2000;
++export const SUPER_JUMP = JUMP * Math.SQRT2;
++export const CHARGE_SQUASH = 0.15;

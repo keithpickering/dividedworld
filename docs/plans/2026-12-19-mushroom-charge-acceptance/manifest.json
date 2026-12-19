@@ -1,0 +1,52 @@
+{
+  "plan": "docs/plans/2026-12-19-mushroom-charge-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/fan-site-toy/world.ts",
+      "instances/divided-world/ui/fan-site-toy/body.ts",
+      "instances/divided-world/ui/fan-site-toy/numbers.ts"
+    ],
+    "2": [
+      "instances/divided-world/ui/fan-site-toy/Toy.tsx",
+      "instances/divided-world/ui/sounds.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/instances/divided-world/ui/fan-site-toy/numbers.ts.patch",
+      "target": "instances/divided-world/ui/fan-site-toy/numbers.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/instances/divided-world/ui/fan-site-toy/body.ts.patch",
+      "target": "instances/divided-world/ui/fan-site-toy/body.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/instances/divided-world/ui/fan-site-toy/world.ts.patch",
+      "target": "instances/divided-world/ui/fan-site-toy/world.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/instances/divided-world/ui/fan-site-toy/world.test.ts.patch",
+      "target": "instances/divided-world/ui/fan-site-toy/world.test.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/instances/divided-world/ui/fan-site-toy/charge.acceptance.test.ts",
+      "target": "instances/divided-world/ui/fan-site-toy/charge.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/fan-site-toy/charge-toy.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/fan-site-toy/charge-toy.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    }
+  ]
+}
