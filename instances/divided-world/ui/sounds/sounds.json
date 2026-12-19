@@ -1582,5 +1582,23 @@
     "lufs": -23.4,
     "peak": -4,
     "sha256": "085bf69cdd8ee1cd27e1fd39d2b31d33c032585637f8df3a36ab5d462aedede3"
+  },
+  {
+    "file": "music/mayhem.mp3",
+    "source": "ElevenLabs Music",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -10.5,
+    "peak": 0,
+    "sha256": "c3c1194ff13a93df582174cbce56c377af2d9591d6303c1bdb62260d8407d707"
+  },
+  {
+    "file": "music/overdrive.mp3",
+    "source": "ElevenLabs Music",
+    "license": "Content generated during a paid subscription can be used commercially, and indefinitely, subject to our [Service-Specific Terms](https://elevenlabs.io/service-specific-terms). Attribution requirement is subject to the agreement you have with ElevenLabs.",
+    "maker": "Divided World",
+    "lufs": -11.6,
+    "peak": 0.4,
+    "sha256": "8c86df79a2a2f7bb1ce2b44914f3c0a9445a135c343dcae238acf5255c62909a"
   }
 ]
