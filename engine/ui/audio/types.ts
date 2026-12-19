@@ -33,6 +33,7 @@ export interface SoundSlot {
   readonly resonance?: { readonly baseHz: number; readonly decayS: number; readonly damping: number; readonly aspect: number; readonly wet: number };
   /** The time constant, in milliseconds, of a loop's gain and tone changes (50 when absent): the shorter, the closer a change follows what the owner sets. */
   readonly glideMs?: number;
+  readonly loopFrom?: number;
 }
 export interface SoundsUi {
   readonly slots: readonly SoundSlot[];
