@@ -58,6 +58,10 @@ body {
     background: var(--kb-glass-ground);
   }
 }
+/* And while the window is away, at every width: a phone and a narrow window stand on the glass's ground too (frame.css, the desktop). */
+:root[data-kb-window]:has(.kb-frame) body {
+  background: var(--kb-glass-ground);
+}
 
 /* world: board */
 
