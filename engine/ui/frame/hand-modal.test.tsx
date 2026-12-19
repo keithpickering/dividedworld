@@ -296,7 +296,12 @@ describe('the hand on the Main board is a modal', () => {
     const peek = document.querySelector('.kb-hand-peek')!;
     expect(peek).not.toHaveAttribute('aria-hidden');
     const press = within(peek as HTMLElement).getByRole('button', { name: 'Armed · Stick Around, press to put it back' });
-    expect(press.querySelector('.kb-hand-armed')!.closest('[aria-hidden="true"]')).not.toBeNull();
+    /*
+     * The button draws nothing of its own: the picture and the tag stand beside it, hidden from a screen reader, so its name is the
+     * whole of what it says (axe's label-content-name-mismatch reads hidden words inside a button as its visible label).
+     */
+    expect(press).toHaveTextContent(/^$/);
+    expect(peek.querySelector('.kb-hand-armed')!.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(peek).toHaveTextContent('Stick Around');
     expect(peek).toHaveTextContent('Armed · pick a post');
     /* Opening again takes the keyboard to the armed card, and the peek is put away. */

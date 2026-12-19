@@ -733,14 +733,19 @@ export function Hud() {
       )}
       {signedIn && peeked && (
         <div className="kb-hand-peek" style={{ '--kb-fan-z': 1 } as CSSProperties}>
-          {/* A press on the card (never the second press of a double click, which armed the arc's rightmost card under it) puts it back and returns focus to the hand button. */}
-          <button type="button" className="kb-hand-peek-card" aria-label={armedWords ?? undefined} onClick={(e) => { if (e.detail > 1) return; play.arm(null); handButton.current?.focus(); }}>
+          {/*
+            * The card stands as a picture, and an empty button over it takes the press: a press (never the second press of a double click, which armed
+            * the arc's rightmost card under it) puts the card back and returns focus to the hand button. The button holds none of the drawn words, so
+            * its name is the whole of what it says (WCAG 2.5.3: the words drawn inside a button are read as its label, hidden or not).
+            */}
+          <div className="kb-hand-peek-card">
+            <button type="button" className="kb-hand-peek-press" aria-label={armedWords ?? undefined} onClick={(e) => { if (e.detail > 1) return; play.arm(null); handButton.current?.focus(); }} />
             <Postcard face={peeked} size="fan" armed aria-hidden="true" />
             <span className="kb-hand-armed kb-glass-skew-tag" aria-hidden="true">
               <span className="kb-glass-upright kb-hand-armed-rest">{playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post'}</span>
               <span className="kb-glass-upright kb-hand-armed-put">Put it back</span>
             </span>
-          </button>
+          </div>
         </div>
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>

@@ -79,15 +79,15 @@ test('hovering a card makes it the topmost element at its own center', async ({ 
 
 test('armed and closed, a press on the peek above the seam puts the card back', async ({ page }) => {
   await arm(page);
-  const peek = page.locator('button.kb-hand-peek-card');
+  const peek = page.locator('button.kb-hand-peek-press');
   await expect(peek).toBeVisible();
   const box = (await peek.boundingBox())!;
   /* The part above the seam: the card's top 90px, the HUD (z-index 30) covering the rest. */
   const x = box.x + box.width / 2, y = box.y + 40;
-  const hit = await page.evaluate(([px, py]) => document.querySelector('button.kb-hand-peek-card')!.contains(document.elementFromPoint(px!, py!)), [x, y]);
+  const hit = await page.evaluate(([px, py]) => document.querySelector('button.kb-hand-peek-press')!.contains(document.elementFromPoint(px!, py!)), [x, y]);
   expect(hit, 'the peek button is the topmost element above the seam').toBe(true);
   await page.mouse.click(x, y);
-  await expect(page.locator('button.kb-hand-peek-card')).toHaveCount(0);
+  await expect(page.locator('button.kb-hand-peek-press')).toHaveCount(0);
   await expect(page.getByRole('button', { name: BUTTON })).toBeFocused();
 });
 
@@ -96,7 +96,7 @@ test('a double click on the arc\'s rightmost card leaves it armed, the peek stan
   const card = page.locator('li.kb-hand-card').last().locator('button').first();
   await card.dblclick({ force: true });
   await page.waitForTimeout(300);
-  await expect(page.locator('button.kb-hand-peek-card')).toHaveCount(1);
+  await expect(page.locator('button.kb-hand-peek-press')).toHaveCount(1);
 });
 
 test('under reduced motion a hovered card is in its lifted pose at once, with no transition', async ({ page }) => {
