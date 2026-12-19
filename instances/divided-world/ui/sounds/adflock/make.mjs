@@ -4,7 +4,7 @@
  *   node instances/divided-world/ui/sounds/adflock/make.mjs [output directory]     (default: this file's folder)
  *
  * It is the bench's synthesis (docs/research/2026-12-19-adflock-toys/bench.html) at the owner's values: the block between the two `synthesis` markers below is the bench's
- * block character for character (make.test.ts holds that), so a sound tuned on the bench is the sound written here once its numbers are copied into `PARAMS`. Each sound's
+ * block character for character (ui/adflock-sounds.test.ts holds that), so a sound tuned on the bench is the sound written here once its numbers are copied into `PARAMS`. Each sound's
  * numbers are one object of `PARAMS`, named for the file it writes:
  *
  *   chord, ding, chimes, error   the four pop-up alerts, a port of docs/research/2026-12-19-adflock-toys/sounds/sketch.py at its values exactly (the owner approved those,

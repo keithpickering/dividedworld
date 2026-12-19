@@ -326,7 +326,7 @@ export const sounds: SoundsUi = Object.freeze({
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
     ...glassSlots,
-    /* AdFlock's pop-ups, its Wiggler, its keygen and its catch games (ui/adflock/sounds.ts names the keys); adflock.click is the board's click file again, at AdFlock's own level. */
+    /* AdFlock's pop-ups, its Wiggler, its keygen and its catch games (the toys play them; ui/adflock/sounds.ts builds the alerts' keys); adflock.click is the board's click file again, at AdFlock's own level. */
     Object.freeze({ key: 'adflock.chord', src: adflockChord, bus: 'game', caption: 'Pop-up chord', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'adflock.ding', src: adflockDing, bus: 'game', caption: 'Pop-up ding', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'adflock.chimes', src: adflockChimes, bus: 'game', caption: 'Pop-up chimes', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
