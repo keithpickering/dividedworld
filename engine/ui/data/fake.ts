@@ -466,7 +466,7 @@ export interface Fake extends KayfaApi {
   lastNext(): string | null;
   /** The `door` (time on the form, and what its hidden website field held) the last code was asked with; undefined until a call carries one. */
   readonly lastDoor?: { readonly shownFor: number; readonly website: string };
-  /** Sets what `linksPage` answers (null for a caller who is not an admin); `closeLinkFlag` and `removeKnownLink` change it as the SQL would. */
+  /** Sets what `linksPage` answers (null for a caller who is not an admin); `closeLinkFlag`, `removeKnownLink`, `allowDoorAddress` and `removeAllowedAddress` change it as the SQL would. */
   setLinks(page: LinksPage | null): void;
   readonly clock: { now(): number; advance(ms: number): void };
   readonly broadcast: {
@@ -592,7 +592,7 @@ const UNPLACED: ReadonlySet<ActKind> = new Set<ActKind>(['edit', 'card', 'set', 
  */
 type WriteName = { [K in keyof KayfaApi]: KayfaApi[K] extends (...a: never[]) => Promise<infer R> ? (R extends Answer<unknown> ? K : never) : never }[keyof KayfaApi] | 'markRead' | 'signOut';
 const WRITES: ReadonlySet<string> = new Set(Object.keys({
-  closeLinkFlag: true, removeKnownLink: true, requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
+  closeLinkFlag: true, removeKnownLink: true, allowDoorAddress: true, removeAllowedAddress: true, requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
   setPreferences: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
@@ -638,6 +638,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   let offset = 0;
   /* What the links page answers: set by `setLinks`, changed by the two closes. */
   let links: LinksPage | null = null;
+  /* The next allowed address's id, as the SQL's identity gives one. */
+  let nextAllowance = 1;
   const base = options.now ?? (() => START);
   const now = () => base() + offset;
   const span = (s: Span) => s.count * (s.unit === 'minute' ? MINUTE : s.unit === 'hour' ? 60 * MINUTE : s.unit === 'day' ? DAY : s.unit === 'week' ? 7 * DAY : 30 * DAY);
@@ -6131,6 +6133,26 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (f.b === null) return refuse('a flag with one account cannot be a known link');
       const same = (x: LinkFlag): boolean => x.b !== null && ((x.a.account === f.a.account && x.b.account === f.b!.account) || (x.a.account === f.b!.account && x.b.account === f.a.account));
       links = { ...links, flags: links.flags.filter((x) => !same(x)), known: [{ a: f.a, b: f.b, at: iso(now()) }, ...links.known] };
+      return ok(null);
+    },
+    allowDoorAddress(flag, address) {
+      /* As allow_door_address does, but for the fold: the fake holds no account's address, so any address passes that check. */
+      if (links === null) return refuse('only an admin allows an address');
+      const typed = address.trim().toLowerCase();
+      if (typed === '') return refuse('type the address the newcomer asked with');
+      const f = links.flags.find((x) => x.id === flag);
+      if (f === undefined) return refuse('that flag is not open');
+      if (f.signal !== 'door') return refuse('only a door flag has an address to allow');
+      const allowed = links.allowed ?? [];
+      if (allowed.some((w) => w.address === typed)) return refuse('that address is already allowed');
+      links = { ...links, flags: links.flags.filter((x) => x.id !== flag), allowed: [{ id: nextAllowance++, address: typed, holder: f.a, at: iso(now()) }, ...allowed] };
+      return ok(null);
+    },
+    removeAllowedAddress(allowance) {
+      if (links === null) return refuse('only an admin removes an allowed address');
+      const allowed = links.allowed ?? [];
+      if (!allowed.some((w) => w.id === allowance)) return refuse('that allowance is not there');
+      links = { ...links, allowed: allowed.filter((w) => w.id !== allowance) };
       return ok(null);
     },
     removeKnownLink(a, b) {

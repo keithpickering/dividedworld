@@ -25,3 +25,10 @@
 .kb-links-sentence { color: var(--kb-glass-text); }
 
 .kb-links-label { color: var(--kb-glass-text); }
+
+/* The allow form on a door flag: set off from the flag's buttons above it. */
+.kb-links-allow {
+  display: grid;
+  gap: var(--kb-glass-space-s);
+  margin-top: var(--kb-glass-space-m);
+}

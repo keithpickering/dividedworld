@@ -247,3 +247,72 @@ describe('known links', () => {
     expect(within(section).queryAllByRole('listitem')).toHaveLength(0);
   });
 });
+
+const ALLOW = 'Allow this address';
+const FIELD = 'The address the newcomer asked with';
+
+describe('a second person at the door', () => {
+  test('a door flag has a labeled address field and its button, described by what allowing does; another signal has neither', async () => {
+    open(page());
+    const door = await item('A different spelling');
+    expect(within(door).getByRole('textbox', { name: FIELD })).toBeInTheDocument();
+    const button = within(door).getByRole('button', { name: ALLOW });
+    expect(button).toHaveAccessibleDescription(/may then have a login of its own/);
+    expect(button).toHaveAccessibleDescription(/make their login in Auth, or tell them to ask for a code again/);
+    expect(button).toHaveAccessibleDescription(/the two accounts become a known link/);
+    const network = await item('Signed in from');
+    expect(within(network).queryByRole('textbox')).toBeNull();
+    expect(within(network).queryByRole('button', { name: ALLOW })).toBeNull();
+  });
+
+  test('allowing sends the flag and the address, says so, lists the address under Allowed addresses and moves focus there', async () => {
+    const fake = open(page());
+    const allow = vi.spyOn(fake, 'allowDoorAddress');
+    const door = await item('A different spelling');
+    await userEvent.type(within(door).getByRole('textbox', { name: FIELD }), ' New.Person+x@Example.org ');
+    await userEvent.click(within(door).getByRole('button', { name: ALLOW }));
+    expect(allow).toHaveBeenCalledWith(1, 'New.Person+x@Example.org');
+    expect(await screen.findByRole('status')).toHaveTextContent('Allowed new.person+x@example.org. Make their login in Auth, or tell them to ask for a code again.');
+    await waitFor(() => expect(screen.queryByText('A different spelling', { exact: false })).toBeNull());
+    const heading = screen.getByRole('heading', { name: 'Allowed addresses' });
+    expect(heading).toHaveFocus();
+    const listed = within(heading.closest('section')!).getAllByRole('listitem');
+    expect(listed).toHaveLength(1);
+    expect(listed[0]!.textContent).toContain('new.person+x@example.org');
+    expect(listed[0]!.textContent).toContain('Solo');
+  });
+
+  test('an empty address is refused on the screen and sends nothing; a refusal from the server is said in the flag, which stays', async () => {
+    const fake = open(page());
+    const allow = vi.spyOn(fake, 'allowDoorAddress');
+    const door = await item('A different spelling');
+    await userEvent.click(within(door).getByRole('button', { name: ALLOW }));
+    expect(await within(door).findByText('Type the address the newcomer asked with.')).toBeInTheDocument();
+    expect(allow).not.toHaveBeenCalled();
+    allow.mockResolvedValue({ ok: false, error: 'a login already has that address' });
+    await userEvent.type(within(door).getByRole('textbox', { name: FIELD }), 'x@y.z');
+    await userEvent.click(within(door).getByRole('button', { name: ALLOW }));
+    expect(await within(door).findByText('A login already has that address.')).toBeInTheDocument();
+    expect(screen.getByText('A different spelling', { exact: false })).toBeInTheDocument();
+  });
+
+  test('an allowed address not yet used is listed with its account, and Remove takes it back, says so and focuses the heading', async () => {
+    const fake = open({ ...page(), allowed: [{ id: 9, address: 'j+x@corp.example', holder: acct('acc-e', 'Solo'), at: AT }] });
+    const remove = vi.spyOn(fake, 'removeAllowedAddress');
+    const heading = await screen.findByRole('heading', { name: 'Allowed addresses' });
+    const section = heading.closest('section')!;
+    const button = within(section).getByRole('button', { name: 'Remove', description: /j\+x@corp\.example.*Solo/ });
+    await userEvent.click(button);
+    expect(remove).toHaveBeenCalledWith(9);
+    expect(await within(section).findByText('No allowed addresses are waiting.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Removed the allowed address. It is held at the door again, as any other spelling is.');
+    expect(heading).toHaveFocus();
+  });
+
+  test('a page with no allowed addresses says so, and holds no list there', async () => {
+    open(page());
+    const section = (await screen.findByRole('heading', { name: 'Allowed addresses' })).closest('section')!;
+    expect(within(section).getByText('No allowed addresses are waiting.')).toBeInTheDocument();
+    expect(within(section).queryByRole('list')).toBeNull();
+  });
+});

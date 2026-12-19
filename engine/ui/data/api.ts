@@ -3065,8 +3065,10 @@ export interface LinkFlag {
 }
 /** A pair an admin has said is allowed, and when. */
 export interface KnownLink { readonly a: LinkAccount; readonly b: LinkAccount; readonly at: string }
-/** The links page in one read: open flags newest first (`more` where the page was cut), and the known links. */
-export interface LinksPage { readonly flags: readonly LinkFlag[]; readonly more: boolean; readonly known: readonly KnownLink[] }
+/** An address an admin allowed on a door flag, not yet used: it may have a login of its own beside `holder`'s, and when its account opens the two are a known link. */
+export interface AllowedAddress { readonly id: number; readonly address: string; readonly holder: LinkAccount; readonly at: string }
+/** The links page in one read: open flags newest first (`more` where the page was cut), the known links, and the allowed addresses not yet used (none when absent). */
+export interface LinksPage { readonly flags: readonly LinkFlag[]; readonly more: boolean; readonly known: readonly KnownLink[]; readonly allowed?: readonly AllowedAddress[] }
 
 /** The admin queue page (queue_page, 0121); null for a caller who is not an admin. */
 export interface QueuePage {
@@ -3434,6 +3436,10 @@ export interface KayfaApi {
   closeLinkFlag(flag: number, as: 'dismissed' | 'known' | 'acted'): Promise<Answer<null>>;
   /** An admin removes a known link, the pair given in either order (`remove_known_link`). */
   removeKnownLink(a: Id, b: Id): Promise<Answer<null>>;
+  /** An admin lets one exact address, a spelling of a door flag's account's address, have a login of its own, and closes the flag (`allow_door_address`). */
+  allowDoorAddress(flag: number, address: string): Promise<Answer<null>>;
+  /** An admin takes back an allowed address that no account has used yet (`remove_address_allowance`). */
+  removeAllowedAddress(allowance: number): Promise<Answer<null>>;
   /** The reports screen in one read; null for a caller who is not an admin. */
   reportsPage(): Promise<ReportsPage | null>;
   /** An admin decides an open report with one to six outcomes (`decide_report`); each tells the author what it says, the reporter is told the same whatever was decided. */

@@ -3228,13 +3228,13 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(player.to('rpc/admin_jobs')).toHaveLength(0);
   });
 
-  it('reads the links page from admin_links, closes a flag and removes a known link through their functions, and gives a player no page', async () => {
+  it('reads the links page from admin_links, closes a flag, removes a known link, allows an address and removes one through their functions, and gives a player no page', async () => {
     const acct = (account: string, characters: string[]) => ({ account, characters });
-    const body = { flags: [{ id: 5, signal: 'network', at: 't', evidence: { sign_ins: 3, days: 30 }, a: acct('x', ['Mira']), b: acct('y', []) }, { id: 4, signal: 'door', at: 't', evidence: {}, a: acct('x', []), b: null }], more: true, known: [{ a: acct('p', ['Q']), b: acct('r', []), at: 't' }] };
+    const body = { flags: [{ id: 5, signal: 'network', at: 't', evidence: { sign_ins: 3, days: 30 }, a: acct('x', ['Mira']), b: acct('y', []) }, { id: 4, signal: 'door', at: 't', evidence: {}, a: acct('x', []), b: null }], more: true, known: [{ a: acct('p', ['Q']), b: acct('r', []), at: 't' }], allowed: [{ id: 7, address: 'j+x@corp.example', holder: acct('x', ['Mira']), at: 't' }] };
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
       if (r.url.pathname.endsWith('/rpc/admin_links')) return json(body);
-      if (r.url.pathname.endsWith('/rpc/close_link_flag') || r.url.pathname.endsWith('/rpc/remove_known_link')) return json(null);
+      if (['close_link_flag', 'remove_known_link', 'allow_door_address', 'remove_address_allowance'].some((f) => r.url.pathname.endsWith(`/rpc/${f}`))) return json(null);
       return json({}, 404);
     });
     expect(await h.api.linksPage()).toEqual(body);
@@ -3242,8 +3242,15 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(h.to('rpc/close_link_flag')[0]?.body).toEqual({ flag: 5, as_: 'known' });
     expect(await h.api.removeKnownLink('p', 'r')).toEqual({ ok: true, value: null });
     expect(h.to('rpc/remove_known_link')[0]?.body).toEqual({ a: 'p', b: 'r' });
+    expect(await h.api.allowDoorAddress(4, 'j+x@corp.example')).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/allow_door_address')[0]?.body).toEqual({ flag: 4, address: 'j+x@corp.example' });
+    expect(await h.api.removeAllowedAddress(7)).toEqual({ ok: true, value: null });
+    expect(h.to('rpc/remove_address_allowance')[0]?.body).toEqual({ allowance: 7 });
     const refused = harness(() => json({ code: '55000', message: 'that flag is not open', hint: 'kayfabb.refusal' }, 400));
     expect(await refused.api.closeLinkFlag(5, 'dismissed')).toEqual({ ok: false, error: 'that flag is not open' });
+    expect(await refused.api.allowDoorAddress(5, 'a@b.c')).toEqual({ ok: false, error: 'that flag is not open' });
+    const bare = harness((r) => (r.url.pathname.endsWith('/rpc/admin_links') ? json({ flags: [], more: false, known: [] }) : json({}, 404)));
+    expect((await bare.api.linksPage())?.allowed).toEqual([]);
     const player = harness((r) => (r.url.pathname.endsWith('/rpc/admin_links') ? json(null) : json({}, 404)));
     expect(await player.api.linksPage()).toBeNull();
     expect(player.to('rpc/is_admin')).toHaveLength(0);

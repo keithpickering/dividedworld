@@ -1,6 +1,6 @@
 /**
  * The account links admin page drawn as a story, in the glass's page shell as the route /admin/links puts it (web/src/App.tsx), signed in as an admin,
- * with one flag of each signal and one known link.
+ * with one flag of each signal, one allowed address and one known link.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Page } from '../glass/Page.tsx';
@@ -20,6 +20,7 @@ const linksWorld: World = (fake) => {
     ],
     more: false,
     known: [{ a: acct('acc-f', 'Wren'), b: acct('acc-g', 'Yarrow', 'Zinc'), at: AT }],
+    allowed: [{ id: 1, address: 'solo+work@corp.example', holder: acct('acc-e', 'Solo'), at: AT }],
   });
 };
 

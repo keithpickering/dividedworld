@@ -48,7 +48,7 @@ import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
-  AdminJob, AdminJobs, AdminQueue, Apology, KnownLink, LinkAccount, LinkFlag, LinksPage, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, AllowedAddress, Apology, KnownLink, LinkAccount, LinkFlag, LinksPage, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
@@ -2506,6 +2506,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         })),
         more: x['more'] === true,
         known: rowsOf(x['known']).map((k): KnownLink => ({ a: account(k['a']), b: account(k['b']), at: String(k['at'] ?? '') })),
+        allowed: rowsOf(x['allowed']).map((w): AllowedAddress => ({ id: num(w['id']), address: String(w['address'] ?? ''), holder: account(w['holder']), at: String(w['at'] ?? '') })),
       };
     },
     async closeLinkFlag(flag, as): Promise<Answer<null>> {
@@ -2514,6 +2515,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     },
     async removeKnownLink(a, b): Promise<Answer<null>> {
       const r = await rpcWrite(() => client.rpc('remove_known_link', { a, b }));
+      return r.ok ? { ok: true, value: null } : r;
+    },
+    async allowDoorAddress(flag, address): Promise<Answer<null>> {
+      const r = await rpcWrite(() => client.rpc('allow_door_address', { flag, address }));
+      return r.ok ? { ok: true, value: null } : r;
+    },
+    async removeAllowedAddress(allowance): Promise<Answer<null>> {
+      const r = await rpcWrite(() => client.rpc('remove_address_allowance', { allowance }));
       return r.ok ? { ok: true, value: null } : r;
     },
     async adminJobs(): Promise<AdminJobs | null> {
