@@ -66,7 +66,7 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       await expect.poll(async () => Math.abs((await box(page)).x - before.x), { timeout: 3000 }).toBeGreaterThan(32);
     });
 
-    test('the mushroom takes no press while it is off the ground, so it never catches one meant for what it passes over', async ({ page }) => {
+    test('off the ground the mushroom takes a press (its one turn) only clear of the banner\'s content, so it never catches one meant for what it passes over', async ({ page }) => {
       await fanSite(page, size);
       const search = (await page.locator('.kb-banner-side').boundingBox())!;
       /* Where the first run of touching floating blocks it meets begins: the left edge of the rightmost run, left of the mushroom. */
@@ -92,7 +92,8 @@ for (const [name, size] of [['desk', { width: 1440, height: 900 }], ['phone', { 
       }
       const aloft = samples.filter((s) => s.up > 16);
       expect(aloft.length, 'it rose').toBeGreaterThan(0);
-      for (const s of aloft) expect(s.events).toBe('none');
+      /* In the air it has its turn (docs/plans/2026-12-19-mushroom-charge-design.md, section 3): pressable where it is clear of the content. */
+      expect(aloft.some((s) => !s.over && s.events === 'auto'), 'clear of the content, in the air, it takes its turn').toBe(true);
       for (const s of samples.filter((x) => x.over && x.up > 0)) expect(s.events, 'over the search box, in the air').toBe('none');
     });
   });
