@@ -37,7 +37,7 @@ function StoppedLine() {
 }
 
 /** Said while no admin address is set. Plain and true: the variant email's no-reply wording is in engine/mail/door.ts. */
-export const NO_ADMIN_ADDRESS = 'No admin address is set (Settings.conduct.adminAddress). Until it is, nobody can reply to the moderation emails or to the door\'s variant-address email; that email tells the newcomer to ask for a code again later and to sign in with the address they first used.';
+export const NO_ADMIN_ADDRESS = 'No admin address is set (Settings.conduct.adminAddress). Until it is, moderation emails wait unsent, and the door\'s variant-address email goes out with no reply address: it tells a newcomer to sign in with the address they first used, or to ask for a code again later.';
 
 function NoAddressLine() {
   const { api } = useKayfa();
@@ -55,7 +55,7 @@ export function AdminPages({ current }: { readonly current: AdminPage }) {
   return (
     <>
       <StoppedLine />
-      <NoAddressLine />
+      {current === 'reports' ? null : <NoAddressLine />}
       <Strip current={current} />
     </>
   );

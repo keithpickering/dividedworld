@@ -66,7 +66,7 @@ describe('the admin pages strip', () => {
     expect(line).toHaveTextContent(`2 jobs have stopped: mail, write, since ${shortTime(isoAgo(fake, 50), fake.clock.now())}.`);
   });
 
-  const NO_ADDRESS = 'No admin address is set (Settings.conduct.adminAddress). Until it is, nobody can reply to the moderation emails or to the door\'s variant-address email; that email tells the newcomer to ask for a code again later and to sign in with the address they first used.';
+  const NO_ADDRESS = 'No admin address is set (Settings.conduct.adminAddress). Until it is, moderation emails wait unsent, and the door\'s variant-address email goes out with no reply address: it tells a newcomer to sign in with the address they first used, or to ask for a code again later.';
 
   test('warns plainly, in a status, while no admin address is set', async () => {
     const fake = world();
@@ -78,6 +78,15 @@ describe('the admin pages strip', () => {
 
   test('shows no such warning once an admin address is set', async () => {
     open(world());
+    await screen.findByRole('navigation', { name: 'Admin pages' });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText(/No admin address is set/u)).toBeNull();
+  });
+
+  test('leaves the warning to the Reports page there, which says the same in its own notice', async () => {
+    const fake = world();
+    fake.seed.mailWaiting(0);
+    renderIn(fake, <AdminPages current="reports" />, { path: '/admin/reports' });
     await screen.findByRole('navigation', { name: 'Admin pages' });
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByText(/No admin address is set/u)).toBeNull();
