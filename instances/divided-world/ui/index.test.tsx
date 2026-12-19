@@ -1694,8 +1694,8 @@ describe('Divided World\'s sounds', () => {
     { key: 'banner-toy.bounce', file: 'banner-toy-bounce.mp3', caption: 'Mushroom bounces', ink: 'var(--kb-sweet)' },
     { key: 'banner-toy.over', file: 'chip/chip-boo.wav', caption: 'Game over: the crowd boos', ink: 'var(--kb-salty)', level: 0.8 },
     /* AdFlock's cracktro music (docs/plans/2026-12-19-adflock-toys-plan.md, Task 6): looped from bar 8, at its measured loudness. */
-    { key: 'adflock.mayhem', file: 'music/mayhem.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true },
-    { key: 'adflock.overdrive', file: 'music/overdrive.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true },
+    { key: 'adflock.mayhem', file: 'music/mayhem.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true, loopFrom: 13.715692 },
+    { key: 'adflock.overdrive', file: 'music/overdrive.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true, loopFrom: 13.717891 },
     /* The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): files of sounds/glass/, each at the glass's own level, not its manifest loudness. */
     { key: 'glass.press-excitedPositive', file: 'glass/press-excitedPositive.wav', caption: 'Click', ink: '' },
     { key: 'glass.land-excitedPositive', file: 'glass/land-excitedPositive.wav', caption: 'Reaction lands', ink: '' },
@@ -1814,6 +1814,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.caption, `${row.key}'s caption`).toBe(row.caption);
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
+      expect(slot!.loopFrom, `${row.key}'s loop point`).toBe('loopFrom' in row ? row.loopFrom : undefined);
     }
     expect(slots).toHaveLength(181);
   });

@@ -426,6 +426,7 @@ describe('AdFlock: moving a window', () => {
     const now = windows().find((w) => w.textContent === first.textContent)!;
     expect(z(now)).toBeGreaterThan(z(windows().find((w) => w !== now)!));
     for (const w of windows()) expect(z(w)).toBeLessThan(100);
+    expect(Math.min(...windows().map(z)), 'the lowest window stands at level 1, over the layer\'s own content').toBe(1);
   });
 });
 
@@ -830,6 +831,34 @@ describe('AdFlock: the music', () => {
     expect(heard.loops[0]!.stops).toEqual([MUSIC_FADE_MS]);
     expect(observers[0]!.gone).toBe(true);
     expect(musicBoard.playing()).toBeNull();
+  });
+
+  test('a closed window\'s loop is told nothing more: the board\'s later changes reach only the windows still open', () => {
+    pool.ads = [track('a'), track('b', 'overdrive')];
+    mountArea({ settings: { 'adFlock.most': 2 } });
+    see(0, true);
+    see(1, true);
+    const [older, newer] = heard.loops as [typeof heard.loops[0], typeof heard.loops[0]];
+    const closing = newer.gains.at(-1) === 1 ? newer : older;
+    const staying = closing === newer ? older : newer;
+    const gone = observers[heard.loops.indexOf(closing)]!;
+    const close = within(windows().find((w) => observers[heard.loops.indexOf(closing)]!.seen.includes(w))!).getByRole('button', { name: 'no thanks' });
+    fireEvent.click(close);
+    expect(gone.gone).toBe(true);
+    const told = closing.gains.length;
+    see(heard.loops.indexOf(staying), false);
+    see(heard.loops.indexOf(staying), true);
+    expect(staying.gains.slice(-2)).toEqual([0, 1]);
+    expect(closing.gains.length, 'the closed window\'s loop hears nothing after its close').toBe(told);
+  });
+
+  test('each window\'s loop has an id of its own, so one window\'s caption is never released by another\'s', () => {
+    pool.ads = [track('a'), track('b', 'overdrive')];
+    mountArea({ settings: { 'adFlock.most': 2 } });
+    const ids = heard.loops.map((l) => l.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(id).not.toBe('');
   });
 
   test('unmounting the effect stops every loop, tears down every observer and leaves the board empty', () => {
