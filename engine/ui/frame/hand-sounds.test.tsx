@@ -101,17 +101,23 @@ function setupHud(strict: boolean) {
   render(strict ? <StrictMode>{tree}</StrictMode> : tree);
 }
 
-const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+/* The deal's ticks are dropped by design when their timer fires more than 60ms after its time (`FILL_LATE_MS`), so a test that hears them cannot wait on a real clock that a loaded machine
+ * stretches. `handButton` finds the button on the real clock (a `findBy` polls with timers), then puts the test on the fake one, from before the first press: the time between the drawer's
+ * effect starting its chain and each timer firing is exactly what was scheduled, and `settle` moves it. A test that never asks for the hand button stays on the real clock. */
+const user = () => userEvent.setup({ advanceTimers: (ms) => { if (vi.isFakeTimers()) vi.advanceTimersByTime(ms); } });
+const settle = (ms = 20) => act(async () => { if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(ms); else await new Promise((r) => setTimeout(r, ms)); });
 const sounded = async (ms = 20) => { await settle(ms); return heard(); };
 /** The time a deal or a gather of the two kinds held takes to tick, with room to spare (the stagger is under 500ms). */
 const DEAL_MS = 700;
 const TICKS = ['fill.text:0', 'fill.text:1'];
-const handButton = () => screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+/* Testing Library only knows jest's fake timers: it drains its async wrapper with a `setTimeout(0)` that it advances only where a `jest` global answers, so vitest's clock is named to it. */
+const onFakeClock = <T,>(found: Promise<T>) => found.then((el) => { vi.useFakeTimers(); vi.stubGlobal('jest', { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) }); return el; });
+const handButton = () => onFakeClock(screen.findByRole('button', { name: /^Hand, 3 postcards/u }));
 const STICK = /^Stick Around, Sweet, Cast, common postcard/u;
 const card = (name: RegExp) => within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name });
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); forgetBoard(); heard(); window.history.replaceState(null, '', '/'); });
-afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); document.documentElement.removeAttribute('data-kb-text-size'); await new Promise((r) => setTimeout(r, 20)); heard(); });
+afterEach(async () => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-motion'); document.documentElement.removeAttribute('data-kb-text-size'); await new Promise((r) => setTimeout(r, 20)); heard(); });
 
 describe('the signed-in HUD warms the pane\'s cues', () => {
   test('with Interface sounds on, pane.open and pane.close are warmed in every feel the map names', async () => {
@@ -141,35 +147,35 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the hand\'s s
     const hand = await handButton();
     await sounded(wait);
     heard();
-    await userEvent.click(hand);
+    await user().click(hand);
     expect(await sounded(wait)).toEqual(open);
-    await userEvent.click(hand);
+    await user().click(hand);
     expect(await sounded(wait)).toEqual(close);
   });
   test('the hand button\'s key opens it with pane.open once', async () => {
     setup();
     (await handButton()).focus();
     heard();
-    await userEvent.keyboard('{Enter}');
+    await user().keyboard('{Enter}');
     expect(await sounded(wait)).toEqual(open);
   });
   test('Esc closes it with pane.close once', async () => {
     setup();
-    await userEvent.click(await handButton());
+    await user().click(await handButton());
     await sounded(wait);
-    await userEvent.keyboard('{Escape}');
+    await user().keyboard('{Escape}');
     expect(await sounded(wait)).toEqual(close);
   });
   test('a card picked closes it with pane.close once', async () => {
     setup();
-    await userEvent.click(await handButton());
+    await user().click(await handButton());
     await sounded(wait);
-    await userEvent.click(card(STICK));
+    await user().click(card(STICK));
     expect(await sounded(wait)).toEqual(close);
   });
   test('a press on the backdrop closes it with pane.close once', async () => {
     setup();
-    await userEvent.click(await handButton());
+    await user().click(await handButton());
     await sounded(wait);
     fireEvent.pointerDown(document.querySelector('.kb-hand-backdrop')!, { button: 0 });
     expect(await sounded(wait)).toEqual(close);
@@ -186,24 +192,25 @@ describe('the hand\'s sounds, the rest', () => {
   test.each([[false], [true]])('a HUD that mounts with the hand already open sounds nothing (StrictMode %s)', async (strict) => {
     document.documentElement.setAttribute('data-kb-motion', 'full');
     setupHud(strict);
-    await userEvent.click(await handButton());
+    await user().click(await handButton());
     expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', ...TICKS]);
-    await userEvent.click(screen.getByRole('button', { name: 'remount hud' }));
+    await user().click(screen.getByRole('button', { name: 'remount hud' }));
     expect(screen.getByRole('dialog', { name: 'Your hand' })).toBeTruthy();
     expect(await sounded()).toEqual([]);
   });
   test('with a map that names no pane.open the hand is silent and nothing throws', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'full');
     setup(<p>page</p>, false, { 'dialog.open:smooth': 'dialog.open:smooth' });
-    await userEvent.click(await handButton());
-    await userEvent.keyboard('{Escape}');
+    await user().click(await handButton());
+    await user().keyboard('{Escape}');
     expect(await sounded()).toEqual([]);
   });
 });
 
 describe('the deal\'s ticks, how they are started and ended', () => {
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); });
-  const press = (el: HTMLElement) => act(() => { fireEvent.click(el); });
+  /* A press is followed by the instant it lands in, on the fake clock: the opening's first tick is due then, and the next beat (30ms) is not. */
+  const press = (el: HTMLElement) => act(async () => { fireEvent.click(el); await vi.advanceTimersByTimeAsync(0); });
 
   test('a close begun before the opening\'s ticks are done ends them and starts its own', async () => {
     setup();
@@ -225,7 +232,7 @@ describe('the deal\'s ticks, how they are started and ended', () => {
   });
   test('a sealed pack in the hand ticks as a card does', async () => {
     setup(<p>page</p>, false, CUE_WORLD.glassSounds.cues, [{ pack: 'p0', kind: 'starter', at: '2026-11-18T00:00:00Z' }]);
-    await userEvent.click(await screen.findByRole('button', { name: /^Hand, 3 postcards, 1 sealed pack/u }));
+    await user().click(await onFakeClock(screen.findByRole('button', { name: /^Hand, 3 postcards, 1 sealed pack/u })));
     expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', ...TICKS, 'fill.text:2']);
   });
   test('the Phone board ticks for the cards in view alone', async () => {
@@ -238,15 +245,15 @@ describe('the deal\'s ticks, how they are started and ended', () => {
     });
     try {
       setup();
-      await userEvent.click(await handButton());
+      await user().click(await handButton());
       expect(await sounded(DEAL_MS)).toEqual(['pane.open:smooth', 'fill.text:0']);
     } finally { vi.restoreAllMocks(); }
   });
   test('a page that mounts with the hand open ticks nothing, in StrictMode too', async () => {
     setupHud(true);
-    await userEvent.click(await handButton());
+    await user().click(await handButton());
     await sounded(DEAL_MS);
-    await userEvent.click(screen.getByRole('button', { name: 'remount hud' }));
+    await user().click(screen.getByRole('button', { name: 'remount hud' }));
     expect(screen.getByRole('dialog', { name: 'Your hand' })).toBeTruthy();
     expect(await sounded(DEAL_MS)).toEqual([]);
   });
