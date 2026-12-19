@@ -4,7 +4,7 @@
  */
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { Zoom, ZOOM_MS, awayFrom, barPlace, cancelZoom, noteBar, takeAway, travel, travels, zoom, zooming } from './Zoom.tsx';
+import { Zoom, ZOOM_MS, awayFrom, barPlace, cancelZoom, noteBar, takeAway, travel, travels, whenShown, zoom, zooming } from './Zoom.tsx';
 
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
@@ -140,6 +140,33 @@ describe('Zoom', () => {
     expect(runs).toHaveLength(1);
     act(() => { cancelZoom(); });
     expect(cancelled).toBe(1);
+  });
+
+  test('a zoom that ends on its own leaves no timer behind to cancel it later', async () => {
+    vi.useFakeTimers();
+    try {
+      stubAnimate();
+      render(<Zoom />);
+      let p!: Promise<boolean>;
+      act(() => { p = travel(rect(0, 0, 1, 1), rect(2, 2, 3, 3)); });
+      await act(async () => { runs[0]!.done(); await p; });
+      await vi.advanceTimersByTimeAsync(ZOOM_MS * 3);
+      expect(cancelled, 'the ended animation is not cancelled by a stale timer').toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('Minimize\'s zoom with no item to land on shows the item at once, and a press waiting on it goes on', async () => {
+    stubAnimate();
+    render(<Zoom />);
+    awayFrom(rect(0, 0, 1, 1));
+    const shown = whenShown();
+    expect(shown, 'the item is hidden while the zoom waits').not.toBeNull();
+    let goesOn = false;
+    void shown!.then(() => { goesOn = true; });
+    act(() => { takeAway(null); });
+    await Promise.resolve();
+    expect(goesOn).toBe(true);
+    expect(whenShown()).toBeNull();
   });
 
   test('barPlace is the last bar box read, moved by how far the window\'s left edge and width have moved since', () => {
