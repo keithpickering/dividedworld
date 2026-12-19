@@ -805,3 +805,16 @@ test('a pointer down that turned it in the air and comes up after it landed: the
   fireEvent.click(m);
   expect(jumps(), 'a later bare click is a plain press').toBe(2);
 });
+
+test('a key down on a mushroom in the air over the banner\'s content turns nothing: it takes no press there, by key as by pointer', () => {
+  const level = open();
+  const w0 = begin(level);
+  const flying: World = { ...w0, mushrooms: [{ ...w0.mushrooms[0]!, body: { ...w0.mushrooms[0]!.body, y: 2, vx: -WALK, vy: 2, mode: 'jumping' } }] };
+  render(<FanSiteToy width={640} height={144} random={seededRng('t')} clear={[{ x: 0, y: 0, width: 640, height: 130 }]} level={level} world={flying} />);
+  const m = screen.getByRole('button', { name: 'Mushroom' });
+  tick(1);
+  const [x0] = place();
+  keyDown(m, 1000);
+  tick(10);
+  expect(place()[0], 'still going left').toBeLessThan(x0);
+});
