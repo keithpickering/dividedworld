@@ -58,12 +58,6 @@ create function pg_temp.dropped(q queued_moves) returns text language sql as $$ 
 -- The rows a meeting queued, in the order they were queued.
 create function pg_temp.rows_of(m bigint) returns setof queued_moves language sql as $$ select q from queued_moves q where q.meeting = m order by q.id $$;
 
--- A row inserted as a meeting would queue it, with the columns named in `cols` set to `vals` (SQL text), for the checks on the table's own columns.
-create function pg_temp.raw_row(m bigint, cols text, vals text) returns text language sql as $$
-  select format('insert into queued_moves (meeting, staff, kind, params, why, go_live_at, expires_at, structural, %s) values (%s, ''mp-boss'', ''setRule'', %L, ''x'', now(), now() + interval ''3 days'', false, %s)',
-    cols, m, pg_temp.mv() -> 'params', vals)
-$$;
-
 -- ---- 0. The world ----
 do $$
 declare
@@ -236,4 +230,28 @@ begin
   perform pg_temp.expect(pg_temp.staff_threads() - before_threads = 2, 'the tick opened ' || (pg_temp.staff_threads() - before_threads) || ' staff threads for two things that fell back and one that did not');
   perform pg_temp.expect((select count(*) from acts where kind = 'move' and id in (select landed_act from queued_moves where id in (q_ok, q_fail, p1, p2))) = 4, 'the four moves do not have four Acts');
   perform pg_temp.expect((system_tick() ->> 'landed')::integer = 0, 'a second tick landed something again');
+end $$;
+
+-- A fallback that itself fails: the place refuses and so does every move Act write. The move is counted failed and stays due, its row says the error, no staff thread is left behind, and a later tick lands it.
+do $$
+declare
+  boom uuid := pg_temp.thread_on('mp-games', 'Double refusing thread');
+  q bigint;
+  before_threads bigint;
+  ticked jsonb;
+begin
+  perform system_tick();
+  q := pg_temp.queue(boom);
+  execute 'create function public.mp_refuse_all() returns trigger language plpgsql as ' || quote_literal('begin if new.kind = ''move'' then raise exception ''nobody lands''; end if; return new; end');
+  create trigger mp_refuse_all before insert on acts for each row execute function public.mp_refuse_all();
+  before_threads := pg_temp.staff_threads();
+  ticked := system_tick();
+  drop trigger mp_refuse_all on acts;
+  perform pg_temp.expect((ticked ->> 'failed')::integer = 1 and (ticked ->> 'landed')::integer = 0, 'the tick counted ' || (ticked ->> 'landed') || ' landed and ' || (ticked ->> 'failed') || ' failed: ' || ticked::text);
+  perform pg_temp.expect((pg_temp.qrow(q)).landed_act is null and (pg_temp.qrow(q)).failed_at is not null and (pg_temp.qrow(q)).failure like 'nobody lands (%', 'the row says: ' || coalesce((pg_temp.qrow(q)).failure, 'nothing'));
+  perform pg_temp.expect(pg_temp.staff_threads() = before_threads, 'the failed move left ' || (pg_temp.staff_threads() - before_threads) || ' staff threads behind');
+  ticked := system_tick();
+  perform pg_temp.expect((ticked ->> 'landed')::integer = 1 and (pg_temp.qrow(q)).landed_act is not null, 'a later tick did not land the move: ' || ticked::text);
+  -- The place takes it now that the trigger is gone, and says nothing of the earlier failure's cause as a landing in a thread of its own.
+  perform pg_temp.expect(pg_temp.landed_in(q) = boom, 'the move landed in ' || coalesce(pg_temp.landed_in(q)::text, 'no thread') || ', not in its place');
 end $$;
