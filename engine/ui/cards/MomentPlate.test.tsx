@@ -1,6 +1,7 @@
 /** The plate's own tests (docs/plans/2026-12-19-moment-plate-plan.md, Task 2): what the acceptance pack leaves to the builder: a change of height while mounted, the order of focus and reset, and where there is no ResizeObserver. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { MomentPlate } from './MomentPlate.tsx';
 
 let height = 40;
@@ -154,6 +155,19 @@ describe('scroll anchoring while the plate keeps the page still (issue #2048, F1
     unmount();
     frame(); frame();
     expect(scroller().style.overflowAnchor).toBe('');
+  });
+
+  test('strict mode\'s mount, cleanup and mount in one tick keeps the anchor off, and the last unmount gives it back', () => {
+    scroller().style.overflowAnchor = 'auto';
+    const { unmount } = render(<StrictMode><MomentPlate label="As it landed" keep /></StrictMode>);
+    expect(scroller().style.overflowAnchor).toBe('none');
+    frame();
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('none');
+    unmount();
+    frame();
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('auto');
   });
 
   test('a plate that does not keep leaves the anchor alone', () => {

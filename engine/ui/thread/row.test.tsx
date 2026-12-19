@@ -272,6 +272,22 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     }
   });
 
+  test('focus inside the foot when a moment makes it inert goes to the plate\'s first control, or the article, never the body', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    const spin = post.querySelector<HTMLElement>('.kb-act-foot button')!;
+    spin.focus();
+    expect(document.activeElement).toBe(spin);
+    await show(momentOf(w, 'folder'), 'play-plain');
+    await waitFor(() => expect(post.querySelector('.kb-act-foot')).toHaveAttribute('inert'));
+    const slot = post.querySelector<HTMLElement>(':scope > .kb-moment-plate-slot')!;
+    expect(document.activeElement).not.toBe(document.body);
+    const plateControl = slot.querySelector<HTMLElement>('button');
+    expect(document.activeElement).toBe(plateControl ?? post);
+  });
+
   test('the slot stands before a folded moment\'s bar, so the plate is above it', async () => {
     const w = world([]);
     open(w);

@@ -541,13 +541,14 @@ function MomentThen({ play, nameOf }: { readonly play: Id; readonly nameOf: (cha
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   const kept = useSyncExternalStore(store.subscribe, () => store.kept(play), () => undefined);
-  const then = engineFlags.lit('moment-plate', WHERE) && pressed && kept ? momentParts(kept, instance.cards, ui.cards, nameOf) : null;
-  if (!then || !kept || (then.own === null && then.named.length === 0 && kept.recorded)) return null;
+  const shown = engineFlags.lit('moment-plate', WHERE) && pressed && kept ? kept : null;
+  const then = shown ? { ...momentParts(shown, instance.cards, ui.cards, nameOf), recorded: shown.recorded } : null;
+  if (!then || (then.own === null && then.named.length === 0 && then.recorded)) return null;
   return (
     <div className="kb-lens-then">
       {then.own !== null && <p className="kb-lens-note">{then.own}.</p>}
       {then.named.length > 0 && <p className="kb-lens-note">Also on the post then: {then.named.join(', ')}</p>}
-      {!kept.recorded && <p className="kb-lens-note">What else was on the post then wasn't recorded.</p>}
+      {!then.recorded && <p className="kb-lens-note">What else was on the post then wasn't recorded.</p>}
     </div>
   );
 }

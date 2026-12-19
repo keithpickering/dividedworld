@@ -1254,6 +1254,24 @@ describe('As it landed', () => {
     expect(thenLines(k1b)).toEqual(['Also on the post then: Card 3', "What else was on the post then wasn't recorded."]);
   });
 
+  test('what became of the play itself is its own line, and ends with one full stop', async () => {
+    const { w, k1b } = await landed();
+    const real = w.fake.playMoment.bind(w.fake);
+    vi.spyOn(w.fake, 'playMoment').mockImplementation(async (id) => {
+      const m = await real(id);
+      if (m === null) return m;
+      const [first, ...rest] = m.layers;
+      const caught = { ...first!, act: { ...first!.act, payload: { ...first!.act.payload, caught: 'set-1' }, currentPayload: { ...first!.act.payload, caught: 'set-1' } } };
+      const spring = { act: { ...first!.act, id: 'spring-1', kind: 'spring' as const, payload: { card: 'k3', trigger: 'cast', outcome: { do: 'nullify' }, set: 'set-1', by: first!.act.id, caught: first!.act.id }, currentPayload: {} }, state: null };
+      return { ...m, layers: [caught, ...rest, spring] };
+    });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    const own = thenLines(k1b);
+    expect(own).toEqual(['Caught by Card 3.']);
+    expect(own[0]!.match(/\./gu)).toHaveLength(1);
+  });
+
   test('a card set face down is named as one, and nothing of its card is read', async () => {
     const { k1b } = await landed((w) => { w.fake.seed.set(w.spritey, w.second, 'k2', { at: w.fake.clock.now() }); });
     await userEvent.click(landedButton(k1b));

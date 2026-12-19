@@ -8,7 +8,7 @@
  * A post is memoized on its Act, its person and its layout, and its reactions read their own tally
  * from the tallies store, so a reaction re-renders the post it is on and nothing else.
  */
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
 import { MoveTag } from '../board/MoveNotice.tsx';
 import { MoveSentence } from '../board/MoveSentence.tsx';
@@ -234,9 +234,20 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
   const mine = act.kind === 'post' && by !== null && actingCharacters.some((c) => c.id === by);
   /* The post's own Spin thread is pressed while its form is open for the post; a play's form is opened from its row in the Lens. */
   const spinning = spinOrigin?.id === act.id;
+  /* Focus inside the foot or its panels when a moment makes them inert would fall to the body: it goes to the plate's first control where the plate is there, else to the article (which takes focus by script). */
+  const foot = useRef<HTMLElement>(null);
+  const panels = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!unavailable) return;
+    const held = document.activeElement;
+    if (!held || !(foot.current?.contains(held) || panels.current?.contains(held))) return;
+    const article = foot.current?.closest<HTMLElement>('article');
+    const control = article?.querySelector<HTMLElement>(':scope > .kb-moment-plate-slot button');
+    (control ?? article)?.focus();
+  }, [unavailable]);
   return (
     <>
-      <footer className="kb-act-foot" data-kb-cell="actions" {...(unavailable ? { inert: true, 'data-kb-unavailable': '' } : {})}>
+      <footer ref={foot} className="kb-act-foot" data-kb-cell="actions" {...(unavailable ? { inert: true, 'data-kb-unavailable': '' } : {})}>
         <div className="kb-act-links kb-small">
           {quotable && <BoardButton glyph="quote" type="button" size="small" onClick={() => quote(act)}>Quote</BoardButton>}
           <BoardButton
@@ -252,7 +263,7 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
         {/* The write job's late note, out of the content area too: an effect fills that box border to border. */}
         {act.kind === 'post' && <WriteLateNote plays={plays} post={act} />}
       </footer>
-      <div className="kb-act-panels" {...(unavailable ? { inert: true, 'data-kb-unavailable': '' } : {})}>
+      <div ref={panels} className="kb-act-panels" {...(unavailable ? { inert: true, 'data-kb-unavailable': '' } : {})}>
         <div id={`spin-${act.id}`}>
           {spinOrigin && (
             <SpinForm

@@ -3,7 +3,7 @@
  * the article the edge is marked on, and both arrive after the post's first render, as refs. They are held here and not in the post's own state, so the post's words are not drawn again for them (a long post is drawn
  * once, `Thread.test.tsx`): the post gives this host its children, which are the same elements as before, and only what reads the slot is drawn again, which is a moment's frame, when there is one.
  */
-import { useCallback, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { MomentSlotCtx } from '../cards/moment-slot.tsx';
 
 type Slot = NonNullable<React.ContextType<typeof MomentSlotCtx>>;
@@ -37,7 +37,8 @@ export function useMomentSlot(): { readonly plate: Elements['plate']; readonly f
   const host = kept.current;
   const plate = useCallback((el: HTMLElement | null) => host.plate(el), [host]);
   const frame = useCallback((el: HTMLElement | null) => host.frame(el), [host]);
-  return { plate, frame, host };
+  /* The same object on each render, so a ref made from it is the same too: React detaches and reattaches a ref callback that changes, which would tell the host twice for every draw of the post. */
+  return useMemo(() => ({ plate, frame, host }), [plate, frame, host]);
 }
 
 /** Gives the post's slot to the moment's frame in its children; it is drawn again when an element of the slot changes, and its children are not. */

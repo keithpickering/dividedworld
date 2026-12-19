@@ -920,7 +920,8 @@ describe('the frame with a slot', () => {
     for (const gone of ['.kb-moment-ring', '.kb-moment-tag', '.kb-moment-list']) expect(document.querySelector(gone)).toBeNull();
     const moment = document.querySelector<HTMLElement>('.kb-moment')!;
     expect(moment).not.toHaveAttribute('role');
-    expect(moment).not.toHaveAttribute('aria-label');
+    /* It takes focus by script (Try again's answer, a press that must not lose its place), so it is named; the plate beside it is the group. */
+    expect(moment).toHaveAttribute('aria-label', 'As it landed');
     expect(moment).toHaveAttribute('tabindex', '-1');
     expect(slot.plate.contains(moment)).toBe(false);
     expect(document.querySelector('.kb-moment-body')).not.toHaveAttribute('data-kb-clipped');
@@ -1017,8 +1018,10 @@ describe('the frame with a slot', () => {
     expect(screen.getByText('now')).toBeInTheDocument();
   });
 
+  function Counted({ mounted }: { mounted: () => void }) { useEffect(() => { mounted(); }, []); return null; }
+
   /* Stick Around flips the context between the post's slot and null while the frame stays mounted: each branch must leave exactly what it draws. */
-  function flipping(startPlated: boolean) {
+  function flipping(startPlated: boolean, mounted?: () => void) {
     const slot = slotOf();
     const api = buildWorld({}, instance);
     vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }], [], at(1)));
@@ -1031,7 +1034,7 @@ describe('the frame with a slot', () => {
           <time>then</time><div className="kb-act-meta"><time>then</time></div>
           <div className="kb-act-main" data-kb-content-area="">
             <MomentSlotCtx.Provider value={plated ? slot : null}>
-              <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />
+              <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then{mounted && <Counted mounted={mounted} />}</span>} back={() => {}} now={<span>now</span>} />
             </MomentSlotCtx.Provider>
           </div>
         </article>
@@ -1050,6 +1053,19 @@ describe('the frame with a slot', () => {
     expect(document.querySelector('.kb-moment-tag')).toHaveAttribute('data-kb-hung');
     expect(document.querySelector('.kb-moment-body')).toHaveAttribute('data-kb-clipped');
     expect(document.querySelector('[data-kb-content-area]')).toHaveAttribute('data-kb-moment-clipped');
+  });
+
+  test('a flip between the two frames keeps what the body holds mounted', async () => {
+    const mounted = vi.fn();
+    flipping(true, mounted);
+    await screen.findByText('then', { selector: 'span' });
+    await waitFor(() => expect(document.querySelector('[data-kb-moment]')).not.toBeNull());
+    const once = mounted.mock.calls.length;
+    await userEvent.click(screen.getByRole('button', { name: 'flip' }));
+    await screen.findByRole('button', { name: 'Reset' });
+    await userEvent.click(screen.getByRole('button', { name: 'flip' }));
+    await waitFor(() => expect(document.querySelector('.kb-moment-ring')).toBeNull());
+    expect(mounted).toHaveBeenCalledTimes(once);
   });
 
   test('a frame with no slot and then one leaves no cut and no mask on the body', async () => {
