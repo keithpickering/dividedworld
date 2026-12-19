@@ -112,3 +112,17 @@
   outline-offset: 1px;
   box-shadow: 0 0 0 4px #fff;
 }
+
+/* The catching toy (toys/catch/Toy.tsx) */
+.dw-ad-catch-hud { position: absolute; top: 2px; left: 4px; right: 4px; display: flex; justify-content: space-between; font: bold 11px Tahoma, sans-serif; pointer-events: none; }
+.dw-ad-catch-say { position: absolute; top: 16px; left: 0; right: 0; text-align: center; font: bold 12px Tahoma, sans-serif; pointer-events: none; }
+.dw-ad-catch-holes { position: absolute; left: 0; right: 0; bottom: 4px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 8px; }
+.dw-ad-catch-hole { height: 34px; font-size: 22px; line-height: 1; background: #3a2a1a; border: 2px inset #808080; border-radius: 50%; cursor: pointer; }
+.dw-ad-catch-target { position: absolute; left: 0; top: 0; width: 24px; height: 24px; font-size: 20px; line-height: 24px; text-align: center; cursor: crosshair; }
+.dw-ad-catch-cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: bold 18px monospace; color: #c00; pointer-events: none; }
+.dw-ad-catch-swing { position: absolute; right: 4px; bottom: 4px; font: bold 12px Tahoma, sans-serif; }
+.dw-ad-catch-over { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.dw-ad-catch-win { font: bold 24px Impact, sans-serif; color: #c00; }
+.dw-ad-catch-blink { animation: dw-ad-catch-blink 1s steps(1) infinite; }
+.dw-ad-catch-line { font: bold 13px Tahoma, sans-serif; padding: 0 8px; }
+@keyframes dw-ad-catch-blink { 50% { visibility: hidden; } }
