@@ -11,9 +11,9 @@
  * Held CHARGE_MS a mushroom is charged: it squashes, flashes between its own coloring and the site's lit one (a second picture over the
  * first, shown on alternate beats by toy.css), and plays its power-up once; let go it jumps twice as high, and a hold that ends any other
  * way (cancelled, a lost capture, a blur, the page hidden, a new level) only resumes (docs/plans/2026-12-19-mushroom-charge-design.md,
- * sections 1 and 2). In the air, a pointer or key going down turns it, once in each stretch in the air, at once and in silence (section 3). A pointer down on one, and a double or triple click that chases
- * it just after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's,
- * pure. From the first coin of a game a counter shows the count in the top-right corner, until the game is over (section 14).
+ * sections 1 and 2). In the air, a pointer or key going down turns it, once in each stretch in the air, at once and in silence (section 3);
+ * the click that follows is swallowed once that pointer comes up. A pointer down on one, and a double or triple click that chases it just
+ * after, select nothing on the banner. Frames run only while something moves and the page shows. The world itself is world.ts's, pure. From the first coin of a game a counter shows the count in the top-right corner, until the game is over (section 14).
  *
  * An Easter egg: nothing names it but its buttons. It sends nothing and keeps nothing.
  */
@@ -120,7 +120,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   audio.current = sound;
   /* A sound is garnish: one the page cannot play (a key the instance lacks, which throws in development) never stops the toy's frames or its drawing. */
   const sing = (key: string, opts?: { readonly rate?: number }) => {
-    try { void audio.current.play(key, opts); } catch { /* the toy goes on without it */ }
+    try { void audio.current.play(key, opts); } catch (err) { if (import.meta.env.DEV) console.warn('banner toy: a sound did not play', err); }
   };
   const frame = useRef<number | null>(null);
   const last = useRef<number | null>(null);
@@ -131,6 +131,8 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
   const swallowed = useRef(new Set<number>());
   /* When a pointer last went down on a mushroom (event time), for the multi-click guard. */
   const lastDown = useRef(-Infinity);
+  /* The pointers that turned a mushroom in the air, to that mushroom: its click comes at the pointer's release, however long after. */
+  const turns = useRef(new Map<number, number>());
 
   /* Writes each mushroom where it is: its place, its cut while it rises, whether it takes a press, whether it shows. */
   const draw = () => {
@@ -235,6 +237,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
       /* The risen mushrooms go with the old level; one that had focus hands it to the first mushroom, which stays. */
       if ([...buttons.current].some(([id, el]) => id !== 0 && el === document.activeElement)) buttons.current.get(0)?.focus({ preventScroll: true });
       holds.current.clear();
+      turns.current.clear();
       world.current = begin(level, room.current);
       reshape();
     }
@@ -276,7 +279,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level]);
 
-  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); timers.current.clear(); holds.current.clear(); }, []);
+  useEffect(() => () => { for (const t of timers.current) clearTimeout(t); timers.current.clear(); holds.current.clear(); turns.current.clear(); }, []);
 
   /* A double or triple click that chases a mushroom lands on the banner beside it and would select a word or a paragraph. Inside the toy's box,
      soon after a pointer went down on a mushroom, it selects nothing; the name and tagline, otherwise, select as they always did. */
@@ -313,10 +316,14 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
     e.currentTarget.setPointerCapture?.(e.pointerId);
     lastDown.current = e.timeStamp;
     /* In the air nothing is held: the press turns it now, and the click that follows does nothing more. */
-    if (air) { onPress(id); swallowNext(id); return; }
+    if (air) { onPress(id); turns.current.set(e.pointerId, id); return; }
     grabbed(e.pointerId, id, e.timeStamp);
   };
+  /* A pointer's end that is no release: its hold resumes, and a turn it made leaves no click to swallow. */
+  const ended = (pointerId: number) => { turns.current.delete(pointerId); release(pointerId, 'cancel'); };
   const onPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const turned = turns.current.get(e.pointerId);
+    if (turned !== undefined) { turns.current.delete(e.pointerId); swallowNext(turned); return; }
     const h = holds.current.get(e.pointerId);
     if (h && release(e.pointerId, e.timeStamp - h.at < TAP_MS ? 'tap' : 'let go')) swallowNext(h.id);
   };
@@ -364,7 +371,7 @@ export default function FanSiteToy({ width, height, random, clear, level: given,
         <button key={m.id} ref={(el) => { if (el) buttons.current.set(m.id, el); else buttons.current.delete(m.id); }} type="button" className="kb-toy-mushroom"
           aria-label="Mushroom" onClick={() => onClick(m.id)}
           onPointerDown={(e) => onPointerDown(e, m.id)} onPointerUp={onPointerUp}
-          onPointerCancel={(e) => release(e.pointerId, 'cancel')} onLostPointerCapture={(e) => release(e.pointerId, 'cancel')}
+          onPointerCancel={(e) => ended(e.pointerId)} onLostPointerCapture={(e) => ended(e.pointerId)}
           onKeyDown={(e) => onKeyDown(e, m.id)} onKeyUp={(e) => onKeyUp(e, m.id)} onBlur={() => release(`key:${m.id}`, 'cancel')}
           onContextMenu={(e) => e.preventDefault()}
           style={{ width: DRAW_W, height: DRAW_H, transform: transformOf(level, m.body, sinkOf(w, m)), clipPath: clipOf(m.body), pointerEvents: pressable(m, room.current) ? 'auto' : 'none' }}>

@@ -720,7 +720,7 @@ test('a hold that charges plays the power-up once, at three times its rate, show
   expect(charges(), 'once for the hold').toHaveLength(1);
 });
 
-test('a charged hold let go jumps with the jump sound and no data-kb-charged; a cancelled one plays and moves nothing', () => {
+test('a charged hold let go jumps with the jump sound, is no longer charged, and rises', () => {
   const m = walker();
   down(m, 1000);
   tick(125);
@@ -784,4 +784,24 @@ test('a pointer down on a mushroom in the air turns it at once with no sound and
   up(m, 1150);
   tick(120);
   expect(m.hasAttribute('data-kb-charged'), 'nothing was held').toBe(false);
+});
+
+test('a pointer down that turned it in the air and comes up after it landed: the click that follows presses nothing', async () => {
+  const m = walker();
+  fireEvent.click(m);
+  tick(3);
+  expect(jumps()).toBe(1);
+  down(m, 1000);
+  /* The swallow mark of a handled release lasts 100ms; the one made at the down would be gone by the up. */
+  await new Promise((r) => setTimeout(r, 150));
+  tick(80);
+  expect(m.style.pointerEvents, 'landed').toBe('auto');
+  const x0 = xOf(m);
+  up(m, 2500);
+  fireEvent.click(m);
+  expect(jumps(), 'the click is not a press').toBe(1);
+  tick(3);
+  expect(Math.abs(xOf(m) - x0), 'it keeps walking, not held or reset').toBeLessThan(5);
+  fireEvent.click(m);
+  expect(jumps(), 'a later bare click is a plain press').toBe(2);
 });
