@@ -14,4 +14,8 @@ export function whereOf(env: { PROD?: boolean; MODE?: string } | undefined): Whe
   return (DEV_MODES as readonly unknown[]).includes(env.MODE) ? 'dev' : 'deployed';
 }
 
-export const WHERE: Where = whereOf((import.meta as { env?: { PROD?: boolean; MODE?: string } }).env);
+/**
+ * The mode is read as the literal `import.meta.env?.MODE` (and `PROD`), which Vite replaces where it transforms the file; reading the whole `import.meta.env` through a cast is fixed by Vite the same way,
+ * but then a test cannot see the module as a deployed build does (`vi.stubEnv('MODE', 'production')` left `WHERE` `'dev'`). Where there is no `import.meta.env` (Node) the env is `undefined`.
+ */
+export const WHERE: Where = whereOf(import.meta.env === undefined ? undefined : { PROD: import.meta.env?.PROD, MODE: import.meta.env?.MODE });
