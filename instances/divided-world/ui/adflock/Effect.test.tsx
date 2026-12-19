@@ -26,17 +26,22 @@ vi.mock('./ads.ts', async (original) => {
 /* A toy that presses the window's `setCta`, so a test sees the call to action relabeled and restored. */
 vi.mock('./toys/index.ts', async () => {
   const { lazy } = await import('react');
-  const Probe = ({ setCta, spawn }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void }) => (
+  const Probe = ({ setCta, spawn, random }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number }) => {
+    ((window as { __toySeen?: unknown[][] }).__toySeen ??= []).push([random, spawn, setCta]);
+    return (
     <div className="dw-ad-stage">
       <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
       <button type="button" onClick={() => setCta(null)}>toy restores</button>
       <button type="button" onClick={spawn}>toy spawns</button>
     </div>
-  );
+    );
+  };
   const probe = lazy(async () => ({ default: Probe as never }));
-  return { TOYS: { wiggler: probe, keygen: probe, catch: probe } };
+  /* The keygen's is its own, used by the one test that watches a toy load. */
+  const slow = lazy(async () => ({ default: Probe as never }));
+  return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
 });
-import { AdFlockEffect } from './Effect.tsx';
+import { AdFlockEffect, ToyOf } from './Effect.tsx';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
@@ -614,7 +619,7 @@ describe('AdFlock: followed', () => {
 
 describe('AdFlock: an ad with a toy', () => {
   const toyAd = (key: string, extra: Partial<Ad> = {}): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' }, ...extra });
-  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; });
+  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; });
 
   test('a toy ad is a large window that draws its toy\'s stage in place of its art, and its empty text is not drawn', async () => {
     pool.ads = [toyAd('toy')];
@@ -628,13 +633,40 @@ describe('AdFlock: an ad with a toy', () => {
     expect(w.querySelectorAll('.dw-ad-bd > div:not(.dw-ad-stage)').length, 'no empty text line').toBe(0);
   });
 
-  test('while its toy loads the window shows an empty stage, and a plain ad stays normal and keeps its art', async () => {
-    pool.ads = [ad('plain', null)];
+  test('while its toy loads, the window shows an empty stage already, and a plain ad stays normal and keeps its art', async () => {
+    pool.ads = [toyAd('toy', { toy: { kind: 'keygen' } as never })];
     mountArea({ settings: { 'adFlock.most': 1 } });
     const w = windows()[0]!;
-    expect(w.getAttribute('data-size')).toBeNull();
-    expect(w.querySelector('.dw-ad-art')).not.toBeNull();
-    expect(w.querySelector('.dw-ad-stage')).toBeNull();
+    expect(w.querySelector('.dw-ad-stage'), 'the stage is there before the lazy toy resolves').not.toBeNull();
+    expect(within(w).queryByRole('button', { name: 'toy relabels' })).toBeNull();
+    await within(w).findByRole('button', { name: 'toy relabels' });
+    cleanup();
+    pool.ads = [ad('plain', null)];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const p = windows()[0]!;
+    expect(p.getAttribute('data-size')).toBeNull();
+    expect(p.querySelector('.dw-ad-art')).not.toBeNull();
+    expect(p.querySelector('.dw-ad-stage')).toBeNull();
+  });
+
+  test('a toy\'s random, spawn and setCta are the same functions on every render, such as one a drag causes', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    await within(w).findByRole('button', { name: 'toy relabels' });
+    const seen = (window as { __toySeen?: unknown[][] }).__toySeen!;
+    const before = seen.length;
+    fireEvent.keyDown(within(w).getByRole('group'), { key: 'ArrowRight' });
+    fireEvent.keyDown(within(w).getByRole('group'), { key: 'ArrowDown' });
+    expect(seen.length, 'the drag rendered the toy again').toBeGreaterThan(before);
+    for (const s of seen) for (let i = 0; i < 3; i++) expect(s[i], `argument ${i}`).toBe(seen[0]![i]);
+  });
+
+  test('a toy that goes gives the window its own call to action back', () => {
+    const setCta = vi.fn();
+    const view = renderInWorld(<ToyOf toy={{ kind: 'wiggler' }} ad={toyAd('toy')} reduced={false} random={() => 0} still={false} spawn={() => {}} setCta={setCta} />);
+    view.unmount();
+    expect(setCta).toHaveBeenLastCalledWith(null);
   });
 
   test('setCta relabels the call to action and redirects it, and null gives the ad\'s own back (its words, opening another ad)', async () => {

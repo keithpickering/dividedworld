@@ -72,7 +72,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const layer = useRef<HTMLDivElement>(null);
   const geo = useRef<Geometry | null>(null);
   const [wins, setWins] = useState<readonly Win[] | null>(null);
-  const dealt = useRef(false);
+  const isDealt = useRef(false);
   const spawned = useRef(0);
   const next = useRef(1);
   const bars = useRef(new Map<number, HTMLElement>());
@@ -126,8 +126,8 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const g = still || !covered ? measure() : null;
     if (still || covered || !g) return;
     geo.current = g;
-    if (dealt.current) return;
-    dealt.current = true;
+    if (isDealt.current) return;
+    isDealt.current = true;
     setWins(deal(ads, g.words, g.layer, flock, randomRef.current).map((p) => ({ ...p, id: next.current++, dodged: 0, glide: false })));
   }, [still, covered, measure, flock, ads]);
 
@@ -243,6 +243,12 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     setWins((was) => [...(was ?? []), { ...more, id: next.current++, dodged: 0, glide: false }]);
   };
 
+  /* What a toy is handed is the same function on every render, so a toy may depend on it without restarting on a drag. */
+  const spawnRef = useRef(spawn);
+  spawnRef.current = spawn;
+  const stableSpawn = useCallback((): void => spawnRef.current(), []);
+  const stableRandom = useCallback((): number => randomRef.current(), []);
+
   const press = (w: Win): void => {
     const g = geo.current;
     if (w.ad.decoy === 'dodge' && w.dodged < DODGES && g) {
@@ -284,7 +290,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       {children}
       <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
-          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still} random={() => randomRef.current()}
+          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still} random={stableRandom} spawn={stableSpawn}
             onPress={() => press(w)} onCta={spawn} onNoThanks={() => close(w.id)} onRaise={() => raise(w.id)}
             onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
         ))}
@@ -294,14 +300,14 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
 }
 
 interface WindowProps {
-  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly still: boolean; readonly random: () => number; readonly bar: (el: HTMLElement | null) => void;
+  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly still: boolean; readonly random: () => number; readonly spawn: () => void; readonly bar: (el: HTMLElement | null) => void;
   readonly onPress: () => void; readonly onCta: () => void; readonly onNoThanks: () => void; readonly onRaise: () => void;
   readonly onBarDown: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarMove: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarUp: () => void;
   readonly onBarKey: (e: ReactKeyboardEvent<HTMLElement>) => void;
 }
 
 /** One pop-up window. Its level is its place among the windows, a small number: the layer is its own context, far under the row's levels. */
-function AdWindow({ win, level, maxH, reduced, still, random, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
+function AdWindow({ win, level, maxH, reduced, still, random, spawn, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
   const { ad } = win;
   const title = useId();
   const image = ad.art.includes('/');
@@ -317,7 +323,7 @@ function AdWindow({ win, level, maxH, reduced, still, random, bar, onPress, onCt
       </div>
       <div className="dw-ad-bd">
         {ad.toy
-          ? <Suspense fallback={<div className="dw-ad-stage" />}><ToyOf ad={ad} toy={ad.toy} reduced={reduced} random={random} still={still} spawn={onCta} setCta={setCta} /></Suspense>
+          ? <Suspense fallback={<div className="dw-ad-stage" />}><ToyOf ad={ad} toy={ad.toy} reduced={reduced} random={random} still={still} spawn={spawn} setCta={setCta} /></Suspense>
           : <div className="dw-ad-art" aria-hidden="true">{image ? <img src={ad.art} alt="" /> : ad.art}</div>}
         {ad.text !== '' ? <div>{ad.text}</div> : null}
         <button type="button" className="dw-ad-cta" onClick={cta ? cta.press : onCta}>{cta ? cta.words : ad.cta}</button>
@@ -328,7 +334,10 @@ function AdWindow({ win, level, maxH, reduced, still, random, bar, onPress, onCt
 }
 
 /** An ad's toy, by its kind. The registry's types are per kind; a window holds whichever kind its ad names, so the props are read as the union's. */
-function ToyOf(props: ToyProps<Toy>) {
+export function ToyOf(props: ToyProps<Toy>) {
   const Component = TOYS[props.toy.kind] as ComponentType<ToyProps<Toy>>;
+  /* A toy that goes (its window closed, or its component swapped) gives the call to action back: the window never keeps words for a toy that is not there. */
+  const { setCta } = props;
+  useEffect(() => () => setCta(null), [setCta]);
   return <Component {...props} />;
 }

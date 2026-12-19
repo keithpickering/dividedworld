@@ -1,6 +1,8 @@
 /**
- * What an ad's toy is given (docs/plans/2026-12-19-adflock-toys-design.md, section 5): the ad's own options (`toy`, narrowed to its kind), the ad, the screen's
- * motion and random, whether it is drawn in a version's still, and the two ways it reaches the window around it. A toy draws its stage in the place of the ad's art and
+ * What an ad's toy is given (docs/plans/2026-12-19-adflock-toys-design.md, section 5): the ad's own options (`toy`, narrowed to
+ * its kind), the ad, the screen's
+ * motion and random, whether it is drawn in a version's still, and the two ways it reaches the window around it. A toy draws its
+ * stage in the place of the ad's art and
  * keeps its own state in the page's memory; nothing a toy does is sent or saved.
  */
 import type { Ad, Toy } from '../ads.ts';
@@ -10,12 +12,16 @@ export interface ToyProps<T extends Toy> {
   readonly ad: Ad;
   /** Motion is reduced: a toy that moves holds still, or moves in no steps, and takes as long as it did. */
   readonly reduced: boolean;
-  /** The screen's random (or a moment's seeded one): a toy never draws on anything else. */
+  /** The screen's random (or a moment's seeded one): a toy never draws on anything else. Stable across renders. */
   readonly random: () => number;
   /** Drawn in a version's still: no clock runs, nothing animates. */
   readonly still: boolean;
-  /** Opens another ad, under the load's spawn limit. */
+  /** Opens another ad, under the load's spawn limit. Stable across renders. */
   spawn(): void;
-  /** Relabels and redirects the window's call to action; `null` gives the window back its own (the ad's words, opening another ad). */
+  /**
+   * Relabels and redirects the window's call to action; `null` gives the window back its own (the ad's words, opening
+   * another ad). The toy owns the restore: it calls `setCta(null)` when it gives the call to action back, and the window
+   * does it too when the toy goes. Stable across renders.
+   */
   setCta(c: { words: string; press(): void } | null): void;
 }
