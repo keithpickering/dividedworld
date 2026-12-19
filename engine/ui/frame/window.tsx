@@ -7,24 +7,37 @@
  * While the window is away the root says so (`data-kb-window`), which the style sheets read to lay the page out of the way and to quiet the
  * layers that follow a post; the attribute is gone on `open` and when the frame unmounts.
  */
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useReducer } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import { nextWindow, type WindowEvent, type WindowState } from './window-state.ts';
 
 export type WindowStore = { readonly state: WindowState; readonly send: (event: WindowEvent) => void };
 
 export const WindowCtx = createContext<WindowStore>({ state: 'open', send: () => {} });
 
+function paint(state: WindowState): void {
+  const root = document.documentElement;
+  if (state === 'open') root.removeAttribute('data-kb-window');
+  else root.setAttribute('data-kb-window', state);
+}
+
 export function useWindowStore(): WindowStore {
-  const [state, send] = useReducer(nextWindow, 'open' satisfies WindowState);
-  const stable = useCallback((event: WindowEvent) => send(event), []);
-  /* A layout effect, declared before the frame's own, so the page is laid out again before the frame puts the scroll back (Frame.tsx). */
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    if (state === 'open') root.removeAttribute('data-kb-window');
-    else root.setAttribute('data-kb-window', state);
-  }, [state]);
+  const [state, dispatch] = useReducer(nextWindow, 'open' satisfies WindowState);
+  /*
+   * The root's attribute follows an event at once, not with the render it causes: a state change made in a layout effect is rendered only after
+   * every layout effect of the commit has run, and the router's restore of a Back's scroll (router.tsx) is one of them, so with the attribute
+   * kept for the render the page would still be out of the layout when the scroll is put back and the browser would clamp it to the top.
+   * `now` is the state the reducer will reach, kept beside it by the same function.
+   */
+  const now = useRef<WindowState>('open');
+  const send = useCallback((event: WindowEvent) => {
+    now.current = nextWindow(now.current, event);
+    paint(now.current);
+    dispatch(event);
+  }, []);
+  /* Still declared before the frame's own layout effects, so the attribute is right whatever else set it (a state this render reached). */
+  useLayoutEffect(() => { now.current = state; paint(state); }, [state]);
   useLayoutEffect(() => () => document.documentElement.removeAttribute('data-kb-window'), []);
-  return useMemo(() => ({ state, send: stable }), [state, stable]);
+  return useMemo(() => ({ state, send }), [state, send]);
 }
 
 /** The frame's window, or an open one that takes no event where there is no frame. */

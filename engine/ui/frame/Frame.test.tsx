@@ -1837,6 +1837,117 @@ describe('the title bar: the frame wears it', () => {
     expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
   });
 
+  describe('the window\'s return and the scroll and focus it owes (the Task 3 quality review)', () => {
+    /* The document's scroll, as the page would have it, and every scrollTo with whether the window was still away when it was called. */
+    let y = 0;
+    let calls: { y: number; away: boolean }[] = [];
+    beforeEach(() => {
+      y = 0;
+      calls = [];
+      Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+      vi.spyOn(window, 'scrollTo').mockImplementation(((_x: number, to: number) => { calls.push({ y: to, away: document.documentElement.hasAttribute('data-kb-window') }); y = to; }) as typeof window.scrollTo);
+    });
+    afterEach(() => { delete (window as { scrollY?: number }).scrollY; });
+    const min = () => within(group()).getByRole('button', { name: 'Minimize' });
+    const closeBtn = () => within(group()).getByRole('button', { name: 'Close' });
+    const taskbar = () => document.querySelector<HTMLElement>('button.kb-taskbar-item')!;
+
+    /** The board at y 300, a move to /b/other, and the window then minimized or closed there. */
+    async function awayAtOther(how: 'minimize' | 'close') {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      y = 300;
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      calls = [];
+      y = 40;
+      if (how === 'minimize') await userEvent.click(min());
+      else { await userEvent.click(closeBtn()); await waitFor(() => expect(document.documentElement.getAttribute('data-kb-window')).toBe('closed')); }
+    }
+
+    test('a Back that lands while minimized finds the window open when the router restores the board\'s scroll', async () => {
+      await awayAtOther('minimize');
+      expect(document.documentElement.getAttribute('data-kb-window')).toBe('minimized');
+      act(() => window.history.back());
+      await waitFor(() => expect(here()).toBe('/b/general'));
+      const restore = calls.find((c) => c.y === 300);
+      expect(restore).toBeDefined();
+      expect(restore!.away).toBe(false);
+      expect(document.documentElement.hasAttribute('data-kb-window')).toBe(false);
+    });
+
+    test('a Back that lands while closed finds the window open when the router restores the scroll', async () => {
+      await awayAtOther('close');
+      /* Close left /b/other (kept at its scroll of 40) for the Index; Back returns to it. */
+      act(() => window.history.back());
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      const restore = calls.find((c) => c.y === 40);
+      expect(restore).toBeDefined();
+      expect(restore!.away).toBe(false);
+    });
+
+    test('a move that lands while away leaves focus on the page, as after any move', async () => {
+      await awayAtOther('minimize');
+      act(() => window.history.back());
+      await waitFor(() => expect(here()).toBe('/b/general'));
+      await waitFor(() => expect(document.activeElement).toBe(document.querySelector('main.kb-page')));
+    });
+
+    test('the away rule keeps the toasts\' live region and the toasts in the page, and names no catch-all class', async () => {
+      setup();
+      await hud();
+      const frame = document.querySelector('.kb-frame')!;
+      expect(frame.querySelector(':scope > .kb-toasts-live')).not.toBeNull();
+      const css = readFileSync(join(process.cwd(), 'engine/ui/frame/frame.css'), 'utf8');
+      const rule = /:root\[data-kb-window\] \.kb-frame > :not\(([^)]*)\)/u.exec(css)![1]!;
+      expect(rule).toContain('.kb-toasts-live');
+      expect(rule).toContain('.kb-toasts');
+      expect(rule).not.toContain('.kb-visually-hidden');
+    });
+
+    test('Minimize then the item puts the kept scroll back before paint, and focus on Minimize without scrolling', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup();
+      await hud();
+      y = 420;
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      await userEvent.click(min());
+      y = 0;
+      calls = [];
+      await userEvent.click(taskbar());
+      expect(calls).toEqual([{ y: 420, away: false }]);
+      await waitFor(() => expect(document.activeElement).toBe(min()));
+      expect(focus.mock.calls.some(([o], i) => (focus.mock.contexts[i] as HTMLElement) === min() && (o as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    });
+
+    test('Minimize, then a move to another page, and the kept scroll is not put back', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      y = 500;
+      await userEvent.click(min());
+      calls = [];
+      fireEvent.click(screen.getByRole('link', { name: 'elsewhere', hidden: true }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      expect(calls.some((c) => c.y === 500)).toBe(false);
+    });
+
+    test('no scroll is restored after Close, and focus returns to Close after the icon without scrolling', async () => {
+      window.history.replaceState(null, '', '/');
+      setup();
+      await hud();
+      y = 250;
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      await userEvent.click(closeBtn());
+      calls = [];
+      fireEvent.doubleClick(document.querySelector('button.kb-desktop-icon')!);
+      expect(calls.some((c) => c.y === 250)).toBe(false);
+      await waitFor(() => expect(document.activeElement).toBe(closeBtn()));
+      expect(focus.mock.calls.some(([o], i) => (focus.mock.contexts[i] as HTMLElement) === closeBtn() && (o as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    });
+  });
+
   test('the toolbar has no Full Screen button, wherever full screen is supported', () => {
     Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
     setup();

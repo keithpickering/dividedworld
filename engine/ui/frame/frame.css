@@ -124,11 +124,11 @@
  * While the window is away (window.tsx sets the root's `data-kb-window` to minimized or closed; the window toy's design, section 3) the page is loaded
  * and not laid out: `display: none` takes every part of the window out of sight, out of the accessibility tree, out of the tab order, and, since every
  * watcher of a post judges geometry, out of the reads and the effects. What stays is what still works with no window: the HUD and what it draws (its
- * hand drawer, the backdrop and the peeked card of an armed hand, and the toasts with their live region, which are the frame's children as the HUD's
+ * hand drawer, the backdrop and the peeked card of an armed hand, and the toasts with their live region (`.kb-toasts-live`), which are the frame's children as the HUD's
  * fragment makes them), the glass host (display: contents; a modal the HUD opens is drawn there) and the status line that says what happened. The
  * frame's own sizing frame and its height go with the window, so nothing of it lies over the desktop's two buttons.
  */
-:root[data-kb-window] .kb-frame > :not(.kb-hud, .kb-hand-drawer, .kb-hand-backdrop, .kb-hand-peek, .kb-toasts, .kb-glass-host, .kb-window-status, .kb-visually-hidden) {
+:root[data-kb-window] .kb-frame > :not(.kb-hud, .kb-hand-drawer, .kb-hand-backdrop, .kb-hand-peek, .kb-toasts, .kb-toasts-live, .kb-glass-host, .kb-window-status) {
   display: none;
 }
 :root[data-kb-window] .kb-frame {

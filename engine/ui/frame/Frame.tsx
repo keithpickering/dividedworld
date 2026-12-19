@@ -108,7 +108,11 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const movedFirst = useRef(true);
   const movedWhileAway = useRef(false);
   const addressKey = `${path}?${query.toString()}`;
-  useEffect(() => {
+  /*
+   * A layout effect: the router puts a Back's scroll back in a layout effect of its own, which runs after this child's, and the window must be open
+   * (the root's attribute gone, which `send` does at once) and the page laid out by then, or the browser clamps that scroll to the top.
+   */
+  useLayoutEffect(() => {
     if (movedFirst.current) { movedFirst.current = false; return; }
     const closes = !popped && typeof landed === 'object' && landed !== null && Object.keys(landed).length === 1 && (landed as { closes?: unknown }).closes === true;
     if (windowState !== 'open') movedWhileAway.current = true;
