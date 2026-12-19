@@ -666,6 +666,7 @@ describe('AdFlock: an ad with a toy', () => {
     expect(p.getAttribute('data-size')).toBeNull();
     expect(p.querySelector('.dw-ad-art')).not.toBeNull();
     expect(p.querySelector('.dw-ad-stage')).toBeNull();
+    expect(within(p).getByText('Words of plain.')).toBeTruthy();
   });
 
   test('a toy\'s random, spawn and setCta are the same functions on every render, such as one a drag causes', async () => {
