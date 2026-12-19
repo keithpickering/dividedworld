@@ -10,7 +10,8 @@ function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
     if (e.isDirectory()) return e.name === 'admin' || e.name === 'node_modules' ? [] : sources(path);
-    return /\.tsx?$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) ? [path] : [];
+    /* A test's own file, or a test double (`test-*`, as tools/check-mutants.mjs's DOUBLES names them), is no screen: a player never reads it. */
+    return /\.tsx?$/u.test(e.name) && !/\.test\.tsx?$|^test-/u.test(e.name) ? [path] : [];
   });
 }
 
@@ -29,7 +30,7 @@ test('the scan finds a planted "The System" in a string, a template, JSX text an
   assert.deepEqual(systemStrings('planted.tsx', planted).map((f) => f.line), [3, 4, 6, 8, 8, 9, 9]);
 });
 
-test('no screen under engine/ui/ (admin/ and tests apart) says "The System" in a string a player reads', () => {
+test('no screen under engine/ui/ (admin/, tests and test doubles apart) says "The System" in a string a player reads', () => {
   const files = sources(HERE);
   assert.ok(files.length > 100, 'the scan reads the screens');
   const found = files.flatMap((f) => systemStrings(f, readFileSync(f, 'utf8')).map((s) => `${relative(HERE, f)}:${s.line} ${s.text}`));
