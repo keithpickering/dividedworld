@@ -156,6 +156,17 @@ describe('the walk', () => {
 });
 
 describe('the mad turn, the charge and the launch', () => {
+  test('he charges at three times his walk: the charge covers a stretch of floor three times as long as a walk does', () => {
+    mount();
+    allFour();
+    advance(640 + 50);
+    const at = headLeft();
+    advance(200);
+    const charged = headLeft() - at;
+    expect(charged).toBeGreaterThan(18);
+    expect(charged).toBeLessThan(30);
+  });
+
   test('all four pink: the growl, then the stomping loop at 640 ms, held until the launch', () => {
     mount();
     allFour();

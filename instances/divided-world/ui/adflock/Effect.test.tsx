@@ -808,6 +808,15 @@ describe('AdFlock: an ad with a toy', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  test('a box near the top of the layer is flown only as fast as keeps its peak inside (never out through the top)', async () => {
+    try {
+      const { at1 } = await flown({ left: 140, top: 0 }, { x: 0, y: 0 });
+      const a = at1(150);
+      expect(a.x).toBeGreaterThan(5);
+      expect(a.x).toBeLessThan(19);
+    } finally { vi.useRealTimers(); }
+  });
+
   test('the landing\'s take is drawn from the flight\'s own generator: across launches both takes come up', async () => {
     const takes = new Set<string>();
     for (let i = 0; i < 10; i++) {
