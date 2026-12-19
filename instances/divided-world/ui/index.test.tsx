@@ -63,9 +63,9 @@ describe('Divided World\'s developer persona', () => {
 });
 
 describe('Divided World\'s code of conduct', () => {
-  test('is version 1 with the design\'s seven sections, and passes the engine\'s check', () => {
-    expect(instanceUi.conduct.version).toBe(1);
-    expect(instanceUi.conduct.sections.map((s) => s.key)).toEqual(['person', 'hate', 'harassment', 'stop', 'onBoard', 'reportAbuse', 'outing']);
+  test('is version 2: the design\'s seven sections, then one account per person (#1933), and passes the engine\'s check', () => {
+    expect(instanceUi.conduct.version).toBe(2);
+    expect(instanceUi.conduct.sections.map((s) => s.key)).toEqual(['person', 'hate', 'harassment', 'stop', 'onBoard', 'reportAbuse', 'outing', 'oneAccount']);
     expect(instanceUiProblems(instanceUi, instance).filter((p) => /conduct/u.test(p))).toEqual([]);
   });
 });
