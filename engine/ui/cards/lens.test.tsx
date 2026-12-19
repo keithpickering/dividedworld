@@ -1272,6 +1272,15 @@ describe('As it landed', () => {
     expect(own[0]!.match(/\./gu)).toHaveLength(1);
   });
 
+  test('two cards on the post then are named in one line, joined by a comma', async () => {
+    const { k1b } = await landed((w) => { w.play('k3'); w.fake.seed.set(w.spritey, w.second, 'k2', { at: w.fake.clock.now() }); });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    const lines = thenLines(k1b);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^Also on the post then: (Card 3, a card set face down|a card set face down, Card 3)$/u);
+  });
+
   test('a card set face down is named as one, and nothing of its card is read', async () => {
     const { k1b } = await landed((w) => { w.fake.seed.set(w.spritey, w.second, 'k2', { at: w.fake.clock.now() }); });
     await userEvent.click(landedButton(k1b));
