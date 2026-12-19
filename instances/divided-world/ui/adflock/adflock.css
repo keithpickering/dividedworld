@@ -122,7 +122,7 @@
 .dw-ad-kg-scroll.is-still > span { animation: none; padding-left: 0; }
 @keyframes dw-ad-kg-scroll { to { transform: translateX(-100%); } }
 .dw-ad-kg-row { display: grid; grid-template-columns: 64px 1fr; gap: 6px; align-items: center; }
-.dw-ad-kg-row input { background: #000; color: #0f0; border: 1px solid #3a3a8a; font: 11px "Courier New", monospace; padding: 2px 4px; min-width: 0; }
+.dw-ad-kg-row input { background: #000; color: #0f0; border: 1px solid #6b6bff; font: 11px "Courier New", monospace; padding: 2px 4px; min-width: 0; }
 .dw-ad-kg-bar { height: 10px; border: 1px solid #3a3a8a; background: #000; }
 .dw-ad-kg-bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #0f0 0 6px, #060 6px 8px); }
 .dw-ad-kg-log { color: #f55; font-size: 10px; min-height: 4.2em; }
