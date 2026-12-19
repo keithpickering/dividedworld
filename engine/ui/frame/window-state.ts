@@ -29,7 +29,7 @@ export function nextWindow(state: WindowState, event: WindowEvent): WindowState 
     case 'moved':
       return event.closes ? 'closed' : 'open';
     default:
-      throw new Error(`nextWindow: unknown window event ${JSON.stringify((event as { type?: unknown }).type)}`);
+      throw new TypeError(`nextWindow: unknown window event ${JSON.stringify((event as { type?: unknown }).type)}`);
   }
 }
 

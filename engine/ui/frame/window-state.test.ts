@@ -1,5 +1,8 @@
-// The window's state as a table (docs/plans/2026-12-19-window-toy-plan.md, Task 2): every state against every event,
-// `isAway`, and an unknown event refused by name.
+/**
+ * The window toy plan, Task 2: `nextWindow` and `isAway`. The builder's own tests, written first: every state against
+ * every event, `isAway`, and an unknown event refused by name.
+ * Run under node's own runner: `node --experimental-strip-types --test <this file>`.
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isAway, nextWindow, type WindowEvent, type WindowState } from './window-state.ts';
