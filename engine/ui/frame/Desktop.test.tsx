@@ -146,6 +146,31 @@ describe('Desktop while the window is away', () => {
     expect(sent).toEqual([{ type: 'open' }, { type: 'open' }]);
   });
 
+  test('the item shows the document\'s icon beside its title', () => {
+    const { container } = world();
+    expect(container.querySelector('button.kb-taskbar-item img')?.getAttribute('src')).toBe('/icon.png');
+  });
+
+  test('a keyboard click (detail 0) opens even after a mouse press on the icon', () => {
+    const { container } = world();
+    const icon = container.querySelector('button.kb-desktop-icon') as HTMLElement;
+    fireEvent.pointerDown(icon, { pointerType: 'mouse' });
+    fireEvent.click(icon, { detail: 0 });
+    expect(sent).toEqual([{ type: 'open' }]);
+  });
+
+  test('a press elsewhere clears the selection even where that press stops on its way', () => {
+    const { container } = world();
+    const icon = container.querySelector('button.kb-desktop-icon') as HTMLElement;
+    fireEvent.pointerDown(icon, { pointerType: 'mouse' });
+    fireEvent.click(icon, { detail: 1 });
+    expect(icon.hasAttribute('data-kb-selected')).toBe(true);
+    const elsewhere = screen.getByTestId('elsewhere');
+    elsewhere.addEventListener('pointerdown', (e) => e.stopPropagation());
+    fireEvent.pointerDown(elsewhere, { pointerType: 'mouse' });
+    expect(icon.hasAttribute('data-kb-selected')).toBe(false);
+  });
+
   test('a press anywhere else clears the selection; a press on the icon keeps it', () => {
     const { container } = world();
     const icon = container.querySelector('button.kb-desktop-icon') as HTMLElement;
