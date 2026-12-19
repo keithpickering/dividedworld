@@ -1827,6 +1827,36 @@ describe('the title bar: the frame wears it', () => {
       expect(away()).toBeNull();
     });
 
+    test('two presses on the item while Minimize\'s zoom runs bring one zoom back, not two', async () => {
+      setup();
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await userEvent.click(item());
+      await userEvent.click(item());
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(runs).toHaveLength(2));
+      await act(async () => { await Promise.resolve(); });
+      expect(runs, 'the second waiting press finds the zoom back running').toHaveLength(2);
+      await act(async () => { runs[1]!.done(); });
+      await waitFor(() => expect(away()).toBeNull());
+    });
+
+    test('a move that brings the window back during the zoom back ends that zoom: no caption flies over the open window', async () => {
+      window.history.replaceState(null, '', '/b/general');
+      setup(true, undefined, <Link to="/b/other">elsewhere</Link>);
+      await hud();
+      await userEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+      await waitFor(() => expect(here()).toBe('/b/other'));
+      await userEvent.click(within(group()).getByRole('button', { name: 'Minimize' }));
+      await act(async () => { runs[0]!.done(); });
+      await waitFor(() => expect(item().style.opacity).toBe(''));
+      await userEvent.click(item());
+      expect(runs).toHaveLength(2);
+      expect(document.querySelector('.kb-zoom')!.hasAttribute('data-kb-zooming')).toBe(true);
+      act(() => window.history.back());
+      await waitFor(() => expect(away()).toBeNull());
+      expect(document.querySelector('.kb-zoom')!.hasAttribute('data-kb-zooming'), 'the caption is gone the moment the window is back').toBe(false);
+    });
+
     const px = (b: [number, number, number, number]): Keyframe => ({ left: `${b[0]}px`, top: `${b[1]}px`, width: `${b[2]}px`, height: `${b[3]}px` });
 
     test('the caption goes from the bar\'s box to the item\'s, and back from the item\'s box to the bar\'s, moved by a resize of the window', async () => {
