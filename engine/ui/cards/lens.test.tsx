@@ -2086,7 +2086,7 @@ describe('a visit\'s tab', () => {
       await userEvent.keyboard('{Enter}');
       /* The post provides AppealCtx (Task 13): the same panel moves to the Appeal form, whose tab takes the focus. */
       const form = await screen.findByRole('dialog', { name: 'Appeal on this post' });
-      expect(within(form).getByRole('tab', { name: 'Appeal' })).toHaveFocus();
+      expect(within(form).getByRole('region', { name: 'Appeal' })).toHaveFocus();
       expect(within(form).getByRole('form', { name: 'Appeal' })).toBeInTheDocument();
       void inf;
     });
@@ -3977,9 +3977,12 @@ describe('the kinds grid', () => {
     width(false);
     const w = world();
     open(w);
+    /* Every row would overflow before the form opens, so a strip drawn on it would offer All. */
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
     await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
     const panel = await screen.findByRole('dialog', { name: 'Report this post' });
-    overflow(within(panel).getByRole('tablist'), true);
+    expect(within(panel).queryByRole('tablist')).toBeNull();
     expect(within(panel).queryByRole('button', { name: /^All \d+$/u })).toBeNull();
   });
 });

@@ -67,6 +67,13 @@
   initial-value: 0px;
 }
 
+/* A form's name in the bar, where the tabs would stand: the heading step, no margin, and free to shrink so a long name wraps rather than push the close out. */
+.kb-lens-form-title {
+  font: var(--kb-glass-type-heading);
+  margin: 0;
+  min-width: 0;
+}
+
 .kb-lens-tabstrip {
   position: relative;
   flex: 1 1 auto;
