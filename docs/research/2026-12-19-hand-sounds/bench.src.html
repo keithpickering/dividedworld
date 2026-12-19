@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hand sounds: a bench</title>
+<style>
+  :root { color-scheme: dark; --sweet: #35d6f0; --salty: #ff4f9a; --pepperoni: #e0653f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #0b1220; color: #dfe8f5; font: 15px/1.5 Verdana, Geneva, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: #a9b8cc; }
+  .stage { position: relative; height: 270px; overflow: hidden; border: 1px solid #26354d; background: linear-gradient(#17233a, #0d1524); }
+  .card { position: absolute; bottom: 52px; width: 104px; height: 146px; margin-left: -52px; padding: 8px; text-align: left; border: 2px solid var(--ink); border-radius: 8px; background: #0a0d15; color: #fff; font: 600 12px/1.25 inherit; font-family: inherit; box-shadow: 0 0 12px -4px var(--ink); cursor: pointer; transition: translate .16s; }
+  .card span { display: block; color: var(--ink); font-weight: 400; }
+  .card:hover, .card:focus-visible { translate: 0 -14px; }
+  .card.armed { translate: 0 -34px; box-shadow: 0 0 26px 2px var(--ink); }
+  .card[hidden] { display: none; }
+  .hud { position: absolute; inset: auto 0 0 0; height: 52px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 0 14px; background: #101a2c; border-top: 1px solid #3d5a86; z-index: 100; }
+  #say { margin-right: auto; color: #a9b8cc; font-size: 13px; }
+  button { font: inherit; color: #fff; background: #1d3050; border: 1px solid #4a6690; padding: 8px 14px; cursor: pointer; }
+  button:hover { background: #27406b; }
+  :focus-visible { outline: 2px solid #9fd0ff; outline-offset: 2px; }
+  #hand { background: #a3225d; border-color: #ff7db4; }
+  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin: 14px 0; }
+  fieldset { margin: 0; padding: 10px 14px 12px; border: 1px solid #26354d; background: #121c2e; min-width: 0; }
+  legend { padding: 0 6px; color: #fff; font-weight: 700; }
+  label { display: flex; gap: 8px; align-items: baseline; margin: 5px 0; font-size: 14px; }
+  label small { display: block; color: #a9b8cc; font-size: 12px; }
+  input[type=range] { flex: 1; min-width: 0; }
+  .try { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .try button { padding: 5px 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hand sounds</h1>
+  <p>Press Hand to deal. Press a card to arm it, which closes the hand as the game does. Open it again and press the armed card (or Esc) to put it back.</p>
+  <div class="stage" id="stage"><div class="hud"><span id="say" role="status">Hand closed</span><button type="button" id="hand">Hand</button></div></div>
+  <div class="opts">
+    <fieldset id="deal"><legend>Dealing</legend></fieldset>
+    <fieldset id="arm"><legend>Arming</legend></fieldset>
+    <fieldset id="back"><legend>Putting it back</legend></fieldset>
+    <fieldset><legend>The hand</legend>
+      <label>Cards <input type="range" id="count" min="1" max="40" value="12"> <output id="n">12</output></label>
+      <label><input type="checkbox" id="gather" checked> <span>Ticks as the cards gather on closing too</span></label>
+      <label><input type="checkbox" id="snappy"> Snappy motion</label>
+      <label>Ticks' level <input type="range" id="tick" min="50" max="400" value="100"> <output id="t">1x</output></label>
+      <label>Volume <input type="range" id="vol" min="0" max="100" value="60"></label>
+      <div class="try"><button type="button" id="phone">Phone: 6 cards in view</button></div>
+    </fieldset>
+  </div>
+</main>
+<script>
+const SOUNDS = "__SOUNDS__";
+const OPTIONS = {
+  deal: [
+    ['text', 'Text ticks', 'The short dry ticks a screen\'s rows and lines make as they fill in.'],
+    ['set', 'Tag ticks', 'The lower tap a tag makes as it is stamped on.'],
+    ['count', 'Counter notes', 'The tiny notes counters make, climbing across the hand.'],
+    ['mix', 'Text ticks, then one tag tap', 'A tick for each card, and the lower tap for the last one.'],
+    ['none', 'Today: none', ''],
+  ],
+  arm: [
+    ['a', 'A. The chord\'s opening', 'A click and the first notes of the flavor\'s landing chord. Playing the card finishes it.'],
+    ['b', 'B. Cocked', 'Two latch clicks and a thump, with the whole chord ringing at once.'],
+    ['c', 'C. A charge', 'The flavor\'s throw of air with two notes swelling in. No strike.'],
+  ],
+  back: [
+    ['undo', 'Reaction undo', 'Two falling notes and falling air: what taking back a held reaction plays.'],
+    ['picker-close', 'Picker close', 'A puff of falling air.'],
+    ['toggle-off', 'Toggle off', 'A click and two falling notes.'],
+  ],
+};
+const $ = (id) => document.getElementById(id);
+const pickOf = (g) => document.querySelector(`input[name=${g}]:checked`).value;
+for (const [g, opts] of Object.entries(OPTIONS)) opts.forEach(([v, name, says], i) => {
+  const l = document.createElement('label');
+  l.innerHTML = `<input type="radio" name="${g}" value="${v}"${i === 0 ? ' checked' : ''}><span>${name}<small>${says}</small></span>`;
+  $(g).append(l);
+});
+const FLAVORS = ['sweet', 'salty', 'pepperoni'];
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const tries = (host, list) => { const d = document.createElement('div'); d.className = 'try'; for (const [label, go] of list) { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = async () => { await ready(); go(); }; d.append(b); } $(host).append(d); };
+tries('arm', [...FLAVORS.map((f) => [cap(f), () => voice('hand', `${pickOf('arm')}-${f}`)]), ...FLAVORS.map((f) => [`${cap(f)}, then it lands`, () => { voice('hand', `${pickOf('arm')}-${f}`); voice('land', `land-${f}`, 1, 1.3); }])]);
+tries('back', [['Hear it', () => voice('hand', pickOf('back'))]]);
+
+let ctx = null, out = null;
+const buffers = new Map();
+const level = () => ($('vol').value / 60) ** 2 * 0.5; /* 0.5 is the set's level in the instance (GLASS_LEVEL), at the slider's start */
+$('vol').oninput = () => { if (out) out.gain.value = level(); };
+$('tick').oninput = () => { $('t').textContent = `${$('tick').value / 100}x`; };
+async function ready() {
+  if (!ctx) {
+    ctx = new AudioContext(); out = ctx.createGain(); out.gain.value = level(); out.connect(ctx.destination);
+    await Promise.all(Object.entries(SOUNDS).map(async ([k, v]) => buffers.set(k, await ctx.decodeAudioData(Uint8Array.from(atob(v), (c) => c.charCodeAt(0)).buffer))));
+  }
+  if (ctx.state !== 'running') await ctx.resume();
+}
+/* The engine's voices: the hand's and the pane's are one each and fade over; the fill's are never cut (its three voices never overlap a 9 ms tick). */
+const FADE = { hand: 0.04, pane: 0.06 };
+const last = {};
+function voice(group, key, gain = 1, inS = 0) {
+  const src = ctx.createBufferSource(), g = ctx.createGain(), at = ctx.currentTime + inS;
+  src.buffer = buffers.get(key); g.gain.value = gain; src.connect(g); g.connect(out); src.start(at);
+  const was = last[group];
+  if (FADE[group] && was) { was.g.gain.setValueAtTime(was.gain, at); was.g.gain.linearRampToValueAtTime(0, at + FADE[group]); was.src.stop(at + FADE[group]); }
+  last[group] = { src, g, gain };
+}
+
+/* The deal: motion-tokens.ts's two feels, and motion.ts's stagger and fanDeal. */
+const FEEL = { smooth: { enter: 380, exit: 300, screen: 420, stagger: 30 }, snappy: { enter: 180, exit: 140, screen: 220, stagger: 24 } };
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const GAP = 24; /* the least time between two ticks, ms: a hand too big to tick for every card ticks for some of them */
+const feel = () => ($('snappy').checked ? 'snappy' : 'smooth');
+let cards = [], open = false, armed = null, ticks = [];
+function lay() {
+  for (const c of cards) c.remove();
+  const n = +$('count').value; $('n').textContent = n;
+  armed = null; open = false;
+  cards = Array.from({ length: n }, (_, i) => {
+    const b = document.createElement('button'), f = FLAVORS[i % 3], t = n === 1 ? 0.5 : i / (n - 1);
+    b.type = 'button'; b.className = 'card'; b.hidden = true; b.dataset.flavor = f;
+    b.style.setProperty('--ink', `var(--${f})`); b.style.left = `${8 + 84 * (n < 8 ? 0.5 + (t - 0.5) * n / 8 : t)}%`;
+    b.style.rotate = `${(t - 0.5) * 14}deg`; b.style.marginBottom = `${-60 * (t - 0.5) ** 2}px`; b.style.zIndex = i;
+    b.innerHTML = `Card ${i + 1}<span>${cap(f)}</span>`;
+    b.onclick = () => press(b);
+    $('stage').append(b); return b;
+  });
+  say();
+}
+const say = () => { $('say').textContent = `${open ? 'Hand open' : 'Hand closed'}${armed ? `. ${armed.firstChild.textContent} (${armed.dataset.flavor}) is armed` : ''}`; };
+function tickPlan(opening) {
+  const kind = pickOf('deal'), n = cards.length, f = FEEL[feel()];
+  if (kind === 'none' || (!opening && !$('gather').checked)) return [];
+  const step = n > 1 ? Math.min(f.stagger, f.screen / (n - 1)) : 0, plan = [];
+  let at = -Infinity, k = 0;
+  for (let i = 0; i < n; i++) {
+    const t = step * i;
+    if (t - at < GAP - 1e-6 && i > 0) continue;
+    at = t;
+    const along = n > 1 ? i / (n - 1) : 0, up = opening ? along : 1 - along;
+    plan.push([t, kind === 'count' ? `fill-count-${Math.round(up * 9)}` : `fill-${kind === 'set' ? 'set' : 'text'}-${k++ % 4}`]);
+  }
+  if (kind === 'mix' && opening) plan[plan.length - 1][1] = 'fill-set-0';
+  return plan;
+}
+async function setOpen(to) {
+  await ready();
+  if (open === to) return;
+  open = to; say();
+  voice(to ? 'hand' : 'pane', `pane-${to ? 'open' : 'close'}-${feel()}`);
+  ticks.forEach(clearTimeout);
+  ticks = tickPlan(to).map(([t, key]) => setTimeout(() => voice('fill', key, $('tick').value / 100), t));
+  const f = FEEL[feel()], n = cards.length, step = n > 1 ? Math.min(f.stagger, f.screen / (n - 1)) : 0;
+  const a = $('hand').getBoundingClientRect();
+  cards.forEach((c) => { c.getAnimations().forEach((x) => x.cancel()); c.hidden = false; });
+  cards.forEach((c, i) => {
+    const b = c.getBoundingClientRect();
+    const away = { transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px) scale(.6)` };
+    const home = { transform: 'none', opacity: 1 };
+    const an = to ? c.animate([away, home], { duration: f.enter, delay: step * i, easing: EASE, fill: 'backwards' })
+      : c.animate([home, { ...away, opacity: 0 }], { duration: f.exit, delay: step * (n - 1 - i), easing: EASE, fill: 'both' });
+    if (!to) an.finished.then(() => { if (!open) { c.hidden = true; an.cancel(); } }, () => {});
+  });
+}
+function putBack() { armed.classList.remove('armed'); armed = null; voice('hand', pickOf('back')); say(); }
+async function press(c) {
+  await ready();
+  if (!open) return;
+  if (armed === c) { putBack(); return; }
+  armed?.classList.remove('armed'); armed = c; c.classList.add('armed');
+  voice('hand', `${pickOf('arm')}-${c.dataset.flavor}`);
+  setOpen(false);
+}
+$('hand').onclick = () => setOpen(!open);
+document.addEventListener('keydown', async (e) => { if (e.key !== 'Escape') return; await ready(); if (armed) putBack(); else setOpen(false); });
+$('count').oninput = lay;
+$('phone').onclick = () => { $('count').value = 6; lay(); };
+lay();
+</script>
+</body>
+</html>

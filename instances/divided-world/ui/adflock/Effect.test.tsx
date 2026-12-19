@@ -21,9 +21,27 @@ import type { Ad } from './ads.ts';
 const pool = vi.hoisted(() => ({ ads: [] as Ad[] }));
 vi.mock('./ads.ts', async (original) => {
   const actual = await original<typeof import('./ads.ts')>();
-  return { ...actual, get ADS() { return pool.ads; } };
+  return { ...actual, get ADS() { return pool.ads; }, dealt: () => pool.ads };
 });
-import { AdFlockEffect } from './Effect.tsx';
+/* A toy that presses the window's `setCta`, so a test sees the call to action relabeled and restored. */
+vi.mock('./toys/index.ts', async () => {
+  const { lazy } = await import('react');
+  const Probe = ({ setCta, spawn, random }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number }) => {
+    ((window as { __toySeen?: unknown[][] }).__toySeen ??= []).push([random, spawn, setCta]);
+    return (
+      <div className="dw-ad-stage">
+        <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
+        <button type="button" onClick={() => setCta(null)}>toy restores</button>
+        <button type="button" onClick={spawn}>toy spawns</button>
+      </div>
+    );
+  };
+  const probe = lazy(async () => ({ default: Probe as never }));
+  /* The keygen's is its own, used by the one test that watches a toy load. */
+  const slow = lazy(async () => ({ default: Probe as never }));
+  return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
+});
+import { AdFlockEffect, ToyOf } from './Effect.tsx';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
@@ -221,6 +239,23 @@ describe('AdFlock: the flock', () => {
     expect(screen.queryAllByRole('button')).toEqual([]);
     act(() => ctl.set(false));
     expect(windows().length).toBeGreaterThan(0);
+  });
+
+  test('the flock is dealt once: a window closed stays closed when the cover shuts and opens again', () => {
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    const ctl: { set: (c: boolean) => void } = { set: () => {} };
+    function Held() {
+      const [covered, set] = useState(false);
+      ctl.set = set;
+      return <Posted props={propsOf([], { covered })} gap={20} above={20} />;
+    }
+    renderInWorld(<Held />, { settings: { cardSettings: { ...CARDS, 'adFlock.cover': 0.5 } } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    const dealt = windows().length;
+    expect(dealt).toBeGreaterThan(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    act(() => ctl.set(true));
+    act(() => ctl.set(false));
+    expect(windows().length).toBe(dealt - 1);
   });
 
   test('a page with no row and a shut cover draws only the words', () => {
@@ -596,5 +631,91 @@ describe('AdFlock: followed', () => {
     mountArea({ followed, moment: { at: 1 }, settings: { 'adFlock.most': 1 } });
     fireEvent.click(closeOf(windows()[0]!));
     expect(followed).not.toHaveBeenCalled();
+  });
+});
+
+describe('AdFlock: an ad with a toy', () => {
+  const toyAd = (key: string, extra: Partial<Ad> = {}): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' }, ...extra });
+  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; });
+
+  test('a toy ad is a large window that draws its toy\'s stage in place of its art, and its empty text is not drawn', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    expect(w.getAttribute('data-size')).toBe('large');
+    expect(await within(w).findByRole('button', { name: 'toy relabels' })).toBeTruthy();
+    expect(w.querySelector('.dw-ad-stage')).not.toBeNull();
+    expect(w.querySelector('.dw-ad-art')).toBeNull();
+    expect(w.textContent).not.toContain('🐛');
+    const bd = w.querySelector('.dw-ad-bd')!;
+    const empty = [...bd.children].filter((c) => c.tagName === 'DIV' && c.textContent === '' && !c.classList.contains('dw-ad-stage'));
+    expect(empty.length, 'no empty text line').toBe(0);
+  });
+
+  test('while its toy loads, the window shows an empty stage already, and a plain ad stays normal and keeps its art', async () => {
+    pool.ads = [toyAd('toy', { toy: { kind: 'keygen' } as never })];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    expect(w.querySelector('.dw-ad-stage'), 'the stage is there before the lazy toy resolves').not.toBeNull();
+    expect(within(w).queryByRole('button', { name: 'toy relabels' })).toBeNull();
+    await within(w).findByRole('button', { name: 'toy relabels' });
+    cleanup();
+    pool.ads = [ad('plain', null)];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const p = windows()[0]!;
+    expect(p.getAttribute('data-size')).toBeNull();
+    expect(p.querySelector('.dw-ad-art')).not.toBeNull();
+    expect(p.querySelector('.dw-ad-stage')).toBeNull();
+    expect(within(p).getByText('Words of plain.')).toBeTruthy();
+  });
+
+  test('a toy\'s random, spawn and setCta are the same functions on every render, such as one a drag causes', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    await within(w).findByRole('button', { name: 'toy relabels' });
+    const seen = (window as { __toySeen?: unknown[][] }).__toySeen!;
+    const before = seen.length;
+    fireEvent.keyDown(within(w).getByRole('group'), { key: 'ArrowRight' });
+    fireEvent.keyDown(within(w).getByRole('group'), { key: 'ArrowDown' });
+    expect(seen.length, 'the drag rendered the toy again').toBeGreaterThan(before);
+    for (const s of seen) for (let i = 0; i < 3; i++) expect(s[i], `argument ${i}`).toBe(seen[0]![i]);
+  });
+
+  test('a toy that goes gives the window its own call to action back', () => {
+    const setCta = vi.fn();
+    const view = renderInWorld(<ToyOf toy={{ kind: 'wiggler' }} ad={toyAd('toy')} reduced={false} random={() => 0} still={false} spawn={() => {}} setCta={setCta} />);
+    view.unmount();
+    expect(setCta).toHaveBeenLastCalledWith(null);
+  });
+
+  test('an ad\'s call to action opens an ad chosen by the random, not always the first', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 1 } } as never, chance: { random: () => 0.99, seed: () => 0 } });
+    expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a']);
+    fireEvent.click(screen.getByRole('button', { name: 'Cta a' }));
+    expect(windows().map((w) => w.querySelector('span')!.textContent)).toEqual(['Title a', 'Title b']);
+  });
+
+  test('a toy that asks to spawn opens another window', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 3 } });
+    fireEvent.click(await within(windows()[0]!).findByRole('button', { name: 'toy spawns' }));
+    expect(windows().length).toBe(2);
+  });
+
+  test('setCta relabels the call to action and redirects it, and null gives the ad\'s own back (its words, opening another ad)', async () => {
+    pool.ads = [toyAd('toy', { cta: 'Own words' })];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 3 } });
+    const w = windows()[0]!;
+    fireEvent.click(await within(w).findByRole('button', { name: 'toy relabels' }));
+    expect(within(w).queryByRole('button', { name: 'Own words' })).toBeNull();
+    fireEvent.click(within(w).getByRole('button', { name: 'Go there' }));
+    expect((window as { __toyPressed?: number }).__toyPressed).toBe(1);
+    expect(windows().length, 'a redirected call to action opens no ad').toBe(1);
+    fireEvent.click(within(w).getByRole('button', { name: 'toy restores' }));
+    expect(within(w).queryByRole('button', { name: 'Go there' })).toBeNull();
+    fireEvent.click(within(w).getByRole('button', { name: 'Own words' }));
+    expect(windows().length, 'the ad\'s own call to action opens another ad').toBe(2);
   });
 });

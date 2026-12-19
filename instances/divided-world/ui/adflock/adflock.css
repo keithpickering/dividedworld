@@ -34,6 +34,8 @@
 }
 .dw-ad-loud { width: 240px; background: #ff0; border-color: #f0f; }
 .dw-ad-chat { width: 210px; background: #fff; border: 1px solid #ccc; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.dw-ad-keygen { width: 320px; background: #05050c; border: 2px solid; border-color: #6b6bff #20205a #20205a #6b6bff; color: #cfe; font: 11px/1.35 "Courier New", monospace; box-shadow: 0 0 0 1px #000, 3px 4px 0 rgba(0, 0, 0, 0.4); }
+.dw-ad[data-size="large"] { width: 320px; }
 .dw-ad-slick { width: 250px; background: #fff; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; }
 
 .dw-ad-tb {
@@ -51,6 +53,7 @@
 }
 .dw-ad-loud .dw-ad-tb { background: linear-gradient(90deg, #f0f, #0ff); color: #000; }
 .dw-ad-chat .dw-ad-tb { background: #1f6f4a; border-radius: 9px 9px 0 0; }
+.dw-ad-keygen .dw-ad-tb { background: linear-gradient(90deg, #1a0033, #3a0a6a); color: #f6f; }
 .dw-ad-slick .dw-ad-tb { background: #fff; color: #595959; font-weight: normal; border-bottom: 1px solid #eee; border-radius: 5px 5px 0 0; }
 .dw-ad-title {
   flex: 1;
@@ -77,6 +80,7 @@
 
 .dw-ad-bd { display: grid; gap: 6px; padding: 8px; min-height: 0; overflow-y: auto; }
 .dw-ad-art { display: grid; place-items: center; height: 64px; font-size: 34px; border: 1px inset #808080; }
+.dw-ad-stage { position: relative; height: 130px; box-sizing: border-box; border: 1px inset #808080; overflow: hidden; }
 .dw-ad-art img { max-width: 100%; max-height: 100%; }
 .dw-ad-cta {
   justify-self: center;
@@ -88,6 +92,7 @@
   border-color: #fff #404040 #404040 #fff;
   cursor: pointer;
 }
+.dw-ad-keygen .dw-ad-cta { background: #000; color: #0ff; border: 1px solid #0ff; font: bold 12px "Courier New", monospace; }
 .dw-ad-slick .dw-ad-cta { background: #4338ca; color: #fff; border: 0; border-radius: 20px; padding: 6px 16px; }
 .dw-ad-nt {
   justify-self: center;
