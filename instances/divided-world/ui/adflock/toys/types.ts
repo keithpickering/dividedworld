@@ -1,9 +1,8 @@
 /**
- * What an ad's toy is given (docs/plans/2026-12-19-adflock-toys-design.md, section 5): the ad's own options (`toy`, narrowed to
- * its kind), the ad, the screen's
- * motion and random, whether it is drawn in a version's still, and the two ways it reaches the window around it. A toy draws its
- * stage in the place of the ad's art and
- * keeps its own state in the page's memory; nothing a toy does is sent or saved.
+ * What an ad's toy is given (docs/plans/2026-12-19-adflock-toys-design.md, section 5): the ad's own options (`toy`, narrowed
+ * to its kind), the ad, the screen's motion and random, whether it is drawn in a version's still, and the two ways it reaches
+ * the window around it. A toy draws its stage in the place of the ad's art and keeps its own state in the page's memory;
+ * nothing a toy does is sent or saved.
  */
 import type { Ad, Toy } from '../ads.ts';
 

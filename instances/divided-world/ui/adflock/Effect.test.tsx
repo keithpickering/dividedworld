@@ -29,11 +29,11 @@ vi.mock('./toys/index.ts', async () => {
   const Probe = ({ setCta, spawn, random }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number }) => {
     ((window as { __toySeen?: unknown[][] }).__toySeen ??= []).push([random, spawn, setCta]);
     return (
-    <div className="dw-ad-stage">
-      <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
-      <button type="button" onClick={() => setCta(null)}>toy restores</button>
-      <button type="button" onClick={spawn}>toy spawns</button>
-    </div>
+      <div className="dw-ad-stage">
+        <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
+        <button type="button" onClick={() => setCta(null)}>toy restores</button>
+        <button type="button" onClick={spawn}>toy spawns</button>
+      </div>
     );
   };
   const probe = lazy(async () => ({ default: Probe as never }));
