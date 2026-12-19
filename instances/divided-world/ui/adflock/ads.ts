@@ -6,7 +6,7 @@
  * PLACEHOLDERS. These eleven are the bench's (docs/research/2026-11-28-adflock/01-bench.html), written to show the mechanism and drawn with emoji, no image files. The card ships
  * when the owner's pool is in (design, section 5.2): the writing and the art are the owner's, so this list is theirs to keep, change or drop.
  */
-export type Look = 'classic' | 'loud' | 'chat' | 'slick';
+export type Look = 'classic' | 'loud' | 'chat' | 'slick' | 'keygen';
 /** `dodge`: the close leaps away twice. `hydra`: the close opens another ad until the load's spawns are spent. `nothanks`: the close is dead and a tiny line of words closes it. */
 export type Decoy = 'dodge' | 'hydra' | 'nothanks';
 
@@ -23,7 +23,19 @@ export interface Ad {
   readonly decoy: Decoy | null;
   /** The tiny line that really closes a `nothanks` ad. */
   readonly noThanks?: string;
+  readonly size?: Size;
+  readonly alert?: Alert;
+  readonly music?: Track;
+  readonly toy?: Toy;
 }
+export type Size = 'normal' | 'large';
+export type Alert = 'chord' | 'ding' | 'chimes' | 'error';
+export type Track = 'mayhem' | 'overdrive';
+export type Motion = 'whack' | 'fly';
+export type Toy =
+  | { readonly kind: 'wiggler' }
+  | { readonly kind: 'keygen'; readonly logo: string; readonly byline: string; readonly scroller: string; readonly nameLabel: string; readonly namePlaceholder: string; readonly auraLabel: string; readonly aura: string; readonly log: readonly string[] }
+  | { readonly kind: 'catch'; readonly motion: Motion; readonly sprite: string; readonly hits: number; readonly seconds: number | null; readonly hit: string; readonly miss: string; readonly timeout: string; readonly prize: string };
 
 export const ADS: readonly Ad[] = [
   { key: 'aura-finance', look: 'slick', title: 'aura.finance', art: '📈', text: 'Stake your Aura. Earn 4,000% APY*. *Annual Pretend Yield.', cta: 'Connect wallet', decoy: 'nothanks', noThanks: 'No thanks, I prefer being poor' },
@@ -38,3 +50,13 @@ export const ADS: readonly Ad[] = [
   { key: 'wigglers', look: 'chat', title: 'Hot Caterpillars in your thread', art: '🐛', text: 'Calm, single Caterpillars want to meet YOU. Must love leaves.', cta: 'Meet them', decoy: null },
   { key: 'cookies', look: 'slick', title: 'Cookies', art: '🍪', text: 'We value your privacy. Please accept 412 cookies to continue not reading this post.', cta: 'Accept all', decoy: 'nothanks', noThanks: 'manage 412 preferences' },
 ];
+
+export const ALERT_OF_LOOK: Readonly<Record<Look, Alert>> = { classic: 'chord', loud: 'chord', chat: 'chord', slick: 'chord', keygen: 'chord' };
+export function alertOf(_ad: Ad): Alert {
+  throw new Error('alertOf is not built yet');
+}
+export const TOY_ADS: readonly Ad[] = [];
+export const WIN_WORDS = { heading: '', claim: '', again: '' };
+export function dealt(_where: 'deployed' | 'dev'): readonly Ad[] {
+  throw new Error('dealt is not built yet');
+}
