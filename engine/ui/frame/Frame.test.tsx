@@ -1827,7 +1827,7 @@ describe('the title bar: the frame wears it', () => {
       expect(away()).toBeNull();
     });
 
-    const px = (b: [number, number, number, number]): Keyframe =>({ left: `${b[0]}px`, top: `${b[1]}px`, width: `${b[2]}px`, height: `${b[3]}px` });
+    const px = (b: [number, number, number, number]): Keyframe => ({ left: `${b[0]}px`, top: `${b[1]}px`, width: `${b[2]}px`, height: `${b[3]}px` });
 
     test('the caption goes from the bar\'s box to the item\'s, and back from the item\'s box to the bar\'s, moved by a resize of the window', async () => {
       setup();
