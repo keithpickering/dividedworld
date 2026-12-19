@@ -26,6 +26,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { WHERE } from '../../../../engine/ui/where.ts';
 import { dividedWorldFlags } from '../../flags.ts';
 import { seeded } from '../seeded.ts';
+import { frameTime } from '../steel-chair/clock.ts';
 import { lidArcOf, lidAt, type LidArc } from '../steel-chair/lid.ts';
 import { dealt, type Ad, type Toy, type Track } from './ads.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
@@ -97,10 +98,11 @@ interface Flight { readonly id: number; readonly arc: LidArc; readonly left: num
 function FlightOf({ flight, done }: { readonly flight: Flight; readonly done: (id: number) => void }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const t0 = performance.now();
-    let raf = 0;
-    const frame = (): void => {
-      const t = (performance.now() - t0) / 1000;
+    /* Aged by the frames' own time, capped by `frameTime` as the lid's is (steel-chair/clock.ts), so a watcher on virtual frames (e2e/lid-watch.ts) sees the same arc on every machine. */
+    let last = 0, t = 0, raf = 0;
+    const frame = (ts: number): void => {
+      t += last ? frameTime((ts - last) / 1000) : 0;
+      last = ts;
       const at = lidAt(flight.arc, t);
       const node = el.current;
       if (node) {

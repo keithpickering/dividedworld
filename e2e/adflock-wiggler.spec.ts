@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { E2eWindow } from './glass-screens.ts';
+import { VIRTUAL_FRAMES } from './lid-watch.ts';
 
 /**
  * The Wiggler's flight (docs/plans/2026-12-19-adflock-toys-plan.md, Task 7; its Review focus, "the lid's lesson", steel-chair.spec.ts): when he breaks out of his window he is drawn on the effect's air layer
@@ -46,12 +47,12 @@ async function open(page: Page, seed: string): Promise<void> {
 test('the Wiggler leaves his window and the post, and is seen outside it, clipped by nothing', async ({ page }) => {
   test.setTimeout(120_000);
   /* Each load is dealt fresh and a hand holds at most nine of the fourteen: load until the Wiggler's window is dealt. */
+  /* Frames of 1/60 s whatever the machine (lid-watch.ts), held until the watcher stands (`__releaseFrames`); added once, since an init script runs on every load. */
+  await page.addInitScript(VIRTUAL_FRAMES);
   let dealt = false;
   for (let load = 0; load < 12 && !dealt; load++) {
     await open(page, `wiggler-${load}`);
     await expect.poll(() => article(page).locator('.dw-ad').count(), { message: 'a flock is dealt' }).toBeGreaterThan(0);
-    /* The windows arrive one after another, and the toy's chunk loads when its window is drawn. */
-    await page.waitForTimeout(2000);
     dealt = (await article(page).locator('.dw-ad-title', { hasText: 'Hot Wigglers in your thread' }).count()) > 0;
     if (dealt) await expect(article(page).locator('.dw-wig-stage'), 'his stage is drawn').toBeAttached({ timeout: 15_000 });
   }
@@ -119,6 +120,7 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    (window as unknown as { __releaseFrames: () => void }).__releaseFrames();
   });
   /* The four segments, by key: Space down and up on each. */
   for (let k = 1; k <= 4; k++) {
