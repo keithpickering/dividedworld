@@ -16,9 +16,9 @@
  * 6. every top-level file is an MP3: it starts with `ID3`, or with an MPEG frame sync (`0xFF`, then a byte whose
  *    top three bits are set, the version bits not the reserved `01` and the layer bits not `00`, which
  *    is what AAC's ADTS header, `0xFF 0xF1`, has). Only the first bytes are read; nothing is decoded;
- * 7. the folder holds nothing but `.mp3` regular files, `sounds.json` and generated folders: a `.wav`, a
+ * 7. the folder holds nothing but `.mp3` regular files, `sounds.json`, generated folders and `music/`: a `.wav`, a
  *    `.mp3.bak` or any other file is a fault of its own, named, and so is a directory named like an MP3 or a WAV;
- * 8. a generated folder is the one kind of subfolder (a sound the instance synthesizes, such as `chip/`, whose
+ * 8. a generated folder is one kind of subfolder (the other is `music/`, rule 9; a sound the instance synthesizes, such as `chip/`, whose
  *    `make.mjs` writes its files): it holds a regular file `make.mjs` and `.wav` regular files, nothing else
  *    (no folder inside it), and no `make.mjs` is a fault. Each of its WAVs is listed in `sounds.json` as
  *    `<folder>/<name>.wav` like any sound (rules 1 to 5 apply to it), and starts with a RIFF/WAVE header;
@@ -171,7 +171,7 @@ function main() {
     for (const f of faults) console.error(`    ${rel(f)}`);
     process.exit(1);
   }
-  console.log(`  sounds: ${soundFolders(root).length} sound folder(s) list every file, credit it, measure it, and hold only MP3s (and generated WAVs) under 300 KB, and music MP3s under 1 MiB`);
+  console.log(`  sounds: ${soundFolders(root).length} sound folder(s) list every file, credit it, measure it, and hold only MP3s (and generated WAVs) of at most 300 KB, and music MP3s of at most 1 MiB`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
