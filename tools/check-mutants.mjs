@@ -423,13 +423,13 @@ export function dropGlobRanges(changed, read) {
 
 /**
  * How many tests a test file declares: the lines that start, after indentation, with a `test` or `it` call, modifiers
- * such as `.each(...)` or `.skip` included. A stand-in for how long the file runs, which is what the vitest groups are
- * balanced on (#2055); a `.each` counts once. No source: 0.
+ * such as `.each(...)`, a tagged `.each` table or `.skip` included. A stand-in for how long the file runs, which is
+ * what the vitest groups are balanced on (#2055); a `.each` counts once. No source: 0.
  * @param {string | null | undefined} source
  * @returns {number}
  */
 export function testCount(source) {
-  return source == null ? 0 : (source.match(/^[ \t]*(?:test|it)(?:\.\w+)*[ \t]*\(/gm) ?? []).length;
+  return source == null ? 0 : (source.match(/^[ \t]*(?:test|it)(?:\.\w+)*[ \t]*[(`]/gm) ?? []).length;
 }
 
 /**
@@ -447,7 +447,8 @@ export function testCount(source) {
 export function vitestGroups(tests, workers, weigh = () => 1) {
   const sorted = [...new Set(tests)].sort();
   const n = Math.min(Math.max(1, Number.isNaN(workers) ? 1 : Math.floor(workers)), sorted.length);
-  const weight = new Map(sorted.map((t) => { const w = Number(weigh(t)); return [t, w >= 1 ? w : 1]; }));
+  const atLeastOne = (w) => (w >= 1 ? w : 1);
+  const weight = new Map(sorted.map((t) => [t, atLeastOne(Number(weigh(t)))]));
   /** @type {string[][]} */
   const groups = Array.from({ length: n }, () => []);
   const loads = groups.map(() => 0);

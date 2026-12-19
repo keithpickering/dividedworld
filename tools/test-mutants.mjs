@@ -1082,8 +1082,12 @@ end(0);
       '  submit(x);',
       '});',
       "test('five', () => {});",
+      '  it.each`',
+      '    a    | b',
+      '    ${1} | ${2}',
+      "  `('six $a', () => {});",
     ].join('\n');
-    check('testCount: counts test and it calls at a line\'s start, modifiers included, and nothing else', cm.testCount(src) === 5, String(cm.testCount(src)));
+    check('testCount: counts test and it calls at a line\'s start, modifiers and a tagged .each included, and nothing else', cm.testCount(src) === 6, String(cm.testCount(src)));
     check('testCount: no source, or none found, is 0', cm.testCount(null) === 0 && cm.testCount('export const a = 1;\n') === 0);
 
     /* The check itself deals its groups by the test files' counts, read from the PR's tree. */
