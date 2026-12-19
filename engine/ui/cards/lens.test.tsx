@@ -1212,6 +1212,45 @@ describe('As it landed', () => {
     await waitFor(() => expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0'));
   });
 
+  /* The moment's own lines stand in the play's row under its pressed As it landed (docs/plans/2026-12-19-moment-plate-plan.md, Task 3), where the plate leaves them to the Lens. */
+  const thenLines = (play: Id) => [...lens().querySelectorAll(`[data-kb-play="${play}"] .kb-lens-then .kb-lens-note`)].map((p) => p.textContent);
+
+  test('under the pressed tile the row says what else was on the post then, and nothing before it is pressed', async () => {
+    const { k1b } = await landed((w) => { w.play('k3'); });
+    expect(thenLines(k1b)).toEqual([]);
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    expect(thenLines(k1b)).toEqual(['Also on the post then: Card 3']);
+    expect(lens().querySelectorAll('.kb-lens-then')).toHaveLength(1);
+    expect(lens().textContent).not.toMatch(/Nothing you do to this post is saved/u);
+    await userEvent.click(landedButton(k1b));
+    expect(lens().querySelector('.kb-lens-then')).toBeNull();
+  });
+
+  test('a moment with nothing else to say draws no lines and no box', async () => {
+    const { k1 } = await landed();
+    await userEvent.click(landedButton(k1));
+    await frame();
+    expect(lens().querySelector('.kb-lens-then')).toBeNull();
+  });
+
+  test("a moment that was not recorded says that what else was on the post then wasn't", async () => {
+    const { w, k1b } = await landed((x) => { x.play('k3'); });
+    const real = w.fake.playMoment.bind(w.fake);
+    vi.spyOn(w.fake, 'playMoment').mockImplementation(async (id) => { const m = await real(id); return m === null ? m : { ...m, recorded: false }; });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    expect(thenLines(k1b)).toEqual(['Also on the post then: Card 3', "What else was on the post then wasn't recorded."]);
+  });
+
+  test('a card set face down is named as one, and nothing of its card is read', async () => {
+    const { k1b } = await landed((w) => { w.fake.seed.set(w.spritey, w.second, 'k2', { at: w.fake.clock.now() }); });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    expect(thenLines(k1b)).toEqual(['Also on the post then: a card set face down']);
+    expect(lens().querySelector('.kb-lens-then')!.textContent).not.toMatch(/Card 2/u);
+  });
+
   test('Esc, the ×, another post\'s Lens and Back to now each bring the live body back', async () => {
     const { k1b } = await landed((w) => { w.play('k3', w.spritey, w.third); });
     const back = async () => {

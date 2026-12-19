@@ -930,3 +930,17 @@
   /* The entry's outline and field are backgrounds, which forced colors drop: a real border keeps each a visible button. */
   .kb-lens-kind { border: var(--kb-glass-line-edge) solid ButtonText; }
 }
+
+/* What a read moment says of the post then, under the pressed As it landed: a line of its own across the foot's two columns. */
+.kb-lens-then {
+  grid-column: 1 / -1;
+}
+
+.kb-lens-then > .kb-lens-note {
+  margin: 0;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-lens-then > .kb-lens-note + .kb-lens-note {
+  margin-top: var(--kb-glass-space-2xs);
+}

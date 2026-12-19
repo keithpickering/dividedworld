@@ -70,6 +70,8 @@ import { VISIT_KIND, tabName, visitState } from './visit.ts';
 import './lens.css';
 import './visit.css';
 import { Layers } from '../glass/layer.tsx';
+import { engineFlags } from '../../flags.ts';
+import { WHERE } from '../where.ts';
 import { useStaged } from '../staged.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { cardNameOf } from '../../rules/card-names.ts';
@@ -437,6 +439,8 @@ interface RowProps {
   /** The play's ink (`CardUi.tag`), drawn as the bar at the row's left edge where the card chooses one. */
   readonly ink?: string | undefined;
   readonly card: string;
+  /** Names a character, for the lines a read moment says under As it landed. */
+  readonly nameOf: (character: Id | null) => string;
   readonly view: CardView;
   readonly tallies: Tallies;
   readonly mine: Mine;
@@ -501,14 +505,16 @@ function HiddenCount({ play, store }: { readonly play: CardPlay; readonly store:
  * As it landed: shows the play's moment in its post's body, in place of the live body, and pressed again shows the post as it is now
  * (docs/plans/2026-11-03-effect-history-design.md, section 4). One moment shows on the page, and it goes with this Lens.
  */
-function AsItLanded({ play }: { readonly play: Id }) {
-  const { api } = useKayfa();
+function AsItLanded({ play, nameOf }: { readonly play: Id; readonly nameOf: (character: Id | null) => string }) {
+  const { api, instance, ui } = useKayfa();
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
   const read = usePrepared<true>(async () => { await store.readMoment(play, () => api.playMoment(play)); return true; }, () => play);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
   const cue = useCue();
+  const kept = useSyncExternalStore(store.subscribe, () => store.kept(play), () => undefined);
+  const then = engineFlags.lit('moment-plate', WHERE) && pressed && kept ? momentParts(kept, instance.cards, ui.cards, nameOf) : null;
   const press = () => {
     if (read.busy) return;
     cue('btn.secondary');
@@ -524,6 +530,13 @@ function AsItLanded({ play }: { readonly play: Id }) {
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
+      {then && kept && (then.own !== null || then.named.length > 0 || !kept.recorded) && (
+        <div className="kb-lens-then">
+          {then.own !== null && <p className="kb-lens-note">{then.own}.</p>}
+          {then.named.length > 0 && <p className="kb-lens-note">Also on the post then: {then.named.join(', ')}</p>}
+          {!kept.recorded && <p className="kb-lens-note">What else was on the post then wasn't recorded.</p>}
+        </div>
+      )}
     </>
   );
 }
@@ -703,7 +716,7 @@ function PlayHead({ play, caster, face }: { readonly play: CardPlay; readonly ca
 }
 
 /** Everything of a row under its head: the words, the notes, the reactions with React, the action tiles and the threads spun. An up-now row draws it always; an ended row, once it is opened. */
-function PlayDetail({ play, caster, card, view, tallies, mine, compare, to, moments, onSpin, store, admin, now, then, head }: Omit<RowProps, 'face' | 'ink'> & { readonly head?: ReactNode }) {
+function PlayDetail({ play, caster, card, nameOf, view, tallies, mine, compare, to, moments, onSpin, store, admin, now, then, head }: Omit<RowProps, 'face' | 'ink'> & { readonly head?: ReactNode }) {
   const past = then?.has(play.id) === true;
   const cue = useCue();
   const { characters } = usePlayer();
@@ -742,7 +755,7 @@ function PlayDetail({ play, caster, card, view, tallies, mine, compare, to, mome
           {past || staged ? null : hosted
             ? <p className="kb-lens-note">Spin a thread from this play once you are free of the hold.</p>
             : <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" onClick={() => onSpin(play, name)}><span className="kb-kit-tile-label">Spin thread</span></button>}
-          {!past && moments && !play.reach && <AsItLanded play={play.id} />}
+          {!past && moments && !play.reach && <AsItLanded play={play.id} nameOf={nameOf} />}
           {!past && moments && !play.reach && rewinds && <ReturnToPresent play={play.id} />}
           {!past && backTakeable && <TakeBack play={play} store={store} />}
           {!past && admin && endable(play, now, instance.cards.find((c) => c.key === play.card)?.keeps === true, lockout) && <EndCard play={play.id} end={lockout ? play.revealed!.spring : play.id} card={card} caster={caster} store={store} />}
@@ -888,7 +901,7 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
     row_?.querySelector<HTMLElement>('button.kb-lens-compact')?.focus();
   }, [older.focus]);
   const showEnded = unfolded && (ended.length > 0 || paged.length > 0 || more > 0);
-  const rowOf = (p: CardPlay) => <PlayRow key={p.id} {...row} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} />;
+  const rowOf = (p: CardPlay) => <PlayRow key={p.id} {...row} nameOf={nameOf} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} />;
   return (
     <div className="kb-lens-section kb-lens-who-section">
       <button type="button" className="kb-lens-fold kb-glass-lit" aria-expanded={unfolded} aria-controls={id} onClick={onToggle}>
@@ -917,7 +930,7 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
             {showEnded && (
               <li className="kb-lens-group">
                 <h3 className="kb-lens-group-head kb-glass-display-face">Ended · {ended.length + paged.length + more}</h3>
-                <ul ref={endedList} className="kb-lens-rows">{[...ended, ...paged].map((p) => <EndedRow key={p.id} {...row} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} open={openRow === p.id} onToggle={() => { cue('btn.secondary'); setOpenRow((o) => (o === p.id ? null : p.id)); }} />)}</ul>
+                <ul ref={endedList} className="kb-lens-rows">{[...ended, ...paged].map((p) => <EndedRow key={p.id} {...row} nameOf={nameOf} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} open={openRow === p.id} onToggle={() => { cue('btn.secondary'); setOpenRow((o) => (o === p.id ? null : p.id)); }} />)}</ul>
                 {more > 0 && <OlderButton more={more} busy={older.busy} failed={older.failed} onPress={older.press} />}
               </li>
             )}
