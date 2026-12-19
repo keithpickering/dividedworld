@@ -13,7 +13,7 @@ const MAIN = [
 const M = { 'pane.open:smooth': 'g.po-smooth', 'pane.open': 'g.po', 'pane.close:still': 'g.pc-still', 'dialog.open:smooth': 'g.do' };
 
 describe('the cue list', () => {
-  test('it holds twenty-six distinct names, the two new ones last', () => {
+  test('its names are distinct, and the first twenty-six end with the two new ones', () => {
     assert.equal(new Set(GLASS_CUES).size, GLASS_CUES.length);
     assert.deepEqual(GLASS_CUES.slice(24, 26), ['pane.open', 'pane.close']);
   });
