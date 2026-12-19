@@ -32,6 +32,7 @@ import {
 } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
+import { useWindow } from '../frame/window.tsx';
 import type { Act, Character, Id, PlayMoment, SurfaceActs, Visit, VisitEnd, VisitStory } from '../data/api.ts';
 import { Avatar } from '../glass/Avatar.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -211,6 +212,9 @@ const useLensCast = (): ((cast: readonly Character[]) => void) | null => useCont
 export function LensProvider({ children, admin = false, onCast = null }: { readonly children: ReactNode; readonly admin?: boolean; readonly onCast?: ((cast: readonly Character[]) => void) | null }) {
   const store = useMemo(createLensStore, []);
   useEffect(() => () => store.close(), [store]);
+  /* The Lens is anchored to a post, and the posts are not laid out while the window is away: it closes when the window goes. */
+  const { state: windowState } = useWindow();
+  useEffect(() => { if (windowState !== 'open') store.close(); }, [windowState, store]);
   /* The Lens sounds as the React button does (the owner, 2026-12-15), from the presses that open and close it, and its tabs and controls as buttons: warmed once for the page, not once per post. */
   useWarmCues(['picker.open', 'picker.close', 'pane.open', 'pane.close', 'dialog.open', 'dialog.close', 'btn.secondary']);
   return <LensCtx.Provider value={store}><LensAdminCtx.Provider value={admin}><LensCastCtx.Provider value={onCast}>{children}</LensCastCtx.Provider></LensAdminCtx.Provider></LensCtx.Provider>;
