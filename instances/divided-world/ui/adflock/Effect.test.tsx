@@ -1030,16 +1030,12 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     expect(z(newcomer)).toBeGreaterThan(z(before[0]!));
   });
 
-  test('the sounds warmed are those of the dealt hand, not of the whole pool', () => {
+  test('the sounds warmed are those of the whole pool: a spawn may draw an ad that is not in the hand', () => {
     pool.ads = [ad('a', null, { alert: 'ding' }), ad('b', null, { alert: 'chimes' })];
     mountArea({ settings: { 'adFlock.most': 1, 'adFlock.cover': 0.1 } });
     expect(windows().length).toBe(1);
-    const shown = windows()[0]!.querySelector('span')!.textContent;
-    const dealtAd = pool.ads.find((a) => a.title === shown)!;
-    const other = pool.ads.find((a) => a !== dealtAd)!;
     const keys = heard.warmed.at(-1)!;
-    expect(keys).toEqual(expect.arrayContaining([alertKey(dealtAd), 'adflock.click', 'adflock.error']));
-    expect(keys).not.toContain(alertKey(other));
+    expect(keys).toEqual(expect.arrayContaining([...pool.ads.map(alertKey), 'adflock.click', 'adflock.error']));
   });
 
   test('each window plays its ad\'s alert as it appears, in the alerts\' group with their voices', () => {

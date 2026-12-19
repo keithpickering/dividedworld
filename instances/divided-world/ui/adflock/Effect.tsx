@@ -281,8 +281,8 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
 
   const open = covered ? [] : (wins ?? []).filter((w) => !waiting.includes(w.id));
 
-  /* The sounds a flock uses are fetched ahead, so none is late. */
-  const warm = useMemo<readonly string[] | undefined>(() => (music ? [...new Set([...(wins ?? []).map((w) => alertKey(w.ad)), 'adflock.click', 'adflock.error'])] : undefined), [wins, music]);
+  /* The sounds a flock uses are fetched ahead, so none is late: every ad of the pool, since a spawn may draw any of them. */
+  const warm = useMemo<readonly string[] | undefined>(() => (music ? [...new Set([...ads.map(alertKey), 'adflock.click', 'adflock.error'])] : undefined), [ads, music]);
   useWarmSounds(warm);
 
   const lent = useRef<HTMLElement | null>(null);
