@@ -25,7 +25,7 @@ const SITE = 'https://dw.test';
 const THROWAWAY = 'x@mailinator.com';
 const IP = '203.0.113.7';
 const SECRET = 'a-long-test-secret';
-const RATE_LIMITED = 'too many asks from here or for this address; try again within the hour';
+const RATE_LIMITED = 'too many requests from here or for this address; try again within the hour';
 const NO_THROWAWAY = 'use an address you keep: this site does not take throwaway addresses';
 const BEFORE_MIN = 5_000;
 

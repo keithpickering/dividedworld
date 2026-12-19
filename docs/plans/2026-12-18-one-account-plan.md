@@ -290,7 +290,7 @@ Spec:
    `'use an address you keep: this site does not take throwaway addresses'`. Nothing is counted.
 4. `service.rpc('register_attempt', { ip_key, address })`, where `ip_key` is `'ip:' + hex(HMAC-SHA-256(secret, ip))`
    or null where there is no ip, and `address` is the address as given. False: 429, error exactly
-   `'too many asks from here or for this address; try again within the hour'`.
+   `'too many requests from here or for this address; try again within the hour'`.
 5. The invite, as today, deciding `create`.
 6. Where `create` is true and `shownFor` is missing, not a finite number, or below `door.minSeconds * 1000`: the
    ordinary 202 answer (with the invite's note as today) and no `later`.

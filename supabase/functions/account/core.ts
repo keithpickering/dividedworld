@@ -232,7 +232,7 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
 }
 
 const NO_THROWAWAY = 'use an address you keep: this site does not take throwaway addresses';
-const RATE_LIMITED = 'too many asks from here or for this address; try again within the hour';
+const RATE_LIMITED = 'too many requests from here or for this address; try again within the hour';
 
 /** What the door reads, handed in by the edge: the instance's door setting, the trusted header's IP, the HMAC key, and the variant email's sender. */
 export interface DoorDeps {
