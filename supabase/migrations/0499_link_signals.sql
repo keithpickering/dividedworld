@@ -134,7 +134,7 @@ end $$;
 -- Whether Settings.conduct.adminAddress is set, for the admin pages' strip (null for anyone who is not an admin): the one boolean admin_failed_mail
 -- (0342) computes as addressSet, without its failed-mail rows or admin_reports' reports.
 create function admin_address_set() returns boolean
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 declare
   address jsonb;
 begin
