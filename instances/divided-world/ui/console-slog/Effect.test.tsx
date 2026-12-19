@@ -667,7 +667,7 @@ describe('Console Slog under a cover', () => {
 });
 
 /*
- * Issue #1951: the words Console Slog redraws are judged as the engine judges a post's (#1936, #1949; Effects.tsx's `useJudgedWords`): `covered` by `at` for a selection and a quote, `unread` by `reading` for Tab and a screen
+ * Issue #1951: the words Console Slog redraws are judged as the engine judges a post's (#1936, #1949; judged.ts's `useJudgedWords`): `covered` by `at` for a selection and a quote, `unread` by `reading` for Tab and a screen
  * reader, a press noted with its stamp while it is down, a selection's start judged again, and the pieces a selection lies on held. Under Hot Box, the typed words in a pointer's clearing can be selected.
  */
 describe('Console Slog under a cover that reads differently from its press (Hot Box)', () => {
