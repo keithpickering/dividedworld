@@ -1776,8 +1776,8 @@ button.kb-hud-secret:hover {
 .kb-hand-peek-card:focus-visible .kb-hand-armed { outline: var(--kb-glass-focus); outline-offset: 2px; }
 
 /* The tag holds both its words in one grid cell, so the plate keeps its width: the hidden one is only not seen. */
-.kb-hand-armed { display: grid; }
-.kb-hand-armed > * { grid-area: 1 / 1; }
+.kb-hand-peek-card .kb-hand-armed { display: grid; }
+.kb-hand-peek-card .kb-hand-armed > * { grid-area: 1 / 1; }
 .kb-hand-armed-put { visibility: hidden; }
 .kb-hand-peek-card:focus-visible .kb-hand-armed-rest { visibility: hidden; }
 .kb-hand-peek-card:focus-visible .kb-hand-armed-put { visibility: visible; }
