@@ -88,6 +88,7 @@ test('The layers that follow a post are not drawn while the window is away, and 
       add('div', { class: 'kb-float' }),
       add('div', { class: 'kb-tooltip-wrap' }),
       add('div', { class: 'kb-whoops-cursor' }),
+      add('div', { class: 'kb-selection-quote' }),
     ];
   });
   const display = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).display);
