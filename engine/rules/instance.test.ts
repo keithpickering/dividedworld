@@ -58,6 +58,8 @@ const settings: Settings = {
   cardWriteFullShare: 0.9,
   cardWriteTopUps: 3,
   pronouns: PRONOUN_PRESETS.it,
+  door: { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true },
+  linkSignals: { votes: 10, days: 14, share: 0.5, networkDays: 30 },
   meetingCron: '23 9 * * *',
   phases: {
     honeymoon: { days: 14, weeklyMoves: 2, bankCap: 4, moveExpiryMostDays: 7 },
@@ -354,6 +356,7 @@ test('an instance with no class or no board is a problem', () => {
 
 test('every setting the engine reads must be present', () => {
   for (const key of Object.keys(settings) as (keyof Settings)[]) {
+    if (key === 'door' || key === 'linkSignals') continue; // optional (one-account plan, Task 3): see the tests at the end of this file
     const { [key]: _gone, ...rest } = settings;
     assert.match(settingsProblems(rest as Settings).join('\n'), new RegExp(`setting "${key}"`), `dropping ${key} should be a problem`);
   }
@@ -2430,4 +2433,80 @@ test('server content that is not an object is a problem, never a throw', () => {
 
 test('an instance no longer carries a calendar in its system content', () => {
   assert.deepEqual(instanceProblems({ ...good, system: { ...good.system, calendar: 5 } as never }).filter((p) => /calendar/.test(p)), []);
+});
+
+// The one-account settings (plan Task 3): `door` and `linkSignals` are optional; given, every field is required and a stray key is a problem.
+import { DEFAULT_DOOR, DEFAULT_LINK_SIGNALS, doorOf, linkSignalsOf } from './instance.ts';
+
+const { door: _fixtureDoor, linkSignals: _fixtureSignals, ...bareSettings } = settings;
+const oneAccountSettings = (over: Record<string, unknown>) => settingsProblems({ ...bareSettings, ...over } as unknown as Settings);
+const goodDoor = { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true };
+const goodSignals = { votes: 10, days: 14, share: 0.5, networkDays: 30 };
+
+test('the two settings are optional: absent, a whole instance has no problems about them', () => {
+  assert.deepEqual(oneAccountSettings({}).filter((p) => /\b(door|linkSignals)\b/u.test(p)), []);
+  assert.deepEqual(oneAccountSettings({ door: goodDoor, linkSignals: goodSignals }).filter((p) => /\b(door|linkSignals)\b/u.test(p)), []);
+});
+
+test('door.ipHeader: null, or 1 to 64 lowercase letters, digits and hyphens', () => {
+  const problemsFor = (ipHeader: unknown) => oneAccountSettings({ door: { ...goodDoor, ipHeader } }).filter((p) => /\bdoor\b/u.test(p));
+  for (const ok of [null, 'cf-connecting-ip', 'x', 'x-real-ip-2', 'a'.repeat(64)]) assert.deepEqual(problemsFor(ok), [], `ok ${JSON.stringify(ok)}`);
+  for (const bad of ['CF-Connecting-IP', '', 'x forwarded', 'a'.repeat(65), 'x_real', 'x.y', 7, undefined]) assert.notDeepEqual(problemsFor(bad), [], `bad ${JSON.stringify(bad)}`);
+});
+
+test('door numbers: perIp and perAddress whole 1 to 1000; minSeconds whole 0 to 60; throwaway boolean', () => {
+  const problemsFor = (over: Record<string, unknown>) => oneAccountSettings({ door: { ...goodDoor, ...over } }).filter((p) => /\bdoor\b/u.test(p));
+  for (const k of ['perIp', 'perAddress']) {
+    assert.deepEqual(problemsFor({ [k]: 1000 }), []);
+    for (const bad of [0, 1001, 1.5, '3', null]) assert.notDeepEqual(problemsFor({ [k]: bad }), [], `${k} ${JSON.stringify(bad)}`);
+  }
+  assert.deepEqual(problemsFor({ minSeconds: 0 }), []);
+  assert.deepEqual(problemsFor({ minSeconds: 60 }), []);
+  for (const bad of [-1, 61, 2.5, '2']) assert.notDeepEqual(problemsFor({ minSeconds: bad }), [], `minSeconds ${JSON.stringify(bad)}`);
+  assert.deepEqual(problemsFor({ throwaway: false }), []);
+  for (const bad of ['yes', 1, null]) assert.notDeepEqual(problemsFor({ throwaway: bad }), [], `throwaway ${JSON.stringify(bad)}`);
+});
+
+test('door: a stray key is a problem, and every field is required', () => {
+  const problemsFor = (door: unknown) => oneAccountSettings({ door }).filter((p) => /\bdoor\b/u.test(p));
+  assert.notDeepEqual(problemsFor({ ...goodDoor, extra: 1 }), [], 'door.extra');
+  for (const k of Object.keys(goodDoor)) {
+    const rest = Object.fromEntries(Object.entries(goodDoor).filter(([x]) => x !== k));
+    assert.notDeepEqual(problemsFor(rest), [], `door without ${k}`);
+  }
+  assert.notDeepEqual(problemsFor(null), [], 'null door');
+  assert.notDeepEqual(problemsFor('open'), [], 'string door');
+});
+
+test('linkSignals numbers: votes whole 1 to 10000; days and networkDays whole 1 to 365; share above 0 and at most 1', () => {
+  const problemsFor = (over: Record<string, unknown>) => oneAccountSettings({ linkSignals: { ...goodSignals, ...over } }).filter((p) => /\blinkSignals\b/u.test(p));
+  assert.deepEqual(problemsFor({ votes: 10000 }), []);
+  for (const bad of [0, 10001, 1.5, '10']) assert.notDeepEqual(problemsFor({ votes: bad }), [], `votes ${JSON.stringify(bad)}`);
+  for (const k of ['days', 'networkDays']) {
+    assert.deepEqual(problemsFor({ [k]: 365 }), []);
+    for (const bad of [0, 366, 1.5, '14']) assert.notDeepEqual(problemsFor({ [k]: bad }), [], `${k} ${JSON.stringify(bad)}`);
+  }
+  assert.deepEqual(problemsFor({ share: 1 }), []);
+  for (const bad of [0, 1.01, -0.5, '0.5']) assert.notDeepEqual(problemsFor({ share: bad }), [], `share ${JSON.stringify(bad)}`);
+});
+
+test('linkSignals: a stray key is a problem, and every field is required', () => {
+  const problemsFor = (linkSignals: unknown) => oneAccountSettings({ linkSignals }).filter((p) => /\blinkSignals\b/u.test(p));
+  assert.notDeepEqual(problemsFor({ ...goodSignals, extra: 1 }), [], 'linkSignals.extra');
+  for (const k of Object.keys(goodSignals)) {
+    const rest = Object.fromEntries(Object.entries(goodSignals).filter(([x]) => x !== k));
+    assert.notDeepEqual(problemsFor(rest), [], `linkSignals without ${k}`);
+  }
+  assert.notDeepEqual(problemsFor(null), [], 'null linkSignals');
+});
+
+test('doorOf and linkSignalsOf: the default where absent, the setting where given', () => {
+  assert.deepEqual(DEFAULT_DOOR, { ipHeader: null, perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
+  assert.deepEqual(DEFAULT_LINK_SIGNALS, { votes: 10, days: 14, share: 0.5, networkDays: 30 });
+  assert.deepEqual(doorOf({ ...bareSettings } as Settings), DEFAULT_DOOR);
+  assert.deepEqual(linkSignalsOf({ ...bareSettings } as Settings), DEFAULT_LINK_SIGNALS);
+  const tuned = { ...goodDoor, ipHeader: null, perIp: 4 };
+  assert.deepEqual(doorOf({ ...bareSettings, door: tuned } as Settings), tuned);
+  const tunedSignals = { ...goodSignals, votes: 3 };
+  assert.deepEqual(linkSignalsOf({ ...bareSettings, linkSignals: tunedSignals } as Settings), tunedSignals);
 });

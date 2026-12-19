@@ -441,9 +441,15 @@ export interface Settings {
    * for, how a day's pick is made, and the numbers the pool's other readers share (notes, cards, priority). A starting point each.
    */
   readonly pool: PoolSettings;
-  /** STUB (one-account acceptance pack, Task 3): the door's numbers; the build writes the real comment. */
+  /**
+   * The Door's numbers (the one-account plan, Task 3), read through doorOf: the header a proxy sets the caller's address in (null for none), how many
+   * accounts an address or a caller may open, how many seconds a sign-in must wait, and whether throwaway addresses are refused. Optional; the default where left out.
+   */
   readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
-  /** STUB (one-account acceptance pack, Task 3): the link signals' numbers; the build writes the real comment. */
+  /**
+   * The link signals' numbers (the one-account plan, Task 3), read through linkSignalsOf: the votes a link needs, its days, the share of them that must agree,
+   * and the days a network is counted over. Optional; the default where left out.
+   */
   readonly linkSignals?: { readonly votes: number; readonly days: number; readonly share: number; readonly networkDays: number };
   /** The Mod Bots' numbers: allowances, rule lengths, visits, patrols, reports, appeals, tails and the targeting cap. */
   readonly modBots: ModBotSettings;
