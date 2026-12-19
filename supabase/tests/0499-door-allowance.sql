@@ -300,3 +300,28 @@ begin
   perform pg_temp.expect(not exists (select 1 from address_allowance_uses u where u.account = me), 'an allowance held by the opening account was used');
   perform pg_temp.expect(not exists (select 1 from known_links k where me in (k.a, k.b)), 'an allowance held by the opening account made a known link');
 end $$;
+
+-- ---- admin_address_set: the admin pages' strip asks one boolean (an admin's read of whether Settings.conduct.adminAddress is set), null for anyone else ----
+do $$
+declare
+  adm uuid := tests.account('aas-admin');
+  stranger uuid := tests.account('aas-stranger');
+  got boolean;
+begin
+  insert into admins (account) values (adm);
+  perform pg_temp.expect(has_function_privilege('authenticated', 'public.admin_address_set()', 'execute') and not has_function_privilege('anon', 'public.admin_address_set()', 'execute'), 'admin_address_set is not authenticated''s alone');
+  insert into settings (key, value) values ('conduct', '{"openReportsMost": 5, "adminAddress": null}') on conflict (key) do update set value = excluded.value;
+  perform tests.become(adm);
+  got := admin_address_set();
+  perform tests.unbecome();
+  perform pg_temp.expect(got is false, 'a null address: the admin was told ' || coalesce(got::text, 'null'));
+  update settings set value = '{"openReportsMost": 5, "adminAddress": "admin@example.org"}' where key = 'conduct';
+  perform tests.become(adm);
+  got := admin_address_set();
+  perform tests.unbecome();
+  perform pg_temp.expect(got is true, 'an address set: the admin was told ' || coalesce(got::text, 'null'));
+  perform tests.become(stranger);
+  got := admin_address_set();
+  perform tests.unbecome();
+  perform pg_temp.expect(got is null, 'a player was told ' || coalesce(got::text, 'null') || ', not refused');
+end $$;

@@ -3256,6 +3256,18 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
     expect(player.to('rpc/is_admin')).toHaveLength(0);
   });
 
+  it('asks whether an admin address is set with the one rpc admin_address_set, and gives null for a caller who is not an admin', async () => {
+    const set = harness((r) => (r.url.pathname.endsWith('/rpc/admin_address_set') ? json(true) : json({}, 404)));
+    expect(await set.api.adminAddressSet()).toBe(true);
+    expect(set.to('rpc/admin_address_set')).toHaveLength(1);
+    expect(set.to('rpc/admin_reports')).toHaveLength(0);
+    expect(set.to('rpc/admin_failed_mail')).toHaveLength(0);
+    const unset = harness((r) => (r.url.pathname.endsWith('/rpc/admin_address_set') ? json(false) : json({}, 404)));
+    expect(await unset.api.adminAddressSet()).toBe(false);
+    const player = harness((r) => (r.url.pathname.endsWith('/rpc/admin_address_set') ? json(null) : json({}, 404)));
+    expect(await player.api.adminAddressSet()).toBeNull();
+  });
+
   it('reads the reports screen from admin_reports and admin_failed_mail, sends a decision as decide_report and an approval as decide, and gives a player no page', async () => {
     const A = '00000000-0000-4000-8000-00000000000a';
     const B = '00000000-0000-4000-8000-00000000000b';

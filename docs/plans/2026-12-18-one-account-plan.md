@@ -448,11 +448,11 @@ open flags, `Allowed addresses` lists the allowances not yet used, each with a `
 variant email names: they reply from the address they want, and an admin allows exactly that address.
 
 **Added after the owner's answer on #1981.** While `Settings.conduct.adminAddress` is unset, every admin page's strip
-says so (`engine/ui/admin/AdminPages.tsx`: "No admin address is set (Settings.conduct.adminAddress). Until it is, nobody
-can reply to the moderation emails or to the door's variant-address email; that email tells the newcomer to ask for a
-code again later and to sign in with the address they first used."), because the client holds no settings rows: the strip
-reads the `addressSet` that `reportsPage` (`admin_reports`) already returns, once per page, and a read that fails shows
-nothing.
+says so (`engine/ui/admin/AdminPages.tsx`: "No admin address is set (Settings.conduct.adminAddress). Until it is,
+moderation emails wait unsent, and the door's variant-address email goes out with no reply address: it tells a newcomer
+to sign in with the address they first used, or to ask for a code again later."), because the client holds no settings
+rows. The strip is not shown on the Reports page, which has its own notice. It reads `admin_address_set` (0499), one
+boolean, rather than `reportsPage`, once per page, and a read that fails shows nothing.
 
 ## Task 9. The settlement job runs the vote check; Auth's limits in the config
 

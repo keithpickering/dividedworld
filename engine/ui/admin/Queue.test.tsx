@@ -261,8 +261,8 @@ describe('the page is its document', () => {
     seedMoves(fake, testInstance, { signIn: 'admin' });
     const boot = await fake.boot();
     const doc = { ...(await fake.queuePage())!, boards: await fake.boards() };
-    /* The admin pages' strip reads the jobs on its own cache (useJobHealth) and whether an admin address is set (reportsPage's addressSet), which are no read of the page's. */
-    const read = holdReads(fake, ['session', 'jobStatus', 'reportsPage']);
+    /* The admin pages' strip reads the jobs on its own cache (useJobHealth) and whether an admin address is set (adminAddressSet), which are no read of the page's. */
+    const read = holdReads(fake, ['session', 'jobStatus', 'adminAddressSet']);
     renderIn(fake, <QueueScreen doc={doc} now={fake.clock.now()} />, { path: '/admin/queue', boot });
     expect(screen.getByRole('region', { name: /^Waiting to land/u })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /^In force/u })).toBeInTheDocument();

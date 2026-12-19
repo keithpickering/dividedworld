@@ -6172,6 +6172,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         vault: { ...jobVault },
       };
     },
+    adminAddressSet(): boolean | null { return core.isAdmin() ? conductAddress : null; },
     reportsPage(): ReportsPage | null {
       if (!core.isAdmin()) return null;
       const wordsOf = (v: Id): string => String(acts.get(v)?.payload['body'] ?? '');

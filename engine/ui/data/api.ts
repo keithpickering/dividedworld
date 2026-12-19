@@ -3441,6 +3441,8 @@ export interface KayfaApi {
   /** An admin takes back an allowed address that no account has used yet (`remove_address_allowance`). */
   removeAllowedAddress(allowance: number): Promise<Answer<null>>;
   /** The reports screen in one read; null for a caller who is not an admin. */
+  /** Whether `Settings.conduct.adminAddress` is set (`admin_address_set`), the one boolean the admin pages' strip needs; null for a caller who is not an admin. */
+  adminAddressSet(): Promise<boolean | null>;
   reportsPage(): Promise<ReportsPage | null>;
   /** An admin decides an open report with one to six outcomes (`decide_report`); each tells the author what it says, the reporter is told the same whatever was decided. */
   decideReport(report: number, outcomes: readonly ReportOutcome[]): Promise<Answer<{ readonly decisions: readonly number[] }>>;

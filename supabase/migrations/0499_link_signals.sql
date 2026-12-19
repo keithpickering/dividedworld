@@ -131,6 +131,18 @@ begin
       from address_allowances w where not exists (select 1 from address_allowance_uses u where u.allowance = w.id)), '[]'::jsonb));
 end $$;
 
+-- Whether Settings.conduct.adminAddress is set, for the admin pages' strip (null for anyone who is not an admin): the one boolean admin_failed_mail
+-- (0342) computes as addressSet, without its failed-mail rows or admin_reports' reports.
+create function admin_address_set() returns boolean
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  address jsonb;
+begin
+  if not coalesce(is_admin(), false) then return null; end if;
+  address := setting('conduct') -> 'adminAddress';
+  return not (address is null or jsonb_typeof(address) = 'null');
+end $$;
+
 create function close_link_flag(flag bigint, as_ text) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -271,10 +283,10 @@ end $$;
 create trigger link_flags_alert after insert on link_flags
   referencing new table as inserted for each statement execute function link_flags_alert();
 
-revoke execute on function note_network(uuid, text), flag_vote_feeding(timestamptz), link_party(uuid), admin_links(), close_link_flag(bigint, text),
+revoke execute on function note_network(uuid, text), flag_vote_feeding(timestamptz), link_party(uuid), admin_links(), admin_address_set(), close_link_flag(bigint, text),
   remove_known_link(uuid, uuid), allow_door_address(bigint, text), remove_address_allowance(bigint), link_flags_alert() from public, anon, authenticated, service_role;
 grant execute on function note_network(uuid, text), flag_vote_feeding(timestamptz) to service_role;
-grant execute on function admin_links(), close_link_flag(bigint, text), remove_known_link(uuid, uuid), allow_door_address(bigint, text), remove_address_allowance(bigint) to authenticated;
+grant execute on function admin_links(), admin_address_set(), close_link_flag(bigint, text), remove_known_link(uuid, uuid), allow_door_address(bigint, text), remove_address_allowance(bigint) to authenticated;
 
 -- settings_held (a trigger function, no grants), copied whole from 0490_outbox_kick.sql (its latest) with the `door` and `linkSignals` cases added.
 create or replace function public.settings_held()

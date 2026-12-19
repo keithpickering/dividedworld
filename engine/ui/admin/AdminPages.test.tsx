@@ -95,7 +95,7 @@ describe('the admin pages strip', () => {
   test('shows no such warning where the read fails', async () => {
     const fake = world();
     fake.seed.mailWaiting(0);
-    vi.spyOn(fake, 'reportsPage').mockRejectedValue(new Error('down'));
+    vi.spyOn(fake, 'adminAddressSet').mockRejectedValue(new Error('down'));
     open(fake);
     await screen.findByRole('navigation', { name: 'Admin pages' });
     await act(async () => { await Promise.resolve(); });

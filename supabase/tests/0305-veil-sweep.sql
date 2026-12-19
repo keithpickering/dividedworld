@@ -401,6 +401,7 @@ select 'function', n, m, w from (values
   ('whoami', 'no author', 'the caller''s own account'),
   ('withdraw_turn', 'no author', 'a write: the caller''s own character'),
   ('admin_links', 'no author', 'an admin''s read of the link flags and known links (0499): accounts and the names of their characters beside the evidence of a signal, real moderation that speaks plainly; no post, no author of one'),
+  ('admin_address_set', 'no author', 'an admin''s read of whether the instance has an admin address (0499), for the admin pages'' strip: one boolean, null for anyone else; no post, no author'),
   ('close_link_flag', 'no author', 'an admin''s close of a link flag (0499): names a flag and a word, returns nothing; no post'),
   ('remove_known_link', 'no author', 'an admin''s removal of a known link (0499): names two accounts, returns nothing; no post'),
   ('allow_door_address', 'no author', 'an admin''s allowance of one address on a door flag (0499): names a flag and an address, returns nothing; no post'),

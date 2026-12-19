@@ -2538,6 +2538,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         vault: { functionsUrl: rows[0]?.['url_set'] === true, jobsKey: rows[0]?.['key_set'] === true },
       };
     },
+    async adminAddressSet(): Promise<boolean | null> {
+      /* admin_address_set answers null for a caller who is not an admin: no answer, not an unset address. */
+      const d = (await read(() => client.rpc('admin_address_set'))).data;
+      return typeof d === 'boolean' ? d : null;
+    },
     async reportsPage(): Promise<ReportsPage | null> {
       /* A caller who is not an admin has no page (admin_reports would refuse them); is_admin is the one way to ask. */
       if ((await read(() => client.rpc('is_admin'))).data !== true) return null;
