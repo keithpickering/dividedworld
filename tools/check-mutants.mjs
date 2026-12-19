@@ -537,14 +537,15 @@ export function isModuleString(path) {
 /**
  * A pick whose code runs only as its file loads, judged from the source for the node run, whose command runner has no
  * `ignoreStatic` (#2013): its span lies in no function's body or parameters and no instance field's initializer, and holds
- * no function, method, accessor or constructor (whose code a test would call later). A flag registry's `flags({...})`
+ * no function, method, accessor, constructor, parameter or instance field (whose code runs later, when a test calls or
+ * constructs it). A flag registry's `flags({...})`
  * entry is one; a module-level arrow mutated whole is not. Spans in report form (1-based); a `.tsx` file is read as TSX.
  * @param {string} source
  * @param {{ file: string, line: number, column: number, endLine: number, endColumn: number }} c
  * @returns {boolean}
  */
 export function runsOnlyAsItLoads(source, c) {
-  const sf = ts.createSourceFile(c.file, source, ts.ScriptTarget.Latest, true, /\.tsx$/.test(c.file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const sf = parsed(c.file, source);
   const at = (line, column) => sf.getPositionOfLineAndCharacter(line - 1, column - 1);
   const start = at(c.line, c.column);
   const end = at(c.endLine, c.endColumn);
@@ -557,14 +558,26 @@ export function runsOnlyAsItLoads(source, c) {
   }
   /* What the span covers: the node itself, or (a span over several of its children) those children. */
   const covered = node.getStart(sf) === start && node.end === end ? [node] : node.getChildren(sf).filter((k) => k.getStart(sf) < end && start < k.end);
-  const holdsCode = (n) => ts.isFunctionLike(n) || n.getChildren(sf).some(holdsCode);
+  /* Code that runs later: a function of any kind, a parameter (its default runs at the call) or an instance field (its
+     initializer runs at construction). */
+  const later = (n) => ts.isFunctionLike(n) || ts.isParameter(n) || (ts.isPropertyDeclaration(n) && !isStatic(n));
+  const holdsCode = (n) => later(n) || n.getChildren(sf).some(holdsCode);
   if (covered.some(holdsCode)) return false;
   for (let n = node; n.parent; n = n.parent) {
     const p = n.parent;
     if (ts.isFunctionLike(p) && (p.body === n || p.parameters?.includes(n))) return false;
-    if (ts.isPropertyDeclaration(p) && p.initializer === n && !p.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)) return false;
+    if (ts.isPropertyDeclaration(p) && p.initializer === n && !isStatic(p)) return false;
   }
   return true;
+}
+const isStatic = (n) => n.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword) === true;
+/** The last file `runsOnlyAsItLoads` parsed: a file's picks are judged one after another, so each file is parsed once. */
+let lastParsed = null;
+function parsed(file, source) {
+  if (lastParsed?.file !== file || lastParsed.source !== source) {
+    lastParsed = { file, source, sf: ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS) };
+  }
+  return lastParsed.sf;
 }
 
 /** The instrumenter's ignorer interface: a reason to leave a node's mutants out, or nothing. */
@@ -868,7 +881,10 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     for (const f of found) {
       const n = (k) => `${chosenBy[k].get(f.file)?.length ?? 0} of ${f.r[k].length}`;
       const loads = nodeStatic.filter((c) => c.file === f.file).length;
-      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget${loads ? `; ${loads} pick(s) that run only as the file loads left out of the node run` : ''}`);
+      const left = loads ? `; ${loads} pick(s) that run only as the file loads left out of the node run` : '';
+      /* A file whose every node pick runs only as it loads asks the node run for no test: its node tests are not budgeted out. */
+      if (!f.node && loads) log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s) chosen within the budget, no node test file asked for${left}`);
+      else log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget${left}`);
     }
     for (const k of ['vitest', 'node']) {
       const all = new Set(found.filter((f) => (k === 'node' ? f.node : true)).flatMap((f) => f.r[k]));

@@ -344,6 +344,19 @@ check('mutateEntry is the escaped path, then :start-end', mutateEntry('web/[id].
   check('runsOnlyAsItLoads: an instance field\'s initializer runs when the class is constructed', loadsOnly('export class Box { label = 1 + 2; }\n', 1, '1 + 2') === false);
   check('runsOnlyAsItLoads: a static field\'s initializer runs as its file loads', loadsOnly('export class Box { static label = 1 + 2; }\n', 1, '1 + 2') === true);
   check('runsOnlyAsItLoads: a module-level expression in a .tsx file runs as its file loads', loadsOnly('export const n = <b>{1 + 2}</b>;\n', 1, '1 + 2', 'web/x.tsx') === true);
+  check('runsOnlyAsItLoads: a span that holds an instance field holds code a construction runs', loadsOnly('export class A { x = 1 + 2; }\n', 1, 'x = 1 + 2;') === false);
+  check('runsOnlyAsItLoads: a span over several parameters holds their defaults, which run when the function is called', loadsOnly('export function f(a = 1 + 2, b = 3 + 4) { return a + b; }\n', 1, 'a = 1 + 2, b = 3 + 4') === false);
+  check('runsOnlyAsItLoads: a span over several instance fields holds code a construction runs', loadsOnly('export class A { x = 1; y = 2; }\n', 1, 'x = 1; y = 2;') === false);
+  check('runsOnlyAsItLoads: a module-level call whose argument is a function holds code a test calls', loadsOnly('register(() => 1 + 2);\n', 1, '() => 1 + 2') === false);
+  check('runsOnlyAsItLoads: a getter\'s body runs when it is read', loadsOnly('export const o = { get n() { return 1 + 2; } };\n', 1, '1 + 2') === false);
+  check('runsOnlyAsItLoads: a class static block runs as its file loads', loadsOnly('export class A { static { init(1 + 2); } }\n', 1, '1 + 2') === true);
+  {
+    /* A registry written over several lines, as a flag registry grows: its entry's object spans lines 2 to 4. */
+    const multi = "export const engineFlags = flags({\n  'window-toy': {\n    plan: 'docs/plans/2026-12-18-x-plan.md',\n  },\n});\n";
+    const ls = multi.split('\n');
+    const c = { file: 'engine/flags.ts', line: 2, column: ls[1].indexOf('{') + 1, endLine: 4, endColumn: ls[3].indexOf('}') + 2, mutatorName: 'ObjectLiteral', replacement: '{}' };
+    check('runsOnlyAsItLoads: a registry entry written over several lines runs only as its file loads', typeof cm.runsOnlyAsItLoads === 'function' && cm.runsOnlyAsItLoads(multi, c) === true);
+  }
 }
 
 /* ---- end to end: the real check, Stryker and all, on a scratch repository ---- */
@@ -815,7 +828,7 @@ try {
     const regRepo = repoWith('registry', 'registry.test.ts', 'registry.ts', 'registry.ts');
     const regLog = [];
     const reg = await checkMutants({ base: regRepo.base, root: regRepo.dir, log: (l) => regLog.push(l) });
-    check('static (node): a module-level registry line a node test reads as a literal is static, no Stryker run instruments it, and the check is green', reg.ok && reg.problems.length === 0 && reg.sample.length === 1 && reg.static.join() === reg.sample[0] && reg.survivors.length === 0 && !regLog.some((l) => /^  stryker \(node\)/.test(l)) && regLog.some((l) => /^  static /.test(l) && l.includes(reg.sample[0])), JSON.stringify(reg) + '\n' + regLog.join('\n'));
+    check('static (node): a module-level registry line a node test reads as a literal is static, no Stryker run instruments it, and the check is green', reg.ok && reg.problems.length === 0 && reg.sample.length === 1 && reg.static.join() === reg.sample[0] && reg.survivors.length === 0 && !regLog.some((l) => /^  stryker \(node\)/.test(l)) && regLog.some((l) => /^  static /.test(l) && l.includes(reg.sample[0])) && regLog.some((l) => l.includes('registry.ts: 1 sampled') && l.includes('no node test file asked for') && l.includes('1 pick(s) that run only as the file loads left out of the node run')), JSON.stringify(reg) + '\n' + regLog.join('\n'));
     /* Beside a pick the node run tests, the registry's pick is still left out of the run's mutate list. */
     /* The head adds both lines, so both are changed and each has a pick. */
     const both = repoWith('registry-both', 'registry.test.ts', 'registry.ts', 'registry.ts');
