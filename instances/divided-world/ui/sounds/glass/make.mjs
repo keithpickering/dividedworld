@@ -11,7 +11,7 @@
  * The landing's sparkle draws from the scene's seeded generator, so a re-run writes the same bytes.
  *
  * The voices are the bench's, rendered sample by sample: `ping` (a struck pane, five sine partials with its knock), `click`, `air`,
- * `sine`, `thump` and `pane`, with the bench's envelopes (an exponential rise to the peak, an exponential fall to 0.0001), its biquad band-pass
+ * `sine`, `thump` and `pane`, and the play landing's `steel` for a card's arming, with the bench's envelopes (an exponential rise to the peak, an exponential fall to 0.0001), its biquad band-pass
  * and low-pass by the Web Audio formulas with the coefficients moved every sample along a sweep, a partial at or above 16,000 Hz left
  * out, and equal-power panning as Web Audio's panner does a mono input. The room is the bench's at its default (two feedback delays,
  * 61 ms at 0.30 and 97 ms at 0.26, each through a 3600 Hz low-pass, fed at 0.27, summed with the dry sound); a file runs until its tail
