@@ -262,7 +262,7 @@ export function renderDoorMail(template: DoorTemplate, facts?: Readonly<Record<s
 //   note 'If you did not ask, you can ignore this email.'
 // 'variantAddressNoReply' is sent where the instance has no admin address (Settings.conduct.adminAddress): the same subject,
 // preheader, heading, first two paragraphs and note, and this third paragraph, which has no reply line:
-//   'If you have never made an account here, replying to this email will not reach anyone right now. Ask for a code again later; once the admins have a reply address set, the email you get will say how to ask them for a login.'
+//   'If you have never made an account here, this email has no reply address yet. Ask for a code again later; once the admins have set one, the email you get will say how to ask them for a login.'
 ```
 
 (Amendment 07 to the acceptance test carries the third paragraph and the second wording: the owner's answers on #2007 and
