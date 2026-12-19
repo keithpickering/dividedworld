@@ -119,6 +119,9 @@ const pageAll = async () => {
     await waitFor(() => expect(button()?.getAttribute('aria-busy') ?? null).toBeNull());
   }
 };
+/* A tile's children as the stack it holds: each element by its first class, and any text beside them as 'text'. */
+const stackOf = (tile: HTMLElement) =>
+  [...tile.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? 'text' : (n as Element).classList[0]));
 const rows = () => [...lens().querySelectorAll<HTMLElement>('[data-kb-play]')].map((r) => r.getAttribute('data-kb-play')!);
 /**
  * A post's Lens off the thread page, where Go to post leads somewhere (a spun thread's ORIGIN box, the board index): the strip with a `to`, over a store of
@@ -1268,6 +1271,15 @@ describe('As it landed', () => {
     expect(box.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(box).queryByText(/Loading/u)).toBeNull();
     expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
+  });
+
+  test('As it landed holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
+    const { w, k1b } = await landed();
+    vi.spyOn(w.fake, 'playMoment').mockImplementationOnce(() => new Promise(() => {}));
+    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    await userEvent.click(landedButton(k1b));
+    expect(landedButton(k1b)).toHaveAttribute('aria-busy', 'true');
+    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
   });
 
   test('a moment that does not load shows nothing in the post and says so plainly under the button, which is pressed again to ask again', async () => {
@@ -2725,6 +2737,19 @@ describe('taking a back back', () => {
     await userEvent.click(take);
     expect(take).toHaveAttribute('aria-busy', 'true');
     await act(async () => { release(); });
+  });
+
+  test('Take back holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
+    width(false);
+    const w = mine();
+    vi.spyOn(w.fake, 'takeBack').mockImplementation(() => new Promise(() => {}));
+    open(w);
+    await openBack(4);
+    const take = takeButton()!;
+    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    await userEvent.click(take);
+    expect(take).toHaveAttribute('aria-busy', 'true');
+    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
   });
 
   test('says the refusal in plain words, and stays open', async () => {

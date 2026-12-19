@@ -1,4 +1,3 @@
 # Amendments
 
-(None yet. A test found wrong is an amendment, `amendments/<NN>-<test file's base name>`, with a line here:
-`<NN> <target> (Task <n>): <reason>`.)
+01 e2e/lens-action-loader.acceptance.spec.ts (Task 1): the height case compared the busy As it landed with Spin thread "in the same row", taking the row's tiles as one height; they are not on the base. The foot's grid puts Spin thread in a grid row with React, whose 44px `min-height` stretches it, while As it landed sits in the next grid row at the Lens's 36px (`.kb-lens .kb-kit-tile` outranks `.kb-lens-row-foot .kb-kit-tile`'s 44px), busy or at rest, before and after this task. The case now reads the busy tile's height against the second row's As it landed at rest, which keeps the spec's "one line, no jump"; the uneven tiles are a design question (PR #2034).

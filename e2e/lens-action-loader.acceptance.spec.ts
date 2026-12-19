@@ -2,9 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * The Lens's actions load with the loader alone (docs/plans/2026-12-19-moment-plate-plan.md, Task 1). A busy As it landed holds its label and its loader in one stack:
- * the tile keeps the one line of its neighbors and the width it has at rest, the label is hidden (its box kept), and the loader stands centered where the label was.
+ * the tile keeps the one line and the width it has at rest, the label is hidden (its box kept), and the loader stands centered where the label was.
  * Story: `boards-01-lens--as-it-landed-loading` (post #41's Lens open on Whoops!, the top play's As it landed pressed, its moment's read never answering) at 1440 × 1120.
- * The first row's tile is the busy one; the second row's is at rest, and is the width and the label opacity the busy tile is held to.
+ * The first row's tile is the busy one; the second row's is at rest, and is the height, the width and the label opacity the busy tile is held to.
  */
 test.use({ bypassCSP: true });
 
@@ -26,11 +26,13 @@ async function open(page: Page): Promise<void> {
 
 const box = async (el: Locator) => (await el.boundingBox())!;
 
-test("The busy tile's height equals the height of the Spin thread tile in the same row", async ({ page }) => {
+/* Amendment 01: Spin thread shares its grid row with React (44px) and is stretched to it, while As it landed sits in the next grid row, 36px busy or at rest;
+   so the one line the busy tile keeps is read against the same tile at rest in the second row. */
+test("The busy tile's height equals the height of the As it landed tile in the second row, which is at rest", async ({ page }) => {
   await open(page);
   const busy = await box(landed(rows(page).first()));
-  const spin = await box(rows(page).first().getByRole('button', { name: 'Spin thread' }));
-  expect(Math.abs(busy.height - spin.height)).toBeLessThanOrEqual(TOL);
+  const rest = await box(landed(rows(page).nth(1)));
+  expect(Math.abs(busy.height - rest.height)).toBeLessThanOrEqual(TOL);
 });
 
 test("The busy tile's width equals the width of the As it landed tile in the second row, which is at rest", async ({ page }) => {
