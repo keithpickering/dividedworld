@@ -35,7 +35,7 @@ vi.mock('./toys/index.ts', async () => {
         <button type="button" onClick={() => setCta(null)}>toy restores</button>
         <button type="button" onClick={spawn}>toy spawns</button>
         <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, null)}>toy launches bare</button>
-        <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, <i data-flown="" />)}>toy launches</button>
+        <button type="button" onClick={() => { const f = (window as { __toyFrom?: { left: number; top: number } }).__toyFrom ?? { left: 40, top: 30 }; launch?.({ left: f.left, top: f.top, width: 50, height: 40, right: f.left + 50, bottom: f.top + 40, x: f.left, y: f.top, toJSON: () => ({}) } as DOMRect, <i data-flown="" />); }}>toy launches</button>
       </div>
     );
   };
@@ -661,7 +661,7 @@ describe('AdFlock: followed', () => {
 
 describe('AdFlock: an ad with a toy', () => {
   const toyAd = (key: string, extra: Partial<Ad> = {}): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' }, ...extra });
-  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; });
+  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; delete (window as { __toyFrom?: unknown }).__toyFrom; });
 
   test('a toy ad is a large window that draws its toy\'s stage in place of its art, and its empty text is not drawn', async () => {
     pool.ads = [toyAd('toy')];
@@ -762,6 +762,72 @@ describe('AdFlock: an ad with a toy', () => {
       expect(air.querySelector('.dw-adflock-flight')).toBeNull();
       expect(vi.getTimerCount()).toBe(0);
     } finally { vi.useRealTimers(); }
+  });
+
+  /** Launches the toy from a box at (`left`, `top`) in a layer whose own corner stands at (`at.x`, `at.y`), and returns the flight and a way to read its transform after `ms` of frames. */
+  async function flown(from: { left: number; top: number }, at: { x: number; y: number }, random: () => number = seeded('flight')) {
+    (window as { __toyFrom?: unknown }).__toyFrom = from;
+    pool.ads = [toyAd('toy')];
+    renderInWorld(<Posted props={propsOf([])} gap={20} above={20} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 1 } } as never, chance: { random, seed: () => 0 } });
+    const go = await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    const base = rectOf;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.classList.contains('dw-adflock-air') ? { x: at.x, y: at.y, left: at.x, top: at.y, right: at.x + 300, bottom: at.y + 200, width: 300, height: 200, toJSON: () => ({}) } : base(this);
+    });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    fireEvent.click(go);
+    const flight = document.querySelector<HTMLElement>('.dw-adflock-flight')!;
+    const at1 = (ms: number): { x: number; y: number } => {
+      act(() => { vi.advanceTimersByTime(ms); });
+      const m = /translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\)/.exec(flight.style.transform)!;
+      return { x: Number(m[1]), y: Number(m[2]) };
+    };
+    return { flight, at1 };
+  }
+
+  test('a flight starts where the toy\'s box stands in the air layer (the box less the layer\'s own corner)', async () => {
+    try {
+      const { flight } = await flown({ left: 40, top: 30 }, { x: 10, y: 20 });
+      expect(flight.style.left).toBe('30px');
+      expect(flight.style.top).toBe('10px');
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a flight leaves toward the side border nearer to the middle of its box, quickly, and rises first', async () => {
+    try {
+      /* A box whose middle (165) is on the right half of a layer 300 wide, near its top: it goes right at about the lid's speed, and up. */
+      const right = await flown({ left: 140, top: 30 }, { x: 0, y: 0 });
+      const a = right.at1(150);
+      expect(a.x).toBeGreaterThan(18);
+      expect(a.y).toBeLessThan(0);
+      vi.useRealTimers();
+      cleanup();
+      delete (window as { __toyFrom?: unknown }).__toyFrom;
+      const left = await flown({ left: 40, top: 30 }, { x: 0, y: 0 });
+      expect(left.at1(150).x).toBeLessThan(-18);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('the landing\'s take is drawn from the flight\'s own generator: across launches both takes come up', async () => {
+    const takes = new Set<string>();
+    for (let i = 0; i < 10; i++) {
+      heard.plays.length = 0;
+      try {
+        await flown({ left: 40, top: 30 }, { x: 0, y: 0 }, () => (i + 0.5) / 10);
+        act(() => { vi.advanceTimersByTime(LANDING_MS); });
+        for (const p of heard.plays) if (p.key.startsWith('steel-chair.can-settle-')) takes.add(p.key);
+      } finally { vi.useRealTimers(); cleanup(); }
+    }
+    expect([...takes].sort()).toEqual(['steel-chair.can-settle-1', 'steel-chair.can-settle-2']);
+  });
+
+  test('the air layer is placed as the flock layer is in a content area too (no row)', () => {
+    pool.ads = [ad('a', null)];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const air = document.querySelector<HTMLElement>('.dw-adflock-air')!;
+    const flock = document.querySelector<HTMLElement>('.dw-adflock-layer')!;
+    expect(flock.style.width).not.toBe('');
+    for (const k of ['left', 'top', 'width', 'height'] as const) expect(air.style[k], k).toBe(flock.style[k]);
   });
 
   test('a flight in the air ends with the effect: its frame loop is cancelled', async () => {

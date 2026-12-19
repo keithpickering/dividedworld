@@ -52,6 +52,27 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
 });
 
+describe('the picture', () => {
+  const head = (): HTMLElement => ([...document.querySelectorAll<HTMLElement>('div.dw-wig-part')].at(-1))!;
+
+  test('the calm head alternates its two frames as time goes on', () => {
+    mount();
+    const seen = new Set<string>();
+    for (let t = 0; t < 700; t += FRAME) { advance(FRAME); seen.add(head().style.backgroundPosition); }
+    expect(seen).toEqual(new Set([`${-28 * 2}px ${-190 * 2}px`, `${-52 * 2}px ${-190 * 2}px`]));
+  });
+
+  test('the head is drawn over the first segment, that over the second, and the feet under all', () => {
+    mount();
+    const z = (el: Element): number => Number((el as HTMLElement).style.zIndex);
+    const levels = [1, 2, 3, 4].map((k) => z(seg(k)));
+    expect(levels).toEqual([...levels].sort((a, b) => b - a));
+    expect(new Set(levels).size).toBe(4);
+    expect(z(head())).toBeGreaterThan(levels[0]!);
+    expect(z(document.querySelector('div.dw-wig-part')!)).toBeLessThan(levels[3]!);
+  });
+});
+
 describe('the segments', () => {
   test('there are four buttons, labeled "Wiggler segment k of 4", none pressed, and the head is not one', () => {
     mount();
