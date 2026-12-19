@@ -1,5 +1,5 @@
 /**
- * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): one tab of the Lens's panel, opened from "Report" in a post's
+ * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): the one view of the Lens's panel, opened from "Report" in a post's
  * foot links and from "Appeal" in a filed visit's tab. Their words are the glass's plain voice; the Mod's own are quoted as its words.
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
@@ -81,13 +81,33 @@ describe('the report form', () => {
     return { w, panel };
   }
 
-  test('opens the Lens\'s panel with one tab, "Report post #2", focused, and says who judges it and the verdicts in plain words', async () => {
+  test('opens the Lens\'s panel on the heading "Report post #2", the body focused, and says who judges it and the verdicts in plain words', async () => {
     const { panel } = await opened();
-    const tabs = within(panel).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Report post #2']);
-    expect(tabs[0]).toHaveFocus();
+    expect(within(panel).queryAllByRole('tab')).toHaveLength(0);
+    expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('Report post #2');
+    expect(within(panel).getByRole('region', { name: 'Report post #2' })).toHaveFocus();
     await waitFor(() => expect(panel).toHaveTextContent('Your report is public: it names Pipewrench, and anyone can react to it. The Clerk, on General\'s beat, judges it now: a visit, dismissed, or it backfires onto Pipewrench\'s latest post.'));
     expect(panel).toHaveTextContent('If the Mod cannot judge it, or judges it a visit and none can open, your Aura comes back.');
+  });
+
+  test('the bar holds a Spinner beside the heading while the read is out and none once it has landed, and never an All button, even where a row would overflow', async () => {
+    const w = world();
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    let release!: () => void;
+    const real = w.fake.reportsLeft.bind(w.fake);
+    vi.spyOn(w.fake, 'reportsLeft').mockImplementation((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
+    open(w);
+    await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
+    const panel = await dialog('Report this post');
+    const head = within(panel).getByRole('heading', { level: 2 });
+    expect(head).toHaveClass('kb-lens-form-title', 'kb-glass-display');
+    expect(head.parentElement!.querySelector('.kb-spinner')).not.toBeNull();
+    expect(panel.querySelector('.kb-lens-all')).toBeNull();
+    await act(async () => { release(); });
+    await within(panel).findByRole('textbox');
+    expect(within(panel).getByRole('heading', { level: 2 }).parentElement!.querySelector('.kb-spinner')).toBeNull();
+    expect(panel.querySelector('.kb-lens-all')).toBeNull();
   });
 
   test('a judgment that failed says plainly that the Aura came back and the report can be made again, and keeps the reason', async () => {
@@ -105,7 +125,7 @@ describe('the report form', () => {
     await waitFor(() => expect(within(panel).getByRole('status')).toHaveTextContent('heard and dismissed'));
   });
 
-  test('the Report tab is busy while the quota and the judge are read; its form then enters whole, with both in its first render', async () => {
+  test('the Report panel is busy while the quota and the judge are read; its form then enters whole, with both in its first render', async () => {
     const w = world();
     open(w);
     let release!: () => void;
@@ -113,14 +133,14 @@ describe('the report form', () => {
     vi.spyOn(w.fake, 'reportsLeft').mockImplementation((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
     await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
     const panel = await dialog('Report this post');
-    expect(within(panel).getByRole('tab')).toHaveAttribute('aria-busy', 'true');
+    expect(within(panel).getByRole('region', { name: /^(Report post #2|Appeal)$/u })).toHaveAttribute('aria-busy', 'true');
     expect(within(panel).queryByRole('textbox')).toBeNull();
     await act(async () => { release(); });
     await within(panel).findByRole('textbox');
     /* No wait after the form is there: the quota and the judge came with it. */
     expect(panel).toHaveTextContent('Pipewrench has 3 reports left today.');
     expect(panel).toHaveTextContent('The Clerk, on General\'s beat, judges it now');
-    expect(within(panel).getByRole('tab')).not.toHaveAttribute('aria-busy');
+    expect(within(panel).getByRole('region', { name: 'Report post #2' })).not.toHaveAttribute('aria-busy');
   });
 
   test('has the reason field with its count, the price from the settings, and the reports the mask has left today', async () => {
@@ -255,11 +275,11 @@ describe('the report form', () => {
     expect(within(await article(2)).getByRole('button', { name: 'Report' })).toHaveFocus();
   });
 
-  test('passes axe with its tab open, and reached by keyboard alone', async () => {
+  test('passes axe with its form open, and reached by keyboard alone', async () => {
     const { panel } = await opened();
     const bad = await axeViolations(panel);
     expect(bad, describeViolations(bad)).toEqual([]);
-    await userEvent.tab();
+    expect(within(panel).getByRole('region', { name: 'Report post #2' })).toHaveFocus();
     await userEvent.tab();
     expect(within(panel).getByRole('textbox')).toHaveFocus();
   });
@@ -283,17 +303,18 @@ describe('the appeal form', () => {
     return { w, panel };
   }
 
-  test('is the same panel, with one tab, "Appeal", focused, and says the punishment, the price and the terms', async () => {
+  test('is the same panel, headed "Appeal", the body focused, and says the punishment, the price and the terms', async () => {
     const { panel } = await opened();
-    expect(within(panel).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Appeal']);
-    expect(within(panel).getByRole('tab')).toHaveFocus();
+    expect(within(panel).queryAllByRole('tab')).toHaveLength(0);
+    expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('Appeal');
+    expect(within(panel).getByRole('region', { name: 'Appeal' })).toHaveFocus();
     await waitFor(() => expect(panel).toHaveTextContent('The punishment: Rule 2: No double posting, a minor breach, 2 points on Pipewrench\'s warn bar, dropping off'));
     expect(panel).toHaveTextContent('The Clerk hears it, or whoever has taken his place. It is refunded if overturned. It may be upheld, reduced, or increased by up to 2 warn points. One appeal per filing, and your plea is public.');
     expect(within(panel).getByRole('button', { name: 'Appeal · 0.50 Aura' })).toBeInTheDocument();
     expect(within(panel).getByRole('textbox', { name: 'Your plea (public)' })).toHaveAccessibleDescription('0 of 1000');
   });
 
-  test('the Appeal tab is read before it shows: the punishment is in the first render of the form', async () => {
+  test('the Appeal form is read before it shows: the punishment is in the first render of the form', async () => {
     const w = filed();
     open(w);
     await userEvent.click(await within(await article(3)).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
@@ -304,7 +325,7 @@ describe('the appeal form', () => {
     vi.spyOn(w.fake, 'act').mockImplementation((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
     await userEvent.click(within(visitPanel).getByRole('button', { name: 'Appeal · 0.50 Aura' }));
     const panel = await dialog('Appeal on this post');
-    expect(within(panel).getByRole('tab')).toHaveAttribute('aria-busy', 'true');
+    expect(within(panel).getByRole('region', { name: /^(Report post #2|Appeal)$/u })).toHaveAttribute('aria-busy', 'true');
     expect(panel).not.toHaveTextContent('Reading the punishment');
     await act(async () => { release(); });
     await within(panel).findByRole('textbox');
@@ -362,7 +383,7 @@ describe('the appeal form', () => {
     expect((await w.fake.log()).appeals).toHaveLength(0);
   });
 
-  test('passes axe with its tab open', async () => {
+  test('passes axe with its form open', async () => {
     const { panel } = await opened();
     await waitFor(() => expect(panel).toHaveTextContent('The punishment:'));
     const bad = await axeViolations(panel);
