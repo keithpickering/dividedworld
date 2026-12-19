@@ -170,3 +170,10 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
   }
 });
+
+test('the sponge\'s drag is the one slot that rings a plate, and the music the only slots that loop from a point', () => {
+  const drag = sounds.slots.find((s) => s.key === 'sponge.drag');
+  assert.deepEqual(drag?.resonance, { baseHz: 260, decayS: 0.9, damping: 0.6, aspect: 0.62, wet: 0.3 });
+  assert.deepEqual(sounds.slots.filter((s) => s.resonance !== undefined).map((s) => s.key), ['sponge.drag']);
+  assert.deepEqual(sounds.slots.filter((s) => s.loopFrom !== undefined).map((s) => [s.key, s.loopFrom]), [['adflock.mayhem', 13.715692], ['adflock.overdrive', 13.717891]]);
+});
