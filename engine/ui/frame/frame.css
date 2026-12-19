@@ -2252,10 +2252,10 @@ button.kb-hud-secret:hover {
 
 /*
  * The phone's bell, Menu and hand are one kind of box, 48 tall, sized by their contents with the xs step either side, in the cluster's one
- * row (`.kb-hud-side`). The least width is 48px for the bell and Menu (one rule, so the two stay one width: each holds a 22px glyph, so the
- * least width, not the padding, sets them, issue #2043) and 60px for the hand, whose words are wider. The bell and Menu were two (the bell a fixed
- * 52 by 48 from board 05-phone.html, Menu sized by this rule), which made them a few pixels apart (issue #2018); the bell is this rule's now, so the two are one width. The
- * box is its border's: the bell is a link, whose box is its content's unless a rule says otherwise, and Menu and the hand are buttons,
+ * row (`.kb-hud-side`). The bell and Menu were once sized apart (the bell a fixed 52 by 48 from board 05-phone.html, Menu by this rule),
+ * which made them a few pixels apart (issue #2018); both are sized here now. The least width is 60px for the hand, whose words are wider,
+ * and 48px for the bell and Menu, by the one rule below so the two stay one width: each holds a 22px glyph, so the least width, not the
+ * padding, sets them (issue #2043). The box is its border's: the bell is a link, whose box is its content's unless a rule says otherwise, and Menu and the hand are buttons,
  * whose box the browser makes their border's, so one width on the two measured different boxes.
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-alerts,
@@ -2269,7 +2269,7 @@ button.kb-hud-secret:hover {
   padding: 0 var(--kb-glass-space-xs);
 }
 
-/* The bell and Menu are 48 by 48, by this one rule: they stay one width, and the hand keeps its 60px. */
+/* The bell and Menu: 48px, one rule so they stay one width. */
 :where(:root[data-kb-layout='phone']) :is(.kb-hud-alerts, .kb-hud-menu) {
   min-width: 48px;
 }

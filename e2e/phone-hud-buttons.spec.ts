@@ -169,7 +169,8 @@ for (const width of [320, 360, 412, 768]) {
 /*
  * The cluster is as wide as its armed state, so the picker beside it is what is left of the row: at every phone width the demo's
  * longest mask name, Pipewrench, still stands whole in it, with a card armed and without (the owner's answer on #2018 took the
- * armed cap to 8rem for this). Read every 2px from 320 to 430 (issue #2043), the band where the avatar is not drawn below 372 and comes back at 372, and the picker is narrowest (96px at 320 and at 372).
+ * armed cap to 8rem for this). Read every 2px from 320 to 430 (issue #2043): the avatar is drawn from 372px up, and the picker is narrowest
+ * at 320 and at 372 (96px).
  */
 async function brokenName(page: Page, name: string) {
   await expect(page.locator('.kb-hud-picked')).toHaveText(name);
@@ -215,12 +216,14 @@ for (const armed of [false, true]) {
  * The bell and Menu are 48px square on every phone (the least width of a finger's target; Hand keeps 60), and where the avatar is not
  * drawn (below 372px) the picker starts at the bar's content edge, taking the empty avatar column (issue #2043).
  */
-test('phone 360px, 100% text: the bell and Menu are 48 by 48, and the picker starts at the bar content edge where the avatar is hidden', async ({ page }) => {
-  await open(page, PAGES['a count on the bell'], 360, '100');
-  const r = await read(page);
-  expect(r.alerts, 'the bell is shown').not.toBeNull();
-  near(r.alerts!.width, 48, 'the bell is 48px wide');
-  near(r.menu.width, 48, 'Menu is 48px wide');
-  expect(await page.locator('.kb-hud-avatar').evaluate((e) => getComputedStyle(e).display)).toBe('none');
-  near(r.picker.left, r.start, "the picker's left edge is the bar's content edge");
-});
+for (const size of ['100', '200'] as const) {
+  test(`phone 360px, ${size}% text: the bell and Menu are 48 by 48, and the picker starts at the bar content edge where the avatar is hidden`, async ({ page }) => {
+    await open(page, PAGES['a count on the bell'], 360, size);
+    const r = await read(page);
+    expect(r.alerts, 'the bell is shown').not.toBeNull();
+    near(r.alerts!.width, 48, 'the bell is 48px wide');
+    near(r.menu.width, 48, 'Menu is 48px wide');
+    expect(await page.locator('.kb-hud-avatar').evaluate((e) => getComputedStyle(e).display)).toBe('none');
+    near(r.picker.left, r.start, "the picker's left edge is the bar's content edge");
+  });
+}
