@@ -138,4 +138,20 @@ describe('the keygen toy', () => {
     mount({ still: true });
     expect((screen.getByText(toy.scroller).closest('.dw-ad-kg-scroll') as HTMLElement).className).toContain('is-still');
   });
+  test('a run in flight stops when the toy turns still: no more steps, no ad, no timer', () => {
+    const m = mount();
+    m.press();
+    expect(played.keys).toEqual(['adflock.blip']);
+    m.view.rerender(<KeygenToy toy={toy} ad={ad} reduced={false} random={() => 0} still={true} spawn={m.spawn} setCta={m.setCta} />);
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => { vi.advanceTimersByTime(STEP_MS * 10); });
+    expect(played.keys).toEqual(['adflock.blip']);
+    expect(m.spawn).not.toHaveBeenCalled();
+  });
+
+  test('the log and the bar are named by the logo', () => {
+    mount();
+    expect(screen.getByRole('log', { name: toy.logo })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: toy.logo })).toBeTruthy();
+  });
 });

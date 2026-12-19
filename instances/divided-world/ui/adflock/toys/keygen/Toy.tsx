@@ -1,7 +1,8 @@
 /**
  * The keygen (docs/plans/2026-12-19-adflock-toys-design.md, section 5.2): a cracked-software window whose GENERATE crawls a log a line at a time to an error, and opens another ad.
  * The name typed into its field lives in this component's state and goes nowhere: the toy makes no request. The clock is one timer set to the next step's moment (a busy thread holds
- * many flocks, so nothing here runs a frame loop), cleared when the toy goes. In a version's still no clock runs and GENERATE does nothing.
+ * many flocks, so nothing here runs a frame loop), cleared when the toy goes. In a version's still no clock runs and GENERATE does nothing; a run in flight
+ * when the toy turns still ends where it stands.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useSound } from '../../../../../../engine/ui/audio/sound.ts';
@@ -49,13 +50,20 @@ export default function KeygenToy({ toy, ad, reduced, still, spawn, setCta }: To
     setCta({ words: ad.cta, press: generate });
     return () => setCta(null);
   }, [setCta, ad.cta, generate]);
-  useEffect(() => () => { if (run.current.timer !== null) clearTimeout(run.current.timer); }, []);
+  /* A run belongs to the toy as it was drawn: when it turns still, its log changes or it goes, the run ends where it stands, with no step, sound or ad after. */
+  useEffect(() => () => {
+    const r = run.current;
+    if (r.timer !== null) clearTimeout(r.timer);
+    run.current = { startedAt: null, shown: 0, done: true, timer: null };
+  }, [still, lines]);
+  useEffect(() => { setView({ shown: 0, progress: 0 }); }, [still, lines]);
 
   const nameId = `${ids}-name`;
   const auraId = `${ids}-aura`;
+  const logoId = `${ids}-logo`;
   return (
     <div className="dw-ad-stage dw-ad-kg">
-      <div className="dw-ad-kg-logo">{toy.logo}</div>
+      <div className="dw-ad-kg-logo" id={logoId}>{toy.logo}</div>
       <div className="dw-ad-kg-sub">{toy.byline}</div>
       <div className={`dw-ad-kg-scroll${reduced || still ? ' is-still' : ''}`}><span>{toy.scroller}</span></div>
       <div className="dw-ad-kg-row">
@@ -66,10 +74,10 @@ export default function KeygenToy({ toy, ad, reduced, still, spawn, setCta }: To
         <label htmlFor={auraId}>{toy.auraLabel}</label>
         <input id={auraId} type="text" value={toy.aura} readOnly />
       </div>
-      <div className="dw-ad-kg-bar" role="progressbar" aria-label={toy.logo} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(view.progress * 100)}>
+      <div className="dw-ad-kg-bar" role="progressbar" aria-labelledby={logoId} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(view.progress * 100)}>
         <i style={{ width: `${view.progress * 100}%` }} />
       </div>
-      <div className="dw-ad-kg-log" role="log">{toy.log.slice(0, view.shown).map((line, i) => <div key={i}>{line}</div>)}</div>
+      <div className="dw-ad-kg-log" role="log" aria-labelledby={logoId}>{toy.log.slice(0, view.shown).map((line, i) => <div key={i}>{line}</div>)}</div>
     </div>
   );
 }
