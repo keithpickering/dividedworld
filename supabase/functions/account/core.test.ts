@@ -510,10 +510,16 @@ test('the variant email with no reply-to address is still sent: the no-reply wor
   assert.equal(m.to, 'a@example.test');
   assert.equal(m.replyTo, null);
   assert.equal(m.subject, 'About signing in here');
-  assert.match(m.text, /will not reach anyone right now/);
+  assert.match(m.text, /this email has no reply address yet/);
   assert.doesNotMatch(m.text, /reply to this email/i);
-  assert.match(m.html, /will not reach anyone right now/);
+  assert.match(m.html, /this email has no reply address yet/);
   assert.equal(m.idempotencyKey, 'kayfabb-door-k');
+});
+
+test('where the settings could not be read (replyTo undefined) the variant email is not sent: neither wording is known to be true then', async () => {
+  const sent: import('../../../engine/system/mail.ts').MailMessage[] = [];
+  await variantMail(undefined, async (m) => { sent.push(m); }, () => 'k', THEME)('a@example.test');
+  assert.deepEqual(sent, []);
 });
 
 test('the variant email goes to the address with the admins as reply-to, the variant subject, a text body, an html body and a door idempotency key', async () => {

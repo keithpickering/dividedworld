@@ -29,7 +29,7 @@ const variant = (third: string): Required<ConductWords> => ({
 
 const DOOR_WORDS: Readonly<Record<DoorTemplate, Required<ConductWords>>> = {
   variantAddress: variant('If you have never made an account here, reply to this email from this address and say you are a different person. An admin can let this address have a login of its own; then ask for a code again.'),
-  variantAddressNoReply: variant('If you have never made an account here, replying to this email will not reach anyone right now. Ask for a code again later; once the admins have a reply address set, the email you get will say how to ask them for a login.'),
+  variantAddressNoReply: variant('If you have never made an account here, this email has no reply address yet. Ask for a code again later; once the admins have set one, the email you get will say how to ask them for a login.'),
 };
 
 /** The variant email, in the wording its template names. No slots: any fact given throws. */

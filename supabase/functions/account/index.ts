@@ -34,7 +34,8 @@ Deno.serve(async (request) => {
   const service = postgrest({ url: env.url, key: env.secret });
   // The settings once per request. Where the rows cannot be read the door's defaults hold (and say so), so a sign-in never fails on them.
   let door: NonNullable<DoorDeps['door']> = DEFAULT_DOOR;
-  let replyTo: string | null = null;
+  // undefined until the settings are read: variantMail sends nothing while it is unknown whether an admin address is set.
+  let replyTo: string | null | undefined;
   try {
     const settings = (await withDatabaseSettings(chooseInstance(Deno.env.get('KAYFABB_PROFILE')), service)).settings;
     door = doorOf(settings);
@@ -48,7 +49,7 @@ Deno.serve(async (request) => {
     door,
     ip: ipFrom(door.ipHeader, request.headers),
     secret: ipSecretOf(Deno.env.get('DOOR_IP_SECRET'), env.secret),
-    // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins; with no admin address the email is still sent, in the wording with no reply line.
+    // The same mailer and reply-to the mail function uses (mail/handler.ts), so "reply to this email" reaches the admins; with no admin address the email is still sent, in the wording with no reply line; with the settings unread it is not sent.
     sendVariant: variantMail(replyTo, (message) => resendMailer({ env: (name) => Deno.env.get(name) }).send(message), () => crypto.randomUUID(), mailTheme),
     player: (token) => postgrest({ url: env.url, key: env.publishable, bearer: token }),
     clock,

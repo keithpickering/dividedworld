@@ -281,16 +281,19 @@ export function ipSecretOf(own: string | undefined, secret: string): string {
  * `replyTo` is the instance's admin address. Where it is not set the mail is still sent, in the wording with no reply line
  * ('variantAddressNoReply') and with `replyTo: null`, which the mailer sends as no reply-to header at all (the interface's way to say none): the form promised nothing about whether a code was coming, so the
  * address's owner must always get an email, and "reply to this email" would reach no one.
+ * `replyTo` undefined means the settings could not be read, so whether an address is set is unknown and neither wording is
+ * known to be true: nothing is sent (the asker sees the same answer either way, and asks again).
  * The mailer, the key and the theme come from the edge; `mail` is the door's variant mail unless a test gives another.
  */
 export function variantMail(
-  replyTo: string | null,
+  replyTo: string | null | undefined,
   send: (message: MailMessage) => Promise<unknown>,
   key: () => string,
   theme: MailTheme,
-  mail: Mail = renderDoorMail(replyTo === null ? 'variantAddressNoReply' : 'variantAddress'),
+  mail: Mail = renderDoorMail(replyTo == null ? 'variantAddressNoReply' : 'variantAddress'),
 ): (address: string) => Promise<void> {
   return async (address) => {
+    if (replyTo === undefined) return;
     await send({ to: address, replyTo, subject: mail.subject, text: renderText(mail), html: renderHtml(theme, mail, { goTemplate: false }), idempotencyKey: `kayfabb-door-${key()}` });
   };
 }
