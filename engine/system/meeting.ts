@@ -80,6 +80,11 @@ export const PITCH_INTEREST_MOST = 120;
 /** A pitch the meeting made for a persona to start a thread, repaired. */
 export interface PlannedPitch { readonly staff: string; readonly board: string; readonly subject: string; readonly interest: string; readonly source: string | null }
 
+/** The words that tell the meeting where a move lands (the move places design). */
+export const MOVE_PLACE_WORDS =
+  'Each move lands as a post. Say where in "place": the id of a thread you were given, when the move answers something said in that thread, or "staff" for a thread of its own on the staff board, when it reaches beyond one thread. '
+  + 'Your bundle lands in one place, which you name in "bundle_place" with your staff. For a request you fulfill, "here" lands its move in the request\'s thread and "staff" on the staff board.';
+
 /* --------------------------------------------------------------------------------- the rule ---- */
 
 /**
@@ -205,6 +210,8 @@ function fieldRules(asked: boolean): Record<string, Rule> {
             why: whyRule,
             // The post the move lands with, in the speaker's voice. Optional in both forms, and never a reason to drop a move: `repairLandingLine` trims it.
             line: { type: 'string', optional: true },
+            // Where the move lands (the move places design): a thread id the meeting was shown, or "staff". Asked of every move, blank or "staff" for the staff board; optional in the rule, and `repairAnswer` keeps a shown thread and records any other, never dropping the move.
+            place: opt({ type: 'string', maxLength: 64 }, !asked),
           },
         },
       },
@@ -221,6 +228,8 @@ function fieldRules(asked: boolean): Record<string, Rule> {
     },
     // Optional in both: a blank successor has no convention (its `why` must be non-empty), so no successor is said by leaving it out.
     successor: { type: 'object', optional: true, fields: { boss: { type: 'string', maxLength: 80 }, why: { type: 'string', maxLength: WHY_MOST, minLength: 1 } } },
+    // Where the Boss's own bundle lands, named with the staff (the move places design): optional in both forms, so a Boss with no bundle says nothing, and `repairAnswer` keeps a shown thread and records any other.
+    bundle_place: { type: 'string', maxLength: 64, optional: true },
     // One order for each Mod on staff (Mod Bots design, section 2). Optional: an answer that leaves a Mod out leaves its beat and order as they were
     // (the database carries them). An order's `memory` is no longer asked for; one that arrives is stripped by the shape pass and ignored, never a reason to reject a paid answer.
     orders: {
@@ -261,6 +270,8 @@ function fieldRules(asked: boolean): Record<string, Rule> {
               id: { type: 'number' },
               ruling: { type: 'enum', values: ['fulfill', 'reject'] },
               line: { type: 'string' },
+              // Where a fulfilled request's move lands: here (the request's thread) or staff (the staff board). Optional in both forms; `repairAnswer` records any other word.
+              place: { type: 'enum', values: ['here', 'staff'], optional: true },
               move: {
                 type: 'object',
                 optional: true,
@@ -290,7 +301,7 @@ function fieldRules(asked: boolean): Record<string, Rule> {
 
 /**
  * The meeting is a few structured calls (provider schemas design, section 4), because the whole answer cannot compile as one schema: the moves
- * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line, is 38 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own minutes,
+ * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line and place, is 39 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own minutes,
  * with the beats it plays, its farewell and its handoff. Each part names the fields it answers and the user message
  * that asks for it; the first's ends the first message, and the others say which part is next and that the earlier answers stand. `MEETING_RULE`
  * is built from this list, so a field in no part or in two is red in meeting.test.ts ("Two lists that must agree are one list").
@@ -298,7 +309,7 @@ function fieldRules(asked: boolean): Record<string, Rule> {
 export const MEETING_PARTS = [
   { key: 'moves', fields: ['moves', 'inherited'], ask: 'Hold your meeting. This first turn is your moves: answer moves and inherited.' },
   { key: 'bundle', fields: ['bundle', 'successor'], ask: 'Your moves stand as you answered them. This turn is your bundle and your successor: answer bundle if you compose one and successor if you name one, and leave out whichever you do not.' },
-  { key: 'staff', fields: ['orders', 'patrols', 'points', 'requests', 'pitch'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, requests if any wait for your ruling, and pitch if a persona has a thread worth pitching.' },
+  { key: 'staff', fields: ['bundle_place', 'orders', 'patrols', 'points', 'requests', 'pitch'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, requests if any wait for your ruling, pitch if a persona has a thread worth pitching, and bundle_place if you composed a bundle: the id of a thread you were given, or "staff".' },
   { key: 'self', fields: ['minutes', 'beats', 'farewell', 'handoff', 'recap'], ask: 'Your moves, bundle and staff stand as you answered them. This last turn is yourself: answer the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.' },
 ] as const satisfies readonly { readonly key: string; readonly fields: readonly string[]; readonly ask: string }[];
 
@@ -552,6 +563,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
       ...kinds,
       'In a move\'s params and demand, every field is written; a field the move\'s kind does not use is written blank (empty text, or 0) and is ignored.',
       `A move's go_live_at is a time (ISO 8601) from now to a day from now; a structural move is held at least ${s.structuralHoldHours} hours whatever you ask. Its expires_in_hours is from ${s.moveExpiryLeastHours} hours to ${Math.min(phase.numbers.moveExpiryMostDays, s.moveExpiryMostDays) * 24} hours. Its why is one line, at most ${WHY_MOST} characters, in your own words; the admins read it.`,
+      MOVE_PLACE_WORDS,
       `${BUNDLE_WORDS} Answer one in "bundle" as {name, parts: [{role, kind, params, demand, go_live_at, expires_in_hours, why}]}, every field of a part written (blank where unused: empty text, or 0, and a demand of an empty kind): at most ${s.bundleMostParts} parts, each a move of a kind above with its own reason (a part takes a demand, a go_live_at and expires_in_hours as any move does, where its kind needs them). A bundle costs one move for each of its parts. A part that makes a board may have a role, a short key of your own; a later part's board, into or fallback may be the text "role:" and that key (role:<key>) to mean the board the earlier part makes; otherwise it is a board's id, or blank.`,
     ].join('\n'),
     ...beatsText(f.beats ?? [], s.titleMaxLength),
@@ -850,6 +862,8 @@ export interface PlannedMove {
   /** The post the move lands with, written ahead in the Boss's voice (repaired: cut, tokens stripped); null when none, and the stock line stands in. */
   readonly line: string | null;
   readonly structural: boolean;
+  /** The thread the move lands in (lowercase), or null: a thread of its own on the staff board. */
+  readonly place: string | null;
 }
 
 export interface Profile {
@@ -961,6 +975,8 @@ export interface PlannedRequest {
   /** Set only for a fulfill: the move as `boss_move_queue` reads it. */
   readonly move: { readonly kind: string; readonly params: Readonly<Record<string, unknown>>; readonly expires_in_hours: number; readonly why: string } | null;
   readonly line: string | null;
+  /** The thread the request's move lands in (lowercase), or null: the staff board. */
+  readonly place: string | null;
 }
 
 /** A patrol the Boss scheduled: a Mod on staff and the time (ISO 8601), today. */
@@ -1116,10 +1132,17 @@ function readLooseFields(raw: unknown): {
       delete out['line'];
       trims.push({ path: `${path}.line`, predicate: 'isString', before: 1, after: 0 });
     }
+    // A place is never a reason to lose the move either: one that is not text is left out (no place), recorded as any other place that is not a thread is.
+    if (path.startsWith('moves[') && one['place'] !== undefined && one['place'] !== null && typeof one['place'] !== 'string') {
+      delete out['place'];
+      trims.push({ path: `${path}.place`, predicate: 'isShownThread', before: 1, after: 0 });
+    }
     if (refusals[0]) into.set(index, refusals[0]);
     return out;
   };
   const value: Record<string, unknown> = { ...a };
+  // The bundle's place likewise: not text, it is left out so the answer is never lost to it. It is recorded only beside a bundle of its own (`repairAnswer` reads it as given).
+  if (a['bundle_place'] !== undefined && a['bundle_place'] !== null && typeof a['bundle_place'] !== 'string') delete value['bundle_place'];
   if (Array.isArray(a['moves'])) value['moves'] = a['moves'].map((m, i) => readMove(m, `moves[${i}]`, refused, i, false));
   // A request's move is read as a move is: only its kind's own params, and a wrong type in one refuses the move by name (its fulfill then becomes a reject).
   if (Array.isArray(a['requests'])) {
@@ -1224,7 +1247,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
   // One move, or one part of the Boss's bundle (`inBundle`: a board a part makes may be named by its role, which is kept as written). Returns the move, or undefined once what is wrong with it
   // is recorded. What it counts (a slot moved, a pull, a character in a group move) it counts for the whole answer. `wrong` is a value of the wrong type in one of the kind's own fields,
   // found before the shape pass (`readLooseFields`): the move is refused by name, the answer stands.
-  const planMove = (m: Record<string, unknown>, path: string, inBundle: boolean, wrong?: { path: string; predicate: string }): PlannedMove | undefined => {
+  const planMove = (m: Record<string, unknown>, path: string, inBundle: boolean, wrong?: { path: string; predicate: string }): Omit<PlannedMove, 'place'> | undefined => {
     const kind = moveKind(String(m['kind']));
     if (!kind || !kind.askable) return drop(`${path}.kind`, `oneOf(${ASKABLE_MOVE_KINDS.map((k) => k.key).join(', ')})`);
     // A kind the Boss does not use yet is not one it may name: the same bound the phases put on a permaban, per persona.
@@ -1412,9 +1435,18 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
       structural: kind.structural,
     };
   };
+  // A place (the move places design): a shown thread, lowercased, or none. Blank and "staff" are the staff board and say nothing; anything else is no place, recorded at `path` as isShownThread.
+  const placeOf = (given: unknown, path: string): string | null => {
+    if (given === undefined || given === null) return null;
+    const t = typeof given === 'string' ? given.trim().toLowerCase() : undefined;
+    if (t === '' || t === 'staff') return null;
+    if (t !== undefined && c.threads.has(t)) return t;
+    trims.push({ path, predicate: 'isShownThread', before: 1, after: 0 });
+    return null;
+  };
   ((a['moves'] ?? []) as Record<string, unknown>[]).forEach((m, i) => {
     const planned = planMove(m, `moves[${i}]`, false, read.refused.get(i));
-    if (planned) kept.push(planned);
+    if (planned) kept.push({ ...planned, place: placeOf(m['place'], `moves[${i}].place`) });
   });
   const affordable = Math.max(0, Math.floor(c.bank));
   const moves = cut('moves', kept, affordable);
@@ -1444,7 +1476,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
   };
   const playBeat = (beat: ShownBeat['beat'], slots: unknown, why: string, path: string): boolean => {
     if (!beat.bundle) {
-      bundles.push({ name: '', beat: beat.key, parts: [], cost: 0 });
+      bundles.push({ name: '', beat: beat.key, parts: [], cost: 0, place: null });
       return true;
     }
     const filled = fillBundle(beat.bundle, slots, why, fill, path);
@@ -1455,7 +1487,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     }
     const roleOrder = dependencyOrder(filled.parts.map((p) => ({ role: p.role, makes: p.kind === 'createBoard', needs: ownRoles(p.params) })));
     if (roleOrder.moved) trims.push({ path: `${path}.parts`, predicate: 'dependencyOrder', before: 1, after: 1 });
-    bundles.push({ name: beat.bundle.name, beat: beat.key, parts: roleOrder.order.map((i) => filled.parts[i]!), cost: 0 });
+    bundles.push({ name: beat.bundle.name, beat: beat.key, parts: roleOrder.order.map((i) => filled.parts[i]!), cost: 0, place: null });
     return true;
   };
   const beatAnswers = a['beats'];
@@ -1585,7 +1617,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     const paid = parts.slice(0, room);
     if (paid.length < parts.length) trims.push({ path: 'bundle.parts', predicate: 'withinBank', before: parts.length, after: paid.length });
     if (paid.length > 0) {
-      bundles.push({ name: own.name, beat: null, parts: paid, cost: paid.length });
+      bundles.push({ name: own.name, beat: null, parts: paid, cost: paid.length, place: placeOf(record(raw)['bundle_place'], 'bundle_place') });
       composedCost = paid.length;
     }
   }
@@ -1623,7 +1655,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     const has = r['move'] !== undefined && r['move'] !== null;
     if (r['ruling'] === 'reject') {
       if (has) trims.push({ path: `${path}.move`, predicate: 'noMove', before: 1, after: 0 });
-      requests.push({ id, ruling: 'reject', move: null, line });
+      requests.push({ id, ruling: 'reject', move: null, line, place: null });
       return;
     }
     // A fulfill. The move is repaired against what the bank can still pay; the first thing wrong with it is the reason it is a reject.
@@ -1655,11 +1687,16 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
       );
       // The line was written for a grant; posted under a refusal it would say the opposite of what happened, so it is dropped and the stock refusal stands.
       if (line !== null) trims.push({ path: `${path}.line`, predicate: 'grantLineNotPosted', before: line.length, after: 0 });
-      requests.push({ id, ruling: 'reject', move: null, line: null });
+      requests.push({ id, ruling: 'reject', move: null, line: null, place: null });
       return;
     }
     requestCost++;
-    requests.push({ id, ruling: 'fulfill', move: repaired.move, line });
+    // "here" is the request's own thread; "staff", blank or none is the staff board; any other word is no place.
+    const said = typeof r['place'] === 'string' ? r['place'].trim().toLowerCase() : r['place'];
+    let place: string | null = null;
+    if (said === 'here') place = own.thread.toLowerCase();
+    else if (said !== undefined && said !== null && said !== '' && said !== 'staff') trims.push({ path: `${path}.place`, predicate: 'isPlace', before: 1, after: 0 });
+    requests.push({ id, ruling: 'fulfill', move: repaired.move, line, place });
   });
 
   // Orders (Mod Bots design, sections 2 and 3). An order for a key not on staff, a board that is not a board, a board already in an earlier order are each dropped and recorded; an allowance is made whole, clamped to what a Mod may hold, and then the total is cut from

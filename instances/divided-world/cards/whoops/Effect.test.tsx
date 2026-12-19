@@ -997,6 +997,14 @@ describe('what the ink covers, and what a screen reader is given', () => {
     expect(covers.at(-1), 'a layer washed clean says it covers nothing').toBeNull();
   });
 
+  /* Its `reading` is `covers` made faster (`coversReading`), not a judgment of its own: so the engine judges a Whoops! post once, for a selection and a screen reader alike, with no press re-judge and no hold (Effects.tsx `splits`). */
+  test('its cover says its reading is only a faster at, so the engine does not split the post', () => {
+    const { root } = mount();
+    const cover = coverOf(root)!;
+    expect(cover.reading).toBeTypeOf('function');
+    expect(cover.readingIsFasterAt).toBe(true);
+  });
+
   test('at is true over a splat\'s center and false over a point a stroke washed', () => {
     const { frame, root } = mount();
     const ink = inkOf(0);

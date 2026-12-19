@@ -391,3 +391,16 @@ test('a trophy given this season is found whatever the case of the key (one norm
   const trophies = { boss: [{ key: 'Pet-Rock', name: 'Pet', belt: false, holder: null, holderName: null }], barred: new Set<string>(), given: new Set([`pet-rock:${who.toLowerCase()}`]) };
   assert.deepEqual(k.check!({ trophy: 'Pet-Rock', character: who }, { ...machineLimits(), trophies }), { path: 'trophy', predicate: 'notGivenThisSeason' });
 });
+
+test('every kind has a short title naming the thing and what was done to it, with no role and no template', () => {
+  for (const k of MOVE_KINDS) {
+    assert.equal(typeof k.title, 'string', k.key);
+    assert.ok(k.title.length > 0 && k.title.length <= 20, `${k.key}: ${k.title}`);
+    assert.ok(k.title.split(' ').length <= 3, `${k.key}: ${k.title}`);
+    assert.doesNotMatch(k.title, /[{}]/, k.key);
+    assert.match(k.title, /^[A-Z][a-z]*( [a-z]+){0,2}$/, `${k.key}: ${k.title}`);
+  }
+  assert.equal(new Set(MOVE_KINDS.map((k) => k.title)).size, MOVE_KINDS.length, 'no two kinds share a headline');
+  assert.equal(moveKind('renameBoard')?.title, 'Board renamed');
+  assert.equal(moveKind('awardTrophy')?.title, 'Trophy awarded');
+});

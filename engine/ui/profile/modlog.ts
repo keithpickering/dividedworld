@@ -15,9 +15,12 @@ const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 /** The post's number a row is about, or null where the row could not say. */
 export const postOf = (r: Pick<MoveLogRow, 'params'>): number | null => num(r.params['post']);
 
-/** The catalog's plain label of a move kind, as a clause ("moved a thread"); a kind this build has no words for is said plainly. Never a model's words. */
+/**
+ * The catalog's plain label of a move kind, as a clause with no actor ("moved a thread", "renamed this board"); a kind this build has no words for is said plainly. Never a model's words.
+ * A label is a template on the actor's role (`{role} renamed this board`); the log's sentence already says who acted, so the role is left out rather than filled (#1956).
+ */
 function moveClause(kind: string | null): string {
-  const label = kind === null ? undefined : moveKind(kind)?.label;
+  const label = (kind === null ? undefined : moveKind(kind)?.label)?.replace(/^\{role\}\s+/, '');
   return label ? label.charAt(0).toLowerCase() + label.slice(1) : 'made a move';
 }
 

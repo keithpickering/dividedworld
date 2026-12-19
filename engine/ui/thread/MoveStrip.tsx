@@ -3,7 +3,8 @@
  * (visually hidden, and first) says all of it once to a screen reader, so the tag and the plate are hidden; the move's own line, the link up to the move and
  * the Act's date are read.
  */
-import type { ReactElement, ReactNode } from 'react';
+import { useRef, type ReactElement, type ReactNode } from 'react';
+import { useFloat } from '../glass/useFloat.ts';
 import type { MoveStripCard } from './move-card.ts';
 import './move-band.css';
 
@@ -18,8 +19,10 @@ export interface MoveStripProps {
 }
 
 export function MoveStrip({ strip, line, toMove, meta }: MoveStripProps): ReactElement {
+  const root = useRef<HTMLDivElement>(null);
+  useFloat(root);
   return (
-    <div className="kb-move-strip" data-kb-strip={strip.kind}>
+    <div ref={root} className="kb-move-strip" data-kb-strip={strip.kind}>
       <p className="kb-move-strip-said kb-visually-hidden">{strip.said}</p>
       <span className="kb-move-strip-tag" aria-hidden="true">{strip.tag}</span>
       <span className="kb-move-strip-plate" aria-hidden="true">{strip.plate}</span>

@@ -1,0 +1,12 @@
+diff --git a/engine/system/chatter.ts b/engine/system/chatter.ts
+index 2b3c325f..76378f8e 100644
+--- a/engine/system/chatter.ts
++++ b/engine/system/chatter.ts
+@@ -91,6 +91,7 @@ export interface RulingFacts {
+   readonly office: 'boss' | 'mod';
+   readonly mod?: ModMoveContext;
+   readonly boss?: BossMoveContext;
++  readonly thread?: string;
+ }
+ 
+ /**

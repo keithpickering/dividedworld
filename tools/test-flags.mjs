@@ -57,6 +57,16 @@ try {
   red('poison: a Lifts: line in the second-to-last PR instead of the last', { [ENGINE]: registry({ cool: PLAN }), [PLAN]: plan({ flags: 'cool', tasks: [{ pr: '1', lifts: 'cool' }, { pr: '2' }] }) }, 'cool');
   red('poison: one name in the engine\'s registry and an instance\'s', { [ENGINE]: registry({ cool: PLAN }), [DW]: registry({ cool: PLAN }), [PLAN]: GOOD }, 'cool', ENGINE, DW);
 
+  /* The fifth poison: the highest-numbered PR must follow every other PR, directly or through others. */
+  red(
+    'poison: the lifting PR 3 follows only PR 1, so PR 2 may land after it',
+    { [ENGINE]: registry({ cool: PLAN }), [PLAN]: plan({ flags: 'cool', tasks: [{ pr: '1' }, { pr: '2, after 1' }, { pr: '3, after 1', lifts: 'cool' }] }) },
+    'cool', PLAN, '2',
+  );
+  check('a lifting PR 3 after 1 and 2, with PR 2 after none, passes', run({ [ENGINE]: registry({ cool: PLAN }), [PLAN]: plan({ flags: 'cool', tasks: [{ pr: '1' }, { pr: '2, after none' }, { pr: '3, after 1, 2', lifts: 'cool' }] }) }).length === 0);
+  check('a lifting PR 3 that follows PR 2 which follows PR 1 passes (transitive)', run({ [ENGINE]: registry({ cool: PLAN }), [PLAN]: plan({ flags: 'cool', tasks: [{ pr: '1' }, { pr: '2, after 1' }, { pr: '3, after 2', lifts: 'cool' }] }) }).length === 0);
+  check('a plain 1, 2, 3 plan passes', run({ [ENGINE]: registry({ cool: PLAN }), [PLAN]: plan({ flags: 'cool', tasks: [{ pr: '1' }, { pr: '2' }, { pr: '3', lifts: 'cool' }] }) }).length === 0);
+
   /* Decided. */
   {
     const got = run({ [ENGINE]: registry({ cool: PLAN }) });

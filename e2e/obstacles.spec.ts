@@ -14,7 +14,7 @@ import { SMOKE } from '../instances/divided-world/ui/hot-box/smoke.ts';
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it. A poison plants the defect in the page and never removes the card or skips the action: the case fails at the
  * assertion its comment names. Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'rest-px', 'copy-all', 'spans-open', 'tip-measured', 'load-unheard'] as const;
+const POISON_KEYS = ['gate-stuck', 'gate-open', 'sweep-closes', 'rest-px', 'copy-all', 'spans-open', 'tip-measured', 'load-unheard', 'select-reading'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/obstacles.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
@@ -138,6 +138,251 @@ test.describe('Hot Box on a phone', () => {
     const one = await slogTyped(out);
     for (let i = 0; i < 10; i++) await page.touchscreen.tap(at.x, at.y);
     await expect.poll(() => slogTyped(out), { message: 'ten more taps type more' }).toBeGreaterThan(one);
+  });
+});
+
+/** The first `word` in the post's words, scrolled to the middle of the viewport: its middle, and its left and right edges, in viewport px. */
+const wordPoint = (page: Page, word: string) => wordsBox(page).evaluate((root, word) => {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const i = (n.nodeValue ?? '').indexOf(word);
+    if (i < 0) continue;
+    n.parentElement!.scrollIntoView({ block: 'center' });
+    const r = document.createRange();
+    r.setStart(n, i);
+    r.setEnd(n, i + word.length);
+    const b = r.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right };
+  }
+  throw new Error(`"${word}" is not in the post's words`);
+}, word);
+
+/** The piece of words at a point as the browser has it: whether a selection leaves it out (its computed `user-select`) and whether a screen reader is kept from it (`aria-hidden`). */
+const pieceAt = (page: Page, p: { x: number; y: number }) => page.evaluate((p) => {
+  const piece = document.caretRangeFromPoint(p.x, p.y)?.startContainer.parentElement?.closest('[data-kb-at]');
+  if (!piece) throw new Error('no piece of words at the point');
+  const style = getComputedStyle(piece);
+  return { unselectable: (style.userSelect || style.webkitUserSelect) === 'none', unread: piece.getAttribute('aria-hidden') === 'true' };
+}, p);
+
+/** The defect of issue #1936: a selection judged by `reading`, as Tab and a screen reader are, so the words a pointer's clearing shows are held out of it. */
+const plantSelectReading = (page: Page) => plant(page, 'select-reading', () => { const s = document.createElement('style'); s.textContent = '[data-kb-unread] { -webkit-user-select: none !important; user-select: none !important; }'; document.head.append(s); }, undefined);
+
+/**
+ * Hot Box, a mouse, a selection (issue #1936): a selection is judged by `at`, as a press is, so a drag that starts where the mouse has cleared the smoke selects the words it shows, which a screen reader still
+ * does not hear (the pointer's clearings never count for reading), and a word far from the clearing stays out of a selection.
+ * Poison `select-reading`: the words a screen reader does not hear are held out of a selection too. The selection's assertion goes red: nothing is selected.
+ */
+test('Hot Box: a drag that starts in the mouse\'s clearing selects the words it shows, and a word under the smoke stays out of a selection', async ({ page }) => {
+  await open(page, [HOT_BOX], SMOKE_WORDS, DESK);
+  await plantSelectReading(page);
+  const p = await wordPoint(page, 'contest');
+  await settled(page, { loops: true });
+  /* From just inside the word's first letter, where the mouse comes to rest and holds its clearing, to just past its last. */
+  const start = { x: p.left + 1, y: p.y };
+  await page.mouse.move(start.x - 30, start.y, { steps: 4 });
+  await page.mouse.move(start.x, start.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.down();
+  await page.mouse.move(p.right + 2, p.y, { steps: 8 });
+  await page.mouse.up();
+  const selected = await page.evaluate(() => getSelection()?.toString() ?? '');
+  expect(selected, 'a drag in the clearing selects the words it shows').toContain('contest');
+  expect(await pieceAt(page, p), 'the clearing\'s words are selectable and still not read out').toEqual({ unselectable: false, unread: true });
+  const far = await wordPoint(page, 'slopes');
+  expect((await pieceAt(page, far)).unselectable, 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
+});
+
+/**
+ * Hot Box, a mouse, a select-all (issue #1949, 2): a press judges a selection against the clearing it lands in, and that judgment is not left standing once the clearing has closed. A selection begun any other way (here
+ * Ctrl+A, long after the press) is judged again as it starts, so the smoke that has rolled back over the word keeps it out of the selection.
+ * Unpoisoned, it is red on the defect itself: with no judgment at a selection's start, the word's piece stays selectable from the press.
+ */
+test('Hot Box: a select-all once the mouse\'s clearing has closed leaves the smoke-covered word out of the selection', async ({ page }) => {
+  await open(page, [HOT_BOX], SMOKE_WORDS, DESK);
+  const p = await wordPoint(page, 'contest');
+  await settled(page, { loops: true });
+  /* The mouse rests on the word and presses there without dragging: the press is judged in its clearing, so the word is drawn selectable. */
+  await page.mouse.move(p.x - 30, p.y, { steps: 4 });
+  await page.mouse.move(p.x, p.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.down();
+  await page.mouse.up();
+  expect((await pieceAt(page, p)).unselectable, 'the press drew the word in its clearing selectable').toBe(false);
+  /* The clearing goes: the pointer leaves the row while the mouse stays where it is, and the clearing and its wake roll shut (as the link case does). */
+  await article(page).locator('.kb-act-grid').first().evaluate((grid) => { grid.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); });
+  await page.waitForTimeout(SMOKE.roll + SMOKE.wake + 500);
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  await page.keyboard.press('Control+a');
+  expect((await pieceAt(page, p)).unselectable, 'a select-all made once the clearing has closed leaves the word under the smoke out').toBe(true);
+});
+
+/**
+ * Hot Box, a mouse, a selection the clearing closes under (issue #1949, the owner's answer): Hot Box's cover says its `reading` is a faster `at` once nothing a pointer opened is open, so the post stops being split as the clearing
+ * rolls shut. The stretch the selection lies on waits as it did while the post was split, so the words selected in the clearing stay selected when the mouse has gone and the clearing has closed.
+ * Red where a post that stops being split draws its one judgment at once: the selection's pieces are re-cut under the smoke and the selection is lost.
+ */
+test('Hot Box: words selected in the mouse\'s clearing stay selected once the mouse has gone and the clearing has closed', async ({ page }) => {
+  await open(page, [HOT_BOX], SMOKE_WORDS, DESK);
+  const p = await wordPoint(page, 'contest');
+  await settled(page, { loops: true });
+  const start = { x: p.left + 1, y: p.y };
+  await page.mouse.move(start.x - 30, start.y, { steps: 4 });
+  await page.mouse.move(start.x, start.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.down();
+  await page.mouse.move(p.right + 2, p.y, { steps: 8 });
+  await page.mouse.up();
+  const selected = await page.evaluate(() => getSelection()?.toString() ?? '');
+  expect(selected).toContain('contest');
+  /* The mouse goes off the post (as it would to a menu), and the clearing and its wake roll shut. */
+  await page.mouse.move(5, 5, { steps: 6 });
+  await article(page).locator('.kb-act-grid').first().evaluate((grid) => { grid.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); });
+  await page.waitForTimeout(SMOKE.roll + SMOKE.wake + 500);
+  expect(await page.evaluate(() => getSelection()?.toString() ?? ''), 'the selection is unchanged').toBe(selected);
+  /* Let go, the post settles to its one judgment: the word is under the smoke again. */
+  await page.evaluate(() => { getSelection()?.removeAllRanges(); });
+  await expect.poll(async () => (await pieceAt(page, p)).unselectable, { message: 'once the selection has gone the smoke covers the word again' }).toBe(true);
+});
+
+/** A thread of `MANY` posts, each under its own Hot Box, opened in the app. Returns once every post's smoke is judged. */
+const MANY = 6;
+const MANY_TAG = (i: number) => `MANY-HOT-BOX-POST-${i}`;
+const manyBoxes = (page: Page) => page.locator('article', { has: page.locator('.dw-hotbox') }).locator('[data-kb-words-box]');
+async function openMany(page: Page) {
+  await page.setViewportSize(DESK);
+  quiet(page);
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  const thread = await page.evaluate(({ n, tags }) => {
+    const w = globalThis as E2eWindow;
+    const fake = w.__kbFake;
+    const { characters } = w.__kbDemo;
+    const made = fake.seed.thread('general', characters.spritey, 'Many smokes', 'The thread the smokes are on.');
+    const caster = fake.seed.character(fake.seed.account('many-caster', { seasoned: true }), 'Casty', 'face');
+    for (let i = 0; i < n; i++) {
+      const post = fake.seed.post(made.thread, characters.spritey, `${tags[i]} The physics in the original engine were never the problem, and the contest entries all used the defaults.`);
+      fake.seed.card(caster, post, 'hot-box', { layer: 2, live: true, config: { color: '#ff69b4' }, message: 'Many', id: `00000000-0000-4000-8000-0000000d${String(i).padStart(4, '0')}`, ends: new Date(Date.now() + 3 * 86_400_000).toISOString(), at: Date.now() });
+    }
+    return made.thread;
+  }, { n: MANY, tags: Array.from({ length: MANY }, (_, i) => MANY_TAG(i)) });
+  await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+  await expect(manyBoxes(page)).toHaveCount(MANY, { timeout: 20_000 });
+  await expect.poll(() => manyBoxes(page).evaluateAll((boxes) => boxes.filter((b) => b.querySelector('[data-kb-covered]')).length), { timeout: 20_000 }).toBe(MANY);
+}
+/** Starts a selection in the document and counts, for each post's words box, the measures (`Range.getClientRects`) a judgment of its words made while the start was heard. */
+const judgedOnStart = (page: Page) => page.evaluate(() => {
+  const boxes = [...document.querySelectorAll('article')].filter((a) => a.querySelector('.dw-hotbox')).map((a) => a.querySelector('[data-kb-words-box]')!);
+  const counts = new Map<Element, number>();
+  const measure = Range.prototype.getClientRects;
+  Range.prototype.getClientRects = function (this: Range) {
+    const n = this.commonAncestorContainer;
+    const box = (n instanceof Element ? n : n.parentElement)?.closest('[data-kb-words-box]');
+    if (box) counts.set(box, (counts.get(box) ?? 0) + 1);
+    return measure.call(this);
+  };
+  try { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); } finally { Range.prototype.getClientRects = measure; }
+  return boxes.map((b) => counts.get(b) ?? 0);
+});
+
+/**
+ * Hot Box, a page of posts nobody has touched (issue #1949, option (b), the owner's named case): each post's cover says its `reading` is a faster `at`, so no post is split and a selection's start judges none of them. A post
+ * with a live clearing (the mouse resting on it) is split, and it alone is judged again as the selection starts.
+ * Red where every Hot Box post is split: each is judged at every selection's start.
+ */
+test('Hot Box: a page of untouched Hot Box posts pays nothing on selectstart, and a post with a live clearing still re-judges', async ({ page }) => {
+  await openMany(page);
+  await settled(page, { loops: true });
+  expect(await judgedOnStart(page), 'no untouched post is judged').toEqual(Array.from({ length: MANY }, () => 0));
+  const live = 2;
+  const box = manyBoxes(page).nth(live);
+  await box.scrollIntoViewIfNeeded();
+  const r = (await box.boundingBox())!;
+  /* Straight to the post, crossing no other: one move there, then a few within it. */
+  await page.mouse.move(r.x + r.width / 3, r.y + r.height / 2, { steps: 1 });
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 4 });
+  await page.waitForTimeout(200);
+  const counts = await judgedOnStart(page);
+  expect(counts[live], 'the post with a live clearing is judged again').toBeGreaterThan(0);
+  expect(counts.filter((_, i) => i !== live), 'and none of the others').toEqual(Array.from({ length: MANY - 1 }, () => 0));
+});
+
+/**
+ * Hot Box on a phone, a selection (issue #1936): a long-press that lands in a clearing an earlier touch left open is judged when it lands, so the words there are selectable when the browser's own selection
+ * begins, and a word under the smoke is not. A headless Chromium makes no selection from a long-press at all (with no cover either), so this reads what the renderer drew once the second touch landed, which is what the
+ * browser's selection then follows; dragging a selection's handles is checked on a device.
+ * Poison `select-reading`: as above. The second assertion goes red: the clearing's words are held out of a selection.
+ */
+test.describe('Hot Box on a phone, selecting', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('a long-press in a clearing an earlier touch left open lands on selectable words, and smoke far from it does not', async ({ page }) => {
+    await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+    await plantSelectReading(page);
+    const p = await wordPoint(page, 'contest');
+    await settled(page, { loops: true });
+    expect((await pieceAt(page, p)).unselectable, 'a word under the smoke is held out of a selection').toBe(true);
+    await page.touchscreen.tap(p.x, p.y);
+    await page.waitForTimeout(300);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
+    const landed = await pieceAt(page, p);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(landed, 'the long-press lands on words that can be selected, still not read out').toEqual({ unselectable: false, unread: true });
+    const far = await wordPoint(page, 'slopes');
+    expect((await pieceAt(page, far)).unselectable, 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
+  });
+
+  /*
+   * Issue #1949, the owner's answer: a first touch on a post nobody has touched opens a clearing, which makes the post split partway through the press. The press was noted as it landed, so the post is judged with its stamp then,
+   * and the clearing the press itself opened does not make the words under it selectable for the selection it starts.
+   * Red where a post that becomes split partway through a press is judged with no stamp: the press's own clearing counts.
+   */
+  test('a first long-press on an untouched post does not make selectable the words its own clearing opens', async ({ page }) => {
+    await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+    const p = await wordPoint(page, 'contest');
+    await settled(page, { loops: true });
+    expect((await pieceAt(page, p)).unselectable).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
+    await page.waitForTimeout(300);
+    const landed = await pieceAt(page, p);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(landed.unselectable, 'the words under the press\'s own clearing stay out of its selection').toBe(true);
+  });
+
+  /* The same with a finger that drifts a few px while it is held: the clearing that moves with it, and its wake, are still the press's own when the words are judged again during the press. */
+  test('a first long-press that drifts a few px does not make selectable the words its own clearing opens', async ({ page }) => {
+    await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+    const p = await wordPoint(page, 'contest');
+    await settled(page, { loops: true });
+    expect((await pieceAt(page, p)).unselectable).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x - 4, y: p.y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p.x - 2, y: p.y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: p.x, y: p.y }] });
+    await page.waitForTimeout(300);
+    /* Something judges the words again while the finger is down (a picture in the words loading, which the engine hears in capture): the drifted clearing is judged as the press's own. */
+    await wordsBox(page).evaluate((box) => { box.firstElementChild!.dispatchEvent(new Event('load')); });
+    await page.waitForTimeout(100);
+    const landed = await pieceAt(page, p);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect(landed.unselectable, 'the words under the drifted clearing stay out of its selection').toBe(true);
+  });
+
+  /* Android's long-press: the browser's selection takes the gesture over, so the press gets its pointercancel before that selection's selectstart, which is still the press's own. */
+  test('a first long-press cancelled before its selectstart does not make selectable the words its own clearing opens', async ({ page }) => {
+    await open(page, [HOT_BOX], SMOKE_WORDS, PHONE);
+    const p = await wordPoint(page, 'contest');
+    await settled(page, { loops: true });
+    expect((await pieceAt(page, p)).unselectable).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
+    await page.waitForTimeout(300);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    await wordsBox(page).evaluate((box) => { box.firstElementChild!.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+    await page.waitForTimeout(100);
+    expect((await pieceAt(page, p)).unselectable, 'the words under the cancelled press\'s clearing stay out of its selection').toBe(true);
   });
 });
 

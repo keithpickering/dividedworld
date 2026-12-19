@@ -14,6 +14,12 @@ import type { UiCopy } from '../types.ts';
 import { shortDate } from '../postbit/dates.ts';
 
 /**
+ * The move band's headline for a kind ("Board renamed"): the catalog's title, matched as `moveLabel` matches, and "Move made" for a kind
+ * the catalog lacks. The band (`moveCard`) is its one reader; every sentence about a move reads `moveLabel`, which says who moved.
+ */
+export const moveTitle = (kind: string): string => moveKind(kind)?.title ?? 'Move made';
+
+/**
  * The long label of a move's Act ("The Boss renamed this board"; the glass draws it in capitals), the catalog's template filled with the
  * actor's role (`UiCopy.roleWord`, or a Mod Bot's own role word when Mod Bots move). A kind the catalog lacks is still said plainly.
  */

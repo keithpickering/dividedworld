@@ -692,7 +692,7 @@ const rule = (r: string, extra: Record<string, unknown> = {}) => ({ reply: R1, r
 test('a Mod fulfills with a thread move: kept, expiry 0, the reply named', () => {
   const r = repairRuling(rule('fulfill', { move: moveThread }), modRuling());
   assert.equal(r.dropped, null);
-  assert.deepEqual(r.request, { reply: R1, ruling: 'fulfill', move: { ...moveThread, line: null } });
+  assert.deepEqual(r.request, { reply: R1, ruling: 'fulfill', move: { ...moveThread, line: null, place: null } });
   assert.deepEqual(r.trims, []);
 });
 
@@ -727,7 +727,7 @@ test('a Mod fulfills with conferGroup under the group context: kept; without the
   const conferral = { kind: 'conferGroup', params: { character: WHO, group: 'trial', board: B1 }, expires_in_hours: 48, why: 'Needs a cooling off.' };
   const kept = repairRuling(rule('fulfill', { move: conferral }), modRuling({ groups }));
   assert.equal(kept.dropped, null);
-  assert.deepEqual(kept.request, { reply: R1, ruling: 'fulfill', move: { ...conferral, line: null, demand: { kind: 'apologyAccepted', params: {} } } });
+  assert.deepEqual(kept.request, { reply: R1, ruling: 'fulfill', move: { ...conferral, line: null, place: null, demand: { kind: 'apologyAccepted', params: {} } } });
   const bare = repairRuling(rule('fulfill', { move: conferral }), modRuling());
   assert.deepEqual(bare.request, { reply: R1, ruling: 'confer' });
   assert.ok(bare.dropped !== null);
@@ -777,10 +777,25 @@ test('a reject or a confer carrying a move has the move dropped, noMove, and the
 
 test('a Boss fulfill of a thread move is kept; with bank 0 it becomes a confer naming bank', () => {
   const ok1 = repairRuling(rule('fulfill', { move: moveThread }), bossRuling());
-  assert.deepEqual(ok1.request, { reply: R1, ruling: 'fulfill', move: { ...moveThread, line: null } });
+  assert.deepEqual(ok1.request, { reply: R1, ruling: 'fulfill', move: { ...moveThread, line: null, place: null } });
   const none = repairRuling(rule('fulfill', { move: moveThread }), bossRuling({ bank: 0 }));
   assert.equal(none.request!.ruling, 'confer');
   assert.deepEqual(none.dropped, { path: 'request.move', predicate: 'bank' });
+});
+
+test('a Boss fulfill in a turn given no bank becomes a confer naming bank, and records only that', () => {
+  const none = repairRuling(rule('fulfill', { move: moveThread }), { answering: [R1, R2], office: 'boss' as const });
+  assert.equal(none.request!.ruling, 'confer');
+  assert.deepEqual(none.dropped, { path: 'request.move', predicate: 'bank' });
+  assert.deepEqual(none.trims, [
+    { path: 'request.ruling', predicate: 'fulfillToConfer', before: 1, after: 0 },
+    { path: 'request.move', predicate: 'bank', before: 1, after: 0 },
+  ]);
+});
+
+test('the ruling words list the kinds one may make, comma-separated', () => {
+  const mod = rulingWords({ office: 'mod', allowance: 2, beat: [{ id: B1, name: 'Games' }], daysMost: 3, structuralHoldHours: 24, conferred: CATALOG });
+  assert.match(mod, /of a kind you may make: setRule, /);
 });
 
 test('a Boss fulfill that moves a thread to the board it is on drops move.params.board notAlreadyThere (a move it would spend for nothing)', () => {
@@ -846,7 +861,7 @@ test('a Mod ruling is held by repairModMove: the same move, the same drop', () =
 
 test('repairChatter keeps a repaired request beside the words', () => {
   const r = ok({ words: 'Done.', request: rule('fulfill', { move: moveThread }) }, { ruling: modRuling() });
-  assert.deepEqual(r.answer.request, { reply: R1, ruling: 'fulfill', move: { ...moveThread, line: null } });
+  assert.deepEqual(r.answer.request, { reply: R1, ruling: 'fulfill', move: { ...moveThread, line: null, place: null } });
 });
 
 test('a request block on a turn that was not offered one is dropped, notAsked, and the words stand', () => {
@@ -1180,4 +1195,34 @@ test('a pitch prompt rules block runs straight from the mask line to the note li
   const mask = lines.findIndex((l) => l.startsWith('You cannot know who is behind any character'));
   assert.ok(mask > 0, system);
   assert.match(lines[mask + 1] ?? '', /^You may also leave a note to yourself/);
+});
+
+test('a staff turn\'s request move offers a place, and the schema still passes', () => {
+  for (const office of ['mod', 'boss'] as const) {
+    const schema = chatterSchema({ askedTitle: false, offered: [], ruling: { office } }) as any;
+    assert.deepEqual(schemaProblems(schema), [], office);
+    assert.equal(schema.properties.request.properties.move.properties.place.enum.join(), 'here,staff');
+  }
+});
+
+test('a ruling\'s place is read trimmed and case-insensitively, a non-text place is isPlace, and a boss\'s place needs a thread', () => {
+  const T = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
+  const boards = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+  const mod: ModMoveContext = { allowance: 1, beat: boards, ruleDaysMost: 7, expiryLeastHours: 1, threadBoards: new Map([[T.toLowerCase(), boards[0]!]]) };
+  const boss: BossMoveContext = { bank: 1, threadBoards: new Map([[T.toLowerCase(), boards[0]!]]), expiryLeastHours: 1, moveExpiryMostDays: 7, structuralHoldHours: 24 };
+  const mv = (place: unknown) => ({ reply: 'r1', ruling: 'fulfill', move: { kind: 'moveThread', params: { thread: T.toLowerCase(), board: boards[1] }, expires_in_hours: 0, why: 'Fits.', place } });
+  for (const f of [{ office: 'mod' as const, mod }, { office: 'boss' as const, boss }]) {
+    const facts = { answering: ['r1'], thread: T, ...f };
+    assert.equal(repairRuling(mv(' HERE '), facts).request?.move?.place, T.toLowerCase(), f.office);
+    assert.equal(repairRuling(mv('Staff'), facts).request?.move?.place, null, f.office);
+    const five = repairRuling(mv(5), facts);
+    assert.equal(five.request?.ruling, 'fulfill', f.office);
+    assert.deepEqual(five.trims.filter((t) => /place/.test(t.path)), [{ path: 'request.move.place', predicate: 'isPlace', before: 1, after: 0 }], f.office);
+    for (const thread of [undefined, '', ' ']) {
+      const nowhere = repairRuling(mv('here'), { answering: ['r1'], thread, ...f });
+      assert.equal(nowhere.request?.ruling, 'fulfill', f.office);
+      assert.equal(nowhere.request?.move?.place, null, f.office);
+      assert.deepEqual(nowhere.trims.filter((t) => /place/.test(t.path)), [{ path: 'request.move.place', predicate: 'hasHere', before: 1, after: 0 }], f.office);
+    }
+  }
 });

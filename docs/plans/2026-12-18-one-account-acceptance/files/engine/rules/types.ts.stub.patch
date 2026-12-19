@@ -1,0 +1,15 @@
+diff --git a/engine/rules/types.ts b/engine/rules/types.ts
+index a1932224..4a972ac2 100644
+--- a/engine/rules/types.ts
++++ b/engine/rules/types.ts
+@@ -435,6 +435,10 @@ export interface Settings {
+    * for, how a day's pick is made, and the numbers the pool's other readers share (notes, cards, priority). A starting point each.
+    */
+   readonly pool: PoolSettings;
++  /** STUB (one-account acceptance pack, Task 3): the door's numbers; the build writes the real comment. */
++  readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
++  /** STUB (one-account acceptance pack, Task 3): the link signals' numbers; the build writes the real comment. */
++  readonly linkSignals?: { readonly votes: number; readonly days: number; readonly share: number; readonly networkDays: number };
+   /** The Mod Bots' numbers: allowances, rule lengths, visits, patrols, reports, appeals, tails and the targeting cap. */
+   readonly modBots: ModBotSettings;
+   /** The warn bar and the ban ladder: points by band, how long they last, and how long each ban in a season runs. */

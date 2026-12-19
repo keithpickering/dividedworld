@@ -1,0 +1,104 @@
+{
+  "plan": "docs/plans/2026-12-18-move-places-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0496_move_places.sql"
+    ],
+    "2": [
+      "engine/system/meeting.ts"
+    ],
+    "3": [
+      "supabase/functions/meet/core.ts",
+      "engine/system/meeting.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "4": [
+      "engine/system/judgment.ts",
+      "engine/system/chatter.ts"
+    ],
+    "5": [
+      "supabase/functions/staff/core.ts",
+      "supabase/functions/staff/report.ts",
+      "supabase/functions/chatter/core.ts",
+      "engine/system/judgment.ts",
+      "engine/system/chatter.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0496_move_places.sql",
+      "target": "supabase/migrations/0496_move_places.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0496-move-places.acceptance.sql",
+      "target": "supabase/tests/0496-move-places.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/meeting.ts.stub.patch",
+      "target": "engine/system/meeting.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/beats.ts.stub.patch",
+      "target": "engine/system/beats.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/meeting-place.acceptance.test.ts",
+      "target": "engine/system/meeting-place.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/meet/meet-place.acceptance.test.ts",
+      "target": "supabase/functions/meet/meet-place.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/judgment.ts.stub.patch",
+      "target": "engine/system/judgment.ts",
+      "task": "4",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/chatter.ts.stub.patch",
+      "target": "engine/system/chatter.ts",
+      "task": "4",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/judgment-place.acceptance.test.ts",
+      "target": "engine/system/judgment-place.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/chatter-place.acceptance.test.ts",
+      "target": "engine/system/chatter-place.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/staff/staff-place.acceptance.test.ts",
+      "target": "supabase/functions/staff/staff-place.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/chatter-turn-place.acceptance.test.ts",
+      "target": "supabase/functions/chatter/chatter-turn-place.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    }
+  ]
+}

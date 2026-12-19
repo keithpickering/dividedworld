@@ -56,8 +56,8 @@ test('the bounds on a pitch are 200 characters of subject and 120 of interest', 
   assert.equal(PITCH_INTEREST_MOST, 120);
 });
 
-test('the staff part answers orders, patrols, points, requests and pitch, and its schema holds a pitch object of five strings within the provider\'s 40 properties', () => {
-  assert.deepEqual(MEETING_PARTS.find((p) => p.key === 'staff')!.fields, ['orders', 'patrols', 'points', 'requests', 'pitch']);
+test('the staff part answers bundle_place, orders, patrols, points, requests and pitch, and its schema holds a pitch object of five strings within the provider\'s 40 properties', () => {
+  assert.deepEqual(MEETING_PARTS.find((p) => p.key === 'staff')!.fields, ['bundle_place', 'orders', 'patrols', 'points', 'requests', 'pitch']);
   const schema = partSchema('staff') as any;
   const pitch = schema.properties.pitch;
   assert.equal(pitch.type, 'object');

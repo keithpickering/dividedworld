@@ -3,7 +3,8 @@
  * test draw it the same. It is the event face's own face (EventFace.tsx) for a move: the parts that are the same part keep its class names, so the band finds them
  * as it finds the event face's, and what is a move's own (the chip, its meter, the sub line) is `kb-move-*`. Everything but the sentence, the meta, the move's
  * line, the sub and the controls is hidden from a screen reader, because the sentence (visually hidden, and first) says all of it once. A move has no class, so no
- * class color is drawn here: the chip and the plate are bare steel (move-band.css).
+ * class color is drawn here: the chip and the plate are bare steel (move-band.css). The headline is the kind's short title ("Board renamed", the move band titles
+ * design), never the label: who moved is said in words by the sentence, which reads the label.
  */
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import type { MoveCard } from './move-card.ts';
@@ -36,7 +37,7 @@ export function MoveFace({ card, star, meta, line, controls }: MoveFaceProps): R
             <span className="kb-event-kind" aria-hidden="true">Move</span>
             <span className="kb-event-meta">{meta}</span>
           </div>
-          <div className="kb-event-name" aria-hidden="true" style={{ '--kb-event-word': Math.max(1, ...card.label.split(/\s+/u).map((w) => w.length)) } as CSSProperties}>{card.label}</div>
+          <div className="kb-event-name" aria-hidden="true" style={{ '--kb-event-word': Math.max(1, ...card.title.split(/\s+/u).map((w) => w.length)) } as CSSProperties}>{card.title}</div>
         </div>
       </div>
       <div className="kb-event-story">

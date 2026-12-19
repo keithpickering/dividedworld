@@ -1,0 +1,22 @@
+diff --git a/engine/mail/conduct.ts b/engine/mail/conduct.ts
+index 13964c8a..e7a73418 100644
+--- a/engine/mail/conduct.ts
++++ b/engine/mail/conduct.ts
+@@ -16,7 +16,8 @@
+ import type { Block, Mail } from './types.ts';
+ 
+ export const CONDUCT_TEMPLATES = ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted'] as const;
+-export type ConductTemplate = (typeof CONDUCT_TEMPLATES)[number];
++/* STUB (one-account acceptance pack, Task 4): 'linkFlags' is a template in the type and not yet in the list, and its words are placeholders. The build adds it to the list and writes the Spec's words. */
++export type ConductTemplate = (typeof CONDUCT_TEMPLATES)[number] | 'linkFlags';
+ 
+ export interface ConductWords {
+   readonly subject?: string;
+@@ -128,6 +129,7 @@ export const TEMPLATES: Readonly<Record<ConductTemplate, Template>> = {
+       note: CONDUCT_NOTE,
+     },
+   },
++  linkFlags: { slots: [], words: { subject: 'STUB', preheader: 'STUB', heading: 'STUB', paragraphs: ['STUB'], note: '' } },
+ };
+ 
+ /** The rows the facts block shows, in order, each with the slot that fills it. */

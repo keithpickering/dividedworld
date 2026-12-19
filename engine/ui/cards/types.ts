@@ -221,10 +221,19 @@ export type Written = { readonly text: string } | { readonly waiting: true } | {
  * section 5). It is a model of the cover, never the engine's gate: the engine holds the press gate, the judging of the words, Tab and focus and the copy filter, and a card supplies only this.
  */
 export interface Obscured {
-  /** Covered now at this point (viewport px), for a press, a copy or a quote. Given a press's `timeStamp`, what that press itself opened is left out. */
+  /** Covered now at this point (viewport px), for a press, a selection, a copy or a quote. Given a press's `timeStamp`, what that press itself opened is left out. */
   readonly at: (x: number, y: number, press?: number) => boolean;
-  /** Covered for Tab and a screen reader. Absent means `at`. */
+  /**
+   * Covered for Tab and a screen reader. Absent means `at`. A selection is judged by `at`, not this, unless `readingIsFasterAt` says this is `at` made faster.
+   * What is open to `reading` must also be open to `at`: Tab and a screen reader never get through where a press cannot. The engine relies on it: a link open to `reading` is never judged for selection.
+   */
   readonly reading?: (x: number, y: number) => boolean;
+  /**
+   * Set when `reading` is only a faster form of `at`, not a different judgment: it agrees with `at` but at a rare point (Whoops!'s `coversReading`, which trusts its cells away from a pen line's rim). The engine then judges the
+   * words once, by `reading`, for a selection and a screen reader alike, as for a cover with no `reading`; a press is still asked of `at`. Unset, a `reading` is a different judgment (Hot Box's, the sweep alone), and the engine
+   * judges a selection by `at` and Tab and a screen reader by `reading`.
+   */
+  readonly readingIsFasterAt?: true;
   /** Bumped when `reading` may have changed, so the engine judges the words again. */
   readonly version: number;
 }
