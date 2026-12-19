@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { LinksPage } from '../data/api.ts';
@@ -92,7 +92,7 @@ describe('the outcome form', () => {
     const close = vi.spyOn(fake, 'closeLinkFlag');
     const decide = vi.spyOn(fake, 'decide');
     await userEvent.click(within(await item('7 of 12')).getByRole('button', { name: 'Act on second account' }));
-    expect(await screen.findByRole('form', { name: 'Outcome for the second account' })).toBeInTheDocument();
+    expect(await screen.findByRole('form', { name: /^Outcome for the second account/ })).toBeInTheDocument();
     expect(close).not.toHaveBeenCalled();
     expect(decide).not.toHaveBeenCalled();
   });
@@ -102,7 +102,7 @@ describe('the outcome form', () => {
     const close = vi.spyOn(fake, 'closeLinkFlag');
     const decide = vi.spyOn(fake, 'decide');
     await userEvent.click(within(await item('Signed in from')).getByRole('button', { name: 'Act on second account' }));
-    const form = await screen.findByRole('form', { name: 'Outcome for the second account' });
+    const form = await screen.findByRole('form', { name: /^Outcome for the second account/ });
     await userEvent.click(within(form).getByRole('radio', { name: 'Nudge' }));
     await userEvent.type(within(form).getByLabelText('A note for the player'), 'Hello');
     await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
@@ -115,7 +115,7 @@ describe('the outcome form', () => {
     const fake = open(page());
     const close = vi.spyOn(fake, 'closeLinkFlag');
     await userEvent.click(within(await item('Signed in from')).getByRole('button', { name: 'Act on first account' }));
-    const form = await screen.findByRole('form', { name: 'Outcome for the first account' });
+    const form = await screen.findByRole('form', { name: /^Outcome for the first account/ });
     await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
     expect(await screen.findByText('Pick an outcome.')).toBeInTheDocument();
     await userEvent.click(within(form).getByRole('radio', { name: 'Suspend' }));
@@ -126,5 +126,111 @@ describe('the outcome form', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
     expect(await screen.findByText('Nope.')).toBeInTheDocument();
     expect(close).not.toHaveBeenCalled();
+  });
+});
+
+const VOTES_WORDS = "7 of 12 votes in 14 days went to the second account's characters.";
+
+describe('names and descriptions', () => {
+  test('each flag button is described by its flag\'s sentence, and Remove by its two accounts', async () => {
+    const p = page();
+    open({ ...p, known: [{ a: acct('k1', 'Wren'), b: acct('k2', 'Yarrow'), at: AT }] });
+    await screen.findByText(VOTES_WORDS);
+    for (const name of ['Dismiss', 'Mark as known link', 'Act on first account', 'Act on second account']) {
+      expect(screen.getByRole('button', { name, description: VOTES_WORDS })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'Remove', description: 'Wren Yarrow' })).toBeInTheDocument();
+  });
+
+  test('forms open on two flags differ by the characters of their account', async () => {
+    open(page());
+    await userEvent.click(within(await item('7 of 12')).getByRole('button', { name: 'Act on first account' }));
+    await userEvent.click(within(await item('Signed in from')).getByRole('button', { name: 'Act on second account' }));
+    expect(screen.getByRole('form', { name: 'Outcome for the first account (Mira, Dax)' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Outcome for the second account (Quill)' })).toBeInTheDocument();
+  });
+});
+
+describe('focus', () => {
+  test('opening the form focuses its first radio, and Cancel returns focus to the button that opened it', async () => {
+    open(page());
+    const opener = within(await item('7 of 12')).getByRole('button', { name: 'Act on second account' });
+    await userEvent.click(opener);
+    const form = await screen.findByRole('form', { name: /^Outcome for the second account/ });
+    expect(within(form).getByRole('radio', { name: 'Nudge' })).toHaveFocus();
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('form', { name: /^Outcome/ })).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  test('after Remove, focus goes to the Known links heading', async () => {
+    open({ flags: [], more: false, known: [{ a: acct('k1', 'Wren'), b: acct('k2', 'Yarrow'), at: AT }] });
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await screen.findByText('No known links.');
+    expect(screen.getByRole('heading', { name: 'Known links' })).toHaveFocus();
+  });
+});
+
+describe('a decision and its close', () => {
+  test('when the close fails after decide went through, a second press retries only the close', async () => {
+    const fake = open(page());
+    const decide = vi.spyOn(fake, 'decide');
+    const close = vi.spyOn(fake, 'closeLinkFlag').mockResolvedValueOnce({ ok: false, error: 'try later' });
+    await userEvent.click(within(await item('Signed in from')).getByRole('button', { name: 'Act on first account' }));
+    const form = await screen.findByRole('form', { name: /^Outcome for the first account/ });
+    await userEvent.click(within(form).getByRole('radio', { name: 'Ban' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
+    expect(await screen.findByText(/did not close: try later\. Press Decide again/)).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(2));
+    expect(decide).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText('Signed in from', { exact: false })).toBeNull());
+  });
+
+  test('a suspension passes its end date as an ISO time, and lift passes no note', async () => {
+    const fake = open(page());
+    const decide = vi.spyOn(fake, 'decide');
+    await userEvent.click(within(await item('Signed in from')).getByRole('button', { name: 'Act on first account' }));
+    let form = await screen.findByRole('form', { name: /^Outcome for the first account/ });
+    await userEvent.click(within(form).getByRole('radio', { name: 'Suspend' }));
+    fireEvent.change(within(form).getByLabelText('Suspended until (UTC)'), { target: { value: '2032-01-02T03:04' } });
+    await userEvent.type(within(form).getByLabelText('A note for the player'), 'Cool off');
+    await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith({ account: 'acc-c' }, 'suspend', '2032-01-02T03:04:00.000Z', 'Cool off'));
+    await userEvent.click(within(await item('7 of 12')).getByRole('button', { name: 'Act on first account' }));
+    form = await screen.findByRole('form', { name: /^Outcome for the first account/ });
+    await userEvent.type(within(form).getByLabelText('A note for the player'), 'typed then lifted');
+    await userEvent.click(within(form).getByRole('radio', { name: 'Lift a bar' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Decide' }));
+    await waitFor(() => expect(decide).toHaveBeenCalledWith({ account: 'acc-a' }, 'lift', undefined, undefined));
+  });
+});
+
+describe('more states', () => {
+  test('the more note, and a known link drawn with both accounts', async () => {
+    open({ ...page(), more: true, known: [{ a: acct('k1', 'Wren'), b: acct('k2', 'Yarrow', 'Zinc'), at: AT }] });
+    expect(await screen.findByText(/More flags are waiting than are listed here/)).toBeInTheDocument();
+    const link = screen.getByRole('button', { name: 'Remove' }).closest('li')!;
+    expect(link.textContent).toContain('Wren');
+    expect(link.textContent).toContain('Yarrow, Zinc');
+  });
+
+  test('a failed read says so', async () => {
+    const fake = buildWorld();
+    vi.spyOn(fake, 'linksPage').mockRejectedValue(new Error('down'));
+    renderIn(fake, <LinksScreen />, { path: '/admin/links' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('The page could not be read. Reload it to try again.');
+  });
+
+  test('a refused Remove and a refused Mark as known link are said, and nothing leaves', async () => {
+    const fake = open({ ...page(), known: [{ a: acct('k1', 'Wren'), b: acct('k2', 'Yarrow'), at: AT }] });
+    vi.spyOn(fake, 'removeKnownLink').mockResolvedValue({ ok: false, error: 'no such link' });
+    vi.spyOn(fake, 'closeLinkFlag').mockResolvedValue({ ok: false, error: 'not allowed' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('No such link.')).toBeInTheDocument();
+    expect(screen.getByText('Wren', { exact: false })).toBeInTheDocument();
+    await userEvent.click(within(await item('7 of 12')).getByRole('button', { name: 'Mark as known link' }));
+    expect(await screen.findByText('Not allowed.')).toBeInTheDocument();
+    expect(screen.getByText('7 of 12', { exact: false })).toBeInTheDocument();
   });
 });

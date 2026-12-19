@@ -51,6 +51,7 @@ export function LinksScreen() {
   const [failed, setFailed] = useState(false);
   const [said, setSaid] = useState('');
   const head = useRef<HTMLHeadingElement>(null);
+  const knownHead = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -63,10 +64,10 @@ export function LinksScreen() {
   useEffect(() => { void load(); }, [load]);
 
   /* A close or a removal reads the page again; focus goes to the heading of the list, which the row that held the button has left. */
-  const changed = useCallback(async (words: string) => {
+  const changed = useCallback(async (words: string, to: 'open' | 'known' = 'open') => {
     setSaid(words);
     await load();
-    head.current?.focus();
+    (to === 'known' ? knownHead : head).current?.focus();
   }, [load]);
 
   if (page === undefined && !failed) return <div className="kb-queue" aria-busy="true" />;
@@ -101,7 +102,7 @@ export function LinksScreen() {
             )}
           </CalmRegion>
           <CalmRegion as="section" className="kb-queue-group" aria-labelledby="links-known">
-            <h2 id="links-known" className="kb-queue-group-head kb-glass-display">Known links</h2>
+            <h2 id="links-known" ref={knownHead} tabIndex={-1} className="kb-queue-group-head kb-glass-display">Known links</h2>
             {page.known.length === 0 && <p className="kb-queue-note">No known links.</p>}
             {page.known.length > 0 && (
               <ul className="kb-links-list" aria-labelledby="links-known">
@@ -139,9 +140,12 @@ function useAct(run: () => Promise<{ readonly ok: boolean; readonly error?: stri
   return { busy, refusal, go: () => void go() };
 }
 
-function FlagItem({ flag, onChanged }: { readonly flag: LinkFlag; readonly onChanged: (words: string) => Promise<void> }) {
+function FlagItem({ flag, onChanged }: { readonly flag: LinkFlag; readonly onChanged: (words: string, to?: 'open' | 'known') => Promise<void> }) {
   const { api } = useKayfa();
   const [open, setOpen] = useState<'a' | 'b' | null>(null);
+  const sentenceId = useId();
+  const aButton = useRef<HTMLButtonElement>(null);
+  const bButton = useRef<HTMLButtonElement>(null);
   const dismiss = useAct(() => api.closeLinkFlag(flag.id, 'dismissed'), () => onChanged('Dismissed the flag.'));
   const known = useAct(() => api.closeLinkFlag(flag.id, 'known'), () => onChanged('Marked the pair as a known link.'));
   const toggle = (which: 'a' | 'b') => setOpen(open === which ? null : which);
@@ -149,18 +153,18 @@ function FlagItem({ flag, onChanged }: { readonly flag: LinkFlag; readonly onCha
   return (
     <li className="kb-links-item">
       <Pane as="div" solid cut="none" className="kb-reports-item">
-        <p className="kb-links-sentence">{flagSentence(flag)}</p>
+        <p id={sentenceId} className="kb-links-sentence">{flagSentence(flag)}</p>
         <AccountLine label="First account" account={flag.a} />
         {flag.b !== null && <AccountLine label="Second account" account={flag.b} />}
         <ButtonRow>
-          <GlassButton busy={dismiss.busy} onClick={dismiss.go}>Dismiss</GlassButton>
-          {flag.b !== null && <GlassButton busy={known.busy} onClick={known.go}>Mark as known link</GlassButton>}
-          <GlassButton aria-expanded={open === 'a'} onClick={() => toggle('a')}>Act on first account</GlassButton>
-          {flag.b !== null && <GlassButton aria-expanded={open === 'b'} onClick={() => toggle('b')}>Act on second account</GlassButton>}
+          <GlassButton aria-describedby={sentenceId} busy={dismiss.busy} onClick={dismiss.go}>Dismiss</GlassButton>
+          {flag.b !== null && <GlassButton aria-describedby={sentenceId} busy={known.busy} onClick={known.go}>Mark as known link</GlassButton>}
+          <GlassButton ref={aButton} aria-describedby={sentenceId} aria-expanded={open === 'a'} onClick={() => toggle('a')}>Act on first account</GlassButton>
+          {flag.b !== null && <GlassButton ref={bButton} aria-describedby={sentenceId} aria-expanded={open === 'b'} onClick={() => toggle('b')}>Act on second account</GlassButton>}
         </ButtonRow>
         {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
-        {open === 'a' && <OutcomeForm key="a" flag={flag} which="first" account={flag.a} onChanged={onChanged} onCancel={() => setOpen(null)} />}
-        {open === 'b' && flag.b !== null && <OutcomeForm key="b" flag={flag} which="second" account={flag.b} onChanged={onChanged} onCancel={() => setOpen(null)} />}
+        {open === 'a' && <OutcomeForm key="a" flag={flag} which="first" account={flag.a} onChanged={onChanged} onCancel={() => { setOpen(null); aButton.current?.focus(); }} />}
+        {open === 'b' && flag.b !== null && <OutcomeForm key="b" flag={flag} which="second" account={flag.b} onChanged={onChanged} onCancel={() => { setOpen(null); bButton.current?.focus(); }} />}
       </Pane>
     </li>
   );
@@ -169,7 +173,7 @@ function FlagItem({ flag, onChanged }: { readonly flag: LinkFlag; readonly onCha
 /** The account outcome form: one outcome for one account, a suspension's end date (UTC), a note for the player. Deciding closes the flag as acted. */
 function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
   readonly flag: LinkFlag; readonly which: 'first' | 'second'; readonly account: LinkAccount;
-  readonly onChanged: (words: string) => Promise<void>; readonly onCancel: () => void;
+  readonly onChanged: (words: string, to?: 'open' | 'known') => Promise<void>; readonly onCancel: () => void;
 }) {
   const { api } = useKayfa();
   const id = useId();
@@ -179,6 +183,10 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  /* Once decide has gone through, a second press only retries the close: the outcome is never given twice. */
+  const decidedAlready = useRef(false);
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => { first.current?.focus(); }, []);
   const noteUsed = picked === null || picked !== 'lift';
 
   const submit = async (e: FormEvent) => {
@@ -192,10 +200,13 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
     setBusy(true);
     setRefusal(null);
     try {
-      const decided = await api.decide({ account: account.account as Id }, picked, picked === 'suspend' ? new Date(ends).toISOString() : undefined, noteUsed && words !== '' ? words : undefined);
-      if (!decided.ok) { setRefusal(decided.error); return; }
+      if (!decidedAlready.current) {
+        const decided = await api.decide({ account: account.account as Id }, picked, picked === 'suspend' ? new Date(ends).toISOString() : undefined, noteUsed && words !== '' ? words : undefined);
+        if (!decided.ok) { setRefusal(decided.error); return; }
+        decidedAlready.current = true;
+      }
       const closed = await api.closeLinkFlag(flag.id, 'acted');
-      if (!closed.ok) { setRefusal(`The outcome was recorded, but the flag did not close: ${closed.error}`); return; }
+      if (!closed.ok) { setRefusal(`The outcome was recorded, but the flag did not close: ${closed.error.replace(/[.]?$/u, ".")} Press Decide again to close the flag without deciding twice, or Dismiss it.`); return; }
       await onChanged(`Decided on the ${which} account and closed the flag.`);
     } catch {
       setRefusal('No answer came back. It may have gone through: reload the page and look before you decide again.');
@@ -206,12 +217,12 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
   };
 
   return (
-    <form className="kb-reports-form" aria-label={`Outcome for the ${which} account`} onSubmit={(e) => void submit(e)} noValidate>
+    <form className="kb-reports-form" aria-label={`Outcome for the ${which} account (${names(account)})`} onSubmit={(e) => void submit(e)} noValidate>
       <fieldset className="kb-reports-outcomes">
         <legend>Outcome for the {which} account ({names(account)})</legend>
         {ACCOUNT_OUTCOMES.map(([k, label]) => (
           <label key={k} className="kb-reports-outcome">
-            <input type="radio" name={`${id}-outcome`} checked={picked === k} onChange={() => { setRefusal(null); setPicked(k); }} />
+            <input ref={k === ACCOUNT_OUTCOMES[0][0] ? first : undefined} type="radio" name={`${id}-outcome`} checked={picked === k} onChange={() => { setRefusal(null); setPicked(k); }} />
             {label}
           </label>
         ))}
@@ -237,15 +248,18 @@ function OutcomeForm({ flag, which, account, onChanged, onCancel }: {
   );
 }
 
-function KnownItem({ link, onChanged }: { readonly link: KnownLink; readonly onChanged: (words: string) => Promise<void> }) {
+function KnownItem({ link, onChanged }: { readonly link: KnownLink; readonly onChanged: (words: string, to?: 'open' | 'known') => Promise<void> }) {
   const { api } = useKayfa();
-  const remove = useAct(() => api.removeKnownLink(link.a.account, link.b.account), () => onChanged('Removed the known link.'));
+  const accountsId = useId();
+  const remove = useAct(() => api.removeKnownLink(link.a.account, link.b.account), () => onChanged('Removed the known link.', 'known'));
   return (
     <li className="kb-links-item">
       <Pane as="div" solid cut="none" className="kb-reports-item">
-        <AccountLine account={link.a} />
-        <AccountLine account={link.b} />
-        <ButtonRow><GlassButton busy={remove.busy} onClick={remove.go}>Remove</GlassButton></ButtonRow>
+        <div id={accountsId}>
+          <AccountLine account={link.a} />
+          <AccountLine account={link.b} />
+        </div>
+        <ButtonRow><GlassButton aria-describedby={accountsId} busy={remove.busy} onClick={remove.go}>Remove</GlassButton></ButtonRow>
         {remove.refusal !== null && <RefusalLine className="kb-write-update-refusal">{remove.refusal}</RefusalLine>}
       </Pane>
     </li>
