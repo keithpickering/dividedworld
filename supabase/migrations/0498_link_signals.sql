@@ -41,9 +41,12 @@ declare
 begin
   delete from sign_in_networks n where n.at < since;
   if not exists (select 1 from accounts a where a.id = note_network.login) then return 0; end if;
+  -- One lock for each network, taken before the row is written and the others are read: two accounts signing in on one key at once take turns, so the
+  -- second sees the first's row and neither misses the flag. Only sign-ins on the same network queue behind it.
+  perform pg_advisory_xact_lock(hashtext('network:' || note_network.key));
   insert into sign_in_networks (account, key) values (note_network.login, note_network.key);
-  -- Only the sign-ins that find another account on the network take the lock.
   if not exists (select 1 from sign_in_networks n where n.key = note_network.key and n.at >= since and n.account <> note_network.login) then return 0; end if;
+  -- A pair seen on two networks at once is still one open flag: the flag insert takes the one lock the two signals share.
   perform pg_advisory_xact_lock(hashtext('link_signals'));
   with others as (
     select distinct n.account from sign_in_networks n where n.key = note_network.key and n.at >= since and n.account <> note_network.login
@@ -104,6 +107,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
     'characters', coalesce((select jsonb_agg(c.name order by c.created_at, c.id) from characters c where c.owner = acct), '[]'::jsonb)) end
 $$;
 
+-- Stable client reads keep one generic plan and no JIT (tools' 0320-client-reads-plan-once check; the pattern of 0368_client_reads_plan_once.sql).
 create function admin_links() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 declare
@@ -167,7 +171,7 @@ create trigger link_flags_alert after insert on link_flags
   referencing new table as inserted for each statement execute function link_flags_alert();
 
 revoke execute on function note_network(uuid, text), flag_vote_feeding(timestamptz), link_party(uuid), admin_links(), close_link_flag(bigint, text),
-  remove_known_link(uuid, uuid), link_flags_alert() from public, anon, authenticated;
+  remove_known_link(uuid, uuid), link_flags_alert() from public, anon, authenticated, service_role;
 grant execute on function note_network(uuid, text), flag_vote_feeding(timestamptz) to service_role;
 grant execute on function admin_links(), close_link_flag(bigint, text), remove_known_link(uuid, uuid) to authenticated;
 

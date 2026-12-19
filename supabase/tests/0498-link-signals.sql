@@ -87,6 +87,7 @@ do $$
 begin
   perform pg_temp.expect(not has_function_privilege('authenticated', 'public.link_party(uuid)', 'execute') and not has_function_privilege('anon', 'public.link_party(uuid)', 'execute'), 'a player calls link_party');
   perform pg_temp.expect(not has_function_privilege('authenticated', 'public.link_flags_alert()', 'execute'), 'a player calls the alert trigger');
+  perform pg_temp.expect(not has_function_privilege('service_role', 'public.link_party(uuid)', 'execute') and not has_function_privilege('service_role', 'public.link_flags_alert()', 'execute'), 'service_role calls a helper it was never granted');
   perform pg_temp.expect((select count(*) from pg_indexes where tablename = 'sign_in_networks') = 2, 'sign_in_networks lacks its two indexes');
   perform pg_temp.expect(not has_function_privilege('anon', 'public.admin_links()', 'execute'), 'anon calls admin_links');
 end $$;
