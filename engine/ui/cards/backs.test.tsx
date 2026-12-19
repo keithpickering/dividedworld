@@ -146,6 +146,33 @@ describe('a card back', () => {
     expect(back(2)!.innerHTML).toBe(seen);
     expect(post(2).querySelector('[data-kb-face]:not(.kb-group-bar)')).toBeNull();
   });
+
+  /* The Lens's tab of a live back is the mark's twin: the same for every reader, its setter too, whose Lens names their card in its line and never in the tab or the heading. */
+  test('has a tab that gives nothing away: no card, ink, icon or alignment, on its setter\'s screen too', async () => {
+    const w = await world();
+    const tabOf = async () => {
+      await open(w);
+      await waitFor(() => expect(back(2)).not.toBeNull());
+      const user = userEvent.setup();
+      await user.click(back(2)!);
+      const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
+      await waitFor(() => expect(within(lens).getByRole('tab', { name: 'Card back' })).toBeInTheDocument());
+      return { lens, tab: within(lens).getByRole('tab', { name: 'Card back' }) };
+    };
+    const other = await tabOf();
+    const seen = other.tab.outerHTML.replace(/ id="[^"]*"| aria-(controls|describedby)="[^"]*"/gu, '');
+    cleanup();
+    w.fake.signInAs(w.other);
+    const mine = await tabOf();
+    await waitFor(() => expect(mine.lens.textContent).toContain('Yours: Snare, which no other player can see.'));
+    expect(mine.tab.outerHTML.replace(/ id="[^"]*"| aria-(controls|describedby)="[^"]*"/gu, '')).toBe(seen);
+    expect(mine.tab.querySelectorAll('img').length).toBe(0);
+    expect(mine.tab.querySelector('.kb-card-back')).not.toBeNull();
+    expect(mine.tab.hasAttribute('data-kb-alignment')).toBe(false);
+    expect(mine.tab.style.getPropertyValue('--kb-mark-ink')).toBe('');
+    expect(within(mine.lens).getByRole('heading', { level: 2 })).toHaveTextContent('Card back');
+    expect(mine.tab).not.toHaveTextContent('Snare');
+  });
 });
 
 describe('a card a back laid', () => {

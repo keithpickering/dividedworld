@@ -53,7 +53,7 @@ export function ViolationNotice({ visit }: { readonly visit: Visit | undefined }
 }
 
 /** The stopwatch, drawn in the mark's ink; its face says how the visit went (an ended mark has no words, `markIcon`). */
-function Stopwatch({ icon }: { readonly icon: VisitIcon }) {
+export function Stopwatch({ icon }: { readonly icon: VisitIcon }) {
   return (
     <svg className="kb-visit-watch" data-kb-icon={icon} viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
       <circle cx="12" cy="14" r="7.5" {...(icon === 'dashed' ? { strokeDasharray: '3 2.6' } : {})} />

@@ -33,7 +33,8 @@ import { useKayfa } from '../context.tsx';
 import type { Act, Id, Visit, VisitEnd } from '../data/api.ts';
 import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
-import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
+import { useNarrow, useOnInk, useUntil } from './Effects.tsx';
+import { FaceCloud, FaceIcon, countOf, kindFace, faceStyle, inkFor, keptOf } from './mark-face.tsx';
 import { PlacedCue, useCue } from './Cue.tsx';
 import { Lens, togglesShut, useLensCue, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
@@ -41,7 +42,7 @@ import type { LensForm } from './Forms.tsx';
 import { VisitMark } from './Visit.tsx';
 import { VISIT_KIND, type MarkOn } from './visit.ts';
 import { MARKS_NARROW, MARKS_WIDE, backWords, kindsOf, markName, moreName, sumOf } from './marks.ts';
-import { asThen, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, shownPlays, usePlays, useRewound, type Plays } from './plays.ts';
+import { asThen, isBack, keepingKeys, kindSpent, markedPlays, shownPlays, usePlays, useRewound, type Plays } from './plays.ts';
 import type { CardPlay } from './types.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
 import '../glass/meta-tile.css';
@@ -103,17 +104,15 @@ interface MarkProps {
 const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden }: MarkProps) {
   const { api, instance, ui } = useKayfa();
   const back = isBack(kind);
-  /* A card back that sprang shows the card it was, in its place: no mark moves (the card mechanic's design, section 4). */
-  const revealed = back ? plays.find((p) => p.revealed)?.revealed?.card : undefined;
-  const shownKind = revealed ?? kind;
-  const rules = instance.cards.find((c) => c.key === shownKind);
-  const cardUi = ui.cards.find((c) => c.key === shownKind);
+  /* What the mark draws of its kind (the icon, the count, the ink) is mark-face.tsx's, which the Lens's tab draws too. */
+  const face = kindFace(instance, ui, kind, plays);
+  const { revealed, rules } = face;
+  const cardUi = ui.cards.find((c) => c.key === face.shown);
   const view = useResolvedView(store, post, kind, nameOf, postAt, then);
   const more = useOutdrawing(tallies, plays, postTotal, compare);
   /* Only the name is read here, so the clock passed does not matter. */
   const name = back ? backWords(plays[0]!, nameOf?.(plays[0]!.caster) ?? 'someone', (k) => instance.cards.find((c) => c.key === k)?.name ?? k, api.now()).name : rules?.name ?? kind;
-  const art = back && !revealed ? undefined : cardUi?.art;
-  const icon = art?.mark;
+  const art = face.art;
   /* Spent (spent-marks design, section 2): every play of the kind is over. The clock is `useUntil`'s, so a play's end unlights the mark with no re-read. */
   const now = useUntil(plays);
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
@@ -123,17 +122,16 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
      A back's kinds are counted by the store as one (every back that sprang), which is no one mark's, so a back's mark counts its own plays. */
   /* Read as a number, so a mark is drawn again only when its own kind's count moves, never for another kind's play. */
   const subscribe = useCallback((l: () => void) => store.subscribe(post, l), [store, post]);
-  const kept = useSyncExternalStore(subscribe, () => { const c = back ? undefined : store.get(post).counts.get(kind); return c ? c.took || c.all : 0; });
+  const stored = useSyncExternalStore(subscribe, () => keptOf(back ? undefined : store.get(post).counts.get(kind)));
+  const kept = countOf(stored, plays);
   /* A play a rewind hides is neither drawn nor counted: the count says how many of the kind the post shows (it comes back with them). */
-  const counted = kept > 0 ? Math.max(1, kept - hidden) : plays.filter((p) => !p.untaken).length || plays.length;
+  const counted = kept.stored ? Math.max(1, kept.n - hidden) : kept.n;
   /* The ink is the top-billed play's, where the card chooses one for it (`CardUi.tag` is given the kind's plays in play order). */
-  const ordered = useMemo(() => [...plays].sort(inPlayOrder), [plays]);
   const onInk = useOnInk();
-  const ink = inkOf(ui, plays[0]!, ordered, onInk) ?? art?.color;
+  const ink = inkFor(ui, plays, onInk, art);
   const progress = view.progress === null ? null : Math.min(1, Math.max(0, view.progress));
   const style = {
-    ...(art ? { '--kb-mark-color': art.color } : {}),
-    ...(ink && !spent ? { '--kb-mark-ink': ink } : {}),
+    ...faceStyle(art, ink, spent),
     ...(progress === null || spent ? {} : { '--kb-mark-progress': progress }),
   } as CSSProperties;
   const button = useRef<HTMLButtonElement>(null);
@@ -153,10 +151,10 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
       aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={cueId ?? undefined} data-kb-cued={cueId ? '' : undefined}
       style={style} onClick={press}
     >
-      {back && !revealed && <span className="kb-mark-cloud" aria-hidden="true" />}
+      <FaceCloud face={face} />
       <span className="kb-meta-tile-in" aria-hidden="true">
         {/* A back is the face-down card itself, its cloud drawn by the tile (marks.css), and the same for every reader, its setter too, whose card the Lens names (the card template design's amendment of 2026-11-07). */}
-        {back && !revealed ? <span className="kb-card-back" /> : icon ? <img className="kb-mark-icon" src={icon} alt="" draggable={false} /> : <span className="kb-mark-swatch" />}
+        <FaceIcon face={face} />
         {counted > 1 && <span className="kb-mark-count">×{counted}</span>}
       </span>
       {progress !== null && !spent && <span className="kb-mark-edge" aria-hidden="true" />}

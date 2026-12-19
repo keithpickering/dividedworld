@@ -22,7 +22,7 @@ import { PostMarks } from './Marks.tsx';
 import { endedWords, endsWords, openedWords, UNTAKEN_STATE } from './marks.ts';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine } from '../reactions/mine.ts';
-import { fadeOf, Lens, LensProvider, moreBelow, scrolledPast, useLensFor, useLensStore } from './Lens.tsx';
+import { fadeOf, showAll, Lens, LensProvider, moreBelow, scrolledPast, useLensFor, useLensStore } from './Lens.tsx';
 import lensCss from './lens.css?raw';
 import type { CardUi, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
@@ -885,7 +885,7 @@ describe('the tablist', () => {
 });
 
 describe("the Lens draws its tabs, its All button, its fold and its tiles on the glass's faces", () => {
-  test('each tab keeps its tab role and wears the tab face and the lit state, and only the open one has the bar', async () => {
+  test('each tab keeps its tab role and wears a mark-like tile and the lit state, and only the open one has the bar', async () => {
     width(false);
     const w = world();
     w.play('k2');
@@ -894,7 +894,9 @@ describe("the Lens draws its tabs, its All button, its fold and its tiles on the
     const tabs = within(lens()).getAllByRole('tab');
     expect(tabs.length).toBeGreaterThan(0);
     for (const t of tabs) {
-      expect(t).toHaveClass('kb-glass-tab', 'kb-glass-lit', 'kb-glass-skew');
+      /* A tab is a mark-like tile on the lit state, never a mark (the strip and a takeback find marks by that class) and no longer the glass's tab face. */
+      expect(t).toHaveClass('kb-lens-tab', 'kb-meta-tile', 'kb-glass-lit');
+      expect(t).not.toHaveClass('kb-mark', 'kb-glass-tab');
       expect(t.querySelector('.kb-glass-tab-bar') !== null).toBe(t.getAttribute('aria-selected') === 'true');
     }
     expect(tab('Card 2').querySelector('.kb-glass-tab-bar')).toHaveAttribute('aria-hidden', 'true');
@@ -2368,12 +2370,13 @@ const ruleOf = (selector: string): string => {
 };
 
 describe('the tabs', () => {
-  test('the open tab is in the card\'s ink with the glass\'s bar, never a fill, and the others are the plain tab face', () => {
+  test('the open tab is filled with 22% of its ink over the field, as an open mark is, and the others are the mark\'s tile and its own border and fill', () => {
     const open = ruleOf('.kb-lens-tab[aria-selected="true"]');
-    expect(open).toMatch(/color:\s*var\(--kb-lens-ink-text\)/u);
-    expect(open).not.toMatch(/background|border/u);
-    const rest = ruleOf('.kb-glass-tab.kb-lens-tab');
+    expect(open).toMatch(/background:\s*color-mix\(in srgb, var\(--kb-mark-ink, var\(--kb-mark-line\)\) 22%, var\(--kb-glass-field\)\)/u);
+    const rest = ruleOf('.kb-lens-tab.kb-meta-tile');
     expect(rest).not.toMatch(/background|border/u);
+    expect(rest).toMatch(/height:\s*44px/u);
+    expect(rest).toMatch(/min-width:\s*52px/u);
   });
 
   test('the open All button keeps the card\'s ink on the lit tint (the open tab\'s is held in the test above)', () => {
@@ -2428,6 +2431,15 @@ describe('the tabs', () => {
     row.scrollLeft = 150;
     fireEvent.scroll(row);
     expect(strip).toHaveAttribute('data-kb-fade', 'both');
+  });
+
+  test('showAll: the row overflows when its content is over the width it would have with All gone, so All holds no more than it frees', () => {
+    /* All is gone: the row's own width. */
+    expect(showAll({ clientWidth: 400, scrollWidth: 400 }, 0)).toBe(false);
+    expect(showAll({ clientWidth: 330, scrollWidth: 700 }, 0)).toBe(true);
+    /* All is drawn and has narrowed the row by 90: tabs that fit in 400 without it are not an overflow. */
+    expect(showAll({ clientWidth: 310, scrollWidth: 400 }, 90)).toBe(false);
+    expect(showAll({ clientWidth: 310, scrollWidth: 401 }, 90)).toBe(true);
   });
 });
 
@@ -3456,7 +3468,7 @@ describe('a spent kind', () => {
 /* A card's icon on its tab (docs/plans/2026-11-20-spent-marks-design.md, section 5): the mark's own picture, in color, spent or not; decoration, so the tab's name is its label alone. */
 describe('a card\'s icon on its tab', () => {
   const HOUR = 3_600_000;
-  const iconOf = (name: string | RegExp) => tab(name as string).querySelector<HTMLElement>('.kb-lens-tab-icon');
+  const iconOf = (name: string | RegExp) => tab(name as string).querySelector<HTMLElement>('.kb-mark-icon, .kb-mark-swatch');
   /** A post carrying the kinds' plays as the page would write them: a Use of k2 timed out, a back set face down and, where asked, sprung into k3. */
   function laid(o: { ui?: readonly CardUi[]; spring?: boolean; use?: boolean; visit?: boolean; lit?: boolean } = {}) {
     const w = world();
@@ -3504,20 +3516,23 @@ describe('a card\'s icon on its tab', () => {
     const top = within(lens()).getByRole('tab', { name: 'Card 2' });
     expect(top.closest('.kb-glass-dialog-bar')).not.toBeNull();
     expect(top).toHaveAttribute('aria-selected', 'true');
-    expect(top.querySelector('img.kb-lens-tab-icon')).toHaveAttribute('src', '/mark.svg');
+    expect(top.querySelector('img.kb-mark-icon')).toHaveAttribute('src', '/mark.svg');
   });
 
-  test('a sprung back\'s tab shows the card it became; a face-down back\'s shows none', async () => {
+  test('a sprung back\'s tab shows the card it became; a face-down back\'s shows the card back, no card\'s picture', async () => {
     width(false);
     laid({ spring: true });
     await openFirst();
     const sprung = within(lens()).getAllByRole('tab').find((t) => t.textContent === 'Card 3')!;
-    expect(sprung.querySelector('img.kb-lens-tab-icon')).toHaveAttribute('src', '/mark.svg');
+    expect(sprung.querySelector('img.kb-mark-icon')).toHaveAttribute('src', '/mark.svg');
     cleanup();
     laid({ spring: false });
     await openFirst();
     const back = within(lens()).getByRole('tab', { name: 'Card back' });
-    expect(back.querySelector('.kb-lens-tab-icon')).toBeNull();
+    /* The face-down back is the face-down card itself: no card's picture, and its cloud under the border. */
+    expect(back.querySelector('.kb-mark-icon, .kb-mark-swatch')).toBeNull();
+    expect(back.querySelector('.kb-card-back')).not.toBeNull();
+    expect(back.querySelector('.kb-mark-cloud')).not.toBeNull();
   });
 
   test('art with no mark gets the swatch in its color; a card with no art gets nothing', async () => {
@@ -3526,18 +3541,21 @@ describe('a card\'s icon on its tab', () => {
     await openFirst();
     const swatch = iconOf('Card 2')!;
     expect(swatch.tagName).toBe('SPAN');
-    expect(swatch).toHaveClass('kb-lens-tab-swatch');
-    expect(swatch.style.background).toBe('red');
+    expect(swatch).toHaveClass('kb-mark-swatch');
+    /* Its color is the tab's, as its mark's. */
+    expect(tab('Card 2').style.getPropertyValue('--kb-mark-color')).toBe('red');
     expect(tab('Card 2').querySelector('img')).toBeNull();
   });
 
-  test('the visit\'s tab shows none, and a card tab beside it does', async () => {
+  test('the visit\'s tab shows the stopwatch, and a card tab beside it its card\'s mark', async () => {
     width(false);
     laid({ visit: true });
     await userEvent.click(await screen.findByRole('button', { name: /Opens the visit\.$/u }));
     const l = screen.getByRole('dialog', { name: /^Visit/u });
-    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-lens-tab-icon')).toBeNull();
-    expect(within(l).getByRole('tab', { name: 'Card 2' }).querySelector('img.kb-lens-tab-icon')).not.toBeNull();
+    /* The visit's tab draws the stopwatch its mark draws, and no card's picture. */
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-mark-icon')).toBeNull();
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('svg.kb-visit-watch')).not.toBeNull();
+    expect(within(l).getByRole('tab', { name: 'Card 2' }).querySelector('img.kb-mark-icon')).not.toBeNull();
   });
 });
 
@@ -3880,7 +3898,8 @@ describe('the kinds grid', () => {
   test('pressing it shows every kind in the tabs\' order, each with its count and an up-now sign where a play is in force', async () => {
     const row = await opened();
     overflow(row, true);
-    const tabsOrder = within(row).getAllByRole('tab').map((t) => t.textContent!);
+    const nameOfTab = (t: HTMLElement) => t.querySelector('.kb-lens-tab-name')!.textContent!;
+    const tabsOrder = within(row).getAllByRole('tab').map(nameOfTab);
     await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
     expect(within(lens()).getByRole('button', { name: 'All 12' })).toHaveAttribute('aria-expanded', 'true');
     expect(entries()).toHaveLength(12);
@@ -3905,7 +3924,7 @@ describe('the kinds grid', () => {
   test('each entry shows its card\'s icon, as its tab does, and its name stays its label', async () => {
     const row = await opened();
     overflow(row, true);
-    const iconOfTab = new Map(within(row).getAllByRole('tab').map((t) => [t.textContent!, t.querySelector('.kb-lens-tab-icon')?.getAttribute('src')]));
+    const iconOfTab = new Map(within(row).getAllByRole('tab').map((t) => [t.querySelector('.kb-lens-tab-name')!.textContent!, t.querySelector('.kb-mark-icon')?.getAttribute('src')]));
     await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
     for (const li of entries()) {
       const name = li.querySelector('.kb-lens-kind-name')!.textContent!;
