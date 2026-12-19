@@ -48,6 +48,19 @@ describe('Divided World\'s credits', () => {
     expect(sounds).toEqual([{ work: 'Sound effects', maker: `Divided World, with ${manifest[0]?.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }]);
   });
 
+  /* The music's MP3s are in music/, a subfolder that is not a generated one: made with ElevenLabs Music, they are one credit of their own, apart from the sound effects and from the generated folders. */
+  test('the music is one credit of its own, by Divided World with ElevenLabs Music, and is not a generated folder', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(here, 'sounds', 'sounds.json'), 'utf8')) as { file: string; source: string }[];
+    const rows = manifest.filter((r) => r.file.startsWith('music/'));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.source))).toEqual(new Set(['ElevenLabs Music']));
+    expect(credits.filter((c) => c.work === 'Music (Cracktro Mayhem, Cracktro Overdrive)')).toEqual([
+      { work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: 'Divided World, with ElevenLabs Music', terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' },
+    ]);
+    expect(credits.some((c) => c.work === 'music sounds'), 'music/ is no generated folder').toBe(false);
+    expect(credits.find((c) => c.work === 'Sound effects')?.maker).toBe('Divided World, with ElevenLabs Sound Effects');
+  });
+
   /* The chip crowd's WAVs are written by sounds/chip/make.mjs: their sounds.json rows (in a subfolder) have a source of their own, so the shipped sounds' one credit, with its ElevenLabs source, cannot name them. They are credited apart, as made for Divided World in this repository. */
   test('the chip crowd has a credit of its own, made for Divided World, apart from the shipped sound effects', () => {
     const chip = credits.filter((c) => c.work === 'Chip crowd sounds');

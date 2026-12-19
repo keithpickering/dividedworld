@@ -1596,7 +1596,7 @@ describe('Divided World\'s sounds', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(soundsDir, 'sounds.json'), 'utf8')) as { file: string; lufs: number; peak: number }[];
   const manifestFiles = manifest.map((m) => m.file);
   /* The table the design gives, one row per slot, in order. */
-  const TABLE: readonly { key: string; file: string; caption: string; ink: string; loop?: true; level?: number }[] = [
+  const TABLE: readonly { key: string; file: string; caption: string; ink: string; loop?: true; level?: number; loopFrom?: number }[] = [
     { key: 'laugh-track.laugh-1', file: 'laugh-1.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.laugh-2', file: 'laugh-2.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.laugh-3', file: 'laugh-3.mp3', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
@@ -1693,6 +1693,9 @@ describe('Divided World\'s sounds', () => {
     { key: 'banner-toy.coin', file: 'banner-toy-coin.mp3', caption: 'Coin chimes', ink: 'var(--kb-sweet)', level: 0.324 },
     { key: 'banner-toy.bounce', file: 'banner-toy-bounce.mp3', caption: 'Mushroom bounces', ink: 'var(--kb-sweet)' },
     { key: 'banner-toy.over', file: 'chip/chip-boo.wav', caption: 'Game over: the crowd boos', ink: 'var(--kb-salty)', level: 0.8 },
+    /* AdFlock's cracktro music (docs/plans/2026-12-19-adflock-toys-plan.md, Task 6): looped from bar 8, at its measured loudness. */
+    { key: 'adflock.mayhem', file: 'music/mayhem.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true, loopFrom: 13.715692 },
+    { key: 'adflock.overdrive', file: 'music/overdrive.mp3', caption: 'Cracktro music', ink: 'var(--kb-salty)', loop: true, loopFrom: 13.717891 },
     /* The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): files of sounds/glass/, each at the glass's own level, not its manifest loudness. */
     { key: 'glass.press-excitedPositive', file: 'glass/press-excitedPositive.wav', caption: 'Click', ink: '' },
     { key: 'glass.land-excitedPositive', file: 'glass/land-excitedPositive.wav', caption: 'Reaction lands', ink: '' },
@@ -1803,7 +1806,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and seventy-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and eighty-one slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1811,8 +1814,9 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.caption, `${row.key}'s caption`).toBe(row.caption);
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
+      expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(179);
+    expect(slots).toHaveLength(181);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);

@@ -59,9 +59,10 @@ const manifest: BoardManifest = {
      */
     { id: 'hud-swap', role: 'combobox', name: 'Posting as', within: 'hud', box: 'position', buildShift: { x: -6, y: 42.2 } }, // the select stands 6px left of the board's, 2px further than it did: the bar's gap is the `xs` step, 8px where the board draws 10px, and its buttons' padding the `xs` step, 8px where it was 6px (the spacing scale's mapping, docs/plans/2026-12-03-glass-language-design.md section 10; the gap is held to `xs` for the picker's room, e2e/glass-text.spec.ts)
     /* Menu and the hand's words are the `body` role's phone size, 17px, where the board draws them at 18px (the scale's mapping of an 18px phone size, docs/plans/2026-12-03-glass-language-design.md section 10). */
-    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', buildSize: 17, buildShift: { y: 40.1 } },
-    /* The bell, Menu and the hand are one cluster as wide as its widest state (the owner's answer on #2018); with the armed hand's 8rem, the default state is the widest here, so the hand stands where the board draws it. */
-    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards, open', within: 'hud', buildSize: 17, buildShift: { y: 40.1 } },
+    /* Menu is 48px wide where the board draws 64 (issue #2043: the bell and Menu are 48px, one width), so its skewed box is 16px narrower than the board's; the hand to its right is 8px wider, so Menu stands 10px right of the board's. */
+    { id: 'hud-menu', role: 'button', name: 'Menu', within: 'hud', buildSize: 17, buildShift: { x: 10, y: 40.1, width: -16 } },
+    /* The bell, Menu and the hand are one cluster as wide as its widest state (the owner's answer on #2018); with the armed hand's 8rem, the armed state is the widest here since the bell and Menu are 48px (issue #2043), so the default hand stands 72px wide where the board draws 64: 8px wider, its right edge on the board's and its left 8px further out. */
+    { id: 'hud-hand', role: 'button', name: 'Hand, 3 postcards, open', within: 'hud', buildSize: 17, buildShift: { x: -8, y: 40.1, width: 8 } },
   ],
 };
 
