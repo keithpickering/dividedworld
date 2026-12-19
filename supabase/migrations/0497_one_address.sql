@@ -1,9 +1,50 @@
--- STUB (docs/plans/2026-12-18-one-account-acceptance, Task 1): the five tables as the Spec gives them, so the acceptance test's setup loads, and the three functions with
--- their names and signatures whose bodies raise 'not built', so the test fails on what it asserts and not on a missing function. No trigger, no policy and no grant is
--- written here: the default privileges of the test database leave the tables and functions open, so the cases about the doors fail too. The build replaces this file whole.
+-- One address, one login: the fold, the key that holds it, the door's counter and its check
+-- (docs/plans/2026-12-18-one-account-design.md, sections 2 and 3; plan Task 1).
+--
+-- An address that spells one mailbox many ways ('name+a@gmail.com', 'n.a.me@googlemail.com') is one
+-- person's door to many logins. fold_address names the mailbox: lowercased and trimmed, the local part cut at
+-- its first '+', 'googlemail.com' read as 'gmail.com', and for 'gmail.com' the local part's dots dropped. The split
+-- is at the last '@', so a quoted local part with an '@' in it stays whole. The fold lives in SQL alone: Auth's insert
+-- is the one place a login is made, and a second copy of the fold in TypeScript is a second opinion that drifts.
+--
+-- login_keys holds one row for each login whose fold is held, written by a trigger on auth.users after an insert and
+-- after an update of email. The unique constraint on `key` is the race guard: two sign-ups at once for two spellings
+-- of one mailbox cannot both pass a read-then-write check, but only one can pass the constraint, and the trigger lets
+-- its unique violation stand, so Auth's insert fails and leaves no login. The key is a plain SHA-256 digest of the
+-- fold, because it must be the same on every call and every database (the unique constraint, the export, and the door's
+-- counter all compare it) and is no secret: the address is already the login's own column. The door's IP key is the
+-- opposite case, an HMAC made in the edge function with a secret, because an IP address has so few values that a plain
+-- digest of one is reversed by trying them all; this migration only counts the key it is given.
+--
+-- Backfill: every login present when this runs gets its key, oldest created_at first. A login whose fold is
+-- already held gets no row, and when both logins have accounts the pair is recorded as a known link (by null), the
+-- way an admin's "known and allowed" is: the community already lives with them. It never fails on a collision.
+--
+-- register_attempts is the door's hourly counter, one row for each key for each request, counted under one advisory
+-- lock so two requests at once cannot both pass a count under the limit. door_check says which kind of address asked
+-- and raises one door flag on a variant's account. A door flag, like every state, ends: by an admin's close
+-- (link_flag_closes), and the next variant after it raises a new one.
+--
+-- Nothing here is reachable by a player: row-level security is on and every grant revoked on the five tables, and the
+-- functions are for service_role (the edge function) alone.
 
 create function fold_address(address text) returns text
-language plpgsql immutable as $$ begin raise exception 'not built'; end $$;
+language plpgsql immutable set search_path = pg_temp as $$
+declare
+  s text := lower(btrim(address, E' \t\r\n'));
+  at_pos integer;
+  local_part text;
+  domain_part text;
+begin
+  if s is null then return null; end if;
+  at_pos := length(s) - position('@' in reverse(s)) + 1;
+  if position('@' in s) = 0 then return s; end if;
+  local_part := split_part(left(s, at_pos - 1), '+', 1);
+  domain_part := substr(s, at_pos + 1);
+  if domain_part = 'googlemail.com' then domain_part := 'gmail.com'; end if;
+  if domain_part = 'gmail.com' then local_part := replace(local_part, '.', ''); end if;
+  return local_part || '@' || domain_part;
+end $$;
 
 create table login_keys (login uuid primary key references auth.users (id) on delete cascade, key text not null unique);
 
@@ -15,9 +56,93 @@ create table link_flags (id bigint generated always as identity primary key, a u
 create table link_flag_closes (flag bigint primary key references link_flags (id), as_ text not null, by uuid references accounts (id), at timestamptz not null default now());
 
 create table register_attempts (key text not null, at timestamptz not null default now());
+create index register_attempts_key_at on register_attempts (key, at);
+
+alter table login_keys enable row level security;
+alter table known_links enable row level security;
+alter table link_flags enable row level security;
+alter table link_flag_closes enable row level security;
+alter table register_attempts enable row level security;
+revoke all on login_keys, known_links, link_flags, link_flag_closes, register_attempts from public, anon, authenticated;
+
+create function address_key(address text) returns text
+language sql immutable set search_path = public, extensions, pg_temp as $$
+  select encode(extensions.digest(fold_address(address), 'sha256'), 'hex')
+$$;
+
+-- Security definer: Auth's own role makes the insert and has no right on public.
+create function login_keys_hold() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.email is null then
+    delete from login_keys where login = new.id;
+    return null;
+  end if;
+  -- A fold held by another login is a unique violation, and stands: Auth's insert fails.
+  insert into login_keys (login, key) values (new.id, address_key(new.email))
+  on conflict (login) do update set key = excluded.key;
+  return null;
+end $$;
+
+create trigger login_keys_hold after insert or update of email on auth.users
+  for each row execute function login_keys_hold();
+
+-- The backfill, kept as a function so the build's own tests can run it again; it is repeatable.
+create function login_keys_backfill() returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  u record;
+  k text;
+  holder uuid;
+begin
+  for u in select id, email from auth.users where email is not null
+    and not exists (select 1 from login_keys l where l.login = auth.users.id) order by created_at, id loop
+    k := address_key(u.email);
+    insert into login_keys (login, key) values (u.id, k) on conflict (key) do nothing;
+    if not found then
+      select login into holder from login_keys where key = k;
+      if holder is not null and holder <> u.id
+         and exists (select 1 from accounts where id = holder) and exists (select 1 from accounts where id = u.id) then
+        insert into known_links (a, b, by) values (least(holder, u.id), greatest(holder, u.id), null) on conflict do nothing;
+      end if;
+    end if;
+  end loop;
+end $$;
+
+select login_keys_backfill();
 
 create function register_attempt(ip_key text, address text) returns boolean
-language plpgsql as $$ begin raise exception 'not built'; end $$;
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  per_ip integer := coalesce((select (s.value ->> 'perIp')::integer from settings s where s.key = 'door' and jsonb_typeof(s.value -> 'perIp') = 'number'), 10);
+  per_address integer := coalesce((select (s.value ->> 'perAddress')::integer from settings s where s.key = 'door' and jsonb_typeof(s.value -> 'perAddress') = 'number'), 3);
+  address_k text := 'address:' || address_key(address);
+begin
+  perform pg_advisory_xact_lock(hashtext('register_attempt'));
+  delete from register_attempts where at < now() - interval '1 hour';
+  if ip_key is not null and (select count(*) from register_attempts where key = ip_key) >= per_ip then return false; end if;
+  if (select count(*) from register_attempts where key = address_k) >= per_address then return false; end if;
+  if ip_key is not null then insert into register_attempts (key) values (ip_key); end if;
+  insert into register_attempts (key) values (address_k);
+  return true;
+end $$;
 
 create function door_check(address text) returns text
-language plpgsql as $$ begin raise exception 'not built'; end $$;
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  holder uuid;
+begin
+  if address is null then return 'none'; end if;
+  if exists (select 1 from auth.users where lower(btrim(email, E' \t\r\n')) = lower(btrim(address, E' \t\r\n'))) then return 'same'; end if;
+  select login into holder from login_keys where key = address_key(address);
+  if holder is null then return 'none'; end if;
+  if exists (select 1 from accounts where id = holder) and not exists (
+    select 1 from link_flags f where f.a = holder and f.signal = 'door'
+      and not exists (select 1 from link_flag_closes c where c.flag = f.id)) then
+    insert into link_flags (a, signal) values (holder, 'door');
+  end if;
+  return 'variant';
+end $$;
+
+revoke execute on function fold_address(text), address_key(text), login_keys_hold(), login_keys_backfill(), register_attempt(text, text), door_check(text) from public, anon, authenticated;
+grant execute on function fold_address(text), address_key(text), register_attempt(text, text), door_check(text), login_keys_backfill() to service_role;
