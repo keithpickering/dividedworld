@@ -123,6 +123,6 @@
 .dw-ad-catch-swing { position: absolute; right: 4px; bottom: 4px; font: bold 12px Tahoma, sans-serif; }
 .dw-ad-catch-over { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
 .dw-ad-catch-win { font: bold 24px Impact, sans-serif; color: #c00; }
-.dw-ad-catch-blink { animation: dw-ad-catch-blink 1s steps(1) infinite; }
+.dw-ad-catch-blink { animation: dw-ad-catch-blink 0.5s steps(1) infinite; }
 .dw-ad-catch-line { font: bold 13px Tahoma, sans-serif; padding: 0 8px; }
 @keyframes dw-ad-catch-blink { 50% { visibility: hidden; } }

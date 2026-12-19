@@ -98,6 +98,19 @@ test('whack: five hits win: the prize screen, the fanfare, the call to action re
   expect(screen.getAllByRole('button', { name: /^Hole/u })).toHaveLength(6);
 });
 
+test('whack: after Play again the target never comes up twice running in the same hole', () => {
+  draw(PUNCH);
+  for (let i = 0; i < 5; i++) {
+    fireEvent.click(upHole());
+    elapse(400);
+  }
+  fireEvent.click(screen.getByRole('button', { name: WIN_WORDS.again }));
+  const first = upHole().getAttribute('aria-label');
+  elapse(900);
+  elapse(400);
+  expect(upHole().getAttribute('aria-label')).not.toBe(first);
+});
+
 test('the winner heading blinks at 2 Hz, and is steady under reduced motion', () => {
   const win = (props: Props) => {
     draw(PUNCH, props);

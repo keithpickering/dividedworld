@@ -4,8 +4,8 @@
  * a press takes as a hit and a press on the stage as a miss; the Swing button is the keyboard's way, a hit when the target is on the
  * crosshair at the stage's center. The game is catch/model.ts's; this draws it, runs its clock and moves the target. Every timer and
  * frame is cleared when the game ends, when the toy goes, and never started in a version's still, which draws one frame and takes
- * no presses. Under reduced motion the flier moves in jumps of a fifth of the stage every JUMP_MS instead of drifting, as often as it
- * would have crossed it. A win relabels the window's call to action; Play again gives it back.
+ * no presses. Under reduced motion the flier moves in jumps of a fifth of the stage every JUMP_MS instead of drifting.
+ * A win relabels the window's call to action; Play again gives it back.
  *
  * An Easter egg's neighbor: nothing it does is sent or saved.
  */
@@ -151,7 +151,9 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
     setGame(again(game));
     setSay('');
     setCta(null);
-    setHole(nextHole(lastHole.current, random));
+    const k = nextHole(lastHole.current, random);
+    lastHole.current = k;
+    setHole(k);
   };
 
   const swing = () => {
