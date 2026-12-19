@@ -30,6 +30,7 @@ import { lidArcOf, lidAt, type LidArc } from '../steel-chair/lid.ts';
 import { dealt, type Ad, type Toy, type Track } from './ads.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
+import { LANDING_CAPTION, LANDING_MS } from './sounds.ts';
 import { TOYS } from './toys/index.ts';
 import type { ToyProps } from './toys/types.ts';
 import './adflock.css';
@@ -90,7 +91,8 @@ interface Flight { readonly id: number; readonly arc: LidArc; readonly left: num
 
 /**
  * One flight, on the lid's arc (steel-chair/lid.ts `lidAt`), turning in the plane by the arc's `spinX`. Its own frame loop moves it and ends with it: the loop stops when the arc is done (`done` removes it) or the effect unmounts.
- * The air layer it is drawn on is not clipped (adflock.css; the post's own ancestors were walked as the lid's were, steel-chair/Effect.tsx), so only the screen's edges cut it.
+ * The air layer it is drawn on is `overflow: visible` and a sibling of the clipped flock layer (adflock.css), and the post's ancestors up to the page were read for a clip as the lid's were (steel-chair/Effect.tsx):
+ * only `.kb-frame` and `body` cut, at the screen's edges. e2e/adflock-wiggler.spec.ts watches a flight leave a thread post's row and ORIGIN box and be seen outside it.
  */
 function FlightOf({ flight, done }: { readonly flight: Flight; readonly done: (id: number) => void }) {
   const el = useRef<HTMLDivElement>(null);
@@ -113,6 +115,10 @@ function FlightOf({ flight, done }: { readonly flight: Flight; readonly done: (i
   }, [flight, done]);
   return <div ref={el} className="dw-adflock-flight" style={{ left: px(flight.left), top: px(flight.top), width: px(flight.width), height: px(flight.height) }}>{flight.draw}</div>;
 }
+
+/** The sound of his landing out of sight, LANDING_MS after he leaves: Steel Chair's can-settle takes (steel-chair/Effect.tsx plays the lid's the same way). */
+const LANDING_KEY = 'steel-chair.can-settle';
+const LANDING_TAKES = 2;
 
 /** A window as the effect holds it: where it stands, how often its × has dodged, and whether its next move slides. */
 interface Win extends Placed { readonly id: number; readonly dodged: number; readonly glide: boolean }
@@ -146,6 +152,12 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const air = useRef<HTMLDivElement>(null);
   const [flights, setFlights] = useState<readonly Flight[]>([]);
   const flightNo = useRef(0);
+  const sound = useSound();
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
+  const landings = useRef(new Set<ReturnType<typeof setTimeout>>());
+  /* The landing is the effect's, not the toy's: the window may be closed while he is in the air, and the landing is still heard. Only the post going (the effect unmounting) silences it. */
+  useEffect(() => { const held = landings.current; return () => { for (const t of held) clearTimeout(t); held.clear(); }; }, []);
   const geo = useRef<Geometry | null>(null);
   const [wins, setWins] = useState<readonly Win[] | null>(null);
   const isDealt = useRef(false);
@@ -328,14 +340,18 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   spawnRef.current = spawn;
   const stableSpawn = useCallback((): void => spawnRef.current(), []);
   const stableRandom = useCallback((): number => randomRef.current(), []);
-  /* A toy's flight: its own generator, seeded from one draw of the screen's random, so the arc's six draws move no one else's. */
+  /* A toy's flight: its own generator, seeded from one draw of the screen's random, so the arc's six draws and the landing's take move no one else's. A null `draw` is no flight (reduced motion), and the landing is the same. */
   const stableLaunch = useCallback((from: DOMRect, draw: ReactNode): void => {
     const a = air.current;
     if (!a) return;
     const box = a.getBoundingClientRect();
     const left = from.left - box.left, top = from.top - box.top;
-    const arc = lidArcOf(seeded(String(randomRef.current())), { x: left + from.width / 2, y: top + from.height / 2 }, { width: box.width, height: box.height });
-    setFlights((was) => [...was, { id: ++flightNo.current, arc, left, top, width: from.width, height: from.height, draw }]);
+    const own = seeded(String(randomRef.current()));
+    const arc = lidArcOf(own, { x: left + from.width / 2, y: top + from.height / 2 }, { width: box.width, height: box.height });
+    if (draw !== null) setFlights((was) => [...was, { id: ++flightNo.current, arc, left, top, width: from.width, height: from.height, draw }]);
+    const take = 1 + Math.floor(own() * LANDING_TAKES);
+    const t = setTimeout(() => { landings.current.delete(t); void soundRef.current.play(`${LANDING_KEY}-${take}`, { caption: LANDING_CAPTION }); }, LANDING_MS);
+    landings.current.add(t);
   }, []);
   const flightDone = useCallback((id: number): void => setFlights((was) => was.filter((f) => f.id !== id)), []);
 
@@ -380,7 +396,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       {children}
       <div ref={layer} className="dw-adflock-layer" {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
-          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still} music={music} random={stableRandom} spawn={stableSpawn} launch={stableLaunch}
+          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still || moment !== null} music={music} random={stableRandom} spawn={stableSpawn} launch={stableLaunch}
             onPress={() => press(w)} onCta={spawn} onNoThanks={() => close(w.id)} onRaise={() => raise(w.id)}
             onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
         ))}

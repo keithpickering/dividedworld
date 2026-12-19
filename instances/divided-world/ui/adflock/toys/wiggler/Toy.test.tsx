@@ -5,7 +5,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Ad } from '../../ads.ts';
-import { LANDING_CAPTION, LANDING_MS } from '../../sounds.ts';
+import { LANDING_MS } from '../../sounds.ts';
 import { PULSE_MS, TURN_STEP_MS, SEGMENTS } from './model.ts';
 
 const heard = vi.hoisted(() => ({ plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[] }));
@@ -27,6 +27,7 @@ import WigglerToy from './Toy.tsx';
 const ad = { key: 'wigglers', look: 'chat', title: 'Wigglers', art: '🐛', text: '', cta: 'Meet them', decoy: null } as Ad;
 const WIDTH = 220;
 const FRAME = 16;
+const ANNOYED = 150;
 
 interface Opts { reduced?: boolean; still?: boolean; random?: () => number; launch?: (from: DOMRect, draw: unknown) => void }
 const mount = (o: Opts = {}) => render(<WigglerToy toy={{ kind: 'wiggler' }} ad={ad} reduced={o.reduced ?? false} random={o.random ?? (() => 0)} still={o.still ?? false} spawn={() => {}} setCta={() => {}} {...(o.launch ? { launch: o.launch as never } : {})} />);
@@ -46,6 +47,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
 });
@@ -156,7 +158,10 @@ describe('the mad turn, the charge and the launch', () => {
     mount({ random: () => 1 });
     allFour();
     advance(TURN_STEP_MS * SEGMENTS + PULSE_MS + 100);
-    expect(stage().style.transform).toBe('translate(2px, 2px)');
+    const [x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(stage().style.transform)!.slice(1).map(Number);
+    expect(Math.abs(x!)).toBeLessThanOrEqual(2);
+    expect(Math.abs(y!)).toBeLessThanOrEqual(2);
+    expect(x === 0 && y === 0).toBe(false);
   });
 
   test('at the launch: the stomp stops, the whoosh plays, the effect is handed his box and a drawing, and the buttons go', () => {
@@ -176,15 +181,30 @@ describe('the mad turn, the charge and the launch', () => {
     expect(stage().style.transform).toBe('');
   });
 
-  test('his landing is a can-settle take, with the landing words, LANDING_MS after the whoosh', () => {
+  test('the landing is the effect\'s: the toy plays no can-settle of its own, however long it stays', () => {
     mount();
     allFour();
+    advance(640 + 3000 + 100 + LANDING_MS * 2);
+    expect(heard.plays.filter((p) => p.key.startsWith('steel-chair.can-settle-'))).toEqual([]);
+  });
+
+  test('the box handed to the effect is the body\'s on the page: the stage\'s border box moved by where the parts stand', () => {
+    const launch = vi.fn();
+    const at = { left: 100, top: 300, right: 100 + WIDTH, bottom: 300 + 130, width: WIDTH, height: 130, x: 100, y: 300, toJSON: () => ({}) };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(at as DOMRect);
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 130 });
+    mount({ launch });
+    allFour();
     advance(640 + 3000 + 100);
-    expect(played('steel-chair.can-settle-1').length + played('steel-chair.can-settle-2').length).toBe(0);
-    advance(LANDING_MS);
-    const take = heard.plays.filter((p) => p.key.startsWith('steel-chair.can-settle-'));
-    expect(take.length).toBe(1);
-    expect(take[0]!.opts).toEqual({ caption: LANDING_CAPTION });
+    const [from] = launch.mock.calls[0]!;
+    /* The parts stand on the stage's floor: the body's bottom is the floor's height up from the stage's bottom, its top the head's top; it lies in the stage across. */
+    expect(from.bottom).toBe(300 + 130 - 12);
+    expect(from.top).toBe(from.bottom - from.height);
+    expect(from.height).toBe(48 + 20);
+    expect(from.left).toBeGreaterThanOrEqual(100 - 64);
+    expect(from.right).toBeLessThanOrEqual(100 + WIDTH);
+    expect(from.width).toBeGreaterThanOrEqual(46);
+    delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   });
 
   test('the flower stays, and no more is played however long the window stays open', () => {
@@ -206,7 +226,7 @@ describe('the mad turn, the charge and the launch', () => {
 });
 
 describe('the clock stops with the toy', () => {
-  test('unmounting mid-charge stops the loop, clears the frame loop and never plays the landing', () => {
+  test('unmounting mid-charge stops the loop and clears the frame loop and every timer', () => {
     const view = mount();
     allFour();
     advance(1000);
@@ -218,20 +238,10 @@ describe('the clock stops with the toy', () => {
     expect(played('adflock.whoosh')).toEqual([]);
   });
 
-  test('unmounting after the launch clears the landing, which is then never heard', () => {
-    const view = mount();
-    allFour();
-    advance(640 + 3000 + 100);
-    view.unmount();
-    expect(vi.getTimerCount()).toBe(0);
-    advance(LANDING_MS * 2);
-    expect(heard.plays.filter((p) => p.key.startsWith('steel-chair.can-settle-'))).toEqual([]);
-  });
-
   test('once launched the frame loop has ended, though the window stays', () => {
     mount();
     allFour();
-    advance(640 + 3000 + 100 + LANDING_MS + 100);
+    advance(640 + 3000 + 100);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -268,19 +278,162 @@ describe('reduced motion', () => {
     expect(heard.loops.map((l) => l.key)).toEqual(['adflock.stomp']);
     advance(3000);
     expect(played('adflock.whoosh').length).toBe(1);
-    advance(LANDING_MS);
-    expect(heard.plays.filter((p) => p.key.startsWith('steel-chair.can-settle-')).length).toBe(1);
+    expect(launch).toHaveBeenCalledTimes(1);
   });
 
-  test('at the launch he is removed without flight: the effect is never asked to fly him, and the flower is on the floor', () => {
+  test('at the launch he is removed without flight: the effect is told there is nothing to fly (a null drawing, so it still plays the landing), and the flower is on the floor', () => {
     const launch = vi.fn();
     mount({ reduced: true, launch });
     allFour();
     advance(640 + 3000 + 100);
-    expect(launch).not.toHaveBeenCalled();
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch.mock.calls[0]![1]).toBeNull();
     expect(screen.queryAllByRole('button')).toEqual([]);
     const flower = document.querySelector<HTMLElement>('[data-wig-flower]')!;
     expect(flower).not.toBeNull();
     expect(flower.classList.contains('dw-wig-flower')).toBe(false);
+  });
+});
+
+describe('which segment an event is for', () => {
+  test('another segment\'s blur, key up or pointer leaving ends nothing: the held one stays held', () => {
+    mount();
+    fireEvent.keyDown(seg(1), { key: ' ' });
+    fireEvent.blur(seg(2));
+    fireEvent.keyUp(seg(2), { key: ' ' });
+    fireEvent.pointerLeave(seg(3));
+    fireEvent.pointerCancel(seg(4));
+    expect(seg(1).style.backgroundPosition).toBe(`${-108 * 2}px ${-202 * 2}px`);
+    fireEvent.keyUp(seg(1), { key: ' ' });
+    expect(seg(1).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('a mouse press of a second segment while the first is held by a key is ignored, and the first\'s blur then cancels only the first', () => {
+    mount();
+    fireEvent.keyDown(seg(1), { key: ' ' });
+    fireEvent.pointerDown(seg(2));
+    expect(played('adflock.squeak').length).toBe(1);
+    fireEvent.blur(seg(1));
+    expect(seg(1).getAttribute('aria-pressed')).toBe('false');
+    expect(seg(2).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('a mouse hold on one segment survives a Space press and release on another', () => {
+    mount();
+    fireEvent.pointerDown(seg(1));
+    fireEvent.keyDown(seg(2), { key: ' ' });
+    fireEvent.keyUp(seg(2), { key: ' ' });
+    fireEvent.pointerUp(seg(1));
+    expect(seg(1).getAttribute('aria-pressed')).toBe('true');
+    expect(seg(2).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('Space is kept from scrolling the page, held or repeating, and Enter likewise', () => {
+    mount();
+    expect(fireEvent.keyDown(seg(1), { key: ' ' })).toBe(false);
+    expect(fireEvent.keyDown(seg(1), { key: ' ', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(seg(1), { key: 'Enter' })).toBe(false);
+    expect(fireEvent.keyDown(seg(1), { key: 'a' })).toBe(true);
+  });
+});
+
+describe('the clock is not kept for nothing', () => {
+  class Watch {
+    static all: Watch[] = [];
+    constructor(readonly cb: (e: { isIntersecting: boolean }[]) => void) { Watch.all.push(this); }
+    observe() {}
+    unobserve() {}
+    disconnect() { Watch.all = Watch.all.filter((w) => w !== this); }
+    static report(isIntersecting: boolean): void { act(() => { for (const w of Watch.all) w.cb([{ isIntersecting }]); }); }
+  }
+  beforeEach(() => { Watch.all = []; vi.stubGlobal('IntersectionObserver', Watch); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  test('no frame is requested under reduced motion or in a still, but the turn still happens by timers', () => {
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame');
+    mount({ reduced: true });
+    allFour();
+    advance(640 + 3000 + 100);
+    expect(raf).not.toHaveBeenCalled();
+    expect(played('adflock.whoosh').length).toBe(1);
+    cleanup();
+    mount({ still: true });
+    advance(1000);
+    expect(raf).not.toHaveBeenCalled();
+  });
+
+  test('the head is calm again 150 ms after a release even with no frame loop', () => {
+    mount({ reduced: true });
+    tap(1);
+    const calmHead = (): string => ([...document.querySelectorAll<HTMLElement>('div.dw-wig-part')].at(-1))!.style.backgroundPosition;
+    advance(ANNOYED + 20);
+    expect(calmHead()).toBe(`${-28 * 2}px ${-190 * 2}px`);
+  });
+
+  test('the loop is paused while the stage is out of view and resumes, without a jump, when it is back', () => {
+    mount();
+    Watch.report(true);
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame');
+    advance(500);
+    const moved = headLeft();
+    expect(moved).toBeGreaterThan(0);
+    Watch.report(false);
+    raf.mockClear();
+    advance(5000);
+    expect(raf).not.toHaveBeenCalled();
+    expect(headLeft()).toBe(moved);
+    Watch.report(true);
+    advance(FRAME * 2);
+    expect(raf).toHaveBeenCalled();
+    expect(headLeft() - moved).toBeLessThan(5);
+  });
+
+  test('out of view he still turns, charges and launches on time', () => {
+    mount();
+    Watch.report(false);
+    allFour();
+    advance(640 + 3000 + 100);
+    expect(played('adflock.growl').length).toBe(1);
+    expect(played('adflock.whoosh').length).toBe(1);
+  });
+
+  test('a launch reached by a late first frame (frames skipped) plays the growl and the whoosh once each, in order, and starts no stomp it would never stop', () => {
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+    mount();
+    Watch.report(true);
+    for (let k = 1; k <= 4; k++) { fireEvent.pointerDown(seg(k)); fireEvent.pointerUp(seg(k)); }
+    t += 20000;
+    advance(FRAME * 2);
+    expect(heard.plays.map((p) => p.key).filter((k) => k.startsWith('adflock.') && k !== 'adflock.squeak')).toEqual(['adflock.growl', 'adflock.whoosh']);
+    expect(heard.loops).toEqual([]);
+  });
+
+  test('his shake draws from a generator of its own: the screen\'s random is drawn once for it, not once a frame', () => {
+    const random = vi.fn(() => 0.5);
+    mount({ random });
+    allFour();
+    advance(640 + 1500);
+    expect(random).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('focus at the launch', () => {
+  test('focus that was on a segment goes to the stage when his buttons go, and focus elsewhere is left alone', () => {
+    mount();
+    seg(2).focus();
+    allFour();
+    advance(640 + 3000 + 100);
+    expect(document.activeElement).toBe(stage());
+    expect(stage().getAttribute('tabindex')).toBe('-1');
+    cleanup();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    mount();
+    outside.focus();
+    allFour();
+    advance(640 + 3000 + 100);
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
   });
 });

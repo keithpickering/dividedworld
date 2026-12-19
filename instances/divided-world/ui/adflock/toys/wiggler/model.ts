@@ -20,6 +20,9 @@ export const SPACING = 16;
 export const WALK = 40;
 export const CHARGE = 120;
 
+/** The turn is over, and the charge begins, this long after he went mad: the last segment is red at 480 ms and its pulse ends at 640. */
+export const TURNING_MS = SEGMENTS * TURN_STEP_MS + PULSE_MS;
+
 export type Color = 'yellow' | 'pink' | 'red';
 export type Head = 'calm' | 'annoyed' | 'mad';
 export type Phase = 'calm' | 'turning' | 'charging' | 'launched';
@@ -75,9 +78,6 @@ export function look(w: Wiggler, now: number): Look {
   const phase: Phase = t < TURNING_MS ? 'turning' : t < TURNING_MS + CHARGE_MS ? 'charging' : 'launched';
   return { head: 'mad', segments: w.rest.map((_, k): Color => (t >= (k + 1) * TURN_STEP_MS ? 'red' : 'pink')), phase, pulsing };
 }
-
-/** The turn is over, and the charge begins, this long after he went mad: the last segment is red at 480 ms and its pulse ends at 640. */
-const TURNING_MS = SEGMENTS * TURN_STEP_MS + PULSE_MS;
 
 /** Where a point `s` px along his walk stands on a floor `length` px long: walking right from 0, turning at each end. */
 export function fold(s: number, length: number): Fold {

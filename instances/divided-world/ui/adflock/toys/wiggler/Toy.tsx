@@ -17,9 +17,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { useSound } from '../../../../../../engine/ui/audio/sound.ts';
 import sheet from '../../../front-door/wiggler-sheet.gif?url';
 import type { Toy } from '../../ads.ts';
-import { LANDING_CAPTION, LANDING_MS, squeakRate } from '../../sounds.ts';
+import { squeakRate } from '../../sounds.ts';
+import { seeded } from '../../../seeded.ts';
 import type { ToyProps } from '../types.ts';
-import { CHARGE, SEGMENTS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
+import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, TURNING_MS, TURN_STEP_MS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
 /** A box of the sheet: x, y, width, height, in the sheet's px (the design's section 5.1). */
@@ -41,9 +42,6 @@ const HEAD_W = 23 * Z;
 /** The floor's height, and where the body's bottom stands over it (the feet's top overlaps the body's bottom by a little), px. */
 const FLOOR_H = 12;
 const BODY_BOTTOM = FLOOR_H + 20;
-/** The sound of his landing out of sight: Steel Chair's can-settle takes (steel-chair/Effect.tsx plays the lid's the same way). */
-const LANDING_KEY = 'steel-chair.can-settle';
-const LANDING_TAKES = 2;
 /** The jitter of the stage while he charges, px, and how far his walk goes for each frame of his feet, px. */
 const SHAKE = 2;
 const FOOT_PX = 6;
@@ -119,7 +117,9 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
   const last = useRef<number | null>(null);
   const rank = useRef(0);
   const stomp = useRef<{ stop(ms?: number): void } | null>(null);
-  const landing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const shaker = useRef<(() => number) | null>(null);
+  const refocus = useRef(false);
   const gone = useRef(false);
   const unmounted = useRef(false);
   const id = useId();
@@ -131,6 +131,11 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
   const tick = useCallback((now: number, dt: number): void => {
     if (gone.current || unmounted.current) return;
     const { reduced, still: held, random: rand, launch: fly } = latest.current;
+    /* The shake has a generator of its own, seeded from one draw of the screen's random when it first shakes, so no later draw of anyone's moves with the frame rate. */
+    const shakeOf = (r: () => number): { x: number; y: number } => {
+      const own = (shaker.current ??= seeded(String(r())));
+      return { x: (own() * 2 - 1) * SHAKE, y: (own() * 2 - 1) * SHAKE };
+    };
     /* A version's still stands as reduced motion does: one frame at the middle of the floor. */
     const calmed = reduced || held;
     const el = stage.current;
@@ -154,19 +159,32 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
       stomp.current?.stop(60);
       stomp.current = null;
       void soundRef.current.play('adflock.whoosh');
-      landing.current = setTimeout(() => { landing.current = null; void soundRef.current.play(`${LANDING_KEY}-${1 + Math.floor(rand() * LANDING_TAKES)}`, { caption: LANDING_CAPTION }); }, LANDING_MS);
+      refocus.current = el !== null && el.contains(document.activeElement);
       flower = { x: body[0]!.x, fall: BODY_BOTTOM + CALM_HEADS[0]![3] * Z - FLOWER[3] * Z - FLOOR_H };
-      if (!calmed && fly && el) fly(...flightOf(el, parts));
+      /* The effect owns what follows the launch (the flight, and the landing out of sight, which it plays whatever becomes of this window); under reduced motion it is told there is no flight. */
+      if (fly && el) { const [from, draw] = flightOf(el, parts); fly(from, calmed ? null : draw); }
     }
-    setSnap({ look: l, on: model.rest.map((c) => c === 'pink'), parts: flower ? [] : parts, shake: l.phase === 'charging' && !calmed ? { x: (rand() * 2 - 1) * SHAKE, y: (rand() * 2 - 1) * SHAKE } : { x: 0, y: 0 }, flower });
+    setSnap({ look: l, on: model.rest.map((c) => c === 'pink'), parts: flower ? [] : parts, shake: l.phase === 'charging' && !calmed ? shakeOf(rand) : { x: 0, y: 0 }, flower });
   }, [id]);
 
   /* Measure once drawn, so the first picture stands on the real floor. */
   useLayoutEffect(() => { tick(clock(), 0); }, [tick]);
 
-  /* The clock: one frame loop for this toy, gone with the toy; a version's still runs none. */
+  /* Whether the stage is on screen (an IntersectionObserver on it; off screen until it first reports, and a page without one counts it in view, as the music windows do). */
+  const animated = !reduced && !still;
+  const [inView, setInView] = useState(() => typeof IntersectionObserver !== 'function');
   useEffect(() => {
-    if (still) return;
+    const el = stage.current;
+    if (!animated || !el || typeof IntersectionObserver !== 'function') return;
+    const watch = new IntersectionObserver((seen) => { const r = seen[seen.length - 1]; if (r) setInView(r.isIntersecting); });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [animated]);
+
+  /* The clock: one frame loop for this toy, only while he walks (motion allowed, not a still) and the stage is in view; it ends with the toy and when he is launched. Under reduced motion, in a still and out of view
+     nothing is drawn each frame: the changes of time (the turn's parts, the charge, the launch, the head's calm) are timers keyed off the model's times (`later`). */
+  useEffect(() => {
+    if (!animated || !inView) return;
     let raf = 0;
     last.current = clock();
     const frame = (): void => {
@@ -178,19 +196,30 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [still, tick]);
+  }, [animated, inView, tick]);
 
-  /* The toy goes: the stomping stops and the landing he would have made is not heard. */
+  /** A tick at `at` (the model's time), for the changes that happen with no frame to see them. */
+  const later = useCallback((at: number): void => {
+    const t = setTimeout(() => { timers.current.delete(t); tick(clock(), 0); }, Math.max(0, at - clock()));
+    timers.current.add(t);
+  }, [tick]);
+
+  /* The toy goes: the stomping stops and every timer is cleared (the landing is the effect's, and plays on). */
   useEffect(() => {
     unmounted.current = false;
     return () => {
       unmounted.current = true;
       stomp.current?.stop(60);
       stomp.current = null;
-      if (landing.current !== null) clearTimeout(landing.current);
-      landing.current = null;
+      for (const t of timers.current) clearTimeout(t);
+      timers.current.clear();
     };
   }, []);
+
+  /* Focus that was on a segment when he launched (the buttons go with him) moves to the stage, so a keyboard reader is not dropped to the page's top. */
+  useLayoutEffect(() => {
+    if (snap.flower && refocus.current) { refocus.current = false; stage.current?.focus({ preventScroll: true }); }
+  }, [snap.flower]);
 
   const input = (k: number, to: 'down' | 'up' | 'cancel'): void => {
     if (still || gone.current || unmounted.current) return;
@@ -203,9 +232,13 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
       w.current = next;
       void soundRef.current.play('adflock.squeak', { rate: squeakRate(pink) });
     } else {
+      /* An event of a segment that is not the one held is not its press to end: another's blur, key up or pointer leaving does nothing. */
+      if (was.held !== k) return;
       const next = release(was, to === 'up' ? k : -1, now);
       if (next === was) return;
       w.current = next;
+      later(now + ANNOYED_MS);
+      if (next.madAt !== null) for (const t of [...Array.from({ length: SEGMENTS }, (_, p) => (p + 1) * TURN_STEP_MS), TURNING_MS, TURNING_MS + CHARGE_MS]) later(next.madAt + t);
     }
     tick(now, 0);
   };
@@ -213,7 +246,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
 
   const shaken = snap.shake.x !== 0 || snap.shake.y !== 0;
   return (
-    <div ref={stage} className="dw-ad-stage dw-wig-stage" style={{ ['--dw-wig-sheet' as string]: SHEET, ...(shaken ? { transform: `translate(${snap.shake.x}px, ${snap.shake.y}px)` } : {}) } as CSSProperties}>
+    <div ref={stage} className="dw-ad-stage dw-wig-stage" role="group" aria-label="Wiggler" tabIndex={-1} style={{ ['--dw-wig-sheet' as string]: SHEET, ...(shaken ? { transform: `translate(${snap.shake.x}px, ${snap.shake.y}px)` } : {}) } as CSSProperties}>
       <div className="dw-wig-floor" aria-hidden="true" />
       {snap.parts.map((p) => {
         const k = /^s(\d)$/.exec(p.key)?.[1];
@@ -225,7 +258,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
             style={sprite(p)}
             onPointerDown={(e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; input(i, 'down'); }}
             onPointerUp={() => input(i, 'up')} onPointerLeave={() => input(i, 'cancel')} onPointerCancel={() => input(i, 'cancel')} onBlur={() => input(i, 'cancel')}
-            onKeyDown={(e) => { if (!key(e)) return; e.preventDefault(); if (!e.repeat) input(i, 'down'); }} onKeyUp={(e) => { if (key(e)) input(i, 'up'); }} />
+            onKeyDown={(e) => { if (!key(e)) return; e.preventDefault(); /* Space would scroll the page; a held key repeats and presses once. */ if (!e.repeat) input(i, 'down'); }} onKeyUp={(e) => { if (key(e)) input(i, 'up'); }} />
         );
       })}
       {snap.flower

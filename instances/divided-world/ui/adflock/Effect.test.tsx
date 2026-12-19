@@ -26,13 +26,15 @@ vi.mock('./ads.ts', async (original) => {
 /* A toy that presses the window's `setCta`, so a test sees the call to action relabeled and restored. */
 vi.mock('./toys/index.ts', async () => {
   const { lazy } = await import('react');
-  const Probe = ({ setCta, spawn, random, launch }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number; launch?: (from: DOMRect, draw: unknown) => void }) => {
+  const Probe = ({ setCta, spawn, random, launch, still }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number; still: boolean; launch?: (from: DOMRect, draw: unknown) => void }) => {
+    (window as { __toyStill?: boolean[] }).__toyStill = [...((window as { __toyStill?: boolean[] }).__toyStill ?? []), still];
     ((window as { __toySeen?: unknown[][] }).__toySeen ??= []).push([random, spawn, setCta]);
     return (
       <div className="dw-ad-stage">
         <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
         <button type="button" onClick={() => setCta(null)}>toy restores</button>
         <button type="button" onClick={spawn}>toy spawns</button>
+        <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, null)}>toy launches bare</button>
         <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, <i data-flown="" />)}>toy launches</button>
       </div>
     );
@@ -43,11 +45,11 @@ vi.mock('./toys/index.ts', async () => {
   return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
 });
 /* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop; `where` says whether `adflock-toys` is lit (the tests are). */
-const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], where: 'dev' as 'dev' | 'deployed' }));
+const heard = vi.hoisted(() => ({ plays: [] as { key: string; opts: unknown }[], loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], where: 'dev' as 'dev' | 'deployed' }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
   const sound = {
-    play: async () => null,
+    play: async (key: string, opts?: unknown) => { heard.plays.push({ key, opts }); return null; },
     caption() {},
     loop(key: string, o: { id: string }) {
       const l = { key, id: o.id, gains: [] as number[], stops: [] as number[] };
@@ -60,6 +62,7 @@ vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
 vi.mock('../../../../engine/ui/where.ts', () => ({ get WHERE() { return heard.where; } }));
 import { AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
+import { LANDING_CAPTION, LANDING_MS } from './sounds.ts';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
@@ -120,6 +123,7 @@ const topOf = (w: HTMLElement) => parseFloat(w.style.top);
 beforeEach(() => {
   pool.ads = [];
   heard.loops.length = 0;
+  heard.plays.length = 0;
   heard.where = 'dev';
   document.documentElement.setAttribute('data-kb-motion', 'full');
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return rectOf(this); });
@@ -657,7 +661,7 @@ describe('AdFlock: followed', () => {
 
 describe('AdFlock: an ad with a toy', () => {
   const toyAd = (key: string, extra: Partial<Ad> = {}): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' }, ...extra });
-  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; });
+  afterEach(() => { delete (window as { __toyPressed?: number }).__toyPressed; delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; });
 
   test('a toy ad is a large window that draws its toy\'s stage in place of its art, and its empty text is not drawn', async () => {
     pool.ads = [toyAd('toy')];
@@ -770,6 +774,52 @@ describe('AdFlock: an ad with a toy', () => {
       view.unmount();
       expect(vi.getTimerCount()).toBe(0);
     } finally { vi.useRealTimers(); }
+  });
+
+  test('the landing is the effect\'s: a can-settle take with the landing words LANDING_MS after the launch, heard though the window was closed, and a launch with no drawing flies nothing but lands the same', async () => {
+    pool.ads = [toyAd('toy')];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const w = windows()[0]!;
+    const bare = await within(w).findByRole('button', { name: 'toy launches bare' });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(bare);
+      expect(document.querySelector('.dw-adflock-flight')).toBeNull();
+      fireEvent.click(closeOf(w));
+      expect(windows().length).toBe(0);
+      const takes = () => heard.plays.filter((p) => /^steel-chair\.can-settle-[12]$/.test(p.key));
+      act(() => { vi.advanceTimersByTime(LANDING_MS - 1); });
+      expect(takes().length).toBe(0);
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(takes().length).toBe(1);
+      expect(takes()[0]!.opts).toEqual({ caption: LANDING_CAPTION });
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a landing not yet heard is silenced only when the whole effect unmounts', async () => {
+    pool.ads = [toyAd('toy')];
+    const view = mountRow({ settings: { 'adFlock.most': 1 } });
+    const go = await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(go);
+      view.unmount();
+      act(() => { vi.advanceTimersByTime(LANDING_MS * 2); });
+      expect(heard.plays.filter((p) => p.key.startsWith('steel-chair.can-settle-'))).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('in a moment the toy is handed a still (no clock, no sound, no flight), as a version\'s is', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ moment: { at: 1 }, settings: { 'adFlock.most': 1 } });
+    await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    expect((window as { __toyStill?: boolean[] }).__toyStill!.every((x) => x === true)).toBe(true);
+    cleanup();
+    delete (window as { __toyStill?: boolean[] }).__toyStill;
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    await within(windows()[0]!).findByRole('button', { name: 'toy launches' });
+    expect((window as { __toyStill?: boolean[] }).__toyStill!.every((x) => x === false)).toBe(true);
   });
 
   test('a toy that asks to spawn opens another window', async () => {
