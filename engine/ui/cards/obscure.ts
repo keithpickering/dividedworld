@@ -71,6 +71,9 @@ export function useCovers(): CoversNow {
   return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 }
 
+/** The covers store of the post whose words this is drawn inside (no covers, ever, outside one), for a redrawer of the words that judges them itself (judged.ts's `useJudgedWords`, Console Slog's terminal). */
+export function useCoversStore(): Covers { return useContext(CoversCtx) ?? NO_STORE; }
+
 /* The press events the gate judged covered: its pointer-down, and the mousedown, click and auxclick of the same press. A WeakSet, so an event nobody holds is forgotten. */
 const covered = new WeakSet<Event>();
 
