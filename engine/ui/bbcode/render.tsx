@@ -190,7 +190,6 @@ function cutsBetween(layered: Layered, lo: number, hi: number): number[] {
   return y.length === 0 ? x : [...new Set([...x, ...y])].sort((p, q) => p - q);
 }
 
-
 /** The offsets a covered range of `ranges` starts or ends at inside `from` to `to` (exclusive of both), ascending. */
 function rangeCuts(ranges: readonly CoveredRange[], from: number, to: number): number[] {
   const found: number[] = [];
@@ -214,7 +213,6 @@ function cutsOf(layered: Layered, from: number, to: number, stands: boolean): nu
   }
   return [...inner, to];
 }
-
 
 /**
  * A text piece's words as the engine finds them again: inside a span that says the piece's offset into the visible text, and, where the piece lies in a covered range, hidden from a screen reader, a quote and a selection.

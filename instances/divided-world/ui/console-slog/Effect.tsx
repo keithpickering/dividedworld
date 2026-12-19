@@ -244,7 +244,6 @@ function lineHeightOf(pre: HTMLElement): number {
   return height;
 }
 
-
 /** `lessMotion`, kept current: it follows the glass's setting and the system's, so a toggle while the terminal is up takes hold at once. */
 function useLessMotion(): boolean {
   const [less, setLess] = useState(lessMotion);
