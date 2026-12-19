@@ -462,7 +462,7 @@ for (const path of NO_MENU) {
       window.history.pushState(null, '', path);
       const fake = createFake({ instance, settings: fallbackSettings });
       make(fake);
-      /* The router lets a load that never answers go for 20 seconds, then draws the glass's "This screen didn't load" with its Back to the board;
+      /* The router lets a load that never answers go for 20 seconds, then draws the glass's error screen ("Error") with its Back to the board;
          a load that fails draws it at once. The ready, empty and signed-out pages carry the link themselves. */
       if (state === 'loading') vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
       try {
@@ -473,7 +473,7 @@ for (const path of NO_MENU) {
           await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
         }
         if (state === 'loading' || state === 'failed') {
-          await screen.findByRole('heading', { name: 'This screen didn\'t load' });
+          await screen.findByRole('heading', { name: 'Error' });
           expect(await screen.findByRole('button', { name: 'Back to the board' })).toBeInTheDocument();
         } else {
           await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());

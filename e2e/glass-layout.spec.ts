@@ -197,8 +197,8 @@ for (const [label, viewport] of SLAB_WINDOWS) {
 }
 
 /*
- * The error screens' head stands in a panel, not at the top of the page's column (engine/ui/glass/Unavailable.tsx): it is the ordinary head, so the panel keeps its
- * padding above it, the lockup stays inside the panel's box, and the slab holds the title's ink as the pages' does. Each is a board story, drawn in the glass page's shell.
+ * The error screens' head stands in a panel, not at the top of the page's column (engine/ui/glass/Unavailable.tsx): it is a bare head (no slab, #1977) set in
+ * from the page's edge, so the panel keeps its padding above it and the title's words stay inside the panel's box. Each is a board story, drawn in the glass page's shell.
  */
 const FAILURES: readonly Screen[] = ['display', 'display-offline', 'find'].map((id) => ({
   name: `the error screen "${id}", in its story`,
@@ -209,28 +209,43 @@ for (const [label, viewport] of SLAB_WINDOWS) {
   test.describe(`at ${label}`, () => {
     test.use({ viewport });
     for (const s of FAILURES) {
-      test(`${s.name}: its head is inside the panel's padding, and its slab holds the title's ink`, async ({ page }) => {
+      test(`${s.name}: its head is inside the panel's padding, with no slab, and its title's words stay in the panel and its lockup`, async ({ page }) => {
         await open(page, s);
         await settled(page);
-        await page.addScriptTag({ content: GATHERER });
-        const found = await page.evaluate(async () => {
+        const found = await page.evaluate(() => {
           const panel = document.querySelector('.kb-glass-unavailable-panel');
-          const slab = document.querySelector('.kb-page-head-slab');
-          if (!panel || !slab) return null;
+          const head = panel?.querySelector('.kb-page-head-bare');
+          const h1 = head?.querySelector('h1');
+          if (!panel || !head || !h1) return null;
           const p = panel.getBoundingClientRect();
-          const b = slab.getBoundingClientRect();
+          const b = head.getBoundingClientRect();
+          /* The lockup clips on x (a head in a panel, parts.css), so it is the box the words must stay inside, not only the panel. */
+          const l = head.closest('.kb-page-head-lockup')!.getBoundingClientRect();
           const pad = getComputedStyle(panel);
-          return { panel: [p.left, p.top, p.right, p.bottom], slab: [b.left, b.top, b.right, b.bottom], padTop: parseFloat(pad.paddingTop), padLeft: parseFloat(pad.paddingLeft), title: await (globalThis as Bundled).kbGlassLayout.titleInk() };
+          /* The words' own runs, as titleInk reads them (glass-layout-page.ts): the heading's box is wider than its words by the lean, which the lockup clips. */
+          const words: number[][] = [];
+          const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            for (const r of range.getClientRects()) if (r.width > 0) words.push([r.left, r.top, r.right, r.bottom]);
+          }
+          return { panel: [p.left, p.top, p.right, p.bottom], lockup: [l.left, l.right], head: [b.left, b.top, b.right, b.bottom], padTop: parseFloat(pad.paddingTop), padLeft: parseFloat(pad.paddingLeft), slabs: document.querySelectorAll('.kb-page-head-slab').length, words };
         });
-        expect(found, 'the error screen draws its panel and its slab').not.toBeNull();
+        expect(found, 'the error screen draws its panel and its bare head').not.toBeNull();
         const f = found!;
+        expect(f.slabs, 'no slab band behind the title').toBe(0);
         expect(f.padTop, 'the panel has its padding').toBeGreaterThan(0);
-        expect(f.slab[1]! - f.panel[1]!, 'the slab is below the panel\'s own padding, not flush with its top').toBeCloseTo(f.padTop, 0);
-        expect(f.slab[0]!, 'the slab does not bleed past the panel\'s content').toBeGreaterThanOrEqual(f.panel[0]! + f.padLeft - 0.5);
-        expect(f.slab[2]!, 'the slab ends inside the panel').toBeLessThanOrEqual(f.panel[2]! + 0.5);
-        for (const band of f.title!.ink) {
-          expect(band.y).toBeGreaterThanOrEqual(f.title!.slab.y - 0.5);
-          expect(band.y + band.height).toBeLessThanOrEqual(f.title!.slab.y + f.title!.slab.height + 0.5);
+        expect(f.head[1]! - f.panel[1]!, 'the head is below the panel\'s own padding, not flush with its top').toBeCloseTo(f.padTop, 0);
+        expect(f.head[0]!, 'the head does not bleed past the panel\'s content').toBeGreaterThanOrEqual(f.panel[0]! + f.padLeft - 0.5);
+        expect(f.head[2]!, 'the head ends inside the panel').toBeLessThanOrEqual(f.panel[2]! + 0.5);
+        expect(f.words.length, 'the title has words').toBeGreaterThan(0);
+        for (const w of f.words) {
+          expect(w[0]!, 'the title\'s words start inside the panel').toBeGreaterThanOrEqual(f.panel[0]! - 0.5);
+          expect(w[2]!, 'the title\'s words end inside the panel').toBeLessThanOrEqual(f.panel[2]! + 0.5);
+          /* The lean carries the top of the words right, past the title's own box, and the lockup clips on x: its right end must leave room for the lean (#1977's final review: the R of ERROR at a
+             desktop). The left needs no such check: what the shear moves left of the lockup is the face box under the baseline, not ink. */
+          expect(w[2]!, 'the title\'s words end inside the lockup, which clips').toBeLessThanOrEqual(f.lockup[1]! + 0.5);
         }
       });
     }

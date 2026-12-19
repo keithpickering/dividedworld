@@ -1,5 +1,5 @@
 /**
- * The glass's two error screens in the glass page shell (the glass-load plan, Task 4): "This screen didn't load" with its
+ * The glass's two error screens in the glass page shell (the glass-load plan, Task 4): "Error" (a load that did not finish) with its
  * two controls, and "There's nothing here". The file is a board story so the a11y sweep (e2e/a11y.spec.ts) reads both.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
