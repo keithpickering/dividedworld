@@ -104,6 +104,10 @@ describe('splash.css', () => {
     assert.match(css, /\.kb-splash-titlebar-buttons\s*\{[^}]*gap:\s*0;/u);
     assert.doesNotMatch(css, /kb-splash-titlebar-close\s*\{/u);
   });
+  test('draws three caption buttons, Minimize always gray and Maximize the one full screen turns black', () => {
+    const classes = [...SPLASH_HTML.matchAll(/class="(kb-splash-titlebar-btn[^"]*)"/gu)].map((m) => m[1]);
+    assert.deepEqual(classes, ['kb-splash-titlebar-btn kb-splash-titlebar-off', 'kb-splash-titlebar-btn kb-splash-titlebar-fs', 'kb-splash-titlebar-btn']);
+  });
   test('draws Maximize always, gray without full screen, and the phone\'s bar 1.625 rows with its toolbar under it', () => {
     assert.doesNotMatch(css, /\.kb-splash-titlebar-fs\s*\{[^}]*display:\s*none/u);
     assert.match(css, /\.kb-splash-titlebar-fs\s*\{[^}]*color:\s*var\(--kb-splash-meter-lo\)/u);
