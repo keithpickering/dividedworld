@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import manifest from './sounds/sounds.json' with { type: 'json' };
 
 import './url-loader-stub.ts';
-const { GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
+const { ADFLOCK_LEVEL, GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
 const { GLASS_URLS } = await import('./glass-urls.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
@@ -40,8 +40,10 @@ test('every slot has a finite gain above 0, and every file in the manifest is a 
 });
 
 /* A slot's level (the design's mix, index.test.tsx's table) only takes a sound down, so its peak never passes the ceiling gainOf holds. */
+/* AdFlock's slots are the exception: their files hold the bench's mix (ui/sounds/adflock/make.mjs), so a slot's gain is ADFLOCK_LEVEL itself and not the manifest's loudness. */
 test('every slot\'s gain is the gain of its own file\'s manifest entry, or that times a level below 1', () => {
   for (const s of filed) {
+    if (s.key.startsWith('adflock.')) { assert.equal(s.gain, ADFLOCK_LEVEL, s.key); continue; }
     const file = fileOf(s.src);
     const entry = manifest.find((e) => e.file === file);
     assert.ok(entry, `${s.key} names ${file}, which the manifest lacks`);

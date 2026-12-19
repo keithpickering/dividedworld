@@ -47,3 +47,16 @@ so the LAME header's delay and padding are trimmed and the loop has no gap. Rend
 `AudioBufferSourceNode` with `loopStart` at the loop's second and `loopEnd` at the file's end, the step at the wrap was
 0.107 (Mayhem) and 0.005 (Overdrive) of full scale, inside each track's 99th percentile of sample-to-sample steps (0.169
 and 0.140). Safari and Firefox were not checked.
+
+## `bench.html`
+
+The page the build's sounds are tuned on; it opens by itself in a browser, with no imports and no engine code. It has a
+panel for each of the thirteen sounds `instances/divided-world/ui/sounds/adflock/make.mjs` writes (the four alerts, the
+Wiggler's squeak, growl, stomp loop and whoosh, the keygen's blip, the bonk, the whiff, the fanfare and the wah-wah): each
+sound's numbers are sliders (or typed), Play renders the sound in the page and plays it, and the panel's last line is its
+values, ready to paste over the sound's own line in `PARAMS` in `make.mjs`. The page's synthesis is `make.mjs`'s own,
+character for character (`instances/divided-world/ui/adflock-sounds.test.ts` holds that), and every sound goes through the
+same sound card, so what the bench plays is what the script writes. The four alerts start at `sounds/sketch.py`'s values,
+which the owner approved; `make.mjs`'s ports of them differ from `sounds/alert-*.wav` by one step of the 16-bit scale at
+most (the WAV writer's rounding). The other nine are first drafts for the owner to tune. Rate plays a sound faster or
+slower, as the Wiggler's squeak is played (1 to 1.4) and a dodge (1.5). The stomp loops until stopped.
