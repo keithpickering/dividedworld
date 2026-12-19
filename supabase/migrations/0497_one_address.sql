@@ -74,7 +74,7 @@ $$;
 create function login_keys_hold() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  if new.email is null then
+  if nullif(btrim(new.email, E' \t\r\n'), '') is null then
     delete from login_keys where login = new.id;
     return null;
   end if;
@@ -84,10 +84,15 @@ begin
   return null;
 end $$;
 
-create trigger login_keys_hold after insert or update of email on auth.users
+-- On update only when the email changed: an Auth update that rewrites a row unchanged must not refuse a login the
+-- backfill left keyless (its address folds into an older login's); that login signs in as before.
+create trigger login_keys_hold after insert on auth.users
   for each row execute function login_keys_hold();
+create trigger login_keys_hold_update after update of email on auth.users
+  for each row when (old.email is distinct from new.email) execute function login_keys_hold();
 
--- The backfill, kept as a function so the build's own tests can run it again; it is repeatable.
+-- The backfill, kept as a function so the build's own tests can run it again; it is repeatable and harmless to call, so it
+-- stays callable by service_role (an admin's repair after a bulk import of logins).
 create function login_keys_backfill() returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -95,7 +100,7 @@ declare
   k text;
   holder uuid;
 begin
-  for u in select id, email from auth.users where email is not null
+  for u in select id, email from auth.users where nullif(btrim(email, E' \t\r\n'), '') is not null
     and not exists (select 1 from login_keys l where l.login = auth.users.id) order by created_at, id loop
     k := address_key(u.email);
     insert into login_keys (login, key) values (u.id, k) on conflict (key) do nothing;
@@ -132,7 +137,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   holder uuid;
 begin
-  if address is null then return 'none'; end if;
+  if nullif(btrim(address, E' \t\r\n'), '') is null then return 'none'; end if;
   if exists (select 1 from auth.users where lower(btrim(email, E' \t\r\n')) = lower(btrim(address, E' \t\r\n'))) then return 'same'; end if;
   select login into holder from login_keys where key = address_key(address);
   if holder is null then return 'none'; end if;
@@ -144,5 +149,5 @@ begin
   return 'variant';
 end $$;
 
-revoke execute on function fold_address(text), address_key(text), login_keys_hold(), login_keys_backfill(), register_attempt(text, text), door_check(text) from public, anon, authenticated;
-grant execute on function fold_address(text), address_key(text), register_attempt(text, text), door_check(text), login_keys_backfill() to service_role;
+revoke execute on function fold_address(text), address_key(text), login_keys_hold(), login_keys_backfill(), register_attempt(text, text), door_check(text) from public, anon, authenticated, service_role;
+grant execute on function fold_address(text), register_attempt(text, text), door_check(text), login_keys_backfill() to service_role;
