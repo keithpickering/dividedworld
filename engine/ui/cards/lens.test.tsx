@@ -3977,10 +3977,11 @@ describe('the kinds grid', () => {
     width(false);
     const w = world();
     open(w);
-    await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
-    const panel = await screen.findByRole('dialog', { name: 'Report this post' });
+    /* Every row would overflow before the form opens, so a strip drawn on it would offer All. */
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
+    const panel = await screen.findByRole('dialog', { name: 'Report this post' });
     expect(within(panel).queryByRole('tablist')).toBeNull();
     expect(within(panel).queryByRole('button', { name: /^All \d+$/u })).toBeNull();
   });
