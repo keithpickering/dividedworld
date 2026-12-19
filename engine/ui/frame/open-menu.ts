@@ -1,5 +1,5 @@
 /**
- * The Menu's move (the HUD's Menu button and its Esc, and the title bar's Close): open the glass at My characters, keeping the
+ * The Menu's move (the HUD's Menu button and its Esc, and the title bar's Close while the window-toy flag is dark): open the glass at My characters, keeping the
  * board's place, with the thread being read carried along so the Reveal there can start on it. The press names its load, so the
  * control pressed shows the wait (`source`).
  */

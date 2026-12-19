@@ -48,4 +48,4 @@ export function flags<N extends string>(defs: Record<N, { plan: string }>): { na
   });
 }
 
-export const engineFlags = flags({});
+export const engineFlags = flags({ 'window-toy': { plan: 'docs/plans/2026-12-19-window-toy-plan.md' } });
