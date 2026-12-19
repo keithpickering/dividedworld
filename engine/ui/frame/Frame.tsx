@@ -31,6 +31,7 @@ import { TipsProvider } from '../tips/Tips.tsx';
 import { restoringOn } from '../glass/back.ts';
 import { BannerToy } from './BannerToy.tsx';
 import { Desktop } from './Desktop.tsx';
+import { Zoom, awayFrom, noteBar } from './Zoom.tsx';
 import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
@@ -147,7 +148,24 @@ export function Frame({ children }: { readonly children: ReactNode }) {
     if (moved || (document.activeElement && document.activeElement !== document.body)) return;
     document.querySelector<HTMLElement>(`.kb-titlebar [aria-label="${lastCaption.current}"]`)?.focus({ preventScroll: true });
   }, [windowState]);
-  const minimize = () => { lastCaption.current = 'Minimize'; keptScroll.current = globalThis.scrollY; win.send({ type: 'minimize' }); };
+  /*
+   * The title bar's box is read while the window is open, so the zoom back has where the bar will be laid out (Zoom.tsx `barPlace`); a resize reads it again.
+   * Minimize takes the window away at once and the caption zooms to the item after, which the desktop lays out (Desktop.tsx); Close does not zoom.
+   */
+  const readBar = () => { const bar = document.querySelector('.kb-titlebar'); if (bar) noteBar(bar.getBoundingClientRect()); };
+  useEffect(() => {
+    if (!engineFlags.lit('window-toy', WHERE) || windowState !== 'open') return;
+    readBar();
+    window.addEventListener('resize', readBar);
+    return () => window.removeEventListener('resize', readBar);
+  }, [windowState]);
+  const minimize = () => {
+    lastCaption.current = 'Minimize';
+    keptScroll.current = globalThis.scrollY;
+    const bar = document.querySelector('.kb-titlebar');
+    if (bar) { const rect = bar.getBoundingClientRect(); noteBar(rect); awayFrom(rect); }
+    win.send({ type: 'minimize' });
+  };
   /* Close asks the router for the Index, through its guard as every move is; the window closes when the move lands. On the Index itself there is no move to wait for. */
   const close = () => {
     lastCaption.current = 'Close';
@@ -209,6 +227,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         <GlassHostCtx.Provider value={host}>
         {/* The glass's haze behind the board's window, drawn only while windowed (Desktop.tsx). A sibling before the frame, so it is under the frame's own ground by tree order (frame.css). */}
         <Desktop />
+        {windowToy && <Zoom />}
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           {/* The window's ground (frame.css, .kb-frame-ground), first: at z -1 in the page's own stacking order, so every layer inside the frame at the same z,
               the page's landed glitter and the posts paint over it by tree order. An element, since axe cannot read a pseudo-element's background and reports every
