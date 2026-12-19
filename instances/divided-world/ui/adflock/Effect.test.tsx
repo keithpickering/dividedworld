@@ -42,11 +42,11 @@ vi.mock('./toys/index.ts', async () => {
   return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
 });
 /* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop; `where` says whether `adflock-toys` is lit (the tests are). */
-const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], where: 'dev' as 'dev' | 'deployed' }));
+const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], warmed: [] as string[][], where: 'dev' as 'dev' | 'deployed' }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
   const sound = {
-    play: async () => null,
+    play: async (key: string, opts?: Record<string, unknown>) => { heard.plays.push({ key, opts }); return null; },
     caption() {},
     loop(key: string, o: { id: string }) {
       const l = { key, id: o.id, gains: [] as number[], stops: [] as number[] };
@@ -54,11 +54,23 @@ vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
       return { setGain(g: number) { l.gains.push(g); }, setRate() {}, setTone() {}, stop(ms: number) { l.stops.push(ms); } };
     },
   };
-  return { ...actual, useSound: () => sound };
+  return { ...actual, useSound: () => sound, useWarmSounds: (keys: readonly string[] | undefined) => { heard.warmed.push([...(keys ?? [])]); } };
 });
+/* The framed watch is the engine's (its tests are there); here it is a fake that says framed at once, as a page with no IntersectionObserver does, until a test takes the say (`framing.auto` false) and gives it by `frame`. */
+const framing = vi.hoisted(() => ({ auto: true, watched: [] as Element[], says: [] as ((framed: boolean) => void)[], stops: 0 }));
+vi.mock('../../../../engine/ui/cards/framed.ts', () => ({
+  watchFramed: (area: Element, say: (framed: boolean) => void) => {
+    framing.watched.push(area);
+    framing.says.push(say);
+    if (framing.auto) say(true);
+    return () => { framing.stops++; framing.says = framing.says.filter((x) => x !== say); };
+  },
+}));
 vi.mock('../../../../engine/ui/where.ts', () => ({ get WHERE() { return heard.where; } }));
 import { AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
+import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, alertKey } from './sounds.ts';
+import { ARRIVAL_GAP } from './arrival.ts';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
@@ -112,6 +124,8 @@ const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?:
   renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, followed: o.followed })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: seeded('t'), seed: () => 0 } });
 
 const windows = () => screen.queryAllByRole('dialog');
+/* A flock arrives one window at a time (Task 5): a test that wants all of it takes fake timers before it mounts and lets them run. */
+const settle = (): void => { act(() => { vi.advanceTimersByTime(60_000); }); };
 const closeOf = (w: HTMLElement) => within(w).getAllByRole('button')[0]!;
 const leftOf = (w: HTMLElement) => parseFloat(w.style.left);
 const topOf = (w: HTMLElement) => parseFloat(w.style.top);
@@ -119,13 +133,20 @@ const topOf = (w: HTMLElement) => parseFloat(w.style.top);
 beforeEach(() => {
   pool.ads = [];
   heard.loops.length = 0;
+  heard.plays.length = 0;
+  heard.warmed.length = 0;
   heard.where = 'dev';
+  framing.auto = true;
+  framing.watched.length = 0;
+  framing.says = [];
+  framing.stops = 0;
   document.documentElement.setAttribute('data-kb-motion', 'full');
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return rectOf(this); });
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -240,8 +261,10 @@ describe('AdFlock: the flock', () => {
   });
 
   test('no more windows than the card allows', () => {
+    vi.useFakeTimers();
     pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
     mountRow({ settings: { 'adFlock.most': 3, 'adFlock.cover': 1.6 } });
+    settle();
     expect(windows().length).toBe(3);
   });
 
@@ -261,6 +284,7 @@ describe('AdFlock: the flock', () => {
   });
 
   test('the flock is dealt once: a window closed stays closed when the cover shuts and opens again', () => {
+    vi.useFakeTimers();
     pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
     const ctl: { set: (c: boolean) => void } = { set: () => {} };
     function Held() {
@@ -269,6 +293,7 @@ describe('AdFlock: the flock', () => {
       return <Posted props={propsOf([], { covered })} gap={20} above={20} />;
     }
     renderInWorld(<Held />, { settings: { cardSettings: { ...CARDS, 'adFlock.cover': 0.5 } } as never, chance: { random: seeded('t'), seed: () => 0 } });
+    settle();
     const dealt = windows().length;
     expect(dealt).toBeGreaterThan(1);
     fireEvent.click(closeOf(windows()[0]!));
@@ -417,8 +442,10 @@ describe('AdFlock: moving a window', () => {
   });
 
   test('a pressed window comes to the front', () => {
+    vi.useFakeTimers();
     pool.ads = [ad('a', null), ad('b', null)];
     mountRow({ settings: { 'adFlock.most': 2 } });
+    settle();
     const first = windows()[0]!;
     const z = (el: HTMLElement) => Number(el.style.zIndex);
     expect(z(first)).toBeLessThan(z(windows()[1]!));
@@ -468,8 +495,10 @@ describe('AdFlock: focus when a window closes', () => {
   const focusClose = (w: HTMLElement) => { const b = closeOf(w); b.focus(); return { click: () => fireEvent.click(b) }; };
 
   test('a plain ×: focus goes to the next window\'s title bar, and to the post when none remain', () => {
+    vi.useFakeTimers();
     pool.ads = [ad('a', null), ad('b', null)];
     mountRow({ settings: { 'adFlock.most': 2 } });
+    settle();
     const first = windows()[0]!;
     focusClose(first).click();
     expect(windows().length).toBe(1);
@@ -834,8 +863,10 @@ describe('AdFlock: the music', () => {
   });
 
   test('a closed window\'s loop is told nothing more: the board\'s later changes reach only the windows still open', () => {
+    vi.useFakeTimers();
     pool.ads = [track('a'), track('b', 'overdrive')];
     mountArea({ settings: { 'adFlock.most': 2 } });
+    settle();
     see(0, true);
     see(1, true);
     const [older, newer] = heard.loops as [typeof heard.loops[0], typeof heard.loops[0]];
@@ -853,8 +884,10 @@ describe('AdFlock: the music', () => {
   });
 
   test('each window\'s loop has an id of its own, so one window\'s caption is never released by another\'s', () => {
+    vi.useFakeTimers();
     pool.ads = [track('a'), track('b', 'overdrive')];
     mountArea({ settings: { 'adFlock.most': 2 } });
+    settle();
     const ids = heard.loops.map((l) => l.id);
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);
@@ -862,8 +895,10 @@ describe('AdFlock: the music', () => {
   });
 
   test('unmounting the effect stops every loop, tears down every observer and leaves the board empty', () => {
+    vi.useFakeTimers();
     pool.ads = [track('a'), track('b', 'overdrive')];
     const { unmount } = mountArea({ settings: { 'adFlock.most': 2 } });
+    settle();
     expect(heard.loops.length).toBe(2);
     see(0, true);
     see(1, true);
@@ -908,5 +943,270 @@ describe('AdFlock: the music', () => {
     pool.ads = [track('k')];
     mountArea(one);
     expect(heard.loops[0]!.gains.at(-1)).toBe(1);
+  });
+});
+
+describe('AdFlock: the flock arrives one window at a time, with its sounds', () => {
+  /* Three windows, every gap 470 ms (the random at one half): they arrive at 0, 470 and 940. */
+  const GAP = ARRIVAL_GAP.min + 0.5 * (ARRIVAL_GAP.max - ARRIVAL_GAP.min);
+  const three = { settings: { 'adFlock.most': 3, 'adFlock.cover': 1.6 } };
+  const half = (): number => 0.5;
+  const mountThree = (o: { views?: (CardView | null)[]; moment?: { at: number } | null; covered?: boolean } = {}) => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    return renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment })} />, { settings: { cardSettings: { ...CARDS, ...three.settings } } as never, chance: { random: half, seed: () => 0 } });
+  };
+  const frame = (on: boolean): void => act(() => { for (const say of [...framing.says]) say(on); });
+  const pass = (ms: number): void => act(() => { vi.advanceTimersByTime(ms); });
+  const alerts = () => heard.plays.filter((p) => p.opts?.group === ALERT_GROUP);
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  test('no window is drawn until the post is framed; then the first comes at once and each next after its gap, in the deal\'s order', () => {
+    framing.auto = false;
+    mountThree();
+    expect(windows()).toEqual([]);
+    pass(5000);
+    expect(windows(), 'a post never framed shows its words alone').toEqual([]);
+    frame(true);
+    expect(windows().length).toBe(1);
+    pass(GAP - 1);
+    expect(windows().length).toBe(1);
+    pass(1);
+    expect(windows().length).toBe(2);
+    pass(GAP - 1);
+    expect(windows().length).toBe(2);
+    pass(1);
+    expect(windows().length).toBe(3);
+    pass(10000);
+    expect(windows().length).toBe(3);
+    expect(vi.getTimerCount(), 'nothing is left running').toBe(0);
+  });
+
+  test('the area watched is the content area of the post\'s row, or the body where there is no row', () => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow();
+    expect(framing.watched.length).toBeGreaterThan(0);
+    expect(framing.watched.every((el) => el.hasAttribute('data-kb-content-area'))).toBe(true);
+  });
+
+  test('each window plays its ad\'s alert as it appears, in the alerts\' group with their voices', () => {
+    framing.auto = false;
+    mountThree();
+    frame(true);
+    expect(alerts().map((p) => p.key)).toEqual(['adflock.chord']);
+    expect(alerts()[0]!.opts).toEqual({ group: ALERT_GROUP, voices: ALERT_VOICES });
+    pass(GAP * 2);
+    expect(alerts().length).toBe(3);
+    expect(alerts().every((p) => p.opts?.group === ALERT_GROUP && p.opts?.voices === ALERT_VOICES)).toBe(true);
+  });
+
+  test('an ad\'s own alert and its look\'s are what plays', () => {
+    pool.ads = [ad('a', null, { alert: 'ding' }), ad('b', null, { look: 'keygen' })];
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 2, 'adFlock.cover': 1.6 } } as never, chance: { random: half, seed: () => 0 } });
+    pass(2000);
+    expect(alerts().map((p) => p.key).sort()).toEqual(pool.ads.map(alertKey).sort());
+  });
+
+  test('the arrival runs once a load: framed again, it goes on from where it was', () => {
+    framing.auto = false;
+    mountThree();
+    frame(true);
+    pass(300);
+    frame(false);
+    pass(5000);
+    expect(windows().length, 'out of frame nothing arrives').toBe(1);
+    frame(true);
+    expect(windows().length, 'the ones that arrived stay, and it does not start over').toBe(1);
+    pass(GAP - 300 - 1);
+    expect(windows().length, 'the gap goes on from the 300 ms it had run').toBe(1);
+    pass(1);
+    expect(windows().length).toBe(2);
+    frame(false);
+    frame(true);
+    pass(GAP);
+    expect(windows().length).toBe(3);
+    expect(alerts().length, 'each alert played once').toBe(3);
+  });
+
+  test('a cover shut holds the arrival back, and it goes on when the cover opens', () => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    const ctl: { set: (c: boolean) => void } = { set: () => {} };
+    function Held() {
+      const [covered, set] = useState(true);
+      ctl.set = set;
+      return <AdFlockEffect {...propsOf([], { covered })} />;
+    }
+    renderInWorld(<Held />, { settings: { cardSettings: { ...CARDS, ...three.settings } } as never, chance: { random: half, seed: () => 0 } });
+    pass(5000);
+    expect(windows()).toEqual([]);
+    act(() => ctl.set(false));
+    expect(windows().length).toBe(1);
+    act(() => ctl.set(true));
+    pass(5000);
+    expect(windows()).toEqual([]);
+    act(() => ctl.set(false));
+    expect(windows().length, 'the one that arrived is still there').toBe(1);
+    pass(GAP);
+    expect(windows().length).toBe(2);
+  });
+
+  test('a window that has not arrived is not in the Lens\'s count, and the flock is not cleared before all have arrived', () => {
+    framing.auto = false;
+    const views: (CardView | null)[] = [];
+    mountThree({ views });
+    const last = () => views.filter((v): v is CardView => v !== null).at(-1)!;
+    expect(last().state).toBe('0 ads up');
+    expect(last().yours).toBe(false);
+    frame(true);
+    expect(last().state).toBe('1 ad up');
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
+    expect(last().state, 'every one closed so far, but two are yet to come').toBe('0 ads up');
+    pass(GAP);
+    expect(last().state).toBe('1 ad up');
+    fireEvent.click(closeOf(windows()[0]!));
+    pass(GAP);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(last().state).toBe('Every ad closed');
+  });
+
+  test('a moment shows every window at once and plays nothing, framed or not', () => {
+    framing.auto = false;
+    mountThree({ moment: { at: 1 } });
+    expect(windows().length).toBe(3);
+    pass(5000);
+    expect(heard.plays).toEqual([]);
+    expect(framing.watched).toEqual([]);
+    expect(heard.loops).toEqual([]);
+    expect(heard.warmed.every((keys) => keys.length === 0)).toBe(true);
+  });
+
+  test('where adflock-toys is dark, every window is there at once, nothing plays and nothing is watched', () => {
+    heard.where = 'deployed';
+    framing.auto = false;
+    mountThree();
+    expect(windows().length).toBe(3);
+    const press = windows()[0]!;
+    fireEvent.click(closeOf(press));
+    expect(windows().length).toBe(2);
+    expect(heard.plays).toEqual([]);
+    expect(framing.watched).toEqual([]);
+    expect(heard.warmed.every((keys) => keys.length === 0)).toBe(true);
+  });
+
+  test('the sounds the dealt ads use are warmed, the alerts and the click and the error', () => {
+    pool.ads = [ad('a', null), ad('b', null, { alert: 'ding' })];
+    mountArea({ settings: { 'adFlock.most': 2 } });
+    const keys = heard.warmed.at(-1)!;
+    expect(keys).toEqual(expect.arrayContaining([...pool.ads.map(alertKey), 'adflock.click', 'adflock.error']));
+  });
+
+  test('every timer is cleared when the effect goes', () => {
+    framing.auto = false;
+    const world = mountThree();
+    frame(true);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    world.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(framing.stops).toBeGreaterThan(0);
+  });
+
+  test('each window\'s music starts when it arrives, not when the flock is dealt', () => {
+    const watching: { cb: (e: { isIntersecting: boolean; target: Element }[]) => void }[] = [];
+    vi.stubGlobal('IntersectionObserver', class { constructor(cb: never) { watching.push({ cb }); } observe() {} unobserve() {} disconnect() {} });
+    framing.auto = false;
+    pool.ads = Array.from({ length: 3 }, (_, i) => ad(`m${i}`, null, { music: 'mayhem' }));
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, ...three.settings } } as never, chance: { random: half, seed: () => 0 } });
+    expect(heard.loops).toEqual([]);
+    frame(true);
+    expect(heard.loops.length).toBe(1);
+    pass(GAP);
+    expect(heard.loops.length).toBe(2);
+    pass(GAP);
+    expect(heard.loops.length).toBe(3);
+  });
+
+  describe('the sounds at a press', () => {
+    const one = (extra: Record<string, number> = {}) => ({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 3, ...extra } });
+    const clear = (): void => { heard.plays.length = 0; };
+    const press = (name: string): void => { fireEvent.click(screen.getByRole('button', { name })); };
+
+    test('an honest × plays the click, uncaptioned, and no alert', () => {
+      pool.ads = [ad('a', null)];
+      mountArea(one());
+      clear();
+      fireEvent.click(closeOf(windows()[0]!));
+      expect(heard.plays).toEqual([{ key: 'adflock.click', opts: { caption: null } }]);
+    });
+
+    test('a call to action plays the click, then the alert of the ad it opens', () => {
+      pool.ads = [ad('a', null)];
+      mountArea(one());
+      clear();
+      press('Cta a');
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', alertKey(pool.ads[0]!)]);
+      expect(heard.plays[0]!.opts).toEqual({ caption: null });
+      expect(heard.plays[1]!.opts).toEqual({ group: ALERT_GROUP, voices: ALERT_VOICES });
+      expect(windows().length, 'the spawn arrived at once').toBe(2);
+    });
+
+    test('a no-thanks ad\'s × plays the error and stays; its line plays the click and closes', () => {
+      pool.ads = [ad('a', 'nothanks', { noThanks: 'no thanks' })];
+      mountArea(one());
+      clear();
+      fireEvent.click(closeOf(windows()[0]!));
+      expect(heard.plays).toEqual([{ key: 'adflock.error', opts: undefined }]);
+      expect(windows().length).toBe(1);
+      clear();
+      press('no thanks');
+      expect(heard.plays).toEqual([{ key: 'adflock.click', opts: { caption: null } }]);
+      expect(windows()).toEqual([]);
+    });
+
+    test('a dodging × plays the error at the dodge rate each time it leaps, and the click when it closes', () => {
+      pool.ads = [ad('a', 'dodge')];
+      mountArea(one());
+      clear();
+      fireEvent.click(closeOf(windows()[0]!));
+      fireEvent.click(closeOf(windows()[0]!));
+      expect(heard.plays).toEqual([{ key: 'adflock.error', opts: { rate: DODGE_RATE } }, { key: 'adflock.error', opts: { rate: DODGE_RATE } }]);
+      clear();
+      fireEvent.click(closeOf(windows()[0]!));
+      expect(heard.plays).toEqual([{ key: 'adflock.click', opts: { caption: null } }]);
+    });
+
+    test('a hydra\'s × plays the click and then its spawn\'s alert; with no spawns left it plays the click alone', () => {
+      pool.ads = [ad('a', 'hydra')];
+      mountArea(one());
+      clear();
+      fireEvent.click(closeOf(windows()[0]!));
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', alertKey(pool.ads[0]!)]);
+      cleanup();
+      mountArea(one({ 'adFlock.spawns': 0 }));
+      clear();
+      fireEvent.click(closeOf(windows()[0]!));
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click']);
+    });
+
+    test('a spawn of a toy arrives at once with its alert, and a toy\'s redirected call to action plays no click', async () => {
+      vi.useRealTimers();
+      pool.ads = [ad('toy', null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' }, alert: 'ding' })];
+      mountArea(one());
+      const w = windows()[0]!;
+      clear();
+      fireEvent.click(await within(w).findByRole('button', { name: 'toy spawns' }));
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.ding']);
+      expect(heard.plays[0]!.opts).toEqual({ group: ALERT_GROUP, voices: ALERT_VOICES });
+      clear();
+      fireEvent.click(within(w).getByRole('button', { name: 'toy relabels' }));
+      fireEvent.click(within(w).getByRole('button', { name: 'Go there' }));
+      expect(heard.plays).toEqual([]);
+    });
+
+    test('nothing plays at a press in a moment', () => {
+      pool.ads = [ad('a', 'hydra')];
+      mountArea({ ...one(), moment: { at: 1 } });
+      fireEvent.click(closeOf(windows()[0]!));
+      expect(heard.plays).toEqual([]);
+    });
   });
 });
