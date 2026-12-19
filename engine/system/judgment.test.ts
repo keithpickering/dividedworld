@@ -24,6 +24,7 @@ import {
   appealPrompt,
   repairFiling,
   repairModMove,
+  sendableMove,
   repairReport,
   stripQuotes,
   reportPrompt,
@@ -1178,4 +1179,12 @@ test('a place is read trimmed and case-insensitively, and a non-text place is is
   const dropped = repairModMove({ ...rule, place: 'here', why: '' }, ctx);
   assert.equal(dropped.move, null);
   assert.deepEqual(dropped.trims.filter((t) => t.path === 'move.place'), []);
+});
+
+test('sendableMove: a null place is left out of what is sent; a place, and everything else, stays', () => {
+  const move = { kind: 'setRule', params: { board: 'b' }, expires_in_hours: 48, why: 'w', line: null };
+  assert.deepEqual(sendableMove({ ...move, place: null }), move);
+  assert.equal('place' in sendableMove({ ...move, place: null }), false);
+  assert.deepEqual(sendableMove({ ...move, place: 'abc' }), { ...move, place: 'abc' });
+  assert.deepEqual(sendableMove({ ...move, place: undefined }), { ...move, place: undefined });
 });
