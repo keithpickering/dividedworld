@@ -565,7 +565,7 @@ export function runsOnlyAsItLoads(source, c) {
   if (covered.some(holdsCode)) return false;
   for (let n = node; n.parent; n = n.parent) {
     const p = n.parent;
-    if (ts.isFunctionLike(p) && (p.body === n || p.parameters?.includes(n))) return false;
+    if (ts.isFunctionLike(p) && (('body' in p && p.body === n) || p.parameters.includes(n))) return false;
     if (ts.isPropertyDeclaration(p) && p.initializer === n && !isStatic(p)) return false;
   }
   return true;
