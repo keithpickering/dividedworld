@@ -14,6 +14,7 @@ import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROW_Z_BASE } from '../../../../engine/ui/thread/cover.tsx';
+import { bodyOf } from '../../../../engine/ui/cards/body.ts';
 import { seeded } from '../seeded.ts';
 import type { Ad } from './ads.ts';
 
@@ -986,6 +987,59 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     mountRow();
     expect(framing.watched.length).toBeGreaterThan(0);
     expect(framing.watched.every((el) => el.hasAttribute('data-kb-content-area'))).toBe(true);
+  });
+
+  test('where there is no row the watch is on the body the effect wraps', () => {
+    pool.ads = [ad('a', null)];
+    mountArea({ settings: { 'adFlock.most': 1 } });
+    const root = document.querySelector('.dw-adflock')!;
+    expect(framing.watched.length).toBeGreaterThan(0);
+    expect(framing.watched.every((el) => el === (bodyOf(root) ?? root))).toBe(true);
+  });
+
+  test('the framed watch is stopped once the last window has landed, not only on unmount', () => {
+    framing.auto = false;
+    mountThree();
+    frame(true);
+    expect(framing.stops).toBe(0);
+    pass(GAP);
+    expect(framing.stops, 'one still to come').toBe(0);
+    pass(GAP);
+    expect(windows().length).toBe(3);
+    expect(framing.stops).toBeGreaterThan(0);
+    expect(framing.says).toEqual([]);
+  });
+
+  test('a pop-up lands on top: a spawn made while the deal still waits arrives at once with its alert, and a later deal window lands above it', () => {
+    framing.auto = false;
+    mountThree();
+    frame(true);
+    const before = windows();
+    expect(before.length).toBe(1);
+    heard.plays.length = 0;
+    fireEvent.click(within(before[0]!).getByRole('button', { name: /^Cta / }));
+    const spawned = windows().filter((w) => !before.includes(w));
+    expect(spawned.length, 'the spawn is there at once').toBe(1);
+    expect(heard.plays.map((p) => p.opts?.group)).toEqual([undefined, ALERT_GROUP]);
+    pass(GAP);
+    const now = windows();
+    expect(now.length).toBe(3);
+    const z = (el: HTMLElement) => Number(el.style.zIndex);
+    const newcomer = now.find((w) => !before.includes(w) && !spawned.includes(w))!;
+    expect(z(newcomer)).toBeGreaterThan(z(spawned[0]!));
+    expect(z(newcomer)).toBeGreaterThan(z(before[0]!));
+  });
+
+  test('the sounds warmed are those of the dealt hand, not of the whole pool', () => {
+    pool.ads = [ad('a', null, { alert: 'ding' }), ad('b', null, { alert: 'chimes' })];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.cover': 0.1 } });
+    expect(windows().length).toBe(1);
+    const shown = windows()[0]!.querySelector('span')!.textContent;
+    const dealtAd = pool.ads.find((a) => a.title === shown)!;
+    const other = pool.ads.find((a) => a !== dealtAd)!;
+    const keys = heard.warmed.at(-1)!;
+    expect(keys).toEqual(expect.arrayContaining([alertKey(dealtAd), 'adflock.click', 'adflock.error']));
+    expect(keys).not.toContain(alertKey(other));
   });
 
   test('each window plays its ad\'s alert as it appears, in the alerts\' group with their voices', () => {

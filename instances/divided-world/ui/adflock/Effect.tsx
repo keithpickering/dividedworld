@@ -194,7 +194,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       queue.current = hand.map((w, i) => ({ id: w.id, ad: w.ad, gap: times[i]! - (times[i - 1] ?? 0) }));
       setWaiting(hand.map((w) => w.id));
     }
-  }, [still, covered, measure, flock, ads]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [still, covered, measure, flock, ads, music]);
 
   /* The row or the area changes size: the layer follows and every window is kept inside it. */
   useEffect(() => {
@@ -242,9 +242,9 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (!music) return;
     void soundRef.current.play(key, opts);
   }, [music]);
-  const alert = (a: Ad): void => say(alertKey(a), { group: ALERT_GROUP, voices: ALERT_VOICES });
-  const alertRef = useRef(alert);
-  alertRef.current = alert;
+  const sayAlert = (a: Ad): void => say(alertKey(a), { group: ALERT_GROUP, voices: ALERT_VOICES });
+  const alertRef = useRef(sayAlert);
+  alertRef.current = sayAlert;
 
   /* While the post is framed and no cover is shut, each next window arrives after the rest of its gap. Out of frame or under a cover the gap that was running keeps what is left of it, and the effect goes on from there. */
   const arrives = framed && !covered && arriving;
@@ -255,7 +255,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const land = (some: { id: number; ad: Ad }[]): void => {
       const ids = new Set(some.map((s) => s.id));
       setWaiting((was) => was.filter((id) => !ids.has(id)));
-      /* The newcomer is the top window, as the later of a deal always is. */
+      /* A pop-up lands on top, as pop-ups do: the newcomer goes above every window there is, a spawn and one the reader raised or is dragging included. */
       setWins((was) => (was ? [...was.filter((w) => !ids.has(w.id)), ...was.filter((w) => ids.has(w.id))] : was));
       for (const s of some) alertRef.current(s.ad);
     };
@@ -282,7 +282,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const open = covered ? [] : (wins ?? []).filter((w) => !waiting.includes(w.id));
 
   /* The sounds a flock uses are fetched ahead, so none is late. */
-  const warm = useMemo<readonly string[] | undefined>(() => (music ? [...new Set([...ads.map(alertKey), 'adflock.click', 'adflock.error'])] : undefined), [ads, music]);
+  const warm = useMemo<readonly string[] | undefined>(() => (music ? [...new Set([...(wins ?? []).map((w) => alertKey(w.ad)), 'adflock.click', 'adflock.error'])] : undefined), [wins, music]);
   useWarmSounds(warm);
 
   const lent = useRef<HTMLElement | null>(null);
