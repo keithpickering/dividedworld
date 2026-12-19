@@ -663,11 +663,15 @@ export async function runMeeting(
           why: m.why,
           // The post the move lands with (null: the speaker's stock line stands in; the SQL write takes either).
           line: m.line,
+          // Where the move lands (the move places design): a thread the meeting was shown; none (the staff board) leaves the key out.
+          ...(m.place !== null ? { place: m.place } : {}),
         })),
         // The bundles: a beat's (authored: named by its beat, at no cost, played with the bundle) and the Boss's own (at one move a part). Parts are in dependency order; a role names an earlier part.
         bundles: repaired.bundles.map((b) => ({
           name: b.name,
           beat: b.beat,
+          // Where the bundle lands (the move places design): on the bundle, never on a part; none leaves the key out.
+          ...(b.place !== null ? { place: b.place } : {}),
           parts: b.parts.map((p) => ({
             role: p.role,
             kind: p.kind,
@@ -694,7 +698,8 @@ export async function runMeeting(
         // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
         // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
-        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: r.move } : {}) })) } : {}),
+        // A fulfill's place rides inside its move (the move places design): the repair made "here" the request's thread, and none leaves the key out.
+        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: { ...r.move, ...(r.place !== null ? { place: r.place } : {}) } } : {}) })) } : {}),
         // The pitch, with its source as the item showed it (a feed title, or a day's year and line); none: the key is left out.
         ...(repaired.pitch ? { pitch: { staff: repaired.pitch.staff, board: repaired.pitch.board, subject: repaired.pitch.subject, interest: repaired.pitch.interest, ...pitchSource(repaired.pitch.source, titles, days) } } : {}),
         orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance })),

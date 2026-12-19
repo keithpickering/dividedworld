@@ -2030,3 +2030,34 @@ test('the outcome says stored when the database does, a pitch with no source sen
   assert.deepEqual([d.state.applied[0]!.payload.pitch.source_kind, d.state.applied[0]!.payload.pitch.source_text], [null, null]);
   assert.match(m.chats[0]!.messages[0]!.content, /Old subject/);
 });
+
+/* ------------------------------------------------------------------ the places reach the queue (the move places design) ---- */
+
+test('a move with a shown thread as its place is sent with it, and one with none is sent with no place key', async () => {
+  const d = fakeDb();
+  const m = fakeModels(answer([rename(0, { place: HOT }), rename(1)]));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok');
+  const moves = d.state.applied[0]!.payload.moves;
+  assert.equal(moves[0].place, HOT);
+  assert.ok(!('place' in moves[1]), JSON.stringify(moves[1]));
+});
+
+test('a fulfill that said "here" is sent with its move carrying the request thread as its place, and none beside the move', async () => {
+  const d = fakeDb({ requests: [waiting(12)] });
+  const m = fakeModels(answer([], { requests: [{ id: 12, ruling: 'fulfill', line: 'Granted.', place: 'here', move: grantMove(REQ_THREAD) }] }));
+  await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  const sent = d.state.applied[0]!.payload.requests[0];
+  assert.equal(sent.move.place, REQ_THREAD);
+  assert.ok(!('place' in sent), JSON.stringify(sent));
+});
+
+test('the Boss\'s own bundle is sent with its place and its parts with none', async () => {
+  const d = fakeDb();
+  const create = { role: 'a', kind: 'createBoard', params: { name: 'Pirate Puns Palace', premise: 'Puns.', description: 'Arr.' }, why: 'Because.' };
+  const m = fakeModels(answer([], { bundle: { name: 'A story', parts: [create] }, bundle_place: HOT }));
+  await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  const bundle = d.state.applied[0]!.payload.bundles[0];
+  assert.equal(bundle.place, HOT);
+  assert.ok(!('place' in bundle.parts[0]), JSON.stringify(bundle.parts[0]));
+});
