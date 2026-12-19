@@ -67,6 +67,17 @@ describe('the height the plate keeps while mounted', () => {
     expect(scrollBy).toHaveBeenCalledWith({ top: -30, behavior: 'instant' });
   });
 
+  test('keep turned on while mounted scrolls for the plate, and turned off scrolls back', () => {
+    const { rerender } = render(<MomentPlate label="As it landed" />);
+    expect(scrollBy).not.toHaveBeenCalled();
+    rerender(<MomentPlate label="As it landed" keep />);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 40, behavior: 'instant' });
+    rerender(<MomentPlate label="As it landed" keep={false} />);
+    expect(scrollBy).toHaveBeenCalledTimes(2);
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: -40, behavior: 'instant' });
+  });
+
   test('without keep no observer is made', () => {
     render(<MomentPlate label="As it landed" />);
     expect(observers).toHaveLength(0);
@@ -78,6 +89,17 @@ describe('the height the plate keeps while mounted', () => {
     expect(scrollBy).toHaveBeenCalledWith({ top: 40, behavior: 'instant' });
     unmount();
     expect(scrollBy).toHaveBeenLastCalledWith({ top: -40, behavior: 'instant' });
+  });
+});
+
+describe('the status', () => {
+  test('with no status the plate draws no status part, which would stand as an empty gap in the line', () => {
+    const { container, rerender } = render(<MomentPlate label="As it landed" />);
+    expect(container.querySelector('.kb-moment-plate-status')).toBeNull();
+    rerender(<MomentPlate label="As it landed" status={null} />);
+    expect(container.querySelector('.kb-moment-plate-status')).toBeNull();
+    rerender(<MomentPlate label="As it landed" status="Loading the moment…" />);
+    expect(container.querySelector('.kb-moment-plate-status')?.textContent).toBe('Loading the moment…');
   });
 });
 
