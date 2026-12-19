@@ -16,8 +16,13 @@
 -- `sent` or `refused` attempt has closed (a `failed` attempt is tried again, so it is still waiting). A burst of flags in one statement, or across two
 -- settlement runs while the first alert is unsent, is one email an admin. Its facts are {}: the mail says there is something to look at, never what.
 --
+-- A second person's way through the door (#2007; 0498's address_allowances): on a door flag, an admin types the exact address the newcomer replied
+-- from (allow_door_address). It must fold into the flag's account's key and be no login's address yet; it is recorded, and the flag is closed as
+-- 'known'. admin_links lists the allowances not yet used, and remove_address_allowance takes one back. open_account, replaced here whole from
+-- 0341_conduct_mail.sql, records the pair as a known link when the new account's login has an allowed address, and writes the allowance's use.
+--
 -- Nothing here is reachable by a player. sign_in_networks has row-level security on and every grant revoked; the two signal functions are for
--- service_role (the edge function and the job); the three admin functions are granted to authenticated and each checks is_admin() inside, as the
+-- service_role (the edge function and the job); the five admin functions are granted to authenticated and each checks is_admin() inside, as the
 -- other admin functions do.
 
 alter table mail_outbox drop constraint mail_outbox_template_check;
@@ -120,7 +125,10 @@ begin
   into listed
   from (select f.* from link_flags f where not exists (select 1 from link_flag_closes c where c.flag = f.id) order by f.at desc, f.id desc limit 200) t;
   return jsonb_build_object('flags', listed, 'more', total > 200,
-    'known', coalesce((select jsonb_agg(jsonb_build_object('a', link_party(k.a), 'b', link_party(k.b), 'at', k.at) order by k.at desc, k.a, k.b) from known_links k), '[]'::jsonb));
+    'known', coalesce((select jsonb_agg(jsonb_build_object('a', link_party(k.a), 'b', link_party(k.b), 'at', k.at) order by k.at desc, k.a, k.b) from known_links k), '[]'::jsonb),
+    -- The allowances not yet used, newest first: each address, the account it shares a fold with, and when. An admin writes each one by hand.
+    'allowed', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'address', w.address, 'holder', link_party(w.holder), 'at', w.at) order by w.at desc, w.id desc)
+      from address_allowances w where not exists (select 1 from address_allowance_uses u where u.allowance = w.id)), '[]'::jsonb));
 end $$;
 
 create function close_link_flag(flag bigint, as_ text) returns void
@@ -155,6 +163,94 @@ begin
   if not found then raise exception 'those two have no known link' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
 end $$;
 
+-- An admin lets one exact address have a login of its own beside the account of an open door flag: the address the newcomer, who replied to the
+-- variant email, asked with. Refused, plainly, for an address that is not a spelling of that account's address (it is not held by this flag, so
+-- it needs nothing from it), the account's own address, an address a login already has, and one already allowed.
+create function allow_door_address(flag bigint, address text) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  f link_flags;
+  who uuid := auth.uid();
+  typed text := lower(btrim(allow_door_address.address, E' \t\r\n'));
+begin
+  if not coalesce(is_admin(), false) then raise exception 'only an admin allows an address' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  if typed is null or typed = '' then raise exception 'type the address the newcomer asked with' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  -- The row lock makes an allowance and a close of one flag take turns, so the second finds it closed.
+  select * into f from link_flags x where x.id = allow_door_address.flag for update;
+  if not found or exists (select 1 from link_flag_closes c where c.flag = f.id) then
+    raise exception 'that flag is not open' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if f.signal <> 'door' then raise exception 'only a door flag has an address to allow' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  if exists (select 1 from auth.users u where u.id = f.a and lower(btrim(u.email, E' \t\r\n')) = typed) then
+    raise exception 'that is the account''s own address' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if not exists (select 1 from login_keys l where l.login = f.a and l.key = address_key(typed)) then
+    raise exception 'that address is not a spelling of this account''s address (the same but for dots, capitals or a +tag), so this flag cannot allow it' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if exists (select 1 from auth.users u where u.email = typed and u.is_sso_user = false) then
+    raise exception 'a login already has that address' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if exists (select 1 from address_allowances w where w.address = typed) then
+    raise exception 'that address is already allowed' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  insert into address_allowances (address, holder, flag, by) values (typed, f.a, f.id, who);
+  insert into link_flag_closes (flag, as_, by) values (f.id, 'known', who);
+end $$;
+
+-- An admin takes back an allowance not yet used. A used one has a login on its address; its way out is the known link it became.
+create function remove_address_allowance(allowance bigint) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not coalesce(is_admin(), false) then raise exception 'only an admin removes an allowed address' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  perform 1 from address_allowances w where w.id = remove_address_allowance.allowance for update;
+  if not found then raise exception 'that allowance is not there' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  if exists (select 1 from address_allowance_uses u where u.allowance = remove_address_allowance.allowance) then
+    raise exception 'that address has been used: its account is open, and the two accounts are a known link, which can be removed instead' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  delete from address_allowances w where w.id = remove_address_allowance.allowance;
+end $$;
+
+-- open_account (0341), with one addition: a login whose address an admin allowed (address_allowances) opens its account as a known link with the
+-- account it shares a fold with, by the admin who allowed it, and the allowance's use is written. Under the same per-login lock as the account.
+create or replace function open_account(code text, conduct_version integer default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  caller uuid := auth.uid();
+  mode text := setting('registrationMode') #>> '{}';
+  spent bigint;
+begin
+  if caller is null or not exists (select 1 from auth.users where id = caller) then
+    raise exception 'sign in first' using hint = 'kayfabb.refusal', errcode = '28000';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('kayfabb.open_account'), hashtext(caller::text));
+  if exists (select 1 from accounts where id = caller) then return jsonb_build_object('account', caller, 'opened', false); end if;
+  if mode = 'closed' then raise exception 'registration is closed' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
+  if mode = 'invite' then
+    select id into spent from invites where code_hash = invite_hash(coalesce(code, '')) and used_by is null and expires_at > now() for update;
+    if spent is null then raise exception 'that invite opens nothing' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
+  end if;
+  insert into accounts (id) values (caller);
+  if spent is not null then update invites set used_by = caller, used_at = now() where id = spent; end if;
+  insert into conduct_acceptances (account, version)
+  select caller, open_account.conduct_version from settings s
+  where s.key = 'conductVersion' and open_account.conduct_version is not null and (s.value #>> '{}')::integer = open_account.conduct_version
+  on conflict do nothing;
+  -- One probe of the allowance's unique address, by the login's own address.
+  with used as (
+    insert into address_allowance_uses (allowance, account)
+    select w.id, caller from address_allowances w
+    where w.address = (select lower(btrim(u.email, E' \t\r\n')) from auth.users u where u.id = caller) and w.holder <> caller
+      and not exists (select 1 from address_allowance_uses x where x.allowance = w.id)
+    returning allowance
+  )
+  insert into known_links (a, b, by)
+  select least(w.holder, caller), greatest(w.holder, caller), w.by from used join address_allowances w on w.id = used.allowance
+  on conflict do nothing;
+  return jsonb_build_object('account', caller, 'opened', true);
+end $$;
+revoke execute on function open_account(text, integer) from public, anon, authenticated;
+grant execute on function open_account(text, integer) to authenticated;
+
 -- The alert. A statement trigger, so ten flags in one statement are one look; its lock makes two statements at once take turns.
 create function link_flags_alert() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -171,9 +267,9 @@ create trigger link_flags_alert after insert on link_flags
   referencing new table as inserted for each statement execute function link_flags_alert();
 
 revoke execute on function note_network(uuid, text), flag_vote_feeding(timestamptz), link_party(uuid), admin_links(), close_link_flag(bigint, text),
-  remove_known_link(uuid, uuid), link_flags_alert() from public, anon, authenticated, service_role;
+  remove_known_link(uuid, uuid), allow_door_address(bigint, text), remove_address_allowance(bigint), link_flags_alert() from public, anon, authenticated, service_role;
 grant execute on function note_network(uuid, text), flag_vote_feeding(timestamptz) to service_role;
-grant execute on function admin_links(), close_link_flag(bigint, text), remove_known_link(uuid, uuid) to authenticated;
+grant execute on function admin_links(), close_link_flag(bigint, text), remove_known_link(uuid, uuid), allow_door_address(bigint, text), remove_address_allowance(bigint) to authenticated;
 
 -- settings_held (a trigger function, no grants), copied whole from 0490_outbox_kick.sql (its latest) with the `door` and `linkSignals` cases added.
 create or replace function public.settings_held()

@@ -403,6 +403,8 @@ select 'function', n, m, w from (values
   ('admin_links', 'no author', 'an admin''s read of the link flags and known links (0499): accounts and the names of their characters beside the evidence of a signal, real moderation that speaks plainly; no post, no author of one'),
   ('close_link_flag', 'no author', 'an admin''s close of a link flag (0499): names a flag and a word, returns nothing; no post'),
   ('remove_known_link', 'no author', 'an admin''s removal of a known link (0499): names two accounts, returns nothing; no post'),
+  ('allow_door_address', 'no author', 'an admin''s allowance of one address on a door flag (0499): names a flag and an address, returns nothing; no post'),
+  ('remove_address_allowance', 'no author', 'an admin''s removal of an allowed address (0499): names an allowance, returns nothing; no post'),
   ('admin_awards', 'no author', 'an admin''s read of the awards given: each names the recipient character, its giver in words (a Boss or the season) and the award''s move, a staff Act; no post'),
   ('admin_character_named', 'no author', 'an admin''s lookup of a character by its name, for an award: a name is public'),
   ('award_trophy', 'no author', 'an admin''s write: an award to a named character'),

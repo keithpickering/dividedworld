@@ -26,7 +26,20 @@
 -- and raises one door flag on a variant's account. A door flag, like every state, ends: by an admin's close
 -- (link_flag_closes), and the next variant after it raises a new one.
 --
--- Nothing here is reachable by a player: row-level security is on and every grant revoked on the five tables, and the
+-- A second person whose address folds into someone else's (a provider that does not alias `+`, so `j+x@corp.example` is
+-- not `j@corp.example`'s mailbox) is held at the door like a sock, and the variant email tells them to reply. Their way out
+-- (design section 9; #2007) is address_allowances: an admin, acting on the holder's open door flag (allow_door_address, 0499),
+-- writes the one exact address they replied from, lowercased and trimmed, against the holder's account. That exact address
+-- is then let through both holds: login_keys_hold lets Auth make its login, holding no key (as a login the backfill left
+-- keyless holds none), and door_check answers it 'none', as for any address, so a code is sent and no flag raised. Every
+-- other spelling of the mailbox is still a variant. The allowance binds to the holder: it lets an address through only while
+-- the holder's login holds the fold, so it never frees a fold that someone else has come to hold. The fold key is not stored
+-- beside the address: it is address_key(address) on every read, so there is no second copy to drift from the fold. When the
+-- newcomer's account opens (open_account, 0499), the pair is a known link and the allowance's use is a row of
+-- address_allowance_uses, written once, so an allowance is never edited. An unused allowance is the admin's to remove; a
+-- used one stays (its address has a login), and the known link it became is removed as any known link is.
+--
+-- Nothing here is reachable by a player: row-level security is on and every grant revoked on the seven tables, and the
 -- functions are for service_role (the edge function) alone.
 
 create function fold_address(address text) returns text
@@ -56,6 +69,14 @@ create table link_flags (id bigint generated always as identity primary key, a u
   b uuid references accounts (id), signal text not null, evidence jsonb not null default '{}', at timestamptz not null default now());
 create table link_flag_closes (flag bigint primary key references link_flags (id), as_ text not null, by uuid references accounts (id), at timestamptz not null default now());
 
+-- An admin's allowance for one exact address against the account whose fold it shares, from that account's door flag; and its one use.
+create table address_allowances (id bigint generated always as identity primary key,
+  address text not null unique check (address <> '' and address = lower(btrim(address, E' \t\r\n'))),
+  holder uuid not null references accounts (id), flag bigint not null references link_flags (id), by uuid references accounts (id),
+  at timestamptz not null default now());
+create table address_allowance_uses (allowance bigint primary key references address_allowances (id), account uuid not null unique references accounts (id),
+  at timestamptz not null default now());
+
 create table register_attempts (key text not null, at timestamptz not null default now());
 create index register_attempts_key_at on register_attempts (key, at);
 -- The prune reads by age alone. Pruning only the asked keys' rows would keep each call to its own keys' few rows, but
@@ -69,7 +90,9 @@ alter table known_links enable row level security;
 alter table link_flags enable row level security;
 alter table link_flag_closes enable row level security;
 alter table register_attempts enable row level security;
-revoke all on login_keys, known_links, link_flags, link_flag_closes, register_attempts from public, anon, authenticated;
+alter table address_allowances enable row level security;
+alter table address_allowance_uses enable row level security;
+revoke all on login_keys, known_links, link_flags, link_flag_closes, register_attempts, address_allowances, address_allowance_uses from public, anon, authenticated;
 
 create function address_key(address text) returns text
 language sql immutable set search_path = public, extensions, pg_temp as $$
@@ -84,9 +107,18 @@ begin
     delete from login_keys where login = new.id;
     return null;
   end if;
-  -- A fold held by another login is a unique violation, and stands: Auth's insert fails.
-  insert into login_keys (login, key) values (new.id, address_key(new.email))
-  on conflict (login) do update set key = excluded.key;
+  -- A fold held by another login is a unique violation, and stands: Auth's insert fails. The one exception is an address an
+  -- admin allowed against the login that holds the fold: it is let through holding no key, and a key it held before is let go.
+  begin
+    insert into login_keys (login, key) values (new.id, address_key(new.email))
+    on conflict (login) do update set key = excluded.key;
+  exception when unique_violation then
+    if not exists (select 1 from address_allowances w join login_keys l on l.login = w.holder and l.key = address_key(new.email)
+                   where w.address = lower(btrim(new.email, E' \t\r\n'))) then
+      raise;
+    end if;
+    delete from login_keys where login = new.id;
+  end;
   return null;
 end $$;
 
@@ -143,7 +175,8 @@ end $$;
 create function door_check(address text) returns text
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  holder uuid;
+  holding uuid;
+  asked text := lower(btrim(address, E' \t\r\n'));
 begin
   if nullif(btrim(address, E' \t\r\n'), '') is null then return 'none'; end if;
   -- GoTrue stores an address lowercased and trimmed, so the stored email is compared to the folded-in-case ask as it stands. That is
@@ -153,15 +186,17 @@ begin
   -- address that is not lowercase, or an SSO login, misses that probe, so the holder check below answers 'same' for it: it reads
   -- the holder's own row by primary key, never a scan, and keeps a player's own address from ever being treated as a variant.
   if exists (select 1 from auth.users where email = lower(btrim(address, E' \t\r\n')) and is_sso_user = false) then return 'same'; end if;
-  select login into holder from login_keys where key = address_key(address);
-  if holder is null then return 'none'; end if;
-  if exists (select 1 from auth.users u where u.id = holder and lower(btrim(u.email, E' \t\r\n')) = lower(btrim(address, E' \t\r\n'))) then return 'same'; end if;
+  select login into holding from login_keys where key = address_key(address);
+  if holding is null then return 'none'; end if;
+  if exists (select 1 from auth.users u where u.id = holding and lower(btrim(u.email, E' \t\r\n')) = lower(btrim(address, E' \t\r\n'))) then return 'same'; end if;
+  -- The one exact address an admin allowed against this holder asks as any address does: 'none', and no flag. One probe of the allowance's unique address.
+  if exists (select 1 from address_allowances w where w.address = asked and w.holder = holding) then return 'none'; end if;
   -- One lock on the account, so two variant asks at once raise one flag.
-  perform pg_advisory_xact_lock(hashtext(holder::text));
-  if exists (select 1 from accounts where id = holder) and not exists (
-    select 1 from link_flags f where f.a = holder and f.signal = 'door'
+  perform pg_advisory_xact_lock(hashtext(holding::text));
+  if exists (select 1 from accounts where id = holding) and not exists (
+    select 1 from link_flags f where f.a = holding and f.signal = 'door'
       and not exists (select 1 from link_flag_closes c where c.flag = f.id)) then
-    insert into link_flags (a, signal) values (holder, 'door');
+    insert into link_flags (a, signal) values (holding, 'door');
   end if;
   return 'variant';
 end $$;
