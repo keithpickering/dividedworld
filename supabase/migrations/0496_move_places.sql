@@ -40,10 +40,10 @@ declare
   why text;
 begin
   if in_place is null or jsonb_typeof(in_place) = 'null' then return; end if;
-  if jsonb_typeof(in_place) <> 'string' then dropped := 'that is not a thread'; return; end if;
-  t := btrim(in_place #>> '{}', E' \t\n\r\f\v');
+  t := case when jsonb_typeof(in_place) = 'string' then btrim(in_place #>> '{}', E' \t\n\r\f\v') end;
   if t = '' then return; end if;
   if in_announced then dropped := 'this move is announced on the staff''s board'; return; end if;
+  if t is null then dropped := 'that is not a thread'; return; end if;
   place := safe_uuid(t);
   if place is null then dropped := 'that is not a thread'; return; end if;
   why := move_place_refusal(place);
@@ -500,12 +500,12 @@ begin
       end if;
       if parts_n > 0 and btrim(coalesce(bnd ->> 'name', '')) = '' then raise exception 'a bundle has a name' using errcode = '22023'; end if;
       bundle_id := case when parts_n > 0 then gen_random_uuid() end;
-      -- The bundle's place (move places design, section 2) applies to every part and a part's own is not read; a beat the bundle plays is announced on the staff's board, so its place is dropped.
-      select r.place, r.dropped into mp_place, mp_dropped from move_place_read(bnd -> 'place', authored) r;
       for bpart in select value from jsonb_array_elements(bnd -> 'parts') loop
         select * into kind_row from move_kinds k where k.key = bpart ->> 'kind';
         if not found then raise exception 'there is no move kind "%"', bpart ->> 'kind' using errcode = '23514'; end if;
         if not authored and kind_row.key = any (held) then raise exception 'the kind % is held back', kind_row.key using errcode = '23514'; end if;
+        -- Read for each part: a nameSuccessor part is announced on the staff's board like a beat's, whatever the bundle names.
+        select r.place, r.dropped into mp_place, mp_dropped from move_place_read(bnd -> 'place', authored or kind_row.key = 'nameSuccessor') r;
         live := greatest((bpart ->> 'go_live_at')::timestamptz, now());
         if kind_row.structural then live := greatest(live, now() + hold); end if;
         insert into queued_moves (meeting, staff, kind, params, demand, why, go_live_at, expires_at, structural, bundle, bundle_name, role, place, place_dropped)

@@ -123,6 +123,9 @@ begin
   for r in select * from move_place_read('true'::jsonb, false) loop perform pg_temp.expect(r.place is null and r.dropped = 'that is not a thread', 'a boolean: ' || r::text); end loop;
   for r in select * from move_place_read(jsonb_build_object('id', open_thread), false) loop perform pg_temp.expect(r.place is null and r.dropped = 'that is not a thread', 'an object: ' || r::text); end loop;
   for r in select * from move_place_read(jsonb_build_array(open_thread), false) loop perform pg_temp.expect(r.place is null and r.dropped = 'that is not a thread', 'an array: ' || r::text); end loop;
+  -- An announced move drops any non-blank place for that, a non-string included.
+  for r in select * from move_place_read('42'::jsonb, true) loop perform pg_temp.expect(r.place is null and r.dropped = 'this move is announced on the staff''s board', 'announced number: ' || r::text); end loop;
+  for r in select * from move_place_read(jsonb_build_object('id', open_thread), true) loop perform pg_temp.expect(r.place is null and r.dropped = 'this move is announced on the staff''s board', 'announced object: ' || r::text); end loop;
   -- A uuid in capitals is the same thread.
   for r in select * from move_place_read(to_jsonb(upper(open_thread::text)), false) loop perform pg_temp.expect(r.place = open_thread and r.dropped is null, 'capitals: ' || r::text); end loop;
   -- Announced: any place is dropped for that.
@@ -155,6 +158,21 @@ begin
   perform pg_temp.expect((got ->> 'queued')::boolean, 'the nameSuccessor was not queued: ' || got::text);
   q := pg_temp.row_of(got);
   perform pg_temp.expect(q.kind = 'nameSuccessor' and q.place is null and q.place_dropped = 'this move is announced on the staff''s board', 'a nameSuccessor''s place: ' || pg_temp.dropped(q));
+
+  -- A nameSuccessor part of a bundle with a place: whether the queue takes such a part at all, its place is not the bundle's.
+  declare
+    mb bigint := pg_temp.newm();
+    rb jsonb;
+    prow queued_moves%rowtype;
+  begin
+    rb := pg_temp.apply('[]', jsonb_build_array(jsonb_build_object('name', 'Succession', 'beat', null, 'place', open_thread::text, 'parts', jsonb_build_array(
+      pg_temp.mv(), jsonb_build_object('kind', 'nameSuccessor', 'params', jsonb_build_object('boss', 'mp-m2'), 'why', 'Time.')))), '[]', '[]', mb);
+    perform pg_temp.expect((select count(*) from pg_temp.rows_of(mb)) = 2, 'the bundle with a successor part was not queued: ' || rb::text);
+    for prow in select * from pg_temp.rows_of(mb) loop
+      perform pg_temp.expect(case when prow.kind = 'nameSuccessor' then prow.place is null and prow.place_dropped = 'this move is announced on the staff''s board'
+        else prow.place = open_thread and prow.place_dropped is null end, 'a bundle part ' || prow.kind || ': ' || coalesce(prow.place::text, 'null') || ' ' || pg_temp.dropped(prow) || ' ' || rb::text);
+    end loop;
+  end;
 
   -- A move the queue refuses (it does not say why) is not queued, whatever its place, and the answer is the one it always gave.
   select count(*) into before_n from queued_moves;
