@@ -639,7 +639,17 @@ html[data-kb-float='sheet'] .kb-frame {
   --kb-gutter: max(1px, calc(50vw - var(--kb-column-half) - 8px));
   --kb-vignette-full: color-mix(in srgb, var(--kb-vignette-color) calc(var(--kb-vignette-edge) * 100%), transparent);
   position: fixed;
-  inset: 0;
+  /* Anchored at the bottom alone, as the HUD is, and as tall as the large viewport: a box fixed at its top and its bottom
+     (`inset: 0`) takes its height from the fixed containing block, which a phone's Chrome holds at the small viewport while its
+     toolbar slides away, so its foot stayed where the window's bottom had been while the HUD moved down (issue #2017). Anchored
+     at the bottom, Chrome moves it with the window's bottom as it moves the HUD; the large viewport is the window's height with
+     the toolbar hidden, so the box still reaches the top then, and with the toolbar shown its top is above the window, where
+     nothing is drawn. A browser without `lvh` takes `100vh`, which phone browsers hold at the large viewport. */
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100lvh;
   z-index: 20;
   pointer-events: none;
   background:
