@@ -123,11 +123,23 @@ describe('the segments', () => {
     expect(played('adflock.squeak').length).toBe(2);
   });
 
-  test('a pointer leaving a pressed segment cancels the press: it is as it was, and another segment can be pressed', () => {
+  test('a pointer that leaves a pressed segment does not end the press: the pointer is captured, and its release still turns the segment pink (#2079)', () => {
+    mount();
+    const capture = vi.fn();
+    (seg(1) as unknown as { setPointerCapture: (id: number) => void }).setPointerCapture = capture;
+    fireEvent.pointerDown(seg(1), { pointerId: 7 });
+    expect(capture).toHaveBeenCalledWith(7);
+    fireEvent.pointerLeave(seg(1));
+    fireEvent.pointerUp(seg(1), { pointerId: 7 });
+    expect(seg(1).getAttribute('aria-pressed')).toBe('true');
+    tap(2);
+    expect(seg(2).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('a lost pointer capture with the press still held ends it, and an element without setPointerCapture still presses', () => {
     mount();
     fireEvent.pointerDown(seg(1));
-    fireEvent.pointerLeave(seg(1));
-    fireEvent.pointerUp(seg(1));
+    fireEvent.lostPointerCapture(seg(1));
     expect(seg(1).getAttribute('aria-pressed')).toBe('false');
     tap(2);
     expect(seg(2).getAttribute('aria-pressed')).toBe('true');

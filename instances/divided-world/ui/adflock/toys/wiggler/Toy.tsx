@@ -7,13 +7,13 @@
  * on unmount), the whoosh at the launch and, `LANDING_MS` later, the can-settle take that is his landing out of sight (a timer the toy clears if it goes first).
  *
  * The stage. The floor is the stage's width less the head's; the body is `bodyAt(s, floor)`. Each segment is a button (`aria-label` "Wiggler segment k of 4", `aria-pressed` its toggle), pressed by a pointer down or Space or
- * Enter down and released by the pointer up or the key up; a pointer that leaves it, a pointer cancel and a blur cancel the press, so nothing leaves a segment held. While charging the stage shakes by a 2 px jitter.
+ * Enter down and released by the pointer up or the key up; a pointer cancel, a lost pointer capture and a blur cancel the press (the press captures its pointer, so a segment that walks out from under a still cursor stays held), so nothing leaves a segment held. While charging the stage shakes by a 2 px jitter.
  * At the launch he leaves through `props.launch` (the effect's air layer, which flies what he is handed), and his flower, the calm head's top ten rows, falls to the floor and stays.
  *
  * Reduced motion. He stands on one frame at the floor's middle and does not walk, shake or pulse; his colors still change as the model says; when he is launched he is removed with no flight (`launch` is not called); the
  * sounds are the same. A version's still draws him at the middle and runs no clock.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useSound } from '../../../../../../engine/ui/audio/sound.ts';
 import sheet from '../../../front-door/wiggler-sheet.gif?url';
 import type { Toy } from '../../ads.ts';
@@ -242,6 +242,8 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     }
     tick(now, 0);
   };
+  /* A held segment walks out from under a still cursor: the press captures its pointer, so leaving the segment does not end it. jsdom and old engines lack the call, or throw on a pointer that is gone. */
+  const capture = (e: ReactPointerEvent<HTMLElement>): void => { try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* the press is still a press */ } };
   const key = (e: ReactKeyboardEvent): boolean => e.key === ' ' || e.key === 'Enter';
 
   const shaken = snap.shake.x !== 0 || snap.shake.y !== 0;
@@ -256,8 +258,8 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
         return (
           <button key={p.key} type="button" className={className} aria-label={`Wiggler segment ${k} of ${SEGMENTS}`} aria-pressed={snap.on[i] === true} disabled={still}
             style={sprite(p)}
-            onPointerDown={(e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; input(i, 'down'); }}
-            onPointerUp={() => input(i, 'up')} onPointerLeave={() => input(i, 'cancel')} onPointerCancel={() => input(i, 'cancel')} onBlur={() => input(i, 'cancel')}
+            onPointerDown={(e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; capture(e); input(i, 'down'); }}
+            onPointerUp={() => input(i, 'up')} onPointerCancel={() => input(i, 'cancel')} onLostPointerCapture={() => input(i, 'cancel')} onBlur={() => input(i, 'cancel')}
             onKeyDown={(e) => { if (!key(e)) return; e.preventDefault(); /* Space would scroll the page; a held key repeats and presses once. */ if (!e.repeat) input(i, 'down'); }} onKeyUp={(e) => { if (key(e)) input(i, 'up'); }} />
         );
       })}
