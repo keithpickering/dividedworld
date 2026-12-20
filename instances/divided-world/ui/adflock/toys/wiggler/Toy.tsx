@@ -65,10 +65,10 @@ interface Stand { readonly box: Box; readonly left: number; readonly facing: 1 |
  * Where each part stands over the floor so that every leg under it reaches the body. The feet at `feetLeft` show frame `frame`, flipped as they are drawn when `facing` is 1.
  * First by span: a part stands `OVERLAP` under the lowest top of the legs whose columns lie under its box, so the leg that is up (a lifted foot, or the hop of the whole body) lifts the parts that stand over only it, and a part over a leg that is
  * down stands on that. A part with no leg under it takes the level of the nearest part that has one (the nearer the head if two are as near), so no gap opens in the body.
- * Then by pixel: a segment is a circle and the head has a snout, so a leg under a part's edge can still find no art over it. For each leg that has any part's art over it and that no part's art reaches, the part that needs the least
+ * Then, when `byPixel` (the legs as they are now), by pixel: a segment is a circle and the head has a snout, so a leg under a part's edge can still find no art over it. For each leg that has any part's art over it and that no part's art reaches, the part that needs the least
  * lowering is lowered to reach it (`SILHOUETTE` says where its art ends in the leg's columns). Lowering only ever helps another leg, so one pass over the legs holds for all.
  */
-function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number, facing: 1 | -1): number[] {
+function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number, facing: 1 | -1, byPixel: boolean): number[] {
   const at = Math.round(feetLeft);
   const legs = LEGS[frame]!.map((g) => {
     /* The sheet's art faces left; walking right flips the feet, which turns a leg's columns about the box's middle. */
@@ -94,7 +94,7 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
     }
     return best;
   };
-  for (const g of legs) {
+  for (const g of byPixel ? legs : []) {
     const ends = parts.map((_, k) => { const r = reach(k, g); return r === null ? null : bottoms[k]! + r; });
     const lowest = Math.min(...ends.map((e) => e ?? Infinity));
     /* The leg's top row is [top - Z, top): the art's lowest pixel is in that row or the one directly above it, or lower. */
@@ -117,8 +117,8 @@ export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, s: 
   const feetLeft = mid - (FEET_W * Z) / 2;
   const stands = boxes.map((box, k): Stand => ({ box, left: body[k]!.x, facing: body[k]!.facing }));
   const walked = Math.abs(s);
-  const now = contactBottoms(reduced ? 0 : frameAt(walked), stands, feetLeft, body[0]!.facing);
-  const bottoms = now.map((b, k) => (reduced ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing)[k]!)));
+  const now = contactBottoms(reduced ? 0 : frameAt(walked), stands, feetLeft, body[0]!.facing, true);
+  const bottoms = now.map((b, k) => (reduced ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing, false)[k]!)));
   const parts: Part[] = [];
   /* In the order a keyboard meets them (segment 1 to 4); each is drawn over the one behind it by its level: the head over the first segment, that over the second, and the feet under all. */
   for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: boxes[k]!, left: body[k]!.x, bottom: bottoms[k]!, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });

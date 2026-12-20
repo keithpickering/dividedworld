@@ -159,3 +159,15 @@ describe('the body moves with the legs', () => {
     for (const s of [1, 5, 6, 13, 99, 250, -40]) expect(at(s)).toEqual(at(0));
   });
 });
+
+describe('which legs are under a part', () => {
+  /* Walking left (unflipped) on frame 1: the feet's left is 42, so the lifted leg (columns 17 to 20, the only one with its top at row 0) stands at 76 to 84 and the next leg at 94. */
+  const fold = (x: number) => ({ x, facing: -1 as const });
+  const body = [fold(100), fold(70), fold(60), fold(40), fold(20)];
+
+  test('a leg that only touches the edge of a part\'s box is not under it', () => {
+    /* Segment 1 spans 70 to 94: the lifted leg is under it and the next leg starts at its right edge, so the segment stands on the lifted leg alone: its top (36) less the overlap (2). */
+    const s1 = partsOf(body, l0, CALM_HEADS[0]!, 6, false).find((p) => p.key === 's1')!;
+    expect(s1.bottom).toBe(34);
+  });
+});
