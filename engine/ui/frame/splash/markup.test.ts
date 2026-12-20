@@ -56,6 +56,10 @@ describe('SPLASH_HTML', () => {
     assert.match(splashHtml(false), /<span class="kb-splash-tb-drop"><svg[^>]*>.*?<\/svg><\/span>/u);
     assert.doesNotMatch(splashHtml(false), /[▾▼]/u);
   });
+  test('marks Go, whose icon stays 16 while the others are 20, as the real toolbar\'s Go is marked', () => {
+    assert.match(splashHtml(false), /<span class="kb-splash-tb-btn kb-splash-tb-hide-sm kb-splash-tb-go" aria-hidden="true"><svg[^]*?<\/svg><span class="kb-splash-tb-label">Go<\/span>/u);
+    assert.match(css, /\.kb-splash-tb-go svg\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\)/u);
+  });
   test('has a noscript line', () => {
     assert.match(SPLASH_HTML, /<noscript>[\s\S]*This site needs JavaScript to run\.[\s\S]*<\/noscript>/u);
   });
