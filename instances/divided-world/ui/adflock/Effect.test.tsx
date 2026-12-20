@@ -386,6 +386,7 @@ describe('AdFlock: closing and the three decoys', () => {
       fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
       expect(windows().length).toBe(n);
     }
+    expect(windows()[1]!.style.transition, 'a window a press opens appears where it is, with no glide').toBe('');
   });
 
   test("a hydra's × keeps the spawn budget: with one spawn it opens one and the next only closes", () => {
