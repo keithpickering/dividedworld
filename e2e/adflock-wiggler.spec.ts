@@ -74,7 +74,7 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
   for (let i = 0; i < 50; i++) await page.keyboard.press('ArrowDown');
   await article(page).locator('.kb-act-grid').evaluate((row) => { window.scrollBy({ top: row.getBoundingClientRect().bottom - innerHeight * 0.5, behavior: 'instant' }); });
   await page.evaluate(() => {
-    const out = { frames: 0, outside: 0, visible: 0, painted: 0, early: 0, earlyHit: 0, earlyCovers: '', covers: '', clippers: [] as string[], gone: false };
+    const out = { frames: 0, outside: 0, visible: 0, painted: 0, early: 0, earlyHit: 0, earlyCovers: '', covers: '', clippers: [] as string[], gone: false, side: 0, wall: 0, first: NaN, last: NaN };
     (window as unknown as { __wig: typeof out }).__wig = out;
     const art = [...document.querySelectorAll('article')].find((a) => a.querySelector('.dw-wig-stage'))!;
     const row = art.querySelector<HTMLElement>('.kb-act-grid')!;
@@ -90,6 +90,14 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
         const f = flight.getBoundingClientRect();
         const r = row.getBoundingClientRect();
         out.frames++;
+        /* #2122: at the first frame he stands at the wall he breaks out by, the one on the side of the stage with more screen beside it (`side`, 1 the right); `wall` is how far his box's edge on that side is from the stage's inner edge there. */
+        if (out.frames === 1) {
+          const st = art.querySelector<HTMLElement>('.dw-wig-stage')!, b = st.getBoundingClientRect();
+          out.side = innerWidth - b.right >= b.left ? 1 : -1;
+          out.wall = out.side === 1 ? Math.abs(f.right - (b.left + st.clientLeft + st.clientWidth)) : Math.abs(f.left - (b.left + st.clientLeft));
+          out.first = (f.left + f.right) / 2;
+        }
+        out.last = (f.left + f.right) / 2;
         /* The first frames, while he is still over his own window: the topmost element at his center is the flight (he is not drawn under any window). */
         if (out.early < 5) {
           const nodes = [flight, ...flight.querySelectorAll<HTMLElement>('.dw-wig-part')];
@@ -147,9 +155,12 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
     await page.keyboard.press('Space');
   }
   await page.waitForFunction(() => (window as unknown as { __wig: { gone: boolean } }).__wig.gone, undefined, { timeout: 30_000 });
-  const seen = await page.evaluate(() => (window as unknown as { __wig: { frames: number; outside: number; visible: number; painted: number; early: number; earlyHit: number; earlyCovers: string; covers: string; clippers: string[]; gone: boolean } }).__wig);
-  console.log(`${seen.frames} frames in flight, ${seen.outside} outside the post's row (the middle of his box past a border), ${seen.visible} of them seen; clipping ancestors: ${seen.clippers.join(', ') || 'none'}; painted ${seen.painted}; first frames ${seen.earlyHit}/${seen.early} on top${seen.earlyCovers ? `, covered by ${seen.earlyCovers}` : ''}${seen.covers ? `, last covered by ${seen.covers}` : ''}`);
+  const seen = await page.evaluate(() => (window as unknown as { __wig: { side: number; wall: number; first: number; last: number; frames: number; outside: number; visible: number; painted: number; early: number; earlyHit: number; earlyCovers: string; covers: string; clippers: string[]; gone: boolean } }).__wig);
+  console.log(`left by the ${seen.side === 1 ? 'right' : 'left'} wall (edge ${seen.wall.toFixed(1)} px off), flew ${seen.last - seen.first > 0 ? 'right' : 'left'}; ${seen.frames} frames in flight, ${seen.outside} outside the post's row (the middle of his box past a border), ${seen.visible} of them seen; clipping ancestors: ${seen.clippers.join(', ') || 'none'}; painted ${seen.painted}; first frames ${seen.earlyHit}/${seen.early} on top${seen.earlyCovers ? `, covered by ${seen.earlyCovers}` : ''}${seen.covers ? `, last covered by ${seen.covers}` : ''}`);
   expect(seen.frames, 'a flight was drawn').toBeGreaterThan(0);
+  /* #2122: he breaks out through the side wall facing more screen, and flies that way; anything after (his fall out of the row) is the arc's. */
+  expect(seen.wall, `he left from the ${seen.side === 1 ? 'right' : 'left'} wall of his stage, the side with more screen`).toBeLessThan(4);
+  expect(Math.sign(seen.last - seen.first), 'and flew that way').toBe(seen.side);
   expect(seen.outside, `he was outside the post's row (the middle of his box past a border) at some frame (clipping ancestors on the way up: ${seen.clippers.join(', ') || 'none'})`).toBeGreaterThan(0);
   expect(seen.visible, `and a good part of him was seen there (not cut away by ${seen.clippers.join(', ') || 'any ancestor'})`).toBeGreaterThan(0);
   expect(seen.painted, 'and painted there: the topmost element at a point of him is the flight, nothing covers it').toBeGreaterThan(0);
