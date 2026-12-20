@@ -262,11 +262,13 @@ test('fly: a reduced-motion jump turns back off a wall as the drift does', () =>
   expect(at().x).toBeCloseTo(58.2, 1);
 });
 
-test('whack: a polite, visually hidden live region names the hole each time the target rises, and says nothing while it is down (#2081)', () => {
+test('whack: a polite, visually hidden live region names the hole each time the target rises while focus is in the holes, and says nothing while it is down (#2081)', () => {
   draw(PUNCH);
   const live = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement;
+  expect(live()).not.toBeNull();
   expect(live().getAttribute('aria-live')).toBe('polite');
   expect(live().classList.contains('kb-visually-hidden')).toBe(true);
+  act(() => { hole(1).focus(); });
   const upNow = () => Number(/^Hole (\d+) of/u.exec(upHole().getAttribute('aria-label')!)![1]);
   expect(live().textContent).toBe(`Hole ${upNow()}`);
   fireEvent.click(upHole());
@@ -275,15 +277,35 @@ test('whack: a polite, visually hidden live region names the hole each time the 
   expect(live().textContent).toBe(`Hole ${upNow()}`);
 });
 
+test('whack: with focus outside the holes a rise leaves the region empty, and moving focus out empties it', () => {
+  draw(PUNCH);
+  const live = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement;
+  expect(live()).not.toBeNull();
+  expect(live().textContent).toBe('');
+  elapse(2000);
+  expect(live().textContent).toBe('');
+  act(() => { hole(2).focus(); });
+  for (let i = 0; i < 30 && screen.queryByRole('button', { name: /the target is up/u }) === null; i++) elapse(100);
+  expect(live().textContent).toMatch(/^Hole \d$/u);
+  act(() => { hole(2).blur(); });
+  expect(live().textContent).toBe('');
+  elapse(2000);
+  expect(live().textContent).toBe('');
+});
+
 test('whack: the rise is not announced in a version\'s still or once the game is over, and the duck has no such region', () => {
   const a = draw(PUNCH, { still: true });
-  expect((document.querySelector('.dw-ad-catch-rise') as HTMLElement).textContent).toBe('');
+  const rise = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement | null;
+  expect(rise()).not.toBeNull();
+  expect(rise()!.textContent).toBe('');
   a.unmount();
   draw(PUNCH);
+  act(() => { hole(1).focus(); });
   for (let i = 0; i < 4; i++) { fireEvent.click(upHole()); elapse(400); }
   fireEvent.click(upHole());
   expect(screen.getByRole('button', { name: WIN_WORDS.again })).toBeTruthy();
-  expect((document.querySelector('.dw-ad-catch-rise') as HTMLElement).textContent).toBe('');
+  expect(rise()).not.toBeNull();
+  expect(rise()!.textContent).toBe('');
   cleanup();
   draw(DUCK);
   expect(document.querySelector('.dw-ad-catch-rise')).toBeNull();

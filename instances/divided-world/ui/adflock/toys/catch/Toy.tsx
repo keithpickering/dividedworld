@@ -6,7 +6,7 @@
  * frame is cleared when the game ends, when the toy goes, and never started in a version's still, which draws one frame and takes
  * no presses. Under reduced motion the flier moves every JUMP_MS in a jump of the distance it would have drifted in that time
  * (FLY_PX_S * JUMP_MS / 1000, 36 px) along its heading, bouncing off the walls as the drift does, instead of drifting.
- * The whack game's rise is also said, in a visually hidden polite line (`Hole 3`), for a reader who cannot see the target come up.
+ * The whack game's rise is also said, in a visually hidden polite line (`Hole 3`), for a reader who cannot see the target come up. It speaks only while keyboard focus is within the holes (a player who has tabbed in is playing); it is empty before that, with focus anywhere else, while the target is down, once the game is over and in a version's still.
  * A win relabels the window's call to action; Play again gives it back.
  *
  * An Easter egg's neighbor: nothing it does is sent or saved.
@@ -60,6 +60,8 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
   const [game, setGame] = useState<Catch>(() => catchGame(toy));
   const [now, setNow] = useState(0);
   const [say, setSay] = useState('');
+  /* whack: whether focus is within the holes, which is when the rise is said. */
+  const [inHoles, setInHoles] = useState(false);
   /* whack: the hole the target is up in (null while it is down), and the last one it was in. */
   const [hole, setHole] = useState<number | null>(() => nextHole(null, random));
   const lastHole = useRef<number | null>(hole);
@@ -173,6 +175,8 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
   };
 
   const over = game.phase === 'won' || game.phase === 'timeout';
+  /* The holes go when the game ends, with no blur to say so. */
+  useEffect(() => { if (over) setInHoles(false); }, [over]);
   /* Read while the old stage is still on the page: on the render that first shows the end, the pressed control has not gone yet. */
   if (over && !wasOver.current) hadFocus.current = root.current?.contains(document.activeElement) ?? false;
   wasOver.current = over;
@@ -196,7 +200,7 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
   return (
     <div ref={root} className="dw-ad-catch-root">
       {/* whack: the rise, for a reader who cannot see it: a short polite line naming the hole, empty while the target is down, once the game is over and in a version's still (#2081). */}
-      {toy.motion === 'whack' ? <div className="kb-visually-hidden dw-ad-catch-rise" aria-live="polite">{!over && !still && hole !== null ? `Hole ${hole + 1}` : ''}</div> : null}
+      {toy.motion === 'whack' ? <div className="kb-visually-hidden dw-ad-catch-rise" aria-live="polite">{inHoles && !over && !still && hole !== null ? `Hole ${hole + 1}` : ''}</div> : null}
       <div className={over ? 'dw-ad-catch-say dw-ad-catch-said' : 'dw-ad-catch-say'} role="status">{said}</div>
       {over ? (
         <div className="dw-ad-stage dw-ad-catch-over">
@@ -211,7 +215,7 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
             {secs === null ? null : <span>{`TIME: ${clock(secs)}`}</span>}
           </div>
           {toy.motion === 'whack' ? (
-            <div className="dw-ad-catch-holes">
+            <div className="dw-ad-catch-holes" onFocus={() => setInHoles(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInHoles(false); }}>
               {Array.from({ length: HOLES }, (_, k) => (
                 <button
                   key={k}
