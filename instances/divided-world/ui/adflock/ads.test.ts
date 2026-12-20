@@ -11,3 +11,10 @@ test('the companion ad is Mario.ai, who remembers every star you ever collected'
   assert.equal(a.cta, 'Chat now');
   assert.equal(a.text, "Meet Mario.ai: he remembers every star you ever collected, and he's got a flagpole with your name on it.");
 });
+
+test("the Jabroni ad says Local Jabroni gained 400 Aura, and that the Mod Bots are furious", () => {
+  const a = adOf('doctors');
+  assert.equal(a.title, 'Doctors HATE this card');
+  assert.equal(a.cta, 'Learn the trick');
+  assert.equal(a.text, 'Local Jabroni gained 400 Aura with ONE weird trick. Mod Bots are FURIOUS.');
+});

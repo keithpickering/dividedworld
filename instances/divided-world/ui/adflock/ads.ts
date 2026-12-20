@@ -83,7 +83,7 @@ const PLACEHOLDERS: readonly Ad[] = [
   { key: 'toast', look: 'slick', title: 'Sponsored', art: '🍞', text: 'ToastOS Pro: your toaster, now with a subscription. First slice free. Darkness levels sold separately.', cta: 'Start free trial', decoy: null },
   { key: 'warranty', look: 'classic', title: 'Warning', art: '⚠️', text: 'Your extended warranty on this post is about to expire. Act now to keep your opinions covered.', cta: 'Renew', decoy: 'nothanks', noThanks: 'let my opinions lapse' },
   { key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: 'Meet Mario.ai: he remembers every star you ever collected, and he\'s got a flagpole with your name on it.', cta: 'Chat now', decoy: 'dodge' },
-  { key: 'doctors', look: 'loud', title: 'Doctors HATE this card', art: '🃏', text: 'Local Jabroni lost 400 Aura with ONE weird trick. Mod Bots are FURIOUS.', cta: 'Learn the trick', decoy: null },
+  { key: 'doctors', look: 'loud', title: 'Doctors HATE this card', art: '🃏', text: 'Local Jabroni gained 400 Aura with ONE weird trick. Mod Bots are FURIOUS.', cta: 'Learn the trick', decoy: null },
   { key: 'rate', look: 'classic', title: 'Rate your ad experience', art: '⭐', text: 'How would you rate this pop-up? Your feedback helps us show you more pop-ups.', cta: '★★★★★', decoy: 'hydra' },
   { key: 'cookies', look: 'slick', title: 'Cookies', art: '🍪', text: 'We value your privacy. Please accept 412 cookies to continue not reading this post.', cta: 'Accept all', decoy: 'nothanks', noThanks: 'manage 412 preferences' },
 ];
