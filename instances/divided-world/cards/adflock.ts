@@ -9,7 +9,7 @@
  * - `cover`: the flock covers this share of the words' box (0.2 to 1.6; a share over 1 counts the overlap windows will have).
  * - `most`: the most windows a load deals (whole, 2 to 16).
  * - `overhang`: how far, px, a window may hang over the row's border, clipped there (whole, 0 to 40).
- * - `spawns`: how many windows a load's hydra closes and call-to-action presses may open (whole, 0 to 8).
+ * - `spawns`: how many windows a load's hydra closes may open (whole, 0 to 8); a reader's own presses (a call to action, a toy's) always open one.
  */
 import { landsOn, ok, type CardRules } from '../../../engine/rules/cards.ts';
 import type { Hundredths } from '../../../engine/rules/types.ts';

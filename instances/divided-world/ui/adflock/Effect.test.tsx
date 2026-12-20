@@ -379,15 +379,22 @@ describe('AdFlock: closing and the three decoys', () => {
     expect(windows()).toEqual([]);
   });
 
-  test("an ad's call to action pops up another under the same spawn limit", () => {
+  test("an ad's call to action always pops up another, and spends no spawn", () => {
     pool.ads = [ad('plain', null)];
-    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 2 } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
-    expect(windows().length).toBe(2);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
-    expect(windows().length).toBe(3);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
-    expect(windows().length).toBe(3);
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
+    for (let n = 2; n <= 8; n++) {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
+      expect(windows().length).toBe(n);
+    }
+  });
+
+  test("a hydra's × keeps the spawn budget: with one spawn it opens one and the next only closes", () => {
+    pool.ads = [ad('h', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length).toBe(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
   });
 
   test('every close, real or decoy, is a button in the tab order', () => {
@@ -1472,4 +1479,110 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
       expect(heard.plays).toEqual([]);
     });
   });
+});
+
+describe('AdFlock: the soft limit of windows a post shows', () => {
+  const cta = (w: HTMLElement): HTMLElement => within(w).getByRole('button', { name: /^Cta / });
+  /** Presses the call to action of `from` and returns the windows now up. */
+  const pressCta = (from: HTMLElement): HTMLElement[] => { fireEvent.click(cta(from)); return windows(); };
+  /** A flock of plain ads grown to `n` windows by presses on the newest, with the windows in the order they were made. */
+  const grow = (n: number): HTMLElement[] => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow({ settings: { 'adFlock.most': 2, 'adFlock.spawns': 0 } });
+    settle();
+    const order = [...windows()];
+    while (order.length < n) {
+      const now = pressCta(order[order.length - 1]!);
+      order.push(now.find((w) => !order.includes(w))!);
+    }
+    return order;
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  test('at 16 windows another press recycles the oldest one that is not focused or pressed, and the count stays 16', () => {
+    const order = grow(16);
+    expect(windows().length).toBe(16);
+    within(order[1]!).getByRole('group').focus();
+    expect(order[1]!.contains(document.activeElement)).toBe(true);
+    pressCta(order[15]!);
+    expect(windows().length).toBe(16);
+    expect(windows().includes(order[0]!), 'the oldest is gone').toBe(false);
+    expect(windows().includes(order[1]!), 'the focused window stays').toBe(true);
+    expect(order[1]!.contains(document.activeElement), 'and keeps its focus').toBe(true);
+    /* The pressed window is not the one recycled even where it is the oldest eligible: order[2] is pressed, focus is on order[1], so order[3] goes. */
+    pressCta(order[2]!);
+    expect(windows().length).toBe(16);
+    expect(windows().includes(order[2]!), 'the pressed window stays').toBe(true);
+    expect(windows().includes(order[3]!), 'the next oldest is gone').toBe(false);
+  });
+
+  test('below 16 windows nothing is recycled', () => {
+    const order = grow(15);
+    pressCta(order[14]!);
+    expect(windows().length).toBe(16);
+    for (const w of order) expect(windows().includes(w)).toBe(true);
+  });
+
+  test('a recycled window adds no sound beyond the click and alert of the spawn itself', () => {
+    const order = grow(16);
+    const before = heard.plays.length;
+    pressCta(order[15]!);
+    const plays = heard.plays.slice(before).map((p) => p.key);
+    expect(plays, 'the click and the new window\'s alert, as at any spawn').toEqual(['adflock.click', expect.stringMatching(/^adflock\.(chord|ding|chimes|error)$/)]);
+  });
+
+  test('the pressed window is never recycled even where focus is elsewhere and it is the oldest', () => {
+    const order = grow(16);
+    pressCta(order[0]!);
+    expect(windows().includes(order[0]!)).toBe(true);
+    expect(windows().includes(order[1]!)).toBe(false);
+    expect(windows().length).toBe(16);
+  });
+});
+
+describe('AdFlock: a toy\'s spawn and the soft limit', () => {
+  const toyAd = (key: string): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' } });
+  afterEach(() => { delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; });
+
+  test('a toy\'s spawn spends no budget: at zero spawns it still opens a window, again and again', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
+    const button = await within(windows()[0]!).findByRole('button', { name: 'toy spawns' });
+    for (let n = 2; n <= 5; n++) {
+      fireEvent.click(button);
+      expect(windows().length).toBe(n);
+    }
+  });
+
+  test('when no window may be recycled (all are toys) the new one is added anyway, past 16, and no toy is removed', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
+    const first = windows()[0]!;
+    const button = await within(first).findByRole('button', { name: 'toy spawns' });
+    for (let n = 0; n < 20; n++) fireEvent.click(button);
+    expect(windows().length).toBe(21);
+    expect(windows().includes(first)).toBe(true);
+  });
+
+  test('a toy window survives the limit among plain ones, and the plain ones go', async () => {
+    vi.useFakeTimers();
+    pool.ads = [toyAd('toy'), ad('p', null)];
+    mountArea({ settings: { 'adFlock.most': 2, 'adFlock.spawns': 0 } });
+    settle();
+    const toy = windows().find((w) => w.getAttribute('data-size') === 'large') ?? null;
+    const plain = windows().find((w) => w !== toy);
+    if (!toy || !plain) throw new Error('both ads are dealt');
+    const isToy = (w: HTMLElement): boolean => w.getAttribute('data-size') === 'large';
+    const seenToys = new Set<HTMLElement>([toy]);
+    let last = plain;
+    for (let n = 0; n < 40; n++) {
+      fireEvent.click(cta(last));
+      for (const w of windows()) if (isToy(w)) seenToys.add(w);
+      last = windows().filter((w) => !isToy(w)).pop() ?? last;
+    }
+    expect(windows().length, 'the post settles at the limit or above it, never below').toBeGreaterThanOrEqual(16);
+    for (const t of seenToys) expect(windows().includes(t), 'no toy is ever recycled').toBe(true);
+    expect(windows().length, 'plain windows were recycled: 2 dealt and 40 presses would leave 42').toBeLessThan(42);
+  });
+  const cta = (w: HTMLElement): HTMLElement => within(w).getByRole('button', { name: /^Cta / });
 });

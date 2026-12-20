@@ -15,7 +15,7 @@
  *   art       An emoji, or an image path (anything with a `/`), in the 64 px art box. An ad with a `toy` draws the toy in
  *             place of its art.
  *   text      The body's words. A toy ad may leave it empty (''), and then no line is drawn.
- *   cta       The call to action's words. It opens another ad, under the load's spawn limit, unless a toy redirects it for
+ *   cta       The call to action's words. It always opens another ad (no spawn spent), unless a toy redirects it for
  *             a while (`setCta`, toys/types.ts).
  *   decoy     What the × does: `null` closes; `dodge` leaps away twice; `hydra` opens another ad until the load's spawns
  *             are spent; `nothanks` is dead, and the `noThanks` line closes.

@@ -18,8 +18,7 @@
  * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
  * window comes to the front (its level is its place in the list, far under the row's own levels). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
  * decoys: a dodging × leaps to another place twice and closes on the third press (under reduced motion it jumps, where it would slide); a hydra's × closes its window and opens another
- * until the load's `adFlock.spawns` are spent, then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action opens another window under
- * the same spawn limit. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
+ * until the load's `adFlock.spawns` are spent (the only thing they limit), then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action (and a toy's spawn) always opens another window and spends no spawn; once a post holds `SOFT_MOST` windows the oldest one that is no toy's, not focused, not the one pressed and already arrived is quietly dropped. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
  *
  * Privacy. The deal draws on the screen's `random` and on nothing about the post's author, its caster or anyone's reactions.
  */
@@ -48,6 +47,11 @@ import './adflock.css';
 const KEY_STEP = 20;
 /** The default numbers (the instance's settings give these; they hold if a read is missing). */
 const DEFAULTS = { cover: 1.1, most: 9, overhang: 14, spawns: 3 } as const;
+/**
+ * The most windows a post shows before a new one recycles an old one (the owner's decision: every reader press opens another ad, so the flock needs a ceiling). A soft limit: where no window may go (all toys,
+ * the focused one, the one just pressed, one still to arrive) the new one is added anyway, so nothing a reader is using is ever taken.
+ */
+const SOFT_MOST = 16;
 /** A dodging × leaps this many times, and the next press closes. */
 const DODGES = 2;
 
@@ -401,23 +405,32 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     refocus.current = el && at >= 0 && el.contains(document.activeElement) ? at : null;
   };
   const close = (id: number): void => { follow(); keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
-  /** Another ad on the words, if this load has spawns left. */
-  const spawn = (): void => {
+  /**
+   * Another ad on the words. A hydra's × is `budgeted`: it opens one only while the load's `adFlock.spawns` last. Every press of a reader's (a call to action, a toy's spawn) is not: it always opens one.
+   * Past `SOFT_MOST` windows the oldest one that may go is recycled, silently (`recycled`); `pressed` is the window whose button was just pressed, which is never the one.
+   */
+  const spawn = (budgeted: boolean, pressed?: number): void => {
     const g = geo.current;
-    if (!g || spawned.current >= flock.spawns || ads.length === 0) return;
-    spawned.current++;
+    if (!g || ads.length === 0 || (budgeted && spawned.current >= flock.spawns)) return;
+    if (budgeted) spawned.current++;
     const r = randomRef.current;
     const pick = ads[Math.floor(r() * ads.length)]!;
     const more = scatter(pick, g.words, g.layer, r);
     const alert = drawAlert(pick, r, lastAlert.current);
     alertRef.current(alert);
-    setWins((was) => [...(was ?? []), { ...more, id: next.current++, dodged: 0, glide: false, alert }]);
+    setWins((was) => [...recycled(was ?? [], pressed), { ...more, id: next.current++, dodged: 0, glide: false, alert }]);
+  };
+  /** The windows with the oldest eligible one left out when the post already holds `SOFT_MOST` or more: eligible is no toy, no focus within it, not `pressed`, and arrived. None eligible, none is left out (the limit is soft). */
+  const recycled = (was: readonly Win[], pressed: number | undefined): readonly Win[] => {
+    if (was.length < SOFT_MOST) return was;
+    const gone = was.find((w) => !w.ad.toy && w.id !== pressed && !waiting.includes(w.id) && !bars.current.get(w.id)?.parentElement?.contains(document.activeElement));
+    return gone ? was.filter((w) => w !== gone) : was;
   };
 
   /* What a toy is handed is the same function on every render, so a toy may depend on it without restarting on a drag. */
   const spawnRef = useRef(spawn);
   spawnRef.current = spawn;
-  const stableSpawn = useCallback((): void => spawnRef.current(), []);
+  const stableSpawn = useCallback((): void => spawnRef.current(false), []);
   const stableRandom = useCallback((): number => randomRef.current(), []);
   /* A toy's flight: its own generator, seeded from one draw of the screen's random, so the arc's six draws and the landing's take move no one else's. A null `draw` is no flight (reduced motion), and the landing is the same. */
   const stableLaunch = useCallback((from: DOMRect, draw: ReactNode): void => {
@@ -446,7 +459,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (w.ad.decoy === 'nothanks') { say('adflock.error'); return; }
     say('adflock.click', { caption: null });
     close(w.id);
-    if (w.ad.decoy === 'hydra') spawn();
+    if (w.ad.decoy === 'hydra') spawn(true, w.id);
   };
 
   const startDrag = (w: Win, e: ReactPointerEvent<HTMLElement>): void => {
@@ -479,7 +492,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       <div ref={layer} className="dw-adflock-layer" data-dw-arriving={arriving ? '' : undefined} {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
         {open.map((w, i) => (
           <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still || moment !== null} music={music} random={stableRandom} spawn={stableSpawn} launch={stableLaunch}
-            onPress={() => press(w)} onCta={() => { say('adflock.click', { caption: null }); spawn(); }} onNoThanks={() => { say('adflock.click', { caption: null }); close(w.id); }} onRaise={() => raise(w.id)}
+            onPress={() => press(w)} onCta={() => { say('adflock.click', { caption: null }); spawn(false, w.id); }} onNoThanks={() => { say('adflock.click', { caption: null }); close(w.id); }} onRaise={() => raise(w.id)}
             onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
         ))}
       </div>
