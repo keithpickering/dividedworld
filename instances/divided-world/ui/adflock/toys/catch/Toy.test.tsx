@@ -311,6 +311,23 @@ test('whack: the rise is not announced in a version\'s still or once the game is
   expect(document.querySelector('.dw-ad-catch-rise')).toBeNull();
 });
 
+test('whack: a game ended with focus in the holes does not leave Play again by mouse announcing rises to a player who is not in the holes', () => {
+  draw(PUNCH);
+  const live = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement;
+  act(() => { hole(1).focus(); });
+  for (let i = 0; i < 4; i++) { fireEvent.click(upHole()); elapse(400); }
+  fireEvent.click(upHole());
+  const again = screen.getByRole('button', { name: WIN_WORDS.again });
+  /* The player's focus is outside the holes (the page itself), and Play again is pressed by mouse. */
+  act(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  expect(document.querySelector('.dw-ad-catch-root')!.contains(document.activeElement)).toBe(false);
+  fireEvent.click(again);
+  expect(screen.getByText('HITS: 0/5')).toBeTruthy();
+  expect(live().textContent).toBe('');
+  elapse(2000);
+  expect(live().textContent).toBe('');
+});
+
 test('fly: three catches win, with the prize, the fanfare and the call to action', () => {
   const { setCta } = draw(DUCK);
   for (let i = 0; i < 3; i++) fireEvent.pointerDown(target(), PRIMARY);
