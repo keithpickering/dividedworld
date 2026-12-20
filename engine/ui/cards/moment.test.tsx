@@ -1093,11 +1093,11 @@ describe('the frame with a slot', () => {
 
   /* A frame that is the box's content (no way back: a play-spun ORIGIN box) is framed by the box: the plate has no way back and the box is not marked; the foot says what is said of the play, and not the plate's note. */
   describe('as the box\'s content', () => {
-    const contentFrame = (slot: { plate: HTMLElement | null; frame: HTMLElement | null; keep: boolean }, foot: HTMLElement | null | undefined, parts: { own?: string | null; named?: readonly string[]; unrecorded?: boolean } = {}) => {
+    const contentFrame = (slot: { plate: HTMLElement | null; frame: HTMLElement | null; keep: boolean }, foot: HTMLElement | null | undefined, parts: { own?: string | null; named?: readonly string[]; unrecorded?: boolean } = {}, read: 'read' | 'loading' | 'failed' = 'read') => {
       const api = buildWorld({}, instance);
       const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
       return render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><MomentSlotCtx.Provider value={slot}>
-        <MomentFrame play={play} read="read" label="As it was spun" at={at(1)} reset={() => {}} listInto={foot} own={parts.own ?? null} named={parts.named ?? []} unrecorded={parts.unrecorded ?? false}><span>words</span></MomentFrame>
+        <MomentFrame play={play} read={read} label="As it was spun" at={at(1)} reset={() => {}} listInto={foot} own={parts.own ?? null} named={parts.named ?? []} unrecorded={parts.unrecorded ?? false}><span>words</span></MomentFrame>
       </MomentSlotCtx.Provider></CueProvider></LensProvider></KayfaProvider>);
     };
 
@@ -1134,6 +1134,20 @@ describe('the frame with a slot', () => {
       first.unmount();
       contentFrame(slot, null, { own: 'Caught by Trappy' });
       expect(document.querySelector('.kb-moment-list')).toBeNull();
+    });
+
+    test('a moment not yet read, or that did not load, says nothing in the foot whatever it is given: the plate says its status', () => {
+      for (const read of ['loading', 'failed'] as const) {
+        const slot = slotOf();
+        const foot = document.createElement('div');
+        document.body.append(foot);
+        const shown = contentFrame(slot, foot, { own: 'Caught by Trappy', named: ['Ripple'], unrecorded: true }, read);
+        expect(within(slot.plate).getByRole('group', { name: /^As it was spun/u })).toBeInTheDocument();
+        expect(foot.querySelector('.kb-moment-list'), read).toBeNull();
+        expect(foot.textContent, read).toBe('');
+        shown.unmount();
+        foot.remove();
+      }
     });
   });
 
