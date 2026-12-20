@@ -467,7 +467,8 @@ export function vitestGroups(tests, workers, weigh = () => 1) {
 
 /**
  * Each test file's run time from a vitest JSON report (`--reporter=json`): its path from `root` (the report's names are
- * absolute) to its `endTime - startTime` in milliseconds. A file whose times are not numbers, or that lies outside `root`,
+ * absolute) to its `endTime - startTime` in milliseconds, summed where the report names a file more than once (the story
+ * sweep runs once for each of its parts, each a project). A file whose times are not numbers, or that lies outside `root`,
  * is left out. No report, or no `testResults` list: an empty map.
  * @param {unknown} report
  * @param {string} root
@@ -482,7 +483,8 @@ export function fileTimes(report, root) {
     if (typeof r?.name !== 'string' || typeof r.startTime !== 'number' || typeof r.endTime !== 'number') continue;
     const rel = path.relative(root, r.name);
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
-    times.set(rel.split(path.sep).join('/'), r.endTime - r.startTime);
+    const file = rel.split(path.sep).join('/');
+    times.set(file, (times.get(file) ?? 0) + r.endTime - r.startTime);
   }
   return times;
 }
@@ -974,6 +976,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       const minutes = Math.min(TIMING_LIMIT_MINUTES, minutesLeft());
       const out = path.join(scratch, 'vitest-times.json');
       const t0 = Date.now();
+      /* vitest reads each file as a filter on paths, so `x.test.ts` also runs `x.test.tsx`: such a file costs its time here
+         and weighs nothing, since only the chosen files are weighed. A failed test still leaves its file's time. */
       const r = minutes > 0 ? await run(process.execPath, [vitestTimer, 'run', '--reporter=json', `--outputFile=${out}`, ...vitestTests], root, VITEST_ENV, minutes * 60_000) : null;
       let times = new Map();
       try { times = fileTimes(JSON.parse(fs.readFileSync(out, 'utf8')), fs.realpathSync(root)); } catch { /* no report: weighed by count below */ }

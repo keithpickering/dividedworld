@@ -1115,7 +1115,7 @@ end(0);
   }
 
   /* ---- the vitest groups are balanced by each file's run time, timed when the check runs (#2087) ---- */
-  {
+  try {
     const root = '/r';
     const report = { testResults: [
       { name: '/r/e/a.test.tsx', startTime: 1000, endTime: 4500.5 },
@@ -1126,6 +1126,9 @@ end(0);
     ] };
     const ft = cm.fileTimes(report, root);
     check('fileTimes: each file under the root, by its path from the root, in milliseconds; a time that is not a number, or a file outside the root, is left out', JSON.stringify([...ft]) === JSON.stringify([['e/a.test.tsx', 3500.5], ['e/b.test.tsx', 0]]), JSON.stringify([...ft]));
+    /* vitest.config.ts runs web/a11y.test.tsx once for each of its parts, each a project: the report names the file once a part. */
+    const parts = cm.fileTimes({ testResults: [{ name: '/r/w/a11y.test.tsx', startTime: 0, endTime: 300 }, { name: '/r/w/a11y.test.tsx', startTime: 50, endTime: 250 }] }, root);
+    check('fileTimes: a file the report names more than once weighs the sum of its times', parts.get('w/a11y.test.tsx') === 500, JSON.stringify([...parts]));
     check('fileTimes: no report, or one with no test results, is an empty map', cm.fileTimes(null, root).size === 0 && cm.fileTimes({}, root).size === 0 && cm.fileTimes({ testResults: 'x' }, root).size === 0);
     /* a and b are slow, c and d fast. By count, c (3) goes first, then a and b (2 each) together, so the slow pair shares a group. */
     const counts = { 'e/a.test.tsx': 2, 'e/b.test.tsx': 2, 'e/c.test.tsx': 3, 'e/d.test.tsx': 1 };
@@ -1196,6 +1199,9 @@ process.exit(b.status ?? 0);
     check('checkMutants: timing is ended at the minutes left, and falls back to the test count', Date.now() - started < 15_000 && slow.lg.some((l) => /^timing: .*test count/.test(l)), `${Date.now() - started} ms ` + slow.lg.join('\n'));
     const few = await go({}, { workers: 4 });
     check('checkMutants: no file is timed when each file has a group of its own', few.timed.length === 0 && few.ran.length === 4, JSON.stringify(few.timed));
+    const partial = await go({ ms: { 'engine/a.test.tsx': 9000, 'engine/b.test.tsx': 8000, 'engine/c.test.tsx': 1000 } });
+    check('checkMutants: a file the timing left out is said so, and weighs its test count times the mean time per test', partial.lg.some((l) => /^timing: 3 vitest test file\(s\) timed in .*; 1 not timed weigh their test count/.test(l)) && partial.lg.some((l) => l.includes('engine/d.test.tsx (2.6 s)')), partial.lg.join('\n'));
+  } finally {
     delete process.env.TIMED_STAND_IN;
   }
 
