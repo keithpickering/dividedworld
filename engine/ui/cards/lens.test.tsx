@@ -4163,6 +4163,50 @@ describe('the kinds grid', () => {
     expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', tab('Card 7').id);
   });
 
+  /* #2123: a tab pressed while the grid is open shows that tab's panel, never the grid over it. */
+  test('pressing a tab in the row while the grid is open hides the grid and shows the tab\'s panel, with focus on the tab', async () => {
+    const row = await opened();
+    overflow(row, true);
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
+    expect(entries()).toHaveLength(12);
+    await userEvent.click(tab('Card 7'));
+    await waitFor(() => expect(tab('Card 7')).toHaveAttribute('aria-selected', 'true'));
+    expect(lens().querySelector('.kb-lens-kinds')).toBeNull();
+    expect(within(lens()).getByRole('button', { name: 'All 12' })).toHaveAttribute('aria-expanded', 'false');
+    expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', tab('Card 7').id);
+    expect(within(lens().querySelector<HTMLElement>('[role="tabpanel"]')!).getByRole('heading', { level: 2, name: 'Card 7' })).toBeInTheDocument();
+    expect(tab('Card 7')).toHaveFocus();
+  });
+
+  test('pressing the tab already open while the grid is open hides the grid and shows that tab\'s panel again', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const selected = within(row).getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')!;
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
+    expect(entries()).toHaveLength(12);
+    await userEvent.click(selected);
+    expect(lens().querySelector('.kb-lens-kinds')).toBeNull();
+    expect(selected).toHaveAttribute('aria-selected', 'true');
+    expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', selected.id);
+    expect(selected).toHaveFocus();
+  });
+
+  test('an arrow key on the tab row while the grid is open hides the grid and opens the next tab, with focus on it', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const tabsNow = within(row).getAllByRole('tab');
+    const at = tabsNow.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+    const next = tabsNow[(at + 1) % tabsNow.length]!;
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
+    expect(entries()).toHaveLength(12);
+    tabsNow[at]!.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(next).toHaveAttribute('aria-selected', 'true'));
+    expect(lens().querySelector('.kb-lens-kinds')).toBeNull();
+    expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', next.id);
+    expect(next).toHaveFocus();
+  });
+
   test('Esc closes the grid and leaves the Lens open with focus on All; Esc again closes the Lens; All again closes the grid', async () => {
     const row = await opened();
     overflow(row, true);
