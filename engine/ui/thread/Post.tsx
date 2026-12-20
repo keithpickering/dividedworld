@@ -60,8 +60,6 @@ import { togglesShut, useLensCue, useLensStore } from '../cards/Lens.tsx';
 import { APPEAL_KIND, REPORT_KIND } from '../cards/Forms.tsx';
 import { useShownMoment } from '../cards/Moment.tsx';
 import { MomentSlotHost, useMomentSlot } from './moment-slot-host.tsx';
-import { engineFlags } from '../../flags.ts';
-import { WHERE } from '../where.ts';
 import { useMomentRow, usePostRow } from './row.tsx';
 import { BoardButton } from '../button/BoardButton.tsx';
 import { PageTitle } from '../title.ts';
@@ -216,7 +214,7 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
   readonly onReport: ((opener: HTMLElement) => void) | null;
   readonly act: Act; readonly editing: boolean; readonly onEdit: () => void; readonly editButton: React.RefObject<HTMLButtonElement | null>;
   readonly spinOrigin: SpinOrigin | null; readonly setSpinOrigin: (o: SpinOrigin | null) => void;
-  /** A moment of one of the post's plays is shown over it (the moment-plate flag lit): the foot says what it would do to the post as it stands now, not then, so it is inert and dimmed (the plate says nothing done here is saved). */
+  /** A moment of one of the post's plays is shown over it: the foot says what it would do to the post as it stands now, not then, so it is inert and dimmed (the plate says nothing done here is saved). */
   readonly unavailable: boolean;
 }) {
   const { quote, plays, summary } = useThread();
@@ -277,11 +275,6 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
       </div>
     </>
   );
-}
-
-/** The slot's host where the moment-plate flag is lit; where it is dark, the children as they were. */
-function MaybeSlotHost({ on, host, children }: { readonly on: boolean; readonly host: Parameters<typeof MomentSlotHost>[0]['host']; readonly children: ReactNode }) {
-  return on ? <MomentSlotHost host={host}>{children}</MomentSlotHost> : <>{children}</>;
 }
 
 /**
@@ -431,8 +424,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const ownPlays = usePlays(plays, act.id).plays;
   const momentHere = shownMoment !== null && ownPlays.some((p) => p.id === shownMoment);
   const keptMoment = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.kept(shownMoment) : undefined), () => undefined);
-  /* The moment's plate and its edge (moment-plate flag; docs/plans/2026-12-19-moment-plate-design.md, 2.1): the post gives the slot its plate is portaled into and the article the edge's mark goes on (thread/moment-slot-host.tsx). */
-  const plated = engineFlags.lit('moment-plate', WHERE);
+  /* The moment's plate and its edge (docs/plans/2026-12-19-moment-plate-design.md, 2.1): the post gives the slot its plate is portaled into and the article the edge's mark goes on (thread/moment-slot-host.tsx). */
   const momentSlot = useMomentSlot();
   const articleRef = useCallback((el: HTMLElement | null) => { ref.current = el; momentSlot.frame(el); }, [momentSlot]);
   const momentRun = useSyncExternalStore(lens.subscribe, () => (momentHere ? lens.run(shownMoment) : 0), () => 0);
@@ -534,7 +526,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   return (
     <AppealCtx.Provider value={askAppeal}>
     <article
-      ref={plated ? articleRef : ref}
+      ref={articleRef}
       id={`post-${seq}`}
       tabIndex={-1}
       className="kb-act"
@@ -550,15 +542,15 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
       data-kb-arrived={slid ? 'slide' : undefined}
       data-kb-fold={folding ? (fold.folded ? 'open' : 'folded') : undefined}
     >
-    <MaybeSlotHost on={plated} host={momentSlot.host}>
+    <MomentSlotHost host={momentSlot.host}>
     <ReactionRowScope on={act.kind === 'post' || act.kind === 'spin'} loose={loose} act={act.id} author={ownerOf(act)} authorName={spoken} tallies={tallies} mine={mine} plays={plays}>
     <FoldedRow
       fold={fold} cover={cover} fill={fill} id={`post-${seq}-row`} bar={{ person, name, spoken, seq, marks }}
       before={<>
         <h2 id={`post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {spoken}{cut && `, cut in under post ${cut.seq}`}</h2>
         {cut && <p className="kb-act-cutline kb-small">Cut in line under post {cut.seq}</p>}
-        {plated && <div ref={momentSlot.plate} className="kb-moment-plate-slot" />}
-        {plated && <div className="kb-moment-edge" aria-hidden="true" />}
+        <div ref={momentSlot.plate} className="kb-moment-plate-slot" />
+        <div className="kb-moment-edge" aria-hidden="true" />
       </>}
     >
         {/* The author first, then the post's line: the order the board is read in, side by side or stacked. */}
@@ -575,10 +567,10 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
         <div className="kb-act-main" data-kb-cell="words" data-kb-content-area>
           <Body act={act} name={name} spoken={spoken} person={person} editing={editing} own={own} onEdit={() => setEditing(true)} onDone={() => setEditing(false)} marks={marks} visit={visit} />
         </div>
-        <Actions act={act} about={{ seq, name: spoken }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} unavailable={plated && momentHere} />
+        <Actions act={act} about={{ seq, name: spoken }} canEdit={canEdit} editing={editing} onEdit={() => setEditing(true)} editButton={editButton} spinOrigin={spinOrigin} setSpinOrigin={setSpinOrigin} onReport={reportable ? askReport : null} unavailable={momentHere} />
     </FoldedRow>
     </ReactionRowScope>
-    </MaybeSlotHost>
+    </MomentSlotHost>
     </article>
     </AppealCtx.Provider>
   );

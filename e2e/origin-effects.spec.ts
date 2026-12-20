@@ -206,7 +206,7 @@ for (const name of ['whoops-landed', 'glitter-spun'] as const) {
 
 /*
  * What a moment says of its post stands in the box's foot, outside the area (docs/plans/2026-11-16-playable-moments-plan.md, Task 4), so an effect that fills the
- * area is solid in its bottom-left corner as a live box's is (case 2). Where the moment wears the plate (moment-plate flag), the foot keeps only the facts about the play
+ * area is solid in its bottom-left corner as a live box's is (case 2). Where the moment wears the plate, the foot keeps only the facts about the play
  * (what became of it, what else was on the post, what was not recorded) and no longer says that nothing done to the post is saved, so a moment with none of them has no list.
  */
 test('3b. with a Whoops! moment in the box, the ink is solid in the area\'s bottom-left corner, and the foot has no list where the moment has nothing to say of the post', async ({ page }) => {
@@ -229,7 +229,7 @@ test('3b. with a Whoops! moment in the box, the ink is solid in the area\'s bott
 
 /*
  * A moment is playable (docs/plans/2026-11-16-playable-moments-design.md, sections 1 and 4): a scrub across the box's Whoops! washes its ink, Reset on the plate brings it back from the moment's own state,
- * and nothing is requested between the two: what a reader does in a moment leaves their screen no further than the canvas. (Reset is the plate's, moment-plate flag.)
+ * and nothing is requested between the two: what a reader does in a moment leaves their screen no further than the canvas. (Reset is the plate's.)
  */
 test("3c. scrubbing in the box's Whoops! moment washes ink, Reset brings it back, and no request is made between the two", async ({ page }) => {
   /* Poison: Reset's press does nothing (the ink stays washed), or a moment's scrub sends a save (a request is then made). */
@@ -669,7 +669,7 @@ test.describe('9. the phone', () => {
     await open(page, 'glitter-over-whoops-phone');
     const marks = box(page).locator('.kb-origin-head .kb-mark');
     await expect(marks).toHaveCount(2);
-    /* Reset is the plate's (moment-plate flag), above the band: the head holds the text and the two strips' marks. */
+    /* Reset is the plate's, above the band: the head holds the text and the two strips' marks. */
     const reset = box(page).locator('.kb-moment-plate').getByRole('button', { name: 'Reset', exact: true });
     await expect(reset).toBeVisible();
     await expect(band(page).locator('.kb-origin-reset')).toHaveCount(0);
@@ -1559,7 +1559,7 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
   const cover = rowEl(page).locator(':scope > .kb-row-cover');
   await expect(cover).toHaveCount(1);
   await expect(cover).toBeVisible();
-  /* The moment wears the plate (moment-plate flag): above the band and outside the row, so the curtain over the row never covers its Back to now, and the box is framed by the moment's edge. */
+  /* The moment wears the plate: above the band and outside the row, so the curtain over the row never covers its Back to now, and the box is framed by the moment's edge. */
   const plate = box(page).locator(':scope > .kb-moment-plate-slot > .kb-moment-plate');
   await expect(plate).toBeVisible();
   await expect(box(page)).toHaveAttribute('data-kb-moment', 'moment');

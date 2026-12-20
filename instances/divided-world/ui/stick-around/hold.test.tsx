@@ -947,7 +947,7 @@ describe('the takeover', () => {
 });
 
 /*
- * A moment carried into the view (docs/plans/2026-12-19-moment-plate-plan.md, Task 4; the moment-plate flag is lit in tests): the view's post box gives the moment's plate its slot and wears the edge's mark,
+ * A moment carried into the view (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): the view's post box gives the moment's plate its slot and wears the edge's mark,
  * as a post in its thread does (and the plate keeps no scroll of the page: the slot's `keep` is false, `moment.test.tsx`). Back to now takes both off.
  */
 describe('a moment carried into the view', () => {

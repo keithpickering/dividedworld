@@ -75,6 +75,21 @@ describe('the door post\'s row in a moment', () => {
     await within(article(1)).findByRole('group', { name: /^As it landed/u, hidden: true });
     expect(article(1)).toHaveAttribute('data-kb-fold', 'folded');
   });
+
+  test('the moment\'s plate stands in the post\'s slot, clear of its content area, and the post is marked as shown in a moment', async () => {
+    draw();
+    const plate = await landed('a');
+    expect(article(1)).toHaveAttribute('data-kb-moment');
+    const slot = plate.closest('.kb-moment-plate-slot');
+    expect(slot).not.toBeNull();
+    expect(article(1).contains(slot)).toBe(true);
+    expect(plate.closest('[data-kb-content-area]')).toBeNull();
+  });
+
+  test('the post is named by its hidden heading, which stands above the slot', () => {
+    draw();
+    expect(screen.getByRole('article', { name: 'Post 1 by Ann' })).toBe(article(1));
+  });
 });
 
 describe('a staged wall\'s draws', () => {
