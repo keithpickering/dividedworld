@@ -443,14 +443,16 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   spawnRef.current = spawn;
   const stableSpawn = useCallback((): void => spawnRef.current(false), []);
   const stableRandom = useCallback((): number => randomRef.current(), []);
-  /* A toy's flight: its own generator, seeded from one draw of the screen's random, so the arc's six draws and the landing's take move no one else's. A null `draw` is no flight (reduced motion), and the landing is the same. */
-  const stableLaunch = useCallback((from: DOMRect, draw: ReactNode): void => {
+  /* A toy's flight: its own generator, seeded from one draw of the screen's random, so the arc's six draws and the landing's take move no one else's. A null `draw` is no flight (reduced motion), and the landing is the same.
+     It flies the way the toy sends it (`dir`), whichever side of the layer it is nearer: the Wiggler leaves through a wall the way he is going (#2122). */
+  const stableLaunch = useCallback((from: DOMRect, draw: ReactNode, dir: 1 | -1): void => {
     const a = air.current;
     if (!a) return;
     const box = a.getBoundingClientRect();
     const left = from.left - box.left, top = from.top - box.top;
     const own = seeded(String(randomRef.current()));
-    const arc = lidArcOf(own, { x: left + from.width / 2, y: top + from.height / 2 }, { width: box.width, height: box.height });
+    const thrown = lidArcOf(own, { x: left + from.width / 2, y: top + from.height / 2 }, { width: box.width, height: box.height });
+    const arc = { ...thrown, vx: dir * Math.abs(thrown.vx) };
     if (draw !== null) setFlights((was) => [...was, { id: ++flightNo.current, arc, left, top, width: from.width, height: from.height, draw }]);
     const take = 1 + Math.floor(own() * LANDING_TAKES);
     const t = setTimeout(() => { landings.current.delete(t); void soundRef.current.play(`${LANDING_KEY}-${take}`, { caption: LANDING_CAPTION }); }, LANDING_MS);
@@ -515,7 +517,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
 }
 
 interface WindowProps {
-  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly still: boolean; readonly music: boolean; readonly random: () => number; readonly spawn: () => void; readonly launch: (from: DOMRect, draw: ReactNode) => void; readonly bar: (el: HTMLElement | null) => void;
+  readonly win: Win; readonly level: number; readonly maxH: number | undefined; readonly reduced: boolean; readonly still: boolean; readonly music: boolean; readonly random: () => number; readonly spawn: () => void; readonly launch: (from: DOMRect, draw: ReactNode, dir: 1 | -1) => void; readonly bar: (el: HTMLElement | null) => void;
   readonly onPress: () => void; readonly onCta: () => void; readonly onNoThanks: () => void; readonly onRaise: () => void;
   readonly onBarDown: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarMove: (e: ReactPointerEvent<HTMLElement>) => void; readonly onBarUp: () => void;
   readonly onBarKey: (e: ReactKeyboardEvent<HTMLElement>) => void;

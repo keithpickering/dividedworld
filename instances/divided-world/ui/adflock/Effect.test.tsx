@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { ROW_Z_BASE } from '../../../../engine/ui/thread/cover.tsx';
 import { bodyOf } from '../../../../engine/ui/cards/body.ts';
 import { seeded } from '../seeded.ts';
+import { GONE_PX } from '../steel-chair/lid.ts';
 import type { Ad } from './ads.ts';
 
 /* The pool the effect deals from, set by each test; the real list is ads.ts's. */
@@ -27,7 +28,7 @@ vi.mock('./ads.ts', async (original) => {
 /* A toy that presses the window's `setCta`, so a test sees the call to action relabeled and restored. */
 vi.mock('./toys/index.ts', async () => {
   const { lazy } = await import('react');
-  const Probe = ({ setCta, spawn, random, launch, still }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number; still: boolean; launch?: (from: DOMRect, draw: unknown) => void }) => {
+  const Probe = ({ setCta, spawn, random, launch, still }: { setCta: (c: { words: string; press(): void } | null) => void; spawn: () => void; random: () => number; still: boolean; launch?: (from: DOMRect, draw: unknown, dir: 1 | -1) => void }) => {
     (window as { __toyStill?: boolean[] }).__toyStill = [...((window as { __toyStill?: boolean[] }).__toyStill ?? []), still];
     ((window as { __toySeen?: unknown[][] }).__toySeen ??= []).push([random, spawn, setCta]);
     return (
@@ -35,8 +36,8 @@ vi.mock('./toys/index.ts', async () => {
         <button type="button" onClick={() => setCta({ words: 'Go there', press: () => { (window as { __toyPressed?: number }).__toyPressed = ((window as { __toyPressed?: number }).__toyPressed ?? 0) + 1; } })}>toy relabels</button>
         <button type="button" onClick={() => setCta(null)}>toy restores</button>
         <button type="button" onClick={spawn}>toy spawns</button>
-        <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, null)}>toy launches bare</button>
-        <button type="button" onClick={() => { const f = (window as { __toyFrom?: { left: number; top: number } }).__toyFrom ?? { left: 40, top: 30 }; launch?.({ left: f.left, top: f.top, width: 50, height: 40, right: f.left + 50, bottom: f.top + 40, x: f.left, y: f.top, toJSON: () => ({}) } as DOMRect, <i data-flown="" />); }}>toy launches</button>
+        <button type="button" onClick={() => launch?.({ left: 40, top: 30, width: 50, height: 40, right: 90, bottom: 70, x: 40, y: 30, toJSON: () => ({}) } as DOMRect, null, 1)}>toy launches bare</button>
+        <button type="button" onClick={() => { const f = (window as { __toyFrom?: { left: number; top: number } }).__toyFrom ?? { left: 40, top: 30 }; launch?.({ left: f.left, top: f.top, width: 50, height: 40, right: f.left + 50, bottom: f.top + 40, x: f.left, y: f.top, toJSON: () => ({}) } as DOMRect, <i data-flown="" />, (window as { __toyDir?: 1 | -1 }).__toyDir ?? 1); }}>toy launches</button>
       </div>
     );
   };
@@ -868,19 +869,36 @@ describe('AdFlock: an ad with a toy', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  test('a flight leaves toward the side border nearer to the middle of its box, quickly, and rises first', async () => {
+  /* #2122: the Wiggler breaks out through a wall the way he is going, so the flight goes the way the toy sends it, not toward the nearer side. */
+  test('a flight leaves the way the toy sends it, whichever half of the layer its box is in, quickly, and rises first', async () => {
     try {
-      /* A box whose middle (165) is on the right half of a layer 300 wide, near its top: it goes right at about the lid's speed, and up. */
+      /* A box whose middle (165) is on the right half of a layer 300 wide, near its top, sent left: it goes left at about the lid's speed, and up. */
+      (window as { __toyDir?: number }).__toyDir = -1;
       const right = await flown({ left: 140, top: 30 }, { x: 0, y: 0 });
       const a = right.at1(150);
-      expect(a.x).toBeGreaterThan(18);
+      expect(a.x).toBeLessThan(-18);
       expect(a.y).toBeLessThan(0);
       vi.useRealTimers();
       cleanup();
       delete (window as { __toyFrom?: unknown }).__toyFrom;
+      /* A box on the left half, sent right. */
+      (window as { __toyDir?: number }).__toyDir = 1;
       const left = await flown({ left: 40, top: 30 }, { x: 0, y: 0 });
-      expect(left.at1(150).x).toBeLessThan(-18);
-    } finally { vi.useRealTimers(); }
+      expect(left.at1(150).x).toBeGreaterThan(18);
+    } finally { vi.useRealTimers(); delete (window as { __toyDir?: unknown }).__toyDir; }
+  });
+
+  test('a flight is done when the middle of its box is GONE_PX past the layer\'s border: it is removed on the frame it gets there', async () => {
+    try {
+      /* A box whose middle is at 265 in a layer 300 wide, sent right: its middle passes 300 + GONE_PX long before the arc's time is up or it falls out of the bottom. */
+      (window as { __toyDir?: number }).__toyDir = 1;
+      const { flight, at1 } = await flown({ left: 240, top: 30 }, { x: 0, y: 0 });
+      let last = 265;
+      for (let f = 0; f < 60 && flight.isConnected; f++) { const x = 265 + at1(16).x; if (flight.isConnected) last = x; }
+      expect(flight.isConnected).toBe(false);
+      expect(last).toBeLessThan(300 + GONE_PX);
+      expect(last).toBeGreaterThan(300 + GONE_PX - 8);
+    } finally { vi.useRealTimers(); delete (window as { __toyDir?: unknown }).__toyDir; }
   });
 
   test('a box near the top of the layer is flown only as fast as keeps its peak inside (never out through the top)', async () => {

@@ -3,8 +3,11 @@
  * 2x. The model (model.ts) says what he looks like at a time and where his body stands on his folded path; this file draws it, runs the clock, plays the sounds and, at the end, hands his flight to the effect.
  *
  * The clock. One `requestAnimationFrame` loop per toy, which stops when the toy unmounts, when he is launched, and never starts in a version's still. Each frame (and each press or release) calls `tick`, which reads the model
- * at `performance.now()`, advances his walk (`WALK` px/s, `CHARGE` while charging), and plays the sound of each phase he has entered: the growl at the turn, the stomping loop through the charge (stopped at the launch and
- * on unmount), the whoosh at the launch and, `LANDING_MS` later, the can-settle take that is his landing out of sight (a timer the toy clears if it goes first).
+ * at `performance.now()`, advances his walk (`walkOf` his mood, a step faster for each pink segment, and `CHARGE` while charging), and plays the sound of each phase he has entered: the growl at the turn, the stomping loop through the
+ * charge (stopped at the launch and on unmount), the whoosh at the launch and, `LANDING_MS` later, the can-settle take that is his landing out of sight (a timer the toy clears if it goes first).
+ *
+ * The breakout (#2122). The model's charge ends on its clock, but he breaks out only at a wall: from the charge's end he charges on, past the other wall, to the wall on the side of the stage with more of the screen beside it
+ * (`roomier`, chosen once), and leaves through it the way he is going, rightward through the right wall and leftward through the left. Out of view no frame runs, so at the charge's end he breaks out at once at that wall.
  *
  * The stage. The floor is the stage's width less the head's; the body stands where `placesOf(s, floor)` puts it, on the model's path (`fold`). Each segment is a button (`aria-label` "Wiggler segment k of 4", `aria-pressed` its toggle), pressed by a pointer down or Space or
  * Enter down and released by the pointer up or the key up; a pointer cancel, a lost pointer capture and a blur cancel the press (the press captures its pointer, so a segment that walks out from under a still cursor stays held), so nothing leaves a segment held. While charging the stage shakes by a 2 px jitter.
@@ -20,7 +23,7 @@ import { squeakRate } from '../../sounds.ts';
 import { seeded } from '../../../seeded.ts';
 import type { ToyProps } from '../types.ts';
 import { ANNOYED_HEAD, CALM_HEADS, FEET_H, FEET_W, FEET_Y, FLOWER, LEGS, SILHOUETTE, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox, type Box } from './sprites.ts';
-import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, SPACING, TURNING_MS, TURN_STEP_MS, WALK, fold, look, press, release, wiggler, type Color, type Fold, type Look, type Wiggler } from './model.ts';
+import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, SPACING, TURNING_MS, TURN_STEP_MS, fold, look, press, release, wallBetween, walkOf, wiggler, type Color, type Fold, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
 /** The sheet is drawn at 2x. */
@@ -164,6 +167,16 @@ const sprite = (p: Part, dx = 0, dy = 0): CSSProperties => ({
 
 const SHEET = `url(${SHEET_URL})`;
 
+/**
+ * The side he breaks out by: 1 the right, -1 the left, whichever has more of the screen beside the stage, so more of his flight is seen (the owner on #2122: "check which side of the window has more empty space on it and pick that
+ * one ... especially on a smaller screen"); the right when they are even.
+ */
+function roomier(el: HTMLElement | null): 1 | -1 {
+  if (!el) return 1;
+  const r = el.getBoundingClientRect();
+  return window.innerWidth - r.right >= r.left ? 1 : -1;
+}
+
 /** What he is handed to the effect to fly at the launch: the box his body fills on the page, and the body drawn as it stands, in a box of that size. */
 function flightOf(el: HTMLElement, parts: readonly Part[]): [DOMRect, ReactNode] {
   const left = Math.min(...parts.map((p) => p.left)), bottom = Math.min(...parts.map((p) => p.bottom));
@@ -198,6 +211,9 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
   const stage = useRef<HTMLDivElement>(null);
   const w = useRef<Wiggler>(wiggler());
   const along = useRef(0);
+  /** The wall he breaks out by, chosen at the charge's end; and whether the frame loop runs now. */
+  const side = useRef<1 | -1 | null>(null);
+  const looping = useRef(false);
   const last = useRef<number | null>(null);
   const rank = useRef(0);
   const stomp = useRef<{ stop(ms?: number): void } | null>(null);
@@ -226,12 +242,23 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     const floor = Math.max(0, (el?.clientWidth ?? 0) - HEAD_W);
     const model = w.current;
     const l = look(model, now);
-    if (!calmed && l.phase !== 'launched') along.current += dt * (l.phase === 'charging' ? CHARGE : WALK);
+    /* Past the charge's time he charges on to the wall he leaves by, and is out once he meets it; with no frame to run him there, or no floor to run, at once. A still and reduced motion are out on time, where they stand. */
+    const over = l.phase === 'launched';
+    const way = over ? (side.current ??= roomier(el)) : 1;
+    let out = over && (calmed || !(floor > 0));
+    if (!calmed && !out) {
+      const from = along.current, step = dt * (l.phase === 'charging' || over ? CHARGE : walkOf(model));
+      const at = over ? wallBetween(from, looping.current ? from + step : Infinity, floor, way) : null;
+      out = at !== null;
+      along.current = at ?? from + step;
+    }
+    const phase = over && !out ? 'charging' : l.phase;
     const s = calmed ? floor / 2 : along.current;
-    const body = placesOf(s, floor);
+    /* At the wall he leaves by the head stands on the turn, where the path already faces back: it faces the way he is going. */
+    const body = placesOf(s, floor).map((p, k) => (k === 0 && out && !calmed ? { ...p, facing: way } : p));
     const head = headBoxOf(l, now, calmed);
     const parts = partsOf(body, l, head, s, calmed);
-    const now1 = ({ calm: 0, turning: 1, charging: 2, launched: 3 } as const)[l.phase];
+    const now1 = ({ calm: 0, turning: 1, charging: 2, launched: 3 } as const)[phase];
     const before = rank.current;
     rank.current = Math.max(before, now1);
     if (before < 1 && now1 >= 1) void soundRef.current.play('adflock.growl');
@@ -245,9 +272,9 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
       refocus.current = el !== null && el.contains(document.activeElement);
       flower = { x: body[0]!.x, fall: parts.find((p) => p.key === 'head')!.bottom + CALM_HEADS[0]![3] * Z - FLOWER[3] * Z - FLOOR_H };
       /* The effect owns what follows the launch (the flight, and the landing out of sight, which it plays whatever becomes of this window); under reduced motion it is told there is no flight. */
-      if (fly && el) { const [from, draw] = flightOf(el, parts); fly(from, calmed ? null : draw); }
+      if (fly && el) { const [from, draw] = flightOf(el, parts); fly(from, calmed ? null : draw, way); }
     }
-    setSnap({ look: l, on: model.rest.map((c) => c === 'pink'), parts: flower ? [] : parts, shake: l.phase === 'charging' && !calmed ? shakeOf(rand) : { x: 0, y: 0 }, flower });
+    setSnap({ look: l, on: model.rest.map((c) => c === 'pink'), parts: flower ? [] : parts, shake: phase === 'charging' && !calmed ? shakeOf(rand) : { x: 0, y: 0 }, flower });
   }, [id]);
 
   /* Measure once drawn, so the first picture stands on the real floor. */
@@ -269,6 +296,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
   useEffect(() => {
     if (!animated || !inView) return;
     let raf = 0;
+    looping.current = true;
     last.current = clock();
     const frame = (): void => {
       const now = clock();
@@ -278,7 +306,13 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
       if (!gone.current && !unmounted.current) raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    /* When the loop stops (out of view) a run to the wall past the charge's time has no frame to finish it: one tick, with no frame to come, takes him to his wall at once. A timer, so that an unmount clears it unrun. */
+    return () => {
+      looping.current = false;
+      cancelAnimationFrame(raf);
+      const t = setTimeout(() => { timers.current.delete(t); tick(clock(), 0); }, 0);
+      timers.current.add(t);
+    };
   }, [animated, inView, tick]);
 
   /** A tick at `at` (the model's time), for the changes that happen with no frame to see them. */
