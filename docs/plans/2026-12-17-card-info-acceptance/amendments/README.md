@@ -5,3 +5,5 @@
 02 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): the owner's answer on #1874 ("Go with B"): the Lens plan's rule that a face line never says you or your wins. The 33 summaries that did are reworded without them, at most 120 code points each; no other field of the copy changes. The owner approves the new lines in the PR.
 
 03 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): Present For You's EFFECT said "nobody else sees what's inside until they do", which `tools/check-privacy-copy.mjs` refuses: an admin can see it, so copy promises only "no other player" (#1145, #1147). It now says "no other player sees what's inside until they do"; nothing else changes from 02.
+
+04 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): the owner's answer on #2086 (via #2085): AdFlock's effect gains "Some ads have minigames, and some play music." after "Some close buttons are false.", now that the adflock-toys lift deals toy ads and music. Nothing else changes from 03.

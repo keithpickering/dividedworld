@@ -121,7 +121,7 @@ const COPY: readonly Entry[] = [
       "extra": "None"
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
-    "effect": "Cover a post with pop-up ads, which can be dragged and/or closed. Some close buttons are false. Every reader gets ads, the author included, and a fresh load always brings them back.",
+    "effect": "Cover a post with pop-up ads, which can be dragged and/or closed. Some close buttons are false. Some ads have minigames, and some play music. Every reader gets ads, the author included, and a fresh load always brings them back.",
     "summary": "Covers a post with pop-up ads that come back on every load. Drag them aside or close them, if the button is honest.",
     "tagline": "Let the pop-ups loose."
   },
