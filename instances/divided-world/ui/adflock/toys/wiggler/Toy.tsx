@@ -19,7 +19,7 @@ import type { Toy } from '../../ads.ts';
 import { squeakRate } from '../../sounds.ts';
 import { seeded } from '../../../seeded.ts';
 import type { ToyProps } from '../types.ts';
-import { ANNOYED_HEAD, CALM_HEADS, FEET_W, FEET_Y, FLOWER, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox, type Box } from './sprites.ts';
+import { ANNOYED_HEAD, CALM_HEADS, FEET_H, FEET_W, FEET_Y, FLOWER, LEGS, SILHOUETTE, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox, type Box } from './sprites.ts';
 import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, TURNING_MS, TURN_STEP_MS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
@@ -27,12 +27,20 @@ import './wiggler.css';
 const Z = 2;
 /** The widest head, px at 2x: the floor is the stage's width less this, so every part stays on the stage. */
 const HEAD_W = 23 * Z;
-/** The floor's height, and where the body's bottom stands over it (the feet's top overlaps the body's bottom by a little), px. */
+/** The floor's height, px. */
 const FLOOR_H = 12;
+/** Where a part stands over the floor when no leg is under it to say otherwise (never, with the feet centered under the body), px. */
 const BODY_BOTTOM = FLOOR_H + 20;
+/** How far a leg's top reaches into the part standing on it, px: the body's bottom stands this far under the leg's top, so the leg touches the body. */
+const OVERLAP = 2;
 /** The jitter of the stage while he charges, px, and how far his walk goes for each frame of his feet, px. */
 const SHAKE = 2;
 const FOOT_PX = 6;
+/**
+ * The jiggle: part k (the head is 0) stands where the legs would have put it `k * LAG_PX` px of walk ago, half a frame of the feet for each place down the body, so a rise of the legs travels down the body as a small wave. The part stands at the
+ * lower of that and where its legs put it now, so the delay can only ever let it down, never hold it above a leg that has already come up under it.
+ */
+const LAG_PX = FOOT_PX / 2;
 /** How often the calm head's two frames change, ms. */
 const HEAD_FRAME_MS = 250;
 
@@ -47,15 +55,75 @@ function headBoxOf(l: Look, now: number, reduced: boolean): Box {
   return CALM_HEADS[reduced ? 0 : Math.floor(now / HEAD_FRAME_MS) % 2]!;
 }
 
-/** The body's parts, from the head's box and look and where `bodyAt` puts the five: the segments, the head, the feet under them. */
-export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, foot: number, reduced: boolean): readonly Part[] {
+/** The feet's frame after `d` px of walk (any `d`, a delayed one may be before the start). */
+const frameAt = (d: number): number => { const n = FEET_Y.length; return ((Math.floor(d / FOOT_PX) % n) + n) % n; };
+
+/** What `contactBottoms` needs of a body part: its box, where its left edge stands on the stage and the way it faces (the model's `facing`). */
+interface Stand { readonly box: Box; readonly left: number; readonly facing: 1 | -1 }
+
+/**
+ * Where each part stands over the floor so that every leg under it reaches the body. The feet at `feetLeft` show frame `frame`, flipped as they are drawn when `facing` is 1.
+ * First by span: a part stands `OVERLAP` under the lowest top of the legs whose columns lie under its box, so the leg that is up (a lifted foot, or the hop of the whole body) lifts the parts that stand over only it, and a part over a leg that is
+ * down stands on that. A part with no leg under it takes the level of the nearest part that has one (the nearer the head if two are as near), so no gap opens in the body.
+ * Then by pixel: a segment is a circle and the head has a snout, so a leg under a part's edge can still find no art over it. For each leg that has any part's art over it and that no part's art reaches, the part that needs the least
+ * lowering is lowered to reach it (`SILHOUETTE` says where its art ends in the leg's columns). Lowering only ever helps another leg, so one pass over the legs holds for all.
+ */
+function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number, facing: 1 | -1): number[] {
+  const at = Math.round(feetLeft);
+  const legs = LEGS[frame]!.map((g) => {
+    /* The sheet's art faces left; walking right flips the feet, which turns a leg's columns about the box's middle. */
+    const x = facing === 1 ? FEET_W - g.x - g.w : g.x;
+    return { from: at + x * Z, to: at + (x + g.w) * Z, top: FLOOR_H + (FEET_H - g.top) * Z };
+  });
+  const span = parts.map((p) => [Math.round(p.left), Math.round(p.left) + p.box[2] * Z] as const);
+  const own = span.map(([from, to]): number | null => {
+    const under = legs.filter((g) => g.from < to && g.to > from);
+    return under.length > 0 ? Math.min(...under.map((g) => g.top)) - OVERLAP : null;
+  });
+  const bottoms = own.map((v, k) => {
+    for (let d = 0; v === null && d < own.length; d++) v = own[k - d] ?? own[k + d] ?? null;
+    return v ?? BODY_BOTTOM;
+  });
+  /* How far above its bottom edge part `k`'s art ends in the columns of a leg, in px (null: no art over the leg). */
+  const reach = (k: number, g: { from: number; to: number }): number | null => {
+    const p = parts[k]!, w = p.box[2], left = span[k]![0], art = SILHOUETTE[`${p.box[0]},${p.box[1]}`]!;
+    let best: number | null = null;
+    for (let i = 0; i < w; i++) {
+      const x = left + (p.facing === 1 ? w - 1 - i : i) * Z;
+      if (art[i]! >= 0 && x < g.to && x + Z > g.from && (best === null || art[i]! * Z < best)) best = art[i]! * Z;
+    }
+    return best;
+  };
+  for (const g of legs) {
+    const ends = parts.map((_, k) => { const r = reach(k, g); return r === null ? null : bottoms[k]! + r; });
+    const lowest = Math.min(...ends.map((e) => e ?? Infinity));
+    /* The leg's top row is [top - Z, top): the art's lowest pixel is in that row or the one directly above it, or lower. */
+    if (lowest === Infinity || lowest < g.top + Z) continue;
+    let pick = -1;
+    ends.forEach((e, k) => { if (e !== null && (pick < 0 || e < ends[pick]!)) pick = k; });
+    bottoms[pick] = bottoms[pick]! - (ends[pick]! - (g.top - Z));
+  }
+  return bottoms;
+}
+
+/**
+ * The body's parts, from the head's box and look, where `bodyAt` puts the five, and the walk `s` the feet's frame and the jiggle follow: the segments, the head, the feet under them. Each part's bottom is where the legs under it put it
+ * (`contactBottoms`) and, below the head, no higher than where the legs put it `LAG_PX` earlier for each place down the body. Reduced motion and a still stand on frame 0 with no delay, whatever `s`.
+ */
+export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, s: number, reduced: boolean): readonly Part[] {
   const pulse = (p: number): boolean => !reduced && l.pulsing.includes(p);
+  const boxes: Box[] = [head, ...Array.from({ length: SEGMENTS }, (_, i) => SEGMENT_BOX[l.segments[i]!])];
+  const mid = (body[0]!.x + head[2] * Z + body[SEGMENTS]!.x) / 2;
+  const feetLeft = mid - (FEET_W * Z) / 2;
+  const stands = boxes.map((box, k): Stand => ({ box, left: body[k]!.x, facing: body[k]!.facing }));
+  const walked = Math.abs(s);
+  const now = contactBottoms(reduced ? 0 : frameAt(walked), stands, feetLeft, body[0]!.facing);
+  const bottoms = now.map((b, k) => (reduced ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing)[k]!)));
   const parts: Part[] = [];
   /* In the order a keyboard meets them (segment 1 to 4); each is drawn over the one behind it by its level: the head over the first segment, that over the second, and the feet under all. */
-  for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: SEGMENT_BOX[l.segments[k - 1]!], left: body[k]!.x, bottom: BODY_BOTTOM, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });
-  const mid = (body[0]!.x + head[2] * Z + body[SEGMENTS]!.x) / 2;
-  parts.unshift({ key: 'feet', box: feetBox(foot), left: mid - (FEET_W * Z) / 2, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
-  parts.push({ key: 'head', box: head, left: body[0]!.x, bottom: BODY_BOTTOM, facing: body[0]!.facing, pulse: pulse(0), z: SEGMENTS + 1 });
+  for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: boxes[k]!, left: body[k]!.x, bottom: bottoms[k]!, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });
+  parts.unshift({ key: 'feet', box: feetBox(reduced ? 0 : frameAt(walked)), left: feetLeft, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
+  parts.push({ key: 'head', box: head, left: body[0]!.x, bottom: bottoms[0]!, facing: body[0]!.facing, pulse: pulse(0), z: SEGMENTS + 1 });
   return parts;
 }
 
@@ -133,8 +201,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     const s = calmed ? floor / 2 : along.current;
     const body = bodyAt(s, floor);
     const head = headBoxOf(l, now, calmed);
-    const foot = calmed ? 0 : Math.floor(Math.abs(s) / FOOT_PX) % FEET_Y.length;
-    const parts = partsOf(body, l, head, foot, calmed);
+    const parts = partsOf(body, l, head, s, calmed);
     const now1 = ({ calm: 0, turning: 1, charging: 2, launched: 3 } as const)[l.phase];
     const before = rank.current;
     rank.current = Math.max(before, now1);
@@ -147,7 +214,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
       stomp.current = null;
       void soundRef.current.play('adflock.whoosh');
       refocus.current = el !== null && el.contains(document.activeElement);
-      flower = { x: body[0]!.x, fall: BODY_BOTTOM + CALM_HEADS[0]![3] * Z - FLOWER[3] * Z - FLOOR_H };
+      flower = { x: body[0]!.x, fall: parts.find((p) => p.key === 'head')!.bottom + CALM_HEADS[0]![3] * Z - FLOWER[3] * Z - FLOOR_H };
       /* The effect owns what follows the launch (the flight, and the landing out of sight, which it plays whatever becomes of this window); under reduced motion it is told there is no flight. */
       if (fly && el) { const [from, draw] = flightOf(el, parts); fly(from, calmed ? null : draw); }
     }

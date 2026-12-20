@@ -59,7 +59,7 @@ function judge(parts: readonly Placed[], label: string): Verdict {
   return { legs: legs.length, covered, touching, misses };
 }
 
-const poseAt = (s: number, reduced = false): readonly Placed[] => partsOf(bodyAt(s, FLOOR), l0, CALM_HEADS[0]!, reduced ? 0 : Math.floor(Math.abs(s) / 6) % 7 /*RED*/, reduced);
+const poseAt = (s: number, reduced = false): readonly Placed[] => partsOf(bodyAt(s, FLOOR), l0, CALM_HEADS[0]!, s, reduced);
 
 describe('the legs touch the body', () => {
   /* Right-walking: s from the point the tail has left the wall to the point the head reaches the other; left-walking the same after the fold. */
@@ -131,21 +131,31 @@ describe('the body moves with the legs', () => {
     expect(lower).toBe(true);
   });
 
-  test('a part never stands higher than its contact allows: the body of one frame at rest and the same walked slowly agree at the head', () => {
-    /* The head has no delay, so its bottom is its contact bottom: it is the same at every s that shows the same frame, whatever the walk before it. */
+  test('the head has no delay: it stands at one level for each frame of the feet, whatever the walk before it', () => {
     const byFrame = new Map<number, Set<number>>();
     for (let s = 80; s < 380; s++) {
       const f = Math.floor(s / 6) % 7;
-      const set = byFrame.get(f) ?? new Set<number>();
-      set.add(bottoms(s)[0]!);
-      byFrame.set(f, set);
+      byFrame.set(f, (byFrame.get(f) ?? new Set<number>()).add(bottoms(s)[0]!));
     }
-    for (const [f, set] of byFrame) expect(set.size, `frame ${f}`).toBeLessThanOrEqual(3);
+    expect([...byFrame.keys()].sort()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    for (const [f, set] of byFrame) expect(set.size, `frame ${f}`).toBe(1);
   });
 
-  test('reduced motion stands at the same bottoms at any s', () => {
-    const at0 = bottoms(0, true);
-    for (const s of [1, 5, 6, 13, 99, 250]) expect(poseAt(s, true).filter((p) => p.key !== 'feet').map((p) => p.bottom).sort()).toEqual(poseAt(0, true).filter((p) => p.key !== 'feet').map((p) => p.bottom).sort());
-    expect(at0.length).toBe(SEGMENTS + 1);
+  test('a rise travels down the body: after the head comes up, the tail segment comes up a few px of walk later and never before', () => {
+    let rises = 0;
+    for (let s = 81; s < 380; s++) {
+      if (bottoms(s)[0]! <= bottoms(s - 1)[0]!) continue;
+      rises++;
+      /* At the step the head rises the tail has not yet followed the head up (it is as low as it was, or lower than the head). */
+      expect(bottoms(s)[4]!, `s=${s}`).toBeLessThanOrEqual(bottoms(s)[0]!);
+    }
+    expect(rises).toBeGreaterThan(0);
+  });
+
+  test('reduced motion stands at the same bottoms at any s: no frame, no delay', () => {
+    const body = bodyAt(FLOOR / 2, FLOOR);
+    const at = (s: number) => partsOf(body, l0, CALM_HEADS[0]!, s, true).map((p) => [p.key, p.bottom, p.box[1]]);
+    expect(at(0).length).toBe(SEGMENTS + 2);
+    for (const s of [1, 5, 6, 13, 99, 250, -40]) expect(at(s)).toEqual(at(0));
   });
 });

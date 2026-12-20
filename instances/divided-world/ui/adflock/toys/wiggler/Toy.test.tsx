@@ -300,7 +300,9 @@ describe('the mad turn, the charge and the launch', () => {
     /* The parts stand on the stage's floor: the body's bottom is the floor's height up from the stage's bottom, its top the head's top; it lies in the stage across. */
     expect(from.bottom).toBe(300 + 130 - 12);
     expect(from.top).toBe(from.bottom - from.height);
-    expect(from.height).toBe(48 + 20);
+    /* The head's top is 48 px over its bottom, and each part stands where the legs under it put it (between the floor's 12 and the lifted legs' 36), so the box is the head's 48 and that bottom's height over the floor's top. */
+    expect(from.height).toBeGreaterThanOrEqual(48 + 12);
+    expect(from.height).toBeLessThanOrEqual(48 + 22);
     expect(from.left).toBeGreaterThanOrEqual(100 - 64);
     expect(from.right).toBeLessThanOrEqual(100 + WIDTH);
     expect(from.width).toBeGreaterThanOrEqual(46);

@@ -2,7 +2,7 @@
  * The Wiggler's sprite file (sprites.ts): the sheet the toy draws is an RGBA PNG whose sprites stand on transparent corners, so the stage's sky and floor show behind him and not a white box. Decoded here with node's zlib.
  */
 import { describe, expect, test, vi } from 'vitest';
-import { ALL_BOXES, CUT_BOXES, FEET_BOXES, LEGS } from './sprites.ts';
+import { ALL_BOXES, ANNOYED_HEAD, CALM_HEADS, CUT_BOXES, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, FEET_BOXES, LEGS, SILHOUETTE } from './sprites.ts';
 import { SIGNATURE, decode, px, sheet } from './sheet.fixtures.ts';
 
 describe('the sprite file the toy imports', () => {
@@ -73,5 +73,15 @@ describe('the sprite file the toy imports', () => {
     for (let c = 0; c < bw; c++) { expect(px(png, bx + c, by + bh - 1)[3], `last row, column ${c}`).toBe(0); expect(px(png, bx + c, by + bh)[3], `bar, column ${c}`).toBe(255); }
     /* Frame 6 is frame 0's art, so the two boxes hold the same pixels. */
     for (let r = 0; r < 12; r++) for (let c = 0; c < bw; c++) expect(px(png, bx + c, by + r)[3] === 255, `${c},${r}`).toBe(px(png, FEET_BOXES[0]![0] + c, FEET_BOXES[0]![1] + r)[3] === 255);
+  });
+
+  test('SILHOUETTE lists, for each head and segment box, how far each column\'s art ends above the box\'s bottom', () => {
+    const png = decode(sheet());
+    const boxes = [...CALM_HEADS, ANNOYED_HEAD, MAD_HEAD, LIT_HEAD, ...Object.values(SEGMENT_BOX)];
+    expect(Object.keys(SILHOUETTE).sort()).toEqual(boxes.map(([x, y]) => `${x},${y}`).sort());
+    for (const [x, y, w, h] of boxes) {
+      const read = Array.from({ length: w }, (_, c) => { for (let k = 0; k < h; k++) if (px(png, x + c, y + h - 1 - k)[3] === 255) return k; return -1; });
+      expect(SILHOUETTE[`${x},${y}`], `box ${x},${y}`).toEqual(read);
+    }
   });
 });
