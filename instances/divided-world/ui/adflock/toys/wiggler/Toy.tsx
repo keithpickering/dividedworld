@@ -15,26 +15,14 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useSound } from '../../../../../../engine/ui/audio/sound.ts';
-import sheet from '../../../front-door/wiggler-sheet.gif?url';
 import type { Toy } from '../../ads.ts';
 import { squeakRate } from '../../sounds.ts';
 import { seeded } from '../../../seeded.ts';
 import type { ToyProps } from '../types.ts';
+import { ANNOYED_HEAD, CALM_HEADS, FEET_W, FEET_Y, FLOWER, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox, type Box } from './sprites.ts';
 import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, TURNING_MS, TURN_STEP_MS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
-/** A box of the sheet: x, y, width, height, in the sheet's px (the design's section 5.1). */
-type Box = readonly [number, number, number, number];
-const CALM_HEADS: readonly Box[] = [[28, 190, 22, 24], [52, 190, 23, 24]];
-const ANNOYED_HEAD: Box = [29, 220, 22, 24];
-const MAD_HEAD: Box = [56, 221, 22, 24];
-const LIT_HEAD: Box = [84, 221, 23, 24];
-const SEGMENT_BOX: Readonly<Record<Color, Box>> = { yellow: [78, 202, 12, 12], pink: [93, 202, 12, 12], red: [108, 202, 12, 12] };
-const FEET_Y = [45, 63, 79, 95, 111, 128, 146] as const;
-const FEET_X = 107;
-const FEET_W = 40;
-/** The flower the Wiggler leaves: the calm head's top ten rows. */
-const FLOWER: Box = [28, 190, 22, 10];
 /** The sheet is drawn at 2x. */
 const Z = 2;
 /** The widest head, px at 2x: the floor is the stage's width less this, so every part stays on the stage. */
@@ -65,10 +53,8 @@ function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, foot: numb
   const parts: Part[] = [];
   /* In the order a keyboard meets them (segment 1 to 4); each is drawn over the one behind it by its level: the head over the first segment, that over the second, and the feet under all. */
   for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: SEGMENT_BOX[l.segments[k - 1]!], left: body[k]!.x, bottom: BODY_BOTTOM, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });
-  const feetY = FEET_Y[foot]!;
-  const feetH = foot === FEET_Y.length - 1 ? 9 : 12;
   const mid = (body[0]!.x + head[2] * Z + body[SEGMENTS]!.x) / 2;
-  parts.unshift({ key: 'feet', box: [FEET_X, feetY, FEET_W, feetH], left: mid - (FEET_W * Z) / 2, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
+  parts.unshift({ key: 'feet', box: feetBox(foot), left: mid - (FEET_W * Z) / 2, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
   parts.push({ key: 'head', box: head, left: body[0]!.x, bottom: BODY_BOTTOM, facing: body[0]!.facing, pulse: pulse(0), z: SEGMENTS + 1 });
   return parts;
 }
@@ -78,7 +64,7 @@ const sprite = (p: Part, dx = 0, dy = 0): CSSProperties => ({
   zIndex: p.z, ['--dw-wig-flip' as string]: p.facing,
 } as CSSProperties);
 
-const SHEET = `url(${sheet})`;
+const SHEET = `url(${SHEET_URL})`;
 
 /** What he is handed to the effect to fly at the launch: the box his body fills on the page, and the body drawn as it stands, in a box of that size. */
 function flightOf(el: HTMLElement, parts: readonly Part[]): [DOMRect, ReactNode] {
