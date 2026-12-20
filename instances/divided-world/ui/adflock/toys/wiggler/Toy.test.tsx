@@ -561,6 +561,22 @@ describe('the clock is not kept for nothing', () => {
     expect(parseFloat(document.querySelector<HTMLElement>('[data-wig-flower]')!.style.left)).toBe(FLOOR);
   });
 
+  test('a run to the wall that goes out of view is finished at once: he breaks out through his wall, and the stomping stops (#2122)', () => {
+    const launch = vi.fn();
+    mount({ launch });
+    Watch.report(true);
+    allFour();
+    /* The charge's time runs out in view, and he is still short of the right wall (the room is on the right in jsdom). */
+    advance(640 + 3000 + FRAME);
+    expect(launch).not.toHaveBeenCalled();
+    Watch.report(false);
+    advance(FRAME);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch.mock.calls[0]![2]).toBe(1);
+    expect(heard.loops[0]!.stops.length).toBe(1);
+    expect(parseFloat(document.querySelector<HTMLElement>('[data-wig-flower]')!.style.left)).toBe(FLOOR);
+  });
+
   test('a launch reached by a late first frame (frames skipped) plays the growl and the whoosh once each, in order, and starts no stomp it would never stop', () => {
     let t = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => t);

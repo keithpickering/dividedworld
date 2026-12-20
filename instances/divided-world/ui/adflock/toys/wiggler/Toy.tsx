@@ -306,7 +306,13 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
       if (!gone.current && !unmounted.current) raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => { looping.current = false; cancelAnimationFrame(raf); };
+    /* When the loop stops (out of view) a run to the wall past the charge's time has no frame to finish it: one tick, with no frame to come, takes him to his wall at once. A timer, so that an unmount clears it unrun. */
+    return () => {
+      looping.current = false;
+      cancelAnimationFrame(raf);
+      const t = setTimeout(() => { timers.current.delete(t); tick(clock(), 0); }, 0);
+      timers.current.add(t);
+    };
   }, [animated, inView, tick]);
 
   /** A tick at `at` (the model's time), for the changes that happen with no frame to see them. */
