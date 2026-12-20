@@ -38,7 +38,7 @@
   font-weight: var(--kb-glass-weight-quiet);
 }
 
-/* Reset and the way back: underlined links, as moment.css draws `.kb-moment-reset` and `.kb-moment-back`. */
+/* Reset and the way back: underlined links. */
 .kb-moment-plate-link {
   margin: 0;
   padding: 0 var(--kb-glass-space-3xs);

@@ -34,7 +34,7 @@ article:not([data-kb-moment]):has(> .kb-act-grid > .kb-act-main .kb-hold)::after
 
 :root[data-kb-motion='reduce'] article:has(> .kb-act-grid > .kb-act-main .kb-hold)::after { animation: none; opacity: 0.35; }
 
-/* In the ORIGIN box there is no post article around the words; the words wear the ring themselves. While a moment's edge surrounds the box (moment-plate flag), the box's ring is the moment's and this one gives way. */
+/* In the ORIGIN box there is no post article around the words; the words wear the ring themselves. While a moment's edge surrounds the box, the box's ring is the moment's and this one gives way. */
 .kb-origin:not([data-kb-moment]) .kb-hold {
   box-shadow: 0 0 0 4px var(--kb-glass-ground), 0 0 0 6px var(--kb-glass-sweet);
 }
@@ -176,7 +176,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 }
 
 /*
- * A moment carried into the view (moment-plate flag; docs/plans/2026-12-19-moment-plate-design.md, section 2.7): the view's post box gives the plate a slot first in it (HoldView.tsx), and the moment's edge replaces the box's own ring while it shows; the hold's ring returns
+ * A moment carried into the view (docs/plans/2026-12-19-moment-plate-design.md, section 2.7): the view's post box gives the plate a slot first in it (HoldView.tsx), and the moment's edge replaces the box's own ring while it shows; the hold's ring returns
  * on Back to now. The edge is the ring around the box's border, as the box's own is.
  */
 .kb-hold-post[data-kb-moment] {

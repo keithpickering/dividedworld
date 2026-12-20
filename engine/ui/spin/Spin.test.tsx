@@ -190,7 +190,7 @@ const openSpun = (w: ReturnType<typeof threadWorld>, thread: string) =>
 /** The marks in the ORIGIN box, in the order they are drawn: each card and how many plays of it. */
 const marks = (box: HTMLElement) => [...box.querySelectorAll('.kb-mark[data-kb-card]')].map((el) => `${el.getAttribute('data-kb-card')}:${el.getAttribute('data-kb-plays')}`);
 const origin = () => screen.findByRole('group', { name: 'Origin' });
-/* The moment-plate flag is lit in tests (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): the group named "As it landed" is the plate, and the moment's words and effects are in the `.kb-moment` beside it. */
+/* The plate (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): the group named "As it landed" is the plate, and the moment's words and effects are in the `.kb-moment` beside it. */
 const framed = async (box: HTMLElement, name: RegExp = /^As it (landed|was spun)/u): Promise<HTMLElement> => {
   await within(box).findByRole('group', { name, hidden: true });
   return box.querySelector<HTMLElement>('.kb-moment')!;
@@ -871,7 +871,7 @@ describe('the ORIGIN box of a play-spun thread', () => {
     expect(marks(box).sort()).toEqual(['stick-around:1', 'whoops:1']);
   });
 
-  /* The moment-plate flag is lit in tests (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): a box whose content the moment is wears the plate in a slot of its own above the head, and the head and the foot say less. */
+  /* (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): a box whose content the moment is wears the plate in a slot of its own above the head, and the head and the foot say less. */
   test('the moment is the box\'s content: the plate stands first in the box with Reset and the note and no way back, and the box has no mark and no edge', async () => {
     const { w, spun } = await spunFromHold();
     openWith(w, spun);

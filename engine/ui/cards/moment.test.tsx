@@ -379,22 +379,12 @@ describe('Reset over a post', () => {
   }
   afterEach(() => { mounted.length = 0; cards[0] = ui('smear'); });
 
-  test('the tag is lifted over the post\'s ink, so a press on Reset or Back to now is the button\'s and never an effect\'s stroke (No player is ever stuck)', async () => {
-    const api = buildWorld({}, instance);
-    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
-    over(api);
-    await screen.findByRole('button', { name: 'Reset' });
-    const tag = document.querySelector<HTMLElement>('.kb-moment-tag')!;
-    expect(tag).toHaveAttribute('data-kb-over-ink');
-    for (const name of ['Reset', 'Back to now']) expect(liftedOver(screen.getByRole('button', { name }), document.body)).toBe(true);
-  });
-
   test('Reset remounts the moment\'s effect from the same states, keeps the moment shown, keeps focus on Reset, and says the status', async () => {
     const api = buildWorld({}, instance);
     vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
     over(api);
     const reset = await screen.findByRole('button', { name: 'Reset' });
-    expect(document.querySelector('.kb-moment-tag')!.textContent).toBe('As it landed · Reset · Back to now');
+    expect([...document.querySelector('.kb-moment-plate')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Reset', 'Back to now']);
     expect(mounted).toHaveLength(1);
     expect(screen.queryByRole('status')?.textContent ?? '').toBe('');
     await userEvent.click(reset);
@@ -469,17 +459,6 @@ describe('Reset over a post', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('As it landed again.'));
   });
 
-  test('a read moment\'s list has no line for a drawn card and ends "Nothing you do to this post is saved."', async () => {
-    const api = buildWorld({}, instance);
-    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }, { act: card('k2', 'ripple', 2), state: null }, { act: card('k3', 'slabby', 3), state: null }]));
-    over(api);
-    await screen.findByRole('button', { name: 'Reset' });
-    const list = document.querySelector('.kb-moment-list')!;
-    const lines = [...list.querySelectorAll('p')].map((p) => p.textContent);
-    expect(lines).toEqual(['Also on the post then: Slabby', 'Nothing you do to this post is saved.']);
-    expect(list.textContent).not.toMatch(/Smear|Ripple/u);
-  });
-
   test('a moment that is loading, failed or null does not say nothing is saved', async () => {
     const loading = buildWorld({}, instance);
     vi.spyOn(loading, 'playMoment').mockReturnValue(new Promise(() => {}));
@@ -517,76 +496,6 @@ describe('Reset over a post', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(mounted).toHaveLength(3));
     expect(read).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('the moment masks the band layers of the body it is shown in (effect bands, #1828)', () => {
-  const play: CardPlay = { id: 'k1', card: 'smear', layer: 1, caster: 'c-caster', message: '', config: {}, playedAt: at(1), post: 'p1' };
-  const saved = { state: { washed: 0.4 }, savedAt: at(0) };
-  afterEach(() => { cards[0] = ui('smear'); });
-  function shown(api: ReturnType<typeof buildWorld>) {
-    const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
-    function Host() {
-      const [on, setOn] = useState(true);
-      return (
-        <article>
-          <button type="button" onClick={() => setOn((v) => !v)}>toggle</button>
-          <div className="kb-act-main" data-kb-content-area="">
-            {on && <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />}
-          </div>
-        </article>
-      );
-    }
-    return render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><Host /></CueProvider></LensProvider></KayfaProvider>);
-  }
-
-  test('while a moment is shown in a body, the body is marked for the mask, and the mark goes with the moment', async () => {
-    const api = buildWorld({}, instance);
-    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
-    shown(api);
-    await screen.findByRole('button', { name: 'Reset' });
-    const body = document.querySelector<HTMLElement>('[data-kb-content-area]')!;
-    expect(body).toHaveAttribute('data-kb-moment-clipped');
-    await userEvent.click(screen.getByRole('button', { name: 'toggle' }));
-    expect(body).not.toHaveAttribute('data-kb-moment-clipped');
-  });
-
-  test('the mark moves with the body the moment stands in, and goes, with the cut, when the moment stands in none', async () => {
-    const api = buildWorld({}, instance);
-    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
-    const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
-    /* The moment stays mounted throughout; only which of its ancestors is a content area changes, so each step is a re-render, not a remount. */
-    function Host() {
-      const [where, setWhere] = useState<'outer' | 'inner' | 'none'>('outer');
-      return (
-        <article>
-          <button type="button" onClick={() => setWhere((w) => (w === 'outer' ? 'inner' : 'none'))}>move</button>
-          <div data-testid="outer" {...(where === 'outer' ? { 'data-kb-content-area': '' } : {})}>
-            <div data-testid="inner" {...(where === 'inner' ? { 'data-kb-content-area': '' } : {})}>
-              <MomentView play={play} place="thread" onView={() => {}} nameOf={() => ''} bodyOf={() => <span>then</span>} back={() => {}} now={<span>now</span>} />
-            </div>
-          </div>
-        </article>
-      );
-    }
-    render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><Host /></CueProvider></LensProvider></KayfaProvider>);
-    await screen.findByRole('button', { name: 'Reset' });
-    const outer = screen.getByTestId('outer'), inner = screen.getByTestId('inner');
-    const cut = () => document.querySelector('[data-kb-clipped]');
-    expect(outer).toHaveAttribute('data-kb-moment-clipped');
-    expect(cut()).not.toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'move' }));
-    expect(inner).toHaveAttribute('data-kb-moment-clipped');
-    expect(outer).not.toHaveAttribute('data-kb-moment-clipped');
-    await userEvent.click(screen.getByRole('button', { name: 'move' }));
-    expect(inner).not.toHaveAttribute('data-kb-moment-clipped');
-    expect(outer).not.toHaveAttribute('data-kb-moment-clipped');
-    expect(cut()).toBeNull();
-  });
-
-  test('a marked body cuts each of its band layers along the ring, chamfers and all, as it cuts the words', () => {
-    const block = /(?:^|\n)\[data-kb-content-area\]\[data-kb-moment-clipped\] > \[data-kb-band\] \{([^}]*)\}/u.exec(css)?.[1] ?? '';
-    expect(block).toMatch(/clip-path: polygon\(\s*0 0,\s*calc\(100% - var\(--kb-glass-chamfer-1\)\) 0,\s*100% var\(--kb-glass-chamfer-1\),\s*100% 100%,\s*var\(--kb-glass-chamfer-1\) 100%,\s*0 calc\(100% - var\(--kb-glass-chamfer-1\)\)\)/u);
   });
 });
 
@@ -787,13 +696,12 @@ describe('MomentView with a spin as its source', () => {
     expect(played).not.toHaveBeenCalled();
   });
 
-  test('the label reaches the tag over a live post', async () => {
+  test('the label reaches the plate over a live post', async () => {
     const api = buildWorld({}, instance);
     vi.spyOn(api, 'spinMoment').mockResolvedValue(spunMoment);
     view('spin-b', api, () => {});
     await screen.findByRole('group', { name: /^As it was spun, / });
-    expect(document.querySelector('.kb-moment-tag')!.textContent).toContain('As it was spun');
-    expect(document.querySelector('.kb-moment-tag')!.textContent).not.toContain('As it landed');
+    expect(document.querySelector('.kb-moment-plate-label')!.textContent).toBe('As it was spun');
   });
 
   test('Try again after a failed spin read reads the spin again', async () => {
@@ -881,8 +789,8 @@ describe('a moment binds the row it stands in (CardUi.foldsRow, coversRow, fills
 });
 
 /**
- * The frame where the moment-plate flag is lit (it is, in the tests) and a place gives a slot (docs/plans/2026-12-19-moment-plate-plan.md, Task 3): no ring, tag, list or mask; the plate is portaled into the slot; and the slot's frame
- * wears `data-kb-moment` and the ink while the moment is mounted. The frame with no slot is the old one, held by every test above.
+ * The frame where a place gives a slot (docs/plans/2026-12-19-moment-plate-plan.md, Task 3): no ring, tag, list or mask; the plate is portaled into the slot; and the slot's frame
+ * wears `data-kb-moment` and the ink while the moment is mounted. 
  */
 describe('the frame with a slot', () => {
   const play: CardPlay = { id: 'k1', card: 'smear', layer: 1, caster: 'c-caster', message: '', config: {}, playedAt: at(1), post: 'p1' };
@@ -908,6 +816,20 @@ describe('the frame with a slot', () => {
     const view = render(tree(true), container ? { container } : {});
     return { ...view, off: () => view.rerender(tree(false)) };
   }
+
+  test('with no slot at all the plate stands in the frame\'s flow above its words, and the frame has no edge, ring or tag', async () => {
+    shown(null);
+    const frame = document.querySelector<HTMLElement>('.kb-moment')!;
+    const plate = await within(frame).findByRole('group', { name: `As it landed, ${when(at(1))}` });
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(plate.parentElement, 'in the frame itself, not portaled out').toBe(frame);
+    const words = await within(frame).findByText('then');
+    expect(plate.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING, 'the plate precedes the words').toBeTruthy();
+    expect(within(plate).getByRole('button', { name: 'Reset' })).toBeInTheDocument();
+    expect(within(plate).getByRole('button', { name: 'Back to now' })).toBeInTheDocument();
+    for (const gone of ['.kb-moment-ring', '.kb-moment-tag', '.kb-moment-list']) expect(document.querySelector(gone)).toBeNull();
+    expect(document.querySelector('[data-kb-moment]'), 'no frame element is marked, so no edge').toBeNull();
+  });
 
   test('draws the plate in the slot and no ring, tag, list or mask, and the moment is no group of its own', async () => {
     const slot = slotOf();
@@ -1044,17 +966,6 @@ describe('the frame with a slot', () => {
     return slot;
   }
 
-  test('a frame given a slot and then none draws the old frame: the ring, the tag and the cut are placed', async () => {
-    flipping(true);
-    await screen.findByText('then', { selector: 'span' });
-    expect(document.querySelector('.kb-moment-body')).not.toHaveAttribute('data-kb-clipped');
-    await userEvent.click(screen.getByRole('button', { name: 'flip' }));
-    await screen.findByRole('button', { name: 'Reset' });
-    expect(document.querySelector('.kb-moment-tag')).toHaveAttribute('data-kb-hung');
-    expect(document.querySelector('.kb-moment-body')).toHaveAttribute('data-kb-clipped');
-    expect(document.querySelector('[data-kb-content-area]')).toHaveAttribute('data-kb-moment-clipped');
-  });
-
   test('a flip between the two frames keeps what the body holds mounted', async () => {
     const mounted = vi.fn();
     flipping(true, mounted);
@@ -1064,20 +975,8 @@ describe('the frame with a slot', () => {
     await userEvent.click(screen.getByRole('button', { name: 'flip' }));
     await screen.findByRole('button', { name: 'Reset' });
     await userEvent.click(screen.getByRole('button', { name: 'flip' }));
-    await waitFor(() => expect(document.querySelector('.kb-moment-ring')).toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-kb-moment]')).not.toBeNull());
     expect(mounted).toHaveBeenCalledTimes(once);
-  });
-
-  test('a frame with no slot and then one leaves no cut and no mask on the body', async () => {
-    flipping(false);
-    await screen.findByRole('button', { name: 'Reset' });
-    expect(document.querySelector('.kb-moment-body')).toHaveAttribute('data-kb-clipped');
-    expect(document.querySelector('[data-kb-content-area]')).toHaveAttribute('data-kb-moment-clipped');
-    await userEvent.click(screen.getByRole('button', { name: 'flip' }));
-    await waitFor(() => expect(document.querySelector('.kb-moment-ring')).toBeNull());
-    expect(document.querySelector('.kb-moment-body')).not.toHaveAttribute('data-kb-clipped');
-    expect(document.querySelector('.kb-moment-body')!.getAttribute('style') ?? '').not.toContain('--kb-moment-clip');
-    expect(document.querySelector('[data-kb-moment-clipped]')).toBeNull();
   });
 
   test('a face-down play (which has no card rules) in the slot is still marked, in the sweet ink the glass falls back to', () => {

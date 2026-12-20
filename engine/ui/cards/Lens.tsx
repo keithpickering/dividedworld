@@ -70,8 +70,6 @@ import { VISIT_KIND, tabName, visitState } from './visit.ts';
 import './lens.css';
 import './visit.css';
 import { Layers } from '../glass/layer.tsx';
-import { engineFlags } from '../../flags.ts';
-import { WHERE } from '../where.ts';
 import { useStaged } from '../staged.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { cardNameOf } from '../../rules/card-names.ts';
@@ -533,7 +531,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
 }
 
 /**
- * What a read moment says of the post then, under the pressed As it landed: its own line, the cards it names and its not-recorded line (moment-plate, Task 3).
+ * What a read moment says of the post then, under the pressed As it landed: its own line, the cards it names and its not-recorded line (docs/plans/2026-12-19-moment-plate-design.md, section 2.3).
  * The foot's last item, after the buttons, so it spans the foot's width and Return to present, Take back and Go to post keep their line.
  */
 function MomentThen({ play, nameOf }: { readonly play: Id; readonly nameOf: (character: Id | null) => string }) {
@@ -541,7 +539,7 @@ function MomentThen({ play, nameOf }: { readonly play: Id; readonly nameOf: (cha
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.moment() === play, () => false);
   const kept = useSyncExternalStore(store.subscribe, () => store.kept(play), () => undefined);
-  const shown = engineFlags.lit('moment-plate', WHERE) && pressed && kept ? kept : null;
+  const shown = pressed && kept ? kept : null;
   const then = shown ? { ...momentParts(shown, instance.cards, ui.cards, nameOf), recorded: shown.recorded } : null;
   if (!then || (then.own === null && then.named.length === 0 && then.recorded)) return null;
   return (

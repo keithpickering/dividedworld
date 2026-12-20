@@ -310,8 +310,8 @@
  * postbit goes under; the post's inner grid (`.kb-act-grid`, which holds the cells and so is the stack this note is about) is isolated so that -1 is under
  * its cells and never under the page. The article around it is no stacking context of its own.
  *
- * The words are at 1: a moment's ring and its glow (cards/moment.css) sit in the words' layer, drawn unclipped, so a glow that spills
- * past the words paints over the actions and the panels, landed or not, and its tag hung on the date bar covers the date. The marks, at
+ * The words are at 1: a moment's words are the words' own layer, so an effect's glow that spills
+ * past the words paints over the actions and the panels, landed or not. The marks, at
  * 3 and 4 in the post's stack, are above the words still.
  */
 .kb-act-grid {
@@ -457,7 +457,7 @@
  * is readable only by the outline. The engine names no color; the instance sets both properties. A quote's border is the ink too: the
  * rule sets `--kb-quote-rule` (bbcode.css reads it for `.kb-quote`'s border), and the reset below sets it back to the rule's color, so
  * with two areas nested and both bright the nearer one's setting is what inheritance gives (a selector cannot say which is nearer).
- * What brings its own ground (the reaction chips, the ORIGIN box, a moment's list, whatever the engine lifts over a post's ink) takes the board's four
+ * What brings its own ground (the reaction chips, the ORIGIN box (its foot's list among it), whatever the engine lifts over a post's ink) takes the board's four
  * inks back from the root's copies (tokens.css `--kb-board-*`) and drops the shadow, so white is never drawn on a light chip. That
  * includes a shut spoiler (its bar is the ink on the ink, and an outline over it would show the hidden glyphs) and the video box and
  * its face, which paint the board's ground.
@@ -472,7 +472,7 @@
   text-shadow: -1px -1px 0 var(--kb-bright-outline), 1px -1px 0 var(--kb-bright-outline), -1px 1px 0 var(--kb-bright-outline), 1px 1px 0 var(--kb-bright-outline), 0 0 3px var(--kb-bright-outline);
 }
 
-[data-kb-content-area][data-kb-bright-ink] :is(.kb-tally, .kb-origin, .kb-moment-list, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
+[data-kb-content-area][data-kb-bright-ink] :is(.kb-tally, .kb-origin, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
   --kb-fg: var(--kb-board-fg);
   --kb-link: var(--kb-board-link);
   --kb-link-visited: var(--kb-board-link-visited);
@@ -913,7 +913,7 @@
 }
 
 /*
- * A moment's plate and edge in a thread (moment-plate flag; docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.4). The post gives the plate a slot (`.kb-moment-plate-slot`) before its row: empty, so it has no height
+ * A moment's plate and edge in a thread (docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.4). The post gives the plate a slot (`.kb-moment-plate-slot`) before its row: empty, so it has no height
  * until a plate is portaled into it. The edge (`.kb-moment-edge`, moment-plate.css) is the ring around the plate and the row together, drawn only while the engine has marked the article `data-kb-moment`; its top is the slot's
  * top, not the article's, since the article's top (a post after another) is the 4px spacer between posts, which the article's border and 1px of padding make (`.kb-act + .kb-act`), and `inset: 0` is the padding box.
  */

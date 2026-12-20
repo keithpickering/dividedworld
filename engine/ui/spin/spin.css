@@ -26,7 +26,7 @@
 }
 
 /*
- * A moment's plate and edge in the box (moment-plate flag; docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.6; Origin.tsx `OriginSlot`). The box gives the plate a slot first in it, above the band and outside the row: empty, so it has no height until a
+ * A moment's plate and edge in the box (docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.6; Origin.tsx `MomentSlotHost`). The box gives the plate a slot first in it, above the band and outside the row: empty, so it has no height until a
  * plate is portaled into it. The edge (`.kb-moment-edge`, moment-plate.css) is the ring around the whole box, drawn only while the engine has marked the box `data-kb-moment` (a live box opened to As it landed); it stands on the box's border, so its box is the box's own.
  * A box whose content the moment is carries a plate and no mark and no edge: the box frames it.
  */
@@ -165,25 +165,8 @@
   text-decoration-thickness: 2px;
 }
 
-.kb-origin-head a:focus-visible,
-.kb-origin-reset:focus-visible {
+.kb-origin-head a:focus-visible {
   outline-color: var(--kb-head-focus);
-}
-
-/* Reset, in the head after "as it landed": the head's own ink, a link's weight, so it reads as the head's words and not as a tile. */
-.kb-origin-reset {
-  margin: 0;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: var(--kb-head-fg);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.kb-origin-reset:hover {
-  text-decoration-thickness: 2px;
 }
 
 .kb-spin-form {
