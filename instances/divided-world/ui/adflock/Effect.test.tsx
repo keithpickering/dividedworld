@@ -480,6 +480,61 @@ describe('AdFlock: moving a window', () => {
     for (const w of windows()) expect(z(w)).toBeLessThan(100);
     expect(Math.min(...windows().map(z)), 'the lowest window stands at level 1, over the layer\'s own content').toBe(1);
   });
+
+  test('a drag that raises its window keeps the pointer: the raise moves the pressed window in the page, and the browser\'s capture is taken again (issue #2127)', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow({ settings: { 'adFlock.most': 2 } });
+    settle();
+    /* The browser as it stands: one capture at a time, and an element taken out of the page (a move is a take-out and a put-back) loses it. jsdom keeps none of this. */
+    let held: { el: Element; id: number } | null = null;
+    const dropIfMoved = (node: Node): void => { if (held && node.isConnected && node.contains(held.el)) held = null; };
+    const insert = Node.prototype.insertBefore, append = Node.prototype.appendChild;
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    proto.setPointerCapture = function (this: Element, id: number): void { held = { el: this, id }; };
+    proto.hasPointerCapture = function (this: Element, id: number): boolean { return held?.el === this && held.id === id; };
+    const spies = [
+      vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, node: T, child: Node | null): T { dropIfMoved(node); return insert.call(this, node, child) as T; }),
+      vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(this: Node, node: T): T { dropIfMoved(node); return append.call(this, node) as T; }),
+    ];
+    try {
+      const lower = windows()[0]!;
+      const name = lower.textContent;
+      const bar = within(lower).getByRole('group');
+      fireEvent.pointerDown(bar, { pointerId: 7, clientX: 100, clientY: 100, button: 0 });
+      const raised = windows().at(-1)!;
+      expect(raised.textContent, 'the press raised the lower window').toBe(name);
+      expect(within(raised).getByRole('group').hasPointerCapture(7), 'its title bar still holds the pointer after the raise').toBe(true);
+      /* The moves after the raise reach the bar, and the window follows them. */
+      const [x, y] = [leftOf(raised), topOf(raised)];
+      fireEvent.pointerMove(within(raised).getByRole('group'), { pointerId: 7, clientX: 130, clientY: 120 });
+      expect([leftOf(windows().at(-1)!), topOf(windows().at(-1)!)], 'the raised window follows the pointer').toEqual([x + 30, y + 20]);
+      /* A press on the top window moves nothing, and its capture is the one it took. */
+      fireEvent.pointerUp(within(raised).getByRole('group'), { pointerId: 7 });
+      fireEvent.pointerDown(within(raised).getByRole('group'), { pointerId: 8, clientX: 100, clientY: 100, button: 0 });
+      expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(8)).toBe(true);
+      /* A drag whose release never reached its bar, and the browser has since let the pointer go: a press on another window raises that one, and the old bar takes nothing (it would take the new press's pointer from under it). */
+      held = null;
+      /* Nor does a later layout that leaves it on top (an arrow key's move): its press raised nothing, so it has nothing to take again. */
+      fireEvent.keyDown(within(windows().at(-1)!).getByRole('group'), { key: 'ArrowLeft' });
+      expect(held, 'an arrow key after a top window\'s missed release takes no pointer').toBeNull();
+      const other = windows()[0]!;
+      fireEvent.pointerDown(other, { pointerId: 8, clientX: 10, clientY: 10, button: 0 });
+      expect(windows().at(-1)!.textContent, 'the press raised the other window').toBe(other.textContent);
+      expect(held, 'no bar took the pointer of a press that is no drag').toBeNull();
+      /* A lower window's drag takes the pointer again once, at its own raise, and never after: its release missed, an arrow key's move later takes nothing. */
+      const again = windows()[0]!;
+      fireEvent.pointerDown(within(again).getByRole('group'), { pointerId: 9, clientX: 100, clientY: 100, button: 0 });
+      expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(9), 'the raise took it again').toBe(true);
+      held = null;
+      fireEvent.keyDown(within(windows().at(-1)!).getByRole('group'), { key: 'ArrowLeft' });
+      expect(held, 'an arrow key after a raised window\'s missed release takes no pointer').toBeNull();
+    } finally {
+      for (const s of spies) s.mockRestore();
+      delete proto.setPointerCapture;
+      delete proto.hasPointerCapture;
+    }
+  });
 });
 
 describe('AdFlock: what it says', () => {
