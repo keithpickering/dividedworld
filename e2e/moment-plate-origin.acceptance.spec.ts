@@ -18,6 +18,15 @@ const head = (page: Page) => box(page).locator('.kb-origin-head');
 const plateOf = (page: Page) => box(page).locator('.kb-moment-plate');
 const rect = async (el: Locator) => (await el.boundingBox())!;
 
+/**
+ * The plate draws in the glass's body face, which the page first needs when the plate mounts, after `openBox`'s `fonts.ready` has resolved. Until the face loads, the plate's
+ * note can wrap to a second line; when it loads, the plate is one line shorter, and a keeping plate scrolls the page back by the difference before paint (MomentPlate.tsx,
+ * `follow`). So the moment's geometry is read once the fonts it asked for are in and two frames have passed (amendment 02).
+ */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+}
+
 async function openBox(page: Page, name: string): Promise<void> {
   await page.setViewportSize(SIZE);
   await page.goto(STORY(name));
@@ -36,6 +45,8 @@ async function landed(page: Page): Promise<void> {
   await lens.getByRole('button', { name: 'As it landed' }).click();
   /* The moment's curtain is shut over the box's row. */
   await expect(rowEl(page).locator(':scope > .kb-row-cover')).toHaveCount(1);
+  await expect(plateOf(page)).toBeAttached();
+  await settled(page);
 }
 
 test.describe('L. curtains-landed: a live box opened to As it landed', () => {
@@ -90,6 +101,8 @@ test.describe('S. chair-landed: a play-spun box, whose content the moment is', (
   async function openChair(page: Page): Promise<void> {
     await openBox(page, 'chair-landed');
     await expect(box(page).locator('.kb-moment')).toBeAttached({ timeout: 10_000 });
+    await expect(plateOf(page)).toBeAttached();
+    await settled(page);
   }
 
   test('S1 the box holds a visible plate above the head named "As it landed…", with Reset and the note, and no Back to now', async ({ page }) => {
