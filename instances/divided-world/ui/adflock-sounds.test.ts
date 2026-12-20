@@ -23,7 +23,7 @@ after(() => { for (const d of scratch) fs.rmSync(d, { recursive: true, force: tr
 const FILES: ReadonlyArray<readonly [string, number, number]> = [
   ['adflock-chord.wav', 1.2, 1.4],
   ['adflock-ding.wav', 0.9, 1.1],
-  ['adflock-chimes.wav', 1.5, 1.7],
+  ['adflock-chimes.wav', 0.95, 1.05],
   ['adflock-error.wav', 0.5, 0.7],
   ['adflock-squeak.wav', 0.1, 0.3],
   ['adflock-growl.wav', 0.5, 0.7],
