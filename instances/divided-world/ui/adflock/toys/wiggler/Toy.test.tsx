@@ -62,6 +62,65 @@ describe('the picture', () => {
     expect(seen).toEqual(new Set([`${-28 * 2}px ${-190 * 2}px`, `${-52 * 2}px ${-190 * 2}px`]));
   });
 
+  test('his feet stand centered under the body as drawn: the middle of the leftmost edge of any part and the rightmost, folded at a wall or not', () => {
+    mount();
+    for (const ms of [1000, 3000, 5000, 7000]) {
+      advance(ms === 1000 ? 1000 : 2000);
+      const parts = [...document.querySelectorAll<HTMLElement>('.dw-wig-part')];
+      const feet = parts[0]!;
+      const body = parts.slice(1);
+      const left = Math.min(...body.map((p) => parseFloat(p.style.left))), right = Math.max(...body.map((p) => parseFloat(p.style.left) + parseFloat(p.style.width)));
+      expect(parseFloat(feet.style.width)).toBe(80);
+      expect(parseFloat(feet.style.left), `after ${ms} ms`).toBeCloseTo((left + right) / 2 - 40, 6);
+    }
+  });
+
+  /* The owner's "wiggler only has 3 body segments when going to the left, 4 as expected when going to the right". On the 220 px stage the floor is 174 px: at 3 s all five parts walk right in open floor, at 7.5 s all five walk left. */
+  const shown = (): number[] => {
+    const parts = [...document.querySelectorAll<HTMLElement>('.dw-wig-part')].filter((p) => Number(p.style.zIndex) > 0).map((p) => ({ el: p, l: parseFloat(p.style.left), r: parseFloat(p.style.left) + parseFloat(p.style.width), z: Number(p.style.zIndex) }));
+    return [1, 2, 3, 4].map((k) => {
+      const me = parts.find((p) => p.el === seg(k))!;
+      /* The part's box less every part drawn over it (a higher level), as px along the floor. */
+      let free = [[me.l, me.r]];
+      for (const o of parts.filter((p) => p.z > me.z)) free = free.flatMap(([a, b]) => [[a!, Math.min(b!, o.l)], [Math.max(a!, o.r), b!]]).filter(([a, b]) => b! > a!);
+      return free.reduce((n, [a, b]) => n + b! - a!, 0);
+    });
+  };
+
+  test('every segment shows at least 16 px of itself past the parts drawn over it, walking right and walking left', () => {
+    mount();
+    advance(3000);
+    expect(headLeft(), 'walking right, mid-floor').toBeGreaterThan(80);
+    for (const [k, px] of shown().entries()) expect(px, `walking right, segment ${k + 1}`).toBeGreaterThanOrEqual(16);
+    advance(4500);
+    for (const [k, px] of shown().entries()) expect(px, `walking left, segment ${k + 1}`).toBeGreaterThanOrEqual(16);
+    /* Both calm heads (22 and 23 sheet columns wide) are met walking left. */
+    for (let t = 0; t < 500; t += FRAME) { advance(FRAME); for (const [k, px] of shown().entries()) expect(px, `walking left, segment ${k + 1}, +${t} ms`).toBeGreaterThanOrEqual(16); }
+  });
+
+  test('no part jumps: each part\'s middle moves less than a px a frame, through both walls and every turn of a sprite', () => {
+    mount();
+    let was: number[] | null = null;
+    for (let t = 0; t < 12_000; t += FRAME) {
+      advance(FRAME);
+      const mids = [1, 2, 3, 4].map((k) => seg(k)).map((p) => parseFloat(p.style.left) + parseFloat(p.style.width) / 2);
+      if (was) for (const [k, m] of mids.entries()) expect(Math.abs(m - was[k]!), `segment ${k + 1} at ${t} ms`).toBeLessThan(1);
+      was = mids;
+    }
+  });
+
+  test('a leg with no body over it is clipped away in the feet\'s own columns: on a stage narrower than his body, folded at a wall the feet carry an inset, and walking straight they carry none', () => {
+    /* A stage of 86 px, a floor of 40: at 220 the body covers every leg at both walls (contact.test.tsx), so nothing is clipped there. */
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 86 });
+    mount();
+    const seen = new Set<string>();
+    for (let i = 0; i < 700; i++) { advance(FRAME); seen.add(document.querySelector<HTMLElement>('div.dw-wig-part')!.style.clipPath); }
+    expect(seen.has('')).toBe(true);
+    const clips = [...seen].filter((c) => c !== '');
+    expect(clips.length).toBeGreaterThan(0);
+    for (const c of clips) expect(c).toMatch(/^inset\(0(px)? \d+px 0(px)? \d+px\)$/);
+  });
+
   test('his feet step through the sheet\'s seven frames by the distance walked: a frame every six px', () => {
     mount();
     const feet = (): string => document.querySelector<HTMLElement>('div.dw-wig-part')!.style.backgroundPosition;
@@ -79,6 +138,28 @@ describe('the picture', () => {
     expect(new Set(levels).size).toBe(4);
     expect(z(head())).toBeGreaterThan(levels[0]!);
     expect(z(document.querySelector('div.dw-wig-part')!)).toBeLessThan(levels[3]!);
+  });
+});
+
+describe('which way he faces', () => {
+  /* The sheet's sprites face LEFT, so a part walking right is drawn flipped (-1) and one walking left as the sheet has it (1). A frame is 16 ms; he walks 40 px/s along a floor of 220 - 46 = 174 px and turns there. */
+  const flip = (el: Element): string => (el as HTMLElement).style.getPropertyValue('--dw-wig-flip');
+  const headEl = (): HTMLElement => ([...document.querySelectorAll<HTMLElement>('div.dw-wig-part')].at(-1))!;
+
+  test('walking right, the head and every segment are drawn flipped, so the left-facing art faces right', () => {
+    mount();
+    advance(2000);
+    expect(flip(headEl())).toBe('-1');
+    for (let k = 1; k <= SEGMENTS; k++) expect(flip(seg(k)), `segment ${k}`).toBe('-1');
+  });
+
+  test('past the wall the head walks left and is drawn as the sheet has it, while a segment still to reach the wall stays flipped', () => {
+    mount();
+    advance(5500);
+    expect(flip(headEl())).toBe('1');
+    expect(flip(seg(1))).toBe('1');
+    /* About 220 px walked on a floor of 174: segment 1 trails the head by 27 px of path (`SPACING` and the 11 of `GAP`, half of what the widest head is wider than a segment) and has turned; segment 4 trails by 75 and has not yet reached the wall. */
+    expect(flip(seg(4))).toBe('-1');
   });
 });
 
@@ -123,11 +204,38 @@ describe('the segments', () => {
     expect(played('adflock.squeak').length).toBe(2);
   });
 
-  test('a pointer leaving a pressed segment cancels the press: it is as it was, and another segment can be pressed', () => {
+  test('a pointer that leaves a pressed segment does not end the press: the pointer is captured, and its release still turns the segment pink (#2079)', () => {
+    mount();
+    const capture = vi.fn();
+    (seg(1) as unknown as { setPointerCapture: (id: number) => void }).setPointerCapture = capture;
+    (seg(1) as unknown as { hasPointerCapture: (id: number) => boolean }).hasPointerCapture = (id) => id === 7;
+    fireEvent.pointerDown(seg(1), { pointerId: 7 });
+    expect(capture).toHaveBeenCalledWith(7);
+    fireEvent.pointerLeave(seg(1), { pointerId: 7 });
+    fireEvent.pointerUp(seg(1), { pointerId: 7 });
+    expect(seg(1).getAttribute('aria-pressed')).toBe('true');
+    tap(2);
+    expect(seg(2).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('a pointer that leaves a pressed segment ends the press when capture failed: setPointerCapture throwing, or the element not holding the pointer', () => {
+    mount();
+    (seg(1) as unknown as { setPointerCapture: (id: number) => void }).setPointerCapture = () => { throw new Error('gone'); };
+    fireEvent.pointerDown(seg(1), { pointerId: 7 });
+    fireEvent.pointerLeave(seg(1), { pointerId: 7 });
+    fireEvent.pointerUp(seg(1), { pointerId: 7 });
+    expect(seg(1).getAttribute('aria-pressed')).toBe('false');
+    (seg(2) as unknown as { hasPointerCapture: (id: number) => boolean }).hasPointerCapture = () => false;
+    fireEvent.pointerDown(seg(2), { pointerId: 8 });
+    fireEvent.pointerLeave(seg(2), { pointerId: 8 });
+    fireEvent.pointerUp(seg(2), { pointerId: 8 });
+    expect(seg(2).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('a lost pointer capture with the press still held ends it, and an element without setPointerCapture still presses', () => {
     mount();
     fireEvent.pointerDown(seg(1));
-    fireEvent.pointerLeave(seg(1));
-    fireEvent.pointerUp(seg(1));
+    fireEvent.lostPointerCapture(seg(1));
     expect(seg(1).getAttribute('aria-pressed')).toBe('false');
     tap(2);
     expect(seg(2).getAttribute('aria-pressed')).toBe('true');
@@ -241,7 +349,10 @@ describe('the mad turn, the charge and the launch', () => {
     /* The parts stand on the stage's floor: the body's bottom is the floor's height up from the stage's bottom, its top the head's top; it lies in the stage across. */
     expect(from.bottom).toBe(300 + 130 - 12);
     expect(from.top).toBe(from.bottom - from.height);
-    expect(from.height).toBe(48 + 20);
+    /* The box runs from the feet's bottom (the floor's 12, the lowest part) to the head's top. The head is 24 sheet rows, 48 px, and stands 32 px over the stage's bottom, or 34 on the hop, with the parts under it
+     * (Toy.tsx `OVERLAP`, the legs' tops at 34 and 36), so its top is at 80 or 82 and the box is 80 - 12 = 68 to 82 - 12 = 70 px tall. A box taller or shorter than that means the head or the feet moved. */
+    expect(from.height).toBeGreaterThanOrEqual(68);
+    expect(from.height).toBeLessThanOrEqual(70);
     expect(from.left).toBeGreaterThanOrEqual(100 - 64);
     expect(from.right).toBeLessThanOrEqual(100 + WIDTH);
     expect(from.width).toBeGreaterThanOrEqual(46);
@@ -333,6 +444,9 @@ describe('reduced motion', () => {
     const flower = document.querySelector<HTMLElement>('[data-wig-flower]')!;
     expect(flower).not.toBeNull();
     expect(flower.classList.contains('dw-wig-flower')).toBe(false);
+    expect(flower.className).toBe('dw-wig-part');
+    /* The flower is drawn as the sheet has it (facing left), so it is not flipped. */
+    expect(flower.style.getPropertyValue('--dw-wig-flip')).toBe('1');
   });
 });
 

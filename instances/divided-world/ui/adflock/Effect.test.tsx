@@ -45,8 +45,8 @@ vi.mock('./toys/index.ts', async () => {
   const slow = lazy(async () => ({ default: Probe as never }));
   return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
 });
-/* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop; `where` says whether `adflock-toys` is lit (the tests are). */
-const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], warmed: [] as string[][], where: 'dev' as 'dev' | 'deployed' }));
+/* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop. */
+const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], warmed: [] as string[][] }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
   const sound = {
@@ -70,14 +70,14 @@ vi.mock('../../../../engine/ui/cards/framed.ts', () => ({
     return () => { framing.stops++; framing.says = framing.says.filter((x) => x !== say); };
   },
 }));
-vi.mock('../../../../engine/ui/where.ts', () => ({ get WHERE() { return heard.where; } }));
 import { AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
-import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
+import { ALERT_GROUP, ALERT_VOICES, ALERTS, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
 import { ARRIVAL_GAP } from './arrival.ts';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
+const SOFT = 16;
 const CARDS = { 'adFlock.cover': 1.6, 'adFlock.most': 16, 'adFlock.overhang': 14, 'adFlock.spawns': 3 };
 
 const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { at: number } | null; followed?: () => void } = {}): EffectProps => ({
@@ -139,7 +139,6 @@ beforeEach(() => {
   heard.loops.length = 0;
   heard.plays.length = 0;
   heard.warmed.length = 0;
-  heard.where = 'dev';
   framing.auto = true;
   framing.watched.length = 0;
   framing.says = [];
@@ -342,6 +341,7 @@ describe('AdFlock: closing and the three decoys', () => {
   test('a dodge slides, and under reduced motion it jumps', () => {
     pool.ads = [ad('dodge', 'dodge')];
     mountRow({ settings: { 'adFlock.most': 1 } });
+    expect(windows()[0]!.style.transition).toBe('');
     fireEvent.click(closeOf(windows()[0]!));
     expect(windows()[0]!.style.transition).toMatch(/left/u);
     cleanup();
@@ -380,15 +380,23 @@ describe('AdFlock: closing and the three decoys', () => {
     expect(windows()).toEqual([]);
   });
 
-  test("an ad's call to action pops up another under the same spawn limit", () => {
+  test("an ad's call to action always pops up another, and spends no spawn", () => {
     pool.ads = [ad('plain', null)];
-    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 2 } });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
-    expect(windows().length).toBe(2);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
-    expect(windows().length).toBe(3);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
-    expect(windows().length).toBe(3);
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
+    for (let n = 2; n <= 8; n++) {
+      fireEvent.click(screen.getAllByRole('button', { name: 'Cta plain' })[0]!);
+      expect(windows().length).toBe(n);
+    }
+    expect(windows()[1]!.style.transition, 'a window a press opens appears where it is, with no glide').toBe('');
+  });
+
+  test("a hydra's × keeps the spawn budget: with one spawn it opens one and the next only closes", () => {
+    pool.ads = [ad('h', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length).toBe(1);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows()).toEqual([]);
   });
 
   test('every close, real or decoy, is a button in the tab order', () => {
@@ -413,6 +421,18 @@ describe('AdFlock: moving a window', () => {
     fireEvent.keyDown(bar, { key: 'ArrowLeft' });
     fireEvent.keyDown(bar, { key: 'ArrowUp' });
     expect([leftOf(windows()[0]!), topOf(windows()[0]!)]).toEqual([x, y]);
+  });
+
+  test('the title bar carries a hint that the arrow keys move the window, inside the bar and hidden from a screen reader, which hears the bar\'s label', () => {
+    /* Shown only while the bar has keyboard focus (adflock.css, `:focus-visible`), which e2e/season-two-cards.spec.ts reads in a browser. */
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const bar = within(windows()[0]!).getByRole('group');
+    const hint = bar.querySelector<HTMLElement>('.dw-ad-hint');
+    expect(hint, 'the hint is in the title bar').not.toBeNull();
+    expect(hint!.textContent).toBe('Arrow keys move');
+    expect(hint!.getAttribute('aria-hidden')).toBe('true');
+    expect(bar.getAttribute('aria-label')).toMatch(/press an arrow key, to move this window$/);
   });
 
   test('an arrow key never moves a window off the layer', () => {
@@ -470,7 +490,7 @@ describe('AdFlock: what it says', () => {
     expect(viewProblems(view, { holds: false, covers: true })).toEqual([]);
     expect(view.state).toBe('1 ad up');
     expect(view.ends).toMatch(/drag/iu);
-    expect(view.report).toMatch(/close/iu);
+    expect(view.report, 'the Lens has no report to read').toBeUndefined();
     fireEvent.click(closeOf(windows()[0]!));
     fireEvent.click(closeOf(windows()[0]!));
     fireEvent.click(closeOf(windows()[0]!));
@@ -510,6 +530,19 @@ describe('AdFlock: focus when a window closes', () => {
     focusClose(windows()[0]!).click();
     expect(windows()).toEqual([]);
     expect(inPost()).toBe(true);
+  });
+
+  test('a window closed while focus is elsewhere leaves focus where it is', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountRow({ settings: { 'adFlock.most': 3 } });
+    settle();
+    const [first, , third] = windows() as [HTMLElement, HTMLElement, HTMLElement];
+    const bar = within(third).getByRole('group');
+    bar.focus();
+    fireEvent.click(closeOf(first));
+    expect(windows().length).toBe(2);
+    expect(document.activeElement, 'focus stays on the third window\'s bar, not the next after the closed one').toBe(bar);
   });
 
   test("a hydra's ×, the no-thanks line, the dodge's third press and the call to action keep focus in the post", () => {
@@ -769,6 +802,20 @@ describe('AdFlock: an ad with a toy', () => {
     expect(rule).toMatch(/overflow:\s*visible/);
     expect(rule).toMatch(/pointer-events:\s*none/);
     expect(rule).not.toMatch(/clip|contain/);
+  });
+
+  test('the air layer is drawn above every window, whatever the flock holds, and under the row\'s levels, which the stylesheet says', () => {
+    const css = readFileSync(join(__dirname, 'adflock.css'), 'utf8');
+    const z = (sel: string): number => {
+      const body = new RegExp(`${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)![1]!;
+      const m = /z-index:\s*(-?\d+)\s*;/.exec(body);
+      expect(m, `${sel} has an integer z-index`).not.toBeNull();
+      return Number(m![1]);
+    };
+    /* The windows' levels (1, 2, 3...) are held inside the flock layer's own stacking context, so no count of windows reaches the air layer, which is its sibling and above it. */
+    expect(/\.dw-adflock-layer\s*\{[^}]*position:\s*absolute/.test(css)).toBe(true);
+    expect(z('.dw-adflock-air')).toBeGreaterThan(z('.dw-adflock-layer'));
+    expect(z('.dw-adflock-air')).toBeLessThan(100);
   });
 
   test('a toy that launches is flown from its box on the lid\'s arc and removed when the arc is done, its frame loop ending with it', async () => {
@@ -1108,15 +1155,6 @@ describe('AdFlock: the music', () => {
     expect(heard.loops).toEqual([]);
   });
 
-  test('where adflock-toys is dark, none starts', () => {
-    heard.where = 'deployed';
-    pool.ads = [track('k')];
-    mountArea(one);
-    expect(windows().length).toBe(1);
-    expect(heard.loops).toEqual([]);
-    expect(observers).toEqual([]);
-  });
-
   test('with no IntersectionObserver the window counts as on screen', () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     pool.ads = [track('k')];
@@ -1226,30 +1264,56 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     expect(z(newcomer)).toBeGreaterThan(z(before[0]!));
   });
 
-  test('the sounds warmed are those of the whole pool: a spawn may draw an ad that is not in the hand', () => {
+  test('all four alerts are warmed: any may be drawn', () => {
     pool.ads = [ad('a', null, { alert: 'ding' }), ad('b', null, { alert: 'chimes' })];
     mountArea({ settings: { 'adFlock.most': 1, 'adFlock.cover': 0.1 } });
     expect(windows().length).toBe(1);
     const keys = heard.warmed.at(-1)!;
-    expect(keys).toEqual(expect.arrayContaining([...pool.ads.map(alertKey), 'adflock.click', 'adflock.error']));
+    expect(keys).toEqual(expect.arrayContaining([...ALERTS.map((a) => `adflock.${a}`), 'adflock.click', 'adflock.error']));
   });
 
-  test('each window plays its ad\'s alert as it appears, in the alerts\' group with their voices', () => {
+  test('each window plays an alert as it appears, in the alerts\' group with their voices', () => {
     framing.auto = false;
     mountThree();
     frame(true);
-    expect(alerts().map((p) => p.key)).toEqual(['adflock.chord']);
+    expect(alerts().length).toBe(1);
+    expect(ALERTS.map((a) => `adflock.${a}`)).toContain(alerts()[0]!.key);
     expect(alerts()[0]!.opts).toEqual({ group: ALERT_GROUP, voices: ALERT_VOICES });
     pass(GAP * 2);
     expect(alerts().length).toBe(3);
     expect(alerts().every((p) => p.opts?.group === ALERT_GROUP && p.opts?.voices === ALERT_VOICES)).toBe(true);
   });
 
-  test('an ad\'s own alert and its look\'s are what plays', () => {
-    pool.ads = [ad('a', null, { alert: 'ding' }), ad('b', null, { look: 'keygen' })];
+  test('a toy ad plays its own alert, or its look\'s', () => {
+    pool.ads = [ad('a', null, { alert: 'ding', toy: { kind: 'wiggler' } }), ad('b', null, { look: 'keygen', toy: { kind: 'wiggler' } })];
     renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 2, 'adFlock.cover': 1.6 } } as never, chance: { random: half, seed: () => 0 } });
     pass(2000);
     expect(alerts().map((p) => p.key).sort()).toEqual(pool.ads.map(alertKey).sort());
+  });
+
+  test('the alerts are drawn: a flock\'s windows do not all play the same, and none plays what the one before it did', () => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    let n = 0;
+    const walk = (): number => { n += 0.37; return n % 1; };
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 8, 'adFlock.cover': 3 } } as never, chance: { random: walk, seed: () => 0 } });
+    pass(20000);
+    const keys = alerts().map((p) => p.key);
+    expect(keys.length).toBeGreaterThan(3);
+    expect(new Set(keys).size, 'more than one alert sounds').toBeGreaterThan(1);
+    keys.forEach((k, i) => { if (i > 0) expect(k, `window ${i} repeats the one before`).not.toBe(keys[i - 1]); });
+  });
+
+  test('an alert drawn with the deal is the one a window plays when it arrives: arriving draws nothing again unless a spawn just played the same', () => {
+    framing.auto = false;
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    let late = false;
+    /* Zero at the deal draws chord, ding, chord (each away from the one before); a random drawn on arrival (0.99) would pick another. */
+    const random = (): number => (late ? 0.99 : 0);
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, ...three.settings } } as never, chance: { random, seed: () => 0 } });
+    frame(true);
+    late = true;
+    pass(GAP * 2);
+    expect(alerts().map((p) => p.key)).toEqual(['adflock.chord', 'adflock.ding', 'adflock.chord']);
   });
 
   test('the arrival runs once a load: framed again, it goes on from where it was', () => {
@@ -1326,24 +1390,11 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     expect(heard.warmed.every((keys) => keys.length === 0)).toBe(true);
   });
 
-  test('where adflock-toys is dark, every window is there at once, nothing plays and nothing is watched', () => {
-    heard.where = 'deployed';
-    framing.auto = false;
-    mountThree();
-    expect(windows().length).toBe(3);
-    const press = windows()[0]!;
-    fireEvent.click(closeOf(press));
-    expect(windows().length).toBe(2);
-    expect(heard.plays).toEqual([]);
-    expect(framing.watched).toEqual([]);
-    expect(heard.warmed.every((keys) => keys.length === 0)).toBe(true);
-  });
-
   test('the sounds the dealt ads use are warmed, the alerts and the click and the error', () => {
     pool.ads = [ad('a', null), ad('b', null, { alert: 'ding' })];
     mountArea({ settings: { 'adFlock.most': 2 } });
     const keys = heard.warmed.at(-1)!;
-    expect(keys).toEqual(expect.arrayContaining([...pool.ads.map(alertKey), 'adflock.click', 'adflock.error']));
+    expect(keys).toEqual(expect.arrayContaining([...ALERTS.map((a) => `adflock.${a}`), 'adflock.click', 'adflock.error']));
   });
 
   test('every timer is cleared when the effect goes', () => {
@@ -1389,7 +1440,7 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
       mountArea(one());
       clear();
       press('Cta a');
-      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', alertKey(pool.ads[0]!)]);
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', expect.stringMatching(/^adflock\.(chord|ding|chimes|error)$/)]);
       expect(heard.plays[0]!.opts).toEqual({ caption: null });
       expect(heard.plays[1]!.opts).toEqual({ group: ALERT_GROUP, voices: ALERT_VOICES });
       expect(windows().length, 'the spawn arrived at once').toBe(2);
@@ -1425,7 +1476,7 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
       mountArea(one());
       clear();
       fireEvent.click(closeOf(windows()[0]!));
-      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', alertKey(pool.ads[0]!)]);
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', expect.stringMatching(/^adflock\.(chord|ding|chimes|error)$/)]);
       cleanup();
       mountArea(one({ 'adFlock.spawns': 0 }));
       clear();
@@ -1455,4 +1506,192 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
       expect(heard.plays).toEqual([]);
     });
   });
+});
+
+describe('AdFlock: the soft limit of windows a post shows', () => {
+  const cta = (w: HTMLElement): HTMLElement => within(w).getByRole('button', { name: /^Cta / });
+  /** Presses the call to action of `from` and returns the windows now up. */
+  const pressCta = (from: HTMLElement): HTMLElement[] => { fireEvent.click(cta(from)); return windows(); };
+  /** A flock of plain ads grown to `n` windows by presses on the newest, with the windows in the order they were made. */
+  const grow = (n: number): HTMLElement[] => {
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow({ settings: { 'adFlock.most': 2, 'adFlock.spawns': 0 } });
+    settle();
+    const order = [...windows()];
+    while (order.length < n) {
+      const now = pressCta(order[order.length - 1]!);
+      order.push(now.find((w) => !order.includes(w))!);
+    }
+    return order;
+  };
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  test('at 16 windows another press recycles the oldest one that is not focused or pressed, and the count stays 16', () => {
+    const order = grow(16);
+    expect(windows().length).toBe(16);
+    within(order[1]!).getByRole('group').focus();
+    expect(order[1]!.contains(document.activeElement)).toBe(true);
+    pressCta(order[15]!);
+    expect(windows().length).toBe(16);
+    expect(windows().includes(order[0]!), 'the oldest is gone').toBe(false);
+    expect(windows().includes(order[1]!), 'the focused window stays').toBe(true);
+    expect(order[1]!.contains(document.activeElement), 'and keeps its focus').toBe(true);
+    /* The pressed window is not the one recycled even where it is the oldest eligible: order[2] is pressed, focus is on order[1], so order[3] goes. */
+    pressCta(order[2]!);
+    expect(windows().length).toBe(16);
+    expect(windows().includes(order[2]!), 'the pressed window stays').toBe(true);
+    expect(windows().includes(order[3]!), 'the next oldest is gone').toBe(false);
+  });
+
+  test('the oldest is the earliest made, not the longest unraised: a window the reader raised is still the one recycled', () => {
+    const order = grow(16);
+    /* A press on a window raises it to the top of the stack; it was still made first. */
+    fireEvent.pointerDown(order[0]!);
+    expect(windows()[15], 'the raised window is at the top of the stack').toBe(order[0]!);
+    pressCta(order[15]!);
+    expect(windows().length).toBe(16);
+    expect(windows().includes(order[0]!), 'the earliest made is gone, raised or not').toBe(false);
+    expect(windows().includes(order[1]!), 'and the next earliest stays').toBe(true);
+  });
+
+  test('a window still waiting to arrive is never the one recycled: the post recycles an arrived one or none, and every waiting window arrives', () => {
+    const all = Array.from({ length: 18 }, (_, i) => ad(`w${i}`, null));
+    pool.ads = all;
+    const mount = () => mountRow({ settings: { 'adFlock.most': 18, 'adFlock.cover': 50, 'adFlock.spawns': 0 } });
+    mount();
+    settle();
+    const dealtAll = windows().length;
+    expect(dealtAll, 'a hand past the limit is dealt').toBeGreaterThanOrEqual(SOFT);
+    cleanup();
+    mount();
+    expect(windows().length, 'only the first has arrived').toBe(1);
+    expect(document.querySelector('.dw-adflock-layer[data-dw-arriving]'), 'the rest are waiting').not.toBeNull();
+    pressCta(windows()[0]!);
+    expect(windows().length, 'the only arrived window is the pressed one, so none is recycled').toBe(2);
+    settle();
+    expect(windows().length, 'every waiting window arrived, and the spawn is there too').toBe(dealtAll + 1);
+  });
+
+  test('a call to action spends no spawn of a hydra: with one spawn, presses on the call to action leave it for the hydra\'s ×', () => {
+    pool.ads = [ad('h', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    for (let n = 2; n <= 5; n++) { pressCta(windows()[0]!); expect(windows().length).toBe(n); }
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length, 'the hydra closed and one opened in its place').toBe(5);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length, 'the one spawn is spent now: the next × only closes').toBe(4);
+  });
+
+  test('below 16 windows nothing is recycled', () => {
+    const order = grow(15);
+    pressCta(order[14]!);
+    expect(windows().length).toBe(16);
+    for (const w of order) expect(windows().includes(w)).toBe(true);
+  });
+
+  test('a recycled window adds no sound beyond the click and alert of the spawn itself', () => {
+    const order = grow(16);
+    const before = heard.plays.length;
+    pressCta(order[15]!);
+    const plays = heard.plays.slice(before).map((p) => p.key);
+    expect(plays, 'the click and the new window\'s alert, as at any spawn').toEqual(['adflock.click', expect.stringMatching(/^adflock\.(chord|ding|chimes|error)$/)]);
+  });
+
+  test('the pressed window is never recycled even where focus is elsewhere and it is the oldest', () => {
+    const order = grow(16);
+    pressCta(order[0]!);
+    expect(windows().includes(order[0]!)).toBe(true);
+    expect(windows().includes(order[1]!)).toBe(false);
+    expect(windows().length).toBe(16);
+  });
+});
+
+describe('AdFlock: focus when a hydra\'s × closes among more windows than the limit', () => {
+  const toyAd = (key: string): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' } });
+  afterEach(() => { delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; });
+
+  test('focus goes to the window that followed the hydra, though an older one below it in the list was recycled in the same update', async () => {
+    const toy = toyAd('toy');
+    pool.ads = [toy];
+    /* What the screen's random draws, set by the test: below the limit 0 is the first ad of the pool (the toy); at the limit a spawn draws from the ads that are no toy's, where 0.4 and 0 are the plain one and 0.9 the hydra. */
+    let pick = 0;
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 1, 'adFlock.spawns': 3 } } as never, chance: { random: () => pick, seed: () => 0 } });
+    const button = await within(windows()[0]!).findByRole('button', { name: 'toy spawns' });
+    const spawnToy = (): void => { fireEvent.click(button); };
+    const added = (act_: () => void): HTMLElement => { const before = windows(); act_(); return windows().find((w) => !before.includes(w))!; };
+    /* Toys past the limit, which recycles none of them: the pool is the toy alone, so a spawn at the limit still draws it. */
+    for (let n = 0; n < 40 && windows().length < 17; n++) spawnToy();
+    expect(windows().length, 'a pool of toys alone opens a window at every press, up to 17 and past the limit').toBe(17);
+    pool.ads.push(ad('p', null), ad('h', 'hydra'));
+    pick = 0.4;
+    const plain = added(spawnToy);
+    /* The plain window holds focus while the hydra and then a toy after it open, so the limit recycles neither. */
+    within(plain).getByRole('group').focus();
+    pick = 0.9;
+    const hydra = added(spawnToy);
+    pick = 0;
+    const after = added(() => fireEvent.click(within(hydra).getByRole('button', { name: /^Cta h/ })));
+    expect(windows().length, 'past the limit, with nothing to recycle').toBe(20);
+    const x = closeOf(hydra);
+    x.focus();
+    expect(hydra.contains(document.activeElement)).toBe(true);
+    /* The × closes the hydra and opens another plain window; the first plain window, no longer focused, is the earliest-made one that may go, and it stood below the hydra. */
+    fireEvent.click(x);
+    expect(windows().includes(plain), 'the plain window was recycled').toBe(false);
+    expect(windows().includes(hydra)).toBe(false);
+    expect(document.activeElement, 'focus is on the title bar of the window that followed the hydra').toBe(within(after).getByRole('group'));
+  });
+});
+
+describe('AdFlock: a toy\'s spawn and the soft limit', () => {
+  const toyAd = (key: string): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' } });
+  afterEach(() => { delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; });
+
+  test('a toy\'s spawn spends no budget: at zero spawns it still opens a window, again and again', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
+    const button = await within(windows()[0]!).findByRole('button', { name: 'toy spawns' });
+    for (let n = 2; n <= 5; n++) {
+      fireEvent.click(button);
+      expect(windows().length).toBe(n);
+    }
+  });
+
+  test('when no window may be recycled (all are toys) the new one is added anyway, past 16, and no toy is removed', async () => {
+    pool.ads = [toyAd('toy')];
+    mountArea({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
+    const first = windows()[0]!;
+    const button = await within(first).findByRole('button', { name: 'toy spawns' });
+    for (let n = 0; n < 20; n++) fireEvent.click(button);
+    expect(windows().length).toBe(21);
+    expect(windows().includes(first)).toBe(true);
+  });
+
+  test('a toy window survives the limit among plain ones, and the plain ones go; once the post shows 16, a spawn draws no toy, so the post holds 16', async () => {
+    vi.useFakeTimers();
+    pool.ads = [toyAd('toy'), ad('p', null)];
+    mountArea({ settings: { 'adFlock.most': 2, 'adFlock.spawns': 0 } });
+    settle();
+    const toy = windows().find((w) => w.getAttribute('data-size') === 'large') ?? null;
+    const plain = windows().find((w) => w !== toy);
+    if (!toy || !plain) throw new Error('both ads are dealt');
+    const isToy = (w: HTMLElement): boolean => w.getAttribute('data-size') === 'large';
+    const seenToys = new Set<HTMLElement>([toy]);
+    let last = plain;
+    let atLimit = 0;
+    for (let n = 0; n < 40; n++) {
+      const before = windows();
+      fireEvent.click(cta(last));
+      const made = windows().find((w) => !before.includes(w))!;
+      /* The owner's answer to question 26: a spawn made while the post shows 16 windows draws from the ads that are no toy's. */
+      if (before.length >= 16) { atLimit++; expect(isToy(made), `press ${n + 1}, at ${before.length} windows, drew a toy`).toBe(false); }
+      for (const w of windows()) if (isToy(w)) seenToys.add(w);
+      last = windows().filter((w) => !isToy(w)).pop() ?? last;
+    }
+    expect(atLimit, 'most presses were made at the limit').toBeGreaterThan(20);
+    for (const t of seenToys) expect(windows().includes(t), 'no toy is ever recycled').toBe(true);
+    expect(seenToys.size, 'toys were drawn below the limit').toBeGreaterThan(1);
+    expect(windows().length, 'the post holds at the limit').toBe(16);
+  });
+  const cta = (w: HTMLElement): HTMLElement => within(w).getByRole('button', { name: /^Cta / });
 });

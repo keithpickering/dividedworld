@@ -16,7 +16,7 @@ export interface ToyProps<T extends Toy> {
   readonly random: () => number;
   /** Drawn in a version's still: no clock runs, nothing animates. */
   readonly still: boolean;
-  /** Opens another ad, under the load's spawn limit. Stable across renders. */
+  /** Opens another ad; a toy's spawn spends none of the load's spawns. Stable across renders. */
   spawn(): void;
   /**
    * Relabels and redirects the window's call to action; `null` gives the window back its own (the ad's words, opening

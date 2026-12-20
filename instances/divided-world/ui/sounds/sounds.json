@@ -1525,9 +1525,9 @@
     "source": "Synthesized by ui/sounds/adflock/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -14.5,
+    "lufs": -13.7,
     "peak": -1.9,
-    "sha256": "d7b67235dc3665c56d97fabe7fa062bdae97d3780c83305eda42559cd0baa65e"
+    "sha256": "04a6f6e885ed7fa582b470d056b9b960d7a62a4dce19e708cb9e0e0beb3edcb7"
   },
   {
     "file": "adflock/adflock-error.wav",

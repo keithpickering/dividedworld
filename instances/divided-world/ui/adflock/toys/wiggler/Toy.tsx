@@ -6,52 +6,49 @@
  * at `performance.now()`, advances his walk (`WALK` px/s, `CHARGE` while charging), and plays the sound of each phase he has entered: the growl at the turn, the stomping loop through the charge (stopped at the launch and
  * on unmount), the whoosh at the launch and, `LANDING_MS` later, the can-settle take that is his landing out of sight (a timer the toy clears if it goes first).
  *
- * The stage. The floor is the stage's width less the head's; the body is `bodyAt(s, floor)`. Each segment is a button (`aria-label` "Wiggler segment k of 4", `aria-pressed` its toggle), pressed by a pointer down or Space or
- * Enter down and released by the pointer up or the key up; a pointer that leaves it, a pointer cancel and a blur cancel the press, so nothing leaves a segment held. While charging the stage shakes by a 2 px jitter.
+ * The stage. The floor is the stage's width less the head's; the body stands where `placesOf(s, floor)` puts it, on the model's path (`fold`). Each segment is a button (`aria-label` "Wiggler segment k of 4", `aria-pressed` its toggle), pressed by a pointer down or Space or
+ * Enter down and released by the pointer up or the key up; a pointer cancel, a lost pointer capture and a blur cancel the press (the press captures its pointer, so a segment that walks out from under a still cursor stays held), so nothing leaves a segment held. While charging the stage shakes by a 2 px jitter.
  * At the launch he leaves through `props.launch` (the effect's air layer, which flies what he is handed), and his flower, the calm head's top ten rows, falls to the floor and stays.
  *
  * Reduced motion. He stands on one frame at the floor's middle and does not walk, shake or pulse; his colors still change as the model says; when he is launched he is removed with no flight (`launch` is not called); the
  * sounds are the same. A version's still draws him at the middle and runs no clock.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useSound } from '../../../../../../engine/ui/audio/sound.ts';
-import sheet from '../../../front-door/wiggler-sheet.gif?url';
 import type { Toy } from '../../ads.ts';
 import { squeakRate } from '../../sounds.ts';
 import { seeded } from '../../../seeded.ts';
 import type { ToyProps } from '../types.ts';
-import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, TURNING_MS, TURN_STEP_MS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
+import { ANNOYED_HEAD, CALM_HEADS, FEET_H, FEET_W, FEET_Y, FLOWER, LEGS, SILHOUETTE, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox, type Box } from './sprites.ts';
+import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, SPACING, TURNING_MS, TURN_STEP_MS, WALK, fold, look, press, release, wiggler, type Color, type Fold, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
-/** A box of the sheet: x, y, width, height, in the sheet's px (the design's section 5.1). */
-type Box = readonly [number, number, number, number];
-const CALM_HEADS: readonly Box[] = [[28, 190, 22, 24], [52, 190, 23, 24]];
-const ANNOYED_HEAD: Box = [29, 220, 22, 24];
-const MAD_HEAD: Box = [56, 221, 22, 24];
-const LIT_HEAD: Box = [84, 221, 23, 24];
-const SEGMENT_BOX: Readonly<Record<Color, Box>> = { yellow: [78, 202, 12, 12], pink: [93, 202, 12, 12], red: [108, 202, 12, 12] };
-const FEET_Y = [45, 63, 79, 95, 111, 128, 146] as const;
-const FEET_X = 107;
-const FEET_W = 40;
-/** The flower the Wiggler leaves: the calm head's top ten rows. */
-const FLOWER: Box = [28, 190, 22, 10];
 /** The sheet is drawn at 2x. */
 const Z = 2;
 /** The widest head, px at 2x: the floor is the stage's width less this, so every part stays on the stage. */
 const HEAD_W = 23 * Z;
-/** The floor's height, and where the body's bottom stands over it (the feet's top overlaps the body's bottom by a little), px. */
+/** A segment's width, px at 2x (each color's box is 12 columns), and half of what the widest head is wider: how far right of a head-wide part's left edge a segment's left edge stands when the two share a middle. */
+const SEG_W = SEGMENT_BOX.yellow[2] * Z;
+const GAP = (HEAD_W - SEG_W) / 2;
+/** The floor's height, px. */
 const FLOOR_H = 12;
-const BODY_BOTTOM = FLOOR_H + 20;
+/** How far a leg's top reaches into the part standing on it, px: the body's bottom stands this far under the leg's top, so the leg touches the body. */
+const OVERLAP = 2;
 /** The jitter of the stage while he charges, px, and how far his walk goes for each frame of his feet, px. */
 const SHAKE = 2;
 const FOOT_PX = 6;
+/**
+ * The jiggle: part k (the head is 0) stands where the legs would have put it `k * LAG_PX` px of walk ago, half a frame of the feet for each place down the body, so a rise of the legs travels down the body as a small wave. The part stands at the
+ * lower of that and where its legs put it now, so the delay can only ever let it down, never hold it above a leg that has already come up under it.
+ */
+const LAG_PX = FOOT_PX / 2;
 /** How often the calm head's two frames change, ms. */
 const HEAD_FRAME_MS = 250;
 
 const clock = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** One part of the picture: its sheet box, where it stands on the stage (left, and bottom over the stage's floor), and which way it faces. */
-interface Part { readonly key: string; readonly box: Box; readonly left: number; readonly bottom: number; readonly facing: 1 | -1; readonly pulse: boolean; readonly z: number }
+interface Part { readonly key: string; readonly box: Box; readonly left: number; readonly bottom: number; /** The way it walks: 1 right, -1 left (the model's `facing`); the sheet's art faces left, which `ART_FACES` turns into the flip. */ readonly facing: 1 | -1; readonly pulse: boolean; readonly z: number; /** The sheet columns of its box that are drawn, when not all of them (the feet, when a leg has no body over it). */ readonly clip?: readonly [number, number] | undefined }
 
 function headBoxOf(l: Look, now: number, reduced: boolean): Box {
   if (l.head === 'annoyed') return ANNOYED_HEAD;
@@ -59,26 +56,113 @@ function headBoxOf(l: Look, now: number, reduced: boolean): Box {
   return CALM_HEADS[reduced ? 0 : Math.floor(now / HEAD_FRAME_MS) % 2]!;
 }
 
-/** The body's parts, from the head's box and look and where `bodyAt` puts the five: the segments, the head, the feet under them. */
-function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, foot: number, reduced: boolean): readonly Part[] {
+/** The feet's frame after `d` px of walk (any `d`, a delayed one may be before the start). */
+const frameAt = (d: number): number => { const n = FEET_Y.length; return ((Math.floor(d / FOOT_PX) % n) + n) % n; };
+
+/** What `contactBottoms` needs of a body part: its box, where its left edge stands on the stage and the way it faces (the model's `facing`). */
+interface Stand { readonly box: Box; readonly left: number; readonly facing: 1 | -1 }
+
+/**
+ * Where each part stands over the floor so that every leg under it reaches the body. The feet at `feetLeft` show frame `frame`, flipped as they are drawn when `facing` is 1.
+ * First by span: a part stands `OVERLAP` under the lowest top of the legs whose columns lie under its box, so the leg that is up (a lifted foot, or the hop of the whole body) lifts the parts that stand over only it, and a part over a leg that is
+ * down stands on that. A part with no leg under it takes the level of the nearest part that has one (the nearer the head if two are as near), so no gap opens in the body.
+ * Then, when `byPixel` (the legs as they are now), by pixel: a segment is a circle and the head has a snout, so a leg under a part's edge can still find no art over it. For each leg that has any part's art over it and that no part's art reaches, the part that needs the least
+ * lowering is lowered to reach it (`SILHOUETTE` says where its art ends in the leg's columns). Lowering only ever helps another leg, so one pass over the legs holds for all.
+ * `over` says, for each leg of the frame in the sheet's order, whether any part's art is over it at all: the feet are wider than a body bunched at a wall, and a leg with nothing over it is not drawn (`partsOf` clips it). Without `byPixel` the pixel pass is not run, and `over` is all false.
+ */
+function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number, facing: 1 | -1, byPixel: boolean): { readonly bottoms: number[]; readonly over: boolean[] } {
+  const at = Math.round(feetLeft);
+  const legs = LEGS[frame]!.map((g) => {
+    /* The sheet's art faces left; walking right flips the feet, which turns a leg's columns about the box's middle. */
+    const x = facing === 1 ? FEET_W - g.x - g.w : g.x;
+    return { x0: at + x * Z, x1: at + (x + g.w) * Z, top: FLOOR_H + (FEET_H - g.top) * Z };
+  });
+  const span = parts.map((p) => [Math.round(p.left), Math.round(p.left) + p.box[2] * Z] as const);
+  const own = span.map(([from, to]): number | null => {
+    const under = legs.filter((g) => g.x0 < to && g.x1 > from);
+    return under.length > 0 ? Math.min(...under.map((g) => g.top)) - OVERLAP : null;
+  });
+  /* Where a part stands when no part has a leg under it at all (never in a walk, whose feet are centered on a body that fills the middle; a body spread wide enough can do it): as if on the lowest leg top of the frame. */
+  const bare = Math.min(...legs.map((g) => g.top)) - OVERLAP;
+  const bottoms = own.map((v, k) => {
+    for (let d = 0; v === null && d < own.length; d++) v = own[k - d] ?? own[k + d] ?? null;
+    return v ?? bare;
+  });
+  /* How far above its bottom edge part `k`'s art ends in the columns of a leg, in px (null: no art over the leg). */
+  const reach = (k: number, g: { x0: number; x1: number }): number | null => {
+    const p = parts[k]!, w = p.box[2], left = span[k]![0], art = SILHOUETTE[`${p.box[0]},${p.box[1]}`]!;
+    let best: number | null = null;
+    for (let i = 0; i < w; i++) {
+      const x = left + (p.facing === 1 ? w - 1 - i : i) * Z;
+      if (art[i]! >= 0 && x < g.x1 && x + Z > g.x0 && (best === null || art[i]! * Z < best)) best = art[i]! * Z;
+    }
+    return best;
+  };
+  const over = legs.map((): boolean => false);
+  /* The lag only reads the bottoms from the spans: the pixel pass, and which legs have art over them, is for the frame as it is now. */
+  if (!byPixel) return { bottoms, over };
+  for (const [i, g] of legs.entries()) {
+    const ends = parts.map((_, k) => { const r = reach(k, g); return r === null ? null : bottoms[k]! + r; });
+    const lowest = Math.min(...ends.map((e) => e ?? Infinity));
+    over[i] = lowest !== Infinity;
+    /* The leg's top row is [top - Z, top): the art's lowest pixel is in that row or the one directly above it, or lower. */
+    if (lowest === Infinity || lowest < g.top + Z) continue;
+    let pick = -1;
+    ends.forEach((e, k) => { if (e !== null && (pick < 0 || e < ends[pick]!)) pick = k; });
+    bottoms[pick] = bottoms[pick]! - (ends[pick]! - (g.top - Z));
+  }
+  return { bottoms, over };
+}
+
+/**
+ * Where the five parts stand on a floor `floor` px long after `s` px of walk: each part's left edge, and the way it faces. The head's left edge is its point on the path, `fold(s)`, as the model's `bodyAt` has it. A segment stands by its
+ * middle: segment k's middle is where a head-wide part's would be at `fold(s - k * SPACING - GAP)`, so it trails the head's middle by `k * SPACING + GAP` px of path, and its outer edge trails the widest head's back edge by `k * SPACING` px
+ * whichever way he walks (a narrower head, drawn from its left edge, shows 2 px more of the first segment walking left): the body walking left is the body walking right in a mirror. (Read as left edges, as `bodyAt` gives them, a segment walking left would stand `k * SPACING` px ahead of the head's left edge, inside the head,
+ * which is wider than that and drawn over it: the first segment was hidden whole, the owner's "only 3 body segments when going to the left".) A middle on the path does not jump when its sprite turns at a wall.
+ */
+export function placesOf(s: number, floor: number): readonly Fold[] {
+  return Array.from({ length: SEGMENTS + 1 }, (_, k): Fold => {
+    if (k === 0) return fold(s, floor);
+    const at = fold(s - k * SPACING - GAP, floor);
+    return { x: at.x + GAP, facing: at.facing };
+  });
+}
+
+/**
+ * The body's parts, from the head's box and look, where `placesOf` puts the five, and the walk `s` the feet's frame and the jiggle follow: the segments, the head, the feet under them. Each part's bottom is where the legs under it put it
+ * (`contactBottoms`) and, below the head, no higher than where the legs put it `LAG_PX` earlier for each place down the body. Reduced motion and a still stand on frame 0 with no delay, whatever `s`.
+ */
+export function partsOf(body: readonly Fold[], l: Look, head: Box, s: number, reduced: boolean): readonly Part[] {
   const pulse = (p: number): boolean => !reduced && l.pulsing.includes(p);
+  const boxes: Box[] = [head, ...Array.from({ length: SEGMENTS }, (_, i) => SEGMENT_BOX[l.segments[i]!])];
+  /* The feet are centered on the body as drawn: from the leftmost edge of any part to the rightmost, whichever way he faces and however he is folded at a wall. */
+  const mid = (Math.min(...boxes.map((_, k) => body[k]!.x)) + Math.max(...boxes.map((b, k) => body[k]!.x + b[2] * Z))) / 2;
+  const feetLeft = mid - (FEET_W * Z) / 2;
+  const stands = boxes.map((box, k): Stand => ({ box, left: body[k]!.x, facing: body[k]!.facing }));
+  const walked = Math.abs(s);
+  const frame = reduced ? 0 : frameAt(walked);
+  const { bottoms: now, over } = contactBottoms(frame, stands, feetLeft, body[0]!.facing, true);
+  /* The head (k = 0) has no delay: its lagged bottom is the frame as it is now, which the pixel pass can only have lowered. */
+  const bottoms = now.map((b, k) => (reduced || k === 0 ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing, false).bottoms[k]!)));
   const parts: Part[] = [];
   /* In the order a keyboard meets them (segment 1 to 4); each is drawn over the one behind it by its level: the head over the first segment, that over the second, and the feet under all. */
-  for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: SEGMENT_BOX[l.segments[k - 1]!], left: body[k]!.x, bottom: BODY_BOTTOM, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });
-  const feetY = FEET_Y[foot]!;
-  const feetH = foot === FEET_Y.length - 1 ? 9 : 12;
-  const mid = (body[0]!.x + head[2] * Z + body[SEGMENTS]!.x) / 2;
-  parts.unshift({ key: 'feet', box: [FEET_X, feetY, FEET_W, feetH], left: mid - (FEET_W * Z) / 2, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
-  parts.push({ key: 'head', box: head, left: body[0]!.x, bottom: BODY_BOTTOM, facing: body[0]!.facing, pulse: pulse(0), z: SEGMENTS + 1 });
+  for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: boxes[k]!, left: body[k]!.x, bottom: bottoms[k]!, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });
+  /* A leg with no body over it is not drawn: the feet are clipped, in the art's own columns (so the flip does not swap the sides), to the outermost legs that have some. The clip is only on a side that loses a leg. */
+  const first = over.indexOf(true), last = over.lastIndexOf(true);
+  const clip: readonly [number, number] | undefined = first < 0 || (first === 0 && last === over.length - 1) ? undefined : [first > 0 ? LEGS[frame]![first]!.x : 0, last < over.length - 1 ? LEGS[frame]![last]!.x + LEGS[frame]![last]!.w : FEET_W];
+  parts.unshift({ key: 'feet', box: feetBox(frame), clip, left: feetLeft, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
+  parts.push({ key: 'head', box: head, left: body[0]!.x, bottom: bottoms[0]!, facing: body[0]!.facing, pulse: pulse(0), z: SEGMENTS + 1 });
   return parts;
 }
 
+/** `ART_FACES`, the way the sheet's sprites face: LEFT (-1). The model's `facing` is the way he walks (1 right, -1 left), so a part is flipped by `facing * ART_FACES`: walking right flips the art (-1), walking left leaves it (1). It is read where a part is drawn, not as the file loads. */
 const sprite = (p: Part, dx = 0, dy = 0): CSSProperties => ({
   left: p.left - dx, bottom: p.bottom - dy, width: p.box[2] * Z, height: p.box[3] * Z, backgroundPosition: `${-p.box[0] * Z}px ${-p.box[1] * Z}px`,
-  zIndex: p.z, ['--dw-wig-flip' as string]: p.facing,
+  zIndex: p.z, ['--dw-wig-flip' as string]: p.facing * -1 /* ART_FACES */,
+  ...(p.clip ? { clipPath: `inset(0 ${(p.box[2] - p.clip[1]) * Z}px 0 ${p.clip[0] * Z}px)` } : {}),
 } as CSSProperties);
 
-const SHEET = `url(${sheet})`;
+const SHEET = `url(${SHEET_URL})`;
 
 /** What he is handed to the effect to fly at the launch: the box his body fills on the page, and the body drawn as it stands, in a box of that size. */
 function flightOf(el: HTMLElement, parts: readonly Part[]): [DOMRect, ReactNode] {
@@ -144,10 +228,9 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     const l = look(model, now);
     if (!calmed && l.phase !== 'launched') along.current += dt * (l.phase === 'charging' ? CHARGE : WALK);
     const s = calmed ? floor / 2 : along.current;
-    const body = bodyAt(s, floor);
+    const body = placesOf(s, floor);
     const head = headBoxOf(l, now, calmed);
-    const foot = calmed ? 0 : Math.floor(Math.abs(s) / FOOT_PX) % FEET_Y.length;
-    const parts = partsOf(body, l, head, foot, calmed);
+    const parts = partsOf(body, l, head, s, calmed);
     const now1 = ({ calm: 0, turning: 1, charging: 2, launched: 3 } as const)[l.phase];
     const before = rank.current;
     rank.current = Math.max(before, now1);
@@ -160,7 +243,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
       stomp.current = null;
       void soundRef.current.play('adflock.whoosh');
       refocus.current = el !== null && el.contains(document.activeElement);
-      flower = { x: body[0]!.x, fall: BODY_BOTTOM + CALM_HEADS[0]![3] * Z - FLOWER[3] * Z - FLOOR_H };
+      flower = { x: body[0]!.x, fall: parts.find((p) => p.key === 'head')!.bottom + CALM_HEADS[0]![3] * Z - FLOWER[3] * Z - FLOOR_H };
       /* The effect owns what follows the launch (the flight, and the landing out of sight, which it plays whatever becomes of this window); under reduced motion it is told there is no flight. */
       if (fly && el) { const [from, draw] = flightOf(el, parts); fly(from, calmed ? null : draw); }
     }
@@ -242,6 +325,8 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     }
     tick(now, 0);
   };
+  /* A held segment walks out from under a still cursor: the press captures its pointer, so leaving the segment does not end it; where capture is missing or failed, leaving the segment ends the press as it did. jsdom and old engines lack the call, or throw on a pointer that is gone. */
+  const capture = (e: ReactPointerEvent<HTMLElement>): void => { try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* the press is still a press */ } };
   const key = (e: ReactKeyboardEvent): boolean => e.key === ' ' || e.key === 'Enter';
 
   const shaken = snap.shake.x !== 0 || snap.shake.y !== 0;
@@ -256,13 +341,13 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
         return (
           <button key={p.key} type="button" className={className} aria-label={`Wiggler segment ${k} of ${SEGMENTS}`} aria-pressed={snap.on[i] === true} disabled={still}
             style={sprite(p)}
-            onPointerDown={(e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; input(i, 'down'); }}
-            onPointerUp={() => input(i, 'up')} onPointerLeave={() => input(i, 'cancel')} onPointerCancel={() => input(i, 'cancel')} onBlur={() => input(i, 'cancel')}
+            onPointerDown={(e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; capture(e); input(i, 'down'); }}
+            onPointerUp={() => input(i, 'up')} onPointerLeave={(e) => { if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) input(i, 'cancel'); }} onPointerCancel={() => input(i, 'cancel')} onLostPointerCapture={() => input(i, 'cancel')} onBlur={() => input(i, 'cancel')}
             onKeyDown={(e) => { if (!key(e)) return; e.preventDefault(); /* Space would scroll the page; a held key repeats and presses once. */ if (!e.repeat) input(i, 'down'); }} onKeyUp={(e) => { if (key(e)) input(i, 'up'); }} />
         );
       })}
       {snap.flower
-        ? <div className={`dw-wig-part${reduced ? '' : ' dw-wig-flower'}`} aria-hidden="true" data-wig-flower="" style={{ ...sprite({ key: 'flower', box: FLOWER, left: snap.flower.x, bottom: FLOOR_H, facing: 1, pulse: false, z: 0 }), ['--dw-wig-fall' as string]: `${snap.flower.fall}px` } as CSSProperties} />
+        ? <div className={`dw-wig-part${reduced ? '' : ' dw-wig-flower'}`} aria-hidden="true" data-wig-flower="" style={{ ...sprite({ key: 'flower', box: FLOWER, left: snap.flower.x, bottom: FLOOR_H, facing: -1, /* the way the art faces, so it is drawn as the sheet has it */ pulse: false, z: 0 }), ['--dw-wig-fall' as string]: `${snap.flower.fall}px` } as CSSProperties} />
         : null}
     </div>
   );

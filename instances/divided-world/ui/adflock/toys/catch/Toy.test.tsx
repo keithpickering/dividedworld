@@ -234,6 +234,100 @@ test('fly: reduced motion moves the target in jumps every 400 ms, none between',
   expect(target().dataset.x).toBe(x1);
 });
 
+/** A `random` that gives these values in order, then 0.5 (the first is the punch hole's, drawn before the flier). */
+const seq = (...v: number[]) => { let i = 0; return () => v[i++] ?? 0.5; };
+const at = () => ({ x: Number(target().dataset.x), y: Number(target().dataset.y) });
+
+test('fly: under reduced motion each jump is the distance the drift would cover in 400 ms (90 px/s: 36 px) along the heading, not a fifth of the stage (#2064)', () => {
+  /* 0.125 is a heading of 45 degrees; the start is mid-stage. */
+  draw(DUCK, { reduced: true, random: seq(0, 0.125) });
+  /* Two jumps, which keep clear of the floor (y 53 to 104 of 106). */
+  for (let n = 0; n < 2; n++) {
+    const a = at();
+    elapse(400);
+    const b = at();
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(36, 0);
+    expect(b.x - a.x).toBeCloseTo(36 * Math.SQRT1_2, 0);
+    expect(b.y - a.y).toBeCloseTo(36 * Math.SQRT1_2, 0);
+  }
+});
+
+test('fly: a reduced-motion jump turns back off a wall as the drift does', () => {
+  /* Heading left (0.5 of a turn), starting 13.8 px from the left wall: the 36 px jump folds back to 22.2, and the next one goes right. */
+  draw(DUCK, { reduced: true, random: seq(0, 0.5, 0.05, 0.5) });
+  expect(at().x).toBeCloseTo(13.8, 1);
+  elapse(400);
+  expect(at().x).toBeCloseTo(22.2, 1);
+  elapse(400);
+  expect(at().x).toBeCloseTo(58.2, 1);
+});
+
+test('whack: a polite, visually hidden live region names the hole each time the target rises while focus is in the holes, and says nothing while it is down (#2081)', () => {
+  draw(PUNCH);
+  const live = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement;
+  expect(live()).not.toBeNull();
+  expect(live().getAttribute('aria-live')).toBe('polite');
+  expect(live().classList.contains('kb-visually-hidden')).toBe(true);
+  act(() => { hole(1).focus(); });
+  const upNow = () => Number(/^Hole (\d+) of/u.exec(upHole().getAttribute('aria-label')!)![1]);
+  expect(live().textContent).toBe(`Hole ${upNow()}`);
+  fireEvent.click(upHole());
+  expect(live().textContent).toBe('');
+  elapse(400);
+  expect(live().textContent).toBe(`Hole ${upNow()}`);
+});
+
+test('whack: with focus outside the holes a rise leaves the region empty, and moving focus out empties it', () => {
+  draw(PUNCH);
+  const live = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement;
+  expect(live()).not.toBeNull();
+  expect(live().textContent).toBe('');
+  elapse(2000);
+  expect(live().textContent).toBe('');
+  act(() => { hole(2).focus(); });
+  for (let i = 0; i < 30 && screen.queryByRole('button', { name: /the target is up/u }) === null; i++) elapse(100);
+  expect(live().textContent).toMatch(/^Hole \d$/u);
+  act(() => { hole(2).blur(); });
+  expect(live().textContent).toBe('');
+  elapse(2000);
+  expect(live().textContent).toBe('');
+});
+
+test('whack: the rise is not announced in a version\'s still or once the game is over, and the duck has no such region', () => {
+  const a = draw(PUNCH, { still: true });
+  const rise = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement | null;
+  expect(rise()).not.toBeNull();
+  expect(rise()!.textContent).toBe('');
+  a.unmount();
+  draw(PUNCH);
+  act(() => { hole(1).focus(); });
+  for (let i = 0; i < 4; i++) { fireEvent.click(upHole()); elapse(400); }
+  fireEvent.click(upHole());
+  expect(screen.getByRole('button', { name: WIN_WORDS.again })).toBeTruthy();
+  expect(rise()).not.toBeNull();
+  expect(rise()!.textContent).toBe('');
+  cleanup();
+  draw(DUCK);
+  expect(document.querySelector('.dw-ad-catch-rise')).toBeNull();
+});
+
+test('whack: a game ended with focus in the holes does not leave Play again by mouse announcing rises to a player who is not in the holes', () => {
+  draw(PUNCH);
+  const live = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement;
+  act(() => { hole(1).focus(); });
+  for (let i = 0; i < 4; i++) { fireEvent.click(upHole()); elapse(400); }
+  fireEvent.click(upHole());
+  const again = screen.getByRole('button', { name: WIN_WORDS.again });
+  /* The player's focus is outside the holes (the page itself), and Play again is pressed by mouse. */
+  act(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  expect(document.querySelector('.dw-ad-catch-root')!.contains(document.activeElement)).toBe(false);
+  fireEvent.click(again);
+  expect(screen.getByText('HITS: 0/5')).toBeTruthy();
+  expect(live().textContent).toBe('');
+  elapse(2000);
+  expect(live().textContent).toBe('');
+});
+
 test('fly: three catches win, with the prize, the fanfare and the call to action', () => {
   const { setCta } = draw(DUCK);
   for (let i = 0; i < 3; i++) fireEvent.pointerDown(target(), PRIMARY);

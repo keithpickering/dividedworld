@@ -23,7 +23,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-hydra-budget', 'ads-hint', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -936,6 +936,54 @@ test('AdFlock: a drag moves a window by its title bar, and so does an arrow key'
 });
 
 /**
+ * Poison `ads-hint`: a hint that never shows. The owner's arrow-key hint: a few words on a title bar while it has keyboard focus, in the window's own look, and not while a pointer has pressed it.
+ */
+test('AdFlock: a title bar focused from the keyboard shows that the arrow keys move its window, and one pressed by a pointer does not', async ({ page }) => {
+  await open(page, ADS);
+  await landed(page);
+  /* The defect: the hint is never drawn. Fails at "keyboard focus shows the hint". */
+  await plant(page, 'ads-hint', () => { const s = document.createElement('style'); s.textContent = '.dw-ad-hint { display: none !important; }'; document.head.append(s); }, undefined);
+  const top = windows(page).last();
+  const bar = top.locator('.dw-ad-tb');
+  const hint = bar.locator('.dw-ad-hint');
+  await top.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  /* A pointer's press focuses the bar without showing the ring or the hint. */
+  const b = await borderBox(bar);
+  await page.mouse.click(b.left + 8, (b.top + b.bottom) / 2);
+  expect(await bar.evaluate((el) => el === document.activeElement), 'the press focused the bar').toBe(true);
+  await expect(hint, 'a pointer\'s focus shows no hint').toBeHidden();
+  /* From the keyboard: a key pressed, then focus moved to the bar, is focus-visible. */
+  await page.mouse.click(5, 5);
+  await page.keyboard.press('Shift');
+  await bar.focus();
+  await expect(hint, 'keyboard focus shows the hint').toBeVisible();
+  await expect(hint).toHaveText('Arrow keys move');
+  /* Inside the bar, on one line, and readable on every look's own colors. */
+  const h = await borderBox(hint), b2 = await borderBox(bar);
+  expect(h.left >= b2.left && h.right <= b2.right && h.top >= b2.top && h.bottom <= b2.bottom, 'the hint stands inside the title bar').toBe(true);
+  const looks = await page.evaluate(() => {
+    const lum = (c: string): number => { const [r, g, bl] = (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!; };
+    return ['classic', 'loud', 'chat', 'keygen', 'slick'].map((look) => {
+      const w = document.createElement('div'); w.className = `dw-ad dw-ad-${look}`;
+      const tb = document.createElement('div'); tb.className = 'dw-ad-tb';
+      const s = document.createElement('span'); s.className = 'dw-ad-hint'; s.style.display = 'inline-block'; s.textContent = 'Arrow keys move';
+      tb.append(s); w.append(tb); document.querySelector('.dw-adflock-layer')!.append(w);
+      const cs = getComputedStyle(s);
+      const [a, z] = [lum(cs.color), lum(cs.backgroundColor)];
+      const out = { look, color: cs.color, background: cs.backgroundColor, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), opaque: !/rgba\(.*, 0\)$|transparent/u.test(cs.backgroundColor) };
+      w.remove();
+      return out;
+    });
+  });
+  /* Each look draws the hint in its own palette: no two looks' chips are the same, so a look that lost its rule (and fell back to classic's) is seen. */
+  expect(new Set(looks.map((l) => `${l.color}/${l.background}`)).size, 'each look\'s hint has colors of its own').toBe(looks.length);
+  for (const l of looks) {
+    expect(l.opaque, `${l.look}: the hint has a background of its own`).toBe(true);
+    expect(l.ratio, `${l.look}: the hint's words against its background`).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+/**
  * Poison `ads-dodge`: a × that really closes at the first press. `ads-hydra`, `ads-cta` and `ads-nothanks` are on the cases below.
  */
 test('AdFlock: a dodging × leaps twice and closes on the third press', async ({ page }) => {
@@ -974,28 +1022,56 @@ test('AdFlock: a hydra\'s × closes its window and another pops up', async ({ pa
 });
 
 /**
- * An ad's call to action pops up another ad under the same limit of spawns a load has (three): spend them with it, and then a hydra's × only closes.
+ * An ad's call to action pops up another ad and spends none of the load's spawns (the three a hydra's × has): press it past the three, five times, and each press opens one more window, and then a hydra's × still opens one in its place.
  * Poison `ads-cta`: a call to action that opens nothing.
  */
-test('AdFlock: a call to action pops up another ad, and once the three spawns are spent a hydra\'s × only closes', async ({ page }) => {
+test('AdFlock: every call to action pops up another ad, however many, and a hydra\'s × still opens one after them', async ({ page }) => {
   const win = await openWith(page, 'hydra');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
   /* The defect: a call to action opens nothing. Fails at "call to action 1 pops up another ad". */
   await plant(page, 'ads-cta', () => document.addEventListener('click', (e) => { if ((e.target as Element).closest('.dw-ad-cta')) e.stopImmediatePropagation(); }, true), undefined);
-  for (let spawn = 1; spawn <= 3; spawn++) {
+  for (let spawn = 1; spawn <= 5; spawn++) {
     await windows(page).first().locator('.dw-ad-cta').focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => windows(page).count(), { message: `call to action ${spawn} pops up another ad` }).toBe(total + spawn);
   }
-  await windows(page).first().locator('.dw-ad-cta').focus();
-  await page.keyboard.press('Enter');
-  await frames(page, 4);
-  expect(await windows(page).count(), 'a fourth call to action opens nothing').toBe(total + 3);
   await win.getByRole('button', { name: /^Close / }).focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'the hydra closes' }).toBe(false);
-  expect(await windows(page).count(), 'and nothing popped up').toBe(total + 2);
+  expect(await windows(page).count(), 'and another popped up in its place: no call to action spent a spawn').toBe(total + 5);
+});
+
+/**
+ * A hydra's × opens another ad only while the load's three spawns last, and then only closes. A flock is grown with calls to action (which spend none) until four hydras are up, so the fourth × is pressed for certain.
+ * Poison `ads-hydra-budget`: a hydra's × that opens another ad however many have been spent.
+ */
+test('AdFlock: a hydra\'s × opens another ad three times, and the fourth only closes', async ({ page }) => {
+  test.setTimeout(120_000);
+  const hydras = (): Locator => windows(page).filter({ has: page.locator('.dw-ad-title', { hasText: new RegExp(`^(${DECOYS.hydra.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`) }) });
+  let grown = false;
+  for (let load = 0; load < 8 && !grown; load++) { /* each load its own seed, since a load's hand and spawns are the seed's */
+    await open(page, ADS, DESK, `hydras-${load}`);
+    await landed(page);
+    for (let press = 0; press < 6 && (await hydras().count()) < 4; press++) {
+      const was = await windows(page).count();
+      await windows(page).first().locator('.dw-ad-cta').focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => windows(page).count()).toBe(was + 1);
+    }
+    grown = (await hydras().count()) >= 4;
+  }
+  expect(grown, 'a seed grew four hydras in eight tries').toBe(true);
+  /* The defect: a hydra's × opens another ad past the spawns too (from the fourth press on, a press on another window's call to action follows it). Fails at "the fourth × only closes". */
+  await plant(page, 'ads-hydra-budget', () => { let presses = 0; document.addEventListener('click', (e) => { if ((e.target as Element).closest('.dw-ad-x') && ++presses > 3) setTimeout(() => (document.querySelector('.dw-ad-cta') as HTMLElement | null)?.click(), 0); }, true); }, undefined);
+  for (let press = 1; press <= 4; press++) {
+    const was = await windows(page).count();
+    const x = hydras().first().getByRole('button', { name: /^Close / });
+    await x.focus();
+    await page.keyboard.press('Enter');
+    if (press <= 3) await expect.poll(() => windows(page).count(), { message: `hydra × ${press} opens another ad in its place`, timeout: 4000 }).toBe(was);
+    else { await frames(page, 6); expect(await windows(page).count(), 'the fourth × only closes').toBe(was - 1); }
+  }
 });
 
 test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it', async ({ page }) => {

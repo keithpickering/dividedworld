@@ -23,10 +23,11 @@ test('TOY_ADS is four ads, wigglers, keygen, punch, duck, with every field strin
   assert.deepEqual(TOY_ADS, EXPECTED_TOY_ADS);
 });
 
-test("dealt('dev') is ADS less its wigglers, then TOY_ADS: fourteen ads", () => {
+test("dealt('dev') is ADS, the fourteen, the toy ads last", () => {
   const got = dealt('dev');
   assert.equal(got.length, 14);
-  assert.deepEqual(got, [...ADS.filter((a) => a.key !== 'wigglers'), ...TOY_ADS]);
+  assert.deepEqual(got, ADS);
+  assert.deepEqual(got.slice(-TOY_ADS.length), TOY_ADS);
 });
 
 test("dealt('dev') has exactly one ad keyed wigglers, a wiggler toy, and no ad says Caterpillar", () => {

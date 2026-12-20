@@ -13,6 +13,8 @@
 }
 .dw-adflock-layer {
   position: absolute;
+  /* Its own stacking context: the windows' levels (their place in the list, however many a hydra has opened) stay inside it, under the air layer. */
+  z-index: 1;
   overflow: hidden;
   pointer-events: none;
 }
@@ -20,6 +22,8 @@
 /* The air layer (Effect.tsx): placed as the flock layer is and never clipped, so a toy that leaves its window (the Wiggler) flies out of the post. It takes no pointer. */
 .dw-adflock-air {
   position: absolute;
+  /* Above every window (the flock layer is one level, 1) and under the row's own levels, which start at 100. */
+  z-index: 2;
   overflow: visible;
   pointer-events: none;
 }
@@ -63,6 +67,26 @@
 .dw-ad-chat .dw-ad-tb { background: #1f6f4a; border-radius: 9px 9px 0 0; }
 .dw-ad-keygen .dw-ad-tb { background: linear-gradient(90deg, #1a0033, #3a0a6a); color: #f6f; }
 .dw-ad-slick .dw-ad-tb { background: #fff; color: #595959; font-weight: normal; border-bottom: 1px solid #eee; border-radius: 5px 5px 0 0; }
+/* The arrow keys' hint: a few words on the title bar, drawn only while the bar has keyboard focus (a pointer's press shows none). Each look gives it a chip in its own palette (classic's silver bevel, loud's yellow, chat's green on
+ * white, keygen's mint on black, slick's gray), a pair that holds 4.5:1, since a bar's gradient may not. */
+.dw-ad-hint {
+  display: none;
+  flex: none;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: normal;
+  line-height: 14px;
+  white-space: nowrap;
+  background: #c0c0c0;
+  color: #000;
+  border: 1px solid;
+  border-color: #fff #404040 #404040 #fff;
+}
+.dw-ad-tb:focus-visible .dw-ad-hint { display: inline-block; }
+.dw-ad-loud .dw-ad-hint { background: #ff0; color: #000; border-color: #000; }
+.dw-ad-chat .dw-ad-hint { background: #fff; color: #1f6f4a; border: 0; border-radius: 7px; }
+.dw-ad-keygen .dw-ad-hint { background: #05050c; color: #cfe; border-color: #6b6bff; }
+.dw-ad-slick .dw-ad-hint { background: #f2f2f2; color: #595959; border: 0; border-radius: 3px; }
 .dw-ad-title {
   flex: 1;
   min-width: 0;
