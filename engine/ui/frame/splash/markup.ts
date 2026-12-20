@@ -15,15 +15,15 @@ const svg = (children: string, cls = ''): string =>
   `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 16 16" aria-hidden="true" focusable="false">${children}</svg>`;
 
 const ICON = {
-  back: svg('<circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20"/><path d="M9.5 4 5.5 8l4 4" fill="none" stroke="#fff" stroke-width="2.2"/>'),
-  forward: svg('<circle cx="8" cy="8" r="7" fill="#2f9e3a" stroke="#1b5e20"/><path d="m6.5 4 4 4-4 4" fill="none" stroke="#fff" stroke-width="2.2"/>'),
-  stop: svg('<rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="#d23a2a" stroke="#7a1a10"/><path d="m5 5 6 6M11 5l-6 6" stroke="#fff" stroke-width="2"/>'),
-  refresh: svg('<path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="#2a7ad2" stroke-width="2"/><path d="M13.5 1.5v4h-4z" fill="#2a7ad2"/>'),
+  back: svg('<circle cx="8" cy="8" r="7.5" fill="#1b5e20"/><circle cx="8" cy="8" r="6.5" fill="#2f9e3a"/><path d="M3.2 6.6A5 5 0 0 1 9.4 2.4" fill="none" stroke="#7ed36f" stroke-width="1.4" stroke-linecap="round"/><path d="M3.5 8 8 3.8v2.7h4.5v3H8v2.7z" fill="#fff" stroke="#1b5e20" stroke-width=".6" stroke-linejoin="round"/>'),
+  forward: svg('<circle cx="8" cy="8" r="7.5" fill="#1b5e20"/><circle cx="8" cy="8" r="6.5" fill="#2f9e3a"/><path d="M3.2 6.6A5 5 0 0 1 9.4 2.4" fill="none" stroke="#7ed36f" stroke-width="1.4" stroke-linecap="round"/><path d="M3.5 8 8 3.8v2.7h4.5v3H8v2.7z" transform="matrix(-1 0 0 1 16 0)" fill="#fff" stroke="#1b5e20" stroke-width=".6" stroke-linejoin="round"/>'),
+  stop: svg('<path d="M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2z" fill="#d23a2a" stroke="#7a1a10"/><path d="M2.6 5.6 5.6 2.6h4.6" fill="none" stroke="#f28a74"/><path d="m5.2 5.2 5.6 5.6m0-5.6-5.6 5.6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
+  refresh: svg('<path d="M2.5 1.5h7l3 3v10h-10z" fill="#fff" stroke="#555"/><path d="M9.5 1.5v3h3" fill="#ddd" stroke="#555"/><path d="M4.8 9.4a3 3 0 0 1 5.3-1.8" fill="none" stroke="#2f9e3a" stroke-width="1.6"/><path d="m11.6 5.6-.2 3.6-3.3-1.2z" fill="#2f9e3a"/><path d="M10.2 10.6a3 3 0 0 1-5.3 1.8" fill="none" stroke="#2a7ad2" stroke-width="1.6"/><path d="m3.4 14.4.2-3.6 3.3 1.2z" fill="#2a7ad2"/>'),
   full: svg('<rect x="4.5" y="4.5" width="7" height="7" fill="#cfe6ff" stroke="#2a5a92"/><path d="M1.5 5v-3.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" fill="none" stroke="#2a5a92" stroke-width="1.6"/>'),
-  home: svg('<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="#e8b23a" stroke="#7a5a10"/>'),
-  search: svg('<circle cx="6.5" cy="6.5" r="4.5" fill="#cfe6ff" stroke="#2a5a92" stroke-width="1.6"/><path d="m10 10 4.5 4.5" stroke="#7a5a10" stroke-width="2.4"/>'),
+  home: svg('<path d="M3.5 7.5h9v7h-9z" fill="#f4e7b8" stroke="#7a5a10"/><path d="M6.5 10.5h3v4h-3z" fill="#7a5a10"/><path d="M10.5 2h2v4l-2-2z" fill="#c8452f" stroke="#7a1a10" stroke-width=".8"/><path d="M.8 8.4 8 1.4l7.2 7z" fill="#c8452f" stroke="#7a1a10" stroke-linejoin="round"/><path d="M3 7.6 8 2.8" stroke="#f28a74"/>'),
+  search: svg('<path d="m10.2 10.2 4.3 4.3" stroke="#7a5a10" stroke-width="3" stroke-linecap="round"/><path d="m10.6 10.6 3.4 3.4" stroke="#e8b23a" stroke-width="1.2" stroke-linecap="round"/><circle cx="6.5" cy="6.5" r="5" fill="#cfe6ff" stroke="#555" stroke-width="1.6"/><path d="M3.8 6.6a2.8 2.8 0 0 1 2.7-2.8" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>'),
   page: svg('<path d="M3 1.5h7l3 3v10H3z" fill="#fff" stroke="#555"/><path d="M10 1.5v3h3" fill="#ddd" stroke="#555"/><path d="M5 7h6M5 9h6M5 11h4" stroke="#2a5a92"/>'),
-  go: svg('<path d="M2 6h7V2.5L14.5 8 9 13.5V10H2z" fill="#2f9e3a" stroke="#1b5e20"/>'),
+  go: svg('<rect x="1" y="1" width="14" height="14" rx="2" fill="#1b5e20"/><rect x="2" y="2" width="12" height="12" rx="1.5" fill="#2f9e3a"/><path d="M3 6V4a1 1 0 0 1 1-1h7" fill="none" stroke="#7ed36f" stroke-width="1.2" stroke-linecap="round"/><path d="M3.5 8 8 3.8v2.7h4.5v3H8v2.7z" transform="matrix(-1 0 0 1 16 0)" fill="#fff" stroke="#1b5e20" stroke-width=".6" stroke-linejoin="round"/>'),
   zone: svg(ZONE_GLOBE_INNER),
 };
 

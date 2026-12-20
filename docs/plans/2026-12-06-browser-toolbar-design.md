@@ -47,8 +47,13 @@ type is 11px Tahoma, falling back to Verdana, the board's own face.
 **Changed by the owner's word** (2026-12-06, after seeing it built): the toolbar keeps the classic gray in every theme.
 "I think the background color pulls most of the weight for period accuracy." The dark mode's darker bar did not read
 at once as an old browser. So the face, its bevels and the meter's navy fill are Windows Classic's in light and dark
-alike, with a white Address well, white panes and black words, and the page under it keeps its theme. The icons stay
-as built; an IE4/5-style monochrome set was mocked (`docs/research/2026-12-06-browser-toolbar/icons/`) and set aside.
+alike, with a white Address well, white panes and black words, and the page under it keeps its theme. An IE4/5-style
+monochrome set was mocked (`docs/research/2026-12-06-browser-toolbar/icons/`) and set aside.
+
+**Changed by the owner's word** (2026-12-20): the icons are redrawn in IE5's manner, still SVG and in color: a dark
+edge, a flat fill and a light edge at the top left; Stop a red octagon, Refresh a page with curled arrows, Home a
+red-roofed house, Search a magnifier with a glint. Back, Forward and Go keep IE6's round and tiled green, the buttons
+the owner remembers from IE6. They stay gray at rest and take their color when pointed at or focused, as IE5's did.
 
 As the window narrows:
 - at 1100px the buttons lose their words;

@@ -41,17 +41,28 @@ import './toolbar.css';
 
 const svg = (children: ReactNode) => <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">{children}</svg>;
 
+/* The icons in the manner of IE5's (Back, Forward and Go in IE6's round and tiled green): a dark edge, a flat fill, a light
+ * edge at the top left. They are drawn in full color and shown gray at rest; pointing at or focusing a button colors its
+ * icon (toolbar.css), as IE5's toolbar did. The first-load splash draws the same icons from literals (splash/markup.ts). */
+const ARROW = 'M3.5 8 8 3.8v2.7h4.5v3H8v2.7z';
+const ROUND = <><circle cx="8" cy="8" r="7.5" fill="var(--kb-tb-green-edge)" /><circle cx="8" cy="8" r="6.5" fill="var(--kb-tb-green)" /><path d="M3.2 6.6A5 5 0 0 1 9.4 2.4" fill="none" stroke="var(--kb-tb-green-hi)" strokeWidth="1.4" strokeLinecap="round" /></>;
+const arrow = (right: boolean) => <path d={ARROW} transform={right ? 'matrix(-1 0 0 1 16 0)' : undefined} fill="var(--kb-tb-white)" stroke="var(--kb-tb-green-edge)" strokeWidth=".6" strokeLinejoin="round" />;
+const PAPER = <><path d="M3 1.5h7l3 3v10H3z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="M10 1.5v3h3" fill="var(--kb-tb-fold)" stroke="var(--kb-tb-paper-edge)" /></>;
+
 const ICON = {
-  back: svg(<><circle cx="8" cy="8" r="7" fill="var(--kb-tb-green)" stroke="var(--kb-tb-green-edge)" /><path d="M9.5 4 5.5 8l4 4" fill="none" stroke="var(--kb-tb-white)" strokeWidth="2.2" /></>),
-  forward: svg(<><circle cx="8" cy="8" r="7" fill="var(--kb-tb-green)" stroke="var(--kb-tb-green-edge)" /><path d="m6.5 4 4 4-4 4" fill="none" stroke="var(--kb-tb-white)" strokeWidth="2.2" /></>),
-  stop: svg(<><rect x="1.5" y="1.5" width="13" height="13" rx="2" fill="var(--kb-tb-red)" stroke="var(--kb-tb-red-edge)" /><path d="m5 5 6 6M11 5l-6 6" stroke="var(--kb-tb-white)" strokeWidth="2" /></>),
-  refresh: svg(<><path d="M13 8a5 5 0 1 1-1.6-3.7" fill="none" stroke="var(--kb-tb-blue)" strokeWidth="2" /><path d="M13.5 1.5v4h-4z" fill="var(--kb-tb-blue)" /></>),
-  /* A window with four corner brackets pointing out, the period's full-screen glyph. */
-  home: svg(<path d="M8 1.5 1.5 7.5H3.5v7h3.5v-4h2v4h3.5v-7h2z" fill="var(--kb-tb-gold)" stroke="var(--kb-tb-gold-edge)" />),
-  search: svg(<><circle cx="6.5" cy="6.5" r="4.5" fill="var(--kb-tb-glass)" stroke="var(--kb-tb-blue-edge)" strokeWidth="1.6" /><path d="m10 10 4.5 4.5" stroke="var(--kb-tb-gold-edge)" strokeWidth="2.4" /></>),
-  page: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="M10 1.5v3h3" fill="var(--kb-tb-fold)" stroke="var(--kb-tb-paper-edge)" /><path d="M5 7h6M5 9h6M5 11h4" stroke="var(--kb-tb-blue-edge)" /></>),
-  go: svg(<path d="M2 6h7V2.5L14.5 8 9 13.5V10H2z" fill="var(--kb-tb-green)" stroke="var(--kb-tb-green-edge)" />),
-  done: svg(<><path d="M3 1.5h7l3 3v10H3z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="m5 9 2 2 4-5" fill="none" stroke="var(--kb-tb-green)" strokeWidth="1.8" /></>),
+  back: svg(<>{ROUND}{arrow(false)}</>),
+  forward: svg(<>{ROUND}{arrow(true)}</>),
+  stop: svg(<><path d="M5.2 1.5h5.6l3.7 3.7v5.6l-3.7 3.7H5.2l-3.7-3.7V5.2z" fill="var(--kb-tb-red)" stroke="var(--kb-tb-red-edge)" /><path d="M2.6 5.6 5.6 2.6h4.6" fill="none" stroke="var(--kb-tb-red-hi)" /><path d="m5.2 5.2 5.6 5.6m0-5.6-5.6 5.6" stroke="var(--kb-tb-white)" strokeWidth="2" strokeLinecap="round" /></>),
+  /* A page with two curled arrows over it. */
+  refresh: svg(<><path d="M2.5 1.5h7l3 3v10h-10z" fill="var(--kb-tb-white)" stroke="var(--kb-tb-paper-edge)" /><path d="M9.5 1.5v3h3" fill="var(--kb-tb-fold)" stroke="var(--kb-tb-paper-edge)" /><path d="M4.8 9.4a3 3 0 0 1 5.3-1.8" fill="none" stroke="var(--kb-tb-green)" strokeWidth="1.6" /><path d="m11.6 5.6-.2 3.6-3.3-1.2z" fill="var(--kb-tb-green)" /><path d="M10.2 10.6a3 3 0 0 1-5.3 1.8" fill="none" stroke="var(--kb-tb-blue)" strokeWidth="1.6" /><path d="m3.4 14.4.2-3.6 3.3 1.2z" fill="var(--kb-tb-blue)" /></>),
+  /* A house with a red roof, a chimney and a door. */
+  home: svg(<><path d="M3.5 7.5h9v7h-9z" fill="var(--kb-tb-wall)" stroke="var(--kb-tb-gold-edge)" /><path d="M6.5 10.5h3v4h-3z" fill="var(--kb-tb-gold-edge)" /><path d="M10.5 2h2v4l-2-2z" fill="var(--kb-tb-roof)" stroke="var(--kb-tb-red-edge)" strokeWidth=".8" /><path d="M.8 8.4 8 1.4l7.2 7z" fill="var(--kb-tb-roof)" stroke="var(--kb-tb-red-edge)" strokeLinejoin="round" /><path d="M3 7.6 8 2.8" stroke="var(--kb-tb-red-hi)" /></>),
+  /* A magnifier with a glint on its lens and a gold handle. */
+  search: svg(<><path d="m10.2 10.2 4.3 4.3" stroke="var(--kb-tb-gold-edge)" strokeWidth="3" strokeLinecap="round" /><path d="m10.6 10.6 3.4 3.4" stroke="var(--kb-tb-gold)" strokeWidth="1.2" strokeLinecap="round" /><circle cx="6.5" cy="6.5" r="5" fill="var(--kb-tb-glass)" stroke="var(--kb-tb-paper-edge)" strokeWidth="1.6" /><path d="M3.8 6.6a2.8 2.8 0 0 1 2.7-2.8" fill="none" stroke="var(--kb-tb-white)" strokeWidth="1.3" strokeLinecap="round" /></>),
+  page: svg(<>{PAPER}<path d="M5 7h6M5 9h6M5 11h4" stroke="var(--kb-tb-blue-edge)" /></>),
+  /* A green tile with Forward's arrow. */
+  go: svg(<><rect x="1" y="1" width="14" height="14" rx="2" fill="var(--kb-tb-green-edge)" /><rect x="2" y="2" width="12" height="12" rx="1.5" fill="var(--kb-tb-green)" /><path d="M3 6V4a1 1 0 0 1 1-1h7" fill="none" stroke="var(--kb-tb-green-hi)" strokeWidth="1.2" strokeLinecap="round" />{arrow(true)}</>),
+  done: svg(<>{PAPER}<path d="m5 9 2 2 4-5" fill="none" stroke="var(--kb-tb-green)" strokeWidth="1.8" /></>),
 };
 
 /* The zone's Earth: its drawing is zone-globe.ts's, shared with the first-load splash. */
