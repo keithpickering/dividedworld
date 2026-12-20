@@ -34,7 +34,7 @@ import { WHERE } from '../../../../engine/ui/where.ts';
 import { seeded } from '../seeded.ts';
 import { frameTime } from '../steel-chair/clock.ts';
 import { lidArcOf, lidAt, type LidArc } from '../steel-chair/lid.ts';
-import { STATE_CLEARED, STATE_COVERED, ENDS, LENS_REPORT } from './words.ts';
+import { STATE_CLEARED, STATE_COVERED, ENDS } from './words.ts';
 import { dealt, type Ad, type Alert, type Toy, type Track } from './ads.ts';
 import { arrivalTimes } from './arrival.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
@@ -366,7 +366,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const view = useMemo<CardView | null>(() => {
     if (still) return null;
     const state = covered ? STATE_COVERED : wins === null || open.length > 0 || waiting.length > 0 ? upWords(open.length) : STATE_CLEARED;
-    return { progress: null, state, ends: ENDS, yours: !covered && open.length > 0, controls: [], notes: {}, report: LENS_REPORT };
+    return { progress: null, state, ends: ENDS, yours: !covered && open.length > 0, controls: [], notes: {} };
   }, [still, covered, wins === null, waiting.length > 0, open.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { show(view); return () => show(null); }, [view, show]);
 

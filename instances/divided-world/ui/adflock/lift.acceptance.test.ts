@@ -1,12 +1,12 @@
 /**
  * Acceptance tests for the lift (Task 10): with `adflock-toys` lifted the toy ads are in the deal where deployed, the placeholder
- * wigglers is the Wigglers, the flag is gone, and the Lens's report says what the toys and music are.
+ * wigglers is the Wigglers, the flag is gone, and the Lens has no report.
  * Boundary: instances/divided-world/ui/adflock/ads.ts, instances/divided-world/ui/adflock/words.ts, instances/divided-world/flags.ts.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dealt } from './ads.ts';
-import { LENS_REPORT } from './words.ts';
+import * as words from './words.ts';
 import { dividedWorldFlags } from '../../flags.ts';
 
 /* The flag is read through a loose type: once lifted it is no name of the registry. */
@@ -36,9 +36,7 @@ test('the adflock-toys flag is lifted: no longer in the registry, and the keygen
   assert.ok(dealt('deployed').some((a) => a.key === 'keygen'));
 });
 
-test("the Lens's report ends with what the toys and the music are, and that Game sounds turns them off", () => {
-  assert.ok(
-    LENS_REPORT.endsWith('Some ads hold a toy, and some play music while they are open and on screen. The Game sounds setting turns their sounds off. Closing an ad ends its toy and its music.'),
-    LENS_REPORT,
-  );
+test("AdFlock's words export no Lens report: the Lens reads only its state and its ends", () => {
+  assert.equal('LENS_REPORT' in words, false);
+  assert.deepEqual(Object.keys(words).sort(), ['ENDS', 'STATE_CLEARED', 'STATE_COVERED']);
 });

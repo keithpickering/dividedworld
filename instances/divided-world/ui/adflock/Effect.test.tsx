@@ -469,7 +469,7 @@ describe('AdFlock: what it says', () => {
     expect(viewProblems(view, { holds: false, covers: true })).toEqual([]);
     expect(view.state).toBe('1 ad up');
     expect(view.ends).toMatch(/drag/iu);
-    expect(view.report).toMatch(/close/iu);
+    expect(view.report, 'the Lens has no report to read').toBeUndefined();
     fireEvent.click(closeOf(windows()[0]!));
     fireEvent.click(closeOf(windows()[0]!));
     fireEvent.click(closeOf(windows()[0]!));
