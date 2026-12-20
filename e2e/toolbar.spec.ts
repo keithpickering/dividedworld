@@ -182,6 +182,17 @@ test('the ▾ is a raised button at rest and a pressed one while its list is ope
   expect([open.w, open.h]).toEqual([24, 24]);
 });
 
+/* The ▼ is Windows Classic's 7 by 4 arrow, small inside its 24 by 24 button, at every width: the page icon's 1rem is the page icon's alone. */
+for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['phone', { width: 390, height: 780 }]] as const) {
+  test(`the ▼ is drawn 7 by 4 inside its button (${label})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openThread(page, 100);
+    const arrow = page.getByRole('button', { name: 'Recent pages' }).locator('svg');
+    const r = await arrow.evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; });
+    expect(r).toEqual([7, 4]);
+  });
+}
+
 /* Full Screen moved from the toolbar to the title bar's Maximize (docs/plans/2026-12-10-window-titlebar-design.md); e2e/titlebar.spec.ts holds that it enters full screen. */
 test('Full Screen is the title bar\'s Maximize in Chromium, and it is a real button', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'the Fullscreen API is the browser\'s: Chromium is the one this run holds');

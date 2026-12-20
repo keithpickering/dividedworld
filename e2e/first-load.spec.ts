@@ -161,6 +161,8 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     await expect(page.locator('.kb-splash-meter')).toBeHidden();
     await expect(drawn.getByRole('progressbar', { name: 'Loading the page' })).toBeVisible();
     if (size.width > 860) await expect(drawn.locator('.kb-splash-tb-status-text')).toContainText('Opening page');
+    /* The drawn ▼ is the real toolbar's 7 by 4, not the page icon's 1rem. */
+    expect(await drawn.locator('.kb-splash-tb-drop svg').evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; })).toEqual([7, 4]);
     /* The window's two bars (docs/plans/2026-12-10-window-titlebar-design.md): the title bar at the window's top, and the toolbar directly under it (the title bar's 18px, and 26px on a phone, 560px and narrower). On a phone the title bar is in the page's flow and the toolbar sticks under it: at rest, the same boxes. */
     const drawnTitle = page.locator('.kb-splash-titlebar');
     await expect(drawnTitle).toBeVisible();

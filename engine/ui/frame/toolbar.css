@@ -76,7 +76,7 @@
 .kb-tb-well { border: 1px solid; border-color: var(--kb-meter-lo) var(--kb-meter-hi) var(--kb-meter-hi) var(--kb-meter-lo); box-shadow: inset 1px 1px 0 var(--kb-meter-dark); }
 .kb-tb-addr-label { padding: 0 4px 0 2px; }
 .kb-tb-addr { flex: 3 1 22em; min-width: 8em; display: flex; align-items: center; height: 1.625rem; background: var(--kb-tb-white); padding: 0 0 0 3px; gap: 3px; margin: 0; }
-.kb-tb-addr svg { flex: none; width: 1rem; height: 1rem; }
+.kb-tb-addr > svg { flex: none; width: 1rem; height: 1rem; }
 .kb-tb-addr input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0 2px; background: transparent; color: var(--kb-tb-black); font: inherit; }
 .kb-tb-addr input::selection { background: var(--kb-meter-fill); color: var(--kb-tb-white); }
 /* The focus ring is the input's own (not its well's), so the control that holds focus is the one that shows it, to a reader and to e2e/focus.ts, which asks the focused element. It sits inside the well, clear of the ▾. */

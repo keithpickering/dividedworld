@@ -360,7 +360,7 @@ html.kb-splash-fs .kb-splash-tb-fs {
   gap: 3px;
 }
 
-.kb-splash-tb-addr svg {
+.kb-splash-tb-addr > svg {
   flex: none;
   width: calc(var(--kb-splash-rem, 16px) * 1);
   height: calc(var(--kb-splash-rem, 16px) * 1);
