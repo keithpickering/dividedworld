@@ -3,7 +3,7 @@
  * the mockup they are set against is docs/research/2026-10-31-marks-and-the-lens/, whose three shots are `rest.png`, `lens.png`
  * and `held.png`): post #41 of the boards fixture, carrying four plays of two cards, three Whoops! layers (Mrs. Hooligan's magenta
  * under Pipewrench's orange under Gloomba's yellow, the top one's wash 18% done) and one Stick Around by a character with a very
- * long name. `WashedCleanAsItLanded` is #41 washed clean by its author with the top play's moment shown from its Lens row (As it landed). No board draws these. Open each at 1440 by 1120, and its `Phone` twin at 390 by 844.
+ * long name. `WashedCleanAsItLanded` is #41 washed clean by its author with the top play's moment shown from its Lens row (As it landed). `AsItLandedLoading` is `LensWhoopsWho` with the top play's As it landed pressed and its moment's read never answering, so the tile stays busy (its label hidden, its loader centered). No board draws these. Open each at 1440 by 1120, and its `Phone` twin at 390 by 844.
  *
  * `reader` is a player who wrote none of the thread (a new account with one character, signed in before the thread is read);
  * `author` is the moment's own player, who wrote #41 and so is never held and may wash its ink. `Rest` is the page as it opens,
@@ -169,17 +169,25 @@ function Look({ post, open, who, landed = false }: { readonly post: number; read
   return null;
 }
 
-interface Props { readonly viewer: Viewer; readonly open: Open; readonly who: boolean; readonly landed?: boolean; readonly five?: boolean; readonly ended?: boolean }
+interface Props { readonly viewer: Viewer; readonly open: Open; readonly who: boolean; readonly landed?: boolean; readonly five?: boolean; readonly ended?: boolean; readonly unanswered?: boolean }
 
-function Post({ viewer, open, who, landed = false, five = false, ended = false }: Props) {
-  const { instance } = useKayfa();
+function Post({ viewer, open, who, landed = false, five = false, ended = false, unanswered = false }: Props) {
+  const { api, instance } = useKayfa();
+  /* A moment's read that never answers keeps the pressed As it landed busy; the world's own read is put back when the story goes. */
+  useEffect(() => {
+    if (!unanswered) return;
+    const fake = api as Fake;
+    const real = fake.playMoment;
+    fake.playMoment = () => new Promise(() => {});
+    return () => { fake.playMoment = real; };
+  }, [api, unanswered]);
   const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
   const ready = useSeeded(thread, viewer, 41, true, landed, five, ended);
   const card = open === 'none' ? null : cardOf(instance.cards, open === 'whoops' ? WHOOPS : STICK_AROUND).key;
   const stage: HoldStageValue = { mode: 'thread' };
   return (
     <Frame>
-      <Look post={41} open={card} who={who} landed={landed} />
+      <Look post={41} open={card} who={who} landed={landed || unanswered} />
       <HoldStage.Provider value={stage}>
         {thread && ready ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}
       </HoldStage.Provider>
@@ -237,6 +245,8 @@ export const RestAuthor: Story = { args: { viewer: 'author', open: 'none', who: 
 export const LensWhoops: Story = { args: { viewer: 'reader', open: 'whoops', who: false } };
 /** The Lens on Whoops!'s tab, Who unfolded (the mockup's `lens.png`). */
 export const LensWhoopsWho: Story = { args: { viewer: 'reader', open: 'whoops', who: true } };
+/** `LensWhoopsWho` with the top play's As it landed pressed and its moment's read never answering: the tile stays busy, its label hidden and its loader centered in the width the label keeps. */
+export const AsItLandedLoading: Story = { args: { viewer: 'reader', open: 'whoops', who: true, unanswered: true } };
 /** The Lens on Stick Around's tab, Who folded. */
 export const LensStickAround: Story = { args: { viewer: 'reader', open: 'stick-around', who: false } };
 /** The Lens on Stick Around's tab, Who unfolded: the long name in its one row. */
