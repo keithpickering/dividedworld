@@ -104,10 +104,12 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
   }, [frameBox, bare, edgeInk]);
   /* What is said of the play in the box's foot (what became of it, what else was on the post then, what was not recorded), and not that nothing done here is saved: the plate says that. Nothing to say, no list. */
   const hasLines = read === 'read' && !bare && listInto !== undefined && (own !== null || named.length > 0 || unrecorded);
+  /* The slot keeps the page where a reader toggles the moment; a content frame's plate is never toggled (it comes and goes with the box), so it keeps nothing (#2110). */
+  const keep = (slot?.keep ?? false) && !content;
   const plate = (
     <MomentPlate
       label={label} at={at} status={status} reset={reset} back={back ? (from) => backToNow(from, play, back) : undefined} backLabel={backLabel}
-      note={!bare} run={run} ink={edgeInk} keep={slot?.keep ?? false}
+      note={!bare} run={run} ink={edgeInk} keep={keep}
     />
   );
   return (

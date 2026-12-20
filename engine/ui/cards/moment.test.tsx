@@ -1026,6 +1026,19 @@ describe('the frame with a slot', () => {
       expect(slot.frame.style.getPropertyValue('--kb-moment-ink')).toBe('');
     });
 
+    test('a slot that keeps the page does not hand keep to a content frame\'s plate: nothing toggles it, so it scrolls nothing and leaves the page\'s anchor alone (#2110)', async () => {
+      const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40);
+      const page = (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+      const slot = slotOf(true);
+      const shownBox = contentFrame(slot, null);
+      await within(slot.plate).findByRole('group');
+      expect(page.style.overflowAnchor).not.toBe('none');
+      shownBox.unmount();
+      expect(scroll).not.toHaveBeenCalled();
+      height.mockRestore(); scroll.mockRestore();
+    });
+
     test('the foot, where one is given, gets what became of the play, what else was on the post and what was not recorded, and not the plate\'s note', () => {
       const slot = slotOf();
       const foot = document.createElement('div');
