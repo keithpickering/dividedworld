@@ -103,7 +103,9 @@ import { Pane } from '../glass/Pane.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { holdSmoke } from '../glass/smoke-hold.ts';
-import { useCue, useWarmCues } from '../glass/useCue.ts';
+import { useCue, useFill, useWarmCues } from '../glass/useCue.ts';
+import { playFills } from '../glass/fills.ts';
+import { handTicks } from './hand-ticks.ts';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { useBoard } from '../glass/useBoard.ts';
@@ -461,11 +463,12 @@ export function Hud() {
    */
   const feel = useFeel(ui.glass.motion);
   const cue = useCue();
+  const fill = useFill();
   /*
    * Fetched ahead: the glass's arrival, `menu.open`, on every board, because the glass page plays it as it mounts, too late to fetch it then; and the
-   * drawer's two notes (below), for a signed-in HUD only, since a signed-out one has no hand.
+   * drawer's two notes and the deal's tick (below), for a signed-in HUD only, since a signed-out one has no hand.
    */
-  useWarmCues(signedIn ? ['menu.open', 'pane.open', 'pane.close'] : ['menu.open']);
+  useWarmCues(signedIn ? ['menu.open', 'pane.open', 'pane.close', 'fill.text'] : ['menu.open']);
   const [drawerLeaving, setDrawerLeaving] = useState(false);
   /* Marked in the render that closes it (state set while rendering is re-rendered before it commits), so no commit ever hides the drawer that is about to play out, and it is measured where it stands. */
   const [shownOpen, setShownOpen] = useState(handOpen);
@@ -531,6 +534,8 @@ export function Hud() {
     /* Each card deals from the hand button and gathers back into it (motion.ts `fanDeal`), on its own `li`. On the Main board the drawer's box plays nothing; on the phone it plays the sheet's `overlay` around them. */
     const delays = stagger(feel, cards.length);
     const runs: Stop[] = [];
+    /* The deal ticks on its cards' beats, and the gather on the same ones (last card first, but the beats are the same): one chain, ended by the next run or the unmount through `runs`. Nothing ends it of itself, so its `ended` never settles. */
+    runs.push(playFills({ fills: handTicks(delays), ended: new Promise<void>(() => {}) }, fill));
     let left = cards.length;
     /*
      * The close is done when the last card's gather and, on the phone, the sheet's exit have ended. Each ends on an animation frame (glass/play.ts), and the

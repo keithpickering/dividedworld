@@ -29,7 +29,7 @@ describe.each([true, false])('splashHtml(%s) as parsed', (globe) => {
   test('the zone pane holds only its icon and its words', () => {
     const zone = doc.querySelector('.kb-splash-tb-zone')!;
     expect([...zone.children].map((c) => c.tagName.toLowerCase())).toEqual(['svg', 'span']);
-    expect(zone.textContent!.trim()).toBe('Internet');
+    expect(zone.textContent!.trim()).toBe('Internet zone');
   });
 
   test('#kb-splash holds the words, the meter, the title bar and the toolbar row, and the noscript line is outside it', () => {

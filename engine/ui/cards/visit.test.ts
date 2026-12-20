@@ -59,6 +59,6 @@ describe('the notice a filed visit leaves', () => {
 
 describe('the quiz\'s terms', () => {
   test('say what an answer other than the Mod\'s costs, and that there is no timer', () => {
-    assert.equal(tryTerms('The Clerk', 'Pipewrench', 24, 2), "One try for Pipewrench. An answer other than The Clerk's, and The Clerk visits Pipewrench's next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.");
+    assert.equal(tryTerms('The Clerk', 'Pipewrench', 24, 2), "One try, for whichever of your masks answers first. An answer other than The Clerk's, and The Clerk visits Pipewrench's next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.");
   });
 });

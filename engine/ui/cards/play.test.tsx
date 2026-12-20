@@ -8,7 +8,7 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { isLive, landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -17,12 +17,17 @@ import { sentence } from '../glass/sentence.ts';
 import { LensHost } from './Lens.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey, usePlayer } from '../player.tsx';
-import { usePlay } from './play.tsx';
-import { buildWorld, renderIn, testCutter, testInstance } from '../test-world.tsx';
+import { PlayProvider, usePlay } from './play.tsx';
+import { buildWorld, renderIn, renderInWorld, testCutter, testInstance } from '../test-world.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps, ConfigFormProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 /* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
 vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
@@ -95,9 +100,9 @@ function world(server: Instance = instance) {
 }
 
 /** `hand` is how many postcards the world's player holds: three (two Whoops! and a Stick Around) unless the test dealt more. */
-async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards, on: Instance = instance, hand = 3) {
+async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards, on: Instance = instance, hand = 3, sounds: Partial<typeof CUE_WORLD> = {}) {
   /* The screens on the compiled instance, given the settings the backend reads, as the app gives them (web/src/App.tsx). */
-  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: on, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: on, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
   await screen.findByRole('article', { name: /^Post 4 /u });
   await screen.findByRole('button', { name: new RegExp(`^Hand, ${hand} postcards`, 'u') });
 }
@@ -116,7 +121,8 @@ beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+/* The sound cases set an Interface preference and unlock the mixer; this puts both back even when one of them fails. */
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); resetSound(); });
 
 /* The owner: "why do we have "Play card" in this row at all anymore? It's a game act so it should be Glass": a card is played from the hand, armed, on the glass tile; no post's row offers it. */
 describe('the post offers no "Play card"', () => {
@@ -640,6 +646,51 @@ describe('the play form', () => {
     expect(played.payload).toMatchObject({ card: 'whoops', layer: 1, message: 'you dropped your ink', config: { color: '#19e3ff' } });
   });
 
+  test('the arming sounds once; the play and the put-back that follows it sound neither card.arm nor card.disarm', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const user = userEvent.setup();
+    const w = world();
+    await open(w, cards, instance, 3, CUE_WORLD);
+    await playHere(user, 2);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual(['card.arm:salty']);
+    const form = screen.getByRole('dialog', { name: 'Whoops!' });
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(here(1)).toBeNull();
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual([]);
+  });
+
+  test('an instance swapped after mount is the one arming reads: its card sounds in its new flavor and is named by its new name', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const [first] = instance.cards;
+    const swapped: Instance = { ...instance, cards: [{ ...first!, alignment: 'sweet', name: 'Oops!' }] };
+    function Swap({ children }: { readonly children: ReactNode }) {
+      const k = useKayfa();
+      const [now, setNow] = useState(false);
+      return <KayfaProvider value={{ ...k, instance: now ? swapped : k.instance }}><button type="button" onClick={() => setNow(true)}>swap</button>{children}</KayfaProvider>;
+    }
+    function Pad() {
+      const play = usePlay();
+      return <button type="button" onClick={() => play?.arm('whoops')}>arm it</button>;
+    }
+    const user = userEvent.setup();
+    renderInWorld(<Swap><PlayProvider><Pad /></PlayProvider></Swap>, {
+      instance, ...CUE_WORLD,
+      seed: (fake) => { const me = fake.seed.account('me'); fake.seed.character(me, 'Pipewrench', 'face'); fake.signInAs(me); },
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    await user.click(screen.getByRole('button', { name: 'swap' }));
+    await user.click(screen.getByRole('button', { name: 'arm it' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual(['card.arm:sweet']);
+    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Oops! is armed.');
+    resetSound();
+  });
+
   test.each([
     ['Cancel', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
     /* The window's own Close is in its title bar's "Window" group; the form's is the one in the dialog. */
@@ -1002,10 +1053,10 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
   const sprayRules: CardRules = { ...taggerRules, key: 'spray', name: 'Spray', reaches: ['post', 'character'], canApply: (target, effects, _c, now) => landsOn({ key: 'spray', reaches: ['post', 'character'] }, target, effects, now) };
   const spray: CardUi = { ...tagger, key: 'spray' };
   const withTagger: Instance = { ...instance, cards: [...instance.cards, taggerRules, sprayRules] };
-  async function onPost() {
+  async function onPost(sounds: Partial<typeof CUE_WORLD> = {}) {
     const w = world(withTagger);
     w.fake.seed.cards(w.me, { whoops: 2, 'stick-around': 1, tagger: 2, spray: 1 });
-    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, tagger, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, tagger, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
     await screen.findByRole('article', { name: /^Post 4 /u });
     await screen.findByRole('button', { name: /^Hand, \d postcards?/u });
     return w;
@@ -1105,6 +1156,35 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
     await user.click(within(await screen.findByRole('dialog', { name: 'Leave?' })).getByRole('button', { name: 'Leave' }));
     expect(screen.queryByTestId('compose')).toBeNull();
     expect(within(post(2)).queryByRole('button', { name: 'Play Tagger on post 2' })).toBeNull();
+  });
+
+  test('arming another card while a compose holds work sounds nothing on the press or on Stay, and card.arm (in its flavor) once on Leave, with no card.disarm', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const user = userEvent.setup();
+    await onPost(CUE_WORLD);
+    const flavor = withTagger.cards.find((c) => c.key === 'spray')!.alignment;
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const cards = () => heard().filter((k) => k.startsWith('card.'));
+    await armTagger(user);
+    await user.click(within(post(2)).getByRole('button', { name: 'Play Tagger on post 2' }));
+    await user.click(await screen.findByRole('button', { name: 'Scribble' }));
+    await settle();
+    /* What the first arming sounded is read off here, so the asserts below hear only what follows it. */
+    cards();
+    await user.click(handButton());
+    await user.click(within(drawer()).getAllByRole('button', { name: /^Spray, / })[0]!);
+    await screen.findByRole('dialog', { name: 'Leave?' });
+    await settle();
+    expect(cards()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    await settle();
+    expect(cards()).toEqual([]);
+    await user.click(handButton());
+    await user.click(within(drawer()).getAllByRole('button', { name: /^Spray, / })[0]!);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Leave?' })).getByRole('button', { name: 'Leave' }));
+    await settle();
+    expect(cards()).toEqual([`card.arm:${flavor}`]);
   });
 
   test('a second card replaces the first compose, after the same ask: the other posts offer nothing while one is open', async () => {

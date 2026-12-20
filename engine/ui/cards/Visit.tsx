@@ -8,10 +8,11 @@
  * quiz's answers as full-width buttons, a bribe's price, or a word that a card cast on the thread talks a distraction-weak Mod down); once it is
  * filed, what landed on whom and when it drops off, and Appeal to the author's current mask alone; and "How it went", each Act as a Lens row. What a
  * Mod said is quoted as its words and never written here. There is no timer on the challenge ("An accessible path costs what the obstacle
- * costs"): every control is a button, a try is one per mask, and the result is in a status region.
+ * costs"): every control is a button, a quiz is one try per player and a bribe one per mask (#2089), and the result is in a status region.
  *
  * "A response never proves a private fact": nothing here is computed from who owns a mask. The tab offers a try to the HUD's mask, and Appeal
- * to it when it is the infraction's character, both of which the reader's own screen knows.
+ * to it when it is the infraction's character, both of which the reader's own screen knows; a quiz shows as tried when one of the reader's own
+ * characters answered it, which is the reader's own list read against the visit's public tries.
  */
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
@@ -333,7 +334,13 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
   const topPoints = top ? bands[top.band] : 0;
   const mask = player.hudCharacter && player.hudCharacter.debutedAt !== null && player.hudCharacter.retiredAt === null ? player.hudCharacter : null;
   const tried = mask && story ? story.attempts.find((a) => a.character === mask.id) ?? null : null;
-  const earlier = tried === null ? '' : tried.payload['succeeded'] === true ? `${mask!.name} tried this visit and got past ${mod}.` : `${mask!.name} tried this visit and was wrong.`;
+  /* A quiz is one try for the player, not the mask: when this mask has not answered but another of the player's own has, the quiz shows as tried. Read from the player's own list, never the server. */
+  const quizOn = visit.challenge.kind === 'quiz' && !('pending' in visit.challenge);
+  const sibling = quizOn && mask && tried === null && !taken.has(mask.id)
+    ? player.characters.filter((c) => c.id !== mask.id).find((c) => taken.has(c.id) || (story?.attempts.some((a) => a.character === c.id) ?? false)) ?? null
+    : null;
+  const siblingAnswer = sibling === null ? null : taken.has(sibling.id) ? taken.get(sibling.id) ?? null : story?.attempts.find((a) => a.character === sibling.id)?.payload['answer'];
+  const earlier = sibling !== null ? `You already answered this quiz with ${sibling.name}.` : tried === null ? '' : tried.payload['succeeded'] === true ? `${mask!.name} tried this visit and got past ${mod}.` : `${mask!.name} tried this visit and was wrong.`;
 
   const attempt = async (answer: string | null) => {
     if (!mask || busy) return;
@@ -409,7 +416,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
         {state === 'filed' && appealWaiting && <p className="kb-visit-facts">An appeal of it is waiting to be heard. If it cannot be heard, the fee is refunded.</p>}
       </div>
       {/* Drawn from the story, never the page alone: a visit that ended since the page was read offers no try. */}
-      {state === 'open' && story !== null && <Challenge visit={visit} mod={mod} mask={mask} spent={tried !== null || (mask !== null && taken.has(mask.id))} picked={mask && taken.has(mask.id) ? taken.get(mask.id) ?? null : typeof tried?.payload['answer'] === 'string' ? tried.payload['answer'] : null} onTry={(a) => void attempt(a)} busy={busy} />}
+      {state === 'open' && story !== null && <Challenge visit={visit} mod={mod} mask={mask} spent={tried !== null || sibling !== null || (mask !== null && taken.has(mask.id))} picked={mask && taken.has(mask.id) ? taken.get(mask.id) ?? null : typeof tried?.payload['answer'] === 'string' ? tried.payload['answer'] : typeof siblingAnswer === 'string' ? siblingAnswer : null} onTry={(a) => void attempt(a)} busy={busy} />}
       {/* One live region for the visit: the result of a try stays when the visit it ended is over, and a region that was there before it spoke is announced. */}
       <p role="status" className="kb-visit-result">{result || (state === 'open' ? earlier : '')}</p>
       {appealable && inf && (

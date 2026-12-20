@@ -1049,6 +1049,70 @@ end(0);
     delete process.env.MUTANTS_STAND_IN;
   }
 
+  /* ---- the vitest groups are balanced by weight, a file's test count (#2055) ---- */
+  {
+    const w = (o) => (t) => o[t];
+    /* Round robin over the sorted names deals both heavy files into group 1: [a, c] weighs 200 and [b, d] weighs 2. */
+    const heavy = { 'e/a.test.tsx': 100, 'e/b.test.tsx': 1, 'e/c.test.tsx': 100, 'e/d.test.tsx': 1 };
+    const hv = cm.vitestGroups(Object.keys(heavy), 2, w(heavy));
+    check('vitestGroups: two heavy files that round robin deals together go to different groups', JSON.stringify(hv) === JSON.stringify([['e/a.test.tsx', 'e/b.test.tsx'], ['e/c.test.tsx', 'e/d.test.tsx']]), JSON.stringify(hv));
+    /* Heaviest first, each to the lightest group: e (10) to group 1, then d, c, b and a to group 2 (4, 7, 9, 10). */
+    const lpt = { a: 1, b: 2, c: 3, d: 4, e: 10 };
+    const lp = cm.vitestGroups(['c', 'a', 'e', 'b', 'd'], 2, w(lpt));
+    check('vitestGroups: the heaviest file first, each to the lightest group, each group in path order', JSON.stringify(lp) === JSON.stringify([['e'], ['a', 'b', 'c', 'd']]), JSON.stringify(lp));
+    /* Ties: equal weights go in path order, and a file goes to the lowest-numbered of the lightest groups, which is round robin. */
+    const eq = cm.vitestGroups(['c', 'a', 'b', 'e', 'd'], 2, () => 7);
+    check('vitestGroups: equal weights deal as round robin over the sorted names, as with no weights', JSON.stringify(eq) === JSON.stringify([['a', 'c', 'e'], ['b', 'd']]) && JSON.stringify(cm.vitestGroups(['c', 'a', 'b', 'e', 'd'], 2)) === JSON.stringify(eq), JSON.stringify(eq));
+    const tie = { 'x/b': 5, 'x/a': 5, 'x/c': 9, 'x/d': 1 };
+    const orders = [['x/a', 'x/b', 'x/c', 'x/d'], ['x/d', 'x/c', 'x/b', 'x/a'], ['x/b', 'x/d', 'x/a', 'x/c', 'x/a']];
+    const tied = orders.map((o) => JSON.stringify(cm.vitestGroups(o, 2, w(tie))));
+    check('vitestGroups: deterministic, whatever order the files come in (ties by path)', new Set(tied).size === 1 && tied[0] === JSON.stringify([['x/c', 'x/d'], ['x/a', 'x/b']]), tied.join(' '));
+    /* A weight that is not a positive number (unreadable file, no test found) weighs 1. */
+    const odd = cm.vitestGroups(['a', 'b', 'c', 'd'], 2, w({ a: 0, b: NaN, c: 3, d: undefined }));
+    check('vitestGroups: a weight below 1 or not a number counts as 1', JSON.stringify(odd) === JSON.stringify([['c'], ['a', 'b', 'd']]), JSON.stringify(odd));
+    const src = [
+      "import { test, it, describe } from 'vitest';",
+      "describe('x', () => {",
+      "  test('one', () => {});",
+      "  it('two', async () => {});",
+      "  test.each([1, 2])('three %s', () => {});",
+      "  it.skip('four', () => {});",
+      '  expect(/a/.test(s)).toBe(true);',
+      '  // keep it (for now): a word in a comment is no test',
+      '  submit(x);',
+      '});',
+      "test('five', () => {});",
+      '  it.each`',
+      '    a    | b',
+      '    ${1} | ${2}',
+      "  `('six $a', () => {});",
+    ].join('\n');
+    check('testCount: counts test and it calls at a line\'s start, modifiers and a tagged .each included, and nothing else', cm.testCount(src) === 6, String(cm.testCount(src)));
+    check('testCount: no source, or none found, is 0', cm.testCount(null) === 0 && cm.testCount('export const a = 1;\n') === 0);
+
+    /* The check itself deals its groups by the test files' counts, read from the PR's tree. */
+    const dir = path.join(scratch, 'weighed');
+    fs.mkdirSync(path.join(dir, 'engine'), { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), '// old\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), 'export const g = (a: number) => a >= 1;\n');
+    const body = (n) => "import { g } from './g.ts';\n" + Array.from({ length: n }, (_, i) => `test('t${i}', () => g(${i}));\n`).join('');
+    const counts = { 'engine/a.test.tsx': 40, 'engine/b.test.tsx': 1, 'engine/c.test.tsx': 40, 'engine/d.test.tsx': 1 };
+    for (const [f, n] of Object.entries(counts)) fs.writeFileSync(path.join(dir, f), body(n));
+    const log = path.join(scratch, 'weighed.log');
+    const standIn = path.join(scratch, 'weighed-stryker.mjs');
+    fs.writeFileSync(standIn, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (cfg.testFiles) fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify([...cfg.testFiles].sort()) + '\\n');\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} }));\n`);
+    await checkMutants({ base, root: dir, stryker: standIn, workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: () => {} });
+    const ran = (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').filter(Boolean).sort();
+    const want = [JSON.stringify(['engine/a.test.tsx', 'engine/b.test.tsx'].map(cm.globEscape)), JSON.stringify(['engine/c.test.tsx', 'engine/d.test.tsx'].map(cm.globEscape))].sort();
+    check('checkMutants: the vitest groups are dealt by each test file\'s test count, so the two heavy files run in different groups', JSON.stringify(ran) === JSON.stringify(want), ran.join('\n'));
+  }
+
   const none = [];
   const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
   check('no changed lines is printed and passes', nothing.ok && none.some((l) => /no changed lines/.test(l)), none.join('\n'));

@@ -22,7 +22,7 @@
  * clear of them. `--kb-toolbar-height` is the height of all the fixed chrome, so what reads it (the page's padding and scroll-padding-top,
  * toolbarHeight() in glass/place.ts and the floats placed under it in glass/Float.tsx) lands under both bars. Set on the root only where a
  * toolbar is drawn, so a page with none (the glass's own shell) keeps its top. It is in rem, so the rows grow with the player's text size
- * (their type is rem too) and nothing in them clips at 200%; 1.125rem and 1.875rem are 18px and 30px at the default size (the title bar's 1.125rem is 1.625rem, 26px, on a phone).
+ * (their type is rem too) and nothing in them clips at 200%; 1.125rem and 1.875rem are 18px and 30px at the default size (the title bar's 1.125rem is 1.25rem, 20px, on a phone).
  *
  * On a phone (560px and narrower) nothing is fixed: the title bar is in the page's flow at its very top and scrolls away with it, and the
  * toolbar is sticky (toolbar.css), under the title bar at the top of the page and held at the window's top below it. So the chrome that
@@ -63,8 +63,8 @@
 }
 @media (max-width: 560px) {
   :root:has(.kb-tb) { --kb-toolbar-height: 1.875rem; }
-  /* The phone's bar is 1.625rem (26px), its buttons 24 by 22 (titlebar.css); it is in the flow, so only the page under it moves. */
-  :root:has(.kb-tb) { --kb-titlebar-height: 1.625rem; }
+  /* The phone's bar is 1.25rem (20px), its buttons 18 by 16 (titlebar.css); it is in the flow, so only the page under it moves. */
+  :root:has(.kb-tb) { --kb-titlebar-height: 1.25rem; }
   .kb-titlebar { position: static; }
 }
 
