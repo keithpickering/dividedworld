@@ -504,10 +504,20 @@ describe('AdFlock: moving a window', () => {
       const raised = windows().at(-1)!;
       expect(raised.textContent, 'the press raised the lower window').toBe(name);
       expect(within(raised).getByRole('group').hasPointerCapture(7), 'its title bar still holds the pointer after the raise').toBe(true);
+      /* The moves after the raise reach the bar, and the window follows them. */
+      const [x, y] = [leftOf(raised), topOf(raised)];
+      fireEvent.pointerMove(within(raised).getByRole('group'), { pointerId: 7, clientX: 130, clientY: 120 });
+      expect([leftOf(windows().at(-1)!), topOf(windows().at(-1)!)], 'the raised window follows the pointer').toEqual([x + 30, y + 20]);
       /* A press on the top window moves nothing, and its capture is the one it took. */
       fireEvent.pointerUp(within(raised).getByRole('group'), { pointerId: 7 });
       fireEvent.pointerDown(within(raised).getByRole('group'), { pointerId: 8, clientX: 100, clientY: 100, button: 0 });
       expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(8)).toBe(true);
+      /* A drag whose release never reached its bar, and the browser has since let the pointer go: a press on another window raises that one, and the old bar takes nothing (it would take the new press's pointer from under it). */
+      held = null;
+      const other = windows()[0]!;
+      fireEvent.pointerDown(other, { pointerId: 8, clientX: 10, clientY: 10, button: 0 });
+      expect(windows().at(-1)!.textContent, 'the press raised the other window').toBe(other.textContent);
+      expect(held, 'no bar took the pointer of a press that is no drag').toBeNull();
     } finally {
       for (const s of spies) s.mockRestore();
       delete proto.setPointerCapture;

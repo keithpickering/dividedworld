@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import type { E2eWindow } from './glass-screens.ts';
 
 /**
@@ -36,25 +36,28 @@ async function open(page: Page, seed: string): Promise<void> {
   await expect(article(page).locator('.dw-adflock-layer[data-dw-arriving]'), 'every window of the hand has arrived').toHaveCount(0, { timeout: 15_000 });
 }
 
-/** Presses the title bar of the `index`th window and drags it in two large steps; the window is found again by its title after (a raise reorders the windows). */
-async function fastDrag(page: Page, index: number): Promise<{ title: string; moved: { x: number; y: number }; by: { x: number; y: number } }> {
-  const win = article(page).locator('.dw-ad').nth(index);
-  const title = await win.locator('.dw-ad-title').innerText();
-  const bar = win.locator('.dw-ad-tb');
-  const layer = (await article(page).locator('.dw-adflock-layer').boundingBox())!;
-  const w0 = (await win.boundingBox())!;
-  /* A point on the bar clear of its × and of any window drawn over it: the bar's own element must be what the pointer presses. */
-  const from = await bar.evaluate((el) => {
+/** A point on a window's title bar clear of its × and of any window drawn over it (the bar's own element is what the pointer presses there), or null where there is none. */
+async function clearPoint(win: Locator): Promise<{ x: number; y: number } | null> {
+  return win.locator('.dw-ad-tb').evaluate((el) => {
     const r = el.getBoundingClientRect();
+    const y = r.top + r.height / 2;
     for (let x = r.left + 4; x < r.right - 40; x += 4) {
-      const y = r.top + r.height / 2;
       const at = document.elementFromPoint(x, y);
       if (at && el.contains(at) && !at.closest('button')) return { x, y };
     }
     return null;
   });
-  expect(from, `some point of "${title}"'s title bar is clear to press`).not.toBeNull();
-  /* Far across the layer and back within it, toward the side with room: large moves, two steps each, faster than any window keeps up with. */
+}
+
+/** Presses the title bar of the `index`th window and drags it in two large steps. The window is read again through a handle on its element, which a raise moves but keeps. */
+async function fastDrag(page: Page, index: number): Promise<{ win: ElementHandle; moved: { x: number; y: number }; by: { x: number; y: number } }> {
+  const at = article(page).locator('.dw-ad').nth(index);
+  const win = (await at.elementHandle())!;
+  const layer = (await article(page).locator('.dw-adflock-layer').boundingBox())!;
+  const w0 = (await win.boundingBox())!;
+  const from = await clearPoint(at);
+  expect(from, 'some point of the window\'s title bar is clear to press').not.toBeNull();
+  /* Far across the layer and within it, toward the side with room: large moves, two steps in all, faster than any window keeps up with. */
   const by = {
     x: w0.x - layer.x > layer.x + layer.width - (w0.x + w0.width) ? -Math.min(240, w0.x - layer.x - 4) : Math.min(240, layer.x + layer.width - (w0.x + w0.width) - 4),
     y: w0.y - layer.y > layer.y + layer.height - (w0.y + w0.height) ? -Math.min(160, w0.y - layer.y - 4) : Math.min(160, layer.y + layer.height - (w0.y + w0.height) - 4),
@@ -63,9 +66,8 @@ async function fastDrag(page: Page, index: number): Promise<{ title: string; mov
   await page.mouse.down();
   await page.mouse.move(from!.x + by.x, from!.y + by.y, { steps: 2 });
   await page.mouse.up();
-  const after = article(page).locator('.dw-ad', { has: page.locator('.dw-ad-title', { hasText: title }) }).first();
-  const w1 = (await after.boundingBox())!;
-  return { title, moved: { x: w1.x - w0.x, y: w1.y - w0.y }, by };
+  const w1 = (await win.boundingBox())!;
+  return { win, moved: { x: w1.x - w0.x, y: w1.y - w0.y }, by };
 }
 
 test('a fast drag of the top window\'s title bar ends where the pointer is released', async ({ page }) => {
@@ -79,22 +81,15 @@ test('a fast drag of the top window\'s title bar ends where the pointer is relea
 
 test('a fast drag of a lower window\'s title bar raises it and ends where the pointer is released', async ({ page }) => {
   await open(page, 'fast-drag-lower');
-  /* The bottom window of the stack whose bar is clear to press: pressing it raises it. */
+  /* The bottom-most window under the top one whose bar is clear to press: pressing it raises it. */
   const count = await article(page).locator('.dw-ad').count();
   let index = -1;
-  for (let i = 0; i < count - 1 && index < 0; i++) {
-    const clear = await article(page).locator('.dw-ad').nth(i).locator('.dw-ad-tb').evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      for (let x = r.left + 4; x < r.right - 40; x += 4) { const at = document.elementFromPoint(x, r.top + r.height / 2); if (at && el.contains(at) && !at.closest('button')) return true; }
-      return false;
-    });
-    if (clear) index = i;
-  }
+  for (let i = 0; i < count - 1 && index < 0; i++) if (await clearPoint(article(page).locator('.dw-ad').nth(i))) index = i;
   expect(index, 'some window under the top one has a bar clear to press').toBeGreaterThanOrEqual(0);
-  const { title, moved, by } = await fastDrag(page, index);
+  const { win, moved, by } = await fastDrag(page, index);
   expect(Math.abs(by.x) + Math.abs(by.y), 'the drag is a long one').toBeGreaterThan(100);
   expect(moved.x, 'the window followed the pointer across').toBeCloseTo(by.x, 0);
   expect(moved.y, 'and down').toBeCloseTo(by.y, 0);
   /* The press raised it: it is the last window, drawn over the rest. */
-  expect(await article(page).locator('.dw-ad').last().locator('.dw-ad-title').innerText(), 'the dragged window is on top').toBe(title);
+  expect(await win.evaluate((el) => el === el.parentElement?.lastElementChild), 'the dragged window is on top').toBe(true);
 });

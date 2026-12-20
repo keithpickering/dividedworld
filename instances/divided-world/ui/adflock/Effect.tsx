@@ -401,11 +401,15 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const w = was.find((x) => x.id === id);
     return w ? [...was.filter((x) => x.id !== id), w] : was;
   });
-  /* A press on a window that is not the top one raises it, and the raise moves its element to the layer's end: a move takes the element out of the page and puts it back, and the browser drops the capture its title bar has just taken. Without it a drag's moves reach the bar only while the pointer is over it, and a fast drag outruns the window and leaves it behind (issue #2127). So a drag in progress takes the pointer again once the windows are laid out, before any move is dispatched. */
+  /* A press on a window that is not the top one raises it, and the raise moves its element to the layer's end: a move takes the element out of the page and puts it back, and the browser drops the capture its title bar has just taken. Without it a drag's moves reach the bar only while the pointer is over it, and a fast drag outruns the window and leaves it behind (issue #2127). So the press that starts a drag (`regrab`, set by `startDrag`) takes the pointer again once the windows are laid out, before any move is dispatched: once, at the first layout after the press, and only for the window that layout put on top (its own raise), so a drag whose release was missed never takes a later press's pointer. */
+  const regrab = useRef(false);
   useLayoutEffect(() => {
+    if (!regrab.current) return;
+    regrab.current = false;
     const d = drag.current;
     const el = d ? bars.current.get(d.id) : undefined;
-    if (!d || !el || el.hasPointerCapture?.(d.pointer) !== false) return;
+    /* Held already (the top window, not moved), or no capture to ask about (a browser or a test without it): nothing to take again. */
+    if (!d || !el || wins?.at(-1)?.id !== d.id || el.hasPointerCapture?.(d.pointer) !== false) return;
     /* The pointer was released in between (no longer active): there is nothing to hold, and the release ends the drag. */
     try { el.setPointerCapture(d.pointer); } catch { /* not active */ }
   }, [wins]);
@@ -485,6 +489,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if ((e.target as Element).closest('button')) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     drag.current = { id: w.id, pointer: e.pointerId, x: e.clientX, y: e.clientY, left: w.x, top: w.y };
+    regrab.current = true;
   };
   const moveDrag = (w: Win, e: ReactPointerEvent<HTMLElement>): void => {
     const d = drag.current;
