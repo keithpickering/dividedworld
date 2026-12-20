@@ -55,7 +55,7 @@ import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf,
 import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
-import { FoldedRow } from './fold.tsx';
+import { FoldedRow, RowMarks } from './fold.tsx';
 import { togglesShut, useLensCue, useLensStore } from '../cards/Lens.tsx';
 import { APPEAL_KIND, REPORT_KIND } from '../cards/Forms.tsx';
 import { useShownMoment } from '../cards/Moment.tsx';
@@ -560,7 +560,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
         {!band && !strip && (
           <header className="kb-act-meta" data-kb-cell="line">
             <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>
-            {!folding && marks}
+            {!folding && <RowMarks />}
             <Link className="kb-act-number" to={href} aria-label={`Permalink to post #${seq}`}>#{seq}</Link>
           </header>
         )}

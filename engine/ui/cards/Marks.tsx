@@ -346,11 +346,12 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const strip = useCallback(() => anchor.current, []);
   /* A form asked for: only the strip on the post's date row opens it (a card that lifts the post out of its thread draws the same strip again, and its Lens is its own). */
   const asked = useRef(0);
+  /* Read on every draw, not once: the strip is one node that a row's fold moves between the date row and the bar (thread/fold.tsx `FoldedRow`), and the post draws it again as it moves. */
   useLayoutEffect(() => {
     if (askOwner === undefined || anchor.current?.closest('header.kb-act-meta') == null) return;
     askOwner.current = owner;
     return () => { if (askOwner.current === owner) askOwner.current = null; };
-  }, [askOwner, owner]);
+  });
   useEffect(() => {
     if (ask === null || ask.n === asked.current) return;
     asked.current = ask.n;

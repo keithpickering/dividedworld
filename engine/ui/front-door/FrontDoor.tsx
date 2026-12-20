@@ -51,7 +51,7 @@ import { createMine, type Mine } from '../reactions/mine.ts';
 import { Reactions } from '../reactions/Reactions.tsx';
 import { useLocation } from '../router.tsx';
 import { StagedCtx, StagedSoundCtx } from '../staged.ts';
-import { FoldedRow } from '../thread/fold.tsx';
+import { FoldedRow, RowMarks } from '../thread/fold.tsx';
 import { MomentSlotHost, useMomentSlot } from '../thread/moment-slot-host.tsx';
 import { useMomentRow, usePostRow } from '../thread/row.tsx';
 import { createTallies, type Tallies } from '../thread/tallies.ts';
@@ -154,7 +154,7 @@ function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; rea
         </>}
       >
         {person && <Postbit person={person} layout="side" link={false} />}
-        <header className="kb-act-meta">{!fold.folding && marks}<span className="kb-act-number">#{seq}</span></header>
+        <header className="kb-act-meta">{!fold.folding && <RowMarks />}<span className="kb-act-number">#{seq}</span></header>
         <div className="kb-act-main" data-kb-content-area>
           <PostEffects plays={stores.plays} post={act} place="thread" marks={marks} nameOf={nameOf} bodyOf={(version) => <BbCode text={typeof version.currentPayload.body === 'string' ? version.currentPayload.body : ''} forged={forgedList(version.currentPayload)} />}><BbCode text={body} forged={forgedList(act.currentPayload)} /></PostEffects>
           <Reactions act={act.id} author={act.character} authorName={name} tallies={stores.tallies} mine={stores.mine} plays={stores.plays} />

@@ -101,6 +101,12 @@
   flex: 1 1 0;
 }
 
+/* The row's marks are drawn into one node that moves between the date row and the bar (fold.tsx `FoldedRow`): neither it nor its place is a box, so the strip's anchor is laid out as their child. */
+.kb-marks-held,
+.kb-marks-place {
+  display: contents;
+}
+
 .kb-fold-marks {
   position: relative;
   z-index: 1;

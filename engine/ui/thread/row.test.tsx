@@ -407,4 +407,62 @@ describe('a post shown in a moment draws the moment\'s row', () => {
     await show(momentOf(w, 'folder'), 'play-folder');
     expect(await bar()).toHaveAttribute('aria-expanded', 'false');
   });
+
+  /*
+   * A moment whose row folds where the live row does not (or the reverse) moves the post's marks between the date row and the fold's bar. The strip is the one that holds the
+   * Lens, so it must be the same strip in both places: a strip drawn afresh closed the Lens as the old one went, and the moment went with it (#2130).
+   */
+  const openLens = async (post: HTMLElement, kind: string) => {
+    await waitFor(() => expect(post.querySelector(`.kb-mark[data-kb-card="${kind}"]`)).not.toBeNull());
+    await userEvent.click(post.querySelector<HTMLElement>(`.kb-mark[data-kb-card="${kind}"]`)!);
+    return screen.findByRole('region', { name: 'Cards on this post' }).catch(() => document.querySelector<HTMLElement>('.kb-lens')!);
+  };
+  const landed = async () => {
+    const lensEl = document.querySelector<HTMLElement>('.kb-lens');
+    expect(lensEl, 'the Lens is open').not.toBeNull();
+    await userEvent.click(within(lensEl!).getByRole('button', { name: 'As it landed' }));
+  };
+
+  test('As it landed on a play whose moment folds a row that is not folded now keeps the Lens open, the moment shown and the same strip, in the bar (#2130)', async () => {
+    const w = world([]);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await openLens(post, 'plain');
+    const strip = post.querySelector('.kb-marks-anchor')!;
+    expect(strip.closest('header.kb-act-meta')).not.toBeNull();
+    lens.current!.seedMoment('play-plain', momentOf(w, 'folder'));
+    await landed();
+    await waitFor(() => expect(post.querySelector('.kb-fold-bar')).not.toBeNull());
+    expect(document.querySelector('.kb-lens'), 'the Lens is still open').not.toBeNull();
+    expect(lens.current!.moment()).toBe('play-plain');
+    expect(post.querySelector(':scope > .kb-moment-plate-slot .kb-moment-plate')).not.toBeNull();
+    expect(post.querySelector('.kb-marks-anchor')).toBe(strip);
+    expect(strip.closest('.kb-fold-bar')).not.toBeNull();
+    /* Back to now: the row does not fold again, and the same strip is back on the date row, the Lens still open. */
+    await userEvent.click(within(post).getByRole('button', { name: 'Back to now' }));
+    await waitFor(() => expect(post.querySelector('.kb-fold-bar')).toBeNull());
+    expect(document.querySelector('.kb-lens')).not.toBeNull();
+    expect(post.querySelector('.kb-marks-anchor')).toBe(strip);
+    expect(strip.closest('header.kb-act-meta')).not.toBeNull();
+  });
+
+  test('As it landed on a play whose moment does not fold a row folded now keeps the Lens open, the moment shown and the same strip, on the date row (#2130)', async () => {
+    const w = world(['folder']);
+    open(w);
+    const post = await article();
+    await waitFor(() => expect(lens.current).not.toBeNull());
+    await waitFor(() => expect(post.querySelector('.kb-fold-bar')).not.toBeNull());
+    await openLens(post, 'plain');
+    const strip = post.querySelector('.kb-marks-anchor')!;
+    expect(strip.closest('.kb-fold-bar')).not.toBeNull();
+    lens.current!.seedMoment('play-plain', momentOf(w, 'plain'));
+    await landed();
+    await waitFor(() => expect(post.querySelector('.kb-fold-bar')).toBeNull());
+    expect(document.querySelector('.kb-lens'), 'the Lens is still open').not.toBeNull();
+    expect(lens.current!.moment()).toBe('play-plain');
+    expect(post.querySelector(':scope > .kb-moment-plate-slot .kb-moment-plate')).not.toBeNull();
+    expect(post.querySelector('.kb-marks-anchor')).toBe(strip);
+    expect(strip.closest('header.kb-act-meta')).not.toBeNull();
+  });
 });
