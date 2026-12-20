@@ -199,12 +199,12 @@ test.describe('on a wide screen', () => {
     /* The author washes: held on the Lens's Wash (Space), the wall is swept and saved for everyone. */
     await hold(page, 'Wash', 6000);
     await expect.poll(() => meter(page), { timeout: 15_000 }).toBeLessThan(both);
-    /* The first reading below the wall may be mid-fall: the sweep saves in batches and the rest waits Effect.tsx's WASH_AFTER_MS (1.5 s) after each answer (issue #2050). The wall has settled when the fake's saved wall has not changed for longer than that debounce; two readings a shorter beat apart could both read a plateau. */
+    /* The first reading below the wall may be mid-fall: the sweep saves in batches and the rest waits Effect.tsx's WASH_AFTER_MS (1.5 s) after each answer (issue #2050). The wall has settled when the fake's saved wall (its covered cells and its live Acts, since a batch can thin coats without uncovering a cell) has not changed for longer than that debounce; two readings a shorter beat apart could both read a plateau. */
     let last = '';
     let since = Date.now();
     await expect
       .poll(async () => {
-        const now = JSON.stringify(await page.evaluate(async () => { const w = globalThis as E2eWindow; return (await w.__kbFake.surfaceActs(await w.__kbWall!))!.covered; }));
+        const now = JSON.stringify(await page.evaluate(async () => { const w = globalThis as E2eWindow; const s = (await w.__kbFake.surfaceActs(await w.__kbWall!))!; return [s.covered, s.acts.map((a) => a.id)]; }));
         if (now !== last) { last = now; since = Date.now(); }
         return Date.now() - since > WASH_SETTLED_MS;
       }, { timeout: 15_000, intervals: [250] })
