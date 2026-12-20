@@ -23,7 +23,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-hydra-budget', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -974,28 +974,56 @@ test('AdFlock: a hydra\'s × closes its window and another pops up', async ({ pa
 });
 
 /**
- * An ad's call to action pops up another ad under the same limit of spawns a load has (three): spend them with it, and then a hydra's × only closes.
+ * An ad's call to action pops up another ad and spends none of the load's spawns (the three a hydra's × has): press it past the three, five times, and each press opens one more window, and then a hydra's × still opens one in its place.
  * Poison `ads-cta`: a call to action that opens nothing.
  */
-test('AdFlock: a call to action pops up another ad, and once the three spawns are spent a hydra\'s × only closes', async ({ page }) => {
+test('AdFlock: every call to action pops up another ad, however many, and a hydra\'s × still opens one after them', async ({ page }) => {
   const win = await openWith(page, 'hydra');
   const handle = await win.elementHandle();
   const total = await windows(page).count();
   /* The defect: a call to action opens nothing. Fails at "call to action 1 pops up another ad". */
   await plant(page, 'ads-cta', () => document.addEventListener('click', (e) => { if ((e.target as Element).closest('.dw-ad-cta')) e.stopImmediatePropagation(); }, true), undefined);
-  for (let spawn = 1; spawn <= 3; spawn++) {
+  for (let spawn = 1; spawn <= 5; spawn++) {
     await windows(page).first().locator('.dw-ad-cta').focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => windows(page).count(), { message: `call to action ${spawn} pops up another ad` }).toBe(total + spawn);
   }
-  await windows(page).first().locator('.dw-ad-cta').focus();
-  await page.keyboard.press('Enter');
-  await frames(page, 4);
-  expect(await windows(page).count(), 'a fourth call to action opens nothing').toBe(total + 3);
   await win.getByRole('button', { name: /^Close / }).focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => handle!.evaluate((e) => e.isConnected), { message: 'the hydra closes' }).toBe(false);
-  expect(await windows(page).count(), 'and nothing popped up').toBe(total + 2);
+  expect(await windows(page).count(), 'and another popped up in its place: no call to action spent a spawn').toBe(total + 5);
+});
+
+/**
+ * A hydra's × opens another ad only while the load's three spawns last, and then only closes. A flock is grown with calls to action (which spend none) until four hydras are up, so the fourth × is pressed for certain.
+ * Poison `ads-hydra-budget`: a hydra's × that opens another ad however many have been spent.
+ */
+test('AdFlock: a hydra\'s × opens another ad three times, and the fourth only closes', async ({ page }) => {
+  test.setTimeout(120_000);
+  const hydras = (): Locator => windows(page).filter({ has: page.locator('.dw-ad-title', { hasText: new RegExp(`^(${DECOYS.hydra.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`) }) });
+  let grown = false;
+  for (let load = 0; load < 8 && !grown; load++) { /* each load its own seed, since a load's hand and spawns are the seed's */
+    await open(page, ADS, DESK, `hydras-${load}`);
+    await landed(page);
+    for (let press = 0; press < 6 && (await hydras().count()) < 4; press++) {
+      const was = await windows(page).count();
+      await windows(page).first().locator('.dw-ad-cta').focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => windows(page).count()).toBe(was + 1);
+    }
+    grown = (await hydras().count()) >= 4;
+  }
+  expect(grown, 'a seed grew four hydras in eight tries').toBe(true);
+  /* The defect: a hydra's × opens another ad past the spawns too (from the fourth press on, a press on another window's call to action follows it). Fails at "the fourth × only closes". */
+  await plant(page, 'ads-hydra-budget', () => { let presses = 0; document.addEventListener('click', (e) => { if ((e.target as Element).closest('.dw-ad-x') && ++presses > 3) setTimeout(() => (document.querySelector('.dw-ad-cta') as HTMLElement | null)?.click(), 0); }, true); }, undefined);
+  for (let press = 1; press <= 4; press++) {
+    const was = await windows(page).count();
+    const x = hydras().first().getByRole('button', { name: /^Close / });
+    await x.focus();
+    await page.keyboard.press('Enter');
+    if (press <= 3) await expect.poll(() => windows(page).count(), { message: `hydra × ${press} opens another ad in its place`, timeout: 4000 }).toBe(was);
+    else { await frames(page, 6); expect(await windows(page).count(), 'the fourth × only closes').toBe(was - 1); }
+  }
 });
 
 test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it', async ({ page }) => {
