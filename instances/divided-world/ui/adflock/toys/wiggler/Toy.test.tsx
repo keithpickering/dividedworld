@@ -158,7 +158,7 @@ describe('which way he faces', () => {
     advance(5500);
     expect(flip(headEl())).toBe('1');
     expect(flip(seg(1))).toBe('1');
-    /* About 220 px walked on a floor of 174: segment 1 trails the head by 27 px of path (`SPACING` and the 11 between a head's middle and a segment's) and has turned; segment 4 trails by 75 and has not yet reached the wall. */
+    /* About 220 px walked on a floor of 174: segment 1 trails the head by 27 px of path (`SPACING` and the 11 of `GAP`, half of what the widest head is wider than a segment) and has turned; segment 4 trails by 75 and has not yet reached the wall. */
     expect(flip(seg(4))).toBe('-1');
   });
 });

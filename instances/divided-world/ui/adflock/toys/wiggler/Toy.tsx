@@ -116,8 +116,8 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
 
 /**
  * Where the five parts stand on a floor `floor` px long after `s` px of walk: each part's left edge, and the way it faces. The head's left edge is its point on the path, `fold(s)`, as the model's `bodyAt` has it. A segment stands by its
- * middle: segment k's middle is where a head-wide part's would be at `fold(s - k * SPACING - GAP)`, so it trails the head's middle by `k * SPACING + GAP` px of path, and its outer edge trails the head's back edge by `k * SPACING` px
- * whichever way he walks: the body walking left is the body walking right in a mirror. (Read as left edges, as `bodyAt` gives them, a segment walking left would stand `k * SPACING` px ahead of the head's left edge, inside the head,
+ * middle: segment k's middle is where a head-wide part's would be at `fold(s - k * SPACING - GAP)`, so it trails the head's middle by `k * SPACING + GAP` px of path, and its outer edge trails the widest head's back edge by `k * SPACING` px
+ * whichever way he walks (a narrower head, drawn from its left edge, shows 2 px more of the first segment walking left): the body walking left is the body walking right in a mirror. (Read as left edges, as `bodyAt` gives them, a segment walking left would stand `k * SPACING` px ahead of the head's left edge, inside the head,
  * which is wider than that and drawn over it: the first segment was hidden whole, the owner's "only 3 body segments when going to the left".) A middle on the path does not jump when its sprite turns at a wall.
  */
 export function placesOf(s: number, floor: number): readonly Fold[] {
