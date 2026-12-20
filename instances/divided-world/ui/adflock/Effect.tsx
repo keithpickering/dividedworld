@@ -18,7 +18,7 @@
  * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
  * window comes to the front (its level is its place in the list, far under the row's own levels). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
  * decoys: a dodging × leaps to another place twice and closes on the third press (under reduced motion it jumps, where it would slide); a hydra's × closes its window and opens another
- * until the load's `adFlock.spawns` are spent (the only thing they limit), then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action (and a toy's spawn) always opens another window and spends no spawn; once a post holds `SOFT_MOST` windows the oldest one that is no toy's, not focused, not the one pressed and already arrived is quietly dropped. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
+ * until the load's `adFlock.spawns` are spent (the only thing they limit), then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action (and a toy's spawn) always opens another window and spends no spawn; once a post holds `SOFT_MOST` windows the earliest-made one that is no toy's, not focused, not the one pressed and already arrived is quietly dropped. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
  *
  * Privacy. The deal draws on the screen's `random` and on nothing about the post's author, its caster or anyone's reactions.
  */
@@ -348,10 +348,12 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
 
   /* A window that held focus closed: focus goes to the title bar now where it stood (the next window's), or to the post when none is left, so a keyboard reader is never dropped to the page's top. */
   useLayoutEffect(() => {
-    const at = refocus.current;
-    if (at === null) return;
+    const was = refocus.current;
+    if (was === null) return;
     refocus.current = null;
-    const target = open[at] ?? open[open.length - 1];
+    /* By identity, not by place: the same update may take an older window out from below the closed one's index (`recycled`), which would shift an index by one. The next window is the first of those that stood after it that is still open; then one made since (the hydra's spawn, when none stood after); then the last. */
+    const after = was.order.slice(was.order.indexOf(was.closed) + 1);
+    const target = after.map((id) => open.find((w) => w.id === id)).find((w) => w !== undefined) ?? open.find((w) => !was.order.includes(w.id)) ?? open[open.length - 1];
     const bar = target ? bars.current.get(target.id) : undefined;
     if (bar) { bar.focus(); return; }
     const el = root.current;
@@ -397,17 +399,17 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const w = was.find((x) => x.id === id);
     return w ? [...was.filter((x) => x.id !== id), w] : was;
   });
-  /** Where focus goes when the window that holds it closes: the place it stood in the list, read after the list changes (`useLayoutEffect` below). */
-  const refocus = useRef<number | null>(null);
+  /** Where focus goes when the window that holds it closes: the window that closed and the windows open then, in order, so the next one is found by identity after the list changes (`useLayoutEffect` above). */
+  const refocus = useRef<{ closed: number; order: readonly number[] } | null>(null);
   const keepFocus = (id: number): void => {
     const el = bars.current.get(id)?.parentElement;
     const at = open.findIndex((w) => w.id === id);
-    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? at : null;
+    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? { closed: id, order: open.map((w) => w.id) } : null;
   };
   const close = (id: number): void => { follow(); keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
   /**
    * Another ad on the words. A hydra's × is `budgeted`: it opens one only while the load's `adFlock.spawns` last. Every press of a reader's (a call to action, a toy's spawn) is not: it always opens one.
-   * Past `SOFT_MOST` windows the oldest one that may go is recycled, silently (`recycled`); `pressed` is the window whose button was just pressed, which is never the one.
+   * Past `SOFT_MOST` windows the earliest-made one that may go is recycled, silently (`recycled`); `pressed` is the window whose call to action was just pressed, which is never the one (a hydra's × has none: that window is already closed).
    */
   const spawn = (budgeted: boolean, pressed?: number): void => {
     const g = geo.current;
@@ -420,10 +422,14 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     alertRef.current(alert);
     setWins((was) => [...recycled(was ?? [], pressed), { ...more, id: next.current++, dodged: 0, glide: false, alert }]);
   };
-  /** The windows with the oldest eligible one left out when the post already holds `SOFT_MOST` or more: eligible is no toy, no focus within it, not `pressed`, and arrived. None eligible, none is left out (the limit is soft). */
+  /** The windows with the earliest-made eligible one left out when the post already holds `SOFT_MOST` or more: eligible is no toy, no focus within it, not `pressed`, and arrived. The earliest made is the lowest id (ids count up in deal and spawn order), not the first in `was`, which is the stacking order a raise or a drag changes. None eligible, none is left out (the limit is soft). */
   const recycled = (was: readonly Win[], pressed: number | undefined): readonly Win[] => {
     if (was.length < SOFT_MOST) return was;
-    const gone = was.find((w) => !w.ad.toy && w.id !== pressed && !waiting.includes(w.id) && !bars.current.get(w.id)?.parentElement?.contains(document.activeElement));
+    let gone: Win | undefined;
+    for (const w of was) {
+      if (w.ad.toy || w.id === pressed || waiting.includes(w.id) || bars.current.get(w.id)?.parentElement?.contains(document.activeElement)) continue;
+      if (!gone || w.id < gone.id) gone = w;
+    }
     return gone ? was.filter((w) => w !== gone) : was;
   };
 
@@ -459,7 +465,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (w.ad.decoy === 'nothanks') { say('adflock.error'); return; }
     say('adflock.click', { caption: null });
     close(w.id);
-    if (w.ad.decoy === 'hydra') spawn(true, w.id);
+    if (w.ad.decoy === 'hydra') spawn(true);
   };
 
   const startDrag = (w: Win, e: ReactPointerEvent<HTMLElement>): void => {

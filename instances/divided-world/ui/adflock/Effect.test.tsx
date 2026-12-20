@@ -77,6 +77,7 @@ import { ARRIVAL_GAP } from './arrival.ts';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
+const SOFT = 16;
 const CARDS = { 'adFlock.cover': 1.6, 'adFlock.most': 16, 'adFlock.overhang': 14, 'adFlock.spawns': 3 };
 
 const propsOf = (views: (CardView | null)[], o: { covered?: boolean; moment?: { at: number } | null; followed?: () => void } = {}): EffectProps => ({
@@ -1517,6 +1518,45 @@ describe('AdFlock: the soft limit of windows a post shows', () => {
     expect(windows().includes(order[3]!), 'the next oldest is gone').toBe(false);
   });
 
+  test('the oldest is the earliest made, not the longest unraised: a window the reader raised is still the one recycled', () => {
+    const order = grow(16);
+    /* A press on a window raises it to the top of the stack; it was still made first. */
+    fireEvent.pointerDown(order[0]!);
+    expect(windows()[15], 'the raised window is at the top of the stack').toBe(order[0]!);
+    pressCta(order[15]!);
+    expect(windows().length).toBe(16);
+    expect(windows().includes(order[0]!), 'the earliest made is gone, raised or not').toBe(false);
+    expect(windows().includes(order[1]!), 'and the next earliest stays').toBe(true);
+  });
+
+  test('a window still waiting to arrive is never the one recycled: the post recycles an arrived one or none, and every waiting window arrives', () => {
+    const all = Array.from({ length: 18 }, (_, i) => ad(`w${i}`, null));
+    pool.ads = all;
+    const mount = () => mountRow({ settings: { 'adFlock.most': 18, 'adFlock.cover': 50, 'adFlock.spawns': 0 } });
+    mount();
+    settle();
+    const dealtAll = windows().length;
+    expect(dealtAll, 'a hand past the limit is dealt').toBeGreaterThanOrEqual(SOFT);
+    cleanup();
+    mount();
+    expect(windows().length, 'only the first has arrived').toBe(1);
+    expect(document.querySelector('.dw-adflock-layer[data-dw-arriving]'), 'the rest are waiting').not.toBeNull();
+    pressCta(windows()[0]!);
+    expect(windows().length, 'the only arrived window is the pressed one, so none is recycled').toBe(2);
+    settle();
+    expect(windows().length, 'every waiting window arrived, and the spawn is there too').toBe(dealtAll + 1);
+  });
+
+  test('a call to action spends no spawn of a hydra: with one spawn, presses on the call to action leave it for the hydra\'s ×', () => {
+    pool.ads = [ad('h', 'hydra')];
+    mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
+    for (let n = 2; n <= 5; n++) { pressCta(windows()[0]!); expect(windows().length).toBe(n); }
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length, 'the hydra closed and one opened in its place').toBe(5);
+    fireEvent.click(closeOf(windows()[0]!));
+    expect(windows().length, 'the one spawn is spent now: the next × only closes').toBe(4);
+  });
+
   test('below 16 windows nothing is recycled', () => {
     const order = grow(15);
     pressCta(order[14]!);
@@ -1538,6 +1578,42 @@ describe('AdFlock: the soft limit of windows a post shows', () => {
     expect(windows().includes(order[0]!)).toBe(true);
     expect(windows().includes(order[1]!)).toBe(false);
     expect(windows().length).toBe(16);
+  });
+});
+
+describe('AdFlock: focus when a hydra\'s × closes among more windows than the limit', () => {
+  const toyAd = (key: string): Ad => ad(key, null, { size: 'large', text: '', art: '🐛', toy: { kind: 'wiggler' } });
+  afterEach(() => { delete (window as { __toySeen?: unknown[] }).__toySeen; delete (window as { __toyStill?: boolean[] }).__toyStill; });
+
+  test('focus goes to the window that followed the hydra, though an older one below it in the list was recycled in the same update', async () => {
+    const toy = toyAd('toy');
+    pool.ads = [toy];
+    /* What the screen's random draws, set by the test: 0 is the first ad of the pool (the toy), 0.4 the second (plain), 0.9 the third (the hydra). */
+    let pick = 0;
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 1, 'adFlock.spawns': 3 } } as never, chance: { random: () => pick, seed: () => 0 } });
+    const button = await within(windows()[0]!).findByRole('button', { name: 'toy spawns' });
+    const spawnToy = (): void => { fireEvent.click(button); };
+    const added = (act_: () => void): HTMLElement => { const before = windows(); act_(); return windows().find((w) => !before.includes(w))!; };
+    /* Toys past the limit, which recycles none of them. */
+    while (windows().length < 17) spawnToy();
+    pool.ads.push(ad('p', null), ad('h', 'hydra'));
+    pick = 0.4;
+    const plain = added(spawnToy);
+    /* The plain window holds focus while the hydra and then a toy after it open, so the limit recycles neither. */
+    within(plain).getByRole('group').focus();
+    pick = 0.9;
+    const hydra = added(spawnToy);
+    pick = 0;
+    const after = added(() => fireEvent.click(within(hydra).getByRole('button', { name: /^Cta h/ })));
+    expect(windows().length, 'past the limit, with nothing to recycle').toBe(20);
+    const x = closeOf(hydra);
+    x.focus();
+    expect(hydra.contains(document.activeElement)).toBe(true);
+    /* The × closes the hydra and opens a toy; the plain window, no longer focused, is the earliest-made one that may go, and it stood below the hydra. */
+    fireEvent.click(x);
+    expect(windows().includes(plain), 'the plain window was recycled').toBe(false);
+    expect(windows().includes(hydra)).toBe(false);
+    expect(document.activeElement, 'focus is on the title bar of the window that followed the hydra').toBe(within(after).getByRole('group'));
   });
 });
 
@@ -1583,7 +1659,10 @@ describe('AdFlock: a toy\'s spawn and the soft limit', () => {
     }
     expect(windows().length, 'the post settles at the limit or above it, never below').toBeGreaterThanOrEqual(16);
     for (const t of seenToys) expect(windows().includes(t), 'no toy is ever recycled').toBe(true);
-    expect(windows().length, 'plain windows were recycled: 2 dealt and 40 presses would leave 42').toBeLessThan(42);
+    /* The seeded draws made 20 toys (and they number more than the limit); every plain window but the newest, the one the last press opened, was recycled as the 40 presses went. */
+    expect(seenToys.size, 'the seed draws 20 toys').toBe(20);
+    expect(windows().filter((w) => !isToy(w)).length, 'one plain window is left: the newest').toBe(1);
+    expect(windows().length, 'every toy and that one plain window').toBe(21);
   });
   const cta = (w: HTMLElement): HTMLElement => within(w).getByRole('button', { name: /^Cta / });
 });
