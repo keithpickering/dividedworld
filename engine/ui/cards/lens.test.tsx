@@ -1812,7 +1812,7 @@ describe('a visit\'s tab', () => {
       const choices = within(group).getAllByRole('button');
       expect(choices.map((c) => c.textContent)).toEqual(['Form 1-A', 'Form 0', 'Form 27-B/6']);
       for (const c of choices) expect(c).toHaveClass('kb-visit-choice', 'kb-kit-tile', 'kb-glass-lit');
-      expect(l).toHaveTextContent('One try for Pipewrench. An answer other than The Clerk\'s, and The Clerk visits Pipewrench\'s next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.');
+      expect(l).toHaveTextContent('One try, for whichever of your masks answers first. An answer other than The Clerk\'s, and The Clerk visits Pipewrench\'s next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.');
       expect(within(l).getByRole('status')).toBeEmptyDOMElement();
     });
 
@@ -1862,6 +1862,32 @@ describe('a visit\'s tab', () => {
       await userEvent.click(within(l).getByRole('button', { name: 'Form 0' }));
       expect((await w.fake.visitStory(w.thread, w.visit, w.second)).attempts).toHaveLength(1);
       expect(within(visitLens()).getByRole('tab', { name: 'On a visit' })).toBeInTheDocument();
+    });
+
+    test('a quiz is one try for the player: when another of their masks answered, the answers are shut and the status line says which', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      const other = w.fake.seed.character(w.me, 'Second Mask', 'face');
+      expect(await w.fake.intercept(other, w.visit, 'Form 1-A')).toMatchObject({ ok: true, value: { succeeded: false } });
+      openVisit(w);
+      const l = await press(w);
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(l).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      expect(within(l).getByRole('button', { name: 'Form 1-A' })).toHaveAttribute('aria-pressed', 'true');
+      expect(within(l).getByRole('status')).toHaveTextContent('You already answered this quiz with Second Mask.');
+      await userEvent.click(within(l).getByRole('button', { name: 'Form 0' }));
+      expect((await w.fake.visitStory(w.thread, w.visit, w.second)).attempts).toHaveLength(1);
+    });
+
+    test('a quiz another player\'s mask answered is still open to this one', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      w.fake.signInAs(w.thirdAccount);
+      expect(await w.fake.intercept(w.gloomba, w.visit, 'Form 1-A')).toMatchObject({ ok: true });
+      w.fake.signInAs(w.me);
+      openVisit(w);
+      const l = await press(w);
+      expect(within(l).getByRole('button', { name: 'Form 0' })).not.toHaveAttribute('aria-disabled');
+      expect(within(l).getByRole('status')).toBeEmptyDOMElement();
     });
 
     test('a try the server took is spent here even when the story cannot be read again, and a right one ends the visit', async () => {

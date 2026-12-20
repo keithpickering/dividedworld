@@ -333,7 +333,13 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
   const topPoints = top ? bands[top.band] : 0;
   const mask = player.hudCharacter && player.hudCharacter.debutedAt !== null && player.hudCharacter.retiredAt === null ? player.hudCharacter : null;
   const tried = mask && story ? story.attempts.find((a) => a.character === mask.id) ?? null : null;
-  const earlier = tried === null ? '' : tried.payload['succeeded'] === true ? `${mask!.name} tried this visit and got past ${mod}.` : `${mask!.name} tried this visit and was wrong.`;
+  /* A quiz is one try for the player, not the mask: when this mask has not answered but another of the player's own has, the quiz shows as tried. Read from the player's own list, never the server. */
+  const quizOn = visit.challenge.kind === 'quiz' && !('pending' in visit.challenge);
+  const sibling = quizOn && mask && tried === null && !taken.has(mask.id)
+    ? player.characters.filter((c) => c.id !== mask.id).find((c) => taken.has(c.id) || (story?.attempts.some((a) => a.character === c.id) ?? false)) ?? null
+    : null;
+  const siblingAnswer = sibling === null ? null : taken.has(sibling.id) ? taken.get(sibling.id) ?? null : story?.attempts.find((a) => a.character === sibling.id)?.payload['answer'];
+  const earlier = sibling !== null ? `You already answered this quiz with ${sibling.name}.` : tried === null ? '' : tried.payload['succeeded'] === true ? `${mask!.name} tried this visit and got past ${mod}.` : `${mask!.name} tried this visit and was wrong.`;
 
   const attempt = async (answer: string | null) => {
     if (!mask || busy) return;
@@ -409,7 +415,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
         {state === 'filed' && appealWaiting && <p className="kb-visit-facts">An appeal of it is waiting to be heard. If it cannot be heard, the fee is refunded.</p>}
       </div>
       {/* Drawn from the story, never the page alone: a visit that ended since the page was read offers no try. */}
-      {state === 'open' && story !== null && <Challenge visit={visit} mod={mod} mask={mask} spent={tried !== null || (mask !== null && taken.has(mask.id))} picked={mask && taken.has(mask.id) ? taken.get(mask.id) ?? null : typeof tried?.payload['answer'] === 'string' ? tried.payload['answer'] : null} onTry={(a) => void attempt(a)} busy={busy} />}
+      {state === 'open' && story !== null && <Challenge visit={visit} mod={mod} mask={mask} spent={tried !== null || sibling !== null || (mask !== null && taken.has(mask.id))} picked={mask && taken.has(mask.id) ? taken.get(mask.id) ?? null : typeof tried?.payload['answer'] === 'string' ? tried.payload['answer'] : typeof siblingAnswer === 'string' ? siblingAnswer : null} onTry={(a) => void attempt(a)} busy={busy} />}
       {/* One live region for the visit: the result of a try stays when the visit it ended is over, and a region that was there before it spoke is announced. */}
       <p role="status" className="kb-visit-result">{result || (state === 'open' ? earlier : '')}</p>
       {appealable && inf && (
