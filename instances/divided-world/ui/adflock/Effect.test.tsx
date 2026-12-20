@@ -479,6 +479,41 @@ describe('AdFlock: moving a window', () => {
     for (const w of windows()) expect(z(w)).toBeLessThan(100);
     expect(Math.min(...windows().map(z)), 'the lowest window stands at level 1, over the layer\'s own content').toBe(1);
   });
+
+  test('a drag that raises its window keeps the pointer: the raise moves the pressed window in the page, and the browser\'s capture is taken again (issue #2127)', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null)];
+    mountRow({ settings: { 'adFlock.most': 2 } });
+    settle();
+    /* The browser as it stands: one capture at a time, and an element taken out of the page (a move is a take-out and a put-back) loses it. jsdom keeps none of this. */
+    let held: { el: Element; id: number } | null = null;
+    const dropIfMoved = (node: Node): void => { if (held && node.isConnected && node.contains(held.el)) held = null; };
+    const insert = Node.prototype.insertBefore, append = Node.prototype.appendChild;
+    const proto = Element.prototype as unknown as Record<string, unknown>;
+    proto.setPointerCapture = function (this: Element, id: number): void { held = { el: this, id }; };
+    proto.hasPointerCapture = function (this: Element, id: number): boolean { return held?.el === this && held.id === id; };
+    const spies = [
+      vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, node: T, child: Node | null): T { dropIfMoved(node); return insert.call(this, node, child) as T; }),
+      vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(this: Node, node: T): T { dropIfMoved(node); return append.call(this, node) as T; }),
+    ];
+    try {
+      const lower = windows()[0]!;
+      const name = lower.textContent;
+      const bar = within(lower).getByRole('group');
+      fireEvent.pointerDown(bar, { pointerId: 7, clientX: 100, clientY: 100, button: 0 });
+      const raised = windows().at(-1)!;
+      expect(raised.textContent, 'the press raised the lower window').toBe(name);
+      expect(within(raised).getByRole('group').hasPointerCapture(7), 'its title bar still holds the pointer after the raise').toBe(true);
+      /* A press on the top window moves nothing, and its capture is the one it took. */
+      fireEvent.pointerUp(within(raised).getByRole('group'), { pointerId: 7 });
+      fireEvent.pointerDown(within(raised).getByRole('group'), { pointerId: 8, clientX: 100, clientY: 100, button: 0 });
+      expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(8)).toBe(true);
+    } finally {
+      for (const s of spies) s.mockRestore();
+      delete proto.setPointerCapture;
+      delete proto.hasPointerCapture;
+    }
+  });
 });
 
 describe('AdFlock: what it says', () => {

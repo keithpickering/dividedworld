@@ -401,6 +401,14 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const w = was.find((x) => x.id === id);
     return w ? [...was.filter((x) => x.id !== id), w] : was;
   });
+  /* A press on a window that is not the top one raises it, and the raise moves its element to the layer's end: a move takes the element out of the page and puts it back, and the browser drops the capture its title bar has just taken. Without it a drag's moves reach the bar only while the pointer is over it, and a fast drag outruns the window and leaves it behind (issue #2127). So a drag in progress takes the pointer again once the windows are laid out, before any move is dispatched. */
+  useLayoutEffect(() => {
+    const d = drag.current;
+    const el = d ? bars.current.get(d.id) : undefined;
+    if (!d || !el || el.hasPointerCapture?.(d.pointer) !== false) return;
+    /* The pointer was released in between (no longer active): there is nothing to hold, and the release ends the drag. */
+    try { el.setPointerCapture(d.pointer); } catch { /* not active */ }
+  }, [wins]);
   /** Where focus goes when the window that holds it closes: the window that closed and the windows open then, in order, so the next one is found by identity after the list changes (`useLayoutEffect` above). */
   const refocus = useRef<{ closed: number; order: readonly number[] } | null>(null);
   const keepFocus = (id: number): void => {
