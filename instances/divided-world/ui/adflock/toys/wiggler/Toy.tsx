@@ -242,7 +242,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     }
     tick(now, 0);
   };
-  /* A held segment walks out from under a still cursor: the press captures its pointer, so leaving the segment does not end it. jsdom and old engines lack the call, or throw on a pointer that is gone. */
+  /* A held segment walks out from under a still cursor: the press captures its pointer, so leaving the segment does not end it; where capture is missing or failed, leaving the segment ends the press as it did. jsdom and old engines lack the call, or throw on a pointer that is gone. */
   const capture = (e: ReactPointerEvent<HTMLElement>): void => { try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* the press is still a press */ } };
   const key = (e: ReactKeyboardEvent): boolean => e.key === ' ' || e.key === 'Enter';
 
@@ -259,7 +259,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
           <button key={p.key} type="button" className={className} aria-label={`Wiggler segment ${k} of ${SEGMENTS}`} aria-pressed={snap.on[i] === true} disabled={still}
             style={sprite(p)}
             onPointerDown={(e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; capture(e); input(i, 'down'); }}
-            onPointerUp={() => input(i, 'up')} onPointerCancel={() => input(i, 'cancel')} onLostPointerCapture={() => input(i, 'cancel')} onBlur={() => input(i, 'cancel')}
+            onPointerUp={() => input(i, 'up')} onPointerLeave={(e) => { if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) input(i, 'cancel'); }} onPointerCancel={() => input(i, 'cancel')} onLostPointerCapture={() => input(i, 'cancel')} onBlur={() => input(i, 'cancel')}
             onKeyDown={(e) => { if (!key(e)) return; e.preventDefault(); /* Space would scroll the page; a held key repeats and presses once. */ if (!e.repeat) input(i, 'down'); }} onKeyUp={(e) => { if (key(e)) input(i, 'up'); }} />
         );
       })}

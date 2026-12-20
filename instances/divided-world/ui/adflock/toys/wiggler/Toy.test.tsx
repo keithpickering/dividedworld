@@ -127,13 +127,28 @@ describe('the segments', () => {
     mount();
     const capture = vi.fn();
     (seg(1) as unknown as { setPointerCapture: (id: number) => void }).setPointerCapture = capture;
+    (seg(1) as unknown as { hasPointerCapture: (id: number) => boolean }).hasPointerCapture = (id) => id === 7;
     fireEvent.pointerDown(seg(1), { pointerId: 7 });
     expect(capture).toHaveBeenCalledWith(7);
-    fireEvent.pointerLeave(seg(1));
+    fireEvent.pointerLeave(seg(1), { pointerId: 7 });
     fireEvent.pointerUp(seg(1), { pointerId: 7 });
     expect(seg(1).getAttribute('aria-pressed')).toBe('true');
     tap(2);
     expect(seg(2).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('a pointer that leaves a pressed segment ends the press when capture failed: setPointerCapture throwing, or the element not holding the pointer', () => {
+    mount();
+    (seg(1) as unknown as { setPointerCapture: (id: number) => void }).setPointerCapture = () => { throw new Error('gone'); };
+    fireEvent.pointerDown(seg(1), { pointerId: 7 });
+    fireEvent.pointerLeave(seg(1), { pointerId: 7 });
+    fireEvent.pointerUp(seg(1), { pointerId: 7 });
+    expect(seg(1).getAttribute('aria-pressed')).toBe('false');
+    (seg(2) as unknown as { hasPointerCapture: (id: number) => boolean }).hasPointerCapture = () => false;
+    fireEvent.pointerDown(seg(2), { pointerId: 8 });
+    fireEvent.pointerLeave(seg(2), { pointerId: 8 });
+    fireEvent.pointerUp(seg(2), { pointerId: 8 });
+    expect(seg(2).getAttribute('aria-pressed')).toBe('false');
   });
 
   test('a lost pointer capture with the press still held ends it, and an element without setPointerCapture still presses', () => {
