@@ -23,6 +23,8 @@ import { ANNOYED_HEAD, CALM_HEADS, FEET_W, FEET_Y, FLOWER, LIT_HEAD, MAD_HEAD, S
 import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, TURNING_MS, TURN_STEP_MS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
+/** Which way the sheet's sprites face: LEFT. The model's `facing` is the way he walks (1 right, -1 left), so a part is flipped by `facing * ART_FACES`: walking right flips the art (-1), walking left leaves it (1). */
+const ART_FACES = -1;
 /** The sheet is drawn at 2x. */
 const Z = 2;
 /** The widest head, px at 2x: the floor is the stage's width less this, so every part stays on the stage. */
@@ -39,7 +41,7 @@ const HEAD_FRAME_MS = 250;
 const clock = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** One part of the picture: its sheet box, where it stands on the stage (left, and bottom over the stage's floor), and which way it faces. */
-interface Part { readonly key: string; readonly box: Box; readonly left: number; readonly bottom: number; readonly facing: 1 | -1; readonly pulse: boolean; readonly z: number }
+interface Part { readonly key: string; readonly box: Box; readonly left: number; readonly bottom: number; /** The way it walks: 1 right, -1 left (the model's `facing`); the sheet's art faces left, which `ART_FACES` turns into the flip. */ readonly facing: 1 | -1; readonly pulse: boolean; readonly z: number }
 
 function headBoxOf(l: Look, now: number, reduced: boolean): Box {
   if (l.head === 'annoyed') return ANNOYED_HEAD;
@@ -61,7 +63,7 @@ function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, foot: numb
 
 const sprite = (p: Part, dx = 0, dy = 0): CSSProperties => ({
   left: p.left - dx, bottom: p.bottom - dy, width: p.box[2] * Z, height: p.box[3] * Z, backgroundPosition: `${-p.box[0] * Z}px ${-p.box[1] * Z}px`,
-  zIndex: p.z, ['--dw-wig-flip' as string]: p.facing,
+  zIndex: p.z, ['--dw-wig-flip' as string]: p.facing * ART_FACES,
 } as CSSProperties);
 
 const SHEET = `url(${SHEET_URL})`;
@@ -250,7 +252,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
         );
       })}
       {snap.flower
-        ? <div className={`dw-wig-part${reduced ? '' : ' dw-wig-flower'}`} aria-hidden="true" data-wig-flower="" style={{ ...sprite({ key: 'flower', box: FLOWER, left: snap.flower.x, bottom: FLOOR_H, facing: 1, pulse: false, z: 0 }), ['--dw-wig-fall' as string]: `${snap.flower.fall}px` } as CSSProperties} />
+        ? <div className={`dw-wig-part${reduced ? '' : ' dw-wig-flower'}`} aria-hidden="true" data-wig-flower="" style={{ ...sprite({ key: 'flower', box: FLOWER, left: snap.flower.x, bottom: FLOOR_H, facing: -1, /* the way the art faces, so it is drawn as the sheet has it */ pulse: false, z: 0 }), ['--dw-wig-fall' as string]: `${snap.flower.fall}px` } as CSSProperties} />
         : null}
     </div>
   );

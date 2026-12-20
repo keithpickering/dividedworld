@@ -82,6 +82,28 @@ describe('the picture', () => {
   });
 });
 
+describe('which way he faces', () => {
+  /* The sheet's sprites face LEFT, so a part walking right is drawn flipped (-1) and one walking left as the sheet has it (1). A frame is 16 ms; he walks 40 px/s along a floor of 220 - 46 = 174 px and turns there. */
+  const flip = (el: Element): string => (el as HTMLElement).style.getPropertyValue('--dw-wig-flip');
+  const headEl = (): HTMLElement => ([...document.querySelectorAll<HTMLElement>('div.dw-wig-part')].at(-1))!;
+
+  test('walking right, the head and every segment are drawn flipped, so the left-facing art faces right', () => {
+    mount();
+    advance(2000);
+    expect(flip(headEl())).toBe('-1');
+    for (let k = 1; k <= SEGMENTS; k++) expect(flip(seg(k)), `segment ${k}`).toBe('-1');
+  });
+
+  test('past the wall the head walks left and is drawn as the sheet has it, while a segment still to reach the wall stays flipped', () => {
+    mount();
+    advance(5000);
+    expect(flip(headEl())).toBe('1');
+    expect(flip(seg(1))).toBe('1');
+    /* Segment 4 trails by 64 px and has not yet reached the wall. */
+    expect(flip(seg(4))).toBe('-1');
+  });
+});
+
 describe('the segments', () => {
   test('there are four buttons, labeled "Wiggler segment k of 4", none pressed, and the head is not one', () => {
     mount();
