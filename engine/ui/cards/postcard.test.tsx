@@ -284,8 +284,8 @@ describe('the back', () => {
   });
 
   test('lends its cloud to a post\'s face-down mark by the same rules, filling the whole tile', () => {
-    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud,\s*\.kb-postcard-back\s+\.kb-postcard-canvas\s*\{[^}]*background-image:\s*var\(--kb-back-tint\)/u);
-    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\],\s*\.kb-postcard-back\s*\{[^}]*--kb-back-tint:/u);
+    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud,\s*\.kb-lens-tab\[data-kb-back='down'\] > \.kb-mark-cloud,\s*\.kb-postcard-back\s+\.kb-postcard-canvas\s*\{[^}]*background-image:\s*var\(--kb-back-tint\)/u);
+    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\],\s*\.kb-lens-tab\[data-kb-back='down'\],\s*\.kb-postcard-back\s*\{[^}]*--kb-back-tint:/u);
     const marks = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'marks.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
     const layer = /\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud\s*\{([^}]*)\}/u.exec(marks)?.[1] ?? '';
     expect(layer).toMatch(/inset:\s*0/u);

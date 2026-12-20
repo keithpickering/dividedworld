@@ -4,8 +4,9 @@
  * overlay over one play) and every card's plate under the post.
  *
  * Its tabs are the post's card kinds in the marks' order (a `tablist`; the arrow keys move between them and only the open
- * tab is a Tab stop). For the open tab it draws the card's line under the tab bar (its summary, or a back's line:
- * `lensAbout`), then three rows, the same for every card:
+ * tab is a Tab stop). A tab is its kind's mark, larger (mark-face.tsx): the icon, the count as `×N` and the spent look the mark has, and no words; the card's name is its accessible name and its play count and ending its
+ * description. The panel begins with the open card's name as a level 2 heading (the visit's tab "On a visit", a live back's "Card back"; the All grid has none). For the open tab it draws the card's line under
+ * the heading (its summary, or a back's line: `lensAbout`), then three rows, the same for every card:
  *  - State: the card's view of itself (`CardView`): a short status of what it is doing to this reader now, the line under it
  *    for how it ends and, where a save did not get through, why; a card with no effect says its `status` (`defaultView`).
  *  - Act: the view's controls, drawn by the kit (Kit.tsx), so every card's Lens looks, sizes and reads alike.
@@ -58,7 +59,8 @@ import { disciplineNote, FALL_ENDS } from './discipline.ts';
 import { CARD_BACK, asThen, backOver, defaultView, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, usePlays, useRewound, type Plays } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { onceFor } from './once.ts';
-import { VisitPanel, readVisit } from './Visit.tsx';
+import { Stopwatch, VisitPanel, readVisit } from './Visit.tsx';
+import { FaceCloud, FaceIcon, kindFace, faceStyle, orderCache, kindCount, inkOfKind, type Face } from './mark-face.tsx';
 import { OlderButton, useOlder } from './Older.tsx';
 import { useCaughtFate, useSprungWords } from './sprung.ts';
 import { ReportLink, type ReportTo } from '../conduct/Report.tsx';
@@ -66,7 +68,7 @@ import { APPEAL_KIND, AppealForm, REPORT_KIND, ReportForm, formName, useAppealRe
 import { PREPARED_FAILED, usePrepared, useRest } from '../glass/prepared.ts';
 import { Spinner } from '../glass/Spinner.tsx';
 import { Tag } from '../glass/Tag.tsx';
-import { VISIT_KIND, tabName, visitState } from './visit.ts';
+import { VISIT_KIND, markIcon, tabName, visitState } from './visit.ts';
 import './lens.css';
 import './visit.css';
 import { Layers } from '../glass/layer.tsx';
@@ -383,6 +385,13 @@ export function fadeOf(el: { readonly scrollLeft: number; readonly clientWidth: 
   const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
   return start && end ? 'both' : start ? 'start' : end ? 'end' : 'none';
 }
+
+/**
+ * Whether the tabs do not all fit, so the bar offers All: the row's content is wider than the row would be with All gone. While All is drawn it has narrowed the row by `freed` (its width, its left margin and the
+ * bar's gap), so that is given back; where All is not drawn `freed` is 0. Judged this way the answer is the same with All shown and with it hidden, so All never holds itself on the bar (it flickers or sticks) over
+ * tabs that would fit without it.
+ */
+export const showAll = (el: { readonly clientWidth: number; readonly scrollWidth: number }, freed: number): boolean => el.scrollWidth > el.clientWidth + freed;
 
 /** Whether a scrolling part has more below what it shows: the fade at the Lens's foot is there only while it has. A scroll position can be fractional (zoom), so it is rounded up: at the end it never reads as one px short. */
 export const moreBelow = (el: { readonly scrollTop: number; readonly clientHeight: number; readonly scrollHeight: number }): boolean => Math.ceil(el.scrollTop) + el.clientHeight < el.scrollHeight;
@@ -1042,19 +1051,43 @@ function TabIcon({ art }: { readonly art: CardUi['art'] | undefined }) {
   return <span className="kb-lens-tab-icon kb-lens-tab-swatch" style={{ background: art.color }} aria-hidden="true" />;
 }
 
-/** One tab of the Lens. A tab that reads before it shows is busy while its read is out, and a rest or focus on it starts the read early. */
+/** What a tab draws of its kind, from what the mark of that kind draws (mark-face.tsx). */
+interface TabFace {
+  readonly name: string;
+  /** The play count and the ending, the tab's description; none for the visit's tab. */
+  readonly described: string | undefined;
+  readonly count: number;
+  readonly spent: boolean;
+  readonly alignment: string | undefined;
+  readonly down: boolean;
+  readonly style: CSSProperties;
+  readonly cloud: ReactNode;
+  readonly icon: ReactNode;
+}
+
+/**
+ * One tab of the Lens: a mark, larger (`kb-meta-tile`, as a mark is), never wearing `kb-mark`, which the strip and a mark's takeback find marks by. A tab that reads before it shows is busy while its read is out, and a rest or
+ * focus on it starts the read early. Its name is visually hidden (the icon is the face), and the count and the ending are its description (Lens).
+ */
 const PreparedTab = forwardRef<HTMLButtonElement, {
-  readonly id: string; readonly kind: string; readonly selected: boolean; readonly controls: string | undefined; readonly children: ReactNode; readonly onChoose: () => void;
+  readonly id: string; readonly kind: string; readonly selected: boolean; readonly controls: string | undefined; readonly onChoose: () => void; readonly describedBy: string | undefined; readonly face: TabFace;
   readonly read: { readonly data: unknown; readonly busy: boolean; readonly early: () => () => void } | null;
-}>(function PreparedTab({ id, kind, selected, controls, children, onChoose, read }, ref) {
+}>(function PreparedTab({ id, kind, selected, controls, onChoose, describedBy, face, read }, ref) {
   const rest = useRest(() => (read && read.data === null ? read.early() : undefined));
   const busy = read?.busy === true;
   return (
     <button
-      ref={ref} type="button" role="tab" id={id} className="kb-lens-tab kb-glass-tab kb-glass-lit kb-glass-skew" aria-selected={selected} aria-controls={controls} aria-busy={busy ? 'true' : undefined}
-      tabIndex={selected ? 0 : -1} data-kb-card={kind} onClick={() => { if (!busy) onChoose(); }} {...rest}
+      ref={ref} type="button" role="tab" id={id} className="kb-lens-tab kb-meta-tile kb-glass-lit" aria-selected={selected} aria-controls={controls} aria-describedby={describedBy} aria-busy={busy ? 'true' : undefined}
+      data-kb-card={kind} data-kb-alignment={face.alignment} data-kb-back={face.down ? 'down' : undefined} data-kb-spent={face.spent ? 'true' : undefined} style={face.style}
+      tabIndex={selected ? 0 : -1} onClick={() => { if (!busy) onChoose(); }} {...rest}
     >
-      <span className="kb-glass-upright">{children}{busy && <Spinner />}</span>
+      {face.cloud}
+      <span className="kb-meta-tile-in" aria-hidden="true">
+        {face.icon}
+        {face.count > 1 && <span className={`kb-mark-count kb-lens-tab-count${face.down ? ' kb-glass-keyline' : ''}`}>×{face.count}</span>}
+      </span>
+      <span className="kb-lens-tab-name kb-visually-hidden">{face.name}</span>
+      {busy && <Spinner />}
       {selected ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
     </button>
   );
@@ -1067,7 +1100,11 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const onInk = useOnInk();
   const host = useLensHost();
   const now = useUntil(here.billed);
+  /* Each tab's kind keeps its plays in play order while they are the same plays, so they are not sorted again on every draw of the Lens. */
+  const orders = useRef(orderCache());
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
+  /* Each tab judges spent as its mark does, on this one clock (a tab arms no timer of its own): a moment shown over the post (As it landed) judges the kind as it stood. */
+  const judged = useMomentThen(plays, post, then);
   const economy = useMemo(() => withCardEconomy(instance.settings, settings.cardEconomy), [instance.settings, settings.cardEconomy]);
   const billed = markedPlays(shownPlays(asThen(here.billed, then), api.now()), now, keeping, postAt);
   const admin = useLensAdmin();
@@ -1163,15 +1200,25 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const [overflows, setOverflows] = useState(false);
   const [grid, setGrid] = useState(false);
   const allButton = useRef<HTMLButtonElement>(null);
-  const showAll = overflows && !onForm;
-  const gridOn = grid && showAll;
+  const allOn = overflows && !onForm;
+  const gridOn = grid && allOn;
   const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays, economy);
   /* All arriving on the bar narrows the row after the tab was centered, so the open tab is brought into view again when it does. */
-  useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card, showAll]);
+  useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card, allOn]);
   useEffect(() => {
     const el = tabRow.current;
     if (!el) return undefined;
-    const read = () => { setFade(fadeOf(el)); setOverflows(el.scrollWidth > el.clientWidth); };
+    /* The row is read as it would stand with All gone: All, while it is drawn, has narrowed it, and holds itself on the bar if that is not given back (`showAll`). */
+    const read = () => {
+      setFade(fadeOf(el));
+      const all = allButton.current;
+      let freed = 0;
+      if (all) {
+        const bar = all.parentElement ? getComputedStyle(all.parentElement) : null;
+        freed = all.offsetWidth + (parseFloat(getComputedStyle(all).marginLeft) || 0) + (parseFloat(bar?.columnGap ?? '') || 0);
+      }
+      setOverflows(showAll(el, freed));
+    };
     read();
     el.addEventListener('scroll', read, { passive: true });
     const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
@@ -1206,7 +1253,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     return () => { el.removeEventListener('scroll', read); resized?.disconnect(); changed?.disconnect(); };
   }, [card, unfolded, narrow, grid]);
   /* A grid whose All button has left (the tabs fit again, a form opened) is closed with it. */
-  useEffect(() => { if (grid && !showAll) setGrid(false); }, [grid, showAll]);
+  useEffect(() => { if (grid && !allOn) setGrid(false); }, [grid, allOn]);
   if (card === null) return null;
 
   const rules = instance.cards.find((c) => c.key === card);
@@ -1292,8 +1339,30 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     }
   };
 
-  /* A tab's icon is its card's art; the visit's tab and a face-down back show none, and a form (report, appeal) draws no tabs. */
+  const describeId = (kind: string) => `${ids}-desc-${kind}`;
+  /*
+   * A tab is its kind's mark: the icon, the count and the spent look come from mark-face.tsx and kindSpent, as the mark's do. The count is the mark's before a live rewind takes off the plays it hides (the Lens lists them).
+   * A live back's tab is the same for every back and every reader, its setter too: it names no card, ink or alignment. The visit's tab draws the stopwatch with the face its mark has, in the visit's ink, and has no count
+   * or description.
+   */
+  const tabFace = (kind: string): TabFace => {
+    if (kind === VISIT_KIND && visit) {
+      return { name: tabName(visitState(visit.visit)), described: undefined, count: 0, spent: false, alignment: undefined, down: false, style: { '--kb-mark-ink': 'var(--kb-visit-ink)' } as CSSProperties, cloud: null, icon: <Stopwatch icon={markIcon(visitState(visit.visit))} /> };
+    }
+    const ofTab = billed.filter((p) => p.card === kind);
+    const face: Face = kindFace(instance, ui, kind, ofTab);
+    const spent = kindSpent(ofTab, now, keeping, judged);
+    const { n } = kindCount(isBack(kind) ? undefined : here.counts.get(kind), ofTab);
+    const ink = inkOfKind(orders.current, kind, ui, ofTab, onInk, face.art);
+    return {
+      name: kindName(instance, kind, here.plays), described: `${playsPhrase(n)}${spent ? (n === 1 ? ', ended' : ', all ended') : ''}`, count: n, spent, alignment: face.rules?.alignment, down: face.down,
+      style: faceStyle(face.art, ink, spent), cloud: <FaceCloud face={face} />, icon: <FaceIcon face={face} />,
+    };
+  };
+  /* A tab's icon in the kinds grid is its card's art; the visit's and a face-down back show none, and a form (report, appeal) draws no tabs. */
   const tabArtOf = (kind: string) => { const key = tabCard(kind, here.plays); return key === undefined || kind === VISIT_KIND ? undefined : ui.cards.find((c) => c.key === key)?.art; };
+
+  const faces = new Map(onForm ? [] : kinds.map((kind) => [kind, tabFace(kind)] as const));
 
   return (
     <Float
@@ -1310,18 +1379,21 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         <div className="kb-lens-tabstrip" data-kb-fade={fade}>
         <div ref={tabRow} className="kb-lens-tabs" role="tablist" aria-label={visit ? 'Visit and card kinds' : 'Card kinds'} onKeyDown={move}>
           {kinds.map((kind) => {
-            const label = kind === VISIT_KIND && visit ? tabName(visitState(visit.visit)) : kindName(instance, kind, here.plays);
             const selected = kind === card;
+            const face = faces.get(kind)!;
             return (
               <PreparedTab
                 key={kind} ref={(el) => { if (el) tabs.current.set(kind, el); else tabs.current.delete(kind); }}
                 id={tabId(kind)} kind={kind} selected={selected} controls={selected ? panelId : undefined} read={readOf(kind)} onChoose={() => { cue('btn.secondary'); void choose(kind); }}
-              ><TabIcon art={tabArtOf(kind)} /><span className="kb-lens-tab-name">{label}</span></PreparedTab>
+                describedBy={face.described === undefined ? undefined : describeId(kind)} face={face}
+              />
             );
           })}
         </div>
+        {/* The tabs' descriptions stand beside the tablist, which holds only tabs. */}
+        {kinds.map((kind) => { const d = faces.get(kind)!.described; return d === undefined ? null : <span key={kind} id={describeId(kind)} hidden>{d}</span>; })}
         </div>
-        {showAll && (
+        {allOn && (
           <button ref={allButton} type="button" id={allId} className="kb-lens-all kb-glass-skew kb-glass-lit" aria-expanded={gridOn} aria-controls={panelId} onClick={() => { cue('btn.secondary'); if (gridOn) closeGrid(); else setGrid(true); }}>
             <span className="kb-glass-upright">All {kinds.length}</span>
           </button>
@@ -1333,6 +1405,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} {...(onForm ? { role: 'region', 'aria-busy': formP?.busy ? 'true' : undefined } : { role: 'tabpanel' })} id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
+        {!gridOn && !onForm && <h2 className="kb-lens-title kb-glass-display">{name}</h2>}
         {!gridOn && !onVisit && !onForm && aboutLine !== null && <p className="kb-lens-about">{aboutLine}</p>}
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}
         {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} artOf={tabArtOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
