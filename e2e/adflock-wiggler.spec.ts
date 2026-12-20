@@ -27,7 +27,7 @@ async function open(page: Page, seed: string): Promise<void> {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
   await page.goto(`/b/general?seed=${seed}`);
-  /* Polled on a timer, not on frames: the frames are held (VIRTUAL_FRAMES, below) from the first load until the watcher stands, so a wait polled on frames that misses the fake at its first look never looks again. */
+  /* Polled on a timer, not on frames: the frames are held (VIRTUAL_FRAMES, below) from each load's start until the watcher stands, so a wait polled on frames that misses the fake at its first look never looks again. */
   await page.waitForFunction(() => '__kbFake' in globalThis, undefined, { polling: 100 });
   const thread = await page.evaluate(({ words, play }) => {
     const w = globalThis as E2eWindow;
