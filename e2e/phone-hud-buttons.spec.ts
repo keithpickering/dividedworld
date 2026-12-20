@@ -169,7 +169,8 @@ for (const width of [320, 360, 412, 768]) {
 /*
  * The cluster is as wide as its armed state, so the picker beside it is what is left of the row: at every phone width the demo's
  * longest mask name, Pipewrench, still stands whole in it, with a card armed and without (the owner's answer on #2018 took the
- * armed cap to 8rem for this). Read every 2px from 360 to 430, the band where the avatar comes back at 380 and the picker is narrowest.
+ * armed cap to 8rem for this). Read every 2px from 320 to 430 (issue #2043): the avatar is drawn from 372px up, and the picker is narrowest
+ * at 320 and at 372 (96px).
  */
 async function brokenName(page: Page, name: string) {
   await expect(page.locator('.kb-hud-picked')).toHaveText(name);
@@ -194,19 +195,35 @@ async function brokenName(page: Page, name: string) {
 }
 
 for (const armed of [false, true]) {
-  test(`phones 360px to 430px, 100% text${armed ? ', a card armed' : ''}: Pipewrench stands whole in the picker beside the cluster`, async ({ page }) => {
+  test(`phones 320px to 430px, 100% text${armed ? ', a card armed' : ''}: Pipewrench stands whole in the picker beside the cluster`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/b/general');
     const picker = page.getByRole('region', { name: 'Game HUD' }).getByRole('combobox', { name: 'Posting as' });
     await picker.selectOption({ label: 'Pipewrench' });
     await page.evaluate(() => document.fonts.ready);
     if (armed) await arm(page, 'Stick Around');
-    for (let width = 360; width <= 430; width += 2) {
+    for (let width = 320; width <= 430; width += 2) {
       await page.setViewportSize({ width, height: 844 });
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       const r = await brokenName(page, 'Pipewrench');
       expect(r.broken, `${width}px: a word is broken inside (${r.lines.join(' / ')})`).toEqual([]);
       expect(r.cut, `${width}px: the name's element is clipped`).toBe(false);
     }
+  });
+}
+
+/*
+ * The bell and Menu are 48px square on every phone (the least width of a finger's target; Hand keeps 60), and where the avatar is not
+ * drawn (below 372px) the picker starts at the bar's content edge, taking the empty avatar column (issue #2043).
+ */
+for (const size of ['100', '200'] as const) {
+  test(`phone 360px, ${size}% text: the bell and Menu are 48 by 48, and the picker starts at the bar content edge where the avatar is hidden`, async ({ page }) => {
+    await open(page, PAGES['a count on the bell'], 360, size);
+    const r = await read(page);
+    expect(r.alerts, 'the bell is shown').not.toBeNull();
+    near(r.alerts!.width, 48, 'the bell is 48px wide');
+    near(r.menu.width, 48, 'Menu is 48px wide');
+    expect(await page.locator('.kb-hud-avatar').evaluate((e) => getComputedStyle(e).display)).toBe('none');
+    near(r.picker.left, r.start, "the picker's left edge is the bar's content edge");
   });
 }

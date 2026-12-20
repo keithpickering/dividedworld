@@ -219,7 +219,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const apply = useCallback((card: string | null) => {
     const was = armedNow.current;
     setArmed(card);
-    if (card !== null) setSaid(`${nameOf(card)} is armed. Press Play ${nameOf(card)} on a post, the dashed + mark beside its date, to play it there, or ${phone.current ? 'press Armed' : 'Esc'} to put it back.`);
+    if (card !== null) setSaid(`${nameOf(card)} is armed. Press Play ${nameOf(card)} on a post, the dashed + mark beside its date, to play it there, or ${phone.current ? 'press Armed' : 'press the armed card or Esc'} to put it back.`);
     else if (was !== null) setSaid(`${nameOf(was)} is put back.`);
   }, [nameOf, setArmed, setSaid]);
   const { send: sendWindow } = useWindow();

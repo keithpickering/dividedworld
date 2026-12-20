@@ -55,14 +55,23 @@ const fromArt = (): LicenseCredit[] => {
 
 type SoundRow = { readonly file: string; readonly source: string; readonly maker: string; readonly license: string };
 const soundRows = sounds as readonly SoundRow[];
-/** A row in a subfolder of sounds/ is a generated one (check-sounds.mjs, rule 8): written by that folder's make.mjs, not shipped like the files, so it is credited apart. */
-const generated = (r: SoundRow) => r.file.includes('/');
+/** A row in a subfolder of sounds/ is a generated one (check-sounds.mjs, rule 8): written by that folder's make.mjs, not shipped like the files, so it is credited apart. The music/ folder (rule 9) is the other kind of subfolder and is no generated one: its MP3s are made with ElevenLabs Music. */
+const MUSIC = 'music/';
+const music = (r: SoundRow) => r.file.startsWith(MUSIC);
+const generated = (r: SoundRow) => r.file.includes('/') && !music(r);
 
 /** The shipped sounds share one source (credits.test.tsx holds sounds.json to that), so they are one credit. */
 const soundCredit = (): LicenseCredit[] => {
-  const first = soundRows.find((r) => !generated(r));
+  const first = soundRows.find((r) => !r.file.includes('/'));
   if (first === undefined) return [];
   return [{ work: 'Sound effects', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
+};
+
+/** The music is its own credit: the owner's two tracks, made with ElevenLabs Music on the owner's paid plan, under the same terms as the sound effects. */
+const musicCredit = (): LicenseCredit[] => {
+  const first = soundRows.find(music);
+  if (first === undefined) return [];
+  return [{ work: 'Music (Cracktro Mayhem, Cracktro Overdrive)', maker: `Divided World, with ${first.source}`, terms: 'ElevenLabs\' terms; not offered for reuse', termsUrl: 'https://elevenlabs.io/service-specific-terms' }];
 };
 
 /** What a generated folder's credit calls its work, where the folder has a name of its own; any other is "<folder> sounds". */
@@ -90,6 +99,7 @@ const fromPlates = (): LicenseCredit[] => {
 export const credits: readonly LicenseCredit[] = Object.freeze([
   ...fromRows(licenses as readonly Row[]),
   ...soundCredit(),
+  ...musicCredit(),
   ...generatedCredits(),
   ...fromArt(),
   { work: HOT_DEBATE_CREDIT.work, maker: HOT_DEBATE_CREDIT.author, terms: HOT_DEBATE_CREDIT.license, termsUrl: HOT_DEBATE_CREDIT.licenseUrl, source: HOT_DEBATE_CREDIT.source },

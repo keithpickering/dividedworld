@@ -4,6 +4,7 @@
  * the window around it. A toy draws its stage in the place of the ad's art and keeps its own state in the page's memory;
  * nothing a toy does is sent or saved.
  */
+import type { ReactNode } from 'react';
 import type { Ad, Toy } from '../ads.ts';
 
 export interface ToyProps<T extends Toy> {
@@ -23,4 +24,9 @@ export interface ToyProps<T extends Toy> {
    * does it too when the toy goes. Stable across renders.
    */
   setCta(c: { words: string; press(): void } | null): void;
+  /**
+   * Sends `draw` flying out of the window and off the page from the box `from` (viewport px), on the lid's arc, drawn on the effect's air layer, which nothing clips; the effect removes it when the arc is done.
+   * Only a toy that leaves the window (the Wiggler) asks; a gallery or test that gives none shows no flight. Stable across renders.
+   */
+  launch?(from: DOMRect, draw: ReactNode): void;
 }

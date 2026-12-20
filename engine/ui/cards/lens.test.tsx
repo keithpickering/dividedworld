@@ -121,6 +121,9 @@ const pageAll = async () => {
     await waitFor(() => expect(button()?.getAttribute('aria-busy') ?? null).toBeNull());
   }
 };
+/* A tile's children as the stack it holds: each element by its first class, and any text beside them as 'text'. */
+const stackOf = (tile: HTMLElement) =>
+  [...tile.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? 'text' : (n as Element).classList[0]));
 const rows = () => [...lens().querySelectorAll<HTMLElement>('[data-kb-play]')].map((r) => r.getAttribute('data-kb-play')!);
 /**
  * A post's Lens off the thread page, where Go to post leads somewhere (a spun thread's ORIGIN box, the board index): the strip with a `to`, over a store of
@@ -1291,6 +1294,15 @@ describe('As it landed', () => {
     expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
   });
 
+  test('As it landed holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
+    const { w, k1b } = await landed();
+    vi.spyOn(w.fake, 'playMoment').mockImplementationOnce(() => new Promise(() => {}));
+    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    await userEvent.click(landedButton(k1b));
+    expect(landedButton(k1b)).toHaveAttribute('aria-busy', 'true');
+    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+  });
+
   test('a moment that does not load shows nothing in the post and says so plainly under the button, which is pressed again to ask again', async () => {
     const { w, k1b } = await landed();
     const read = vi.spyOn(w.fake, 'playMoment').mockRejectedValueOnce(new Error('offline'));
@@ -2107,7 +2119,7 @@ describe('a visit\'s tab', () => {
       await userEvent.keyboard('{Enter}');
       /* The post provides AppealCtx (Task 13): the same panel moves to the Appeal form, whose tab takes the focus. */
       const form = await screen.findByRole('dialog', { name: 'Appeal on this post' });
-      expect(within(form).getByRole('tab', { name: 'Appeal' })).toHaveFocus();
+      expect(within(form).getByRole('region', { name: 'Appeal' })).toHaveFocus();
       expect(within(form).getByRole('form', { name: 'Appeal' })).toBeInTheDocument();
       void inf;
     });
@@ -2746,6 +2758,19 @@ describe('taking a back back', () => {
     await userEvent.click(take);
     expect(take).toHaveAttribute('aria-busy', 'true');
     await act(async () => { release(); });
+  });
+
+  test('Take back holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
+    width(false);
+    const w = mine();
+    vi.spyOn(w.fake, 'takeBack').mockImplementation(() => new Promise(() => {}));
+    open(w);
+    await openBack(4);
+    const take = takeButton()!;
+    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    await userEvent.click(take);
+    expect(take).toHaveAttribute('aria-busy', 'true');
+    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
   });
 
   test('says the refusal in plain words, and stays open', async () => {
@@ -3983,13 +4008,27 @@ describe('the kinds grid', () => {
     expect(into).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'center' });
   });
 
+  test('the open tab is brought into view again when All arrives and narrows the row', async () => {
+    const row = await opened();
+    const selected = within(row).getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')!;
+    const into = vi.mocked(Element.prototype.scrollIntoView);
+    into.mockClear();
+    overflow(row, true);
+    await within(lens()).findByRole('button', { name: 'All 12' });
+    expect(into.mock.instances).toContain(selected);
+    expect(into).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'center' });
+  });
+
   test('a Lens on a form draws no All button', async () => {
     width(false);
     const w = world();
     open(w);
+    /* Every row would overflow before the form opens, so a strip drawn on it would offer All. */
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
     await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
     const panel = await screen.findByRole('dialog', { name: 'Report this post' });
-    overflow(within(panel).getByRole('tablist'), true);
+    expect(within(panel).queryByRole('tablist')).toBeNull();
     expect(within(panel).queryByRole('button', { name: /^All \d+$/u })).toBeNull();
   });
 });
