@@ -6,6 +6,7 @@
  * frame is cleared when the game ends, when the toy goes, and never started in a version's still, which draws one frame and takes
  * no presses. Under reduced motion the flier moves every JUMP_MS in a jump of the distance it would have drifted in that time
  * (FLY_PX_S * JUMP_MS / 1000, 36 px) along its heading, bouncing off the walls as the drift does, instead of drifting.
+ * The whack game's rise is also said, in a visually hidden polite line (`Hole 3`), for a reader who cannot see the target come up.
  * A win relabels the window's call to action; Play again gives it back.
  *
  * An Easter egg's neighbor: nothing it does is sent or saved.
@@ -194,6 +195,8 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
 
   return (
     <div ref={root} className="dw-ad-catch-root">
+      {/* whack: the rise, for a reader who cannot see it: a short polite line naming the hole, empty while the target is down, once the game is over and in a version's still (#2081). */}
+      {toy.motion === 'whack' ? <div className="kb-visually-hidden dw-ad-catch-rise" aria-live="polite">{!over && !still && hole !== null ? `Hole ${hole + 1}` : ''}</div> : null}
       <div className={over ? 'dw-ad-catch-say dw-ad-catch-said' : 'dw-ad-catch-say'} role="status">{said}</div>
       {over ? (
         <div className="dw-ad-stage dw-ad-catch-over">

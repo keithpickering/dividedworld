@@ -262,6 +262,33 @@ test('fly: a reduced-motion jump turns back off a wall as the drift does', () =>
   expect(at().x).toBeCloseTo(58.2, 1);
 });
 
+test('whack: a polite, visually hidden live region names the hole each time the target rises, and says nothing while it is down (#2081)', () => {
+  draw(PUNCH);
+  const live = () => document.querySelector('.dw-ad-catch-rise') as HTMLElement;
+  expect(live().getAttribute('aria-live')).toBe('polite');
+  expect(live().classList.contains('kb-visually-hidden')).toBe(true);
+  const upNow = () => Number(/^Hole (\d+) of/u.exec(upHole().getAttribute('aria-label')!)![1]);
+  expect(live().textContent).toBe(`Hole ${upNow()}`);
+  fireEvent.click(upHole());
+  expect(live().textContent).toBe('');
+  elapse(400);
+  expect(live().textContent).toBe(`Hole ${upNow()}`);
+});
+
+test('whack: the rise is not announced in a version\'s still or once the game is over, and the duck has no such region', () => {
+  const a = draw(PUNCH, { still: true });
+  expect((document.querySelector('.dw-ad-catch-rise') as HTMLElement).textContent).toBe('');
+  a.unmount();
+  draw(PUNCH);
+  for (let i = 0; i < 4; i++) { fireEvent.click(upHole()); elapse(400); }
+  fireEvent.click(upHole());
+  expect(screen.getByRole('button', { name: WIN_WORDS.again })).toBeTruthy();
+  expect((document.querySelector('.dw-ad-catch-rise') as HTMLElement).textContent).toBe('');
+  cleanup();
+  draw(DUCK);
+  expect(document.querySelector('.dw-ad-catch-rise')).toBeNull();
+});
+
 test('fly: three catches win, with the prize, the fanfare and the call to action', () => {
   const { setCta } = draw(DUCK);
   for (let i = 0; i < 3; i++) fireEvent.pointerDown(target(), PRIMARY);
