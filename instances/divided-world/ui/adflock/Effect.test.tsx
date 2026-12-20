@@ -520,6 +520,19 @@ describe('AdFlock: focus when a window closes', () => {
     expect(inPost()).toBe(true);
   });
 
+  test('a window closed while focus is elsewhere leaves focus where it is', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountRow({ settings: { 'adFlock.most': 3 } });
+    settle();
+    const [first, , third] = windows() as [HTMLElement, HTMLElement, HTMLElement];
+    const bar = within(third).getByRole('group');
+    bar.focus();
+    fireEvent.click(closeOf(first));
+    expect(windows().length).toBe(2);
+    expect(document.activeElement, 'focus stays on the third window\'s bar, not the next after the closed one').toBe(bar);
+  });
+
   test("a hydra's ×, the no-thanks line, the dodge's third press and the call to action keep focus in the post", () => {
     pool.ads = [ad('h', 'hydra')];
     mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 1 } });
