@@ -8,10 +8,11 @@ import { VIRTUAL_FRAMES } from './lid-watch.ts';
  * and the ancestors say: a thread post holds the Wiggler's ad, the four segments are pressed by key, and every frame of his flight is read. At some frame the middle of his box is past a border of the post's row, most of it is left after every clipping ancestor's padding box (`overflow` other than visible, `contain: paint`, `clip-path`, `clip`). His window is first dragged to the row's right edge (a tall row holds the arc for its whole 1.2 s otherwise, and the HUD covers the left); the topmost element at a point of it is the flight itself, not a post
  * or a layer drawn over it. Then the flight is removed, and his flower is left on the empty stage.
  *
+ * `KB_POISON=adflock-air-z` gives the air layer `z-index: auto` (he is drawn under the windows) and the first-frames check is red.
  * `KB_POISON=adflock-air` plants the defect by hand (the air layer gets `overflow: hidden`) and the test is red; the clipping ancestors found are printed on every run.
  */
 const POISON = process.env.KB_POISON ?? '';
-if (POISON && POISON !== 'adflock-air') throw new Error(`KB_POISON names "${POISON}", which is no poison of e2e/adflock-wiggler.spec.ts: adflock-air`);
+if (POISON && POISON !== 'adflock-air' && POISON !== 'adflock-air-z') throw new Error(`KB_POISON names "${POISON}", which is no poison of e2e/adflock-wiggler.spec.ts: adflock-air, adflock-air-z`);
 test.use({ bypassCSP: true });
 
 const TAG = 'THE-WORDS-OF-THE-WIGGLER-POST';
@@ -62,6 +63,7 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
   }
   expect(dealt, 'a load dealt the Wiggler in twelve tries').toBe(true);
   if (POISON === 'adflock-air') await page.addStyleTag({ content: '.dw-adflock-air { overflow: hidden !important; }' });
+  if (POISON === 'adflock-air-z') await page.addStyleTag({ content: '.dw-adflock-air { z-index: auto !important; }' });
   /* Centered, so that he has room above and below the post: at the top of the window he would fly under the frame's header, which covers him. */
   await article(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   /* The arc leaves through the side border nearer to where it starts (lid.ts), and a tall row is still holding him when the arc ends at 1.2 s: so his window is dragged by its title bar to the row's right edge first. */
@@ -73,7 +75,7 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
   await page.mouse.move(layer.x + layer.width + 200, from.y + from.height / 2, { steps: 12 });
   await page.mouse.up();
   await page.evaluate(() => {
-    const out = { frames: 0, outside: 0, visible: 0, painted: 0, covers: '', clippers: [] as string[], gone: false };
+    const out = { frames: 0, outside: 0, visible: 0, painted: 0, early: 0, earlyHit: 0, earlyCovers: '', covers: '', clippers: [] as string[], gone: false };
     (window as unknown as { __wig: typeof out }).__wig = out;
     const art = [...document.querySelectorAll('article')].find((a) => a.querySelector('.dw-wig-stage'))!;
     const row = art.querySelector<HTMLElement>('.kb-act-grid')!;
@@ -89,6 +91,19 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
         const f = flight.getBoundingClientRect();
         const r = row.getBoundingClientRect();
         out.frames++;
+        /* The first frames, while he is still over his own window: the topmost element at his center is the flight (he is not drawn under any window). */
+        if (out.early < 5) {
+          const nodes = [flight, ...flight.querySelectorAll<HTMLElement>('.dw-wig-part')];
+          const saved = nodes.map((n) => n.style.pointerEvents);
+          nodes.forEach((n) => { n.style.pointerEvents = 'auto'; });
+          const mx = (f.left + f.right) / 2, my = (f.top + f.bottom) / 2;
+          if (f.width > 0 && mx >= 0 && my >= 0 && mx < innerWidth && my < innerHeight) {
+            out.early++;
+            const top = document.elementFromPoint(mx, my);
+            if (top && flight.contains(top)) out.earlyHit++; else if (top) out.earlyCovers = `${top.tagName.toLowerCase()}.${[...top.classList].join('.')}`;
+          }
+          nodes.forEach((n, i) => { n.style.pointerEvents = saved[i]!; });
+        }
         /* Outside: the middle of his box is past a border of the row. */
         const cx = (f.left + f.right) / 2, cy = (f.top + f.bottom) / 2;
         if (f.width > 0 && (cx <= r.left || cx >= r.right || cy <= r.top || cy >= r.bottom)) {
@@ -133,12 +148,14 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
     await page.keyboard.press('Space');
   }
   await page.waitForFunction(() => (window as unknown as { __wig: { gone: boolean } }).__wig.gone, undefined, { timeout: 30_000 });
-  const seen = await page.evaluate(() => (window as unknown as { __wig: { frames: number; outside: number; visible: number; painted: number; covers: string; clippers: string[]; gone: boolean } }).__wig);
-  console.log(`${seen.frames} frames in flight, ${seen.outside} outside the post's row (the middle of his box past a border), ${seen.visible} of them seen; clipping ancestors: ${seen.clippers.join(', ') || 'none'}; painted ${seen.painted}${seen.covers ? `, last covered by ${seen.covers}` : ''}`);
+  const seen = await page.evaluate(() => (window as unknown as { __wig: { frames: number; outside: number; visible: number; painted: number; early: number; earlyHit: number; earlyCovers: string; covers: string; clippers: string[]; gone: boolean } }).__wig);
+  console.log(`${seen.frames} frames in flight, ${seen.outside} outside the post's row (the middle of his box past a border), ${seen.visible} of them seen; clipping ancestors: ${seen.clippers.join(', ') || 'none'}; painted ${seen.painted}; first frames ${seen.earlyHit}/${seen.early} on top${seen.earlyCovers ? `, covered by ${seen.earlyCovers}` : ''}${seen.covers ? `, last covered by ${seen.covers}` : ''}`);
   expect(seen.frames, 'a flight was drawn').toBeGreaterThan(0);
   expect(seen.outside, `he was outside the post's row (the middle of his box past a border) at some frame (clipping ancestors on the way up: ${seen.clippers.join(', ') || 'none'})`).toBeGreaterThan(0);
   expect(seen.visible, `and a good part of him was seen there (not cut away by ${seen.clippers.join(', ') || 'any ancestor'})`).toBeGreaterThan(0);
   expect(seen.painted, 'and painted there: the topmost element at a point of him is the flight, nothing covers it').toBeGreaterThan(0);
+  expect(seen.early, 'the first frames of flight were probed').toBeGreaterThan(0);
+  expect(seen.earlyHit, `at the first frames of flight the topmost element at his center is the flight, not a window (covered by ${seen.earlyCovers || 'nothing'})`).toBe(seen.early);
   expect(seen.gone, 'the flight is removed when its arc is done').toBe(true);
   await expect(article(page).locator('[data-wig-flower]'), 'his flower is left on the empty stage').toHaveCount(1);
   await expect(article(page).locator('.dw-wig-stage button'), 'and no segment').toHaveCount(0);

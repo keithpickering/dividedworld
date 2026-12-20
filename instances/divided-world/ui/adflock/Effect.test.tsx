@@ -769,6 +769,20 @@ describe('AdFlock: an ad with a toy', () => {
     expect(rule).not.toMatch(/clip|contain/);
   });
 
+  test('the air layer is drawn above every window, whatever the flock holds, and under the row\'s levels, which the stylesheet says', () => {
+    const css = readFileSync(join(__dirname, 'adflock.css'), 'utf8');
+    const z = (sel: string): number => {
+      const body = new RegExp(`${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)![1]!;
+      const m = /z-index:\s*(-?\d+)\s*;/.exec(body);
+      expect(m, `${sel} has an integer z-index`).not.toBeNull();
+      return Number(m![1]);
+    };
+    /* The windows' levels (1, 2, 3...) are held inside the flock layer's own stacking context, so no count of windows reaches the air layer, which is its sibling and above it. */
+    expect(/\.dw-adflock-layer\s*\{[^}]*position:\s*absolute/.test(css)).toBe(true);
+    expect(z('.dw-adflock-air')).toBeGreaterThan(z('.dw-adflock-layer'));
+    expect(z('.dw-adflock-air')).toBeLessThan(100);
+  });
+
   test('a toy that launches is flown from its box on the lid\'s arc and removed when the arc is done, its frame loop ending with it', async () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
     try {

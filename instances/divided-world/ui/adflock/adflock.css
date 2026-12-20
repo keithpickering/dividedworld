@@ -13,6 +13,8 @@
 }
 .dw-adflock-layer {
   position: absolute;
+  /* Its own stacking context: the windows' levels (their place in the list, however many a hydra has opened) stay inside it, under the air layer. */
+  z-index: 1;
   overflow: hidden;
   pointer-events: none;
 }
@@ -20,6 +22,8 @@
 /* The air layer (Effect.tsx): placed as the flock layer is and never clipped, so a toy that leaves its window (the Wiggler) flies out of the post. It takes no pointer. */
 .dw-adflock-air {
   position: absolute;
+  /* Above every window (the flock layer is one level, 1) and under the row's own levels, which start at 100. */
+  z-index: 2;
   overflow: visible;
   pointer-events: none;
 }
