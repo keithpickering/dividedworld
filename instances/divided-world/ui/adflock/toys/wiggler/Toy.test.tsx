@@ -62,6 +62,16 @@ describe('the picture', () => {
     expect(seen).toEqual(new Set([`${-28 * 2}px ${-190 * 2}px`, `${-52 * 2}px ${-190 * 2}px`]));
   });
 
+  test('his feet stand centered under the body: the middle of the head\'s left edge and the last segment\'s right edge', () => {
+    mount();
+    advance(1000);
+    const parts = [...document.querySelectorAll<HTMLElement>('div.dw-wig-part')];
+    const feet = parts[0]!, headEl = parts.at(-1)!;
+    const bodyLeft = parseFloat(headEl.style.left), bodyRight = parseFloat(seg(4).style.left);
+    expect(parseFloat(feet.style.width)).toBe(80);
+    expect(parseFloat(feet.style.left)).toBeCloseTo((bodyLeft + parseFloat(headEl.style.width) + bodyRight) / 2 - 40, 6);
+  });
+
   test('his feet step through the sheet\'s seven frames by the distance walked: a frame every six px', () => {
     mount();
     const feet = (): string => document.querySelector<HTMLElement>('div.dw-wig-part')!.style.backgroundPosition;
@@ -382,6 +392,9 @@ describe('reduced motion', () => {
     const flower = document.querySelector<HTMLElement>('[data-wig-flower]')!;
     expect(flower).not.toBeNull();
     expect(flower.classList.contains('dw-wig-flower')).toBe(false);
+    expect(flower.className).toBe('dw-wig-part');
+    /* The flower is drawn as the sheet has it (facing left), so it is not flipped. */
+    expect(flower.style.getPropertyValue('--dw-wig-flip')).toBe('1');
   });
 });
 

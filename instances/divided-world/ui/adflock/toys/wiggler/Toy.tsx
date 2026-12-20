@@ -23,8 +23,6 @@ import { ANNOYED_HEAD, CALM_HEADS, FEET_W, FEET_Y, FLOWER, LIT_HEAD, MAD_HEAD, S
 import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, TURNING_MS, TURN_STEP_MS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
-/** Which way the sheet's sprites face: LEFT. The model's `facing` is the way he walks (1 right, -1 left), so a part is flipped by `facing * ART_FACES`: walking right flips the art (-1), walking left leaves it (1). */
-const ART_FACES = -1;
 /** The sheet is drawn at 2x. */
 const Z = 2;
 /** The widest head, px at 2x: the floor is the stage's width less this, so every part stays on the stage. */
@@ -61,9 +59,10 @@ function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, foot: numb
   return parts;
 }
 
+/** `ART_FACES`, the way the sheet's sprites face: LEFT (-1). The model's `facing` is the way he walks (1 right, -1 left), so a part is flipped by `facing * ART_FACES`: walking right flips the art (-1), walking left leaves it (1). It is read where a part is drawn, not as the file loads. */
 const sprite = (p: Part, dx = 0, dy = 0): CSSProperties => ({
   left: p.left - dx, bottom: p.bottom - dy, width: p.box[2] * Z, height: p.box[3] * Z, backgroundPosition: `${-p.box[0] * Z}px ${-p.box[1] * Z}px`,
-  zIndex: p.z, ['--dw-wig-flip' as string]: p.facing * ART_FACES,
+  zIndex: p.z, ['--dw-wig-flip' as string]: p.facing * -1 /* ART_FACES */,
 } as CSSProperties);
 
 const SHEET = `url(${SHEET_URL})`;

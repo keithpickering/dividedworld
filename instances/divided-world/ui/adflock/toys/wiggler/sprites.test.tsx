@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
-import { ALL_BOXES, CUT_BOXES, SHEET_URL } from './sprites.ts';
+import { ALL_BOXES, ANNOYED_HEAD, CALM_HEADS, CUT_BOXES, FEET_BOXES, FLOWER, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox } from './sprites.ts';
 
 interface Png { readonly width: number; readonly height: number; readonly colorType: number; readonly bitDepth: number; readonly rgba: Uint8Array }
 
@@ -43,6 +43,21 @@ const sheet = (): Buffer => readFileSync(resolve(process.cwd(), SHEET_URL.replac
 const px = (png: Png, x: number, y: number): [number, number, number, number] => { const i = (y * png.width + x) * 4; return [png.rgba[i]!, png.rgba[i + 1]!, png.rgba[i + 2]!, png.rgba[i + 3]!]; };
 
 describe('the sprite file the toy imports', () => {
+  /* The art in a box is exactly the sprite meant: the boxes are where the sheet holds each sprite, in the sheet's px (x, y, width, height). */
+  test('each sprite is cut from the sheet at its place', () => {
+    expect(CALM_HEADS).toEqual([[28, 190, 22, 24], [52, 190, 23, 24]]);
+    expect(ANNOYED_HEAD).toEqual([29, 220, 22, 24]);
+    expect(MAD_HEAD).toEqual([56, 221, 22, 24]);
+    expect(LIT_HEAD).toEqual([84, 221, 23, 24]);
+    expect(SEGMENT_BOX).toEqual({ yellow: [78, 202, 12, 12], pink: [93, 202, 12, 12], red: [108, 202, 12, 12] });
+    expect(FLOWER).toEqual([28, 190, 22, 10]);
+    expect(FEET_BOXES).toEqual([[107, 45, 40, 12], [107, 63, 40, 12], [107, 79, 40, 12], [107, 95, 40, 12], [107, 111, 40, 12], [107, 128, 40, 12], [107, 146, 40, 9]]);
+    expect(feetBox(0)).toEqual([107, 45, 40, 12]);
+    expect(feetBox(6)).toEqual([107, 146, 40, 9]);
+    expect(CUT_BOXES).toEqual([...FEET_BOXES, FLOWER]);
+    expect(ALL_BOXES).toEqual([...CALM_HEADS, ANNOYED_HEAD, MAD_HEAD, LIT_HEAD, SEGMENT_BOX.yellow, SEGMENT_BOX.pink, SEGMENT_BOX.red, ...FEET_BOXES, FLOWER]);
+  });
+
   test('is an 8-bit RGBA PNG the size of the owner\'s sheet', () => {
     const file = sheet();
     expect(file.subarray(0, 8).toString('hex')).toBe(SIGNATURE);
