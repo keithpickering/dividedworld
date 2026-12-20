@@ -40,7 +40,10 @@
  *
  *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes):
  *            @stryker-mutator/vitest-runner, coverageAnalysis perTest, in groups (`vitestGroups`): the vitest test files
- *            split over `workers` runs (at most one for each file), balanced by each file's test count (`testCount`),
+ *            split over `workers` runs (at most one for each file), balanced by each file's run time: one vitest run
+ *            of the chosen files, before the groups, times each (`fileTimes`, `timeWeights`), within the minutes left
+ *            and at most TIMING_LIMIT_MINUTES (5); a file it leaves out weighs its test count (`testCount`) times the
+ *            mean time per test, and a timing that times nothing leaves every file weighed by its test count (#2087),
  *            each run mutating every pick of the vitest files
  *            against its own group's tests, all the groups running at once. The groups share the machine's pool of test
  *            processes (`testProcesses`, from the cores and the memory): each group's `concurrency` is the pool, less one
@@ -60,6 +63,9 @@
  * line starting `budget:`; each file's line says `<chosen> of <found>` for each runner.
  *
  * The cap. The whole check has CHECK_LIMIT_MINUTES (30), from the moment `checkMutants` starts (`--limit-minutes N` sets it).
+ * A PR's description may raise it for that PR, to MAX_LIMIT_MINUTES (45) at most, with one line `Mutation limit: <N>
+ * minutes (<reason>)` whose reason cites the issue or PR where the owner approved it (`descriptionLimit`, #2087); the
+ * line is read when the check starts, so it goes in before the push it is for, and the limit used is logged first.
  * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it, or not
  * started for it, is a PROBLEM that names the run and the limit and says to split the PR along its plan's tasks, never a pass.
  * A Stryker that leaves no report is a PROBLEM too. The picks that every run that was to test them ended this way are
@@ -423,8 +429,9 @@ export function dropGlobRanges(changed, read) {
 
 /**
  * How many tests a test file declares: the lines that start, after indentation, with a `test` or `it` call, modifiers
- * such as `.each(...)`, a tagged `.each` table or `.skip` included. A stand-in for how long the file runs, which is
- * what the vitest groups are balanced on (#2055); a `.each` counts once. No source: 0.
+ * such as `.each(...)`, a tagged `.each` table or `.skip` included. What a file weighs when the timing leaves it out
+ * (`timeWeights`), as it was the whole weight before the files were timed (#2055, #2087); a `.each` counts once. No
+ * source: 0.
  * @param {string | null | undefined} source
  * @returns {number}
  */
@@ -459,6 +466,74 @@ export function vitestGroups(tests, workers, weigh = () => 1) {
     loads[g] += weight.get(t);
   }
   return groups.map((g) => g.sort());
+}
+
+/**
+ * Each test file's run time from a vitest JSON report (`--reporter=json`): its path from `root` (the report's names are
+ * absolute) to its `endTime - startTime` in milliseconds, summed where the report names a file more than once (the story
+ * sweep runs once for each of its parts, each a project). A file whose times are not numbers, or that lies outside `root`,
+ * is left out. No report, or no `testResults` list: an empty map.
+ * @param {unknown} report
+ * @param {string} root
+ * @returns {Map<string, number>}
+ */
+export function fileTimes(report, root) {
+  /** @type {Map<string, number>} */
+  const times = new Map();
+  const results = /** @type {any} */ (report)?.testResults;
+  if (!Array.isArray(results)) return times;
+  for (const r of results) {
+    if (typeof r?.name !== 'string' || typeof r.startTime !== 'number' || typeof r.endTime !== 'number') continue;
+    const rel = path.relative(root, r.name);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    const file = rel.split(path.sep).join('/');
+    times.set(file, (times.get(file) ?? 0) + r.endTime - r.startTime);
+  }
+  return times;
+}
+
+/**
+ * What a vitest file weighs when its group is dealt (#2087): its run time in milliseconds where `times` holds it. A file
+ * the timing left out weighs its test count (`count`, at least 1) times the timed files' mean milliseconds per test, so
+ * the weights stay in one unit. With no file timed, a file weighs its test count, as before the timing (#2055).
+ * @param {string[]} files
+ * @param {Map<string, number>} times
+ * @param {(file: string) => number} count
+ * @returns {(file: string) => number}
+ */
+export function timeWeights(files, times, count) {
+  const timed = files.filter((f) => times.has(f));
+  if (!timed.length) return count;
+  const tests = (f) => Math.max(1, count(f));
+  const perTest = timed.reduce((a, f) => a + /** @type {number} */ (times.get(f)), 0) / timed.reduce((a, f) => a + tests(f), 0);
+  return (f) => (times.has(f) ? /** @type {number} */ (times.get(f)) : perTest * tests(f));
+}
+
+/** The most the timing run may take of the check's minutes; past it, the groups are weighed by test count. */
+export const TIMING_LIMIT_MINUTES = 5;
+const vitestBin = path.join(ROOT, 'node_modules/vitest/vitest.mjs');
+
+/** The most a PR's description may raise the check's limit to (`descriptionLimit`); mutation.yml's timeout holds it plus 10. */
+export const MAX_LIMIT_MINUTES = 45;
+
+/**
+ * The limit a PR's description asks for (#2087): the first line that is exactly `Mutation limit: <N> minutes (<reason>)`,
+ * where N is whole and the reason cites the issue or PR (`#<number>`) where the owner approved it. N is held to
+ * CHECK_LIMIT_MINUTES at least and MAX_LIMIT_MINUTES at most. No such line, or a malformed one: the cap, with no reason;
+ * a line that starts `Mutation limit:` and cannot be read is returned as `malformed`, so the log can show the typo.
+ * The check reads the description when it starts, so the line must be there before the push it is for: an edit runs only
+ * the answers against the saved result.
+ * @param {string | null | undefined} text
+ * @returns {{ minutes: number, reason: string | null, malformed?: string }}
+ */
+export function descriptionLimit(text) {
+  const body = String(text ?? '');
+  const m = /^Mutation limit: (\d+) minutes \(([^()\n]*#\d+[^()\n]*)\)[ \t]*$/m.exec(body);
+  if (!m) {
+    const near = /^Mutation limit:.*$/m.exec(body)?.[0].trim();
+    return near ? { minutes: CHECK_LIMIT_MINUTES, reason: null, malformed: near } : { minutes: CHECK_LIMIT_MINUTES, reason: null };
+  }
+  return { minutes: Math.min(MAX_LIMIT_MINUTES, Math.max(CHECK_LIMIT_MINUTES, Number(m[1]))), reason: m[2].trim() };
 }
 
 /** Why a pick no run tested needs no answer. */
@@ -797,21 +872,29 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
 
 /**
  * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample, static, untested }; `log` receives each line. `sample` is each pick's
- * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted; `untested` is the id of each pick whose every run ended with a problem of its own, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
- * call; `stryker` is the script that runs Stryker (a test's stand-in); `workers` bounds the number of vitest groups;
+ * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted; `untested` is the id of each pick whose every run ended with a problem of its own, sorted. `limitMinutes` is the cap on the whole check (given, it wins; else the description's `descriptionLimit`), counted from the
+ * call; `stryker` is the script that runs Stryker (a test's stand-in); `vitest` is the script that times the vitest files (a test's stand-in); `workers` bounds the number of vitest groups;
  * `cores` and `memoryBytes` are the pool's inputs. `head` is the commit the result is for (default `git rev-parse HEAD` in
  * `root`); `survivorsOut` is a path that, when the check ends with no problem, gets `{ version: 1, head, sample, survivors }`
  * (every survivor's id, answered or not, sorted; a static pick is in `sample` and not in `survivors`) for tools/mutation-answers.mjs's `recheck`; with a problem nothing is written.
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
- *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
+ *   stryker?: string, vitest?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
  *   testBudget?: Partial<{ vitest: number, node: number }>,
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes: givenLimit, head = null, survivorsOut = null, stryker: strykerBin = stryker, vitest: vitestTimer = vitestBin, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
   /* A runner the caller leaves out keeps its default budget, never 0. */
   const testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET, ...givenBudget };
   const startedAt = Date.now();
+  /* A limit given to the check (--limit-minutes) wins; otherwise the description's line, logged with its reason, so a
+     reviewer sees who allowed a raised limit (#2087). */
+  const asked = descriptionLimit(answersText);
+  const limitMinutes = typeof givenLimit === 'number' ? givenLimit : asked.minutes;
+  log(typeof givenLimit === 'number' ? `limit: ${limitMinutes} minutes, given to the check`
+    : asked.reason ? `limit: ${limitMinutes} minutes, from the description: ${asked.reason}`
+      : asked.malformed ? `limit: ${limitMinutes} minutes; the description's line ${JSON.stringify(asked.malformed)} is not \`Mutation limit: <N> minutes (<reason citing #<issue or PR>>)\`, so it was not used`
+        : `limit: ${limitMinutes} minutes`);
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
@@ -915,7 +998,37 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       if (byRunner[k].tests.size < all.size) log(`budget: ${byRunner[k].tests.size} of ${all.size} ${k} test file(s) run (${k.toUpperCase()}_TEST_BUDGET)`);
     }
     /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
-    const groups = vitestGroups([...byRunner.vitest.tests], workers, (t) => testCount(read(t)));
+    const vitestTests = [...byRunner.vitest.tests].sort();
+    const count = (t) => testCount(read(t));
+    /* Each file weighs its run time, timed here by one vitest run of the chosen files (#2087). A count leaves out how slow
+       a file's tests are: one that renders the whole Frame runs a hundred times as long a test as one that does not. A
+       table of times kept in the repository would drift, and the PR that makes a file slower is the one it would weigh
+       wrong, so the files are timed as they stand. No timing where each file has a group of its own. */
+    let weigh = count;
+    let timed = false;
+    if (vitestTests.length > Math.max(1, Number.isNaN(workers) ? 1 : Math.floor(workers))) {
+      const minutes = Math.min(TIMING_LIMIT_MINUTES, minutesLeft());
+      const out = path.join(scratch, 'vitest-times.json');
+      const t0 = Date.now();
+      /* vitest reads each file as a filter on paths, so `x.test.ts` also runs `x.test.tsx`: such a file costs its time here
+         and weighs nothing, since only the chosen files are weighed. A failed test still leaves its file's time. */
+      const r = minutes > 0 ? await run(process.execPath, [vitestTimer, 'run', '--reporter=json', `--outputFile=${out}`, ...vitestTests], root, VITEST_ENV, minutes * 60_000) : null;
+      let times = new Map();
+      try { times = fileTimes(JSON.parse(fs.readFileSync(out, 'utf8')), fs.realpathSync(root)); } catch { /* no report: weighed by count below */ }
+      const got = vitestTests.filter((t) => times.has(t)).length;
+      const took = ((Date.now() - t0) / 1000).toFixed(1);
+      if (got) {
+        weigh = timeWeights(vitestTests, times, count);
+        timed = true;
+        log(`timing: ${got} vitest test file(s) timed in ${took} s${got < vitestTests.length ? `; ${vitestTests.length - got} not timed weigh their test count times the mean time per test` : ''}`);
+      } else {
+        const why = !r ? 'no minutes left' : r.error ? r.error.message : `exit ${r.status ?? r.signal}, no times`;
+        log(`timing: no vitest test file timed in ${took} s (${why}); the groups are weighed by each file's test count`);
+      }
+    }
+    const groups = vitestGroups(vitestTests, workers, weigh);
+    const shown = (t) => (timed ? `${(weigh(t) / 1000).toFixed(1)} s` : `${count(t)} test(s)`);
+    groups.forEach((g, i) => log(`  vitest ${i + 1}/${groups.length}: ${g.map((t) => `${t} (${shown(t)})`).join(', ')}`));
     /* A node run, if there is one, takes a process of the pool and runs beside the groups: they share the rest. */
     const hasNode = byRunner.node.picked.length > 0;
     const share = Math.max(1, Math.floor((testProcesses(cores, memoryBytes) - (hasNode ? 1 : 0)) / Math.max(1, groups.length)));
@@ -1027,6 +1140,7 @@ export function parseArgs(argv) {
   let base = null;
   let answersFile = null;
   let limitMinutes = CHECK_LIMIT_MINUTES;
+  let limitGiven = false;
   let head = null;
   let survivorsOut = null;
   for (let i = 0; i < argv.length; i++) {
@@ -1043,11 +1157,12 @@ export function parseArgs(argv) {
       const v = a === '--limit-minutes' ? argv[++i] : a.slice(16);
       if (typeof v !== 'string' || !/^\d+(?:\.\d+)?$/.test(v)) throw new Error(`--limit-minutes takes a number of minutes (got ${JSON.stringify(v ?? null)})`);
       limitMinutes = Number(v);
+      limitGiven = true;
     }
     else throw new Error(`unknown argument ${a}`);
   }
   if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>] [--head <sha>] [--survivors-out <file>]');
-  return { base, answersFile, limitMinutes, head, survivorsOut };
+  return { base, answersFile, limitMinutes, limitGiven, head, survivorsOut };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -1063,6 +1178,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   process.on('SIGINT', () => leave(130));
   process.on('SIGTERM', () => leave(143));
   process.on('SIGHUP', () => leave(129));
-  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), limitMinutes: args.limitMinutes, ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
+  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), ...(args.limitGiven ? { limitMinutes: args.limitMinutes } : {}), ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
   process.exit(r.ok ? 0 : 1);
 }
