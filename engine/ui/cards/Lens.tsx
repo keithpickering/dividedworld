@@ -520,7 +520,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
   return (
     <>
       <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} onClick={press} {...rest}>
-        <span className="kb-kit-tile-label">As it landed</span>{read.busy && <Spinner />}
+        <span className="kb-kit-tile-label">As it landed</span><Spinner />
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
       {read.failed && <p role="alert" className="kb-lens-note">{PREPARED_FAILED}</p>}
@@ -646,7 +646,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   return (
     <>
       <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} aria-busy={busy ? 'true' : undefined} onClick={() => void press()}>
-        <span className="kb-kit-tile-label">Take back</span>{busy && <Spinner />}
+        <span className="kb-kit-tile-label">Take back</span><Spinner />
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
       {refusal && <RefusalLine className="kb-lens-note">{refusal}</RefusalLine>}
