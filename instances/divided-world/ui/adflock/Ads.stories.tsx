@@ -28,7 +28,7 @@ function Label({ ad }: { readonly ad: Ad }) {
   const toy = ad.toy ? (ad.toy.kind === 'catch' ? `catch (${ad.toy.motion}, ${ad.toy.hits} hits${ad.toy.seconds === null ? ', no limit' : `, ${ad.toy.seconds} s`})` : ad.toy.kind) : 'none';
   return (
     <figcaption style={{ marginTop: 8, fontSize: 12, lineHeight: 1.45 }}>
-      <b>{ad.key}</b> · look {ad.look} · size {ad.size ?? 'normal'} · alert {alertOf(ad)}{ad.alert ? '' : ' (its look\'s)'} · music {ad.music ?? 'none'} · toy {toy} · decoy {ad.decoy ?? 'none'}
+      <b>{ad.key}</b> · look {ad.look} · size {ad.size ?? 'normal'} · alert {ad.toy ? `${alertOf(ad)}${ad.alert ? '' : ' (its look\'s)'}` : 'drawn'} · music {ad.music ?? 'none'} · toy {toy} · decoy {ad.decoy ?? 'none'}
     </figcaption>
   );
 }

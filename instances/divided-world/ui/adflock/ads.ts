@@ -20,8 +20,9 @@
  *   decoy     What the × does: `null` closes; `dodge` leaps away twice; `hydra` opens another ad until the load's spawns
  *             are spent; `nothanks` is dead, and the `noThanks` line closes.
  *   noThanks  The tiny line that really closes a `nothanks` ad.
- *   alert     The sound the window arrives with: `chord`, `ding`, `chimes` or `error`. Absent, its look's
- *             (`ALERT_OF_LOOK`): classic chord, loud error, chat ding, slick chimes, keygen error.
+ *   alert     A toy ad's own arrival sound: `chord`, `ding`, `chimes` or `error`. Absent, its look's (`ALERT_OF_LOOK`: classic
+ *             chord, loud error, chat ding, slick chimes, keygen error). `alertOf` gives it. An ad with no toy ignores it: the
+ *             effect draws its window's alert at random from the four, never the last one played (sounds.ts `drawAlert`).
  *   music     `mayhem` or `overdrive`: a track that plays while the window is open and in view.
  *   toy       What the window holds in place of its art:
  *     { kind: 'wiggler' }
@@ -87,7 +88,7 @@ const PLACEHOLDERS: readonly Ad[] = [
   { key: 'cookies', look: 'slick', title: 'Cookies', art: '🍪', text: 'We value your privacy. Please accept 412 cookies to continue not reading this post.', cta: 'Accept all', decoy: 'nothanks', noThanks: 'manage 412 preferences' },
 ];
 
-/** The sound a window arrives with when its ad names none. */
+/** The sound a toy ad's window arrives with when the ad names none. */
 export const ALERT_OF_LOOK: Readonly<Record<Look, Alert>> = { classic: 'chord', loud: 'error', chat: 'ding', slick: 'chimes', keygen: 'error' };
 export const alertOf = (ad: Ad): Alert => ad.alert ?? ALERT_OF_LOOK[ad.look];
 

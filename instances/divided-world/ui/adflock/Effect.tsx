@@ -10,9 +10,9 @@
  * Nothing starts while a cover ranked outside is shut (`covered`): no window is drawn, the words alone are, and the deal is made once the cover is open.
  *
  * The arrival (design section 2). The deal is made as above, but no window is drawn until the post's content area is framed (`watchFramed`, engine/ui/cards/framed.ts) and no cover is shut. Then the windows appear one at a
- * time in the deal's order, the first at once and each next after its gap (`arrivalTimes`, arrival.ts), each playing its ad's alert as it appears. A window not yet arrived is not rendered: it covers nothing, is not in the Lens's count, and
+ * time in the deal's order, the first at once and each next after its gap (`arrivalTimes`, arrival.ts), each playing its alert as it appears: a toy ad's own (`alertOf`), any other's drawn at random from the four (`drawAlerts`, sounds.ts), never the one played just before, with the flock's `random` taken after the deal and the times so the hand a seed deals does not change. A window not yet arrived is not rendered: it covers nothing, is not in the Lens's count, and
  * starts no music until it is there. The arrival runs once a load: the post out of frame (or under a cover) holds the gap that was running, and framed again it goes on from where it was; the windows that arrived stay. A moment and a version's
- * still show every window at once and play nothing. Reduced motion keeps the times: nothing moves, a window only appears. A window a press spawns (a hydra's ×, a call to action, a toy's) arrives at once with its alert. The presses sound: an honest ×,
+ * still show every window at once and play nothing. Reduced motion keeps the times: nothing moves, a window only appears. A window a press spawns (a hydra's ×, a call to action, a toy's) arrives at once with its alert, drawn the same way, away from the last one played. The presses sound: an honest ×,
  * a call to action and a no-thanks line play the click; a dead no-thanks × plays the error; a dodge plays the error at `DODGE_RATE`. Every timer is cleared when the effect goes.
  *
  * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
@@ -35,11 +35,11 @@ import { seeded } from '../seeded.ts';
 import { frameTime } from '../steel-chair/clock.ts';
 import { lidArcOf, lidAt, type LidArc } from '../steel-chair/lid.ts';
 import { STATE_CLEARED, STATE_COVERED, ENDS, LENS_REPORT } from './words.ts';
-import { dealt, type Ad, type Toy, type Track } from './ads.ts';
+import { dealt, type Ad, type Alert, type Toy, type Track } from './ads.ts';
 import { arrivalTimes } from './arrival.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
-import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
+import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, LANDING_CAPTION, LANDING_MS, ALERTS, drawAlert, drawAlerts } from './sounds.ts';
 import { TOYS } from './toys/index.ts';
 import type { ToyProps } from './toys/types.ts';
 import './adflock.css';
@@ -127,7 +127,7 @@ const LANDING_KEY = 'steel-chair.can-settle';
 const LANDING_TAKES = 2;
 
 /** A window as the effect holds it: where it stands, how often its × has dodged, and whether its next move slides. */
-interface Win extends Placed { readonly id: number; readonly dodged: number; readonly glide: boolean }
+interface Win extends Placed { readonly id: number; readonly dodged: number; readonly glide: boolean; readonly alert: Alert }
 
 interface Geometry { readonly layer: { readonly width: number; readonly height: number }; readonly words: Box }
 
@@ -168,7 +168,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const [wins, setWins] = useState<readonly Win[] | null>(null);
   /* The windows of the deal that have not arrived yet, by id, in the deal's order; and, with each, the gap still to run before it (ms). Empty where nothing arrives by turns (a moment, a still). */
   const [waiting, setWaiting] = useState<readonly number[]>([]);
-  const queue = useRef<{ id: number; ad: Ad; gap: number }[]>([]);
+  const queue = useRef<{ id: number; ad: Ad; alert: Alert; gap: number }[]>([]);
   const [framed, setFramed] = useState(false);
   const isDealt = useRef(false);
   const spawned = useRef(0);
@@ -230,11 +230,14 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     geo.current = g;
     if (isDealt.current) return;
     isDealt.current = true;
-    const hand = deal(ads, g.words, g.layer, flock, randomRef.current).map((p) => ({ ...p, id: next.current++, dodged: 0, glide: false }));
+    const dealt_ = deal(ads, g.words, g.layer, flock, randomRef.current);
+    /* The times, then the alerts: drawn after the deal and the times have taken their randoms, so the hand a seed deals is the same as before alerts were drawn. */
+    const times = music ? arrivalTimes(dealt_.length, randomRef.current) : [];
+    const alerts = drawAlerts(dealt_.map((p) => p.ad), randomRef.current);
+    const hand = dealt_.map((p, i) => ({ ...p, id: next.current++, dodged: 0, glide: false, alert: alerts[i]! }));
     setWins(hand);
     if (music) {
-      const times = arrivalTimes(hand.length, randomRef.current);
-      queue.current = hand.map((w, i) => ({ id: w.id, ad: w.ad, gap: times[i]! - (times[i - 1] ?? 0) }));
+      queue.current = hand.map((w, i) => ({ id: w.id, ad: w.ad, alert: w.alert, gap: times[i]! - (times[i - 1] ?? 0) }));
       setWaiting(hand.map((w) => w.id));
     }
   }, [still, covered, measure, flock, ads, music]);
@@ -285,7 +288,9 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (!music) return;
     void soundRef.current.play(key, opts);
   }, [music]);
-  const sayAlert = (a: Ad): void => say(alertKey(a), { group: ALERT_GROUP, voices: ALERT_VOICES });
+  /** The alert played last, so the next window's is never the same. */
+  const lastAlert = useRef<Alert | undefined>(undefined);
+  const sayAlert = (alert: Alert): void => { lastAlert.current = alert; say(`adflock.${alert}`, { group: ALERT_GROUP, voices: ALERT_VOICES }); };
   const alertRef = useRef(sayAlert);
   alertRef.current = sayAlert;
 
@@ -295,12 +300,13 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (!arrives) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let started = 0;
-    const land = (some: { id: number; ad: Ad }[]): void => {
+    const land = (some: { id: number; ad: Ad; alert: Alert }[]): void => {
       const ids = new Set(some.map((s) => s.id));
       setWaiting((was) => was.filter((id) => !ids.has(id)));
       /* A pop-up lands on top, as pop-ups do: the newcomer goes above every window there is, a spawn and one the reader raised or is dragging included. */
       setWins((was) => (was ? [...was.filter((w) => !ids.has(w.id)), ...was.filter((w) => ids.has(w.id))] : was));
-      for (const s of some) alertRef.current(s.ad);
+      /* The alert drawn for a window stands unless a spawn played it just before: then it is drawn again, away from that one. */
+      for (const s of some) alertRef.current(s.alert === lastAlert.current ? drawAlert(s.ad, randomRef.current, lastAlert.current) : s.alert);
     };
     const run = (): void => {
       timer = undefined;
@@ -325,7 +331,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const open = covered ? [] : (wins ?? []).filter((w) => !waiting.includes(w.id));
 
   /* The sounds a flock uses are fetched ahead, so none is late: every ad of the pool, since a spawn may draw any of them. */
-  const warm = useMemo<readonly string[] | undefined>(() => (music ? [...new Set([...ads.map(alertKey), 'adflock.click', 'adflock.error'])] : undefined), [ads, music]);
+  const warm = useMemo<readonly string[] | undefined>(() => (music ? [...new Set([...ALERTS.map((a) => `adflock.${a}`), 'adflock.click', 'adflock.error'])] : undefined), [ads, music]);
   useWarmSounds(warm);
 
   const lent = useRef<HTMLElement | null>(null);
@@ -403,8 +409,9 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const r = randomRef.current;
     const pick = ads[Math.floor(r() * ads.length)]!;
     const more = scatter(pick, g.words, g.layer, r);
-    alertRef.current(pick);
-    setWins((was) => [...(was ?? []), { ...more, id: next.current++, dodged: 0, glide: false }]);
+    const alert = drawAlert(pick, r, lastAlert.current);
+    alertRef.current(alert);
+    setWins((was) => [...(was ?? []), { ...more, id: next.current++, dodged: 0, glide: false, alert }]);
   };
 
   /* What a toy is handed is the same function on every render, so a toy may depend on it without restarting on a drag. */

@@ -72,7 +72,7 @@ vi.mock('../../../../engine/ui/cards/framed.ts', () => ({
 }));
 import { AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
-import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
+import { ALERT_GROUP, ALERT_VOICES, ALERTS, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
 import { ARRIVAL_GAP } from './arrival.ts';
 
 const ad = (key: string, decoy: Ad['decoy'], extra: Partial<Ad> = {}): Ad => ({ key, look: 'classic', title: `Title ${key}`, art: '🎁', text: `Words of ${key}.`, cta: `Cta ${key}`, decoy, ...extra });
@@ -1229,30 +1229,43 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     expect(z(newcomer)).toBeGreaterThan(z(before[0]!));
   });
 
-  test('the sounds warmed are those of the whole pool: a spawn may draw an ad that is not in the hand', () => {
+  test('all four alerts are warmed: any may be drawn', () => {
     pool.ads = [ad('a', null, { alert: 'ding' }), ad('b', null, { alert: 'chimes' })];
     mountArea({ settings: { 'adFlock.most': 1, 'adFlock.cover': 0.1 } });
     expect(windows().length).toBe(1);
     const keys = heard.warmed.at(-1)!;
-    expect(keys).toEqual(expect.arrayContaining([...pool.ads.map(alertKey), 'adflock.click', 'adflock.error']));
+    expect(keys).toEqual(expect.arrayContaining([...ALERTS.map((a) => `adflock.${a}`), 'adflock.click', 'adflock.error']));
   });
 
-  test('each window plays its ad\'s alert as it appears, in the alerts\' group with their voices', () => {
+  test('each window plays an alert as it appears, in the alerts\' group with their voices', () => {
     framing.auto = false;
     mountThree();
     frame(true);
-    expect(alerts().map((p) => p.key)).toEqual(['adflock.chord']);
+    expect(alerts().length).toBe(1);
+    expect(ALERTS.map((a) => `adflock.${a}`)).toContain(alerts()[0]!.key);
     expect(alerts()[0]!.opts).toEqual({ group: ALERT_GROUP, voices: ALERT_VOICES });
     pass(GAP * 2);
     expect(alerts().length).toBe(3);
     expect(alerts().every((p) => p.opts?.group === ALERT_GROUP && p.opts?.voices === ALERT_VOICES)).toBe(true);
   });
 
-  test('an ad\'s own alert and its look\'s are what plays', () => {
-    pool.ads = [ad('a', null, { alert: 'ding' }), ad('b', null, { look: 'keygen' })];
+  test('a toy ad plays its own alert, or its look\'s', () => {
+    pool.ads = [ad('a', null, { alert: 'ding', toy: { kind: 'wiggler' } }), ad('b', null, { look: 'keygen', toy: { kind: 'wiggler' } })];
     renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 2, 'adFlock.cover': 1.6 } } as never, chance: { random: half, seed: () => 0 } });
     pass(2000);
     expect(alerts().map((p) => p.key).sort()).toEqual(pool.ads.map(alertKey).sort());
+  });
+
+  test('the alerts are drawn: a flock\'s windows do not all play the same, and none plays what the one before it did', () => {
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    let n = 0;
+    const walk = (): number => { n += 0.37; return n % 1; };
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 8, 'adFlock.cover': 3 } } as never, chance: { random: walk, seed: () => 0 } });
+    pass(20000);
+    const keys = alerts().map((p) => p.key);
+    expect(keys.length).toBeGreaterThan(3);
+    expect(new Set(keys).size, 'more than one alert sounds').toBeGreaterThan(1);
+    keys.forEach((k, i) => { if (i > 0) expect(k, `window ${i} repeats the one before`).not.toBe(keys[i - 1]); });
   });
 
   test('the arrival runs once a load: framed again, it goes on from where it was', () => {
@@ -1333,7 +1346,7 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     pool.ads = [ad('a', null), ad('b', null, { alert: 'ding' })];
     mountArea({ settings: { 'adFlock.most': 2 } });
     const keys = heard.warmed.at(-1)!;
-    expect(keys).toEqual(expect.arrayContaining([...pool.ads.map(alertKey), 'adflock.click', 'adflock.error']));
+    expect(keys).toEqual(expect.arrayContaining([...ALERTS.map((a) => `adflock.${a}`), 'adflock.click', 'adflock.error']));
   });
 
   test('every timer is cleared when the effect goes', () => {
@@ -1379,7 +1392,7 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
       mountArea(one());
       clear();
       press('Cta a');
-      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', alertKey(pool.ads[0]!)]);
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', expect.stringMatching(/^adflock\.(chord|ding|chimes|error)$/)]);
       expect(heard.plays[0]!.opts).toEqual({ caption: null });
       expect(heard.plays[1]!.opts).toEqual({ group: ALERT_GROUP, voices: ALERT_VOICES });
       expect(windows().length, 'the spawn arrived at once').toBe(2);
@@ -1415,7 +1428,7 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
       mountArea(one());
       clear();
       fireEvent.click(closeOf(windows()[0]!));
-      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', alertKey(pool.ads[0]!)]);
+      expect(heard.plays.map((p) => p.key)).toEqual(['adflock.click', expect.stringMatching(/^adflock\.(chord|ding|chimes|error)$/)]);
       cleanup();
       mountArea(one({ 'adFlock.spawns': 0 }));
       clear();
