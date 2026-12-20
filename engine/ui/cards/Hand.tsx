@@ -135,6 +135,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const main = board === 'main';
   /* The hand's smoke draws its recipe's calm under the foot's words (useSurfaceStyle, engine/ui/glass/Smoke.tsx). */
   const calm = useSurfaceStyle('hand');
+  /* Whether the press now on the phone's row began on its bare board, not on a card (the row's click, below). */
+  const bareDown = useRef(false);
   const { api, instance, ui } = useKayfa();
   const names = useRefusalNames();
   const own = useSealedPacks(given === undefined, held);
@@ -439,8 +441,13 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
           onTouchMove={main ? undefined : onTouchMove}
           onTouchEnd={main ? undefined : onTouchEnd}
           onTouchCancel={main ? undefined : onTouchEnd}
-          /* On the phone the row stands over the board with no ground of its own, so a press on it beside the cards is a press on the board, which closes the hand as a press beside the sheet's other parts does (frame.css). A swipe makes no click. */
-          onClick={main ? undefined : (e) => { if (e.target === e.currentTarget) onClose(); }}
+          /*
+           * On the phone the row stands over the board with no ground of its own, so a press on it beside the cards is a press on the board, which closes the hand as a press
+           * beside the sheet's other parts does (frame.css). A press begun on a card is the card's even where it ends on the bare row (a slow press on a side card brings
+           * it to the middle under the pointer, and the click then lands on the row): only a press that both begins and ends on the bare row closes. A swipe makes no click.
+           */
+          onPointerDown={main ? undefined : (e) => { bareDown.current = e.target === e.currentTarget; }}
+          onClick={main ? undefined : (e) => { if (bareDown.current && e.target === e.currentTarget) onClose(); bareDown.current = false; }}
         >
           {sealed.map((p, i) => {
             const key = packKey(p);

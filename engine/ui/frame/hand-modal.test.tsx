@@ -635,8 +635,14 @@ describe('the hand on the Phone board', () => {
     setup();
     await userEvent.click(await handButton());
     const row = dialog().querySelector<HTMLElement>('.kb-hand-cards')!;
+    fireEvent.pointerDown(row.querySelector('li')!);
     fireEvent.click(row.querySelector('li')!);
     expect(dialog(), 'a press on a card\'s own box').toBeInTheDocument();
+    /* A slow press on a side card brings it to the middle under the pointer: begun on the card, it ends on the bare row, where the click lands. */
+    fireEvent.pointerDown(row.querySelector('li')!);
+    fireEvent.click(row);
+    expect(dialog(), 'a press begun on a card and ended on the bare row').toBeInTheDocument();
+    fireEvent.pointerDown(row);
     fireEvent.click(row);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Your hand' })).toBeNull());
     expect(await handButton()).toHaveFocus();
