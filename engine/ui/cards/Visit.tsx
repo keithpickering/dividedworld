@@ -8,10 +8,11 @@
  * quiz's answers as full-width buttons, a bribe's price, or a word that a card cast on the thread talks a distraction-weak Mod down); once it is
  * filed, what landed on whom and when it drops off, and Appeal to the author's current mask alone; and "How it went", each Act as a Lens row. What a
  * Mod said is quoted as its words and never written here. There is no timer on the challenge ("An accessible path costs what the obstacle
- * costs"): every control is a button, a try is one per mask, and the result is in a status region.
+ * costs"): every control is a button, a quiz is one try per player and a bribe one per mask (#2089), and the result is in a status region.
  *
  * "A response never proves a private fact": nothing here is computed from who owns a mask. The tab offers a try to the HUD's mask, and Appeal
- * to it when it is the infraction's character, both of which the reader's own screen knows.
+ * to it when it is the infraction's character, both of which the reader's own screen knows; a quiz shows as tried when one of the reader's own
+ * characters answered it, which is the reader's own list read against the visit's public tries.
  */
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { words, type PronounSet } from '../../rules/pronouns.ts';
