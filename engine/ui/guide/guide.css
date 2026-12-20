@@ -147,7 +147,6 @@
 .kb-guide-prose {
   /* Contains an aside's float, so one never hangs into the next section. */
   display: flow-root;
-  container-type: inline-size;
   font-size: var(--kb-glass-type-read-size);
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
@@ -172,13 +171,14 @@
  */
 .kb-guide-aside {
   /*
-   * How far the prose falls short of the aside, its gap and 320px of words beside it, scaled so that any shortfall at all is larger than every
-   * margin below. A container query cannot read the aside's own width (a custom property is no part of a query), but a length can: where the
-   * prose is too narrow, the margins grow to center the aside and fill the line on either side of it, so it stands on its own lines at its desktop
-   * width, as on the phone; where it is wide enough, the shortfall is negative and the margins are the float's gaps.
+   * How far the prose falls short of the aside, its gap and about 320px of words beside it (14.5em at the read size, more as a reader's text size
+   * grows), scaled so that any shortfall at all is larger than every margin below. A media or container query cannot read the aside's own width (a
+   * custom property is no part of a query), but a margin can: its percentage is of the prose's width. Where the prose is too narrow, the margins
+   * grow to center the aside and fill the line on either side of it, so it stands on its own lines at its desktop width, as on the phone; where it
+   * is wide enough, the shortfall is negative and the margins are the float's gaps.
    */
-  --kb-guide-aside-short: calc((var(--kb-guide-aside-width) + var(--kb-glass-space-xl) + 320px - 100cqw) * 1000);
-  --kb-guide-aside-center: calc((100cqw - var(--kb-guide-aside-width)) / 2);
+  --kb-guide-aside-short: calc((var(--kb-guide-aside-width) + var(--kb-glass-space-xl) + 14.5em - 100%) * 1000);
+  --kb-guide-aside-center: calc((100% - var(--kb-guide-aside-width)) / 2);
   float: right;
   box-sizing: content-box;
   width: var(--kb-guide-aside-width);
@@ -566,7 +566,6 @@
   min-width: 0;
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
-
 
 /* An aside on the phone does not float: it stands centered on its own lines at its phone width. */
 :where(:root[data-kb-layout='phone']) .kb-guide-aside {

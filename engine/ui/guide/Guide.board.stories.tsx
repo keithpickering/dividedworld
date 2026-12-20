@@ -61,7 +61,7 @@ const ASIDE_MARKDOWN = [
   '## Next section', '',
   'The next section starts clear of the picture above it.',
 ].join('\n');
-const BLOCK_ASIDE = { draw: <div style={{ height: 260, background: 'hotpink' }} />, alt: 'A plain block of color standing in for a picture.', width: { desktop: 389, phone: 259 } };
+const BLOCK_ASIDE = { draw: <div style={{ height: 260, background: 'var(--kb-glass-seam-mid)' }} />, alt: 'A plain block of color standing in for a picture.', width: { desktop: 389, phone: 259 } };
 
 function AsideStory() {
   const kayfa = useKayfa();
