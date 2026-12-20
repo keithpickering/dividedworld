@@ -3938,6 +3938,16 @@ describe('the kinds grid', () => {
     await waitFor(() => expect(allButton()).toBeNull());
   });
 
+  test('the bar\'s column gap is given back with All: tabs that fit once All and its gap are gone drop it', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    /* The gap sits on the bar All is a child of; the row is 700 wide in a 330 box, so a 400px gap freed makes 730. */
+    all.parentElement!.style.columnGap = '400px';
+    fireEvent.scroll(row);
+    await waitFor(() => expect(allButton()).toBeNull());
+  });
+
   test('All stays while its freed margin is too small to make the tabs fit', async () => {
     const row = await opened();
     overflow(row, true);
