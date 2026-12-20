@@ -5,7 +5,7 @@
  *
  * A live back is the same for every back and every reader, its setter too: its face names no card, ink or alignment (`faceOf` gives it no art and no rules).
  */
-import type { CSSProperties } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 /* The faces' rules are marks.css's, which a Lens's tab wears too (lens.css); the back's cloud is postcard.css's, which marks.css draws over, so it loads first. */
 import '../glass/meta-tile.css';
 import './postcard.css';
@@ -49,10 +49,33 @@ export function countOf(kept: number, plays: readonly CardPlay[]): { readonly n:
 
 export const kindCount = (tally: KindTally | undefined, plays: readonly CardPlay[]): { readonly n: number; readonly stored: boolean } => countOf(keptOf(tally), plays);
 
-/** A kind's ink: the top-billed play's, where its card chooses one (`CardUi.tag` is given the kind's plays in play order), else the art's color. */
-export function inkFor(ui: { readonly cards: readonly CardUi[] }, plays: readonly CardPlay[], onInk: string, art: CardUi['art'] | undefined): string | undefined {
+/** The plays in play order: what `CardUi.tag` is given. */
+const inOrder = (plays: readonly CardPlay[]): readonly CardPlay[] => [...plays].sort(inPlayOrder);
+
+/** A kind's ink: the top-billed play's, where its card chooses one (`CardUi.tag` is given the kind's plays in play order), else the art's color. `ordered` is the plays in play order where the caller kept them. */
+export function inkFor(ui: { readonly cards: readonly CardUi[] }, plays: readonly CardPlay[], onInk: string, art: CardUi['art'] | undefined, ordered: readonly CardPlay[] = inOrder(plays)): string | undefined {
   if (plays.length === 0) return art?.color;
-  return inkOf(ui, plays[0]!, [...plays].sort(inPlayOrder), onInk) ?? art?.color;
+  return inkOf(ui, plays[0]!, ordered, onInk) ?? art?.color;
+}
+
+/** `inkFor` for a mark, which sorts the plays only when they change: the card is asked for the ink on every draw, as it was. */
+export function useInk(ui: { readonly cards: readonly CardUi[] }, plays: readonly CardPlay[], onInk: string, art: CardUi['art'] | undefined): string | undefined {
+  const ordered = useMemo(() => inOrder(plays), [plays]);
+  return inkFor(ui, plays, onInk, art, ordered);
+}
+
+/** What a drawing that holds many kinds (the Lens's tabs, drawn in a loop, where a hook cannot stand) keeps between draws: a kind to its plays in play order. */
+export type OrderCache = Map<string, { readonly plays: readonly CardPlay[]; readonly ordered: readonly CardPlay[] }>;
+export const orderCache = (): OrderCache => new Map();
+
+/** A kind's ink as `inkFor` gives it, the plays sorted only when they are not the plays of the last draw (the array is new on each draw, its plays are the store's). */
+export function inkOfKind(cache: OrderCache, kind: string, ui: { readonly cards: readonly CardUi[] }, plays: readonly CardPlay[], onInk: string, art: CardUi['art'] | undefined): string | undefined {
+  let kept = cache.get(kind);
+  if (!kept || kept.plays.length !== plays.length || !kept.plays.every((p, i) => p === plays[i])) {
+    kept = { plays, ordered: inOrder(plays) };
+    cache.set(kind, kept);
+  }
+  return inkFor(ui, plays, onInk, art, kept.ordered);
 }
 
 /** The properties a mark and its tab carry: the card's color, and its ink unless the kind is spent (a spent kind is gray). */

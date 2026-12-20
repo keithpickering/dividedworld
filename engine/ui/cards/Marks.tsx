@@ -34,7 +34,7 @@ import type { Act, Id, Visit, VisitEnd } from '../data/api.ts';
 import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { useNarrow, useOnInk, useUntil } from './Effects.tsx';
-import { FaceCloud, FaceIcon, countOf, kindFace, faceStyle, inkFor, keptOf } from './mark-face.tsx';
+import { FaceCloud, FaceIcon, countOf, kindFace, faceStyle, useInk, keptOf } from './mark-face.tsx';
 import { PlacedCue, useCue } from './Cue.tsx';
 import { Lens, togglesShut, useLensCue, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
@@ -123,12 +123,13 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
   /* Read as a number, so a mark is drawn again only when its own kind's count moves, never for another kind's play. */
   const subscribe = useCallback((l: () => void) => store.subscribe(post, l), [store, post]);
   const stored = useSyncExternalStore(subscribe, () => keptOf(back ? undefined : store.get(post).counts.get(kind)));
+  /* `kindCount` (mark-face.tsx) is `countOf(keptOf(tally), plays)`; the snapshot is the number alone, so this mark is drawn again only when its own count moves. */
   const kept = countOf(stored, plays);
   /* A play a rewind hides is neither drawn nor counted: the count says how many of the kind the post shows (it comes back with them). */
   const counted = kept.stored ? Math.max(1, kept.n - hidden) : kept.n;
   /* The ink is the top-billed play's, where the card chooses one for it (`CardUi.tag` is given the kind's plays in play order). */
   const onInk = useOnInk();
-  const ink = inkFor(ui, plays, onInk, art);
+  const ink = useInk(ui, plays, onInk, art);
   const progress = view.progress === null ? null : Math.min(1, Math.max(0, view.progress));
   const style = {
     ...faceStyle(art, ink, spent),

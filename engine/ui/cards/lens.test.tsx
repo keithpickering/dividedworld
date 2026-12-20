@@ -2370,9 +2370,9 @@ const ruleOf = (selector: string): string => {
 };
 
 describe('the tabs', () => {
-  test('the open tab is filled with 22% of its ink over the field, as an open mark is, and the others are the mark\'s tile and its own border and fill', () => {
+  test('the open tab is filled with the soft step of its ink over the field (an open mark\'s is 22%), and the others are the mark\'s tile and its own border and fill', () => {
     const open = ruleOf('.kb-lens-tab[aria-selected="true"]');
-    expect(open).toMatch(/background:\s*color-mix\(in srgb, var\(--kb-mark-ink, var\(--kb-mark-line\)\) 22%, var\(--kb-glass-field\)\)/u);
+    expect(open).toMatch(/background:\s*color-mix\(in srgb, var\(--kb-mark-ink, var\(--kb-mark-line\)\) var\(--kb-glass-strength-soft\), var\(--kb-glass-field\)\)/u);
     const rest = ruleOf('.kb-lens-tab.kb-meta-tile');
     expect(rest).not.toMatch(/background|border/u);
     expect(rest).toMatch(/height:\s*44px/u);

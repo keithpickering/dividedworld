@@ -60,7 +60,7 @@ import { CARD_BACK, asThen, backOver, defaultView, inForce, inPlayOrder, isBack,
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { onceFor } from './once.ts';
 import { Stopwatch, VisitPanel, readVisit } from './Visit.tsx';
-import { FaceCloud, FaceIcon, countOf, kindFace, faceStyle, inkFor, keptOf, type Face } from './mark-face.tsx';
+import { FaceCloud, FaceIcon, kindFace, faceStyle, orderCache, kindCount, inkOfKind, type Face } from './mark-face.tsx';
 import { OlderButton, useOlder } from './Older.tsx';
 import { useCaughtFate, useSprungWords } from './sprung.ts';
 import { ReportLink, type ReportTo } from '../conduct/Report.tsx';
@@ -1060,7 +1060,7 @@ const PreparedTab = forwardRef<HTMLButtonElement, {
       {face.cloud}
       <span className="kb-meta-tile-in" aria-hidden="true">
         {face.icon}
-        {face.count > 1 && <span className="kb-mark-count kb-lens-tab-count">×{face.count}</span>}
+        {face.count > 1 && <span className={`kb-mark-count kb-lens-tab-count${face.down ? ' kb-glass-keyline' : ''}`}>×{face.count}</span>}
       </span>
       <span className="kb-lens-tab-name kb-visually-hidden">{face.name}</span>
       {busy && <Spinner />}
@@ -1076,6 +1076,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const onInk = useOnInk();
   const host = useLensHost();
   const now = useUntil(here.billed);
+  /* Each tab's kind keeps its plays in play order while they are the same plays, so they are not sorted again on every draw of the Lens. */
+  const orders = useRef(orderCache());
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
   /* Each tab judges spent as its mark does, on this one clock (a tab arms no timer of its own): a moment shown over the post (As it landed) judges the kind as it stood. */
   const judged = useMomentThen(plays, post, then);
@@ -1326,8 +1328,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     const ofTab = billed.filter((p) => p.card === kind);
     const face: Face = kindFace(instance, ui, kind, ofTab);
     const spent = kindSpent(ofTab, now, keeping, judged);
-    const { n } = countOf(isBack(kind) ? 0 : keptOf(here.counts.get(kind)), ofTab);
-    const ink = inkFor(ui, ofTab, onInk, face.art);
+    const { n } = kindCount(isBack(kind) ? undefined : here.counts.get(kind), ofTab);
+    const ink = inkOfKind(orders.current, kind, ui, ofTab, onInk, face.art);
     return {
       name: kindName(instance, kind, here.plays), described: `${playsPhrase(n)}${spent ? (n === 1 ? ', ended' : ', all ended') : ''}`, count: n, spent, alignment: face.rules?.alignment, down: face.down,
       style: faceStyle(face.art, ink, spent), cloud: <FaceCloud face={face} />, icon: <FaceIcon face={face} />,
