@@ -3,7 +3,7 @@
  * the mockup they are set against is docs/research/2026-10-31-marks-and-the-lens/, whose three shots are `rest.png`, `lens.png`
  * and `held.png`): post #41 of the boards fixture, carrying four plays of two cards, three Whoops! layers (Mrs. Hooligan's magenta
  * under Pipewrench's orange under Gloomba's yellow, the top one's wash 18% done) and one Stick Around by a character with a very
- * long name. `WashedCleanAsItLanded` is #41 washed clean by its author with the top play's moment shown from its Lens row (As it landed). `AsItLandedLoading` is `LensWhoopsWho` with the top play's As it landed pressed and its moment's read never answering, so the tile stays busy (its label hidden, its loader centered). `WashedCleanAsItLandedNamed` is the same with Stick Around played on #41 before the top play, which a moment does not draw, so the row says "Also on the post then: …" under the pressed tile (the moment-plate plan, Task 3). No board draws these. Open each at 1440 by 1120, and its `Phone` twin at 390 by 844.
+ * long name. `WashedCleanAsItLanded` is #41 washed clean by its author with the top play's moment shown from its Lens row (As it landed). `AsItLandedLoading` is `LensWhoopsWho` with the top play's As it landed pressed and its moment's read never answering, so the tile stays busy (its label hidden, its loader centered). `HeldInsideAsItLanded` is `HeldInside` with the top Whoops!'s As it landed pressed, so the moment shows in the view with its plate on the view's post box. `WashedCleanAsItLandedNamed` is the same with Stick Around played on #41 before the top play, which a moment does not draw, so the row says "Also on the post then: …" under the pressed tile (the moment-plate plan, Task 3). No board draws these. Open each at 1440 by 1120, and its `Phone` twin at 390 by 844.
  *
  * `reader` is a player who wrote none of the thread (a new account with one character, signed in before the thread is read);
  * `author` is the moment's own player, who wrote #41 and so is never held and may wash its ink. `Rest` is the page as it opens,
@@ -204,13 +204,13 @@ function Post({ viewer, open, who, landed = false, five = false, ended = false, 
 }
 
 /** Stick Around's view over #44 (the Hold board's moment, a reader who is held), Whoops! played under it, and its Lens opened from the mark the view draws. */
-function Held() {
+function Held({ landed = false }: { readonly landed?: boolean }) {
   const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
   const ready = useSeeded(thread, 'as-is', 44, false);
   const stage: HoldStageValue = { mode: 'view', level: 0.4 };
   return (
     <Frame>
-      <HeldLook />
+      <HeldLook landed={landed} />
       <HoldStage.Provider value={stage}>
         {thread && ready ? <LoadedThread thread={thread} /> : <div aria-busy="true" />}
       </HoldStage.Provider>
@@ -218,8 +218,8 @@ function Held() {
   );
 }
 
-/** Opens the Lens on Whoops! from the mark inside the hold's view, and unfolds Who. */
-function HeldLook() {
+/** Opens the Lens on Whoops! from the mark inside the hold's view, and unfolds Who; with `landed`, presses the top layer's As it landed, which carries the moment into the view. */
+function HeldLook({ landed = false }: { readonly landed?: boolean }) {
   useStoryMove((run) => {
     if (run.stage === 0) {
       const mark = document.querySelector<HTMLElement>('.kb-hold-view .kb-mark[data-kb-card="whoops"]');
@@ -230,8 +230,13 @@ function HeldLook() {
     const fold = document.querySelector<HTMLElement>('.kb-lens-fold');
     if (!fold) return false;
     if (fold.getAttribute('aria-expanded') === 'false') fold.click();
+    if (!landed) return true;
+    /* The top layer's row is first, as in `Look`. */
+    const button = [...document.querySelectorAll<HTMLElement>('.kb-lens-row button')].find((b) => b.textContent === 'As it landed');
+    if (!button) return false;
+    button.click();
     return true;
-  }, [], 100);
+  }, [landed], 100);
   return null;
 }
 
@@ -278,6 +283,8 @@ export const LensStickAroundWhoPhone: Story = { args: { viewer: 'reader', open: 
 export const WashedCleanAsItLanded: Story = { args: { viewer: 'reader', open: 'whoops', who: true, landed: true } };
 export const WashedCleanAsItLandedPhone: Story = { args: { viewer: 'reader', open: 'whoops', who: true, landed: true }, ...phone };
 export const LensAuthorWhoopsWhoPhone: Story = { args: { viewer: 'author', open: 'whoops', who: true }, ...phone };
+/** Stick Around's view with the top Whoops!'s As it landed pressed in the Lens the view draws: the moment is carried into the view, with its plate on the view's post box and the moment's edge around the box, in place of the hold's ring (the moment-plate plan, Task 4). */
+export const HeldInsideAsItLanded: StoryObj<typeof Held> = { render: () => <Held landed />, parameters: { moment: '08-hold' } };
 export const HeldInsidePhone: StoryObj<typeof Held> = { render: () => <Held />, parameters: { moment: '08-hold' }, globals: { viewport: { value: 'glassPhone390', isRotated: false } } };
 /** The same, with Stick Around played on #41 before the top Whoops!: its moment does not draw a takeover, so under the pressed As it landed the row says "Also on the post then: Stick Around". */
 export const WashedCleanAsItLandedNamed: Story = { args: { viewer: 'reader', open: 'whoops', who: true, landed: true, earlier: true } };

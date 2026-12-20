@@ -26,6 +26,24 @@
 }
 
 /*
+ * A moment's plate and edge in the box (moment-plate flag; docs/plans/2026-12-19-moment-plate-design.md, sections 2.1 and 2.6; Origin.tsx `OriginSlot`). The box gives the plate a slot first in it, above the band and outside the row: empty, so it has no height until a
+ * plate is portaled into it. The edge (`.kb-moment-edge`, moment-plate.css) is the ring around the whole box, drawn only while the engine has marked the box `data-kb-moment` (a live box opened to As it landed); it stands on the box's border, so its box is the box's own.
+ * A box whose content the moment is carries a plate and no mark and no edge: the box frames it.
+ */
+.kb-origin[data-kb-moment] {
+  position: relative;
+}
+
+.kb-origin > .kb-moment-edge {
+  display: none;
+  inset: -1px;
+}
+
+.kb-origin[data-kb-moment] > .kb-moment-edge {
+  display: block;
+}
+
+/*
  * The band. It sets its own color and shadow, so the bright ink's reset of the box (thread.css) never reaches it. The rule under it is
  * a border, which forced colors keep and paint in a system color where they drop the gradient, so the band still reads as a head.
  */

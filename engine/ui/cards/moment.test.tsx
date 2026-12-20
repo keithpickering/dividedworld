@@ -1091,6 +1091,52 @@ describe('the frame with a slot', () => {
     expect(slot.frame.style.getPropertyValue('--kb-moment-ink')).toBe('var(--kb-glass-sweet)');
   });
 
+  /* A frame that is the box's content (no way back: a play-spun ORIGIN box) is framed by the box: the plate has no way back and the box is not marked; the foot says what is said of the play, and not the plate's note. */
+  describe('as the box\'s content', () => {
+    const contentFrame = (slot: { plate: HTMLElement | null; frame: HTMLElement | null; keep: boolean }, foot: HTMLElement | null | undefined, parts: { own?: string | null; named?: readonly string[]; unrecorded?: boolean } = {}) => {
+      const api = buildWorld({}, instance);
+      const kayfa = { api, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+      return render(<KayfaProvider value={kayfa}><LensProvider><CueProvider memory={null}><MomentSlotCtx.Provider value={slot}>
+        <MomentFrame play={play} read="read" label="As it was spun" at={at(1)} reset={() => {}} listInto={foot} own={parts.own ?? null} named={parts.named ?? []} unrecorded={parts.unrecorded ?? false}><span>words</span></MomentFrame>
+      </MomentSlotCtx.Provider></CueProvider></LensProvider></KayfaProvider>);
+    };
+
+    test('the plate has Reset and the note and no way back, and the slot\'s frame is not marked', () => {
+      const slot = slotOf();
+      contentFrame(slot, null);
+      const plate = within(slot.plate).getByRole('group', { name: `As it was spun, ${when(at(1))}` });
+      expect(within(plate).getByRole('button', { name: 'Reset' })).toBeInTheDocument();
+      expect(within(plate).getByText('Nothing you do here is saved.')).toBeInTheDocument();
+      expect(within(plate).queryByRole('button', { name: 'Back to now' })).toBeNull();
+      expect(slot.frame).not.toHaveAttribute('data-kb-moment');
+      expect(slot.frame.style.getPropertyValue('--kb-moment-ink')).toBe('');
+    });
+
+    test('the foot, where one is given, gets what became of the play, what else was on the post and what was not recorded, and not the plate\'s note', () => {
+      const slot = slotOf();
+      const foot = document.createElement('div');
+      document.body.append(foot);
+      contentFrame(slot, foot, { own: 'Caught by Trappy', named: ['Ripple', 'Tagger'], unrecorded: true });
+      expect(foot.querySelector('.kb-moment-list')).not.toBeNull();
+      expect(within(foot).getByText('Caught by Trappy.')).toBeInTheDocument();
+      expect(within(foot).getByText('Also on the post then: Ripple, Tagger')).toBeInTheDocument();
+      expect(within(foot).getByText("What else was on the post then wasn't recorded.")).toBeInTheDocument();
+      expect(foot.textContent).not.toContain('Nothing you do');
+      expect(document.body.textContent).not.toContain('Nothing you do to this post is saved.');
+    });
+
+    test('with none of the three to say, the foot has no list; and with no foot element yet, nothing is drawn', () => {
+      const slot = slotOf();
+      const foot = document.createElement('div');
+      document.body.append(foot);
+      const first = contentFrame(slot, foot);
+      expect(foot.querySelector('.kb-moment-list')).toBeNull();
+      first.unmount();
+      contentFrame(slot, null, { own: 'Caught by Trappy' });
+      expect(document.querySelector('.kb-moment-list')).toBeNull();
+    });
+  });
+
   test('the present\'s bare frame is marked "present" with a plate that has no Reset and no note, and its way back is named', () => {
     const slot = slotOf();
     const api = buildWorld({}, instance);

@@ -59,7 +59,8 @@ test('a spin pressed on a later post shows that post as it was spun, under a hea
     return false;
   })).toBe(true);
   const head = box.locator('.kb-origin-head-text');
-  await expect(head).toContainText('as it was spun');
+  /* The plate above the head says it is the post as it was spun (moment-plate flag); the head does not. */
+  await expect(head).not.toContainText('as it was spun');
   await expect(head.locator('.kb-origin-head-line')).toContainText('Cast from #41 in ');
   /* Both posts are linked, to the posts as they are now: the pressed one by its number, the cast-from one beside "Cast from". */
   const pressedLink = head.locator(`a:text-matches("^#${seq} in ")`);

@@ -1729,7 +1729,6 @@
     "origin-effects.spec.ts › 31. fold-phone: the shut row is hidden, and the bar spans the box from the band's bottom edge": 1,
     "origin-effects.spec.ts › 31. fold: the shut row is hidden, and the bar spans the box from the band's bottom edge": 1.1,
     "origin-effects.spec.ts › 32. fold: a press to open never marks the box content area, and the row is open at once (motion reduce)": 1.4,
-    "origin-effects.spec.ts › 33d. curtains-landed: the unhung tag of the moment stands at or over its ring": 1.8,
     "origin-effects.spec.ts › 3c. scrubbing in the box's Whoops! moment washes ink, Reset brings it back, and no request is made between the two": 10.9,
     "origin-effects.spec.ts › 8. the box stands above the opening post's effects, and its presses are its own": 10.8,
     "origin-effects.spec.ts › 9. the phone › the page does not scroll sideways, and Whoops! still fills the area": 1.7,

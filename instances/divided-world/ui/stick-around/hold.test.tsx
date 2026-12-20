@@ -947,6 +947,36 @@ describe('the takeover', () => {
 });
 
 /*
+ * A moment carried into the view (docs/plans/2026-12-19-moment-plate-plan.md, Task 4; the moment-plate flag is lit in tests): the view's post box gives the moment's plate its slot and wears the edge's mark,
+ * as a post in its thread does (and the plate keeps no scroll of the page: the slot's `keep` is false, `moment.test.tsx`). Back to now takes both off.
+ */
+describe('a moment carried into the view', () => {
+  async function landed() {
+    await openView(probed(), withProbe);
+    fireEvent.click(markIn(view()!, /^Whoops!, 1 play/u));
+    fireEvent.click(within(lensDialog()).getByRole('button', { name: 'As it landed' }));
+    await wait(60);
+    return within(view()!).getByRole('article', { name: /^Held post/u });
+  }
+
+  test('draws the plate first in the view\'s post box, marks that box data-kb-moment with an edge around it, and takes them off on Back to now', async () => {
+    const post = await landed();
+    const plate = within(post).getByRole('group', { name: /^As it landed/u });
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(post.firstElementChild, 'the slot is first in the box').toHaveClass('kb-moment-plate-slot');
+    expect(post.firstElementChild).toContainElement(plate);
+    expect(post).toHaveAttribute('data-kb-moment', 'moment');
+    expect(post.querySelectorAll(':scope > .kb-moment-edge')).toHaveLength(1);
+    expect(document.querySelector('article#post-2')).not.toHaveAttribute('data-kb-moment');
+    expect(document.querySelector('article#post-2 .kb-moment-plate'), 'the thread\'s post has no plate of its own while the words are in the view').toBeNull();
+    fireEvent.click(within(plate).getByRole('button', { name: 'Back to now' }));
+    await wait(60);
+    expect(post).not.toHaveAttribute('data-kb-moment');
+    expect(post.querySelector('.kb-moment-plate')).toBeNull();
+  });
+});
+
+/*
  * The post's words are drawn by a portal into an element that is moved into the view, so a synthetic event from inside them follows
  * the fiber tree (the thread's) and never reaches the view; the view listens natively, where the DOM move is followed.
  */
