@@ -161,14 +161,16 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     await expect(page.locator('.kb-splash-meter')).toBeHidden();
     await expect(drawn.getByRole('progressbar', { name: 'Loading the page' })).toBeVisible();
     if (size.width > 860) await expect(drawn.locator('.kb-splash-tb-status-text')).toContainText('Opening page');
+    /* Back's icon is the real toolbar's 20px. */
+    expect(await drawn.locator('.kb-splash-tb-btn svg').first().evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; })).toEqual([20, 20]);
     /* The drawn ▼ is the real toolbar's 7 by 4, not the page icon's 1rem. */
     expect(await drawn.locator('.kb-splash-tb-drop svg').evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; })).toEqual([7, 4]);
-    /* The window's two bars (docs/plans/2026-12-10-window-titlebar-design.md): the title bar at the window's top, and the toolbar directly under it (the title bar's 18px, and 26px on a phone, 560px and narrower). On a phone the title bar is in the page's flow and the toolbar sticks under it: at rest, the same boxes. */
+    /* The window's two bars (docs/plans/2026-12-10-window-titlebar-design.md): the title bar at the window's top, and the toolbar directly under it (the title bar's 18px, and 20px on a phone, 560px and narrower). On a phone the title bar is in the page's flow and the toolbar sticks under it: at rest, the same boxes. */
     const drawnTitle = page.locator('.kb-splash-titlebar');
     await expect(drawnTitle).toBeVisible();
     const beforeTitle = await box(drawnTitle);
     expect(beforeTitle.y, 'the title bar at the window\'s top').toBe(0);
-    const barHeight = size.width <= 560 ? 26 : 18;
+    const barHeight = size.width <= 560 ? 20 : 18;
     expect(beforeTitle.height, `the title bar's ${barHeight}px`).toBe(barHeight);
     expect(beforeTitle.width, 'across the window').toBe(size.width);
     const before = await box(drawn);

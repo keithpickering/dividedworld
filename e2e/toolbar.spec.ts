@@ -182,6 +182,17 @@ test('the ▾ is a raised button at rest and a pressed one while its list is ope
   expect([open.w, open.h]).toEqual([24, 24]);
 });
 
+/* The Browser group's icons are 20px, larger than the title bar's, as IE5's were; Go's is 16, as IE's small Go was. */
+for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['phone', { width: 390, height: 780 }]] as const) {
+  test(`the Browser group's icons are 20px and Go's 16 (${label})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openThread(page, 100);
+    const wh = (l: import('@playwright/test').Locator) => l.evaluate((el) => { const b = el.getBoundingClientRect(); return [b.width, b.height]; });
+    expect(await wh(page.getByRole('button', { name: 'Back' }).locator('svg'))).toEqual([20, 20]);
+    if (size.width > 560) expect(await wh(page.getByRole('button', { name: 'Go' }).locator('svg'))).toEqual([16, 16]);
+  });
+}
+
 /* The ▼ is Windows Classic's 7 by 4 arrow, small inside its 24 by 24 button, at every width: the page icon's 1rem is the page icon's alone. */
 for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['phone', { width: 390, height: 780 }]] as const) {
   test(`the ▼ is drawn 7 by 4 inside its button (${label})`, async ({ page }) => {

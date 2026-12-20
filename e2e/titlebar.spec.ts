@@ -114,10 +114,10 @@ test.describe('a phone', () => {
     const preview = page.locator('.kb-acct-titlebar-preview .kb-titlebar');
     await preview.scrollIntoViewIfNeeded();
     const barBox = (await preview.boundingBox())!;
-    expect(barBox.height).toBeCloseTo(26, 0);
+    expect(barBox.height).toBeCloseTo(20, 0);
     for (const b of await preview.locator('.kb-titlebar-btn').all()) {
       const box = (await b.boundingBox())!;
-      expect(box.height).toBeCloseTo(22, 0);
+      expect(box.height).toBeCloseTo(16, 0);
       expect(box.y).toBeGreaterThanOrEqual(barBox.y);
       expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + barBox.height);
     }
