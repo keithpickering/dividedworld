@@ -8,7 +8,7 @@
  * read again (a rejoined channel, a catch-up) brings the origin again and the box takes it in: the newer of the Act held and the Act read, the plays added, the
  * billing set once. It says plainly when the Act is not there (the origin's `act` is null). A play on the live post offers As it landed in its Lens row, as it does in the post's own thread: the play's moment is drawn in the box's content area in place of the live post (its ink filling the area as the live effect's does), with its tag at the moment's top, since the area is no post's body and has no date bar to hang it on, until Back to now. A thread spun from a card play on a post shows that play's moment
  * instead (the post as it read when the play landed), under the play's mark. The moment is read once and never changes, but it is playable (docs/plans/2026-11-16-playable-moments-design.md): each effect in
- * it runs live from the state it had then, saves and sends nothing, and is as it landed again on Reset, which the head carries ("… · as it landed · Reset"). The box has a mark for every card drawn in
+ * it runs live from the state it had then, saves and sends nothing, and is as it landed again on Reset, which the head carries ("… · as it landed · Reset") where the moment-plate flag is dark (lit, the plate does: below). The box has a mark for every card drawn in
  * it (the spun play's row keeps React and Spin; the other plays' rows say their state then, hold their controls and link Go to post), so an older card's obstacle has its Lens and its keyboard path. When the player has just spun the thread, focus is on this box.
  *
  * A thread spun from a card on a character (docs/plans/2026-11-12-spin-at-post-design.md) shows a post of that character, as it was, never live. Where the

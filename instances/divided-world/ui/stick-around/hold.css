@@ -381,7 +381,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
 /*
  * Forced colors takes away a background and a shadow: the bar that fills toward being free would be a blank strip with no edge, and the held post's frame and the breathing
- * ring, drawn in box-shadows, would not be drawn. So the track has an edge, the fill is the system's highlight, and the frame and the ring are real outlines and borders in system colors.
+ * ring, drawn in box-shadows, would not be drawn. So the track has an edge, the fill is the system's highlight, and the frame and the ring are real outlines and borders in system colors. A box a moment shows in (`[data-kb-moment]`) draws the moment's edge instead, as it gives up the ring outside forced colors.
  */
 @media (forced-colors: active) {
   .kb-hold-track { box-shadow: none; outline: var(--kb-glass-line-edge) solid CanvasText; }
@@ -389,8 +389,8 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 
   /* The frame stands 4px off the post, where a focus ring stands 2px: a post the keys are on is left to the base ring (base.css `:focus-visible`), which this outline, more specific, would otherwise replace. */
   article:not([data-kb-moment]):has(> .kb-act-grid > .kb-act-main .kb-hold):not(:focus-visible),
-  .kb-origin .kb-hold,
-  .kb-hold-post {
+  .kb-origin:not([data-kb-moment]) .kb-hold,
+  .kb-hold-post:not([data-kb-moment]) {
     box-shadow: none;
     outline: var(--kb-glass-line-frame) solid CanvasText;
     outline-offset: 4px;
