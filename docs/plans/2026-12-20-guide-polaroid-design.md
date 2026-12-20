@@ -114,9 +114,8 @@ cannot open.
 - **The glass's voice.** The alt text is the guide's words, committed and approved by the owner in review; it says
   nothing about the game.
 
-## 4. Open
+## 4. The sprite's license
 
-- **The sprite's license.** `instances/divided-world/LICENSE.md` offers what Divided World made in that folder under
-  AGPL-3.0-or-later or CC BY 4.0, and a file with other terms is declared in an `art.json`. Whether the owner offers
-  `gabe-beach@3x.png` on the folder's terms, or declares other terms beside it, is the owner's to say before PR 3 merges;
-  the build session leaves the license box unticked and asks if no answer is recorded here by then.
+`instances/divided-world/LICENSE.md` offers what Divided World made in that folder under AGPL-3.0-or-later or CC BY
+4.0, and a file with other terms is declared in an `art.json`. The owner, 2026-12-20: "Terms of the folder are fine."
+So `gabe-beach@3x.png` is offered on the folder's terms, needs no `art.json`, and its PR ticks the license box.

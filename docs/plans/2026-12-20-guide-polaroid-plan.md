@@ -246,9 +246,8 @@ PR: 3, after 1, 2
 - `instances/divided-world/guide/strategy-guide.md`: the line `<!-- kayfabb:aside gabe-beach -->` between
   `## Introduction` and its first paragraph, with a blank line on each side; the header comment's list gains one line:
   an aside is the instance's picture named in `ui/polaroid/asides.tsx`, and its alt text is the guide's words.
-- The license (the design's section 4): if the owner declares terms other than the folder's, an `art.json` beside the
-  PNG, in the form of `instances/divided-world/ui/card-back/art.json`. If no answer is recorded, the PR leaves its
-  license box unticked and says why.
+- The license (the design's section 4): the owner offers the sprite on the folder's terms, so no `art.json`, and the
+  PR ticks its license box.
 - `instances/divided-world/ui/polaroid/Polaroid.stories.tsx` (new): the Polaroid alone at its desktop and phone widths,
   on the glass's ground, for the owner.
 - The builder's own tests: `instances/divided-world/ui/polaroid/Polaroid.test.tsx` (it holds a `PixelArt` of the
