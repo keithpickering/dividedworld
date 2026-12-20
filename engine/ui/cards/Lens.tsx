@@ -1439,7 +1439,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
           />
         )}
         {boxed
-          ? <fieldset className="kb-lens-controls"><legend>Controls</legend>{stateSection}<div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div></fieldset>
+          ? <fieldset className="kb-lens-controls"><legend className="kb-glass-display">Controls</legend>{stateSection}<div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div></fieldset>
           : !onVisit && !onForm && stateSection}
         {!onVisit && !onForm && <Who
           key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => { cue('btn.secondary'); setFolds((f) => ({ ...f, [card]: !(f[card] ?? firstUnfolded) })); }} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}

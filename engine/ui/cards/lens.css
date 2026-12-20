@@ -746,14 +746,14 @@
   min-width: 0;
   margin: var(--kb-glass-space-s) 0;
   padding: 0 var(--kb-glass-space-s) var(--kb-glass-space-s);
-  border: var(--kb-glass-line-edge) solid var(--kb-glass-control-edge);
+  border: var(--kb-glass-line-edge) solid;
+  border-color: var(--kb-glass-control-edge);
 }
 
+/* Its legend is in the display face and capitals by `.kb-glass-display` (glass/base.css), at the label step. */
 .kb-lens-controls > legend {
   padding-inline: var(--kb-glass-space-xs);
-  font-family: var(--kb-glass-font-display);
   font-size: var(--kb-glass-type-label-size);
-  text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
 
