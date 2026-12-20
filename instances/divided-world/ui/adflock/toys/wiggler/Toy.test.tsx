@@ -628,14 +628,14 @@ describe('his mood and his breakout (#2122)', () => {
     mount();
     expect(walked(320)).toBeCloseTo(40 * 0.32, 0);
     tap(1);
-    expect(walked(320)).toBeCloseTo(48 * 0.32, 0);
+    expect(walked(320)).toBeCloseTo(60 * 0.32, 0);
     tap(1);
     expect(walked(320)).toBeCloseTo(40 * 0.32, 0);
     cleanup();
     mount();
     allFour();
-    /* The turn, 640 ms, is walked at his fastest walk; the charge after it at CHARGE. */
-    expect(walked(400)).toBeCloseTo(72 * 0.4, 0);
+    /* The turn, 640 ms, is walked at his fastest walk, which is his charge. */
+    expect(walked(400)).toBeCloseTo(CHARGE * 0.4, 0);
   });
 
   /** Mounts him on a stage standing `left` px from the window's left edge, lets him walk `pre` ms, makes him mad, and runs frames until he breaks out: what was seen at the charge's end, and at the breakout. */

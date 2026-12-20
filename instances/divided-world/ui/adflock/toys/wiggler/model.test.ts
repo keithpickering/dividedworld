@@ -111,31 +111,37 @@ test('release of -1 (the toy\'s cancel: a pointer that left, a blur) cancels the
 const toggle = (w: ReturnType<typeof wiggler>, i: number, at: number) => release(press(w, i, at), i, at + 50);
 
 test('his walk is WALK calm, a step faster for each pink segment, and WALK again once they are yellow again (#2122)', () => {
-  assert.equal(WALK_STEP, 8);
+  assert.equal(WALK_STEP, 20);
   let w = wiggler();
   assert.equal(walkOf(w), WALK);
   w = toggle(w, 2, 0);
-  assert.equal(walkOf(w), 48);
+  assert.equal(walkOf(w), 60);
   w = toggle(w, 0, 200);
-  assert.equal(walkOf(w), 56);
+  assert.equal(walkOf(w), 80);
+  w = toggle(w, 3, 300);
+  assert.equal(walkOf(w), 100);
+  w = toggle(w, 3, 350);
   w = toggle(w, 2, 400);
-  assert.equal(walkOf(w), 48);
+  assert.equal(walkOf(w), 60);
   w = toggle(w, 0, 600);
   assert.equal(walkOf(w), WALK);
-  assert.equal(walkOf(allOn().w), 72);
+  assert.equal(walkOf(allOn().w), CHARGE);
 });
 
 test('a segment held down is not yet pink: the walk changes on the release, not the press (#2122)', () => {
   const w = press(wiggler(), 1, 0);
   assert.equal(walkOf(w), WALK);
-  assert.equal(walkOf(release(w, 1, 50)), 48);
+  assert.equal(walkOf(release(w, 1, 50)), 60);
   assert.equal(walkOf(release(w, -1, 50)), WALK);
 });
 
-test('his fastest walk is all four pink, and it is still well under his charge (#2122)', () => {
-  const most = walkOf(allOn().w);
-  assert.equal(most, WALK + SEGMENTS * WALK_STEP);
-  assert.ok(most < CHARGE);
+/* The owner on #2125: "with 3/4 segments pink he is already near his charging speed". */
+test('three pink is near his charge, and all four pink is his charge, so the red turn runs straight into it (#2122)', () => {
+  let w = wiggler();
+  for (const i of [0, 1, 2]) w = toggle(w, i, i * 100);
+  assert.ok(walkOf(w) >= 0.8 * CHARGE && walkOf(w) < CHARGE);
+  assert.equal(walkOf(allOn().w), WALK + SEGMENTS * WALK_STEP);
+  assert.equal(walkOf(allOn().w), CHARGE);
 });
 
 /* #2122: he breaks out only at a wall, the one the toy picks. Walls stand at every whole floor's length along his walk: the right wall (1) at odd ones, met walking right, the left (-1) at even ones, met walking left. */
