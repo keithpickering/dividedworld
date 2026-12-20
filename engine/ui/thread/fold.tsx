@@ -231,6 +231,13 @@ function MarksPlace({ held }: { readonly held: HTMLElement }) {
   return <span ref={place} className="kb-marks-place" />;
 }
 
+/** The element a strip's anchor (`.kb-marks-anchor`) is laid out in: its parent, past the node and the place `FoldedRow` draws a row's marks through, which have no box. */
+export function rowOfStrip(anchor: Element | null): HTMLElement | null {
+  let row = anchor?.parentElement ?? null;
+  while (row !== null && (row.classList.contains('kb-marks-held') || row.classList.contains('kb-marks-place'))) row = row.parentElement;
+  return row;
+}
+
 /** The row's marks where the date row draws them, while the row does not fold (the bar draws them while it does); nothing where the row has no marks. */
 export function RowMarks() {
   const held = useContext(RowMarksCtx);

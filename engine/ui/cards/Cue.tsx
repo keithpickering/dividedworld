@@ -7,6 +7,7 @@
 import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX, type ReactNode, type Ref, type RefObject } from 'react';
 import { useKayfa } from '../context.tsx';
+import { rowOfStrip, useRowFold } from '../thread/fold.tsx';
 import { useTipsStore } from '../tips/Tips.tsx';
 import { createCuePage, type CuePage } from './cue-page.ts';
 import type { CueMemory } from './cues.ts';
@@ -106,9 +107,11 @@ export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLEleme
   const page = useContext(CueCtx);
   const id = useId();
   const live = useSyncExternalStore(page.subscribeLive, () => cue !== undefined && page.live(card), () => false);
+  /* A row's strip is one node that its fold moves between the date row and the bar (thread/fold.tsx `FoldedRow`) without drawing it afresh: the mark registers again where it now hangs. */
+  const inBar = useRowFold() !== null;
   useEffect(() => {
     const mark = el.current;
-    const row = mark?.closest('.kb-marks-anchor')?.parentElement;
+    const row = rowOfStrip(mark?.closest('.kb-marks-anchor') ?? null);
     if (!live || !mark || !row) return;
     /* A post's date row, or the bar of a post that wears a fold (the bar is its date row then, and stays on the page while the row folds away). */
     const bar = mark.closest('.kb-fold-bar');
@@ -119,7 +122,7 @@ export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLEleme
     const withdraw = page.store.register(id, card, mark);
     const unwatch = page.watch(area, (inView) => page.store.setInView(id, inView));
     return () => { unwatch(); withdraw(); };
-  }, [page, id, card, live, el]);
+  }, [page, id, card, live, el, inBar]);
   const subscribe = useCallback((l: () => void) => (live ? page.store.subscribe(l) : () => {}), [page, live]);
   const showing = useSyncExternalStore(subscribe, () => live && page.store.showing() === id, () => false);
   const close = useCallback(() => {

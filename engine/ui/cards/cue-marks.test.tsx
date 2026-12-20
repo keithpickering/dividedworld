@@ -403,6 +403,19 @@ describe('where else a strip hangs', () => {
     expect(document.getElementById('post-2')!.querySelector('.kb-act-grid')).toHaveAttribute('hidden');
   });
 
+  test('a fold that lands while the post is open moves the same strip into its bar, and the mark then watches the bar, not the words it hides (#2130)', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    open(w);
+    const mark = await markOf(2, /^Card 1, 1 play/u);
+    await waitFor(() => expect(view.watched()).toEqual([area(2)]));
+    await act(async () => { w.fake.clock.advance(60_000); w.fake.seed.card(w.spritey, w.second, 'folder', { message: '', live: true }); });
+    const bar = await waitFor(() => { const b = document.getElementById('post-2')!.querySelector('.kb-fold-bar'); expect(b).not.toBeNull(); return b!; });
+    await waitFor(() => expect(bar.contains(mark), 'the same mark, moved into the bar').toBe(true));
+    await waitFor(() => expect(view.watched()).toContain(bar));
+    expect(view.watched()).not.toContain(area(2));
+  });
+
   test('a spun thread\'s ORIGIN box draws no cue and registers nothing', async () => {
     const w = world();
     const mine = w.fake.seed.character(w.me, 'Zed', 'face');
