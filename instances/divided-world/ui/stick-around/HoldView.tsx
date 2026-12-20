@@ -69,7 +69,7 @@ interface Props {
    * Told the elements of the view's post box a moment's slot is made of (moment-plate flag; engine/ui/cards/moment-slot.tsx): the div the plate is portaled into, and the box the edge surrounds,
    * each null when it goes. The view gives them where the flag is lit, and the effect gives the moment's frame the slot they make.
    */
-  readonly slot?: { readonly plate: RefCallback<HTMLDivElement>; readonly frame: RefCallback<HTMLElement> };
+  readonly slot: { readonly plate: RefCallback<HTMLDivElement>; readonly frame: RefCallback<HTMLElement> };
 }
 
 export function HoldView({ post, play, stage, release, onBreakFree, marks, words, slot }: Props) {
@@ -248,8 +248,8 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
       <LensHost host={lensHost}>
       <div ref={inner} className="kb-hold-inner">
         <div ref={scroller} className="kb-hold-scroll" tabIndex={0} role="region" aria-label="The held post, and how to be released from it">
-          <article ref={plated ? slot?.frame : undefined} className="kb-hold-post" aria-label={heading}>
-            {plated && <div ref={slot?.plate} className="kb-moment-plate-slot" />}
+          <article ref={plated ? slot.frame : undefined} className="kb-hold-post" aria-label={heading}>
+            {plated && <div ref={slot.plate} className="kb-moment-plate-slot" />}
             {plated && <div className="kb-moment-edge" aria-hidden="true" />}
             <header className="kb-hold-post-line">
               <b>{names.author}</b>
