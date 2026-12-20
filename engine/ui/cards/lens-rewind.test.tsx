@@ -26,9 +26,10 @@ const base = { playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}) }
 const plain = (key: string, name: string): CardRules => ({ ...base, key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post'] }, t, e, now) });
 const clock: CardRules = { ...plain('clock', 'Clock'), alignment: 'sweet', rarity: 'rare', lasts: { unit: 'day', count: 1 }, rewind: { upTo: 'rare' }, validateConfig: rewindConfig } as CardRules;
 const wide: CardRules = { ...plain('wide', 'Wide'), reaches: ['thread'], lasts: { unit: 'day', count: 1 }, canApply: (t, e, _config, now) => landsOn({ key: 'wide', reaches: ['thread'] }, t, e, now) } as CardRules;
-const instance: Instance = { ...testInstance, cards: [plain('early', 'Early'), plain('late', 'Late'), clock, wide] };
+const timed: CardRules = { ...plain('timed', 'Timed'), lasts: { unit: 'day', count: 1 } } as CardRules;
+const instance: Instance = { ...testInstance, cards: [plain('early', 'Early'), plain('late', 'Late'), clock, wide, timed] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const cards: CardUi[] = ['early', 'late', 'clock', 'wide'].map((key) => ({ key, art, lasts: () => 'Until it ends', effect: () => `${key}.`, summary: `${key}.`, Effect: ({ children }) => <div data-kb-wrap={key}>{children}</div> }));
+const cards: CardUi[] = ['early', 'late', 'clock', 'wide', 'timed'].map((key) => ({ key, art, lasts: () => 'Until it ends', effect: () => `${key}.`, summary: `${key}.`, Effect: ({ children }) => <div data-kb-wrap={key}>{children}</div> }));
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
 beforeEach(() => {
@@ -160,6 +161,41 @@ describe('the Lens of a rewind play', () => {
     open(w, w.thread);
     await clockLens();
     expect(within(lens()).queryByText(/later cards? hidden/u)).toBeNull();
+  });
+});
+
+describe('a tab under a live rewind', () => {
+  test('under a live rewind a tab\'s spent look follows the plays the Lens lists, though its mark is spent', async () => {
+    const fake = createFake({ instance });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { thread, act: opener } = fake.seed.thread('general', anaFace, 'Hello', 'The first words.');
+    fake.seed.cards(bo, { clock: 3 });
+    fake.seed.wallet(bo, 500);
+    localStorage.setItem(hudKey(bo), boFace);
+    fake.clock.advance(3 * MINUTE);
+    fake.signInAs(ana);
+    const edit = fake.seed.edit(opener, anaFace, 'The second words.');
+    /* A live play after the point and before the rewind: the rewind hides it, and the Lens still lists it. */
+    fake.clock.advance(MINUTE);
+    fake.seed.card(boFace, opener, 'timed', { message: '' });
+    fake.clock.advance(MINUTE);
+    fake.signInAs(bo);
+    expect((await fake.playCard('clock', boFace, opener, { to: edit }, '')).ok).toBe(true);
+    /* A play after the rewind, whose time has run out: the one play the post shows of its kind, so the mark is spent. */
+    fake.clock.advance(MINUTE);
+    fake.seed.card(boFace, opener, 'timed', { message: '', ends: new Date(fake.clock.now() - 3_600_000).toISOString() });
+    renderIn(fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance, cards });
+    const mark = await within(await post1()).findByRole('button', { name: /^Timed, 1 play/u });
+    expect(mark).toHaveAttribute('data-kb-spent', 'true');
+    await userEvent.click(mark);
+    const tab = within(lens()).getByRole('tab', { name: /^Timed/u });
+    /* The tab follows the Lens's own list, which holds the hidden live play too: not spent. */
+    expect(tab).not.toHaveAttribute('data-kb-spent');
+    expect(tab.getAttribute('aria-describedby') === null ? '' : document.getElementById(tab.getAttribute('aria-describedby')!)!.textContent).not.toMatch(/, (all )?ended/u);
+    expect(tab.textContent).not.toMatch(/, (all )?ended/u);
   });
 });
 
