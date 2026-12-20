@@ -514,10 +514,20 @@ describe('AdFlock: moving a window', () => {
       expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(8)).toBe(true);
       /* A drag whose release never reached its bar, and the browser has since let the pointer go: a press on another window raises that one, and the old bar takes nothing (it would take the new press's pointer from under it). */
       held = null;
+      /* Nor does a later layout that leaves it on top (an arrow key's move): its press raised nothing, so it has nothing to take again. */
+      fireEvent.keyDown(within(windows().at(-1)!).getByRole('group'), { key: 'ArrowLeft' });
+      expect(held, 'an arrow key after a top window\'s missed release takes no pointer').toBeNull();
       const other = windows()[0]!;
       fireEvent.pointerDown(other, { pointerId: 8, clientX: 10, clientY: 10, button: 0 });
       expect(windows().at(-1)!.textContent, 'the press raised the other window').toBe(other.textContent);
       expect(held, 'no bar took the pointer of a press that is no drag').toBeNull();
+      /* A lower window's drag takes the pointer again once, at its own raise, and never after: its release missed, an arrow key's move later takes nothing. */
+      const again = windows()[0]!;
+      fireEvent.pointerDown(within(again).getByRole('group'), { pointerId: 9, clientX: 100, clientY: 100, button: 0 });
+      expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(9), 'the raise took it again').toBe(true);
+      held = null;
+      fireEvent.keyDown(within(windows().at(-1)!).getByRole('group'), { key: 'ArrowLeft' });
+      expect(held, 'an arrow key after a raised window\'s missed release takes no pointer').toBeNull();
     } finally {
       for (const s of spies) s.mockRestore();
       delete proto.setPointerCapture;
