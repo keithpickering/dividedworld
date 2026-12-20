@@ -149,10 +149,10 @@ html.kb-splash-board .kb-splash-meter {
   display: none;
 }
 
-/* The title bar (titlebar.css, frame.css): 1.125 rows at the window's top (1.625 rows on a phone, 560px and narrower), the player's two colors from
+/* The title bar (titlebar.css, frame.css): 1.125 rows at the window's top (1.25 rows on a phone, 560px and narrower), the player's two colors from
  * the splash record (boot.ts) in a gradient inside the bevel, white words, black glyphs on the gray face. It is fixed at every width: on a phone
  * the real bar is in the page's flow and the toolbar sticks under it, which at the top of the page, where the splash is drawn, is the same place.
- * Its buttons touch, and the phone's sizes are the real bar's: buttons 1.5 by 1.375 rows, glyphs 1.25, icon 1.375, words 0.8125. */
+ * Its buttons touch, and the phone's sizes are the real bar's: buttons 1.125 by 1 rows, glyphs 0.875, icon 1, words 0.8125. */
 .kb-splash-titlebar {
   display: none;
 }
@@ -265,23 +265,23 @@ html.kb-splash-board .kb-splash-tb {
 
 @media (max-width: 560px) {
   html.kb-splash-board .kb-splash-titlebar {
-    height: calc(var(--kb-splash-rem, 16px) * 1.625);
+    height: calc(var(--kb-splash-rem, 16px) * 1.25);
     font-size: calc(var(--kb-splash-rem, 16px) * 0.8125);
   }
   html.kb-splash-board .kb-splash-titlebar-btn {
-    width: calc(var(--kb-splash-rem, 16px) * 1.5);
-    height: calc(var(--kb-splash-rem, 16px) * 1.375);
+    width: calc(var(--kb-splash-rem, 16px) * 1.125);
+    height: calc(var(--kb-splash-rem, 16px) * 1);
   }
   html.kb-splash-board .kb-splash-titlebar-btn svg {
-    width: calc(var(--kb-splash-rem, 16px) * 1.25);
-    height: calc(var(--kb-splash-rem, 16px) * 1.25);
+    width: calc(var(--kb-splash-rem, 16px) * 0.875);
+    height: calc(var(--kb-splash-rem, 16px) * 0.875);
   }
   html.kb-splash-board .kb-splash-titlebar-icon {
-    width: calc(var(--kb-splash-rem, 16px) * 1.375);
-    height: calc(var(--kb-splash-rem, 16px) * 1.375);
+    width: calc(var(--kb-splash-rem, 16px) * 1);
+    height: calc(var(--kb-splash-rem, 16px) * 1);
   }
   html.kb-splash-board .kb-splash-tb {
-    top: calc(var(--kb-splash-rem, 16px) * 1.625);
+    top: calc(var(--kb-splash-rem, 16px) * 1.25);
   }
 }
 
@@ -321,10 +321,16 @@ html.kb-splash-board .kb-splash-tb {
 }
 
 .kb-splash-tb-btn svg {
-  width: calc(var(--kb-splash-rem, 16px) * 1);
-  height: calc(var(--kb-splash-rem, 16px) * 1);
+  width: calc(var(--kb-splash-rem, 16px) * 1.25);
+  height: calc(var(--kb-splash-rem, 16px) * 1.25);
   filter: grayscale(1) contrast(0.9);
   opacity: 0.45;
+}
+
+/* Go's icon is 16, as the real toolbar's (toolbar.css). */
+.kb-splash-tb-go svg {
+  width: calc(var(--kb-splash-rem, 16px) * 1);
+  height: calc(var(--kb-splash-rem, 16px) * 1);
 }
 
 .kb-splash-tb-label {
@@ -360,7 +366,7 @@ html.kb-splash-fs .kb-splash-tb-fs {
   gap: 3px;
 }
 
-.kb-splash-tb-addr svg {
+.kb-splash-tb-addr > svg {
   flex: none;
   width: calc(var(--kb-splash-rem, 16px) * 1);
   height: calc(var(--kb-splash-rem, 16px) * 1);

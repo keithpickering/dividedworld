@@ -286,7 +286,7 @@ export function Toolbar() {
       <span className="kb-tb-sep kb-tb-hide-sm" aria-hidden="true" />
       <label className="kb-tb-addr-label kb-tb-hide-md" htmlFor="kb-tb-url">Address</label>
       <AddressField icon={ICON.page} onRefuse={refuse} />
-      <button className="kb-tb-btn kb-tb-hide-sm" type="submit" form={ADDRESS_FORM} aria-label="Go">
+      <button className="kb-tb-btn kb-tb-go kb-tb-hide-sm" type="submit" form={ADDRESS_FORM} aria-label="Go">
         {ICON.go}<span className="kb-tb-label" aria-hidden="true">Go</span>
       </button>
       <span className="kb-tb-sep kb-tb-hide-sm" aria-hidden="true" />

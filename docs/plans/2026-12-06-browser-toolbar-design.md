@@ -55,7 +55,9 @@ edge, a flat fill and a light edge at the top left; Stop a red octagon, Refresh 
 house whose gable shows under its red roof, Search a magnifier with a glint. Back, Forward and Go keep IE6's round and tiled green, the buttons
 the owner remembers from IE6. They stay gray at rest and take their color when pointed at or focused, as IE5's did. The
 Address's ▼ is drawn, a solid 7 by 4 triangle in rem, so it is the same size on every device; the ▾ character was
-tiny on some.
+tiny on some. **Changed by the owner's word** (2026-12-20, round 2): the Browser group's icons are
+20px, larger than the title bar's, as IE5's were; Go's stays 16. On a phone the title bar is 20px with 18 by 16
+buttons, held to no target size (CLAUDE.md, "An accessible path costs what the obstacle costs", #2099).
 
 As the window narrows:
 - at 1100px the buttons lose their words;

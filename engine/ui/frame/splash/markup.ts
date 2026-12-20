@@ -77,7 +77,7 @@ export function splashHtml(globe: boolean): string {
     <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
     <span class="kb-splash-tb-addr-label kb-splash-tb-hide-md" aria-hidden="true">Address</span>
     <span class="kb-splash-tb-addr kb-splash-tb-well" aria-hidden="true">${ICON.page}<span id="kb-splash-tb-addr" class="kb-splash-tb-addr-text"></span><span class="kb-splash-tb-drop">${DROP}</span></span>
-    ${btn(ICON.go, ' kb-splash-tb-hide-sm', 'Go')}
+    ${btn(ICON.go, ' kb-splash-tb-hide-sm kb-splash-tb-go', 'Go')}
     <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
     <span class="kb-splash-tb-status kb-splash-tb-well"><span class="kb-splash-tb-status-text" aria-hidden="true">Opening page …</span><span class="kb-splash-tb-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span></span>
     <span class="kb-splash-tb-zone kb-splash-tb-well" aria-hidden="true">${ICON.zone}<span id="kb-splash-tb-zone-text">Internet zone</span></span>
