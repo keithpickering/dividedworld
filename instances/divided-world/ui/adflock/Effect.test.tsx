@@ -45,7 +45,7 @@ vi.mock('./toys/index.ts', async () => {
   const slow = lazy(async () => ({ default: Probe as never }));
   return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
 });
-/* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop; `where` says whether `adflock-toys` is lit (the tests are). */
+/* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop; `where` is the build the engine reports (the tests run as a dev build). */
 const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], warmed: [] as string[][], where: 'dev' as 'dev' | 'deployed' }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
@@ -1108,15 +1108,6 @@ describe('AdFlock: the music', () => {
     expect(heard.loops).toEqual([]);
   });
 
-  test('where adflock-toys is dark, none starts', () => {
-    heard.where = 'deployed';
-    pool.ads = [track('k')];
-    mountArea(one);
-    expect(windows().length).toBe(1);
-    expect(heard.loops).toEqual([]);
-    expect(observers).toEqual([]);
-  });
-
   test('with no IntersectionObserver the window counts as on screen', () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     pool.ads = [track('k')];
@@ -1323,19 +1314,6 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     expect(heard.plays).toEqual([]);
     expect(framing.watched).toEqual([]);
     expect(heard.loops).toEqual([]);
-    expect(heard.warmed.every((keys) => keys.length === 0)).toBe(true);
-  });
-
-  test('where adflock-toys is dark, every window is there at once, nothing plays and nothing is watched', () => {
-    heard.where = 'deployed';
-    framing.auto = false;
-    mountThree();
-    expect(windows().length).toBe(3);
-    const press = windows()[0]!;
-    fireEvent.click(closeOf(press));
-    expect(windows().length).toBe(2);
-    expect(heard.plays).toEqual([]);
-    expect(framing.watched).toEqual([]);
     expect(heard.warmed.every((keys) => keys.length === 0)).toBe(true);
   });
 

@@ -1,7 +1,7 @@
 /**
  * The instance's ads (docs/plans/2026-11-27-season-two-cards-design.md, section 5.2, and
  * docs/plans/2026-12-19-adflock-toys-design.md, section 1): what AdFlock's windows are made of. An ad is data, and the engine
- * knows none of it. This header is the reference for writing one: add it to `ADS` (or `TOY_ADS`) and look at it in Storybook
+ * knows none of it. This header is the reference for writing one: add it to `PLACEHOLDERS` (or `TOY_ADS`) and look at it in Storybook
  * (`npm run storybook`, Divided World / AdFlock / All shows every ad live, with its key, look, size, alert, music, toy and
  * decoy under it).
  *
@@ -33,15 +33,14 @@
  *         its emoji; `hits` win it, within `seconds` (null: no limit); `hit`, `miss` and `timeout` are what it shouts;
  *         `prize` is what a winner is told. `WIN_WORDS` are the winner's screen's own words.
  *
- * Which pool is dealt: `dealt(where)` gives `ADS` where the flag `adflock-toys` is dark (a deployed build), and with it lit
- * `ADS` without the placeholder `wigglers`, then `TOY_ADS`.
+ * Which pool is dealt: `ADS` is the fourteen, and `dealt(where)` gives them for any build: the ten placeholders but the
+ * bench's caterpillars, then `TOY_ADS`, whose first ad, keyed `wigglers`, is the Wiggler's.
  *
- * PLACEHOLDERS. The eleven of `ADS` are the bench's (docs/research/2026-11-28-adflock/01-bench.html), written to show the
+ * PLACEHOLDERS. The ten placeholders of `ADS` are the bench's (docs/research/2026-11-28-adflock/01-bench.html), written to show the
  * mechanism and drawn with emoji, no image files. The card ships when the owner's pool is in (season two design, section
  * 5.2): the writing and the art are the owner's, so this list is theirs to keep, change or drop.
  */
 import type { Where } from '../../../../engine/flags.ts';
-import { dividedWorldFlags } from '../../flags.ts';
 
 export type Look = 'classic' | 'loud' | 'chat' | 'slick' | 'keygen';
 /** `dodge`: the close leaps away twice. `hydra`: the close opens another ad until the load's spawns are spent. `nothanks`: the close is dead and a tiny line of words closes it. */
@@ -74,7 +73,8 @@ export type Toy =
   | { readonly kind: 'keygen'; readonly logo: string; readonly byline: string; readonly scroller: string; readonly nameLabel: string; readonly namePlaceholder: string; readonly auraLabel: string; readonly aura: string; readonly log: readonly string[] }
   | { readonly kind: 'catch'; readonly motion: Motion; readonly sprite: string; readonly hits: number; readonly seconds: number | null; readonly hit: string; readonly miss: string; readonly timeout: string; readonly prize: string };
 
-export const ADS: readonly Ad[] = [
+/** The ten placeholders: the bench's ads, written to show the mechanism; the Wiggler's ad is `TOY_ADS`'s. */
+const PLACEHOLDERS: readonly Ad[] = [
   { key: 'aura-finance', look: 'slick', title: 'aura.finance', art: '📈', text: 'Stake your Aura. Earn 4,000% APY*. *Annual Pretend Yield.', cta: 'Connect wallet', decoy: 'nothanks', noThanks: 'No thanks, I prefer being poor' },
   { key: 'visitor', look: 'classic', title: 'Congratulations!!!', art: '🏆', text: 'You are the 1,000,000th visitor to this post! Click to claim your FREE Steel Chair.', cta: 'CLAIM', decoy: 'dodge' },
   { key: 'mod-bot', look: 'chat', title: 'Mod Bot (1 new message)', art: '🤖', text: 'hey. saw your post. you seem cool. want to see my rulebook?', cta: 'Reply', decoy: 'hydra' },
@@ -84,7 +84,6 @@ export const ADS: readonly Ad[] = [
   { key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: 'Meet Bartholomew.ai: he remembers every star you ever wished on. He is not mad. He is just disappointed.', cta: 'Chat now', decoy: 'dodge' },
   { key: 'doctors', look: 'loud', title: 'Doctors HATE this card', art: '🃏', text: 'Local Jabroni lost 400 Aura with ONE weird trick. Mod Bots are FURIOUS.', cta: 'Learn the trick', decoy: null },
   { key: 'rate', look: 'classic', title: 'Rate your ad experience', art: '⭐', text: 'How would you rate this pop-up? Your feedback helps us show you more pop-ups.', cta: '★★★★★', decoy: 'hydra' },
-  { key: 'wigglers', look: 'chat', title: 'Hot Caterpillars in your thread', art: '🐛', text: 'Calm, single Caterpillars want to meet YOU. Must love leaves.', cta: 'Meet them', decoy: null },
   { key: 'cookies', look: 'slick', title: 'Cookies', art: '🍪', text: 'We value your privacy. Please accept 412 cookies to continue not reading this post.', cta: 'Accept all', decoy: 'nothanks', noThanks: 'manage 412 preferences' },
 ];
 
@@ -92,7 +91,7 @@ export const ADS: readonly Ad[] = [
 export const ALERT_OF_LOOK: Readonly<Record<Look, Alert>> = { classic: 'chord', loud: 'error', chat: 'ding', slick: 'chimes', keygen: 'error' };
 export const alertOf = (ad: Ad): Alert => ad.alert ?? ALERT_OF_LOOK[ad.look];
 
-/** The ads that hold a toy (design, section 7), each large. They come after the placeholders in the lit pool, and `wigglers` here stands in for the placeholder of that key. */
+/** The ads that hold a toy (design, section 7), each large. They come after the placeholders in `ADS`. */
 export const TOY_ADS: readonly Ad[] = [
   { key: 'wigglers', look: 'chat', title: 'Hot Wigglers in your thread', art: '🐛', text: 'Calm, single Wigglers want to meet YOU. Must love flowers.', cta: 'Meet them', decoy: null, size: 'large', alert: 'ding', toy: { kind: 'wiggler' } },
   {
@@ -117,7 +116,10 @@ export const TOY_ADS: readonly Ad[] = [
 /** The words a catching game's winner's screen is made of. */
 export const WIN_WORDS = { heading: 'WINNER!!', claim: 'CLAIM PRIZE', again: 'Play again' } as const;
 
-/** The pool a load deals from: the eleven where `adflock-toys` is dark, and with it lit `ADS` less the placeholder `wigglers` and then `TOY_ADS`. */
-export function dealt(where: Where): readonly Ad[] {
-  return dividedWorldFlags.lit('adflock-toys', where) ? [...ADS.filter((a) => a.key !== 'wigglers'), ...TOY_ADS] : ADS;
+/** The pool a load deals from: the fourteen, the ten placeholders and then the four toy ads (the Wiggler's ad is keyed `wigglers`). */
+export const ADS: readonly Ad[] = [...PLACEHOLDERS, ...TOY_ADS];
+
+/** The pool a load deals from, the same for every build: `ADS`. `where` is kept so a caller's call stays as it was; it no longer matters. */
+export function dealt(_where: Where): readonly Ad[] {
+  return ADS;
 }

@@ -9,7 +9,7 @@
  * no row layer, `rowOf` is null, and the effect wraps the words and the flock layer is the content area, border to border, with no overhang (`bodyOf`, `bodyBox`): the windows are clipped to the frame.
  * Nothing starts while a cover ranked outside is shut (`covered`): no window is drawn, the words alone are, and the deal is made once the cover is open.
  *
- * The arrival (lit only, `adflock-toys`; design section 2). The deal is made as above, but no window is drawn until the post's content area is framed (`watchFramed`, engine/ui/cards/framed.ts) and no cover is shut. Then the windows appear one at a
+ * The arrival (design section 2). The deal is made as above, but no window is drawn until the post's content area is framed (`watchFramed`, engine/ui/cards/framed.ts) and no cover is shut. Then the windows appear one at a
  * time in the deal's order, the first at once and each next after its gap (`arrivalTimes`, arrival.ts), each playing its ad's alert as it appears. A window not yet arrived is not rendered: it covers nothing, is not in the Lens's count, and
  * starts no music until it is there. The arrival runs once a load: the post out of frame (or under a cover) holds the gap that was running, and framed again it goes on from where it was; the windows that arrived stay. A moment and a version's
  * still show every window at once and play nothing. Reduced motion keeps the times: nothing moves, a window only appears. A window a press spawns (a hydra's ×, a call to action, a toy's) arrives at once with its alert. The presses sound: an honest ×,
@@ -31,10 +31,10 @@ import { useSound, useWarmSounds } from '../../../../engine/ui/audio/sound.ts';
 import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { WHERE } from '../../../../engine/ui/where.ts';
-import { dividedWorldFlags } from '../../flags.ts';
 import { seeded } from '../seeded.ts';
 import { frameTime } from '../steel-chair/clock.ts';
 import { lidArcOf, lidAt, type LidArc } from '../steel-chair/lid.ts';
+import { STATE_CLEARED, STATE_COVERED, ENDS, LENS_REPORT } from './words.ts';
 import { dealt, type Ad, type Toy, type Track } from './ads.ts';
 import { arrivalTimes } from './arrival.ts';
 import { clampTo, deal, scatter, sizeOf, type Box, type Placed } from './deal.ts';
@@ -51,17 +51,13 @@ const DEFAULTS = { cover: 1.1, most: 9, overhang: 14, spawns: 3 } as const;
 /** A dodging × leaps this many times, and the next press closes. */
 const DODGES = 2;
 
-export const STATE_COVERED = 'Ads wait behind a cover';
-export const STATE_CLEARED = 'Every ad closed';
-export const ENDS = 'Drag a window aside by its title bar, or close it. A new flock comes with each load.';
-export const LENS_REPORT = "Drag any window aside by its title bar, or with the arrow keys on a focused title bar, to read what is under it. Some × buttons dodge, open another ad, or do nothing, and then the ad's small line of words closes it. An ad's button opens another ad. Closing is for this load only: the ads come back the next time the page loads.";
 const upWords = (n: number): string => `${n} ${n === 1 ? 'ad' : 'ads'} up`;
 
 /** Each window with music is a number on the page's music board; the arrival is a number too, rising with each (the board's order, not a time). */
 let musicIds = 0;
 
 /**
- * A window's music (music.ts; lit only): its track's loop starts when the window arrives, silent. The window tells the board whether it is on screen (an IntersectionObserver on its own box; off screen until it first
+ * A window's music (music.ts): its track's loop starts when the window arrives, silent. The window tells the board whether it is on screen (an IntersectionObserver on its own box; off screen until it first
  * reports, and a page without one counts every window as on screen), and ramps the loop to 1 over `MUSIC_FADE_MS` (the slot's glide) while the board says its music plays, and to 0 while it does not. A window that
  * closes or unmounts stops the loop, drops its observer and subscription and leaves the board, so a window that goes never silences the others.
  */
@@ -139,7 +135,7 @@ const px = (n: number): string => `${Math.round(n * 100) / 100}px`;
 /** A box's size from `getBoundingClientRect`, kept finite. */
 const rect = (el: Element): DOMRect => el.getBoundingClientRect();
 
-/** The effect the engine draws: the flock of the pool the build deals (`dealt`: the eleven where `adflock-toys` is dark), fixed for the load. */
+/** The effect the engine draws: the flock of the pool the build deals (`dealt`: the fourteen), fixed for the load. */
 export function AdFlockEffect(props: EffectProps) {
   const [ads] = useState(() => dealt(WHERE));
   return <AdFlock {...props} ads={ads} />;
@@ -155,8 +151,8 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   const randomRef = useRef(random);
   randomRef.current = momentRandom ?? random;
   const reduced = useMotionReduced();
-  /* The music plays where `adflock-toys` is lit, in a live post's flock: a moment and a version's still are the post as it was, and make no sound. */
-  const music = dividedWorldFlags.lit('adflock-toys', WHERE) && !still && moment === null;
+  /* The music plays in a live post's flock: a moment and a version's still are the post as it was, and make no sound. */
+  const music = !still && moment === null;
   const root = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const air = useRef<HTMLDivElement>(null);
@@ -170,7 +166,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   useEffect(() => { const held = landings.current; return () => { for (const t of held) clearTimeout(t); held.clear(); }; }, []);
   const geo = useRef<Geometry | null>(null);
   const [wins, setWins] = useState<readonly Win[] | null>(null);
-  /* The windows of the deal that have not arrived yet, by id, in the deal's order; and, with each, the gap still to run before it (ms). Empty where nothing arrives by turns (dark, a moment, a still). */
+  /* The windows of the deal that have not arrived yet, by id, in the deal's order; and, with each, the gap still to run before it (ms). Empty where nothing arrives by turns (a moment, a still). */
   const [waiting, setWaiting] = useState<readonly number[]>([]);
   const queue = useRef<{ id: number; ad: Ad; gap: number }[]>([]);
   const [framed, setFramed] = useState(false);
@@ -275,7 +271,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (changed) setWins(next);
   });
 
-  /* The post's content area is framed: the arrival waits on it (lit, in a live post, while some window has yet to come). */
+  /* The post's content area is framed: the arrival waits on it (in a live post, while some window has yet to come). */
   const arriving = waiting.length > 0;
   useEffect(() => {
     const el = root.current;
@@ -284,7 +280,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     return watchFramed((row ? areaOfRow(row) : null) ?? bodyOf(el) ?? el, setFramed);
   }, [arriving]);
 
-  /** Alerts and clicks: said where lit, in a live post. */
+  /** Alerts and clicks: said in a live post. */
   const say = useCallback((key: string, opts?: Parameters<typeof sound.play>[1]): void => {
     if (!music) return;
     void soundRef.current.play(key, opts);
