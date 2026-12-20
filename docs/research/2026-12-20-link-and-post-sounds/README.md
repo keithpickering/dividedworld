@@ -59,3 +59,11 @@ then none for 600ms); and whether the whoosh plays under reduced motion.
 Which other ways a post lands take the whoosh (a new thread, a spin, an edit), which bus and setting it is under, and
 the names of the cues in the engine are the design session's. The bench was checked for running without an error in
 Chromium, every sound rendering and both mocks working; nobody has listened to it yet.
+
+## The owner's first hearing, 2026-12-20
+
+"I like chit/stamped, default slider values". So the link's tap is E, Chit (a click at 2800 Hz, Q 7, 0.12, 16ms, in the
+glass set's script), at no trim; and the post's whoosh is Stamped at the bench's opening values: length 280ms, air swept
+from 500 to 4200 Hz at resonance 1.2 over the first 80% of the length, loudest at 45% of that, then the stamp at 224ms
+(a sine falling from 170 to 58 Hz over 0.16s, a 50ms slap of noise low-passed at 700 Hz and a click at 1300 Hz, each at
+its landing weight of 70%), pitch 100%, 3 dB under the board's click, through the card at 22 kHz and eight bits.
