@@ -55,6 +55,7 @@ export type Block =
   | { readonly t: 'table'; readonly head: readonly (readonly Inline[])[]; readonly rows: readonly (readonly (readonly Inline[])[])[] }
   | { readonly t: 'hr' }
   | { readonly t: 'marker'; readonly name: string }
+  | { readonly t: 'aside'; readonly name: string }
   | { readonly t: 'when'; readonly system: 'on' | 'off'; readonly blocks: readonly Block[] };
 
 /** The markers the engine fills (tools/check-guide.mjs refuses any other name). */
@@ -191,6 +192,11 @@ export function iconNames(blocks: readonly Block[]): Set<string> {
   };
   walk(blocks);
   return names;
+}
+
+/** STUB (acceptance pack, guide polaroid, Task 2): the spec's name and type; it reads nothing. The build replaces this. */
+export function asideNames(_blocks: readonly Block[]): Set<string> {
+  return new Set();
 }
 
 /** An anchor for a heading: lowercase words joined by hyphens. */

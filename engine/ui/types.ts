@@ -878,6 +878,16 @@ export interface FrontDoorUi {
 export interface GuideUi {
   readonly markdown: string;
   readonly hints: Readonly<Record<string, string>>;
+  /** The pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`. */
+  readonly asides?: Readonly<Record<string, GuideAside>>;
+}
+
+export interface GuideAside {
+  /** What is drawn. The engine hides it from a screen reader and names the figure with `alt`. */
+  readonly draw: ReactNode;
+  readonly alt: string;
+  /** Its width in CSS pixels on the desktop layout and on the phone's. */
+  readonly width: { readonly desktop: number; readonly phone: number };
 }
 
 /**
