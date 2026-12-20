@@ -131,6 +131,12 @@ describe('the body moves with the legs', () => {
     expect(lower).toBe(true);
   });
 
+  test('the wave: the head stands up on the hop at s = 84, and the segments follow it down the body, half a foot-frame of walk each', () => {
+    /* The head, then segments 1 to 4, on a floor of 400 px. At s = 84 the head and the two segments nearest it stand on the hop (34); segments 3 and 4 still stand where the feet were 9 and 12 px of walk ago (32); three px of walk on, segment 3 is up too. */
+    expect(bottoms(84)).toEqual([34, 34, 34, 32, 32]);
+    expect(bottoms(87)).toEqual([34, 34, 34, 34, 32]);
+  });
+
   test('the head has no delay: it stands at one level for each frame of the feet, whatever the walk before it', () => {
     const byFrame = new Map<number, Set<number>>();
     for (let s = 80; s < 380; s++) {
