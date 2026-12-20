@@ -25,7 +25,7 @@ import { judgeLayout, lineCount, type LayoutFacts, type UprightFact } from './gl
 
 const TAB = 'main:nth-child(1) > nav:nth-child(5) > button.kb-lens-all:nth-child(2)';
 
-/** A skewed face (the Lens's All button's markup) whose upright stands upright and centered: the face's content box runs y 60..104, the upright is 24px tall in the middle, and its icon and count share one middle. (A Lens tab itself is a mark, `button.kb-lens-tab > span.kb-meta-tile-in`, no skewed face and no upright.) */
+/** A synthetic skewed face whose upright stands upright and centered: the face's content box runs y 60..104, the upright is 24px tall in the middle, and its icon and count share one middle. The path borrows the Lens's All button, a real skewed face, but its upright holds only words; the icon and count here are planted to test the shared middle. (A Lens tab is a mark, `button.kb-lens-tab > span.kb-meta-tile-in`, with no skewed face and no upright.) */
 const upright: UprightFact = {
   path: `${TAB} > span.kb-glass-upright:nth-child(1)`, face: TAB,
   content: { x: 20, y: 60, width: 120, height: 44 },
