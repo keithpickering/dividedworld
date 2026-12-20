@@ -74,6 +74,10 @@ with the task it touched, so that gaps can be counted.
   re-lay the first PR with `--task <kept ids>` so it holds only those tasks' tests, and move the later tasks' commits to
   a second PR that you open from main once the first merges, laid with `--task <their ids>`, and own both, saying so in
   each. Only a one-task PR that still runs past the cap is a question to the owner, and only the owner may merge it red.
+  The owner may answer it by raising that PR's limit, to 45 minutes at most: a line in the PR description, exactly
+  `Mutation limit: <N> minutes (<reason>)`, whose reason cites the issue or PR where the owner approved it (#2087). A
+  session writes the line only with that approval, and before the push it is for, since an edit runs only the answers
+  against the saved result; a push after adding it starts the full run under the new limit.
   An edit to the PR description is checked in seconds against the survivors saved by the last full run on the same head,
   with no rerun; where none was saved (that run was cancelled, failed or has not finished), the edit runs the check in
   full.

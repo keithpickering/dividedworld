@@ -63,6 +63,9 @@
  * line starting `budget:`; each file's line says `<chosen> of <found>` for each runner.
  *
  * The cap. The whole check has CHECK_LIMIT_MINUTES (30), from the moment `checkMutants` starts (`--limit-minutes N` sets it).
+ * A PR's description may raise it for that PR, to MAX_LIMIT_MINUTES (45) at most, with one line `Mutation limit: <N>
+ * minutes (<reason>)` whose reason cites the issue or PR where the owner approved it (`descriptionLimit`, #2087); the
+ * line is read when the check starts, so it goes in before the push it is for, and the limit used is logged first.
  * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it, or not
  * started for it, is a PROBLEM that names the run and the limit and says to split the PR along its plan's tasks, never a pass.
  * A Stryker that leaves no report is a PROBLEM too. The picks that every run that was to test them ended this way are
@@ -510,6 +513,24 @@ export function timeWeights(files, times, count) {
 export const TIMING_LIMIT_MINUTES = 5;
 const vitestBin = path.join(ROOT, 'node_modules/vitest/vitest.mjs');
 
+/** The most a PR's description may raise the check's limit to (`descriptionLimit`); mutation.yml's timeout holds it plus 10. */
+export const MAX_LIMIT_MINUTES = 45;
+
+/**
+ * The limit a PR's description asks for (#2087): the first line that is exactly `Mutation limit: <N> minutes (<reason>)`,
+ * where N is whole and the reason cites the issue or PR (`#<number>`) where the owner approved it. N is held to
+ * CHECK_LIMIT_MINUTES at least and MAX_LIMIT_MINUTES at most. No such line, or a malformed one: the cap, with no reason.
+ * The check reads the description when it starts, so the line must be there before the push it is for: an edit runs only
+ * the answers against the saved result.
+ * @param {string | null | undefined} text
+ * @returns {{ minutes: number, reason: string | null }}
+ */
+export function descriptionLimit(text) {
+  const m = /^Mutation limit: (\d+) minutes \(([^()\n]*#\d+[^()\n]*)\)[ \t]*$/m.exec(String(text ?? ''));
+  if (!m) return { minutes: CHECK_LIMIT_MINUTES, reason: null };
+  return { minutes: Math.min(MAX_LIMIT_MINUTES, Math.max(CHECK_LIMIT_MINUTES, Number(m[1]))), reason: m[2].trim() };
+}
+
 /** Why a pick no run tested needs no answer. */
 export const UNTESTED_REASON = 'every run that was to test it ended with a problem of its own (above); needs no answer';
 /** Why a pick that runs only as its file loads is held to no test. */
@@ -846,7 +867,7 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
 
 /**
  * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample, static, untested }; `log` receives each line. `sample` is each pick's
- * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted; `untested` is the id of each pick whose every run ended with a problem of its own, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
+ * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted; `untested` is the id of each pick whose every run ended with a problem of its own, sorted. `limitMinutes` is the cap on the whole check (given, it wins; else the description's `descriptionLimit`), counted from the
  * call; `stryker` is the script that runs Stryker (a test's stand-in); `vitest` is the script that times the vitest files (a test's stand-in); `workers` bounds the number of vitest groups;
  * `cores` and `memoryBytes` are the pool's inputs. `head` is the commit the result is for (default `git rev-parse HEAD` in
  * `root`); `survivorsOut` is a path that, when the check ends with no problem, gets `{ version: 1, head, sample, survivors }`
@@ -857,10 +878,15 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
  *   testBudget?: Partial<{ vitest: number, node: number }>,
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, vitest: vitestTimer = vitestBin, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes: givenLimit, head = null, survivorsOut = null, stryker: strykerBin = stryker, vitest: vitestTimer = vitestBin, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
   /* A runner the caller leaves out keeps its default budget, never 0. */
   const testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET, ...givenBudget };
   const startedAt = Date.now();
+  /* A limit given to the check (--limit-minutes) wins; otherwise the description's line, logged with its reason, so a
+     reviewer sees who allowed a raised limit (#2087). */
+  const asked = descriptionLimit(answersText);
+  const limitMinutes = typeof givenLimit === 'number' ? givenLimit : asked.minutes;
+  log(typeof givenLimit === 'number' ? `limit: ${limitMinutes} minutes, given to the check` : asked.reason ? `limit: ${limitMinutes} minutes, from the description: ${asked.reason}` : `limit: ${limitMinutes} minutes`);
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
@@ -1106,6 +1132,7 @@ export function parseArgs(argv) {
   let base = null;
   let answersFile = null;
   let limitMinutes = CHECK_LIMIT_MINUTES;
+  let limitGiven = false;
   let head = null;
   let survivorsOut = null;
   for (let i = 0; i < argv.length; i++) {
@@ -1122,11 +1149,12 @@ export function parseArgs(argv) {
       const v = a === '--limit-minutes' ? argv[++i] : a.slice(16);
       if (typeof v !== 'string' || !/^\d+(?:\.\d+)?$/.test(v)) throw new Error(`--limit-minutes takes a number of minutes (got ${JSON.stringify(v ?? null)})`);
       limitMinutes = Number(v);
+      limitGiven = true;
     }
     else throw new Error(`unknown argument ${a}`);
   }
   if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>] [--head <sha>] [--survivors-out <file>]');
-  return { base, answersFile, limitMinutes, head, survivorsOut };
+  return { base, answersFile, limitMinutes, limitGiven, head, survivorsOut };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -1142,6 +1170,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   process.on('SIGINT', () => leave(130));
   process.on('SIGTERM', () => leave(143));
   process.on('SIGHUP', () => leave(129));
-  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), limitMinutes: args.limitMinutes, ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
+  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), ...(args.limitGiven ? { limitMinutes: args.limitMinutes } : {}), ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
   process.exit(r.ok ? 0 : 1);
 }
