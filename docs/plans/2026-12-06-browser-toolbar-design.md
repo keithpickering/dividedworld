@@ -52,7 +52,7 @@ monochrome set was mocked (`docs/research/2026-12-06-browser-toolbar/icons/`) an
 
 **Changed by the owner's word** (2026-12-20): the icons are redrawn in IE5's manner, still SVG and in color: a dark
 edge, a flat fill and a light edge at the top left; Stop a red octagon, Refresh a page with curled arrows, Home a
-red-roofed house, Search a magnifier with a glint. Back, Forward and Go keep IE6's round and tiled green, the buttons
+house whose gable shows under its red roof, Search a magnifier with a glint. Back, Forward and Go keep IE6's round and tiled green, the buttons
 the owner remembers from IE6. They stay gray at rest and take their color when pointed at or focused, as IE5's did.
 
 As the window narrows:
