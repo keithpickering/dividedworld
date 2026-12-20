@@ -138,6 +138,13 @@ export interface LensStore {
   reset(key: Id): void;
 }
 
+/** The Controls box: a fieldset that, as it unmounts (its cleanup runs before its node leaves the page), notes in `inBox` whether focus was inside it. */
+function ControlsBox({ inBox, children }: { readonly inBox: { current: boolean }; readonly children: ReactNode }) {
+  const fieldset = useRef<HTMLFieldSetElement>(null);
+  useLayoutEffect(() => () => { inBox.current = fieldset.current?.contains(document.activeElement) ?? false; }, [inBox]);
+  return <fieldset ref={fieldset} className="kb-lens-controls"><legend className="kb-glass-display">Controls</legend>{children}</fieldset>;
+}
+
 function createLensStore(): LensStore {
   let open: LensOpen | null = null;
   let shown: Id | null = null;
@@ -1208,11 +1215,12 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   /* The Controls box stands where the card's tab has controls; when it goes while focus was in it, the browser drops focus to the page's body, so it goes to the panel instead. */
   const boxed = !onVisit && !onForm && !gridOn && view.controls.length > 0;
   const wasBoxed = useRef(false);
+  /* The box says, as it unmounts and before its node leaves the page, whether focus was inside it; only then does focus move, so a box that goes while focus is elsewhere (on the page, on a tab, on All) leaves focus where it was. */
+  const focusWasInBox = useRef(false);
   useLayoutEffect(() => {
     const was = wasBoxed.current;
     wasBoxed.current = boxed;
-    const at = document.activeElement;
-    if (was && !boxed && (at === null || at === document.body || !at.isConnected)) body.current?.focus({ preventScroll: true });
+    if (was && !boxed && focusWasInBox.current) { focusWasInBox.current = false; body.current?.focus({ preventScroll: true }); }
   }, [boxed]);
   const stateSection = (
     <div className="kb-lens-section kb-lens-state">
@@ -1439,7 +1447,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
           />
         )}
         {boxed
-          ? <fieldset className="kb-lens-controls"><legend className="kb-glass-display">Controls</legend>{stateSection}<div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div></fieldset>
+          ? <ControlsBox inBox={focusWasInBox}>{stateSection}<div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div></ControlsBox>
           : !onVisit && !onForm && stateSection}
         {!onVisit && !onForm && <Who
           key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => { cue('btn.secondary'); setFolds((f) => ({ ...f, [card]: !(f[card] ?? firstUnfolded) })); }} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
