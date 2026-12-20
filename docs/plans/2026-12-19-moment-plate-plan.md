@@ -352,7 +352,7 @@ Stick Around's view with its plate on the view's post box.
 ## Task 5. The flag is lifted and the old frame goes
 
 Model: sonnet
-PR: 5, after 4
+PR: 5, after 1, 4
 Lifts: moment-plate
 
 **Files:**

@@ -23,6 +23,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from 'react-dom';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useLensStore } from '../../../../engine/ui/cards/Lens.tsx';
+import { MomentSlotCtx } from '../../../../engine/ui/cards/moment-slot.tsx';
 import { HoldView } from './HoldView.tsx';
 import { isHeld, releaseSide } from '../../cards/stick-around/hold.ts';
 import { placeBeside, swallowEscAfterRelease, useTakeover } from './takeover.ts';
@@ -59,6 +60,7 @@ function stateOf({ author, caster, over, away }: { author: boolean; caster: bool
 export const LENS_ENDS = 'Ends when you check the caster\'s sentence, scroll past either end of the post, or press Break free.';
 
 export function StickAroundEffect({ post, plays, released, reader, release, show, holdScreen, marks, covered, children }: EffectProps) {
+  const postSlot = useContext(MomentSlotCtx);
   const stage = useContext(HoldStage);
   const away = useSyncExternalStore(subscribe, () => escaped.has(post.id), () => false);
   /* The first play the reader has not certified: its caster's sentence is the one they are asked to check. */
@@ -138,7 +140,8 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
       {createPortal(
         <BandPlace.Provider value={inView && slot ? slot : home}>
           <MoveWords words={words} into={inView ? slot : 'home'} home={home} />
-          {children}
+          {/* The view is a bordered box of its own, which gives the moment no slot until it does (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): while the words are in it, a moment keeps the old frame, and the post's own slot is its again when they are home. */}
+          <MomentSlotCtx.Provider value={inView ? null : postSlot}>{children}</MomentSlotCtx.Provider>
         </BandPlace.Provider>,
         words,
       )}

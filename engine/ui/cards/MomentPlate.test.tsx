@@ -1,11 +1,15 @@
 /** The plate's own tests (docs/plans/2026-12-19-moment-plate-plan.md, Task 2): what the acceptance pack leaves to the builder: a change of height while mounted, the order of focus and reset, and where there is no ResizeObserver. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { MomentPlate } from './MomentPlate.tsx';
 
 let height = 40;
 let scrollBy: ReturnType<typeof vi.spyOn>;
 const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+/* The animation frames the plate asks for, run by the test and never by the clock, so one test's release never lands in the next. */
+let frames: (() => void)[] = [];
+const frame = () => { const now = frames; frames = []; for (const f of now) f(); };
 const observers: { cb: () => void; observed: Element[]; disconnected: boolean }[] = [];
 
 class FakeObserver {
@@ -19,12 +23,15 @@ class FakeObserver {
 beforeEach(() => {
   height = 40;
   observers.length = 0;
+  frames = [];
+  vi.stubGlobal('requestAnimationFrame', (f: () => void) => { frames.push(f); return frames.length; });
   Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => height });
   scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
   vi.stubGlobal('ResizeObserver', FakeObserver);
 });
 afterEach(() => {
   cleanup();
+  frame(); frame();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   if (original) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original);
@@ -119,5 +126,83 @@ describe('the buttons', () => {
     const { container } = render(<MomentPlate label="As it landed" reset={() => undefined} back={() => undefined} ink={undefined} />);
     for (const b of screen.getAllByRole('button')) expect(b.getAttribute('type')).toBe('button');
     expect(container.querySelector<HTMLElement>('.kb-moment-plate')!.getAttribute('style') ?? '').not.toContain('--kb-moment-ink');
+  });
+});
+
+describe('scroll anchoring while the plate keeps the page still (issue #2048, F1)', () => {
+  const scroller = (): HTMLElement => (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+  /* `frame()` is one animation frame: what was asked for before it runs, and what that asks for waits for the next. */
+  beforeEach(() => { scroller().style.overflowAnchor = ''; });
+  afterEach(() => { scroller().style.overflowAnchor = ''; });
+
+  test('the scroller takes no anchor while a keeping plate is mounted, and has its own value back two frames after', () => {
+    scroller().style.overflowAnchor = 'auto';
+    const { unmount } = render(<MomentPlate label="As it landed" keep />);
+    expect(scroller().style.overflowAnchor).toBe('none');
+    unmount();
+    expect(scroller().style.overflowAnchor).toBe('none');
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('none');
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('auto');
+  });
+
+  test('it is set before the plate\'s height is first read, and a value the page had not set is left unset after', () => {
+    let seen = '';
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => { seen ||= scroller().style.overflowAnchor; return height; } });
+    const { unmount } = render(<MomentPlate label="As it landed" keep />);
+    expect(seen).toBe('none');
+    unmount();
+    frame(); frame();
+    expect(scroller().style.overflowAnchor).toBe('');
+  });
+
+  test('strict mode\'s mount, cleanup and mount in one tick keeps the anchor off, and the last unmount gives it back', () => {
+    scroller().style.overflowAnchor = 'auto';
+    const { unmount } = render(<StrictMode><MomentPlate label="As it landed" keep /></StrictMode>);
+    expect(scroller().style.overflowAnchor).toBe('none');
+    frame();
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('none');
+    unmount();
+    frame();
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('auto');
+  });
+
+  test('a plate that does not keep leaves the anchor alone', () => {
+    const { unmount } = render(<MomentPlate label="As it landed" />);
+    expect(scroller().style.overflowAnchor).toBe('');
+    unmount();
+    expect(frames).toHaveLength(0);
+  });
+
+  test('two plates do not fight: the anchor is back only when the last has gone, and a plate mounted meanwhile keeps it off', () => {
+    scroller().style.overflowAnchor = 'auto';
+    const a = render(<MomentPlate label="As it landed" keep />);
+    const b = render(<MomentPlate label="As it landed" keep />);
+    a.unmount();
+    frame(); frame();
+    expect(scroller().style.overflowAnchor).toBe('none');
+    b.unmount();
+    frame();
+    const c = render(<MomentPlate label="As it landed" keep />);
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('none');
+    c.unmount();
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('none');
+    frame();
+    expect(scroller().style.overflowAnchor).toBe('auto');
+  });
+
+  test('while another plate still holds the anchor off, a plate going asks for no restore, and the value does not come back until the last has gone', () => {
+    scroller().style.overflowAnchor = 'auto';
+    const a = render(<MomentPlate label="As it landed" keep />);
+    const b = render(<MomentPlate label="As it landed" keep />);
+    a.unmount();
+    expect(frames).toHaveLength(0);
+    b.unmount();
+    expect(frames).toHaveLength(1);
   });
 });

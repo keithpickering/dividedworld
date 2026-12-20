@@ -3,12 +3,42 @@
  * "As it was spun", "The present"), says when it is, and holds the way out: Reset where the moment can be run again, and the way back. It is drawn in the glass's own voice and says plainly
  * what it is; the moment's ink is only its edge. Where `keep` is set the page is what scrolls, so the plate scrolls the page by its own height as it comes and goes, and by the difference as
  * it grows or shrinks, so the post under the reader's eye stays where it is.
+ *
+ * Chromium's scroll anchoring would move the page as well: where the viewport's top is inside the row, the plate's arrival pushes the row down and the browser scrolls to hold the anchor, and
+ * the plate's own correction stacks on that (issue #2048, F1), so the row moves by the plate's height. So a keeping plate switches `overflow-anchor` off on the page's scroller from before it
+ * first reads its height until it is gone. The count is module-level, so two plates do not fight over the value, and the scroller's own value comes back two animation frames after the last
+ * plate is gone: the plate's removal is laid out in the frame after the first, and restoring earlier would let the browser anchor that removal.
  */
 import { useLayoutEffect, useRef, type CSSProperties, type ReactElement } from 'react';
 import { when } from '../thread/lines.tsx';
 import './moment-plate.css';
 
 const NBSP = '\u00a0';
+
+/** The keeping plates mounted, the scroller's own `overflow-anchor` while they hold it off (null when they do not), and which release's restore is the latest. */
+let holding = 0;
+let anchorWas: string | null = null;
+let release = 0;
+const scroller = (): HTMLElement => (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+
+function holdAnchor(): void {
+  const el = scroller();
+  if (holding++ === 0) {
+    anchorWas ??= el.style.overflowAnchor;
+    el.style.overflowAnchor = 'none';
+  }
+}
+
+function releaseAnchor(): void {
+  holding -= 1;
+  if (holding > 0) return;
+  const mine = ++release;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (mine !== release || holding > 0 || anchorWas === null) return;
+    scroller().style.overflowAnchor = anchorWas;
+    anchorWas = null;
+  }));
+}
 
 export function MomentPlate({ label, at, status = null, reset, back, backLabel = 'Back to now', note = false, run = 0, ink, keep = false }: {
   /** "As it landed", "As it was spun" or "The present". */
@@ -37,6 +67,7 @@ export function MomentPlate({ label, at, status = null, reset, back, backLabel =
   useLayoutEffect(() => {
     const el = root.current;
     if (!keep || !el) return undefined;
+    holdAnchor();
     /* The height the page has been scrolled for. */
     let kept = 0;
     const follow = () => {
@@ -52,6 +83,7 @@ export function MomentPlate({ label, at, status = null, reset, back, backLabel =
     return () => {
       watch?.disconnect();
       if (kept > 0) window.scrollBy({ top: -kept, behavior: 'instant' });
+      releaseAnchor();
     };
   }, [keep]);
 

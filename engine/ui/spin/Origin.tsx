@@ -31,6 +31,7 @@ import { useLooseReactions } from '../thread/loose.ts';
 import { useLensStore } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
 import { MomentView, useShownMoment } from '../cards/Moment.tsx';
+import { MomentSlotCtx } from '../cards/moment-slot.tsx';
 import { createPlays, effectCards, holdsEffects, homeOf, keepingKeys, markedPlays, playOf, readEffects, readRewinds, rewindCards, shownPlays, usePlays, useRewound, type Plays } from '../cards/plays.ts';
 import type { CardPlay, CardView } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
@@ -405,8 +406,9 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const barSeq = (momentKey !== null ? kept?.version.seq : act?.seq) ?? 0;
   /* The area keeps a post's room where it shows a post's words, live or as a moment, so an effect on a short post has room to play (spin.css). */
   const roomy = act !== null && content !== null && (act.kind === 'card' || isPostLike(act.kind));
+  /* The box is a bordered box of its own inside the opening post's article, so the slot the post gives its plate (thread/Post.tsx) is not the box's: the box keeps the old frame until it gives a slot of its own (docs/plans/2026-12-19-moment-plate-plan.md, Task 4). */
   return (
-    <>
+    <MomentSlotCtx.Provider value={null}>
       <div ref={box} className="kb-origin" role="group" aria-label="Origin" tabIndex={-1} data-kb-over-ink>
         <p className="kb-origin-head">
           {/* A play's moment is the box's content, framed by the box: the head says it is the post as the play found it, where a ring and a tag would say it again. */}
@@ -441,6 +443,6 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
           onClose={() => { const back = spinOrigin.opener; setSpinOrigin(null); if (back?.isConnected) back.focus(); }}
         />
       )}
-    </>
+    </MomentSlotCtx.Provider>
   );
 }

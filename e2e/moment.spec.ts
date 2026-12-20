@@ -1,43 +1,44 @@
 import { expect, test } from '@playwright/test';
 
 /**
- * A play's moment on its post (engine/ui/cards/Moment.tsx, moment.css; docs/plans/2026-11-03-effect-history-plan.md, Task 5), laid out
- * in the browser: the frame's tag and its list of what else was on the post stand on the moment's own room, and cover no words
- * outside it. A moment shown in a play-spun ORIGIN box has no Back to now, so words it covered there would stay covered for every
+ * A play's moment on its post (engine/ui/cards/Moment.tsx, MomentPlate.tsx; docs/plans/2026-11-03-effect-history-plan.md, Task 5; docs/plans/2026-12-19-moment-plate-plan.md, Task 3), laid out
+ * in the browser: the frame's plate stands above the post's row on its own room, and covers no words outside it. A moment shown in a play-spun ORIGIN box has no Back to now, so words it covered there would stay covered for every
  * reader (the final review of #167, F2); this holds the frame to it, on #41 of the boards fixture at a desktop's width and a phone's.
  */
 for (const { story, size } of [
   { story: 'boards-01-marks--as-it-landed', size: { width: 1440, height: 1120 } },
   { story: 'boards-01-marks--as-it-landed-phone', size: { width: 390, height: 844 } },
 ]) {
-  test(`the moment's tag and list cover no words outside the moment, and the list stands in the post's foot (${story})`, async ({ page }) => {
+  test(`the moment's plate covers no words outside the post, and the post draws no list or tag (${story})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(`/?fixture=boards&story=${story}`);
     const moment = page.locator('#post-41 .kb-moment');
     await expect(moment).toBeVisible({ timeout: 15_000 });
-    /* The list is the frame's small print and no part of the post (the owner, 2026-11-21): first in the post's foot, out of the content area an effect fills. */
-    const list = page.locator('#post-41 .kb-act-foot > .kb-moment-list[data-kb-strip]');
-    await expect(list).toBeVisible();
-    expect(await list.evaluate((el) => el.closest('[data-kb-content-area]'))).toBeNull();
-    expect(await list.evaluate((el) => el.parentElement!.firstElementChild === el || getComputedStyle(el).order === '-1')).toBe(true);
+    /* The plate is the frame's small print and no part of the post's content area: it stands above the row, out of the area an effect fills; the old list, tag and ring are not drawn. */
+    const plate = page.locator('#post-41 .kb-moment-plate');
+    await expect(plate).toBeVisible();
+    expect(await plate.evaluate((el) => el.closest('[data-kb-content-area]'))).toBeNull();
+    await expect(page.locator('#post-41 .kb-moment-list, #post-41 .kb-moment-tag, #post-41 .kb-moment-ring')).toHaveCount(0);
     /* "As it landed" replays the landing, then the card thrown (docs/plans/2026-12-16-play-landing-plan.md, Task 7). The thrown card (`.kb-landing-layer`, aria-hidden, no pointer) carries its own words and is over the post while it flies: measure once the landing has ended. */
     await page.waitForFunction(() => document.querySelector('.kb-landing-layer, .kb-landing-flood') === null, null, { timeout: 15_000 });
     const covered = await page.evaluate(() => {
-      const box = document.querySelector('#post-41 .kb-moment')!;
-      const strip = document.querySelector<HTMLElement>('#post-41 .kb-moment-list')!;
-      const hung = [...box.querySelectorAll<HTMLElement>('.kb-moment-tag'), strip].map((el) => el.getBoundingClientRect());
+      const box = document.querySelector('#post-41')!;
+      const plateEl = document.querySelector<HTMLElement>('#post-41 .kb-moment-plate')!;
+      const hung = [plateEl.getBoundingClientRect()];
       const meets = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-      /* Every run of words on the page outside the moment and outside the floating Lens, by the box of its text. */
+      /* Every run of words on the page outside the post and outside the floating Lens, by the box of its text. */
       const out: string[] = [];
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {
         const el = n.parentElement;
-        /* In the thread the tag hangs over the post's own date, which the moment stands in for while it shows (the owner, 2026-11-06: "Moving it up to cover the post date works"). */
-        if (!el || !n.textContent?.trim() || box.contains(el) || strip.contains(el) || el.closest('.kb-float, [hidden], .kb-visually-hidden, #post-41 .kb-act-meta > time')) continue;
+        if (!el || !n.textContent?.trim() || box.contains(el) || el.closest('.kb-float, [hidden], .kb-visually-hidden')) continue;
         const range = document.createRange();
         range.selectNodeContents(n);
         for (const r of range.getClientRects()) if (r.width > 0 && hung.some((h) => meets(h, r))) out.push(n.textContent.trim().slice(0, 40));
       }
+      /* And nothing of the post's own date bar or words is under the plate: it is above the row, not over it. */
+      const row = document.querySelector<HTMLElement>('#post-41 [data-kb-post-row]')!.getBoundingClientRect();
+      if (hung[0]!.bottom > row.top + 1) out.push('the plate runs down into the row');
       return out;
     });
     expect(covered).toEqual([]);
@@ -45,73 +46,41 @@ for (const { story, size } of [
 }
 
 /**
- * The moment's frame is the post body's own edge (the owner, 2026-11-06: "the 'As it landed' frame should extend all the way to the
- * edges accordingly, so it can show the effect accurately"), and a mask (the owner, 2026-11-21: the chamfered area "does not act as a true
- * mask, the effect area overflows it"): in the thread its ring is the body's box (`.kb-act-main`), border to border and bar to bar, the words'
- * wrapper is cut to that box along the ring's chamfers, and nothing else between an effect drawn in the moment and the body clips it. Held on #41
- * with Whoops!'s moment shown, at a desktop's width and a phone's.
+ * The moment is not masked (docs/plans/2026-12-19-moment-plate-design.md, 2.5): in the thread the post's body is the live post's own box, its effect drawn as it was live, with no ring over it and nothing cutting what an
+ * effect draws in the moment, the pieces in the body's band layers included. Held on #41 with Whoops!'s moment shown, at a desktop's width and a phone's.
  */
 const INK = '#post-41 .kb-act-main > [data-kb-band] > [data-kb-band-slot] [data-kb-effect-ink]';
 for (const { story, size } of [
   { story: 'boards-01-lens--washed-clean-as-it-landed', size: { width: 1440, height: 1120 } },
   { story: 'boards-01-lens--washed-clean-as-it-landed-phone', size: { width: 390, height: 844 } },
 ]) {
-  test(`the moment's frame is the post body's edge, and masks the effect along it (${story})`, async ({ page }) => {
+  test(`the moment draws its effect with no ring and no mask (${story})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(`/?fixture=boards&story=${story}`);
     const moment = page.locator('#post-41 .kb-moment');
     await expect(moment).toBeVisible({ timeout: 15_000 });
     /* An effect drawn in the moment lays its ink in a band layer of the body (engine/ui/cards/effect-bands.ts), outside the moment's own element, while the moment shows in place of the live body. */
     await expect(page.locator(INK).first()).toBeAttached();
-    /*
-     * Asked until it holds, not once. The ring is placed by a ResizeObserver (Moment.tsx, useRing), which the browser answers when it
-     * next renders, so for the one frame after the body changes height the ring is still where the body was. A single reading that
-     * lands in that frame fails on a page with nothing wrong: 1 run in 200 here, and once in CI ("the ring's bottom is 553, the body's
-     * is 533"), which a probe reproduces exactly by shrinking the body 20px and measuring in the same task (-20 at once, 0 a frame
-     * later). A ring that does not follow the body never comes to hold, and still fails.
-     */
     const read = () => page.evaluate((sel) => {
       const out: string[] = [];
       const cell = document.querySelector<HTMLElement>('#post-41 .kb-act-main')!;
-      const ring = document.querySelector<HTMLElement>('#post-41 .kb-moment-ring');
       const words = document.querySelector<HTMLElement>('#post-41 .kb-moment-body')!;
-      if (!ring) return ['the moment draws no ring'];
-      const c = cell.getBoundingClientRect(), r = ring.getBoundingClientRect();
-      for (const k of ['left', 'top', 'right', 'bottom'] as const) {
-        if (Math.abs(c[k] - r[k]) > 1) out.push(`the ring's ${k} is ${Math.round(r[k])}, the body's is ${Math.round(c[k])}`);
-      }
-      /* The mask: the words' wrapper is cut, and its cut is the ring's box. */
-      if (getComputedStyle(words).clipPath === 'none') out.push('the moment does not mask what it draws');
-      const w = words.getBoundingClientRect(), s = words.style;
-      const cut = { left: w.left + parseFloat(s.getPropertyValue('--kb-moment-clip-left')), top: w.top + parseFloat(s.getPropertyValue('--kb-moment-clip-top')) };
-      const cutBox = { ...cut, right: cut.left + parseFloat(s.getPropertyValue('--kb-moment-clip-w')), bottom: cut.top + parseFloat(s.getPropertyValue('--kb-moment-clip-h')) };
-      for (const k of ['left', 'top', 'right', 'bottom'] as const) {
-        if (!(Math.abs(cutBox[k] - r[k]) <= 1)) out.push(`the mask's ${k} is ${Math.round(cutBox[k])}, the ring's is ${Math.round(r[k])}`);
-      }
-      /*
-       * Every other element from an effect's ink up to the body: none may clip what it holds, but the mask. The ink is in a band layer of the body (effect-bands.ts), outside the
-       * words' wrapper, so there the mask is the layer's: the layer is the ring's box and is cut (moment.css, `data-kb-moment-clipped`).
-       */
+      if (document.querySelector('#post-41 .kb-moment-ring')) out.push('the moment draws a ring');
+      if (getComputedStyle(words).clipPath !== 'none') out.push('the moment masks the words');
+      if (cell.hasAttribute('data-kb-moment-clipped')) out.push('the body is marked clipped');
       const inks = [...document.querySelectorAll<HTMLElement>(sel)];
       if (inks.length === 0) out.push('no effect\'s ink is drawn in the moment');
       for (const ink of inks) {
         /* The layer is the slot's parent: Whoops!'s own canvases carry a numeric `data-kb-band` of their own (its bands of ink), which is not a layer. */
         const layer = ink.closest<HTMLElement>('[data-kb-band-slot]')?.parentElement ?? null;
         if (!layer || layer.parentElement !== cell) { out.push('the ink is not in a band layer of the body'); continue; }
-        if (getComputedStyle(layer).clipPath === 'none') out.push(`the moment does not mask the ${layer.dataset['kbBand']} band`);
-        const l = layer.getBoundingClientRect();
-        for (const k of ['left', 'top', 'right', 'bottom'] as const) {
-          if (!(Math.abs(l[k] - r[k]) <= 1)) out.push(`the ${layer.dataset['kbBand']} band's mask's ${k} is ${Math.round(l[k])}, the ring's is ${Math.round(r[k])}`);
-        }
+        if (getComputedStyle(layer).clipPath !== 'none') out.push(`the moment masks the ${layer.dataset['kbBand']} band`);
         for (let el = ink.parentElement; el && el !== cell; el = el.parentElement) {
           const st = getComputedStyle(el);
-          if (el !== words && el !== layer && st.clipPath !== 'none') out.push(`${el.className} clips the effect with a clip-path`);
+          if (st.clipPath !== 'none') out.push(`${el.className} clips the effect with a clip-path`);
           if (st.overflow !== 'visible' && st.overflow !== 'visible visible') out.push(`${el.className} clips the effect (overflow ${st.overflow})`);
         }
       }
-      /* A point past the ring's top right chamfer, inside the body's box, is cut: what is drawn there is not the moment's. */
-      const corner = document.elementFromPoint(r.right - 3, r.top + 3);
-      if (corner && words.contains(corner)) out.push('the top right chamfer does not cut the effect');
       return [...new Set(out)];
     }, INK);
     await expect.poll(read, { timeout: 5_000 }).toEqual([]);
@@ -139,35 +108,32 @@ test('on a phone the sheet is held low under a shown moment, and the moment stan
 });
 
 /**
- * The tag takes no room in the post (the owner, 2026-11-06: "position:absolute the 'As it landed' label so it doesn't reflow the post
- * ... Moving it up to cover the post date works"): in the thread it hangs on the date bar, its foot on the body's top edge, out of the
- * post's flow, so the words stand where they stood when the play landed; and it stops short of the date bar's marks and permalink
- * ("not to rub up against the Marks on the right"), at a desktop's width and a phone's.
+ * The plate takes room of its own above the row and none from the post's words (the owner, 2026-11-06: the label should not "reflow the post"; docs/plans/2026-12-19-moment-plate-design.md, 2.1): the post's
+ * words begin at the body's own padding, as on a post with no moment shown, and the plate stands clear of the date bar's marks and permalink, at a desktop's width and a phone's.
  */
 for (const { story, size } of [
   { story: 'boards-01-lens--washed-clean-as-it-landed', size: { width: 1440, height: 1120 } },
   { story: 'boards-01-lens--washed-clean-as-it-landed-phone', size: { width: 390, height: 844 } },
   { story: 'boards-01-marks--as-it-landed-phone', size: { width: 390, height: 844 } },
 ]) {
-  test(`the tag hangs on the date bar, out of the post's flow and clear of the marks (${story})`, async ({ page }) => {
+  test(`the plate stands above the row and the words begin at the body's padding (${story})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(`/?fixture=boards&story=${story}`);
     await expect(page.locator('#post-41 .kb-moment')).toBeVisible({ timeout: 15_000 });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const problems = await page.evaluate(() => {
       const out: string[] = [];
-      const tag = document.querySelector<HTMLElement>('#post-41 .kb-moment-tag')!;
+      const plate = document.querySelector<HTMLElement>('#post-41 .kb-moment-plate')!;
       const cell = document.querySelector<HTMLElement>('#post-41 .kb-act-main')!;
       const body = document.querySelector<HTMLElement>('#post-41 .kb-moment-body')!;
-      if (getComputedStyle(tag).position !== 'absolute') out.push(`the tag is ${getComputedStyle(tag).position}, in the post's flow`);
-      const t = tag.getBoundingClientRect(), c = cell.getBoundingClientRect(), b = body.getBoundingClientRect();
-      if (Math.abs(t.bottom - c.top) > 1) out.push(`the tag's foot is at ${Math.round(t.bottom)}, the body's top at ${Math.round(c.top)}`);
+      const t = plate.getBoundingClientRect(), c = cell.getBoundingClientRect(), b = body.getBoundingClientRect();
+      if (t.bottom > c.top + 1) out.push(`the plate's foot is at ${Math.round(t.bottom)}, the body's top at ${Math.round(c.top)}`);
       /* The words begin at the body's own padding, as on a post with no moment shown. */
       const pad = parseFloat(getComputedStyle(cell).paddingTop) + cell.clientTop;
       if (Math.abs(b.top - (c.top + pad)) > 1) out.push(`the words start ${Math.round(b.top - c.top)}px into the body, not ${Math.round(pad)}px`);
-      for (const other of document.querySelectorAll<HTMLElement>('#post-41 .kb-act-meta > :not(time)')) {
+      for (const other of document.querySelectorAll<HTMLElement>('#post-41 .kb-act-meta > *')) {
         const o = other.getBoundingClientRect();
-        if (o.width > 0 && t.right > o.left && t.left < o.right && t.top < o.bottom && o.top < t.bottom) out.push(`the tag runs into ${other.className}`);
+        if (o.width > 0 && t.right > o.left && t.left < o.right && t.top < o.bottom && o.top < t.bottom) out.push(`the plate runs into ${other.className || other.tagName}`);
       }
       return out;
     });
@@ -176,8 +142,7 @@ for (const { story, size } of [
 }
 
 /**
- * Reset is in the tag (docs/plans/2026-11-16-playable-moments-design.md, section 4): "As it landed · Reset · Back to now", Reset first, and the longer tag still stops short of the date
- * bar's marks and stays inside the page, at a desktop's width and a phone's.
+ * Reset is in the plate before Back to now (docs/plans/2026-11-16-playable-moments-design.md, section 4, the plate in the tag's place), and the plate stays inside the page, at a desktop's width and a phone's.
  */
 for (const { story, size } of [
   { story: 'boards-01-marks--as-it-landed', size: { width: 1440, height: 1120 } },
@@ -185,30 +150,89 @@ for (const { story, size } of [
   { story: 'boards-01-lens--washed-clean-as-it-landed', size: { width: 1440, height: 1120 } },
   { story: 'boards-01-lens--washed-clean-as-it-landed-phone', size: { width: 390, height: 844 } },
 ]) {
-  test(`Reset is in the tag before Back to now, and the tag still clears the marks (${story})`, async ({ page }) => {
+  test(`Reset is in the plate before Back to now, and the plate stays inside the page (${story})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto(`/?fixture=boards&story=${story}`);
     await expect(page.locator('#post-41 .kb-moment')).toBeVisible({ timeout: 15_000 });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    const tag = page.locator('#post-41 .kb-moment-tag');
-    const reset = tag.getByRole('button', { name: 'Reset', exact: true });
-    const back = tag.getByRole('button', { name: 'Back to now', exact: true });
+    const plate = page.locator('#post-41 .kb-moment-plate');
+    const reset = plate.getByRole('button', { name: 'Reset', exact: true });
+    const back = plate.getByRole('button', { name: 'Back to now', exact: true });
     await expect(reset).toBeVisible();
     await expect(back).toBeVisible();
     const problems = await page.evaluate(() => {
       const out: string[] = [];
-      const tagEl = document.querySelector<HTMLElement>('#post-41 .kb-moment-tag')!;
-      const t = tagEl.getBoundingClientRect();
-      const r = tagEl.querySelector('.kb-moment-reset')!.getBoundingClientRect();
-      const b = tagEl.querySelector('.kb-moment-back')!.getBoundingClientRect();
+      const el = document.querySelector<HTMLElement>('#post-41 .kb-moment-plate')!;
+      const t = el.getBoundingClientRect();
+      const [r, b] = [...el.querySelectorAll('.kb-moment-plate-link')].map((x) => x.getBoundingClientRect()) as [DOMRect, DOMRect];
       if (r.right > b.left + 1 && r.top < b.bottom && b.top < r.bottom) out.push('Reset is not before Back to now');
-      if (t.left < -1 || t.right > window.innerWidth + 1) out.push(`the tag runs off the page (${Math.round(t.left)} to ${Math.round(t.right)} of ${window.innerWidth})`);
-      for (const other of document.querySelectorAll<HTMLElement>('#post-41 .kb-act-meta > :not(time)')) {
-        const o = other.getBoundingClientRect();
-        if (o.width > 0 && t.right > o.left && t.left < o.right && t.top < o.bottom && o.top < t.bottom) out.push(`the tag runs into ${other.className}`);
-      }
+      if (t.left < -1 || t.right > window.innerWidth + 1) out.push(`the plate runs off the page (${Math.round(t.left)} to ${Math.round(t.right)} of ${window.innerWidth})`);
       return out;
     });
     expect(problems).toEqual([]);
   });
 }
+
+/**
+ * The page's anchor does not stack on the plate's own correction (issue #2048, F1): with the viewport's top inside the row, Chromium's scroll anchoring moves the page by the plate's height as the plate
+ * comes and goes, and the plate's `keep` scrolls by the same, so the row moved by the plate's height. The plate holds `overflow-anchor` off on the scroller while it is mounted (MomentPlate.tsx), so
+ * Back to now and As it landed again leave the row's top where it was. Poison: the plate without that hold (`git stash` of MomentPlate.tsx's `holdAnchor`) misses by the plate's height.
+ */
+test('Back to now and As it landed again leave the row where it was with the viewport\'s top inside the row (#2048 F1)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1120 });
+  await page.goto('/?fixture=boards&story=boards-01-lens--washed-clean-as-it-landed');
+  const post = page.locator('#post-41');
+  await expect(post.locator('.kb-moment')).toBeAttached({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.waitForFunction(() => document.querySelector('.kb-landing-layer, .kb-landing-flood') === null, null, { timeout: 20_000 });
+  const frames = () => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+  /* Scrolled so the viewport's top is inside #post-41's row: 80px below the row's top. */
+  await page.evaluate(() => {
+    const row = document.querySelector<HTMLElement>('#post-41 [data-kb-post-row]')!;
+    window.scrollBy({ top: row.getBoundingClientRect().top + 80, behavior: 'instant' });
+  });
+  await frames();
+  /* The Lens docked beside the post brings the post into the window itself when its room changes (glass/Float.tsx, `scrollBy(0, y)`), which is its own and not under test: only the plate's own call, `scrollBy({ top, behavior })`, is let through. */
+  await page.evaluate(() => {
+    const scrollBy = window.scrollBy.bind(window);
+    window.scrollBy = ((...args: unknown[]) => (typeof args[0] === 'object' ? (scrollBy as (...a: unknown[]) => void)(...args) : undefined)) as typeof window.scrollBy;
+  });
+  const rowTop = () => post.locator('[data-kb-post-row]').first().evaluate((r) => r.getBoundingClientRect().top);
+  const inside = await rowTop();
+  expect(inside, "the viewport's top is inside the row").toBeLessThan(-40);
+  /* Back to now, then As it landed pressed again in the Lens: the row's top is where it was within 1px each time, once the plate has come or gone. */
+  /* The plate is above the viewport, so the press is made on the button itself (a click of the test's would scroll it into view first). */
+  await post.getByRole('button', { name: 'Back to now', exact: true }).evaluate((b: HTMLElement) => b.click());
+  await expect(post.locator('.kb-moment')).toHaveCount(0);
+  await frames();
+  expect(Math.abs((await rowTop()) - inside), 'after Back to now').toBeLessThanOrEqual(1);
+  const lens = page.getByRole('dialog');
+  await lens.getByRole('button', { name: 'As it landed' }).first().click();
+  await expect(post.locator('.kb-moment-plate')).toBeVisible();
+  await page.waitForFunction(() => document.querySelector('.kb-landing-layer, .kb-landing-flood') === null, null, { timeout: 20_000 });
+  await frames();
+  expect(Math.abs((await rowTop()) - inside), 'after As it landed again').toBeLessThanOrEqual(1);
+});
+
+/**
+ * The plate's buttons take the glass's focus ring (issue #2048): the plate stands in a post, outside any `.kb-glass` element, so the ring is the plate's own, drawn from the glass's token (`--kb-glass-focus`) at its 3px offset.
+ */
+test('the plate\'s buttons show the glass focus ring when the keyboard is on them (#2048)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1120 });
+  await page.goto('/?fixture=boards&story=boards-01-lens--washed-clean-as-it-landed');
+  const plate = page.locator('#post-41 .kb-moment-plate');
+  await expect(plate).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.keyboard.press('Shift');
+  const ring = await page.evaluate(() => {
+    const out: Record<string, string> = {};
+    for (const b of document.querySelectorAll<HTMLElement>('#post-41 .kb-moment-plate-link')) {
+      b.focus();
+      const s = getComputedStyle(b);
+      out[b.textContent!] = b.matches(':focus-visible') ? `${s.outlineStyle} ${s.outlineWidth} ${s.outlineOffset}` : 'not focus-visible';
+    }
+    return out;
+  });
+  expect(ring).toEqual({ Reset: expect.stringMatching(/^solid [1-9]/u), 'Back to now': expect.stringMatching(/^solid [1-9]/u) });
+  for (const v of Object.values(ring)) expect(v).toMatch(/ 3px$/u);
+});
