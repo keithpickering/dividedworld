@@ -171,10 +171,22 @@
  * nothing, so a drawing may lean out of its box.
  */
 .kb-guide-aside {
+  /*
+   * How far the prose falls short of the aside, its gap and 320px of words beside it, scaled so that any shortfall at all is larger than every
+   * margin below. A container query cannot read the aside's own width (a custom property is no part of a query), but a length can: where the
+   * prose is too narrow, the margins grow to center the aside and fill the line on either side of it, so it stands on its own lines at its desktop
+   * width, as on the phone; where it is wide enough, the shortfall is negative and the margins are the float's gaps.
+   */
+  --kb-guide-aside-short: calc((var(--kb-guide-aside-width) + var(--kb-glass-space-xl) + 320px - 100cqw) * 1000);
+  --kb-guide-aside-center: calc((100cqw - var(--kb-guide-aside-width)) / 2);
   float: right;
   box-sizing: content-box;
   width: var(--kb-guide-aside-width);
-  margin: 0 0 var(--kb-glass-space-l) var(--kb-glass-space-xl);
+  margin:
+    max(0px, min(var(--kb-glass-space-l), var(--kb-guide-aside-short)))
+    max(0px, min(var(--kb-guide-aside-center), var(--kb-guide-aside-short)))
+    var(--kb-glass-space-l)
+    max(var(--kb-glass-space-xl), min(var(--kb-guide-aside-center), var(--kb-guide-aside-short)));
   padding: 0;
   border: 0;
   background: none;
@@ -184,18 +196,6 @@
 .kb-guide-aside-drawing {
   /* A picture, and it keeps its colors under forced colors. */
   forced-color-adjust: none;
-}
-
-/*
- * Where the prose is too narrow for the aside and 320px of words beside it, it stands unfloated and centered, at its desktop width. A container
- * query cannot read the figure's own width (a custom property is no part of a query), so the threshold is one fixed width of the prose:
- * 320px of words beside an aside up to 400px wide.
- */
-@container (max-width: 720px) {
-  .kb-guide-aside {
-    float: none;
-    margin: var(--kb-glass-space-l) auto;
-  }
 }
 
 .kb-guide-prose h3,
