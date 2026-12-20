@@ -48,7 +48,7 @@ function headBoxOf(l: Look, now: number, reduced: boolean): Box {
 }
 
 /** The body's parts, from the head's box and look and where `bodyAt` puts the five: the segments, the head, the feet under them. */
-function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, foot: number, reduced: boolean): readonly Part[] {
+export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, foot: number, reduced: boolean): readonly Part[] {
   const pulse = (p: number): boolean => !reduced && l.pulsing.includes(p);
   const parts: Part[] = [];
   /* In the order a keyboard meets them (segment 1 to 4); each is drawn over the one behind it by its level: the head over the first segment, that over the second, and the feet under all. */
