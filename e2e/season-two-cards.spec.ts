@@ -970,11 +970,13 @@ test('AdFlock: a title bar focused from the keyboard shows that the arrow keys m
       tb.append(s); w.append(tb); document.querySelector('.dw-adflock-layer')!.append(w);
       const cs = getComputedStyle(s);
       const [a, z] = [lum(cs.color), lum(cs.backgroundColor)];
-      const out = { look, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), opaque: !/rgba\(.*, 0\)$|transparent/u.test(cs.backgroundColor) };
+      const out = { look, color: cs.color, background: cs.backgroundColor, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), opaque: !/rgba\(.*, 0\)$|transparent/u.test(cs.backgroundColor) };
       w.remove();
       return out;
     });
   });
+  /* Each look draws the hint in its own palette: no two looks' chips are the same, so a look that lost its rule (and fell back to classic's) is seen. */
+  expect(new Set(looks.map((l) => `${l.color}/${l.background}`)).size, 'each look\'s hint has colors of its own').toBe(looks.length);
   for (const l of looks) {
     expect(l.opaque, `${l.look}: the hint has a background of its own`).toBe(true);
     expect(l.ratio, `${l.look}: the hint's words against its background`).toBeGreaterThanOrEqual(4.5);

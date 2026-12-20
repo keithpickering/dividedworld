@@ -1620,7 +1620,8 @@ describe('AdFlock: focus when a hydra\'s × closes among more windows than the l
     const spawnToy = (): void => { fireEvent.click(button); };
     const added = (act_: () => void): HTMLElement => { const before = windows(); act_(); return windows().find((w) => !before.includes(w))!; };
     /* Toys past the limit, which recycles none of them: the pool is the toy alone, so a spawn at the limit still draws it. */
-    while (windows().length < 17) spawnToy();
+    for (let n = 0; n < 40 && windows().length < 17; n++) spawnToy();
+    expect(windows().length, 'a pool of toys alone still opens a window at each press past the limit').toBe(17);
     pool.ads.push(ad('p', null), ad('h', 'hydra'));
     pick = 0.4;
     const plain = added(spawnToy);

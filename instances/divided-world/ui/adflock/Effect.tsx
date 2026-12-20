@@ -418,7 +418,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (!g || ads.length === 0 || (budgeted && spawned.current >= flock.spawns)) return;
     if (budgeted) spawned.current++;
     const r = randomRef.current;
-    /* While the post shows `SOFT_MOST` windows or more, a spawn draws from the ads that are no toy's, which the limit can recycle, so the post holds at the limit (a toy is never recycled from under a reader). A pool of toys alone still draws from them: a press always opens one. */
+    /* While the post holds `SOFT_MOST` windows or more (arrived or still waiting, as `recycled` counts them), a spawn draws from the ads that are no toy's, which the limit can recycle, so the post holds at the limit (a toy is never recycled from under a reader). A pool of toys alone still draws from them: a press always opens one. */
     const plain = (wins ?? []).length >= SOFT_MOST ? ads.filter((a) => !a.toy) : ads;
     const from = plain.length > 0 ? plain : ads;
     const pick = from[Math.floor(r() * from.length)]!;
