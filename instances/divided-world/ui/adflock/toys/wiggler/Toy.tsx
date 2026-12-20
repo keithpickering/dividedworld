@@ -74,11 +74,11 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
   const legs = LEGS[frame]!.map((g) => {
     /* The sheet's art faces left; walking right flips the feet, which turns a leg's columns about the box's middle. */
     const x = facing === 1 ? FEET_W - g.x - g.w : g.x;
-    return { from: at + x * Z, to: at + (x + g.w) * Z, top: FLOOR_H + (FEET_H - g.top) * Z };
+    return { x0: at + x * Z, x1: at + (x + g.w) * Z, top: FLOOR_H + (FEET_H - g.top) * Z };
   });
   const span = parts.map((p) => [Math.round(p.left), Math.round(p.left) + p.box[2] * Z] as const);
   const own = span.map(([from, to]): number | null => {
-    const under = legs.filter((g) => g.from < to && g.to > from);
+    const under = legs.filter((g) => g.x0 < to && g.x1 > from);
     return under.length > 0 ? Math.min(...under.map((g) => g.top)) - OVERLAP : null;
   });
   const bottoms = own.map((v, k) => {
@@ -86,12 +86,12 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
     return v ?? BODY_BOTTOM;
   });
   /* How far above its bottom edge part `k`'s art ends in the columns of a leg, in px (null: no art over the leg). */
-  const reach = (k: number, g: { from: number; to: number }): number | null => {
+  const reach = (k: number, g: { x0: number; x1: number }): number | null => {
     const p = parts[k]!, w = p.box[2], left = span[k]![0], art = SILHOUETTE[`${p.box[0]},${p.box[1]}`]!;
     let best: number | null = null;
     for (let i = 0; i < w; i++) {
       const x = left + (p.facing === 1 ? w - 1 - i : i) * Z;
-      if (art[i]! >= 0 && x < g.to && x + Z > g.from && (best === null || art[i]! * Z < best)) best = art[i]! * Z;
+      if (art[i]! >= 0 && x < g.x1 && x + Z > g.x0 && (best === null || art[i]! * Z < best)) best = art[i]! * Z;
     }
     return best;
   };
