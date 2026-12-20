@@ -41,3 +41,11 @@ test('a draw consumes one random for a placeholder and none for a toy', () => {
   drawAlerts([...many(3), toys[0]!], r);
   assert.equal(n, 3);
 });
+
+test('a random at the very top of its range still draws an alert: the last one on the list, never none', () => {
+  const ad = placeholder[0]!;
+  assert.equal(drawAlert(ad, () => 1), 'error');
+  assert.equal(drawAlert(ad, () => 1, 'error'), 'chimes');
+  assert.equal(drawAlert(ad, () => 0), 'chord');
+  assert.equal(drawAlert(ad, () => 0, 'chord'), 'ding');
+});

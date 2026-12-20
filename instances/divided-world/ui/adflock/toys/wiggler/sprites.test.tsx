@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { describe, expect, test } from 'vitest';
-import { ALL_BOXES, ANNOYED_HEAD, CALM_HEADS, CUT_BOXES, FEET_BOXES, FLOWER, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox } from './sprites.ts';
+import { describe, expect, test, vi } from 'vitest';
+import { ALL_BOXES, CUT_BOXES, SHEET_URL } from './sprites.ts';
 
 interface Png { readonly width: number; readonly height: number; readonly colorType: number; readonly bitDepth: number; readonly rgba: Uint8Array }
 
@@ -44,7 +44,10 @@ const px = (png: Png, x: number, y: number): [number, number, number, number] =>
 
 describe('the sprite file the toy imports', () => {
   /* The art in a box is exactly the sprite meant: the boxes are where the sheet holds each sprite, in the sheet's px (x, y, width, height). */
-  test('each sprite is cut from the sheet at its place', () => {
+  test('each sprite is cut from the sheet at its place', async () => {
+    /* The file is imported afresh here, so its tables are built inside the test and a change to one is seen by it. */
+    vi.resetModules();
+    const { ALL_BOXES, ANNOYED_HEAD, CALM_HEADS, CUT_BOXES, FEET_BOXES, FLOWER, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, feetBox } = await import('./sprites.ts');
     expect(CALM_HEADS).toEqual([[28, 190, 22, 24], [52, 190, 23, 24]]);
     expect(ANNOYED_HEAD).toEqual([29, 220, 22, 24]);
     expect(MAD_HEAD).toEqual([56, 221, 22, 24]);

@@ -340,6 +340,7 @@ describe('AdFlock: closing and the three decoys', () => {
   test('a dodge slides, and under reduced motion it jumps', () => {
     pool.ads = [ad('dodge', 'dodge')];
     mountRow({ settings: { 'adFlock.most': 1 } });
+    expect(windows()[0]!.style.transition).toBe('');
     fireEvent.click(closeOf(windows()[0]!));
     expect(windows()[0]!.style.transition).toMatch(/left/u);
     cleanup();
