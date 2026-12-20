@@ -52,6 +52,7 @@ import { Reactions } from '../reactions/Reactions.tsx';
 import { useLocation } from '../router.tsx';
 import { StagedCtx, StagedSoundCtx } from '../staged.ts';
 import { FoldedRow } from '../thread/fold.tsx';
+import { MomentSlotHost, useMomentSlot } from '../thread/moment-slot-host.tsx';
 import { useMomentRow, usePostRow } from '../thread/row.tsx';
 import { createTallies, type Tallies } from '../thread/tallies.ts';
 import type { FrontDoorCharacter } from '../types.ts';
@@ -125,6 +126,9 @@ function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; rea
   /* A post wearing a card that folds the row is drawn as the thread draws it (thread/fold.tsx): a bar with the marks in it, and the row behind. A staged post's plays are live at the staged instant. */
   const { ui } = useKayfa();
   const ref = useRef<HTMLElement>(null);
+  /* The moment's plate and its edge, given the slot as the thread's post gives it (thread/Post.tsx). */
+  const momentSlot = useMomentSlot();
+  const articleRef = useCallback((el: HTMLElement | null) => { ref.current = el; momentSlot.frame(el); }, [momentSlot]);
   /* Staged stores send nothing, so a Cover's release is refused: nothing the visitor does here is saved. */
   /* While the Lens shows a moment of a play on this post, the row is the moment's, as in a thread (thread/Post.tsx). */
   const lens = useLensStore();
@@ -137,11 +141,18 @@ function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; rea
   const { fold, cover, fill } = usePostRow({ plays: stores.plays, actId: act.id, eligible: true, now: Date.parse(STAGED_NOW), cards: ui.cards, order: ui.rowOrder, article: ref, release: stagedRelease, ...inMoment });
   return (
     <article
-      ref={ref} id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side"
+      ref={articleRef} id={`front-door-post-${seq}`} className="kb-act" aria-labelledby={`front-door-post-${seq}-title`} data-kb-seq={seq} data-kb-kind="post" data-kb-postbit="side"
       data-kb-fold={fold.folding ? (fold.folded ? 'open' : 'folded') : undefined}
     >
-      <h2 id={`front-door-post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {name}</h2>
-      <FoldedRow fold={fold} cover={cover} fill={fill} id={`front-door-post-${seq}-row`} bar={{ person, name, spoken: name, seq, marks }}>
+      <MomentSlotHost host={momentSlot.host}>
+      <FoldedRow
+        fold={fold} cover={cover} fill={fill} id={`front-door-post-${seq}-row`} bar={{ person, name, spoken: name, seq, marks }}
+        before={<>
+          <h2 id={`front-door-post-${seq}-title`} className="kb-visually-hidden">Post {seq} by {name}</h2>
+          <div ref={momentSlot.plate} className="kb-moment-plate-slot" />
+          <div className="kb-moment-edge" aria-hidden="true" />
+        </>}
+      >
         {person && <Postbit person={person} layout="side" link={false} />}
         <header className="kb-act-meta">{!fold.folding && marks}<span className="kb-act-number">#{seq}</span></header>
         <div className="kb-act-main" data-kb-content-area>
@@ -150,6 +161,7 @@ function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; rea
         </div>
         <WriteLateNote plays={stores.plays} post={act} />
       </FoldedRow>
+      </MomentSlotHost>
     </article>
   );
 }

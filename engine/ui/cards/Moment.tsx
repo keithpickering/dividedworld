@@ -11,10 +11,10 @@
  * never in character. The plate is a one-line caption ("As it landed", its time, Reset, Back to now, "Nothing you do here is saved.") in the play's ink (`inkOf`), or its card's
  * alignment's color, and it stands outside the post's row, so no effect or cover on the row touches it and Back to now is always reachable. What the post's words wear is not
  * masked or restyled: the effect draws as it was live, border to border in the content area.
- * The place gives the frame a slot (`MomentSlotCtx`: a thread's post, an ORIGIN box, Stick Around's view): the plate is portaled into the slot's plate element, and the slot's frame wears the edge's mark
+ * The place gives the frame a slot (`MomentSlotCtx`: a thread's post, the front door's staged post, an ORIGIN box, Stick Around's view): the plate is portaled into the slot's plate element, and the slot's frame wears the edge's mark
  * (`data-kb-moment` and `--kb-moment-ink`, which the instance's hold ring reads), the ring around the plate and the box together. A frame that is the box's content (no way back: a play-spun
  * ORIGIN box) is framed by the box and its own head, so it marks nothing and has no edge; the box's foot (`listInto`) keeps only the facts about the play (what became of it, the plays
- * on the post then, what wasn't recorded), with no note, since the plate says that nothing done here is saved. A frame with no slot at all draws its plate in its own flow above its words and no edge.
+ * on the post then, what wasn't recorded), with no note, since the plate says that nothing done here is saved. Every place that shows a moment gives a slot; a frame with none (a place not yet given one) falls back to drawing its plate in its own flow above its words and no edge.
  */
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
