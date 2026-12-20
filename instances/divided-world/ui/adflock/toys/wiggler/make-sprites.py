@@ -30,13 +30,14 @@ WHITE = (255, 255, 255)
 
 
 def boxes():
-    """Every [x, y, w, h] literal in sprites.ts, plus the feet's boxes from FEET_Y, FEET_X and FEET_W."""
+    """Every [x, y, w, h] literal in sprites.ts, plus the feet's boxes from FEET_Y, FEET_X, FEET_W and FEET_H."""
     text = (HERE / 'sprites.ts').read_text()
     found = [tuple(map(int, m)) for m in re.findall(r'\[(\d+), (\d+), (\d+), (\d+)\]', text)]
     feet_y = list(map(int, re.search(r'FEET_Y = \[([\d, ]+)\]', text).group(1).split(',')))
     fx = int(re.search(r'FEET_X = (\d+)', text).group(1))
     fw = int(re.search(r'FEET_W = (\d+)', text).group(1))
-    found += [(fx, y, fw, 9 if i == len(feet_y) - 1 else 12) for i, y in enumerate(feet_y)]
+    fh = int(re.search(r'FEET_H = (\d+)', text).group(1))
+    found += [(fx, y, fw, fh) for y in feet_y]
     return found
 
 

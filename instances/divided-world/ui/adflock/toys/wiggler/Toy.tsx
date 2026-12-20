@@ -29,8 +29,6 @@ const Z = 2;
 const HEAD_W = 23 * Z;
 /** The floor's height, px. */
 const FLOOR_H = 12;
-/** Where a part stands over the floor when no leg is under it to say otherwise (never, with the feet centered under the body), px. */
-const BODY_BOTTOM = FLOOR_H + 20;
 /** How far a leg's top reaches into the part standing on it, px: the body's bottom stands this far under the leg's top, so the leg touches the body. */
 const OVERLAP = 2;
 /** The jitter of the stage while he charges, px, and how far his walk goes for each frame of his feet, px. */
@@ -67,7 +65,7 @@ interface Stand { readonly box: Box; readonly left: number; readonly facing: 1 |
  * down stands on that. A part with no leg under it takes the level of the nearest part that has one (the nearer the head if two are as near), so no gap opens in the body.
  * Then, when `byPixel` (the legs as they are now), by pixel: a segment is a circle and the head has a snout, so a leg under a part's edge can still find no art over it. For each leg that has any part's art over it and that no part's art reaches, the part that needs the least
  * lowering is lowered to reach it (`SILHOUETTE` says where its art ends in the leg's columns). Lowering only ever helps another leg, so one pass over the legs holds for all.
- * `over` says, for each leg of the frame in the sheet's order, whether any part's art is over it at all: the feet are wider than a body bunched at a wall, and a leg with nothing over it is not drawn (`partsOf` clips it).
+ * `over` says, for each leg of the frame in the sheet's order, whether any part's art is over it at all: the feet are wider than a body bunched at a wall, and a leg with nothing over it is not drawn (`partsOf` clips it). Without `byPixel` the pixel pass is not run, and `over` is all false.
  */
 function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number, facing: 1 | -1, byPixel: boolean): { readonly bottoms: number[]; readonly over: boolean[] } {
   const at = Math.round(feetLeft);
@@ -81,9 +79,11 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
     const under = legs.filter((g) => g.x0 < to && g.x1 > from);
     return under.length > 0 ? Math.min(...under.map((g) => g.top)) - OVERLAP : null;
   });
+  /* Where a part stands when no part has a leg under it at all (never in a walk, whose feet are centered on a body that fills the middle; a body spread wide enough can do it): as if on the lowest leg top of the frame. */
+  const bare = Math.min(...legs.map((g) => g.top)) - OVERLAP;
   const bottoms = own.map((v, k) => {
     for (let d = 0; v === null && d < own.length; d++) v = own[k - d] ?? own[k + d] ?? null;
-    return v ?? BODY_BOTTOM;
+    return v ?? bare;
   });
   /* How far above its bottom edge part `k`'s art ends in the columns of a leg, in px (null: no art over the leg). */
   const reach = (k: number, g: { x0: number; x1: number }): number | null => {
@@ -96,12 +96,14 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
     return best;
   };
   const over = legs.map((): boolean => false);
+  /* The lag only reads the bottoms from the spans: the pixel pass, and which legs have art over them, is for the frame as it is now. */
+  if (!byPixel) return { bottoms, over };
   for (const [i, g] of legs.entries()) {
     const ends = parts.map((_, k) => { const r = reach(k, g); return r === null ? null : bottoms[k]! + r; });
     const lowest = Math.min(...ends.map((e) => e ?? Infinity));
     over[i] = lowest !== Infinity;
     /* The leg's top row is [top - Z, top): the art's lowest pixel is in that row or the one directly above it, or lower. */
-    if (!byPixel || lowest === Infinity || lowest < g.top + Z) continue;
+    if (lowest === Infinity || lowest < g.top + Z) continue;
     let pick = -1;
     ends.forEach((e, k) => { if (e !== null && (pick < 0 || e < ends[pick]!)) pick = k; });
     bottoms[pick] = bottoms[pick]! - (ends[pick]! - (g.top - Z));
@@ -123,7 +125,8 @@ export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, s: 
   const walked = Math.abs(s);
   const frame = reduced ? 0 : frameAt(walked);
   const { bottoms: now, over } = contactBottoms(frame, stands, feetLeft, body[0]!.facing, true);
-  const bottoms = now.map((b, k) => (reduced ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing, false).bottoms[k]!)));
+  /* The head (k = 0) has no delay: its lagged bottom is the frame as it is now, which the pixel pass can only have lowered. */
+  const bottoms = now.map((b, k) => (reduced || k === 0 ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing, false).bottoms[k]!)));
   const parts: Part[] = [];
   /* In the order a keyboard meets them (segment 1 to 4); each is drawn over the one behind it by its level: the head over the first segment, that over the second, and the feet under all. */
   for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: boxes[k]!, left: body[k]!.x, bottom: bottoms[k]!, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });

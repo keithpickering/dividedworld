@@ -2,7 +2,7 @@
  * The Wiggler's sprite file (sprites.ts): the sheet the toy draws is an RGBA PNG whose sprites stand on transparent corners, so the stage's sky and floor show behind him and not a white box. Decoded here with node's zlib.
  */
 import { describe, expect, test, vi } from 'vitest';
-import { ALL_BOXES, ANNOYED_HEAD, CALM_HEADS, CUT_BOXES, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, FEET_BOXES, LEGS, SILHOUETTE } from './sprites.ts';
+import { ALL_BOXES, CUT_BOXES, FEET_BOXES } from './sprites.ts';
 import { SIGNATURE, decode, px, sheet } from './sheet.fixtures.ts';
 
 describe('the sprite file the toy imports', () => {
@@ -47,7 +47,10 @@ describe('the sprite file the toy imports', () => {
   });
 
   /* The feet's legs are what the body stands on (Toy.tsx), so the table of them is the sheet's: a leg is a run of columns whose art starts in the box's first two rows, with that row as its top. */
-  test('LEGS lists the legs of each walk frame as the sheet draws them', () => {
+  test('LEGS lists the legs of each walk frame as the sheet draws them', async () => {
+    /* Imported afresh, so the table is built inside the test and a change to a row is seen by it. */
+    vi.resetModules();
+    const { FEET_BOXES, LEGS } = await import('./sprites.ts');
     const png = decode(sheet());
     const read = (f: number): { x: number; w: number; top: number }[] => {
       const [bx, by, bw, bh] = FEET_BOXES[f]!;
@@ -75,7 +78,10 @@ describe('the sprite file the toy imports', () => {
     for (let r = 0; r < 12; r++) for (let c = 0; c < bw; c++) expect(px(png, bx + c, by + r)[3] === 255, `${c},${r}`).toBe(px(png, FEET_BOXES[0]![0] + c, FEET_BOXES[0]![1] + r)[3] === 255);
   });
 
-  test('SILHOUETTE lists, for each head and segment box, how far each column\'s art ends above the box\'s bottom', () => {
+  test('SILHOUETTE lists, for each head and segment box, how far each column\'s art ends above the box\'s bottom', async () => {
+    /* Imported afresh, so the table is built inside the test and a change to a row is seen by it. */
+    vi.resetModules();
+    const { ANNOYED_HEAD, CALM_HEADS, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SILHOUETTE } = await import('./sprites.ts');
     const png = decode(sheet());
     const boxes = [...CALM_HEADS, ANNOYED_HEAD, MAD_HEAD, LIT_HEAD, ...Object.values(SEGMENT_BOX)];
     expect(Object.keys(SILHOUETTE).sort()).toEqual(boxes.map(([x, y]) => `${x},${y}`).sort());

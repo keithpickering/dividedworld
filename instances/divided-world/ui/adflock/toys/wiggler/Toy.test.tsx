@@ -313,9 +313,10 @@ describe('the mad turn, the charge and the launch', () => {
     /* The parts stand on the stage's floor: the body's bottom is the floor's height up from the stage's bottom, its top the head's top; it lies in the stage across. */
     expect(from.bottom).toBe(300 + 130 - 12);
     expect(from.top).toBe(from.bottom - from.height);
-    /* The head's top is 48 px over its bottom, and each part stands where the legs under it put it (between the floor's 12 and the lifted legs' 36), so the box is the head's 48 and that bottom's height over the floor's top. */
-    expect(from.height).toBeGreaterThanOrEqual(48 + 12);
-    expect(from.height).toBeLessThanOrEqual(48 + 22);
+    /* The box runs from the feet's bottom (the floor's 12, the lowest part) to the head's top. The head is 24 sheet rows, 48 px, and stands 32 px over the stage's bottom, or 34 on the hop, with the parts under it
+     * (Toy.tsx `OVERLAP`, the legs' tops at 34 and 36), so its top is at 80 or 82 and the box is 80 - 12 = 68 to 82 - 12 = 70 px tall. A box taller or shorter than that means the head or the feet moved. */
+    expect(from.height).toBeGreaterThanOrEqual(68);
+    expect(from.height).toBeLessThanOrEqual(70);
     expect(from.left).toBeGreaterThanOrEqual(100 - 64);
     expect(from.right).toBeLessThanOrEqual(100 + WIDTH);
     expect(from.width).toBeGreaterThanOrEqual(46);
