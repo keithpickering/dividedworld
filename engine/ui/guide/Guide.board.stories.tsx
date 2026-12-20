@@ -50,3 +50,31 @@ export const TopPhone: Story = {
 export const StaffOn: Story = { args: { systemEnabled: true }, parameters: { path: '/guide' } };
 /** From the top with the staff switched off: the reverse. */
 export const StaffOff: Story = { args: { systemEnabled: false }, parameters: { path: '/guide' } };
+
+/** A guide whose Introduction names an aside, drawn as a plain block of color of the aside's width, so the placement is seen in the engine alone. */
+const ASIDE_MARKDOWN = [
+  '## Introduction', '',
+  'This section opens with a picture standing to the right of its words. The words wrap beside it on a wide layout and the picture stands on its own lines on a phone.', '',
+  '<!-- kayfabb:aside block -->', '',
+  'A second paragraph, long enough to run past the foot of the picture and show the words wrapping around it and then returning to the full width of the prose, which is what a float does.', '',
+  'A third paragraph, so the section is longer than the picture is tall, and the next section begins below it.', '',
+  '## Next section', '',
+  'The next section starts clear of the picture above it.',
+].join('\n');
+const BLOCK_ASIDE = { draw: <div style={{ height: 260, background: 'hotpink' }} />, alt: 'A plain block of color standing in for a picture.', width: { desktop: 389, phone: 259 } };
+
+function AsideStory() {
+  const kayfa = useKayfa();
+  const ui = { ...kayfa.ui, guide: { ...kayfa.ui.guide, markdown: ASIDE_MARKDOWN, asides: { block: BLOCK_ASIDE } } };
+  return <KayfaProvider value={{ ...kayfa, ui }}><Page surface="settings"><GuideScreen /></Page></KayfaProvider>;
+}
+
+/** The aside as a block of color at its desktop width, floated right of the Introduction's words. */
+export const Aside: StoryObj<typeof AsideStory> = { render: () => <AsideStory />, parameters: { path: '/guide' } };
+/** The same on the Phone board's layout: centered on its own lines at its phone width. */
+export const AsidePhone: StoryObj<typeof AsideStory> = {
+  name: 'Aside, phone 390 × 844',
+  render: () => <AsideStory />,
+  parameters: { path: '/guide' },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};

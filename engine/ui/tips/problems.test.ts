@@ -288,6 +288,37 @@ describe('instanceUiProblems', () => {
     const guided = { ...ui(good), guide: { markdown: '## A\n\n- {{icon:mask}} One.\n- {{icon:ghost}} Two.', hints: {} }, proseIcons: { mask: 'M' } };
     assert.deepEqual(instanceUiProblems(guided, rules), ['the Strategy Guide names the icon "ghost", which the instance\'s proseIcons do not have']);
   });
+  describe('guide asides', () => {
+    const A = (over: object = {}) => ({ draw: 'D', alt: 'A picture.', width: { desktop: 100, phone: 50 }, ...over });
+    const guided = (markdown: string, asides?: unknown) => instanceUiProblems({ ...ui(good), guide: { markdown, hints: {}, ...(asides === undefined ? {} : { asides }) } as unknown as InstanceUi['guide'] }, rules);
+    const MD = '## A\n\n<!-- kayfabb:aside pic -->';
+    test('a guide that names an aside the instance holds, with alt and widths, has no problem; one with no aside line and no asides has none', () => {
+      assert.deepEqual(guided(MD, { pic: A() }), []);
+      assert.deepEqual(guided('## A\n\nWords.'), []);
+    });
+    test('a named aside that asides lacks, or that only the record\'s prototype has, is a problem, once for each name', () => {
+      const missing = 'the Strategy Guide names the aside "pic", which the instance\'s guide.asides do not have';
+      assert.deepEqual(guided(MD), [missing]);
+      assert.deepEqual(guided(MD, { other: A() }), [missing]);
+      assert.deepEqual(guided('<!-- kayfabb:aside constructor -->\n\n<!-- kayfabb:aside constructor -->'), ['the Strategy Guide names the aside "constructor", which the instance\'s guide.asides do not have']);
+    });
+    test('an alt that is empty or white space is a problem, for an aside the guide names or not', () => {
+      for (const alt of ['', '  \n ']) {
+        assert.deepEqual(guided(MD, { pic: A({ alt }) }), ['the guide aside "pic" has no alt text']);
+        assert.deepEqual(guided('## A', { spare: A({ alt }) }), ['the guide aside "spare" has no alt text']);
+      }
+    });
+    test('a width that is not a finite number above zero is one problem for the aside, however many of its widths are bad', () => {
+      const bad = 'the guide aside "pic" has a width that is not a positive number of pixels';
+      for (const width of [{ desktop: 0, phone: 50 }, { desktop: 100, phone: -1 }, { desktop: NaN, phone: 50 }, { desktop: 100, phone: Infinity }, { desktop: '9', phone: 50 }, { desktop: 100 }]) assert.deepEqual(guided(MD, { pic: A({ width }) }), [bad]);
+      assert.deepEqual(guided(MD, { pic: A({ width: { desktop: 0, phone: 0 } }) }), [bad]);
+      assert.deepEqual(guided(MD, { pic: A({ width: undefined }) }), [bad]);
+    });
+    test('an unnamed aside with a bad width is a problem all the same, and a bad alt and a bad width are two problems', () => {
+      assert.deepEqual(guided('## A', { spare: A({ width: { desktop: 0, phone: 1 } }) }), ['the guide aside "spare" has a width that is not a positive number of pixels']);
+      assert.deepEqual(guided(MD, { pic: A({ alt: '', width: { desktop: 0, phone: 0 } }) }), ['the guide aside "pic" has no alt text', 'the guide aside "pic" has a width that is not a positive number of pixels']);
+    });
+  });
   test('passes a front door whose every name is the instance\'s', () => {
     assert.deepEqual(door(() => {}), []);
   });

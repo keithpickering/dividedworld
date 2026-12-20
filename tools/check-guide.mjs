@@ -14,6 +14,9 @@
  *
  *  - a hint map whose keys are not exactly the instance's classes, or a hint that is blank;
  *  - a marker the engine does not know, and a marker that does not stand alone on its line (it would be shown as text);
+ *  - an aside line, `<!-- kayfabb:aside <name> -->` alone on a line, is not a marker: it is a block of its own (a picture the instance draws),
+ *    and passes. A malformed one, with no name or a name that is not lowercase words and hyphens, is read by the engine's reader as a marker
+ *    it does not know (`aside`, `aside Bad_Name`) and is refused as one;
  *  - a `{{setting:path}}` the settings do not have or that is not a number or a span (the page says the same thing: `settingText`),
  *    and a `{{` that is not a marker at all;
  *  - a bare number in the prose next to a word the settings name ("6.00 orbs", "30 days", "up to six characters"), a heuristic for a

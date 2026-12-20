@@ -145,6 +145,9 @@
 /* ---- the Markdown ---- */
 
 .kb-guide-prose {
+  /* Contains an aside's float, so one never hangs into the next section. */
+  display: flow-root;
+  container-type: inline-size;
   font-size: var(--kb-glass-type-read-size);
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
@@ -160,6 +163,39 @@
 
 .kb-guide-prose p {
   margin: var(--kb-glass-space-m) 0 0;
+}
+
+/*
+ * An aside (docs/plans/2026-12-20-guide-polaroid-plan.md, Task 2): a picture the instance draws, placed here. On the desktop it floats to the
+ * right edge of the prose at its own width, the words wrapping beside it. It has no margin but its gaps, no border or background, and clips
+ * nothing, so a drawing may lean out of its box.
+ */
+.kb-guide-aside {
+  float: right;
+  box-sizing: content-box;
+  width: var(--kb-guide-aside-width);
+  margin: 0 0 var(--kb-glass-space-l) var(--kb-glass-space-xl);
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+
+.kb-guide-aside-drawing {
+  /* A picture, and it keeps its colors under forced colors. */
+  forced-color-adjust: none;
+}
+
+/*
+ * Where the prose is too narrow for the aside and 320px of words beside it, it stands unfloated and centered, at its desktop width. A container
+ * query cannot read the figure's own width (a custom property is no part of a query), so the threshold is one fixed width of the prose:
+ * 320px of words beside an aside up to 400px wide.
+ */
+@container (max-width: 720px) {
+  .kb-guide-aside {
+    float: none;
+    margin: var(--kb-glass-space-l) auto;
+  }
 }
 
 .kb-guide-prose h3,
@@ -531,3 +567,10 @@
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
 
+
+/* An aside on the phone does not float: it stands centered on its own lines at its phone width. */
+:where(:root[data-kb-layout='phone']) .kb-guide-aside {
+  float: none;
+  width: var(--kb-guide-aside-width-phone);
+  margin: var(--kb-glass-space-l) auto;
+}

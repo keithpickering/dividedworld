@@ -471,3 +471,19 @@ describe('the glass\'s parts (the glass screens plan, Task 6)', () => {
     expect(within(face).getByRole('heading', { level: 3, name: 'Face' })).toContainElement(tag as HTMLElement);
   });
 });
+
+describe('asides on the page', () => {
+  const draw = <i />;
+  const withAsides = (markdown: string, asides: NonNullable<GuideUi['asides']>) =>
+    renderInWorld(<Guide />, { path: '/guide', instance, guide: { markdown, hints: HINTS, asides } });
+  const A = { draw, alt: 'A held picture.', width: { desktop: 10, phone: 5 } };
+  test('a name that is only an inherited property of the record is not held, so it draws nothing', () => {
+    withAsides('## One\n\n<!-- kayfabb:aside toString -->\n\n<!-- kayfabb:aside constructor -->\n\nWords.', { pic: A });
+    expect(document.querySelector('figure.kb-guide-aside')).toBeNull();
+    expect(screen.getByText('Words.')).toBeTruthy();
+  });
+  test('an aside inside a conditional passage is drawn while the passage is', () => {
+    renderInWorld(<Guide />, { path: '/guide', instance, settings: { systemEnabled: true }, guide: { markdown: '## One\n\n<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside pic -->\n<!-- kayfabb:end -->', hints: HINTS, asides: { pic: A } } });
+    expect(screen.getByRole('img', { name: 'A held picture.' })).toBeTruthy();
+  });
+});

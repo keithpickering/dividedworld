@@ -10,7 +10,7 @@ import type { Instance } from '../../rules/types.ts';
 import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
 import { parse } from '../../bbcode/parse.ts';
 import { visibleWalk } from '../../bbcode/visible.ts';
-import { MAP, type ClassMarks, type FrontDoorPost, type InstanceUi } from '../types.ts';
+import { MAP, type ClassMarks, type FrontDoorPost, type GuideAside, type InstanceUi } from '../types.ts';
 import type { CardPlay, CardUi } from '../cards/types.ts';
 import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
@@ -24,7 +24,7 @@ import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
 import { contentOf, type Attachment } from '../../rules/anchor.ts';
 import { frontDoorId } from '../front-door/ids.ts';
 import { MOST_POST_PLAYS } from '../front-door/moments.ts';
-import { iconNames, parse as parseProse } from '../guide/markdown.ts';
+import { asideNames, iconNames, parse as parseProse } from '../guide/markdown.ts';
 import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
 /** The longest a marquee name may be: the sign's width at 390px. */
@@ -120,6 +120,7 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
   if (typeof on.letter !== 'string' || on.letter.trim() === '') out.push('the onboarding has no letter');
   out.push(...frontDoorProblems(ui, instance));
   out.push(...proseIconProblems(ui));
+  out.push(...asideProblems(ui));
   out.push(...classLookProblems(ui.classLooks, instance));
   /* A card's `sounds` are keys of the instance's own sound slots, so a typo fails the build and not a play (docs/plans/2026-11-17-sound-preload-design.md). */
   const slotKeys = new Set((ui.sounds?.slots ?? []).map((s) => s.key));
@@ -386,6 +387,25 @@ function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<Inst
   for (const [where, md] of prose) {
     if (typeof md !== 'string') continue;
     for (const name of iconNames(parseProse(md))) if (!has(name)) out.push(`${where} names the icon "${name}", which the instance's proseIcons do not have`);
+  }
+  return out;
+}
+
+/**
+ * The Strategy Guide's asides held to the instance: every aside the guide names is one `guide.asides` holds (own keys, so `constructor` is not),
+ * and every aside held, named or not, has alt text and two widths that are finite numbers above zero (one problem however many are bad).
+ */
+function asideProblems(ui: Partial<Pick<InstanceUi, 'guide'>>): string[] {
+  const out: string[] = [];
+  const held: Record<string, unknown> = typeof ui.guide?.asides === 'object' && ui.guide.asides !== null ? ui.guide.asides : {};
+  if (typeof ui.guide?.markdown === 'string') {
+    for (const name of asideNames(parseProse(ui.guide.markdown))) if (!Object.hasOwn(held, name)) out.push(`the Strategy Guide names the aside "${name}", which the instance's guide.asides do not have`);
+  }
+  const positive = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n) && n > 0;
+  for (const name of Object.keys(held)) {
+    const a = held[name] as Partial<GuideAside> | null | undefined;
+    if (typeof a?.alt !== 'string' || a.alt.trim() === '') out.push(`the guide aside "${name}" has no alt text`);
+    if (!positive(a?.width?.desktop) || !positive(a?.width?.phone)) out.push(`the guide aside "${name}" has a width that is not a positive number of pixels`);
   }
   return out;
 }
