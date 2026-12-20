@@ -27,6 +27,9 @@ const ICON = {
   zone: svg(ZONE_GLOBE_INNER),
 };
 
+/* The Address's ▼, drawn as AddressField's DROP is, so it is the same size on every device. */
+const DROP = '<svg class="kb-splash-tb-drop-arrow" viewBox="0 0 7 4" aria-hidden="true" focusable="false"><path d="M0 0h7L3.5 4z" fill="currentColor"/></svg>';
+
 /** The engine's own throbber (Throbber.tsx's globe), its ring turned by splash.css as the toolbar's turns while busy: drawn only where the instance has no strip. */
 const GLOBE =
   '<svg class="kb-splash-globe" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
@@ -73,11 +76,11 @@ export function splashHtml(globe: boolean): string {
     ${btn(ICON.search, ' kb-splash-tb-hide-md', 'Search')}
     <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
     <span class="kb-splash-tb-addr-label kb-splash-tb-hide-md" aria-hidden="true">Address</span>
-    <span class="kb-splash-tb-addr kb-splash-tb-well" aria-hidden="true">${ICON.page}<span id="kb-splash-tb-addr" class="kb-splash-tb-addr-text"></span><span class="kb-splash-tb-drop">▾</span></span>
+    <span class="kb-splash-tb-addr kb-splash-tb-well" aria-hidden="true">${ICON.page}<span id="kb-splash-tb-addr" class="kb-splash-tb-addr-text"></span><span class="kb-splash-tb-drop">${DROP}</span></span>
     ${btn(ICON.go, ' kb-splash-tb-hide-sm', 'Go')}
     <span class="kb-splash-tb-sep kb-splash-tb-hide-sm" aria-hidden="true"></span>
     <span class="kb-splash-tb-status kb-splash-tb-well"><span class="kb-splash-tb-status-text" aria-hidden="true">Opening page …</span><span class="kb-splash-tb-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span></span>
-    <span class="kb-splash-tb-zone kb-splash-tb-well" aria-hidden="true">${ICON.zone}<span id="kb-splash-tb-zone-text">Internet</span></span>
+    <span class="kb-splash-tb-zone kb-splash-tb-well" aria-hidden="true">${ICON.zone}<span id="kb-splash-tb-zone-text">Internet zone</span></span>
     <span class="kb-splash-throbber" aria-hidden="true"><span class="kb-splash-throbber-strip"></span>${globe ? GLOBE : ''}</span>
   </div>
 </div>

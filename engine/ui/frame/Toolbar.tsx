@@ -2,7 +2,7 @@
  * The browser toolbar (docs/plans/2026-12-06-browser-toolbar-design.md, section 2): a 2003 browser's strip fixed to the
  * top of the board. In order: the grip; the Browser group (Back, Forward, Stop, Refresh, Home, Search); a separator; the
  * Address; Go; the status pane (its words, which are `aria-hidden` because the polite status says the same, and the
- * meter); the zone pane; the throbber. Every control is a real button or field. The group is one tab stop, moved by
+ * meter); the zone pane (`Internet zone`, or `Working Offline`); the throbber. Every control is a real button or field. The group is one tab stop, moved by
  * Left, Right, Home and End over its enabled, shown buttons, as the ARIA toolbar pattern has it. A button the width
  * hides (display: none, set on it or on a parent) is skipped, and the tab stop is re-chosen when the window resizes.
  *
@@ -299,7 +299,7 @@ export function Toolbar() {
         </span>
         <span className="kb-visually-hidden" role="status">{notice ?? (meter.loaded ? 'Page loaded' : '')}</span>
       </span>
-      <span className="kb-tb-zone kb-tb-well"><ZoneGlobe />{online ? 'Internet' : 'Working Offline'}</span>
+      <span className="kb-tb-zone kb-tb-well"><ZoneGlobe />{online ? 'Internet zone' : 'Working Offline'}</span>
       <Throbber busy={meter.busy} />
     </div>
   );

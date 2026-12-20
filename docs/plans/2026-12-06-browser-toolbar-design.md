@@ -53,7 +53,9 @@ monochrome set was mocked (`docs/research/2026-12-06-browser-toolbar/icons/`) an
 **Changed by the owner's word** (2026-12-20): the icons are redrawn in IE5's manner, still SVG and in color: a dark
 edge, a flat fill and a light edge at the top left; Stop a red octagon, Refresh a page with curled arrows, Home a
 house whose gable shows under its red roof, Search a magnifier with a glint. Back, Forward and Go keep IE6's round and tiled green, the buttons
-the owner remembers from IE6. They stay gray at rest and take their color when pointed at or focused, as IE5's did.
+the owner remembers from IE6. They stay gray at rest and take their color when pointed at or focused, as IE5's did. The
+Address's ▼ is drawn, a solid 7 by 4 triangle in rem, so it is the same size on every device; the ▾ character was
+tiny on some.
 
 As the window narrows:
 - at 1100px the buttons lose their words;
@@ -88,8 +90,9 @@ A phone keeps Back, the Address, the meter and the throbber.
   - `Done` at rest.
   - **Decided** (the owner chose link hover): pointing at a link on the board, or focusing it, shows its address the
     same way until the pointer or focus leaves. A load that is out takes precedence.
-- **The zone pane**: `Internet`, and `Working Offline` while the device says it is offline (`navigator.onLine` and its
-  `online` and `offline` events). The words are true either way.
+- **The zone pane**: `Internet zone`, and `Working Offline` while the device says it is offline (`navigator.onLine` and
+  its `online` and `offline` events). The words are true either way. **Changed by the owner's word** (2026-12-20): it said
+  `Internet` and now says `Internet zone`, as IE5's did.
 - **The throbber**: still at rest, turning while a load or a tracked read is out (section 5).
 
 The meter itself is unchanged from the forum-load design (its trickle, its landing, its reduced-motion steps). It is

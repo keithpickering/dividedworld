@@ -50,7 +50,11 @@ describe('SPLASH_HTML', () => {
     assert.doesNotMatch(splashHtml(false), /\sstyle\s*=|<style|<script/iu);
   });
   test('the toolbar layout\'s zone pane words are in an element the script can reach', () => {
-    assert.match(splashHtml(false), /<span id="kb-splash-tb-zone-text">Internet<\/span>/u);
+    assert.match(splashHtml(false), /<span id="kb-splash-tb-zone-text">Internet zone<\/span>/u);
+  });
+  test('draws the Address\'s ▼ as a triangle, as the real toolbar does, never a character', () => {
+    assert.match(splashHtml(false), /<span class="kb-splash-tb-drop"><svg[^>]*>.*?<\/svg><\/span>/u);
+    assert.doesNotMatch(splashHtml(false), /[▾▼]/u);
   });
   test('has a noscript line', () => {
     assert.match(SPLASH_HTML, /<noscript>[\s\S]*This site needs JavaScript to run\.[\s\S]*<\/noscript>/u);
