@@ -18,6 +18,8 @@ type E2eWindow = typeof globalThis & { readonly __kbFake: Fake; readonly __kbDem
 const THREAD = 'Who keeps reacting with a thumbs up?';
 const POST = 2;
 const LIMIT = 40;
+/** Longer than the Graffiti effect's save debounce, WASH_AFTER_MS (1500 ms, instances/divided-world/cards/graffiti/Effect.tsx): a wall unchanged this long has no save still waiting. */
+const WASH_SETTLED_MS = 2000;
 
 /** The box the seeded strokes are drawn in, in ems (a body three times as wide as it is tall, at the board's 15px), as the stage and the wall stories draw. */
 const BOX = { w: 60, h: 20 } as const;
@@ -173,6 +175,8 @@ test.describe('on a wide screen', () => {
   });
 
   test('a second character draws through the Draw tile, the author washes, and the meter falls for both masks', async ({ page }) => {
+    /* The 6 s hold, a 15 s poll for the fall and a 15 s poll for the settle can pass the default 30 s: leave room so a failure shows the poll's own message. */
+    test.setTimeout(75_000);
     await world(page, SMALL);
     await openThread(page);
     await expect.poll(() => inked(page)).toBeGreaterThan(500);
@@ -195,16 +199,17 @@ test.describe('on a wide screen', () => {
     /* The author washes: held on the Lens's Wash (Space), the wall is swept and saved for everyone. */
     await hold(page, 'Wash', 6000);
     await expect.poll(() => meter(page), { timeout: 15_000 }).toBeLessThan(both);
-    /* The first reading below the wall may be mid-fall: the sweep and its save are still landing (issue #2050). The wall has settled when two readings a beat apart agree. */
-    let washed = await meter(page);
+    /* The first reading below the wall may be mid-fall: the sweep saves in batches and the rest waits Effect.tsx's WASH_AFTER_MS (1.5 s) after each answer (issue #2050). The wall has settled when the fake's saved wall has not changed for longer than that debounce; two readings a shorter beat apart could both read a plateau. */
+    let last = '';
+    let since = Date.now();
     await expect
       .poll(async () => {
-        const before = washed;
-        await page.waitForTimeout(500);
-        washed = await meter(page);
-        return washed === before;
-      }, { timeout: 15_000 })
+        const now = JSON.stringify(await page.evaluate(async () => { const w = globalThis as E2eWindow; return (await w.__kbFake.surfaceActs(await w.__kbWall!))!.covered; }));
+        if (now !== last) { last = now; since = Date.now(); }
+        return Date.now() - since > WASH_SETTLED_MS;
+      }, { timeout: 15_000, intervals: [250] })
       .toBe(true);
+    const washed = await meter(page);
     /* The fall is the other mask's too: the wall is one, not each mask's own. */
     await swap(page, 'Mrs. Hooligan');
     expect(await meter(page)).toBe(washed);
