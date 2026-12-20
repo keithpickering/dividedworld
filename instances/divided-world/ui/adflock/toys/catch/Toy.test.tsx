@@ -234,6 +234,34 @@ test('fly: reduced motion moves the target in jumps every 400 ms, none between',
   expect(target().dataset.x).toBe(x1);
 });
 
+/** A `random` that gives these values in order, then 0.5 (the first is the punch hole's, drawn before the flier). */
+const seq = (...v: number[]) => { let i = 0; return () => v[i++] ?? 0.5; };
+const at = () => ({ x: Number(target().dataset.x), y: Number(target().dataset.y) });
+
+test('fly: under reduced motion each jump is the distance the drift would cover in 400 ms (90 px/s: 36 px) along the heading, not a fifth of the stage (#2064)', () => {
+  /* 0.125 is a heading of 45 degrees; the start is mid-stage. */
+  draw(DUCK, { reduced: true, random: seq(0, 0.125) });
+  /* Two jumps, which keep clear of the floor (y 53 to 104 of 106). */
+  for (let n = 0; n < 2; n++) {
+    const a = at();
+    elapse(400);
+    const b = at();
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(36, 0);
+    expect(b.x - a.x).toBeCloseTo(36 * Math.SQRT1_2, 0);
+    expect(b.y - a.y).toBeCloseTo(36 * Math.SQRT1_2, 0);
+  }
+});
+
+test('fly: a reduced-motion jump turns back off a wall as the drift does', () => {
+  /* Heading left (0.5 of a turn), starting 13.8 px from the left wall: the 36 px jump folds back to 22.2, and the next one goes right. */
+  draw(DUCK, { reduced: true, random: seq(0, 0.5, 0.05, 0.5) });
+  expect(at().x).toBeCloseTo(13.8, 1);
+  elapse(400);
+  expect(at().x).toBeCloseTo(22.2, 1);
+  elapse(400);
+  expect(at().x).toBeCloseTo(58.2, 1);
+});
+
 test('fly: three catches win, with the prize, the fanfare and the call to action', () => {
   const { setCta } = draw(DUCK);
   for (let i = 0; i < 3; i++) fireEvent.pointerDown(target(), PRIMARY);

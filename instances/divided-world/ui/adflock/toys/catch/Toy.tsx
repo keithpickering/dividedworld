@@ -4,7 +4,8 @@
  * a press takes as a hit and a press on the stage as a miss; the Swing button is the keyboard's way, a hit when the target is on the
  * crosshair at the stage's center. The game is catch/model.ts's; this draws it, runs its clock and moves the target. Every timer and
  * frame is cleared when the game ends, when the toy goes, and never started in a version's still, which draws one frame and takes
- * no presses. Under reduced motion the flier moves in jumps of a fifth of the stage every JUMP_MS instead of drifting.
+ * no presses. Under reduced motion the flier moves every JUMP_MS in a jump of the distance it would have drifted in that time
+ * (FLY_PX_S * JUMP_MS / 1000, 36 px) along its heading, bouncing off the walls as the drift does, instead of drifting.
  * A win relabels the window's call to action; Play again gives it back.
  *
  * An Easter egg's neighbor: nothing it does is sent or saved.
@@ -123,10 +124,8 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
     if (reduced) {
       const id = setInterval(() => {
         const { w, h } = size();
-        setFlier((f) => {
-          const dir = (v: number) => (v < 0 ? -1 : 1);
-          return move(f, (dir(f.vx) * w) / 5, (dir(f.vy) * h) / 5, w, h);
-        });
+        /* The ground the drift would cover in that time, along the same heading, turning back off a wall as it does: the same rate for everyone (#2064). */
+        setFlier((f) => move(f, (f.vx * JUMP_MS) / 1000, (f.vy * JUMP_MS) / 1000, w, h));
       }, JUMP_MS);
       return () => clearInterval(id);
     }
