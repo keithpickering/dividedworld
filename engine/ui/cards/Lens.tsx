@@ -1081,19 +1081,19 @@ interface TabFace {
 
 /**
  * One tab of the Lens: a mark, larger (`kb-meta-tile`, as a mark is), never wearing `kb-mark`, which the strip and a mark's takeback find marks by. A tab that reads before it shows is busy while its read is out, and a rest or
- * focus on it starts the read early. Its name is visually hidden (the icon is the face), and the count and the ending are its description (Lens).
+ * focus on it starts the read early. `onPress` runs on every press, busy or not (it closes the kinds grid), and `onChoose` only on one that is not busy. Its name is visually hidden (the icon is the face), and the count and the ending are its description (Lens).
  */
 const PreparedTab = forwardRef<HTMLButtonElement, {
-  readonly id: string; readonly kind: string; readonly selected: boolean; readonly controls: string | undefined; readonly onChoose: () => void; readonly describedBy: string | undefined; readonly face: TabFace;
+  readonly id: string; readonly kind: string; readonly selected: boolean; readonly controls: string | undefined; readonly onChoose: () => void; readonly onPress: () => void; readonly describedBy: string | undefined; readonly face: TabFace;
   readonly read: { readonly data: unknown; readonly busy: boolean; readonly early: () => () => void } | null;
-}>(function PreparedTab({ id, kind, selected, controls, onChoose, describedBy, face, read }, ref) {
+}>(function PreparedTab({ id, kind, selected, controls, onChoose, onPress, describedBy, face, read }, ref) {
   const rest = useRest(() => (read && read.data === null ? read.early() : undefined));
   const busy = read?.busy === true;
   return (
     <button
       ref={ref} type="button" role="tab" id={id} className="kb-lens-tab kb-meta-tile kb-glass-lit" aria-selected={selected} aria-controls={controls} aria-describedby={describedBy} aria-busy={busy ? 'true' : undefined}
       data-kb-card={kind} data-kb-alignment={face.alignment} data-kb-back={face.down ? 'down' : undefined} data-kb-spent={face.spent ? 'true' : undefined} style={face.style}
-      tabIndex={selected ? 0 : -1} onClick={() => { if (!busy) onChoose(); }} {...rest}
+      tabIndex={selected ? 0 : -1} onClick={() => { onPress(); if (!busy) onChoose(); }} {...rest}
     >
       {face.cloud}
       <span className="kb-meta-tile-in" aria-hidden="true">
@@ -1420,7 +1420,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
             return (
               <PreparedTab
                 key={kind} ref={(el) => { if (el) tabs.current.set(kind, el); else tabs.current.delete(kind); }}
-                id={tabId(kind)} kind={kind} selected={selected} controls={selected ? panelId : undefined} read={readOf(kind)} onChoose={() => { press(kind); }}
+                id={tabId(kind)} kind={kind} selected={selected} controls={selected ? panelId : undefined} read={readOf(kind)} onChoose={() => { press(kind); }} onPress={() => { setGrid(false); }}
                 describedBy={face.described === undefined ? undefined : describeId(kind)} face={face}
               />
             );

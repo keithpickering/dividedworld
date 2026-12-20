@@ -1825,6 +1825,49 @@ describe('a visit\'s tab', () => {
     await waitFor(() => expect(open).toHaveFocus());
   });
 
+  /** Lays the tab row out wider than its box (jsdom lays nothing out), so the bar offers All. */
+  const crowd = (l: HTMLElement) => {
+    const row = within(l).getByRole('tablist');
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 330 });
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 700 });
+    fireEvent.scroll(row);
+  };
+
+  /* #2123: a tab whose read is out does not read again on a press, but the press still closes the grid over the panel. */
+  test('pressing the visit\'s tab while its read is out and the grid is open hides the grid; the read then lands on the visit', async () => {
+    const w = visited();
+    const l = await onCardTab(w);
+    let release!: () => void;
+    const real = w.fake.visitStory.bind(w.fake);
+    const story = vi.spyOn(w.fake, 'visitStory').mockImplementationOnce((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
+    await userEvent.click(within(l).getByRole('tab', { name: 'On a visit' }));
+    expect(within(l).getByRole('tab', { name: 'On a visit' })).toHaveAttribute('aria-busy', 'true');
+    crowd(l);
+    await userEvent.click(await within(l).findByRole('button', { name: 'All 2' }));
+    expect(l.querySelector('.kb-lens-kinds')).not.toBeNull();
+    await userEvent.click(within(l).getByRole('tab', { name: 'On a visit' }));
+    expect(l.querySelector('.kb-lens-kinds')).toBeNull();
+    expect(within(l).getByRole('button', { name: 'All 2' })).toHaveAttribute('aria-expanded', 'false');
+    expect(story).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
+    await waitFor(() => expect(within(l).getByRole('tab', { name: 'On a visit' })).toHaveAttribute('aria-selected', 'true'));
+    expect(l.querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', within(l).getByRole('tab', { name: 'On a visit' }).id);
+  });
+
+  test('a tab pressed while the grid is open whose read fails hides the grid, says so, and leaves the open tab\'s panel', async () => {
+    const w = visited();
+    const l = await onCardTab(w);
+    vi.spyOn(w.fake, 'visitStory').mockRejectedValueOnce(new Error('offline'));
+    crowd(l);
+    await userEvent.click(await within(l).findByRole('button', { name: 'All 2' }));
+    await userEvent.click(within(l).getByRole('tab', { name: 'On a visit' }));
+    expect(await within(l).findByText('That didn\u2019t load. Try again.')).toBeInTheDocument();
+    expect(l.querySelector('.kb-lens-kinds')).toBeNull();
+    const open = within(l).getByRole('tab', { name: 'Card 1' });
+    expect(open).toHaveAttribute('aria-selected', 'true');
+    expect(l.querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', open.id);
+  });
+
   test('pressing another tab while the visit is read does not take the reader back when it lands', async () => {
     const w = visited();
     const l = await onCardTab(w);
