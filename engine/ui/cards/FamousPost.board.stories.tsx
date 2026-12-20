@@ -192,7 +192,7 @@ function Opener({ open }: { readonly open: Open }) {
     }
     if (run.stage === 1) {
       if (open === 'busiest' || open === 'older' || open === 'who') {
-        const tab = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')].find((t) => /Sugar Coat/u.test(t.getAttribute('aria-label') ?? t.textContent ?? ''));
+        const tab = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')].find((t) => /Sugar Coat/u.test(t.getAttribute('aria-label') ?? t.querySelector('.kb-lens-tab-name')?.textContent ?? ''));
         if (!tab) return false;
         tab.click();
       }

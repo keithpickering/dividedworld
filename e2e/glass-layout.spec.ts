@@ -44,8 +44,11 @@ async function setTextSize(page: Page, textSize: (typeof TEXT_SIZES)[number]) {
   await page.evaluate(async (t) => { await (globalThis as E2eWindow).__kbFake.setPreferences({ textSize: t }); }, textSize);
 }
 
-/** The phone hand's sheet, where it scrolls itself (frame.css: capped above the HUD's tab, as at 200% text): its foot is cut along the tab, and its padding holds the last part clear of the cut at the scroll's end. */
-const SHEET = '.kb-hand-drawer:not([hidden])';
+/**
+ * A pane that scrolls itself and is cut along its foot: the phone hand's sheet (frame.css: capped above the HUD's tab, as at 200% text), whose foot is cut along the tab, and the Lens's
+ * body (lens.css `.kb-lens-body`), cut along the frame's bottom left corner. Its padding holds the last part clear of the cut at the scroll's end.
+ */
+const SHEET = '.kb-hand-drawer:not([hidden]), .kb-lens-body';
 
 /** Scrolls the open sheet to its top or its end, if it scrolls; whether it does. */
 const scrollSheet = (page: Page, to: 'top' | 'end') => page.evaluate(([sel, where]) => {
@@ -83,6 +86,15 @@ test('a control the phone hand sheet\'s cut covers at every scroll is named as c
   await open(page, SCREENS.find((x) => x.name === 'The hand, open')!);
   await page.addStyleTag({ content: ":where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane { padding-bottom: 0 !important; }" });
   expect(await judgeScreen(page, 'The hand, open, its padding taken away')).toContainEqual(expect.stringMatching(/^cut control: .*kb-hand-vending.*, its box at .* is cut off by /u));
+});
+
+/* The same of the Lens's body: the author's Lens on Whoops! at the phone stands its Who fold across the body's foot at the top, and the body's own foot padding (and its Report link's inset) is what holds the last control clear at the end. */
+test('a control the phone Lens body\'s cut covers at every scroll is named as cut', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setTextSize(page, 100);
+  await open(page, SCREENS.find((x) => x.name === 'The author\'s Lens on Whoops!, in its story')!);
+  await page.addStyleTag({ content: '.kb-lens-body { padding-bottom: 0 !important; } .kb-lens-body .kb-report-foot { padding-left: 0 !important; }' });
+  expect(await judgeScreen(page, 'The author\'s Lens, its padding taken away')).toContainEqual(expect.stringMatching(/^cut control: .*kb-lens-/u));
 });
 
 for (const [label, viewport] of VIEWPORTS) {
