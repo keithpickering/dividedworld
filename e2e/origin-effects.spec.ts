@@ -205,25 +205,22 @@ for (const name of ['whoops-landed', 'glitter-spun'] as const) {
 }
 
 /*
- * What a moment says under its post stands in the box's foot, outside the area (docs/plans/2026-11-16-playable-moments-plan.md, Task 4), so an effect that fills the
- * area is solid in its bottom-left corner as a live box's is (case 2), and the list's box is clear of the area's.
+ * What a moment says of its post stands in the box's foot, outside the area (docs/plans/2026-11-16-playable-moments-plan.md, Task 4), so an effect that fills the
+ * area is solid in its bottom-left corner as a live box's is (case 2). Where the moment wears the plate (moment-plate flag), the foot keeps only the facts about the play
+ * (what became of it, what else was on the post, what was not recorded) and no longer says that nothing done to the post is saved, so a moment with none of them has no list.
  */
-test('3b. with a Whoops! moment in the box, the ink is solid in the area\'s bottom-left corner, and the list stands outside the area', async ({ page }) => {
-  /* Poison: the list drawn inside the area again (it then stands over the corner and meets the area's box). */
+test('3b. with a Whoops! moment in the box, the ink is solid in the area\'s bottom-left corner, and the foot has no list where the moment has nothing to say of the post', async ({ page }) => {
+  /* Poison: the foot's list drawn again with the note it no longer holds (it then holds a list, and the old line). */
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 'whoops-landed');
   await built(page, '.kb-origin .kb-whoops');
-  const list = box(page).locator('.kb-origin-foot .kb-moment-list');
-  await expect(list).toBeVisible();
+  await expect(box(page).locator('.kb-origin-foot .kb-moment-list')).toHaveCount(0);
+  expect(await box(page).innerText()).not.toContain('Nothing you do to this post is saved.');
   const a = await padBox(area(page));
-  const l = await borderBox(list);
-  expect(l.top >= a.bottom - 0.5 || l.bottom <= a.top + 0.5 || l.left >= a.right - 0.5 || l.right <= a.left + 0.5, `the list stands outside the content area: its box (${JSON.stringify(l)}) does not intersect the area's (${JSON.stringify(a)})`).toBe(true);
   /* The foot is lifted by its own rule, not by the opening post's `[data-kb-content-area] [data-kb-over-ink]` rule (thread.css): with that ancestor's mark taken off, the foot is still positioned and on top. */
   await box(page).evaluate((el) => { for (let up = el.parentElement; up; up = up.parentElement) up.removeAttribute('data-kb-content-area'); });
   const foot = await box(page).locator('.kb-origin-foot').evaluate((el) => { const c = getComputedStyle(el); return { position: c.position, zIndex: c.zIndex }; });
   expect(foot, 'the foot is positioned and lifted by its own rule').toEqual({ position: 'relative', zIndex: '2' });
-  const hit = await list.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return top !== null && el.closest('.kb-origin-foot')!.contains(top); });
-  expect(hit, "the topmost element at the list's center is inside the foot").toBe(true);
   /* The corner is as solid as the wash saved in the story's moment (its ink there is untouched), so this asks only that the moment's ink is drawn there. */
   const atCorner = await inkAlpha(page, '.kb-origin canvas.kb-whoops-ink', a.left + 2, a.bottom - 2);
   expect(atCorner, "the moment's ink canvas can be sampled at a point 2px inside the area's bottom-left corner").not.toBeNull();
@@ -231,8 +228,8 @@ test('3b. with a Whoops! moment in the box, the ink is solid in the area\'s bott
 });
 
 /*
- * A moment is playable (docs/plans/2026-11-16-playable-moments-design.md, sections 1 and 4): a scrub across the box's Whoops! washes its ink, Reset in the head brings it back from the moment's own state,
- * and nothing is requested between the two: what a reader does in a moment leaves their screen no further than the canvas.
+ * A moment is playable (docs/plans/2026-11-16-playable-moments-design.md, sections 1 and 4): a scrub across the box's Whoops! washes its ink, Reset on the plate brings it back from the moment's own state,
+ * and nothing is requested between the two: what a reader does in a moment leaves their screen no further than the canvas. (Reset is the plate's, moment-plate flag.)
  */
 test("3c. scrubbing in the box's Whoops! moment washes ink, Reset brings it back, and no request is made between the two", async ({ page }) => {
   /* Poison: Reset's press does nothing (the ink stays washed), or a moment's scrub sends a save (a request is then made). */
@@ -260,7 +257,7 @@ test("3c. scrubbing in the box's Whoops! moment washes ink, Reset brings it back
   for (let pass = 0; pass < 6; pass++) await page.mouse.move(mid + (pass % 2 === 0 ? 1 : -1) * Math.max(8, (to - from) / 2 - 4), y, { steps: 20 });
   await page.mouse.up();
   await expect.poll(() => inked(page, INK), { message: 'a scrub in the moment washes ink' }).toBeLessThan(before);
-  await box(page).locator('.kb-origin-head .kb-origin-reset').click();
+  await box(page).locator('.kb-moment-plate').getByRole('button', { name: 'Reset', exact: true }).click();
   await expect.poll(() => inked(page, INK), { message: 'Reset brings the ink back' }).toBeGreaterThan(before * 0.95);
   expect(requests, 'no request is made between the scrub and Reset').toEqual([]);
   expect(await saves(), 'the fake backend is asked to save or release nothing between the scrub and Reset').toBe(savesBefore);
@@ -666,25 +663,26 @@ test.describe('9. the phone', () => {
     await fills(box(page).locator('canvas.kb-whoops-ink'), area(page), 'the ink');
   });
 
-  /* The character-spun box with a second strip (`GlitterOverWhoops`): its head holds the text, the character's mark, the post card's mark and Reset, at the phone's width. */
-  test('a character-spun box with two strips does not overflow, and its head text, the marks of both strips and Reset do not overlap', async ({ page }) => {
+  /* The character-spun box with a second strip (`GlitterOverWhoops`): its head holds the text, the character's mark and the post card's mark, and the plate with Reset stands above it, at the phone's width. */
+  test('a character-spun box with two strips does not overflow, and its head text, the marks of both strips and the plate do not overlap', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, 'glitter-over-whoops-phone');
     const marks = box(page).locator('.kb-origin-head .kb-mark');
     await expect(marks).toHaveCount(2);
-    await expect(band(page).locator('.kb-origin-reset')).toBeVisible();
+    /* Reset is the plate's (moment-plate flag), above the band: the head holds the text and the two strips' marks. */
+    const reset = box(page).locator('.kb-moment-plate').getByRole('button', { name: 'Reset', exact: true });
+    await expect(reset).toBeVisible();
+    await expect(band(page).locator('.kb-origin-reset')).toHaveCount(0);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(wide, 'the page does not scroll sideways').toBeLessThanOrEqual(0);
     const own = await box(page).evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(own, 'the box does not overflow itself').toBeLessThanOrEqual(0);
-    const parts = { text: await borderBox(band(page).locator('.kb-origin-head-text')), first: await borderBox(marks.nth(0)), second: await borderBox(marks.nth(1)), reset: await borderBox(band(page).locator('.kb-origin-reset')) };
+    const parts = { text: await borderBox(band(page).locator('.kb-origin-head-text')), first: await borderBox(marks.nth(0)), second: await borderBox(marks.nth(1)), plate: await borderBox(box(page).locator('.kb-moment-plate')) };
     const whole = await borderBox(box(page));
     for (const [name, b] of Object.entries(parts)) expect(b.left >= whole.left - 0.5 && b.right <= whole.right + 0.5, `${name} is inside the box (${JSON.stringify(b)} in ${JSON.stringify(whole)})`).toBe(true);
     const names = Object.keys(parts) as (keyof typeof parts)[];
     for (const [i, a] of names.entries()) {
       for (const b of names.slice(i + 1)) {
-        /* Reset is a word of the head's text (it stands in its line), so it lies inside the text's box by design. */
-        if ((a === 'text' && b === 'reset')) continue;
         const x = parts[a], y = parts[b];
         const apart = x.right <= y.left + 0.5 || y.right <= x.left + 0.5 || x.bottom <= y.top + 0.5 || y.bottom <= x.top + 0.5;
         expect(apart, `${a} (${JSON.stringify(x)}) and ${b} (${JSON.stringify(y)}) do not overlap`).toBe(true);
@@ -1520,13 +1518,14 @@ test('33. curtains-over-chair: the box is as tall a second after the curtain ope
 });
 
 /**
- * 33b. A fold a moment shows: the box's band says "as it landed", and the bar is drawn from the moment, under the band, over the box's width, with the row shut.
+ * 33b. A fold a moment shows: the box's plate says "as it landed", and the bar is drawn from the moment, under the band, over the box's width, with the row shut.
  * Poison (KB_POISON=origin-row): the moment's bar hidden, as a moment that drew the stand-in (no bar of the row's) has none. Fails at the bar being visible.
  */
-test("33b. fold-landed: the band says it is the moment, and the bar is drawn from the moment's play", async ({ page }) => {
+test("33b. fold-landed: the plate says it is the moment, and the bar is drawn from the moment's play", async ({ page }) => {
   await openBox(page, 'fold-landed');
   if (POISON === 'origin-row') await page.addStyleTag({ content: '.kb-origin .kb-fold-bar { display: none !important; }' });
-  await expect(band(page)).toContainText(/as it landed/iu);
+  await expect(box(page).getByRole('group', { name: /^As it landed/u }), 'the plate says it is the moment').toBeVisible();
+  await expect(band(page)).not.toContainText(/as it landed/iu);
   await expect(foldBar(page)).toBeVisible();
   await expect(rowEl(page)).toBeHidden();
   /* The debut band's entrance shakes the whole page for its first ~200 ms (kb-banner, kb-nav, kb-page and kb-footer transforms), moving the band and the bar by up to 3 px between the separate reads below, so they are read once the page's motion is done. */
@@ -1539,11 +1538,11 @@ test("33b. fold-landed: the band says it is the moment, and the bar is drawn fro
   await expect(foldToggle(page)).toHaveAttribute('aria-expanded', 'false');
   await foldToggle(page).click();
   await expect(rowEl(page)).toBeVisible();
-  await expect(band(page)).toContainText(/as it landed/iu);
+  await expect(box(page).getByRole('group', { name: /^As it landed/u })).toBeVisible();
 });
 
 /**
- * 33c. A live box opened to As it landed (issue #1391): the box shows its post live, with the curtain that ended not drawn; As it landed from its marks draws the moment's curtain over the row, and Esc takes it away.
+ * 33c. A live box opened to As it landed (issue #1391): the box shows its post live, with the curtain that ended not drawn; As it landed from its marks draws the moment's curtain over the row, with the plate above the band and the moment's edge around the box, and Esc takes them away.
  * Poison (KB_POISON=origin-row): the moment's cover removed, as a box that gave the moment's effects the live row's context (which has none) draws no cover. Fails at the cover over the row.
  */
 test("33c. curtains-landed: As it landed from the marks draws the moment's curtain over the live box's row", async ({ page }) => {
@@ -1560,32 +1559,13 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
   const cover = rowEl(page).locator(':scope > .kb-row-cover');
   await expect(cover).toHaveCount(1);
   await expect(cover).toBeVisible();
+  /* The moment wears the plate (moment-plate flag): above the band and outside the row, so the curtain over the row never covers its Back to now, and the box is framed by the moment's edge. */
+  const plate = box(page).locator(':scope > .kb-moment-plate-slot > .kb-moment-plate');
+  await expect(plate).toBeVisible();
+  await expect(box(page)).toHaveAttribute('data-kb-moment', 'moment');
+  await expect(box(page).locator(':scope > .kb-moment-edge')).toBeVisible();
+  await expect(box(page).locator('.kb-moment-tag, .kb-moment-ring'), 'the old frame is not drawn').toHaveCount(0);
+  await expect(plate.getByRole('button', { name: 'Back to now' }), 'the plate stands over the cover').toBeVisible();
   await page.keyboard.press('Escape');
   await expect(rowEl(page).locator(':scope > .kb-row-cover')).toHaveCount(0);
-});
-
-/**
- * 33d. The tag of a moment shown in a live box stands over the moment's own ring. Opened to As it landed from the box's marks, the box's area is no post's body, so no date bar lends the tag a hang:
- * it stands in the moment's flow, unhung, and thread.css lifts what carries `data-kb-over-ink` inside a content area to z-index 15, under the ring's 16, which then paints its edge and glow over the tag
- * (and its Reset and Back to now). The tag's own rule (moment.css) holds it at the ring's level, hung or not.
- * Poison: the tag's rule that lifts it in a content area taken away (it then reads thread.css's 15).
- */
-test("33d. curtains-landed: the unhung tag of the moment stands at or over its ring", async ({ page }) => {
-  await openBox(page, 'curtains-landed');
-  await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
-  const lens = page.getByRole('dialog', { name: 'Cards on this post' });
-  const who = lens.getByRole('button', { name: /^1 play · Spritey/u });
-  /* Who opens by itself while a play of the kind is up now and starts folded when all have ended; it is pressed only where folded. */
-  if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
-  await expect(who).toHaveAttribute('aria-expanded', 'true');
-  await lens.getByRole('button', { name: 'As it landed' }).click();
-  const tag = box(page).locator('.kb-moment-tag');
-  await expect(tag).toHaveCount(1);
-  await expect(tag, 'no date bar hangs it in a box').not.toHaveAttribute('data-kb-hung', /.*/u);
-  const z = await box(page).evaluate((el) => {
-    const level = (q: string) => { const n = parseInt(getComputedStyle(el.querySelector(q)!).zIndex, 10); return Number.isNaN(n) ? 0 : n; };
-    return { tag: level('.kb-moment-tag'), ring: level('.kb-moment-ring') };
-  });
-  expect(z.ring, 'the ring is lifted').toBeGreaterThan(0);
-  expect(z.tag, `the tag's z-index (${z.tag}) is at least the ring's (${z.ring})`).toBeGreaterThanOrEqual(z.ring);
 });

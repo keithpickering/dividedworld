@@ -19,11 +19,13 @@
  * post's `marks`, which the view draws over the lifted post. Its own tab in the Lens says how it holds and how it ends (`show`); it
  * has no controls, since its ways out are the view's bar, Break free and the caster's checkbox, where they are.
  */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useLensStore } from '../../../../engine/ui/cards/Lens.tsx';
 import { MomentSlotCtx } from '../../../../engine/ui/cards/moment-slot.tsx';
+import { engineFlags } from '../../../../engine/flags.ts';
+import { WHERE } from '../../../../engine/ui/where.ts';
 import { HoldView } from './HoldView.tsx';
 import { isHeld, releaseSide } from '../../cards/stick-around/hold.ts';
 import { placeBeside, swallowEscAfterRelease, useTakeover } from './takeover.ts';
@@ -92,6 +94,15 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
    */
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const inView = lifted && held && !!play;
+  /*
+   * The view's post box gives a moment its plate's slot (moment-plate flag; HoldView.tsx): the elements arrive as refs, are kept as state, and the slot is one value for as long as they are the same, so the moment's frame is drawn again
+   * only when an element comes or goes. Dark, the view gives none and a moment keeps the old frame there.
+   */
+  const lit = engineFlags.lit('moment-plate', WHERE);
+  const [viewPlate, setViewPlate] = useState<HTMLElement | null>(null);
+  const [viewFrame, setViewFrame] = useState<HTMLElement | null>(null);
+  const viewSlot = useMemo(() => ({ plate: viewPlate, frame: viewFrame, keep: false }), [viewPlate, viewFrame]);
+  const viewRefs = useMemo(() => ({ plate: setViewPlate, frame: setViewFrame }), []);
   /* While the view holds the reader, no tip is shown over it (the page's pacing, engine/ui/tips/store.ts). */
   useEffect(() => { holdScreen(inView); }, [holdScreen, inView]);
 
@@ -140,8 +151,8 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
       {createPortal(
         <BandPlace.Provider value={inView && slot ? slot : home}>
           <MoveWords words={words} into={inView ? slot : 'home'} home={home} />
-          {/* The view is a bordered box of its own, which gives the moment no slot until it does (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): while the words are in it, a moment keeps the old frame, and the post's own slot is its again when they are home. */}
-          <MomentSlotCtx.Provider value={inView ? null : postSlot}>{children}</MomentSlotCtx.Provider>
+          {/* The view is a bordered box of its own, and the slot is its box's while the words are in it (docs/plans/2026-12-19-moment-plate-plan.md, Task 4): dark, it gives none and a moment keeps the old frame there. The post's own slot is the moment's again when they are home. */}
+          <MomentSlotCtx.Provider value={inView ? (lit ? viewSlot : null) : postSlot}>{children}</MomentSlotCtx.Provider>
         </BandPlace.Provider>,
         words,
       )}
@@ -149,7 +160,7 @@ export function StickAroundEffect({ post, plays, released, reader, release, show
       <Layers>
       {held && lifted && play && (
         <HoldView
-          key={play.id} post={post} play={play} stage={stage} release={release} onBreakFree={breakFree} marks={marks} words={setSlot}
+          key={play.id} post={post} play={play} stage={stage} release={release} onBreakFree={breakFree} marks={marks} words={setSlot} slot={viewRefs}
         />
       )}
       </Layers>

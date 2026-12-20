@@ -8,7 +8,7 @@
  * read again (a rejoined channel, a catch-up) brings the origin again and the box takes it in: the newer of the Act held and the Act read, the plays added, the
  * billing set once. It says plainly when the Act is not there (the origin's `act` is null). A play on the live post offers As it landed in its Lens row, as it does in the post's own thread: the play's moment is drawn in the box's content area in place of the live post (its ink filling the area as the live effect's does), with its tag at the moment's top, since the area is no post's body and has no date bar to hang it on, until Back to now. A thread spun from a card play on a post shows that play's moment
  * instead (the post as it read when the play landed), under the play's mark. The moment is read once and never changes, but it is playable (docs/plans/2026-11-16-playable-moments-design.md): each effect in
- * it runs live from the state it had then, saves and sends nothing, and is as it landed again on Reset, which the head carries ("… · as it landed · Reset"). The box has a mark for every card drawn in
+ * it runs live from the state it had then, saves and sends nothing, and is as it landed again on Reset, which the head carries ("… · as it landed · Reset") where the moment-plate flag is dark (lit, the plate does: below). The box has a mark for every card drawn in
  * it (the spun play's row keeps React and Spin; the other plays' rows say their state then, hold their controls and link Go to post), so an older card's obstacle has its Lens and its keyboard path. When the player has just spun the thread, focus is on this box.
  *
  * A thread spun from a card on a character (docs/plans/2026-11-12-spin-at-post-design.md) shows a post of that character, as it was, never live. Where the
@@ -21,6 +21,8 @@
  * post. A thread's play and a board's play draw no mark of their own in the box today (the mark is keyed by a post they have not): the box is the head and
  * nothing under it. Everything under the band and the byline (`Byline`, a band of the box's own) stands in one content area (`div.kb-origin-area`, marked `data-kb-content-area`, drawn only where something stands there), which is what an
  * effect on the box fills and finds as its body; the History button, its panel and the "More than" note are lifted over it, and the box itself over the opening post's effect (spin.css). What a moment says under its post stands in the box's foot (`div.kb-origin-foot`), under the content area and outside it, so no effect that fills the area passes under it and nothing arrives late inside the area an effect has measured. The moment the page carried is kept in the Lens's store under the key the frame reads it by (`seedMoment`), so the frame reads nothing.
+ *
+ * Where the moment-plate flag is lit (docs/plans/2026-12-19-moment-plate-plan.md, Task 4) the box gives a slot of its own (`OriginSlot`): a plate element first in the box, above the head and outside the row, and the box as the frame the moment's edge surrounds. A live box opened to As it landed wears the plate with Reset, Back to now and the note, and the edge; a box whose content the moment is wears the plate with Reset and no way back and no edge, and its head says nothing of it and has no Reset.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { BbCode } from '../bbcode/render.tsx';
@@ -32,6 +34,8 @@ import { useLensStore } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
 import { MomentView, useShownMoment } from '../cards/Moment.tsx';
 import { MomentSlotCtx } from '../cards/moment-slot.tsx';
+import { engineFlags } from '../../flags.ts';
+import { WHERE } from '../where.ts';
 import { createPlays, effectCards, holdsEffects, homeOf, keepingKeys, markedPlays, playOf, readEffects, readRewinds, rewindCards, shownPlays, usePlays, useRewound, type Plays } from '../cards/plays.ts';
 import type { CardPlay, CardView } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
@@ -47,6 +51,7 @@ import { AnnounceLine, LastEdited, SystemPost, UnmaskLine, quoteHead, mentionOf,
 import { useThread } from '../thread/context.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { FoldedRow } from '../thread/fold.tsx';
+import { MomentSlotHost, useMomentSlot } from '../thread/moment-slot-host.tsx';
 import { useMomentRow, usePostRow } from '../thread/row.tsx';
 import { ChangedList, Prose, updateOf } from '../updates/UpdateWords.tsx';
 import type { Tallies } from '../thread/tallies.ts';
@@ -219,6 +224,14 @@ function PollOrigin({ act, post, polls, name }: { readonly act: Act; readonly po
   );
 }
 
+/**
+ * The slot the box gives a moment's plate (docs/plans/2026-12-19-moment-plate-plan.md, Task 4; cards/moment-slot.tsx): where the moment-plate flag is lit, the box's own plate element and the box itself; dark, none, so a moment in the box keeps
+ * the old frame (the opening post's slot, which the box stands inside, is not the box's).
+ */
+function OriginSlot({ on, host, children }: { readonly on: boolean; readonly host: Parameters<typeof MomentSlotHost>[0]['host']; readonly children: ReactNode }) {
+  return on ? <MomentSlotHost host={host}>{children}</MomentSlotHost> : <MomentSlotCtx.Provider value={null}>{children}</MomentSlotCtx.Provider>;
+}
+
 export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const { perPage, tallies, mine, origin: held, originPlays, originPolls, catchUp } = useThread();
   const { api, instance, ui } = useKayfa();
@@ -231,6 +244,10 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const polls = originPolls ?? ownPolls;
   const { act } = useOrigin(from, originId, summary.originThread!, plays, tallies, originPlays !== undefined && originPolls !== undefined, polls, catchUp);
   const box = useRef<HTMLDivElement>(null);
+  /* The box is the frame its moment's ring surrounds and the plate stands in a slot first in it (thread/moment-slot-host.tsx): both arrive as refs. */
+  const plated = engineFlags.lit('moment-plate', WHERE);
+  const momentSlot = useMomentSlot();
+  const boxRef = useCallback((el: HTMLDivElement | null) => { box.current = el; momentSlot.frame(el); }, [momentSlot]);
   useEffect(() => { if (takeOrigin(summary.id)) box.current?.focus(); }, [summary.id]);
   const played = usePlays(plays, originId).plays;
   /* The live ORIGIN box rewinds as the post does in its thread (its words and plays are chosen in `PostEffects`); a moment box (a card play's, a spin's) is read once and never does. */
@@ -406,14 +423,17 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
   const barSeq = (momentKey !== null ? kept?.version.seq : act?.seq) ?? 0;
   /* The area keeps a post's room where it shows a post's words, live or as a moment, so an effect on a short post has room to play (spin.css). */
   const roomy = act !== null && content !== null && (act.kind === 'card' || isPostLike(act.kind));
-  /* The box is a bordered box of its own inside the opening post's article, so the slot the post gives its plate (thread/Post.tsx) is not the box's: the box keeps the old frame until it gives a slot of its own (docs/plans/2026-12-19-moment-plate-plan.md, Task 4). */
+  /* The box is a bordered box of its own inside the opening post's article, so the slot the post gives its plate (thread/Post.tsx) is not the box's: the box gives its own, first in it (`OriginSlot`). */
   return (
-    <MomentSlotCtx.Provider value={null}>
-      <div ref={box} className="kb-origin" role="group" aria-label="Origin" tabIndex={-1} data-kb-over-ink>
+    <OriginSlot on={plated} host={momentSlot.host}>
+      <div ref={plated ? boxRef : box} className="kb-origin" role="group" aria-label="Origin" tabIndex={-1} data-kb-over-ink>
+        {plated && <div ref={momentSlot.plate} className="kb-moment-plate-slot" />}
+        {/* The ring's edge, around the whole box: drawn only while the engine marks the box `data-kb-moment` (spin.css). A box whose content the moment is is framed by the box and has none. */}
+        {plated && momentKey === null && <div className="kb-moment-edge" aria-hidden="true" />}
         <p className="kb-origin-head">
-          {/* A play's moment is the box's content, framed by the box: the head says it is the post as the play found it, where a ring and a tag would say it again. */}
+          {/* A play's moment is the box's content, framed by the box: the head says it is the post as the play found it, where a ring and a tag would say it again. Lit, the plate says it, with Reset. */}
           <span className="kb-origin-head-text">
-            <b>ORIGIN</b> · Spun from {link}{cardPlay && !cardPlay.reach && <> · as it landed{reset && <> · </>}{reset}</>}{onCharacter && <> · {spinAt !== null ? 'as it was spun' : 'as it landed'}{reset && <> · </>}{reset}</>}
+            <b>ORIGIN</b> · Spun from {link}{!plated && cardPlay && !cardPlay.reach && <> · as it landed{reset && <> · </>}{reset}</>}{!plated && onCharacter && <> · {spinAt !== null ? 'as it was spun' : 'as it landed'}{reset && <> · </>}{reset}</>}
             {spinAt !== null && castFrom && <span className="kb-origin-head-line">Cast from <Link to={castFrom.href}>{castFrom.words}</Link></span>}
           </span>
           {/* The strip hangs on the box's head, as it does on a post's date row. A card play's is compared with nothing: the post it landed on is in another thread. */}
@@ -443,6 +463,6 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
           onClose={() => { const back = spinOrigin.opener; setSpinOrigin(null); if (back?.isConnected) back.focus(); }}
         />
       )}
-    </MomentSlotCtx.Provider>
+    </OriginSlot>
   );
 }

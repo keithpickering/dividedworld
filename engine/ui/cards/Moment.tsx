@@ -19,6 +19,10 @@
  * (`.kb-act-main`, bar to bar), since a card's effect paints the whole body and the moment shows it as it landed (the owner, 2026-11-06: the frame "should extend all the way to
  * the edges accordingly, so it can show the effect accurately"); it is laid over the body and clips nothing. Elsewhere (the ORIGIN box) the ring is the moment's own box. The post's
  * own words are not restyled.
+ *
+ * Where the moment-plate flag is lit and the place gives a slot (`MomentSlotCtx`: a thread's post, an ORIGIN box, Stick Around's view; docs/plans/2026-12-19-moment-plate-plan.md, Tasks 3 and 4) the frame is the plate instead
+ * of the ring, the tag and the strip: the plate is portaled into the slot, and the slot's frame wears the edge's mark. A frame that is the box's content (no way back) marks nothing and has no edge, and the box's foot (`listInto`) keeps
+ * only the facts about the play, with no note: the plate says that nothing done here is saved.
  */
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -109,8 +113,9 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
   /* A strip portaled out of the frame takes the frame's ink with it, its alignment's color where the play has none (as `.kb-moment` falls back in moment.css). */
   const stripInk = ink ?? (rules?.alignment === 'salty' ? 'var(--kb-glass-salty)' : 'var(--kb-glass-sweet)');
   const into = listInto !== undefined ? listInto : !content && ring.foot !== null ? ring.foot : undefined;
-  /* Where the moment-plate flag is lit and the place gave a slot (the thread's post; moment-slot.tsx), the frame draws no ring, tag, list or mask: the plate is portaled into the slot, and the slot's frame wears the edge's mark. */
-  const frameBox = plated ? slot.frame : null;
+  /* Where the moment-plate flag is lit and the place gave a slot (the thread's post, an ORIGIN box, Stick Around's view; moment-slot.tsx), the frame draws no ring, tag or mask: the plate is portaled into the slot, and the slot's frame wears the edge's mark.
+     A frame that is the box's content (no way back: a play-spun ORIGIN box) is framed by the box and draws no edge, so it marks nothing. */
+  const frameBox = plated && !content ? slot.frame : null;
   /* The ink the plate and the edge are drawn in, the alignment's color where the play has none (as `.kb-moment` falls back in moment.css). */
   const edgeInk = ink ?? (rules?.alignment === 'salty' ? 'var(--kb-glass-salty)' : 'var(--kb-glass-sweet)');
   useLayoutEffect(() => {
@@ -127,6 +132,8 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
       <p>Nothing you do to this post is saved.</p>
     </div>
   ) : null;
+  /* A plated frame that is the box's content says in the box's foot what is said of the play (what became of it, what else was on the post then, what was not recorded), and not that nothing done here is saved: the plate says that. Nothing to say, no list. */
+  const hasLines = read === 'read' && !bare && listInto !== undefined && (own !== null || named.length > 0 || unrecorded);
   if (plated) {
     return (
       <div ref={(el) => { if (frame) frame.current = el; }} tabIndex={-1} className="kb-moment" data-kb-alignment={rules?.alignment} data-kb-content={content ? '' : undefined} style={ink ? ({ '--kb-moment-ink': ink } as CSSProperties) : undefined}>
@@ -138,6 +145,14 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
             note={!bare} run={run} ink={edgeInk} keep={slot.keep}
           />,
           slot.plate,
+        )}
+        {hasLines && listInto && createPortal(
+          <div className="kb-moment-list" data-kb-strip="" style={{ '--kb-moment-ink': stripInk } as CSSProperties}>
+            {own !== null && <p className="kb-moment-own">{own}.</p>}
+            {named.length > 0 && <p>Also on the post then: {named.join(', ')}</p>}
+            {unrecorded && <p>What else was on the post then wasn't recorded.</p>}
+          </div>,
+          listInto,
         )}
       </div>
     );
