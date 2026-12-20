@@ -276,6 +276,9 @@ check('parseArgs says whether --limit-minutes was given, so a description\'s lim
   check('descriptionLimit: a limit under the cap keeps the cap', descriptionLimit('Mutation limit: 20 minutes (#2087)').minutes === CHECK_LIMIT_MINUTES);
   const garbage = ['Mutation limit: lots (#2087)', 'Mutation limit: 45 minutes', 'Mutation limit: 45 minutes (the owner said so)', 'Mutation limit: 45 minutes ()', 'Mutation limit: 4.5e1 minutes (#2087)', 'See: Mutation limit: 45 minutes (#2087)', '`Mutation limit: 45 minutes (#2087)`'];
   check('descriptionLimit: a malformed line, one with no issue or PR cited, or one not at a line\'s start keeps the cap', garbage.every((g) => descriptionLimit(g).minutes === CHECK_LIMIT_MINUTES && descriptionLimit(g).reason === null), garbage.map(dl).join(' '));
+  check('descriptionLimit: a body with CRLF line ends, trailing spaces, and spaces inside the parentheses still reads, reason trimmed', JSON.stringify(descriptionLimit('x\r\nMutation limit: 45 minutes ( approved on #2087 )  \r\ny')) === JSON.stringify({ minutes: 45, reason: 'approved on #2087' }), dl('x\r\nMutation limit: 45 minutes ( approved on #2087 )  \r\ny'));
+  check('descriptionLimit: an indented or listed line keeps the cap', ['  Mutation limit: 45 minutes (#2087)', '- Mutation limit: 45 minutes (#2087)'].every((g) => descriptionLimit(g).minutes === CHECK_LIMIT_MINUTES));
+  check('descriptionLimit: a line that starts as one but cannot be read is named, so a typo shows', descriptionLimit('Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)').malformed === 'Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)' && descriptionLimit('nothing').malformed === undefined && descriptionLimit('Mutation limit: 45 minutes (#2087)').malformed === undefined, dl('Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)'));
   check('descriptionLimit: the first line counts', descriptionLimit('Mutation limit: 40 minutes (#1)\nMutation limit: 45 minutes (#2)').minutes === 40);
 }
 check('parseArgs reads --head and --survivors-out, both forms, and defaults them to null', (() => { const a = parseArgs(['--base', 'x', '--head', 'abc', '--survivors-out', '/t/s.json']); const b = parseArgs(['--base', 'x', '--head=def', '--survivors-out=/t/o.json']); const c = parseArgs(['--base', 'x']); return a.head === 'abc' && a.survivorsOut === '/t/s.json' && b.head === 'def' && b.survivorsOut === '/t/o.json' && c.head === null && c.survivorsOut === null; })());
@@ -1220,6 +1223,9 @@ process.exit(b.status ?? 0);
   const raised = [];
   await checkMutants({ base: 'HEAD', root: here, answersText: 'Mutation limit: 45 minutes (approved on #2087)\n', log: (l) => raised.push(l) });
   check('checkMutants: a description\'s limit is the limit, logged with its reason', raised.some((l) => /^limit: 45 minutes, from the description: approved on #2087$/.test(l)), raised.join('\n'));
+  const typo = [];
+  await checkMutants({ base: 'HEAD', root: here, answersText: 'Mutation limit: 45 mins (#2087)\r\n', log: (l) => typo.push(l) });
+  check('checkMutants: a Mutation limit line it cannot read keeps the cap and says so, quoting the line', typo.some((l) => l === `limit: ${CHECK_LIMIT_MINUTES} minutes; the description's line "Mutation limit: 45 mins (#2087)" is not \`Mutation limit: <N> minutes (<reason citing #<issue or PR>>)\`, so it was not used`), typo.join('\n'));
   const plain = [];
   await checkMutants({ base: 'HEAD', root: here, log: (l) => plain.push(l) });
   check('checkMutants: with no line the limit is the cap, logged', plain.some((l) => l === `limit: ${CHECK_LIMIT_MINUTES} minutes`), plain.join('\n'));

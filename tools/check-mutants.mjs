@@ -519,15 +519,20 @@ export const MAX_LIMIT_MINUTES = 45;
 /**
  * The limit a PR's description asks for (#2087): the first line that is exactly `Mutation limit: <N> minutes (<reason>)`,
  * where N is whole and the reason cites the issue or PR (`#<number>`) where the owner approved it. N is held to
- * CHECK_LIMIT_MINUTES at least and MAX_LIMIT_MINUTES at most. No such line, or a malformed one: the cap, with no reason.
+ * CHECK_LIMIT_MINUTES at least and MAX_LIMIT_MINUTES at most. No such line, or a malformed one: the cap, with no reason;
+ * a line that starts `Mutation limit:` and cannot be read is returned as `malformed`, so the log can show the typo.
  * The check reads the description when it starts, so the line must be there before the push it is for: an edit runs only
  * the answers against the saved result.
  * @param {string | null | undefined} text
- * @returns {{ minutes: number, reason: string | null }}
+ * @returns {{ minutes: number, reason: string | null, malformed?: string }}
  */
 export function descriptionLimit(text) {
-  const m = /^Mutation limit: (\d+) minutes \(([^()\n]*#\d+[^()\n]*)\)[ \t]*$/m.exec(String(text ?? ''));
-  if (!m) return { minutes: CHECK_LIMIT_MINUTES, reason: null };
+  const body = String(text ?? '');
+  const m = /^Mutation limit: (\d+) minutes \(([^()\n]*#\d+[^()\n]*)\)[ \t]*$/m.exec(body);
+  if (!m) {
+    const near = /^Mutation limit:.*$/m.exec(body)?.[0].trim();
+    return near ? { minutes: CHECK_LIMIT_MINUTES, reason: null, malformed: near } : { minutes: CHECK_LIMIT_MINUTES, reason: null };
+  }
   return { minutes: Math.min(MAX_LIMIT_MINUTES, Math.max(CHECK_LIMIT_MINUTES, Number(m[1]))), reason: m[2].trim() };
 }
 
@@ -886,7 +891,10 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
      reviewer sees who allowed a raised limit (#2087). */
   const asked = descriptionLimit(answersText);
   const limitMinutes = typeof givenLimit === 'number' ? givenLimit : asked.minutes;
-  log(typeof givenLimit === 'number' ? `limit: ${limitMinutes} minutes, given to the check` : asked.reason ? `limit: ${limitMinutes} minutes, from the description: ${asked.reason}` : `limit: ${limitMinutes} minutes`);
+  log(typeof givenLimit === 'number' ? `limit: ${limitMinutes} minutes, given to the check`
+    : asked.reason ? `limit: ${limitMinutes} minutes, from the description: ${asked.reason}`
+      : asked.malformed ? `limit: ${limitMinutes} minutes; the description's line ${JSON.stringify(asked.malformed)} is not \`Mutation limit: <N> minutes (<reason citing #<issue or PR>>)\`, so it was not used`
+        : `limit: ${limitMinutes} minutes`);
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */

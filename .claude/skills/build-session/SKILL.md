@@ -76,8 +76,9 @@ with the task it touched, so that gaps can be counted.
   each. Only a one-task PR that still runs past the cap is a question to the owner, and only the owner may merge it red.
   The owner may answer it by raising that PR's limit, to 45 minutes at most: a line in the PR description, exactly
   `Mutation limit: <N> minutes (<reason>)`, whose reason cites the issue or PR where the owner approved it (#2087). A
-  session writes the line only with that approval, and before the push it is for, since an edit runs only the answers
-  against the saved result; a push after adding it starts the full run under the new limit.
+  session writes the line only with that approval, and before the push it is for: an edit to a head with a saved result
+  runs only the answers, so a push after adding the line starts the full run under the new limit. The check logs the
+  limit it used first, with the line's reason, or quotes a line it could not read.
   An edit to the PR description is checked in seconds against the survivors saved by the last full run on the same head,
   with no rerun; where none was saved (that run was cancelled, failed or has not finished), the edit runs the check in
   full.
