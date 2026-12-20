@@ -131,7 +131,8 @@ for (const { story, size } of [
       /* The words begin at the body's own padding, as on a post with no moment shown. */
       const pad = parseFloat(getComputedStyle(cell).paddingTop) + cell.clientTop;
       if (Math.abs(b.top - (c.top + pad)) > 1) out.push(`the words start ${Math.round(b.top - c.top)}px into the body, not ${Math.round(pad)}px`);
-      for (const other of document.querySelectorAll<HTMLElement>('#post-41 .kb-act-meta > *')) {
+      /* The strip's anchor is drawn through boxless wrappers (thread/fold.tsx `FoldedRow`), so it is named: a direct child of the row would be the wrapper, which has no box. */
+      for (const other of document.querySelectorAll<HTMLElement>('#post-41 .kb-act-meta > *, #post-41 .kb-act-meta .kb-marks-anchor')) {
         const o = other.getBoundingClientRect();
         if (o.width > 0 && t.right > o.left && t.left < o.right && t.top < o.bottom && o.top < t.bottom) out.push(`the plate runs into ${other.className || other.tagName}`);
       }
