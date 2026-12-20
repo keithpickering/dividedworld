@@ -6,7 +6,7 @@
  * Rounding. The browser's compositor rounds a part's `left` to whole px when it draws it, while the DOM keeps the unrounded value; `partsOf` judges a part at `Math.round(left)`, and `OVERLAP`'s 2 px (the leg's top reaches 2 px
  * into the part standing on it) absorbs the half pixel by which the drawn column can differ from the judged one. Here the parts are placed at the rounded `left`, as the compositor does.
  */
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { ANNOYED_HEAD, CALM_HEADS, FEET_BOXES, LIT_HEAD, MAD_HEAD, type Box } from './sprites.ts';
 import { SEGMENTS, look, wiggler, type Color } from './model.ts';
 import { partsOf, placesOf } from './Toy.tsx';
@@ -231,6 +231,16 @@ describe('a part with no leg under it', () => {
     expect(p.s1).toBe(32);
     expect(p.s3).toBe(30);
     expect(p.s2).toBe(32);
+  });
+});
+
+describe('where the parts stand', () => {
+  test('read fresh from the file: walking right a segment stands `k * SPACING` px behind the head, walking left 22 px further ahead than that, the mirror for the widest head', async () => {
+    /* `GAP` is worked out as the file loads, so the file is imported again here for a change to it to be seen. On a floor of 400: at s = 100 the head's left edge is at 100; at s = 500 it is at 300, walking left. */
+    vi.resetModules();
+    const { placesOf: fresh } = await import('./Toy.tsx');
+    expect(fresh(100, 400).map((p) => [p.x, p.facing])).toEqual([[100, 1], [84, 1], [68, 1], [52, 1], [36, 1]]);
+    expect(fresh(500, 400).map((p) => [p.x, p.facing])).toEqual([[300, -1], [338, -1], [354, -1], [370, -1], [386, -1]]);
   });
 });
 
