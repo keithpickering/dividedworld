@@ -50,7 +50,15 @@ describe('SPLASH_HTML', () => {
     assert.doesNotMatch(splashHtml(false), /\sstyle\s*=|<style|<script/iu);
   });
   test('the toolbar layout\'s zone pane words are in an element the script can reach', () => {
-    assert.match(splashHtml(false), /<span id="kb-splash-tb-zone-text">Internet<\/span>/u);
+    assert.match(splashHtml(false), /<span id="kb-splash-tb-zone-text">Internet zone<\/span>/u);
+  });
+  test('draws the Address\'s ▼ as a triangle, as the real toolbar does, never a character', () => {
+    assert.match(splashHtml(false), /<span class="kb-splash-tb-drop"><svg[^>]*>.*?<\/svg><\/span>/u);
+    assert.doesNotMatch(splashHtml(false), /[▾▼]/u);
+  });
+  test('marks Go, whose icon stays 16 while the others are 20, as the real toolbar\'s Go is marked', () => {
+    assert.match(splashHtml(false), /<span class="kb-splash-tb-btn kb-splash-tb-hide-sm kb-splash-tb-go" aria-hidden="true"><svg[^]*?<\/svg><span class="kb-splash-tb-label">Go<\/span>/u);
+    assert.match(css, /\.kb-splash-tb-go svg\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\)/u);
   });
   test('has a noscript line', () => {
     assert.match(SPLASH_HTML, /<noscript>[\s\S]*This site needs JavaScript to run\.[\s\S]*<\/noscript>/u);
@@ -108,14 +116,14 @@ describe('splash.css', () => {
     const classes = [...SPLASH_HTML.matchAll(/class="(kb-splash-titlebar-btn[^"]*)"/gu)].map((m) => m[1]);
     assert.deepEqual(classes, ['kb-splash-titlebar-btn kb-splash-titlebar-off', 'kb-splash-titlebar-btn kb-splash-titlebar-fs', 'kb-splash-titlebar-btn']);
   });
-  test('draws Maximize always, gray without full screen, and the phone\'s bar 1.625 rows with its toolbar under it', () => {
+  test('draws Maximize always, gray without full screen, and the phone\'s bar 1.25 rows with its toolbar under it', () => {
     assert.doesNotMatch(css, /\.kb-splash-titlebar-fs\s*\{[^}]*display:\s*none/u);
     assert.match(css, /\.kb-splash-titlebar-fs\s*\{[^}]*color:\s*var\(--kb-splash-meter-lo\)/u);
     assert.match(css, /html\.kb-splash-fs \.kb-splash-titlebar-fs\s*\{[^}]*color:\s*var\(--kb-splash-tb-ink\)/u);
     const phone = css.slice(css.indexOf('@media (max-width: 560px) {\n  html.kb-splash-board .kb-splash-titlebar {'));
-    assert.match(phone, /\.kb-splash-titlebar\s*\{[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.625\)/u);
-    assert.match(phone, /\.kb-splash-titlebar-btn\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.5\);[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.375\)/u);
-    assert.match(phone, /\.kb-splash-tb\s*\{[^}]*top:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.625\)/u);
+    assert.match(phone, /\.kb-splash-titlebar\s*\{[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.25\)/u);
+    assert.match(phone, /\.kb-splash-titlebar-btn\s*\{[^}]*width:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.125\);[^}]*height:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\)/u);
+    assert.match(phone, /\.kb-splash-tb\s*\{[^}]*top:\s*calc\(var\(--kb-splash-rem, 16px\) \* 1\.25\)/u);
   });
   test('sizes the toolbar row from the saved root font size, never from rem', () => {
     const board = css.slice(css.indexOf('html.kb-splash-board .kb-splash-tb'));

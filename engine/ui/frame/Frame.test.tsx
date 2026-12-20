@@ -304,8 +304,8 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(toolbar).toMatch(/\.kb-tb\s*\{[^}]*height:\s*1\.875rem/u);
     expect(toolbar).not.toMatch(/height:\s*var\(--kb-toolbar-height/u);
     expect(css('engine/ui/frame/titlebar.css').replace(/\/\*[\s\S]*?\*\//gu, '')).not.toMatch(/--kb-titlebar-height:\s*1\.125rem/u);
-    /* On a phone the bar is 1.625rem (26px) and the toolbar's own height is unchanged. */
-    expect(/@media \(max-width: 560px\) \{[^@]*?:root:has\(\.kb-tb\)\s*\{[^}]*\}\s*:root:has\(\.kb-tb\)\s*\{([^}]*)\}/u.exec(frame.replace(/\/\*[\s\S]*?\*\//gu, ''))?.[1]).toMatch(/--kb-titlebar-height:\s*1\.625rem/u);
+    /* On a phone the bar is 1.25rem (20px) and the toolbar's own height is unchanged. */
+    expect(/@media \(max-width: 560px\) \{[^@]*?:root:has\(\.kb-tb\)\s*\{[^}]*\}\s*:root:has\(\.kb-tb\)\s*\{([^}]*)\}/u.exec(frame.replace(/\/\*[\s\S]*?\*\//gu, ''))?.[1]).toMatch(/--kb-titlebar-height:\s*1\.25rem/u);
     expect(zOf(frame, '.kb-titlebar')).toBe(tb());
   });
 

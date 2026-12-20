@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
 import * as ma from './mutation-answers.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, VITEST_SANDBOX_CONFIG, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, VITEST_SANDBOX_CONFIG, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES, MAX_LIMIT_MINUTES, descriptionLimit } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -74,7 +74,7 @@ function mutationWorkflowProblems(text) {
   if (kinds[0] === kinds[1] || kinds[1] === kinds[2] || kinds[0] === kinds[2] || kinds[2] !== kinds[3]) out.push(`the concurrency group does not give a body edit its own kind, apart from a title edit and full runs: ${kinds.join(', ')}`);
   if (doc?.concurrency?.['cancel-in-progress'] !== true) out.push('concurrency does not cancel in progress');
   for (const j of jobs) {
-    if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= CHECK_LIMIT_MINUTES + 5)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under the check's ${CHECK_LIMIT_MINUTES}-minute cap plus 5 for setup`);
+    if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= MAX_LIMIT_MINUTES + 10)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under the ${MAX_LIMIT_MINUTES} minutes a description may raise the check's limit to, plus 10 for setup`);
     const steps = Array.isArray(j?.steps) ? j.steps : [];
     for (const s of steps) {
       if (typeof s?.run === 'string') {
@@ -118,7 +118,7 @@ check('poison: mutation.yml without pipefail fails the check', mutProblems(mutat
 check('poison: a job if without changes.body fails the check', mutProblems(mutationYml.replace(" && (github.event.action != 'edited' || github.event.changes.body != null)", '')).some((p) => /job's if/.test(p)));
 check('poison: a concurrency group without changes.body fails the check', mutProblems(mutationYml.replace(/group: mutation-.*\n/, 'group: mutation-${{ github.ref }}\n')).some((p) => /concurrency/.test(p)));
 check('poison: a concurrency group that puts a body edit with full runs fails the check', mutProblems(mutationYml.replace("'meta' || 'answers'", "'meta' || 'run'")).some((p) => /own kind/.test(p)));
-check('poison: a timeout under the cap plus 5 in mutation.yml fails the check', mutProblems(mutationYml.replace('timeout-minutes: 40', `timeout-minutes: ${CHECK_LIMIT_MINUTES + 4}`)).some((p) => /timeout-minutes/.test(p)));
+check('poison: a timeout under the largest limit a description may ask for, plus 10 for setup, fails the check', MAX_LIMIT_MINUTES === 45 && mutProblems(mutationYml.replace('timeout-minutes: 55', `timeout-minutes: ${MAX_LIMIT_MINUTES + 9}`)).some((p) => /timeout-minutes/.test(p)));
 check('poison: npm ci on the answers path fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", '        run: npm ci')).some((p) => /npm ci/.test(p)));
 check('poison: an artifact name without the head sha fails the check', mutProblems(mutationYml.replace(/name: mutation-survivors-\$\{\{[^}]*\}\}/, 'name: mutation-survivors')).some((p) => /head sha/.test(p)));
 check('poison: a retention-days other than 14 fails the check', mutProblems(mutationYml.replace('retention-days: 14', 'retention-days: 90')).some((p) => /retention-days/.test(p)));
@@ -266,6 +266,21 @@ check('the node command for one file has no &&, and for none tests nothing', !cm
 /* ---- the bound, checked before the long run ---- */
 check('defaultConcurrency is Stryker\'s: all cores up to 4, then one fewer', defaultConcurrency(2) === 2 && defaultConcurrency(4) === 4 && defaultConcurrency(8) === 7 && defaultConcurrency(1) === 1);
 check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === CHECK_LIMIT_MINUTES);
+check('parseArgs says whether --limit-minutes was given, so a description\'s limit applies only when it was not', parseArgs(['--base', 'x']).limitGiven === false && parseArgs(['--base', 'x', '--limit-minutes', '40']).limitGiven === true);
+/* ---- a raised limit is a line in the PR's description, citing where the owner approved it (#2087) ---- */
+{
+  const dl = (t) => JSON.stringify(descriptionLimit(t));
+  check('descriptionLimit: no line keeps the cap, with no reason', dl('## Summary\nnothing here\n') === JSON.stringify({ minutes: CHECK_LIMIT_MINUTES, reason: null }) && dl('') === dl(null), dl(''));
+  check('descriptionLimit: 45 minutes with an issue cited is 45, and the reason is kept', dl('x\nMutation limit: 45 minutes (owner approved on #2087)\ny') === JSON.stringify({ minutes: 45, reason: 'owner approved on #2087' }), dl('Mutation limit: 45 minutes (owner approved on #2087)'));
+  check('descriptionLimit: a limit over the most is held to it (90 is 45)', descriptionLimit('Mutation limit: 90 minutes (#2087)').minutes === MAX_LIMIT_MINUTES, dl('Mutation limit: 90 minutes (#2087)'));
+  check('descriptionLimit: a limit under the cap keeps the cap', descriptionLimit('Mutation limit: 20 minutes (#2087)').minutes === CHECK_LIMIT_MINUTES);
+  const garbage = ['Mutation limit: lots (#2087)', 'Mutation limit: 45 minutes', 'Mutation limit: 45 minutes (the owner said so)', 'Mutation limit: 45 minutes ()', 'Mutation limit: 4.5e1 minutes (#2087)', 'See: Mutation limit: 45 minutes (#2087)', '`Mutation limit: 45 minutes (#2087)`'];
+  check('descriptionLimit: a malformed line, one with no issue or PR cited, or one not at a line\'s start keeps the cap', garbage.every((g) => descriptionLimit(g).minutes === CHECK_LIMIT_MINUTES && descriptionLimit(g).reason === null), garbage.map(dl).join(' '));
+  check('descriptionLimit: a body with CRLF line ends, trailing spaces, and spaces inside the parentheses still reads, reason trimmed', JSON.stringify(descriptionLimit('x\r\nMutation limit: 45 minutes ( approved on #2087 )  \r\ny')) === JSON.stringify({ minutes: 45, reason: 'approved on #2087' }), dl('x\r\nMutation limit: 45 minutes ( approved on #2087 )  \r\ny'));
+  check('descriptionLimit: an indented or listed line keeps the cap', ['  Mutation limit: 45 minutes (#2087)', '- Mutation limit: 45 minutes (#2087)'].every((g) => descriptionLimit(g).minutes === CHECK_LIMIT_MINUTES));
+  check('descriptionLimit: a line that starts as one but cannot be read is named, so a typo shows', descriptionLimit('Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)').malformed === 'Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)' && descriptionLimit('nothing').malformed === undefined && descriptionLimit('Mutation limit: 45 minutes (#2087)').malformed === undefined, dl('Mutation limit: 45 minutes (https://github.com/x/y/issues/2087)'));
+  check('descriptionLimit: the first line counts', descriptionLimit('Mutation limit: 40 minutes (#1)\nMutation limit: 45 minutes (#2)').minutes === 40);
+}
 check('parseArgs reads --head and --survivors-out, both forms, and defaults them to null', (() => { const a = parseArgs(['--base', 'x', '--head', 'abc', '--survivors-out', '/t/s.json']); const b = parseArgs(['--base', 'x', '--head=def', '--survivors-out=/t/o.json']); const c = parseArgs(['--base', 'x']); return a.head === 'abc' && a.survivorsOut === '/t/s.json' && b.head === 'def' && b.survivorsOut === '/t/o.json' && c.head === null && c.survivorsOut === null; })());
 check('mutation.yml names the way out of a run the cap ends', /A run the cap ends leaves its picks untested: the build splits the PR along its plan's tasks; a one-task PR that still runs past the cap is the owner's question\./.test(mutationYml.replace(/\n# /g, ' ')) && !/the owner merges it with this check red/.test(mutationYml));
 
@@ -1049,6 +1064,174 @@ end(0);
     delete process.env.MUTANTS_STAND_IN;
   }
 
+  /* ---- the vitest groups are balanced by weight, a file's test count (#2055) ---- */
+  {
+    const w = (o) => (t) => o[t];
+    /* Round robin over the sorted names deals both heavy files into group 1: [a, c] weighs 200 and [b, d] weighs 2. */
+    const heavy = { 'e/a.test.tsx': 100, 'e/b.test.tsx': 1, 'e/c.test.tsx': 100, 'e/d.test.tsx': 1 };
+    const hv = cm.vitestGroups(Object.keys(heavy), 2, w(heavy));
+    check('vitestGroups: two heavy files that round robin deals together go to different groups', JSON.stringify(hv) === JSON.stringify([['e/a.test.tsx', 'e/b.test.tsx'], ['e/c.test.tsx', 'e/d.test.tsx']]), JSON.stringify(hv));
+    /* Heaviest first, each to the lightest group: e (10) to group 1, then d, c, b and a to group 2 (4, 7, 9, 10). */
+    const lpt = { a: 1, b: 2, c: 3, d: 4, e: 10 };
+    const lp = cm.vitestGroups(['c', 'a', 'e', 'b', 'd'], 2, w(lpt));
+    check('vitestGroups: the heaviest file first, each to the lightest group, each group in path order', JSON.stringify(lp) === JSON.stringify([['e'], ['a', 'b', 'c', 'd']]), JSON.stringify(lp));
+    /* Ties: equal weights go in path order, and a file goes to the lowest-numbered of the lightest groups, which is round robin. */
+    const eq = cm.vitestGroups(['c', 'a', 'b', 'e', 'd'], 2, () => 7);
+    check('vitestGroups: equal weights deal as round robin over the sorted names, as with no weights', JSON.stringify(eq) === JSON.stringify([['a', 'c', 'e'], ['b', 'd']]) && JSON.stringify(cm.vitestGroups(['c', 'a', 'b', 'e', 'd'], 2)) === JSON.stringify(eq), JSON.stringify(eq));
+    const tie = { 'x/b': 5, 'x/a': 5, 'x/c': 9, 'x/d': 1 };
+    const orders = [['x/a', 'x/b', 'x/c', 'x/d'], ['x/d', 'x/c', 'x/b', 'x/a'], ['x/b', 'x/d', 'x/a', 'x/c', 'x/a']];
+    const tied = orders.map((o) => JSON.stringify(cm.vitestGroups(o, 2, w(tie))));
+    check('vitestGroups: deterministic, whatever order the files come in (ties by path)', new Set(tied).size === 1 && tied[0] === JSON.stringify([['x/c', 'x/d'], ['x/a', 'x/b']]), tied.join(' '));
+    /* A weight that is not a positive number (unreadable file, no test found) weighs 1. */
+    const odd = cm.vitestGroups(['a', 'b', 'c', 'd'], 2, w({ a: 0, b: NaN, c: 3, d: undefined }));
+    check('vitestGroups: a weight below 1 or not a number counts as 1', JSON.stringify(odd) === JSON.stringify([['c'], ['a', 'b', 'd']]), JSON.stringify(odd));
+    const src = [
+      "import { test, it, describe } from 'vitest';",
+      "describe('x', () => {",
+      "  test('one', () => {});",
+      "  it('two', async () => {});",
+      "  test.each([1, 2])('three %s', () => {});",
+      "  it.skip('four', () => {});",
+      '  expect(/a/.test(s)).toBe(true);',
+      '  // keep it (for now): a word in a comment is no test',
+      '  submit(x);',
+      '});',
+      "test('five', () => {});",
+      '  it.each`',
+      '    a    | b',
+      '    ${1} | ${2}',
+      "  `('six $a', () => {});",
+    ].join('\n');
+    check('testCount: counts test and it calls at a line\'s start, modifiers and a tagged .each included, and nothing else', cm.testCount(src) === 6, String(cm.testCount(src)));
+    check('testCount: no source, or none found, is 0', cm.testCount(null) === 0 && cm.testCount('export const a = 1;\n') === 0);
+
+    /* The check itself deals its groups by the test files' counts, read from the PR's tree. */
+    const dir = path.join(scratch, 'weighed');
+    fs.mkdirSync(path.join(dir, 'engine'), { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), '// old\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), 'export const g = (a: number) => a >= 1;\n');
+    const body = (n) => "import { g } from './g.ts';\n" + Array.from({ length: n }, (_, i) => `test('t${i}', () => g(${i}));\n`).join('');
+    const counts = { 'engine/a.test.tsx': 40, 'engine/b.test.tsx': 1, 'engine/c.test.tsx': 40, 'engine/d.test.tsx': 1 };
+    for (const [f, n] of Object.entries(counts)) fs.writeFileSync(path.join(dir, f), body(n));
+    const log = path.join(scratch, 'weighed.log');
+    const standIn = path.join(scratch, 'weighed-stryker.mjs');
+    fs.writeFileSync(standIn, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (cfg.testFiles) fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify([...cfg.testFiles].sort()) + '\\n');\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} }));\n`);
+    /* No vitest to time the files with: each weighs its test count (the timing's fallback, #2087). */
+    await checkMutants({ base, root: dir, stryker: standIn, vitest: path.join(scratch, 'no-such-vitest.mjs'), workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: () => {} });
+    const ran = (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').filter(Boolean).sort();
+    const want = [JSON.stringify(['engine/a.test.tsx', 'engine/b.test.tsx'].map(cm.globEscape)), JSON.stringify(['engine/c.test.tsx', 'engine/d.test.tsx'].map(cm.globEscape))].sort();
+    check('checkMutants: with no times, the vitest groups are dealt by each test file\'s test count, so the two heavy files run in different groups', JSON.stringify(ran) === JSON.stringify(want), ran.join('\n'));
+  }
+
+  /* ---- the vitest groups are balanced by each file's run time, timed when the check runs (#2087) ---- */
+  try {
+    const root = '/r';
+    const report = { testResults: [
+      { name: '/r/e/a.test.tsx', startTime: 1000, endTime: 4500.5 },
+      { name: '/r/e/b.test.tsx', startTime: 10, endTime: 10 },
+      { name: '/r/e/c.test.tsx', startTime: 'x', endTime: 9 },
+      { name: '/elsewhere/d.test.tsx', startTime: 0, endTime: 9 },
+      { startTime: 0, endTime: 9 },
+    ] };
+    const ft = cm.fileTimes(report, root);
+    check('fileTimes: each file under the root, by its path from the root, in milliseconds; a time that is not a number, or a file outside the root, is left out', JSON.stringify([...ft]) === JSON.stringify([['e/a.test.tsx', 3500.5], ['e/b.test.tsx', 0]]), JSON.stringify([...ft]));
+    /* vitest.config.ts runs web/a11y.test.tsx once for each of its parts, each a project: the report names the file once a part. */
+    const parts = cm.fileTimes({ testResults: [{ name: '/r/w/a11y.test.tsx', startTime: 0, endTime: 300 }, { name: '/r/w/a11y.test.tsx', startTime: 50, endTime: 250 }] }, root);
+    check('fileTimes: a file the report names more than once weighs the sum of its times', parts.get('w/a11y.test.tsx') === 500, JSON.stringify([...parts]));
+    check('fileTimes: no report, or one with no test results, is an empty map', cm.fileTimes(null, root).size === 0 && cm.fileTimes({}, root).size === 0 && cm.fileTimes({ testResults: 'x' }, root).size === 0);
+    /* a and b are slow, c and d fast. By count, c (3) goes first, then a and b (2 each) together, so the slow pair shares a group. */
+    const counts = { 'e/a.test.tsx': 2, 'e/b.test.tsx': 2, 'e/c.test.tsx': 3, 'e/d.test.tsx': 1 };
+    const files = Object.keys(counts);
+    const byCount = cm.vitestGroups(files, 2, (t) => counts[t]);
+    check('fixture: dealt by count, the two slow files share a group', JSON.stringify(byCount) === JSON.stringify([['e/c.test.tsx', 'e/d.test.tsx'], ['e/a.test.tsx', 'e/b.test.tsx']]), JSON.stringify(byCount));
+    const times = new Map([['e/a.test.tsx', 9000], ['e/b.test.tsx', 8000], ['e/c.test.tsx', 1000], ['e/d.test.tsx', 20]]);
+    const w1 = cm.timeWeights(files, times, (t) => counts[t]);
+    check('timeWeights: a timed file weighs its milliseconds', w1('e/a.test.tsx') === 9000 && w1('e/d.test.tsx') === 20, String(w1('e/a.test.tsx')));
+    const byTime = cm.vitestGroups(files, 2, w1);
+    check('vitestGroups by time: the two slow files go to different groups', JSON.stringify(byTime) === JSON.stringify([['e/a.test.tsx', 'e/d.test.tsx'], ['e/b.test.tsx', 'e/c.test.tsx']]), JSON.stringify(byTime));
+    /* A file the timing left out weighs its count times the timed files' milliseconds per test: (9000 + 8000 + 1000) / (2 + 2 + 3) per test. */
+    const w2 = cm.timeWeights(files, new Map([...times].filter(([f]) => f !== 'e/d.test.tsx')), (t) => counts[t]);
+    check('timeWeights: a file with no time weighs its test count times the timed files\' mean time per test', Math.abs(w2('e/d.test.tsx') - 18000 / 7) < 1e-9, String(w2('e/d.test.tsx')));
+    const w3 = cm.timeWeights(files, new Map(), (t) => counts[t]);
+    check('timeWeights: with no time at all, a file weighs its test count', files.every((f) => w3(f) === counts[f]), files.map(w3).join());
+
+    /* The check times the chosen vitest files with one vitest run and deals its groups by those times. */
+    const dir = path.join(scratch, 'timed');
+    fs.mkdirSync(path.join(dir, 'engine'), { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), '// old\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), 'export const g = (a: number) => a >= 1;\n');
+    const body = (n) => "import { g } from './g.ts';\n" + Array.from({ length: n }, (_, i) => `test('t${i}', () => g(${i}));\n`).join('');
+    const tc = { 'engine/a.test.tsx': 2, 'engine/b.test.tsx': 2, 'engine/c.test.tsx': 3, 'engine/d.test.tsx': 1 };
+    for (const [f, n] of Object.entries(tc)) fs.writeFileSync(path.join(dir, f), body(n));
+    const ms = { 'engine/a.test.tsx': 9000, 'engine/b.test.tsx': 8000, 'engine/c.test.tsx': 1000, 'engine/d.test.tsx': 20 };
+    const strykerLog = path.join(scratch, 'timed-stryker.log');
+    const vitestLog = path.join(scratch, 'timed-vitest.log');
+    const standIn = path.join(scratch, 'timed-stryker.mjs');
+    fs.writeFileSync(standIn, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (cfg.testFiles) fs.appendFileSync(${JSON.stringify(strykerLog)}, JSON.stringify([...cfg.testFiles].sort()) + '\\n');\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} }));\n`);
+    /* The vitest stand-in records its argv, its cwd and TZ, then, as TIMED_STAND_IN says, sleeps, leaves no report, or writes the times. */
+    const vitestStandIn = path.join(scratch, 'timed-vitest.mjs');
+    fs.writeFileSync(vitestStandIn, `import fs from 'node:fs';
+import path from 'node:path';
+const b = JSON.parse(process.env.TIMED_STAND_IN);
+fs.appendFileSync(${JSON.stringify(vitestLog)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), tz: process.env.TZ }) + '\\n');
+if (b.sleep) await new Promise((r) => setTimeout(r, b.sleep));
+const out = process.argv.find((a) => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+if (!b.noReport) fs.writeFileSync(out, JSON.stringify({ testResults: Object.entries(b.ms).map(([f, t]) => ({ name: path.join(process.cwd(), f), startTime: 5, endTime: 5 + t })) }));
+process.exit(b.status ?? 0);
+`);
+    const go = async (stand, o = {}) => {
+      for (const f of [strykerLog, vitestLog]) fs.rmSync(f, { force: true });
+      process.env.TIMED_STAND_IN = JSON.stringify({ ms, ...stand });
+      const lg = [];
+      const r = await checkMutants({ base, root: dir, stryker: standIn, vitest: vitestStandIn, workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: (l) => lg.push(l), ...o });
+      const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').split('\n').filter(Boolean);
+      return { r, lg, ran: read(strykerLog).sort(), timed: read(vitestLog).map((l) => JSON.parse(l)) };
+    };
+    const pair = (x, y) => JSON.stringify([x, y].map(cm.globEscape));
+    const wantTime = [pair('engine/a.test.tsx', 'engine/d.test.tsx'), pair('engine/b.test.tsx', 'engine/c.test.tsx')].sort();
+    const wantCount = [pair('engine/a.test.tsx', 'engine/b.test.tsx'), pair('engine/c.test.tsx', 'engine/d.test.tsx')].sort();
+    const t = await go({});
+    check('checkMutants: the vitest groups are dealt by each test file\'s run time, so the two slow files run in different groups', JSON.stringify(t.ran) === JSON.stringify(wantTime), t.ran.join('\n') + '\n' + t.lg.join('\n'));
+    const argv = t.timed[0]?.argv ?? [];
+    check('checkMutants: one vitest run times the chosen files, in the repository, with the JSON reporter, in the zone the groups run in', t.timed.length === 1 && argv[0] === 'run' && argv.includes('--reporter=json') && argv.some((a) => a.startsWith('--outputFile=') && !a.startsWith(`--outputFile=${dir}`)) && JSON.stringify(argv.filter((a) => a.endsWith('.test.tsx')).sort()) === JSON.stringify(Object.keys(tc)) && t.timed[0].cwd === fs.realpathSync(dir) && t.timed[0].tz === cm.VITEST_ENV.TZ, JSON.stringify(t.timed));
+    check('checkMutants: a timing line says how many files were timed and how long it took, and each group\'s files are logged with their weights', t.lg.some((l) => /^timing: 4 vitest test file\(s\) timed in \d/.test(l)) && t.lg.some((l) => l.includes('vitest 1/2') && l.includes('engine/a.test.tsx (9.0 s)') && l.includes('engine/d.test.tsx (0.0 s)')), t.lg.join('\n'));
+    const none = await go({ noReport: true, status: 1 });
+    check('checkMutants: timing that leaves no report falls back to each file\'s test count, says so, and is no problem', JSON.stringify(none.ran) === JSON.stringify(wantCount) && !none.r.problems.some((p) => /tim/.test(p)) && none.lg.some((l) => /^timing: .*test count/.test(l)), none.ran.join('\n') + none.lg.join('\n'));
+    const started = Date.now();
+    const slow = await go({ sleep: 20_000 }, { limitMinutes: 0.05 });
+    check('checkMutants: timing is ended at the minutes left, and falls back to the test count', Date.now() - started < 15_000 && slow.lg.some((l) => /^timing: .*test count/.test(l)), `${Date.now() - started} ms ` + slow.lg.join('\n'));
+    const few = await go({}, { workers: 4 });
+    check('checkMutants: no file is timed when each file has a group of its own', few.timed.length === 0 && few.ran.length === 4, JSON.stringify(few.timed));
+    const partial = await go({ ms: { 'engine/a.test.tsx': 9000, 'engine/b.test.tsx': 8000, 'engine/c.test.tsx': 1000 } });
+    check('checkMutants: a file the timing left out is said so, and weighs its test count times the mean time per test', partial.lg.some((l) => /^timing: 3 vitest test file\(s\) timed in .*; 1 not timed weigh their test count/.test(l)) && partial.lg.some((l) => l.includes('engine/d.test.tsx (2.6 s)')), partial.lg.join('\n'));
+  } finally {
+    delete process.env.TIMED_STAND_IN;
+  }
+
+  const raised = [];
+  await checkMutants({ base: 'HEAD', root: here, answersText: 'Mutation limit: 45 minutes (approved on #2087)\n', log: (l) => raised.push(l) });
+  check('checkMutants: a description\'s limit is the limit, logged with its reason', raised.some((l) => /^limit: 45 minutes, from the description: approved on #2087$/.test(l)), raised.join('\n'));
+  const typo = [];
+  await checkMutants({ base: 'HEAD', root: here, answersText: 'Mutation limit: 45 mins (#2087)\r\n', log: (l) => typo.push(l) });
+  check('checkMutants: a Mutation limit line it cannot read keeps the cap and says so, quoting the line', typo.some((l) => l === `limit: ${CHECK_LIMIT_MINUTES} minutes; the description's line "Mutation limit: 45 mins (#2087)" is not \`Mutation limit: <N> minutes (<reason citing #<issue or PR>>)\`, so it was not used`), typo.join('\n'));
+  const plain = [];
+  await checkMutants({ base: 'HEAD', root: here, log: (l) => plain.push(l) });
+  check('checkMutants: with no line the limit is the cap, logged', plain.some((l) => l === `limit: ${CHECK_LIMIT_MINUTES} minutes`), plain.join('\n'));
+  const given = [];
+  await checkMutants({ base: 'HEAD', root: here, limitMinutes: 60, answersText: 'Mutation limit: 45 minutes (#2087)\n', log: (l) => given.push(l) });
+  check('checkMutants: a limit given to it (--limit-minutes) wins over the description\'s', given.some((l) => l === 'limit: 60 minutes, given to the check'), given.join('\n'));
   const none = [];
   const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
   check('no changed lines is printed and passes', nothing.ok && none.some((l) => /no changed lines/.test(l)), none.join('\n'));

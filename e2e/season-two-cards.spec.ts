@@ -810,6 +810,11 @@ test('Tune It Out: a reload shows it tuned', async ({ page }) => {
 const LONG = [SAID, ...Array.from({ length: 5 }, (_, i) => `Paragraph ${i + 2}. ${WORDS} ${WORDS}`)].join('\n\n');
 const ADS: Setup = { plays: [{ card: 'adflock', id: PLAY.ads }], neighbors: 2, words: LONG };
 const windows = (page: Page) => article(page).locator('.dw-ad');
+/** Waits for the whole hand: a flock is dealt, and its windows arrive one at a time (instances/divided-world/ui/adflock/arrival.ts), the layer marked `data-dw-arriving` until the last has landed. */
+async function landed(page: Page, message = 'a flock is dealt'): Promise<void> {
+  await expect.poll(() => windows(page).count(), { message }).toBeGreaterThan(2);
+  await expect(article(page).locator('.dw-adflock-layer[data-dw-arriving]'), 'every window of the hand has arrived').toHaveCount(0, { timeout: 15_000 });
+}
 const windowOf = (page: Page, title: string) => article(page).locator('.dw-ad').filter({ has: page.locator('.dw-ad-title', { hasText: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
 const DECOYS = {
   dodge: ['Congratulations!!!', 'Your AI companion'],
@@ -821,7 +826,7 @@ const DECOYS = {
 async function openWith(page: Page, kind: keyof typeof DECOYS): Promise<Locator> {
   for (let load = 0; load < 6; load++) {
     await open(page, ADS);
-    await expect.poll(() => windows(page).count(), { message: 'a flock is dealt' }).toBeGreaterThan(2);
+    await landed(page);
     for (const title of DECOYS[kind]) if ((await windowOf(page, title).count()) > 0) return windowOf(page, title).first();
   }
   throw new Error(`no load dealt a ${kind} window in six tries`);
@@ -834,7 +839,7 @@ async function openWith(page: Page, kind: keyof typeof DECOYS): Promise<Locator>
  */
 test('AdFlock: every close, no-thanks and call-to-action control is a button a Tab reaches and Enter presses', async ({ page }) => {
   await open(page, ADS);
-  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  await landed(page);
   /* The defect: the no-thanks lines are out of the tab order. Fails at "each is a real button in the tab order". */
   await plant(page, 'ads-keys', () => document.querySelectorAll('.dw-ad-nt').forEach((b) => b.setAttribute('tabindex', '-1')), undefined);
   const controls = await page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer :is(.dw-ad-x, .dw-ad-nt, .dw-ad-cta)')].map((el) => ({ tag: el.tagName, tab: (el as HTMLElement).tabIndex })));
@@ -863,7 +868,7 @@ test('AdFlock: every close, no-thanks and call-to-action control is a button a T
  */
 test('AdFlock: the windows cover the row and not the posts around it', async ({ page }) => {
   await open(page, ADS);
-  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  await landed(page);
   const layer = article(page).locator('.dw-adflock-layer');
   /* The defect: the layer reaches 120 px over the post above it, so its windows can hang over that post. Fails at "at most the overhang above". */
   await plant(page, 'ads-cover', () => { const el = document.querySelector<HTMLElement>('.dw-adflock-layer')!; el.style.top = '-120px'; el.style.height = `${el.offsetHeight + 120}px`; }, undefined);
@@ -900,7 +905,7 @@ test('AdFlock: the windows cover the row and not the posts around it', async ({ 
  */
 test('AdFlock: a drag moves a window by its title bar, and so does an arrow key', async ({ page }) => {
   await open(page, ADS);
-  await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+  await landed(page);
   /* The defect: the pointer's moves never reach a title bar. Fails at "it moved with the pointer across". */
   await plant(page, 'ads-drag', () => document.addEventListener('pointermove', (e) => { if ((e.target as Element).closest('.dw-ad-tb')) e.stopImmediatePropagation(); }, true), undefined);
   const top = windows(page).last();
@@ -1018,7 +1023,7 @@ test('AdFlock: a no-thanks ad\'s × is dead and its tiny line of words closes it
 test('AdFlock: a reload deals again', async ({ page }) => {
   const [firstSeed, secondSeed] = poisoned('ads-reload') ? ['ads-reload-a', 'ads-reload-a'] : ['ads-reload-a', 'ads-reload-b'];
   const signature = async () => {
-    await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+    await landed(page);
     return page.evaluate(() => [...document.querySelectorAll('.dw-adflock-layer .dw-ad')].map((w) => `${w.querySelector('.dw-ad-title')!.textContent}@${Math.round((w as HTMLElement).offsetLeft)},${Math.round((w as HTMLElement).offsetTop)}`).join('|'));
   };
   await open(page, ADS, DESK, firstSeed);
@@ -1578,7 +1583,7 @@ test('the order: a post with Tune It Out, It\'s Curtains, Hot Box and AdFlock sh
   expect(await windows(page).count(), 'still no ad under a shut curtain').toBe(0);
   await page.locator('.kb-row-cover .dw-curtain-button').click();
   await expect(cover(page)).toHaveCount(0, { timeout: 10_000 });
-  await expect.poll(() => windows(page).count(), { message: 'the ads are dealt once the covers are open' }).toBeGreaterThan(2);
+  await landed(page, 'the ads are dealt once the covers are open');
   expect(await topAt('ad'), 'then the smoke, over the ads').toBe('hot-box');
   /* And the ads are over the post itself: with the smoke's layer back to taking no pointer, a window is what is found. */
   await page.evaluate(() => { document.querySelectorAll<HTMLElement>('.kb-row-layer[data-kb-card="hot-box"]').forEach((l) => l.remove()); });
@@ -1605,7 +1610,7 @@ for (const [name, setup] of AXE) {
       await open(page, setup, DESK, seed);
       /* The defect: a control with no name on the page. Fails at axe's `button-name`. */
       await plant(page, 'axe', () => { const b = document.createElement('button'); b.style.cssText = 'width:44px;height:44px'; document.querySelector('main')!.append(b); }, undefined);
-      if (name === 'AdFlock') await expect.poll(() => windows(page).count()).toBeGreaterThan(2);
+      if (name === 'AdFlock') await landed(page);
       if (name === 'Tune It Out') await expect(set(page)).toBeVisible();
       /* The set's snow holds an inline opacity between 0 and 1 for as long as it is up, which `settled` reads as an entrance that never ends (it is not a loop: the opacity is a constant of the dials): the page is waited for on its own condition, the snow drawn and two frames. */
       if (name === 'Tune It Out') { await expect(set(page).locator('canvas.dw-tune-snow')).toBeVisible(); await frames(page, 4); } else await settled(page, { loops: true });
