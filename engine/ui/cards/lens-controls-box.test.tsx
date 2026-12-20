@@ -89,6 +89,18 @@ describe('the Controls box', () => {
     expect(document.activeElement).toBe(within(lens).getByRole('tabpanel'));
   });
 
+  test('the panel takes focus without scrolling, so the reader keeps their place in the Lens', async () => {
+    const lens = await opened();
+    const button = within(lens).getByRole('button', { name: 'Wash it' });
+    button.focus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await userEvent.click(button);
+    await waitFor(() => { expect(within(lens).queryByRole('group', { name: 'Controls' })).toBeNull(); });
+    const panel = within(lens).getByRole('tabpanel');
+    const onPanel = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === panel);
+    expect(onPanel).toEqual([[{ preventScroll: true }]]);
+  });
+
   test('pressing the tab of a card with no controls, from a boxed card, leaves focus on that tab', async () => {
     const lens = await openedTwo();
     await userEvent.click(within(lens).getByRole('tab', { name: 'Card 2' }));
