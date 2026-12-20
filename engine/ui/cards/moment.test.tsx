@@ -906,6 +906,22 @@ describe('the frame with a slot', () => {
     scroll.mockRestore();
   });
 
+  test('a slot that keeps the page hands keep to the plate: the plate holds the page\'s anchor off and scrolls it by the plate\'s height', async () => {
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40);
+    const page = (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+    const kept = slotOf(true);
+    const a = shown(kept);
+    await within(kept.plate).findByRole('group');
+    expect(scroll).toHaveBeenCalledWith({ top: 40, behavior: 'instant' });
+    expect(page.style.overflowAnchor).toBe('none');
+    a.unmount();
+    expect(scroll).toHaveBeenLastCalledWith({ top: -40, behavior: 'instant' });
+    await waitFor(() => expect(page.style.overflowAnchor).not.toBe('none'));
+    height.mockRestore();
+    scroll.mockRestore();
+  });
+
   test('with no plate element yet the moment is marked and drawn, and the plate arrives with the element', async () => {
     const slot = slotOf();
     const api = buildWorld({}, instance);
