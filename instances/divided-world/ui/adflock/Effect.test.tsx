@@ -45,8 +45,8 @@ vi.mock('./toys/index.ts', async () => {
   const slow = lazy(async () => ({ default: Probe as never }));
   return { TOYS: { wiggler: probe, keygen: slow, catch: probe } };
 });
-/* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop; `where` is the build the engine reports (the tests run as a dev build). */
-const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], warmed: [] as string[][], where: 'dev' as 'dev' | 'deployed' }));
+/* `useSound` is faked and records each `loop(key, { id })` and what its handle is told, so a test sees the music start, follow the board and stop. */
+const heard = vi.hoisted(() => ({ loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[], plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], warmed: [] as string[][] }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
   const sound = {
@@ -70,7 +70,6 @@ vi.mock('../../../../engine/ui/cards/framed.ts', () => ({
     return () => { framing.stops++; framing.says = framing.says.filter((x) => x !== say); };
   },
 }));
-vi.mock('../../../../engine/ui/where.ts', () => ({ get WHERE() { return heard.where; } }));
 import { AdFlockEffect, ToyOf } from './Effect.tsx';
 import { MUSIC_FADE_MS, musicBoard } from './music.ts';
 import { ALERT_GROUP, ALERT_VOICES, DODGE_RATE, LANDING_CAPTION, LANDING_MS, alertKey } from './sounds.ts';
@@ -139,7 +138,6 @@ beforeEach(() => {
   heard.loops.length = 0;
   heard.plays.length = 0;
   heard.warmed.length = 0;
-  heard.where = 'dev';
   framing.auto = true;
   framing.watched.length = 0;
   framing.says = [];
