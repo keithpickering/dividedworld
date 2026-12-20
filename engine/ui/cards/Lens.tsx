@@ -1311,7 +1311,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const labelOf = (kind: string) => kind === VISIT_KIND && visit ? tabName(visitState(visit.visit)) : kindName(instance, kind, here.plays);
   /* Esc closes the grid and not the Lens (the float asks `onClose`), and the All button that opened it has focus again. */
   const closeGrid = () => { setGrid(false); allButton.current?.focus(); };
-  /* A tab pressed in the row, by pointer or arrow key, opens that tab's panel: a grid open over the panel closes with the press, as a pick from it does, or it would hide the tab it opened (#2123). */
+  /* A tab pressed in the row, by pointer or by the row's keys, opens that tab's panel: a grid open over the panel closes with the press, as a pick from it does, or it would hide the tab it opened (#2123). */
   const press = (kind: string) => {
     cue('btn.secondary');
     setGrid(false);
