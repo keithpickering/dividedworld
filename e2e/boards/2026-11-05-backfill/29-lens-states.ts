@@ -15,7 +15,7 @@
  * cut off at its right. The second side opens on Whoops!, the first tab, so its row is unscrolled and its tabs are compared as before.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { CHAMFER_CLEAR, CLOSE_X, CLOSE_Y, ENDS_Y, HEADLINE_Y, TAB_ICON_SHIFT, TAB_ICON_WIDTH, dialog, part } from './28-lens.ts';
+import { CHAMFER_CLEAR, CLOSE_X, CLOSE_Y, CONTROLS_X, CONTROLS_Y, ENDS_Y, HEADLINE_Y, TAB_ICON_SHIFT, TAB_ICON_WIDTH, dialog, part } from './28-lens.ts';
 
 const under = (of: string) => ({ origin: of, originEdge: 'bottom' }) as const;
 
@@ -43,8 +43,8 @@ const manifest: BoardManifest = {
         dialog({ nth: 1, buildNth: 0 }),
         part('tab-whoops', 'tab', 'WHOOPS!', { box: 'full', buildShift: { y: CHAMFER_CLEAR, width: TAB_ICON_WIDTH } }),
         part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', buildShift: { x: TAB_ICON_SHIFT, y: CHAMFER_CLEAR } }),
-        part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { y: HEADLINE_Y } }),
-        part('ends', 'text', 'Ends on your screen when you scrub every layer off. As its author, you can wash it for everyone.', { box: 'position', buildShift: { y: ENDS_Y } }),
+        part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { x: CONTROLS_X, y: HEADLINE_Y + CONTROLS_Y } }),
+        part('ends', 'text', 'Ends on your screen when you scrub every layer off. As its author, you can wash it for everyone.', { box: 'position', buildShift: { x: CONTROLS_X, y: ENDS_Y + CONTROLS_Y } }),
         part('tools', 'text', 'YOUR TOOLS, AS THE AUTHOR', { buildName: 'Your tools, as the author', ...under('ends'), box: 'position' }),
         part('hold', 'button', 'HOLD TO SCRUB', { buildName: 'Hold to scrub', ...under('tools'), box: 'position' }),
         part('wash', 'button', 'WASH', { buildName: 'Wash', ...under('tools'), box: 'position' }),
