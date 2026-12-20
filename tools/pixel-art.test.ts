@@ -126,3 +126,28 @@ describe('pixelArtPlugin, beyond the pack', () => {
   });
 });
 
+
+describe('pixelArt, each channel and each clear pixel held to', () => {
+  const BLACK: Rgba = [0, 0, 0, 255];
+  const NONE: Rgba = [0, 0, 0, 0];
+  const NAVY: Rgba = [0, 0, 254, 255];
+
+  test('a block whose first pixel is clear and whose others are not is refused, not taken as one clear pixel', () => {
+    assert.match(messageOf(() => pixelArt(png(2, 2, [NONE, RED, RED, RED]), 2)), /block 0,0/u);
+  });
+
+  test('a block whose pixels differ only in blue is refused', () => {
+    assert.match(messageOf(() => pixelArt(png(2, 2, [BLUE, BLUE, BLUE, NAVY]), 2)), /block 0,0/u);
+  });
+
+  test('a run of black stops at a clear pixel, whose own color is black with no alpha', () => {
+    assert.deepEqual(pixelArt(png(3, 1, [BLACK, NONE, BLACK]), 1).paths, [{ fill: '#000000', d: 'M0 0h1v1h-1zM2 0h1v1h-1z' }]);
+  });
+
+  test('two neighbors that differ only in blue are two colors, not one run', () => {
+    assert.deepEqual(pixelArt(png(2, 1, [BLUE, NAVY]), 1).paths, [
+      { fill: '#0000ff', d: 'M0 0h1v1h-1z' },
+      { fill: '#0000fe', d: 'M1 0h1v1h-1z' },
+    ]);
+  });
+});
