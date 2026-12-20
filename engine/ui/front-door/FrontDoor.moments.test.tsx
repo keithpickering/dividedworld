@@ -37,6 +37,8 @@ const door = {
   posts: [
     { by: 'ann', body: 'First post.', reactions: {}, plays: [{ id: 'f', card: 'folder', by: 'ann', config: {} }, { id: 'a', card: 'plain', by: 'bo', config: {} }] },
     { by: 'bo', body: 'A wall.', reactions: {}, plays: [{ id: 'w', card: 'slab', by: 'ann', config: {}, draws: [{ by: 'ann', draw: { strokes: [stroke(0.2)] } }, { by: 'bo', draw: { strokes: [stroke(0.6)] } }] }] },
+    /* Post 3: a plain play, then a fold's: folded live, and not in the moment of the plain play, which landed before the fold. */
+    { by: 'ann', body: 'Third post.', reactions: {}, plays: [{ id: 'q', card: 'plain', by: 'bo', config: {} }, { id: 'g', card: 'folder', by: 'ann', config: {} }] },
   ],
 } as never;
 
@@ -84,6 +86,21 @@ describe('the door post\'s row in a moment', () => {
     expect(slot).not.toBeNull();
     expect(article(1).contains(slot)).toBe(true);
     expect(plate.closest('[data-kb-content-area]')).toBeNull();
+  });
+
+  test('As it landed on a play whose moment does not fold a post folded now keeps the Lens open and the moment shown, with the same strip on the date row (#2130)', async () => {
+    draw();
+    expect(article(3)).toHaveAttribute('data-kb-fold', 'folded');
+    const strip = article(3).querySelector('.kb-marks-anchor')!;
+    expect(strip.closest('.kb-fold-bar')).not.toBeNull();
+    await userEvent.click(within(article(3)).getAllByRole('button', { name: /plain/u })[0]!);
+    const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
+    await userEvent.click(within(lens.querySelector<HTMLElement>('[data-kb-play="front-door:play:q"]')!).getByRole('button', { name: 'As it landed' }));
+    expect(await within(article(3)).findByRole('group', { name: /^As it landed/u, hidden: true })).toBeInTheDocument();
+    expect(article(3)).not.toHaveAttribute('data-kb-fold');
+    expect(screen.getByRole('dialog', { name: 'Cards on this post' })).toBeInTheDocument();
+    expect(article(3).querySelector('.kb-marks-anchor')).toBe(strip);
+    expect(strip.closest('header.kb-act-meta')).not.toBeNull();
   });
 
   test('the post is named by its hidden heading, which stands above the slot', () => {

@@ -4,6 +4,7 @@
  */
 import { animate, motionValue, type MotionValue } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
 import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { createSettling, markAreaIn } from '../cards/settling.ts';
@@ -221,9 +222,29 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article, sta
   return { folding, folded, toggle, rowFold, grid };
 }
 
+/** The node a row's marks are drawn into once (`FoldedRow`), for the date row's `RowMarks` to put where it stands; null where the row has no marks to draw. */
+const RowMarksCtx = createContext<HTMLElement | null>(null);
+
+/** A place the marks' one node is put in: a span of no box of its own (`display: contents`, fold.css), so the strip lays out in the date row or the bar as their own child would. */
+function MarksPlace({ held }: { readonly held: HTMLElement }) {
+  const place = useCallback((el: HTMLSpanElement | null) => { if (el !== null && held.parentNode !== el) el.appendChild(held); }, [held]);
+  return <span ref={place} className="kb-marks-place" />;
+}
+
+/** The row's marks where the date row draws them, while the row does not fold (the bar draws them while it does); nothing where the row has no marks. */
+export function RowMarks() {
+  const held = useContext(RowMarksCtx);
+  return held === null ? null : <MarksPlace held={held} />;
+}
+
 /**
  * A post's row under the fold's context: the bar while it folds, then the grid, hidden until the reader opens it. `id` names the row for the bar's press;
  * `before` is drawn ahead of the bar and is not part of the row.
+ *
+ * The marks (`bar.marks`) are drawn once, into a node of the row's own, and that node is put in the bar while the row folds and in the date row's `RowMarks` while it does
+ * not. A moment draws the row as it stood (`useMomentRow`), so showing one can fold a row that does not fold now, or unfold one that does: the strip moves, and is the same
+ * strip. Drawn afresh in each place, the strip that held the Lens went as the row changed, closing the Lens and the moment with it (#2130). The node is drawn last, so the
+ * place it goes to is in the page before the strip's own effects run.
  */
 export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-act-grid', children }: {
   readonly fold: RowFolding;
@@ -239,10 +260,13 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
   readonly className?: string;
   readonly children: ReactNode;
 }) {
+  const [held] = useState(() => { const node = document.createElement('span'); node.className = 'kb-marks-held'; return node; });
+  const marks = bar.marks != null;
   return (
     <RowFoldCtx.Provider value={fold.rowFold}>
+      <RowMarksCtx.Provider value={marks ? held : null}>
       {before}
-      {fold.folding && <FoldBar {...bar} open={fold.folded} toggle={fold.toggle} controls={id} />}
+      {fold.folding && <FoldBar {...bar} marks={marks ? <MarksPlace held={held} /> : null} open={fold.folded} toggle={fold.toggle} controls={id} />}
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
           <ShutCardsCtx.Provider value={cover?.shutCards ?? NO_SHUT}>
@@ -255,6 +279,8 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
           </ShutCardsCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>
+      {marks && createPortal(bar.marks, held)}
+      </RowMarksCtx.Provider>
     </RowFoldCtx.Provider>
   );
 }
