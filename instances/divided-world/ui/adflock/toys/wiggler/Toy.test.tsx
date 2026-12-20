@@ -62,14 +62,27 @@ describe('the picture', () => {
     expect(seen).toEqual(new Set([`${-28 * 2}px ${-190 * 2}px`, `${-52 * 2}px ${-190 * 2}px`]));
   });
 
-  test('his feet stand centered under the body: the middle of the head\'s left edge and the last segment\'s right edge', () => {
+  test('his feet stand centered under the body as drawn: the middle of the leftmost edge of any part and the rightmost, folded at a wall or not', () => {
     mount();
-    advance(1000);
-    const parts = [...document.querySelectorAll<HTMLElement>('div.dw-wig-part')];
-    const feet = parts[0]!, headEl = parts.at(-1)!;
-    const bodyLeft = parseFloat(headEl.style.left), bodyRight = parseFloat(seg(4).style.left);
-    expect(parseFloat(feet.style.width)).toBe(80);
-    expect(parseFloat(feet.style.left)).toBeCloseTo((bodyLeft + parseFloat(headEl.style.width) + bodyRight) / 2 - 40, 6);
+    for (const ms of [1000, 3000, 5000, 7000]) {
+      advance(ms === 1000 ? 1000 : 2000);
+      const parts = [...document.querySelectorAll<HTMLElement>('.dw-wig-part')];
+      const feet = parts[0]!;
+      const body = parts.slice(1);
+      const left = Math.min(...body.map((p) => parseFloat(p.style.left))), right = Math.max(...body.map((p) => parseFloat(p.style.left) + parseFloat(p.style.width)));
+      expect(parseFloat(feet.style.width)).toBe(80);
+      expect(parseFloat(feet.style.left), `after ${ms} ms`).toBeCloseTo((left + right) / 2 - 40, 6);
+    }
+  });
+
+  test('a leg with no body over it is clipped away in the feet\'s own columns: folded at a wall the feet carry an inset, and walking straight they carry none', () => {
+    mount();
+    const seen = new Set<string>();
+    for (let i = 0; i < 700; i++) { advance(FRAME); seen.add(document.querySelector<HTMLElement>('div.dw-wig-part')!.style.clipPath); }
+    expect(seen.has('')).toBe(true);
+    const clips = [...seen].filter((c) => c !== '');
+    expect(clips.length).toBeGreaterThan(0);
+    for (const c of clips) expect(c).toMatch(/^inset\(0(px)? \d+px 0(px)? \d+px\)$/);
   });
 
   test('his feet step through the sheet\'s seven frames by the distance walked: a frame every six px', () => {

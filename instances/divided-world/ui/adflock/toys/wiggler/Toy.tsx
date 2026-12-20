@@ -47,7 +47,7 @@ const HEAD_FRAME_MS = 250;
 const clock = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** One part of the picture: its sheet box, where it stands on the stage (left, and bottom over the stage's floor), and which way it faces. */
-interface Part { readonly key: string; readonly box: Box; readonly left: number; readonly bottom: number; /** The way it walks: 1 right, -1 left (the model's `facing`); the sheet's art faces left, which `ART_FACES` turns into the flip. */ readonly facing: 1 | -1; readonly pulse: boolean; readonly z: number }
+interface Part { readonly key: string; readonly box: Box; readonly left: number; readonly bottom: number; /** The way it walks: 1 right, -1 left (the model's `facing`); the sheet's art faces left, which `ART_FACES` turns into the flip. */ readonly facing: 1 | -1; readonly pulse: boolean; readonly z: number; /** The sheet columns of its box that are drawn, when not all of them (the feet, when a leg has no body over it). */ readonly clip?: readonly [number, number] | undefined }
 
 function headBoxOf(l: Look, now: number, reduced: boolean): Box {
   if (l.head === 'annoyed') return ANNOYED_HEAD;
@@ -67,8 +67,9 @@ interface Stand { readonly box: Box; readonly left: number; readonly facing: 1 |
  * down stands on that. A part with no leg under it takes the level of the nearest part that has one (the nearer the head if two are as near), so no gap opens in the body.
  * Then, when `byPixel` (the legs as they are now), by pixel: a segment is a circle and the head has a snout, so a leg under a part's edge can still find no art over it. For each leg that has any part's art over it and that no part's art reaches, the part that needs the least
  * lowering is lowered to reach it (`SILHOUETTE` says where its art ends in the leg's columns). Lowering only ever helps another leg, so one pass over the legs holds for all.
+ * `over` says, for each leg of the frame in the sheet's order, whether any part's art is over it at all: the feet are wider than a body bunched at a wall, and a leg with nothing over it is not drawn (`partsOf` clips it).
  */
-function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number, facing: 1 | -1, byPixel: boolean): number[] {
+function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number, facing: 1 | -1, byPixel: boolean): { readonly bottoms: number[]; readonly over: boolean[] } {
   const at = Math.round(feetLeft);
   const legs = LEGS[frame]!.map((g) => {
     /* The sheet's art faces left; walking right flips the feet, which turns a leg's columns about the box's middle. */
@@ -94,16 +95,18 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
     }
     return best;
   };
-  for (const g of byPixel ? legs : []) {
+  const over = legs.map((): boolean => false);
+  for (const [i, g] of legs.entries()) {
     const ends = parts.map((_, k) => { const r = reach(k, g); return r === null ? null : bottoms[k]! + r; });
     const lowest = Math.min(...ends.map((e) => e ?? Infinity));
+    over[i] = lowest !== Infinity;
     /* The leg's top row is [top - Z, top): the art's lowest pixel is in that row or the one directly above it, or lower. */
-    if (lowest === Infinity || lowest < g.top + Z) continue;
+    if (!byPixel || lowest === Infinity || lowest < g.top + Z) continue;
     let pick = -1;
     ends.forEach((e, k) => { if (e !== null && (pick < 0 || e < ends[pick]!)) pick = k; });
     bottoms[pick] = bottoms[pick]! - (ends[pick]! - (g.top - Z));
   }
-  return bottoms;
+  return { bottoms, over };
 }
 
 /**
@@ -113,16 +116,21 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
 export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, s: number, reduced: boolean): readonly Part[] {
   const pulse = (p: number): boolean => !reduced && l.pulsing.includes(p);
   const boxes: Box[] = [head, ...Array.from({ length: SEGMENTS }, (_, i) => SEGMENT_BOX[l.segments[i]!])];
-  const mid = (body[0]!.x + head[2] * Z + body[SEGMENTS]!.x) / 2;
+  /* The feet are centered on the body as drawn: from the leftmost edge of any part to the rightmost, whichever way he faces and however he is folded at a wall. */
+  const mid = (Math.min(...boxes.map((_, k) => body[k]!.x)) + Math.max(...boxes.map((b, k) => body[k]!.x + b[2] * Z))) / 2;
   const feetLeft = mid - (FEET_W * Z) / 2;
   const stands = boxes.map((box, k): Stand => ({ box, left: body[k]!.x, facing: body[k]!.facing }));
   const walked = Math.abs(s);
-  const now = contactBottoms(reduced ? 0 : frameAt(walked), stands, feetLeft, body[0]!.facing, true);
-  const bottoms = now.map((b, k) => (reduced ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing, false)[k]!)));
+  const frame = reduced ? 0 : frameAt(walked);
+  const { bottoms: now, over } = contactBottoms(frame, stands, feetLeft, body[0]!.facing, true);
+  const bottoms = now.map((b, k) => (reduced ? b : Math.min(b, contactBottoms(frameAt(walked - k * LAG_PX), stands, feetLeft, body[0]!.facing, false).bottoms[k]!)));
   const parts: Part[] = [];
   /* In the order a keyboard meets them (segment 1 to 4); each is drawn over the one behind it by its level: the head over the first segment, that over the second, and the feet under all. */
   for (let k = 1; k <= SEGMENTS; k++) parts.push({ key: `s${k}`, box: boxes[k]!, left: body[k]!.x, bottom: bottoms[k]!, facing: body[k]!.facing, pulse: pulse(k), z: SEGMENTS + 1 - k });
-  parts.unshift({ key: 'feet', box: feetBox(reduced ? 0 : frameAt(walked)), left: feetLeft, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
+  /* A leg with no body over it is not drawn: the feet are clipped, in the art's own columns (so the flip does not swap the sides), to the outermost legs that have some. The clip is only on a side that loses a leg. */
+  const first = over.indexOf(true), last = over.lastIndexOf(true);
+  const clip: readonly [number, number] | undefined = first < 0 || (first === 0 && last === over.length - 1) ? undefined : [first > 0 ? LEGS[frame]![first]!.x : 0, last < over.length - 1 ? LEGS[frame]![last]!.x + LEGS[frame]![last]!.w : FEET_W];
+  parts.unshift({ key: 'feet', box: feetBox(frame), clip, left: feetLeft, bottom: FLOOR_H, facing: body[0]!.facing, pulse: false, z: 0 });
   parts.push({ key: 'head', box: head, left: body[0]!.x, bottom: bottoms[0]!, facing: body[0]!.facing, pulse: pulse(0), z: SEGMENTS + 1 });
   return parts;
 }
@@ -131,6 +139,7 @@ export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, s: 
 const sprite = (p: Part, dx = 0, dy = 0): CSSProperties => ({
   left: p.left - dx, bottom: p.bottom - dy, width: p.box[2] * Z, height: p.box[3] * Z, backgroundPosition: `${-p.box[0] * Z}px ${-p.box[1] * Z}px`,
   zIndex: p.z, ['--dw-wig-flip' as string]: p.facing * -1 /* ART_FACES */,
+  ...(p.clip ? { clipPath: `inset(0 ${(p.box[2] - p.clip[1]) * Z}px 0 ${p.clip[0] * Z}px)` } : {}),
 } as CSSProperties);
 
 const SHEET = `url(${SHEET_URL})`;

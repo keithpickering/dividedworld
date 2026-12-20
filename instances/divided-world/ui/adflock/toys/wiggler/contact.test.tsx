@@ -15,7 +15,7 @@ const l0 = look(wiggler(), 0);
 /** A floor wide enough that all five parts walk the same way at once. */
 const FLOOR = 400;
 
-interface Placed { readonly box: Box; readonly left: number; readonly bottom: number; readonly facing: 1 | -1; readonly key: string }
+interface Placed { readonly clip?: readonly [number, number] | undefined; readonly box: Box; readonly left: number; readonly bottom: number; readonly facing: 1 | -1; readonly key: string }
 
 /** The drawn opaque pixels of a part: for each drawn column (stage px, 2 px to a sheet column) the lowest and highest opaque y (px up from the stage's bottom), and a set of its opaque cells. */
 function cells(p: Placed): Map<number, { y: number; h: number }[]> {
@@ -24,6 +24,8 @@ function cells(p: Placed): Map<number, { y: number; h: number }[]> {
   const left = Math.round(p.left);
   for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
     if (px(png, bx + i, by + j)[3] !== 255) continue;
+    /* Columns the toy clips away are not drawn. */
+    if (p.clip && (i < p.clip[0] || i >= p.clip[1])) continue;
     const dx = left + (p.facing === 1 ? bw - 1 - i : i) * Z;
     const y = p.bottom + (bh - 1 - j) * Z;
     for (let d = 0; d < Z; d++) { const col = out.get(dx + d) ?? []; col.push({ y, h: Z }); out.set(dx + d, col); }
@@ -50,7 +52,7 @@ function judge(parts: readonly Placed[], label: string): Verdict {
   const misses: string[] = [];
   for (const leg of legs) {
     const over = leg.cols.filter((x) => lowest.has(x));
-    if (over.length === 0) continue;
+    if (over.length === 0) { misses.push(`${label}: leg at columns ${leg.cols[0]}-${leg.cols.at(-1)} stands bare, with no body over it`); continue; }
     covered++;
     /* The body's lowest pixel in the column is at or below the row directly above the leg's top row (the leg's top row is [top - 2, top)): `y < top + 2`. */
     if (over.some((x) => lowest.get(x)! < leg.top + Z)) touching++;
@@ -90,7 +92,7 @@ describe('the legs touch the body', () => {
     }
   });
 
-  test('bunched at a wall, either wall, a leg that has body over it touches the body', () => {
+  test('bunched at a wall, either wall, every leg touches the body', () => {
     const walls = [...Array.from({ length: 70 }, (_, i) => i), ...Array.from({ length: 70 }, (_, i) => FLOOR + i), ...Array.from({ length: 70 }, (_, i) => 2 * FLOOR - 70 + i), ...Array.from({ length: 70 }, (_, i) => 2 * FLOOR + i)];
     let seen = 0;
     for (const s of walls) {
@@ -175,5 +177,23 @@ describe('which legs are under a part', () => {
     /* Segment 1 spans 70 to 94: the lifted leg is under it and the next leg starts at its right edge, so the segment stands on the lifted leg alone: its top (36) less the overlap (2). */
     const s1 = partsOf(body, l0, CALM_HEADS[0]!, 6, false).find((p) => p.key === 's1')!;
     expect(s1.bottom).toBe(34);
+  });
+});
+
+describe('legs with no body over them are not drawn', () => {
+  const feet = (s: number) => poseAt(s).find((p) => p.key === 'feet')!;
+
+  test('walking straight mid-floor no leg is clipped, and at the right wall, folded to the head\'s width, the legs past the body are', () => {
+    for (const s of [100, 250, 500, 700]) expect(feet(s).clip, `s=${s}`).toBeUndefined();
+    /* Walking left from the right wall at s = 426, in the art's own columns (unflipped): the first three legs (columns 8 to 29) are drawn and the fourth (34 to 37) is not. */
+    expect(feet(426).clip).toEqual([0, 30]);
+  });
+
+  test('the clip keeps the legs that are drawn, whichever way the feet are flipped', () => {
+    const visible = (s: number): number => { const p = feet(s); return cells(p).size; };
+    /* Clipped feet draw fewer columns than the same frame whole. */
+    const whole = cells({ ...feet(426), clip: undefined }).size;
+    expect(visible(426)).toBeLessThan(whole);
+    expect(visible(426)).toBe(whole - 10 * Z);
   });
 });
