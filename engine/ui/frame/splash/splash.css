@@ -375,6 +375,11 @@ html.kb-splash-fs .kb-splash-tb-fs {
   text-overflow: ellipsis;
 }
 
+.kb-splash-tb-drop-arrow {
+  width: calc(var(--kb-splash-rem, 16px) * 0.4375);
+  height: calc(var(--kb-splash-rem, 16px) * 0.25);
+}
+
 .kb-splash-tb-drop {
   flex: none;
   width: calc(var(--kb-splash-rem, 16px) * 1.5);

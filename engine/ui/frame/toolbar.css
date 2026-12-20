@@ -114,6 +114,9 @@
 /* The Address's ▾ and its list of recent pages (AddressField). The list drops below the well, in the toolbar's own white and black. */
 .kb-tb-addr { position: relative; }
 .kb-tb-drop { flex: none; height: 100%; width: 1.5rem; padding: 0; border: 1px solid; border-color: var(--kb-meter-hi) var(--kb-meter-dark) var(--kb-meter-dark) var(--kb-meter-hi); box-shadow: inset -1px -1px 0 var(--kb-meter-lo); background: var(--kb-meter-face); color: inherit; font: inherit; line-height: 1; cursor: default; }
+.kb-tb-drop > span { display: flex; align-items: center; justify-content: center; }
+/* The drawn ▼ (AddressField's DROP), in rem so it grows with the player's text size, as the button does. */
+.kb-tb-drop-arrow { width: .4375rem; height: .25rem; }
 .kb-tb-drop:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
 /* Pressed, as a Windows Classic combo-box button is while its list is down, or while it is held: the border is the dark gray's all round, the inner edge is gone, and the ▾ moves by a pixel. The box is the same 24 by 24. */
 .kb-tb-drop[aria-expanded='true'], .kb-tb-drop:active { border-color: var(--kb-meter-lo); box-shadow: none; }
