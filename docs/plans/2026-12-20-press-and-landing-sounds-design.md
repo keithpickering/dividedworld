@@ -158,6 +158,6 @@ replay it.
 
 ## 6. Open
 
-- The portrait cropper draws board buttons on a glass screen and sounds no glass cue (section 3): a follow-up issue.
+- The portrait cropper draws board buttons on a glass screen and sounds no glass cue (section 3): #2134.
 - A link in a post's words written as a full address of this site leaves the app (the board-click design's Open); it
   stays as it is.
