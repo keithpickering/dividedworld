@@ -120,6 +120,21 @@ describe('the Controls box', () => {
     expect(document.activeElement).toBe(within(lens).getByRole('button', { name: 'All 2' }));
   });
 
+  test('All pressed by a pointer that does not take focus (as Safari\'s does), with focus on a control in the box: the grid opens and focus goes to the panel, never the page', async () => {
+    const lens = await openedTwo();
+    const row = within(lens).getByRole('tablist');
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 330 });
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 700 });
+    fireEvent.scroll(row);
+    const all = await within(lens).findByRole('button', { name: 'All 2' });
+    within(lens).getByRole('button', { name: 'Wash it' }).focus();
+    fireEvent.click(all);
+    await waitFor(() => { expect(lens.querySelector('.kb-lens-kinds')).not.toBeNull(); });
+    expect(within(lens).queryByRole('group', { name: 'Controls' })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(within(lens).getByRole('tabpanel'));
+  });
+
   test('the box going while focus is on the page leaves focus there', async () => {
     const lens = await openedFlipping();
     expect(within(lens).getByRole('group', { name: 'Controls' })).toBeInTheDocument();
