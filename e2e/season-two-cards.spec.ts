@@ -23,7 +23,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-hydra-budget', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-hydra-budget', 'ads-hint', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -933,6 +933,52 @@ test('AdFlock: a drag moves a window by its title bar, and so does an arrow key'
   await page.keyboard.press(way);
   const w2 = await borderBox(top);
   expect(Math.abs(w2.left - w1.left), 'an arrow key moves a focused title bar 20 px, twice here').toBeGreaterThanOrEqual(20);
+});
+
+/**
+ * Poison `ads-hint`: a hint that never shows. The owner's arrow-key hint: a few words on a title bar while it has keyboard focus, in the window's own look, and not while a pointer has pressed it.
+ */
+test('AdFlock: a title bar focused from the keyboard shows that the arrow keys move its window, and one pressed by a pointer does not', async ({ page }) => {
+  await open(page, ADS);
+  await landed(page);
+  /* The defect: the hint is never drawn. Fails at "keyboard focus shows the hint". */
+  await plant(page, 'ads-hint', () => { const s = document.createElement('style'); s.textContent = '.dw-ad-hint { display: none !important; }'; document.head.append(s); }, undefined);
+  const top = windows(page).last();
+  const bar = top.locator('.dw-ad-tb');
+  const hint = bar.locator('.dw-ad-hint');
+  await top.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  /* A pointer's press focuses the bar without showing the ring or the hint. */
+  const b = await borderBox(bar);
+  await page.mouse.click(b.left + 8, (b.top + b.bottom) / 2);
+  expect(await bar.evaluate((el) => el === document.activeElement), 'the press focused the bar').toBe(true);
+  await expect(hint, 'a pointer\'s focus shows no hint').toBeHidden();
+  /* From the keyboard: a key pressed, then focus moved to the bar, is focus-visible. */
+  await page.mouse.click(5, 5);
+  await page.keyboard.press('Shift');
+  await bar.focus();
+  await expect(hint, 'keyboard focus shows the hint').toBeVisible();
+  await expect(hint).toHaveText('Arrow keys move');
+  /* Inside the bar, on one line, and readable on every look's own colors. */
+  const h = await borderBox(hint), b2 = await borderBox(bar);
+  expect(h.left >= b2.left && h.right <= b2.right && h.top >= b2.top && h.bottom <= b2.bottom, 'the hint stands inside the title bar').toBe(true);
+  const looks = await page.evaluate(() => {
+    const lum = (c: string): number => { const [r, g, bl] = (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!; };
+    return ['classic', 'loud', 'chat', 'keygen', 'slick'].map((look) => {
+      const w = document.createElement('div'); w.className = `dw-ad dw-ad-${look}`;
+      const tb = document.createElement('div'); tb.className = 'dw-ad-tb';
+      const s = document.createElement('span'); s.className = 'dw-ad-hint'; s.style.display = 'inline-block'; s.textContent = 'Arrow keys move';
+      tb.append(s); w.append(tb); document.querySelector('.dw-adflock-layer')!.append(w);
+      const cs = getComputedStyle(s);
+      const [a, z] = [lum(cs.color), lum(cs.backgroundColor)];
+      const out = { look, ratio: (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), opaque: !/rgba\(.*, 0\)$|transparent/u.test(cs.backgroundColor) };
+      w.remove();
+      return out;
+    });
+  });
+  for (const l of looks) {
+    expect(l.opaque, `${l.look}: the hint has a background of its own`).toBe(true);
+    expect(l.ratio, `${l.look}: the hint's words against its background`).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 /**
