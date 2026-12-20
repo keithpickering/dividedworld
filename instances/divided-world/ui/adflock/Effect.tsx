@@ -18,7 +18,7 @@
  * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
  * window comes to the front (its level is its place in the list, far under the row's own levels). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
  * decoys: a dodging × leaps to another place twice and closes on the third press (under reduced motion it jumps, where it would slide); a hydra's × closes its window and opens another
- * until the load's `adFlock.spawns` are spent (the only thing they limit), then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action (and a toy's spawn) always opens another window and spends no spawn; once a post holds `SOFT_MOST` windows the earliest-made one that is no toy's, not focused, not the one pressed and already arrived is quietly dropped. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
+ * until the load's `adFlock.spawns` are spent (the only thing they limit), then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action (and a toy's spawn) always opens another window and spends no spawn; once a post holds `SOFT_MOST` windows the earliest-made one that is no toy's, not focused, not the one pressed and already arrived is quietly dropped, and a spawn draws only from the ads that are no toy's. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
  *
  * Privacy. The deal draws on the screen's `random` and on nothing about the post's author, its caster or anyone's reactions.
  */
@@ -52,6 +52,8 @@ const DEFAULTS = { cover: 1.1, most: 9, overhang: 14, spawns: 3 } as const;
  * the focused one, the one just pressed, one still to arrive) the new one is added anyway, so nothing a reader is using is ever taken.
  */
 const SOFT_MOST = 16;
+/** The few words a title bar shows while it has keyboard focus (the owner's answer to the arrow-key hint). */
+const MOVE_HINT = 'Arrow keys move';
 /** A dodging × leaps this many times, and the next press closes. */
 const DODGES = 2;
 
@@ -416,7 +418,10 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     if (!g || ads.length === 0 || (budgeted && spawned.current >= flock.spawns)) return;
     if (budgeted) spawned.current++;
     const r = randomRef.current;
-    const pick = ads[Math.floor(r() * ads.length)]!;
+    /* While the post shows `SOFT_MOST` windows or more, a spawn draws from the ads that are no toy's, which the limit can recycle, so the post holds at the limit (a toy is never recycled from under a reader). A pool of toys alone still draws from them: a press always opens one. */
+    const plain = (wins ?? []).length >= SOFT_MOST ? ads.filter((a) => !a.toy) : ads;
+    const from = plain.length > 0 ? plain : ads;
+    const pick = from[Math.floor(r() * from.length)]!;
     const more = scatter(pick, g.words, g.layer, r);
     const alert = drawAlert(pick, r, lastAlert.current);
     alertRef.current(alert);
@@ -531,6 +536,8 @@ function AdWindow({ win, level, maxH, reduced, still, music, random, spawn, laun
       <div ref={bar} className="dw-ad-tb" role="group" tabIndex={0} aria-label={`${ad.title}, title bar: drag it, or press an arrow key, to move this window`}
         onPointerDown={onBarDown} onPointerMove={onBarMove} onPointerUp={onBarUp} onPointerCancel={onBarUp} onKeyDown={onBarKey}>
         <span id={title} className="dw-ad-title">{ad.title}</span>
+        {/* Shown only while the bar has keyboard focus (adflock.css); a screen reader hears the bar's label, which says the same. */}
+        <span className="dw-ad-hint" aria-hidden="true">{MOVE_HINT}</span>
         <button type="button" className="dw-ad-x" data-tiny={ad.decoy === 'nothanks' ? '' : undefined} aria-label={`Close ${ad.title}`} onClick={(e) => { e.stopPropagation(); onPress(); }}>×</button>
       </div>
       <div className="dw-ad-bd">

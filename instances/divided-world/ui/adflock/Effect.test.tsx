@@ -423,6 +423,18 @@ describe('AdFlock: moving a window', () => {
     expect([leftOf(windows()[0]!), topOf(windows()[0]!)]).toEqual([x, y]);
   });
 
+  test('the title bar carries a hint that the arrow keys move the window, inside the bar and hidden from a screen reader, which hears the bar\'s label', () => {
+    /* Shown only while the bar has keyboard focus (adflock.css, `:focus-visible`), which e2e/season-two-cards.spec.ts reads in a browser. */
+    pool.ads = [ad('plain', null)];
+    mountRow({ settings: { 'adFlock.most': 1 } });
+    const bar = within(windows()[0]!).getByRole('group');
+    const hint = bar.querySelector<HTMLElement>('.dw-ad-hint');
+    expect(hint, 'the hint is in the title bar').not.toBeNull();
+    expect(hint!.textContent).toBe('Arrow keys move');
+    expect(hint!.getAttribute('aria-hidden')).toBe('true');
+    expect(bar.getAttribute('aria-label')).toMatch(/press an arrow key, to move this window$/);
+  });
+
   test('an arrow key never moves a window off the layer', () => {
     pool.ads = [ad('plain', null)];
     mountRow({ settings: { 'adFlock.most': 1 } });
@@ -1601,13 +1613,13 @@ describe('AdFlock: focus when a hydra\'s × closes among more windows than the l
   test('focus goes to the window that followed the hydra, though an older one below it in the list was recycled in the same update', async () => {
     const toy = toyAd('toy');
     pool.ads = [toy];
-    /* What the screen's random draws, set by the test: 0 is the first ad of the pool (the toy), 0.4 the second (plain), 0.9 the third (the hydra). */
+    /* What the screen's random draws, set by the test: below the limit 0 is the first ad of the pool (the toy); at the limit a spawn draws from the ads that are no toy's, where 0.4 and 0 are the plain one and 0.9 the hydra. */
     let pick = 0;
     renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, 'adFlock.most': 1, 'adFlock.spawns': 3 } } as never, chance: { random: () => pick, seed: () => 0 } });
     const button = await within(windows()[0]!).findByRole('button', { name: 'toy spawns' });
     const spawnToy = (): void => { fireEvent.click(button); };
     const added = (act_: () => void): HTMLElement => { const before = windows(); act_(); return windows().find((w) => !before.includes(w))!; };
-    /* Toys past the limit, which recycles none of them. */
+    /* Toys past the limit, which recycles none of them: the pool is the toy alone, so a spawn at the limit still draws it. */
     while (windows().length < 17) spawnToy();
     pool.ads.push(ad('p', null), ad('h', 'hydra'));
     pick = 0.4;
@@ -1622,7 +1634,7 @@ describe('AdFlock: focus when a hydra\'s × closes among more windows than the l
     const x = closeOf(hydra);
     x.focus();
     expect(hydra.contains(document.activeElement)).toBe(true);
-    /* The × closes the hydra and opens a toy; the plain window, no longer focused, is the earliest-made one that may go, and it stood below the hydra. */
+    /* The × closes the hydra and opens another plain window; the first plain window, no longer focused, is the earliest-made one that may go, and it stood below the hydra. */
     fireEvent.click(x);
     expect(windows().includes(plain), 'the plain window was recycled').toBe(false);
     expect(windows().includes(hydra)).toBe(false);
@@ -1654,7 +1666,7 @@ describe('AdFlock: a toy\'s spawn and the soft limit', () => {
     expect(windows().includes(first)).toBe(true);
   });
 
-  test('a toy window survives the limit among plain ones, and the plain ones go', async () => {
+  test('a toy window survives the limit among plain ones, and the plain ones go; once the post shows 16, a spawn draws no toy, so the post holds 16', async () => {
     vi.useFakeTimers();
     pool.ads = [toyAd('toy'), ad('p', null)];
     mountArea({ settings: { 'adFlock.most': 2, 'adFlock.spawns': 0 } });
@@ -1665,17 +1677,20 @@ describe('AdFlock: a toy\'s spawn and the soft limit', () => {
     const isToy = (w: HTMLElement): boolean => w.getAttribute('data-size') === 'large';
     const seenToys = new Set<HTMLElement>([toy]);
     let last = plain;
+    let atLimit = 0;
     for (let n = 0; n < 40; n++) {
+      const before = windows();
       fireEvent.click(cta(last));
+      const made = windows().find((w) => !before.includes(w))!;
+      /* The owner's answer to question 26: a spawn made while the post shows 16 windows draws from the ads that are no toy's. */
+      if (before.length >= 16) { atLimit++; expect(isToy(made), `press ${n + 1}, at ${before.length} windows, drew a toy`).toBe(false); }
       for (const w of windows()) if (isToy(w)) seenToys.add(w);
       last = windows().filter((w) => !isToy(w)).pop() ?? last;
     }
-    expect(windows().length, 'the post settles at the limit or above it, never below').toBeGreaterThanOrEqual(16);
+    expect(atLimit, 'most presses were made at the limit').toBeGreaterThan(20);
     for (const t of seenToys) expect(windows().includes(t), 'no toy is ever recycled').toBe(true);
-    /* The seeded draws made 20 toys (and they number more than the limit); every plain window but the newest, the one the last press opened, was recycled as the 40 presses went. */
-    expect(seenToys.size, 'the seed draws 20 toys').toBe(20);
-    expect(windows().filter((w) => !isToy(w)).length, 'one plain window is left: the newest').toBe(1);
-    expect(windows().length, 'every toy and that one plain window').toBe(21);
+    expect(seenToys.size, 'toys were drawn below the limit').toBeGreaterThan(1);
+    expect(windows().length, 'the post holds at the limit').toBe(16);
   });
   const cta = (w: HTMLElement): HTMLElement => within(w).getByRole('button', { name: /^Cta / });
 });
