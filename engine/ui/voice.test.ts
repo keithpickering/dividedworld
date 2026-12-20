@@ -6,14 +6,20 @@ import { systemStrings } from './voice.ts';
 
 const HERE = import.meta.dirname;
 
+/* A test's own file, or a test double (`test-*`, as tools/check-mutants.mjs's DOUBLES names them), is no screen: a player never reads it. */
+const isScreen = (name: string) => /\.tsx?$/u.test(name) && !/\.test\.tsx?$|^test-/u.test(name);
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
     if (e.isDirectory()) return e.name === 'admin' || e.name === 'node_modules' ? [] : sources(path);
-    /* A test's own file, or a test double (`test-*`, as tools/check-mutants.mjs's DOUBLES names them), is no screen: a player never reads it. */
-    return /\.tsx?$/u.test(e.name) && !/\.test\.tsx?$|^test-/u.test(e.name) ? [path] : [];
+    return isScreen(e.name) ? [path] : [];
   });
 }
+
+test('the scan reads a screen and passes over a test and a test double, and a screen whose name only holds test- is still read', () => {
+  assert.deepEqual(['Frame.tsx', 'voice.ts', 'Frame.test.tsx', 'test-frame.tsx', 'test-play.tsx', 'contest-play.tsx', 'notes.md'].filter(isScreen), ['Frame.tsx', 'voice.ts', 'contest-play.tsx']);
+});
 
 test('the scan finds a planted "The System" in a string, a template, JSX text and a JSX attribute (aria-label, title), and not in a comment', () => {
   const planted = [
