@@ -11,7 +11,7 @@
  * `solid` draws the face as the kind's solid fill with no filter (`data-kb-solid`, base.css), for a pane that stands over something that is not air: its edge and its
  * cut are a pane's, and its text is judged by the guards on the kind's `solidWorst`.
  *
- * It registers with the light (light.ts) for its life unless it says `live={false}` (the hand's drawer is one only while the hand is open, and on the Phone board's sheet), so every pane is live: a glass page's, an overlay's, a float's and the hand's
+ * It registers with the light (light.ts) for its life unless it says `live={false}` (the hand's drawer, which draws nothing, never is, nor is the Phone board's sheet's foot, whose face lies under its smoke; the sheet's heading slab is, while the hand is open), so every other pane is live: a glass page's, an overlay's, a float's and the hand's
  * drawer's. The light writes the pane's own `--kb-light-x` and `--kb-light-y`, never the root's; where there is no light (touch, reduced
  * motion, the pointer out of the window) the styles' resting place stands.
  */

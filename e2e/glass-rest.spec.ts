@@ -511,12 +511,14 @@ test('the picker over-art judgment finds a kind that stands over art and does no
 /*
  * The HUD's and the hand's glass buttons (the glass screens plan, Task 8, from step 2a's "Between 2a and 2b": the hand's Vending Machine link and the front door's Sign in and Register were
  * listed as possibly standing over art). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at 1440 and on a phone: the front
- * door's two buttons stand over the HUD's own ground (the bar, `.kb-hud-ground`) and the board page behind it, the phone sheet's Close and Vending Machine link stand over the sheet's pane,
- * so none of them stands over art (`[data-kb-art]`, a card, a post's picture) and none carries `data-kb-over`. The test names the four, so a control that moved onto art is judged here.
+ * door's two buttons stand over the HUD's own ground (the bar, `.kb-hud-ground`) and the board page behind it, the phone sheet's Vending Machine link stands over the sheet's foot,
+ * so none of them stands over art (`[data-kb-art]`, a card, a post's picture) and none carries `data-kb-over`. The phone sheet's Close stands over the board itself (the sheet draws no
+ * ground there, the owner's note of 2026-12-20), so it is the one that says `data-kb-over`, and still stands over no art. The test names them, so a control that moved onto art is judged here.
  */
+const OVER_THE_BOARD = ['Close the hand'];
 const HUD_SCREENS = ['The HUD, signed out', 'The hand, open', "The HUD, on the Main board's moment"] as const;
 for (const [label, viewport] of SIZES) {
-  test(`at ${label} the HUD's and the hand's glass buttons stand over a pane or the HUD's ground, never art, and carry no data-kb-over`, async ({ page }) => {
+  test(`at ${label} the HUD's and the hand's glass buttons stand over a pane, the HUD's ground or the board, never art, and only those over the board carry data-kb-over`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(viewport);
     const seen = new Set<string>();
@@ -543,7 +545,7 @@ for (const [label, viewport] of SIZES) {
         if (f === null) continue;
         seen.add(f.who);
         if (f.art) wrong.push(`${name}: "${f.who}" stands over art`);
-        if (f.over) wrong.push(`${name}: "${f.who}" says data-kb-over though it stands over ${f.stands.join(' and ') || 'no art'}`);
+        if (f.over !== OVER_THE_BOARD.includes(f.who)) wrong.push(f.over ? `${name}: "${f.who}" says data-kb-over though it stands over ${f.stands.join(' and ') || 'no art'}` : `${name}: "${f.who}" stands over the board and does not say data-kb-over`);
       }
     }
     for (const name of viewport.width === 390 ? ['Close the hand', 'Vending Machine', 'Sign in'] : ['Sign in']) expect([...seen], `the test judged "${name}"`).toContain(name);
@@ -608,10 +610,11 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
- * The phone hand's sheet scrolls (overflow auto) and its Pane's face is absolute over the first screenful, so at large text a row below the fold stood on bare board
- * (the Task 8 review). Measured: the face does scroll away, but the sheet element itself (`.kb-glass`) carries the glass's ground, which does not scroll, at 90%. At 390 by 500 and 200% text the sheet is scrolled to its foot, and the point behind its last row is read.
+ * The phone hand's sheet scrolls (overflow auto), so at large text a row below the fold once stood on bare board (the Task 8 review). The sheet now draws no ground
+ * of its own (the owner's note of 2026-12-20): its last rows, the line and the Vending Machine link, stand in its foot, a pane whose face and smoke are its own box and
+ * scroll with it. At 390 by 500 and 200% text the sheet is scrolled to its foot, and the foot's face and smoke are read behind its last row.
  */
-test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on the sheet own ground, the face having scrolled away', async ({ page }) => {
+test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on its foot\'s own face and smoke', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto('/settings');
@@ -622,14 +625,19 @@ test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on 
     const d = document.querySelector<HTMLElement>('.kb-hand-drawer')!;
     d.scrollTop = d.scrollHeight;
     const last = d.querySelector('.kb-hand-vending')!.getBoundingClientRect();
-    const face = d.querySelector('.kb-glass-pane-face')!.getBoundingClientRect();
-    const bg = getComputedStyle(d).backgroundColor;
-    return { scrolls: d.scrollHeight > d.clientHeight, lastBottom: last.bottom, faceBottom: face.bottom, top: d.getBoundingClientRect().top, bg };
+    const foot = d.querySelector('.kb-hand-foot')!;
+    const face = foot.querySelector(':scope > .kb-glass-pane-face')!.getBoundingClientRect();
+    const smoke = foot.querySelector(':scope > .kb-smoke')!.getBoundingClientRect();
+    const ground = getComputedStyle(foot.querySelector(':scope > .kb-smoke > .kb-smoke-ground')!).backgroundColor;
+    return { scrolls: d.scrollHeight > d.clientHeight, last: { top: last.top, bottom: last.bottom }, face: { top: face.top, bottom: face.bottom }, smoke: { top: smoke.top, bottom: smoke.bottom }, ground };
   });
   expect(r.scrolls, 'the sheet scrolls here').toBe(true);
-  expect(r.faceBottom, 'the pane\'s face has scrolled off the last row').toBeLessThan(r.lastBottom);
-  const m = /rgba?\(([^)]+)\)/u.exec(r.bg)!;
-  expect(Number((m[1]!.split(/[\s,/]+/).filter(Boolean)[3] ?? 1)), `the sheet's own ground (${r.bg}) is the glass's 90%, not bare board`).toBeGreaterThanOrEqual(0.9);
+  for (const [name, box] of [['face', r.face], ['smoke', r.smoke]] as const) {
+    expect(box.top, `the foot's ${name} starts above the last row`).toBeLessThanOrEqual(r.last.top);
+    expect(box.bottom, `the foot's ${name} reaches past the last row`).toBeGreaterThanOrEqual(r.last.bottom);
+  }
+  const m = /rgba?\(([^)]+)\)/u.exec(r.ground)!;
+  expect(Number((m[1]!.split(/[\s,/]+/).filter(Boolean)[3] ?? 1)), `the foot's smoke ground (${r.ground}) is opaque, not bare board`).toBeGreaterThanOrEqual(0.9);
 });
 
 /*

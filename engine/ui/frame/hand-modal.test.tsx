@@ -109,6 +109,22 @@ describe('the hand\'s drawer and the light on the Main layout', () => {
     setup();
     await userEvent.click(await handButton());
     expect(register.mock.calls.some(([el]) => el === document.querySelector('.kb-hand-drawer'))).toBe(false);
+    expect(register.mock.calls.some(([el]) => (el as Element | null)?.matches?.('.kb-hand-foot, .kb-hand-head-chip')), 'nor are the sheet\'s foot and heading chip, which the Main board does not draw').toBe(false);
+    register.mockRestore();
+  });
+});
+
+describe('the phone sheet\'s heading chip and foot and the light', () => {
+  test('the chip is a receiver only while the hand is open; the foot, whose face lies under its smoke, never is', async () => {
+    phone();
+    const register = vi.spyOn(light, 'register');
+    setup();
+    const hand = await handButton();
+    const parts = () => register.mock.calls.map(([el]) => el as Element).filter((el) => el.matches('.kb-hand-foot, .kb-hand-head-chip'));
+    expect(parts()).toEqual([]);
+    await userEvent.click(hand);
+    expect(parts().some((el) => el.matches('.kb-hand-foot')), 'the foot').toBe(false);
+    expect(parts().some((el) => el.matches('.kb-hand-head-chip')), 'the heading chip').toBe(true);
     register.mockRestore();
   });
 });
@@ -130,7 +146,7 @@ describe('an empty hand and the light', () => {
 });
 
 describe('the phone sheet and the light as it closes', () => {
-  test('the drawer is a receiver while the hand is open and through the sheet\'s exit, and is taken off when the exit ends', async () => {
+  test('the sheet\'s heading slab is a receiver while the hand is open and through the sheet\'s exit, and is taken off when the exit ends; the drawer, which draws nothing, never is', async () => {
     phone();
     document.documentElement.setAttribute('data-kb-motion', 'full');
     const off = vi.fn();
@@ -138,10 +154,11 @@ describe('the phone sheet and the light as it closes', () => {
     setup();
     const hand = await handButton();
     const drawer = () => document.querySelector('.kb-hand-drawer')!;
-    const mine = () => register.mock.calls.filter(([el]) => el === drawer()).length;
+    const mine = () => register.mock.calls.filter(([el]) => el === drawer().querySelector('.kb-hand-head-chip')).length;
     expect(mine()).toBe(0);
     await userEvent.click(hand);
     expect(mine()).toBe(1);
+    expect(register.mock.calls.some(([el]) => el === drawer()), 'the drawer itself').toBe(false);
     const unregistered = () => off.mock.calls.length;
     const before = unregistered();
     runs.length = 0;
@@ -572,7 +589,7 @@ describe('the hand on the Phone board', () => {
   /* A press with no pointer, as a keyboard or a reader makes it: it acts on the card whether or not it is in the middle. */
   const activate = (el: HTMLElement) => fireEvent.click(el, { detail: 0 });
 
-  test('the drawer is a Pane, solid, uncut and live to the light, and its Close and its Vending Machine link are GlassButtons', async () => {
+  test('the drawer is a Pane, solid and uncut, and its Close and its Vending Machine link are GlassButtons', async () => {
     phone();
     setup();
     await userEvent.click(await handButton());
@@ -589,21 +606,82 @@ describe('the hand on the Phone board', () => {
     expect(within(dialog).getByRole('link', { name: 'Vending Machine' })).toHaveClass('kb-glass-button');
   });
 
+  test('the sheet has no ground of its own: the heading leans on a solid slab, Close says it stands over the board, and only the foot is glass, on the hand\'s smoke', async () => {
+    phone();
+    setup();
+    await userEvent.click(await handButton());
+    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
+    expect(dialog.querySelector(':scope > .kb-smoke'), 'the drawer draws no smoke behind the cards').toBeNull();
+    const chip = dialog.querySelector('.kb-hand-bar > .kb-hand-head-chip')!;
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveClass('kb-glass-pane');
+    expect(chip).toHaveAttribute('data-kb-pane', 'slab');
+    expect(chip).toHaveAttribute('data-kb-cut', 'none');
+    expect(chip).toHaveAttribute('data-kb-solid');
+    expect(within(chip as HTMLElement).getByRole('heading', { level: 2 })).toHaveTextContent(/^Hand · 3$/u);
+    expect(within(dialog).getByRole('button', { name: 'Close the hand' })).toHaveAttribute('data-kb-over');
+    const foot = dialog.querySelector<HTMLElement>(':scope > .kb-hand-foot')!;
+    expect(foot).not.toBeNull();
+    expect(foot).toHaveClass('kb-glass-pane');
+    expect(foot).toHaveAttribute('data-kb-solid');
+    expect(foot.querySelector(':scope > .kb-smoke[data-kb-surface="hand"]'), 'the foot holds the hand\'s smoke').not.toBeNull();
+    expect(within(foot).getByRole('link', { name: 'Vending Machine' })).toBeInTheDocument();
+    expect(foot.querySelector('.kb-hand-says')).not.toBeNull();
+    expect(foot.contains(dialog.querySelector('.kb-hand-cards')), 'the cards stand clear of the foot').toBe(false);
+  });
+
+  test('a press on the bare board along the row of cards closes the hand, as a press beside the sheet\'s other parts does; a press on a card does not', async () => {
+    phone();
+    setup();
+    await userEvent.click(await handButton());
+    const row = dialog().querySelector<HTMLElement>('.kb-hand-cards')!;
+    fireEvent.click(row.querySelector('li')!);
+    expect(dialog(), 'a press on a card\'s own box').toBeInTheDocument();
+    fireEvent.click(row);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Your hand' })).toBeNull());
+    expect(await handButton()).toHaveFocus();
+  });
+
+  test('on the Main board the foot is no box: a refusal in it stands on the drawer\'s grid, and its face, edge and smoke are not drawn', () => {
+    const css = readFileSync('engine/ui/frame/frame.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(css).toMatch(/:where\(:root:not\(\[data-kb-layout='phone'\]\)\) \.kb-hand-foot \{\s*display:\s*contents;\s*\}/u);
+    for (const part of ['.kb-glass-pane-face', '.kb-glass-pane-edge', '.kb-smoke']) expect(css).toContain(`:where(:root:not([data-kb-layout='phone'])) .kb-hand-foot > ${part}`);
+  });
+
+  test('the sheet\'s rules: the drawer draws no ground, face or edge on the phone; the foot reaches through its padding to the shoulder line; presses beside the parts reach the backdrop', () => {
+    const css = readFileSync('engine/ui/frame/frame.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const body = (selector: string) => {
+      const at = css.indexOf(`${selector} {`);
+      return at < 0 ? '' : css.slice(at, css.indexOf('}', at));
+    };
+    const sheet = body(":where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane");
+    expect(sheet).toMatch(/background:\s*transparent;/u);
+    expect(sheet).not.toMatch(/border-top:/u);
+    expect(sheet).toMatch(/pointer-events:\s*none;/u);
+    expect(css).toMatch(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-hand-drawer > \.kb-glass-pane-face,\s*:where\(:root\[data-kb-layout='phone'\]\) \.kb-hand-drawer > \.kb-glass-pane-edge \{\s*display:\s*none;/u);
+    const foot = body(":where(:root[data-kb-layout='phone']) .kb-hand-foot");
+    expect(foot).toMatch(/margin-bottom:\s*calc\(-1 \* \(var\(--tab-h\) \+ var\(--kb-glass-space-m\)\)\);/u);
+    expect(foot).toMatch(/padding-bottom:\s*calc\(var\(--tab-h\) \+ var\(--kb-glass-space-m\)\);/u);
+    expect(foot).toMatch(/border-top:\s*var\(--kb-glass-line-edge\) solid var\(--kb-glass-edge-hi\);/u);
+    /* Each part takes its own presses again. */
+    expect(css).toMatch(/:where\(:root\[data-kb-layout='phone'\]\) :is\(\.kb-hand-head-chip, \.kb-hand-close, \.kb-hand-cards, \.kb-hand-empty, \.kb-hand-foot\) \{\s*pointer-events:\s*auto;/u);
+  });
+
   test('the drawer is a Pane, whose own class would lift its desk rule over `[hidden]`, so the hidden rule names the pane too (a closed drawer shows no fan)', () => {
     const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
     expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\[hidden\]\s*\{\s*display:\s*none;/u);
     expect(css).toMatch(/\.kb-hand-drawer\.kb-glass-pane\s*\{\s*position:\s*fixed;/u);
   });
 
-  test('the drawer is a light receiver only while the hand is open on the phone sheet, and none on the Main layout', async () => {
+  test('the drawer, which draws nothing on the phone either, is never a light receiver there: its heading slab is (the light, below)', async () => {
     const register = vi.spyOn(light, 'register');
     phone();
     setup();
     const hand = await handButton();
     const drawerEl = () => document.querySelector('.kb-hand-drawer');
-    expect(register.mock.calls.some(([el]) => el === drawerEl())).toBe(false);
     await userEvent.click(hand);
-    expect(register.mock.calls.some(([el]) => el === drawerEl())).toBe(true);
+    expect(register.mock.calls.some(([el]) => el === drawerEl())).toBe(false);
+    expect(register.mock.calls.some(([el]) => el === drawerEl()!.querySelector('.kb-hand-head-chip'))).toBe(true);
     register.mockRestore();
   });
 

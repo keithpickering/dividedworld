@@ -69,19 +69,19 @@ async function judgeScreen(page: Page, name: string): Promise<string[]> {
   /*
    * A sheet that scrolls itself is read at its top and at its end. Its only cut is along its foot, and scrolling moves what it holds up and away from the foot: a
    * control the cut covers at the top may lie below the fold, where the reader scrolls to it, and the end is the furthest from the cut it can stand, where the
-   * sheet's padding holds the last part clear. So a cut control is read at the end, and every other fault at the top, as on any page.
+   * foot's padding (within the sheet's) holds the last part clear. So a cut control is read at the end, and every other fault at the top, as on any page.
    */
   await scrollSheet(page, 'end');
   const atEnd = await judge();
   return [...atTop.filter((f) => cutControl(f) === null), ...atEnd.filter((f) => cutControl(f) !== null)];
 }
 
-/* The sheet's padding is what stands its last part clear of the tab's cut at the scroll's end: without it the Vending Machine button is under the cut at every scroll, and is named. */
+/* The foot's padding is what stands the sheet's last part clear of the tab's cut at the scroll's end (the foot reaches down through the sheet's own padding, frame.css): without it the Vending Machine button is under the cut at every scroll, and is named. */
 test('a control the phone hand sheet\'s cut covers at every scroll is named as cut', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setTextSize(page, 200);
   await open(page, SCREENS.find((x) => x.name === 'The hand, open')!);
-  await page.addStyleTag({ content: ":where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane { padding-bottom: 0 !important; }" });
+  await page.addStyleTag({ content: ":where(:root[data-kb-layout='phone']) .kb-hand-foot { padding-bottom: 0 !important; }" });
   expect(await judgeScreen(page, 'The hand, open, its padding taken away')).toContainEqual(expect.stringMatching(/^cut control: .*kb-hand-vending.*, its box at .* is cut off by /u));
 });
 

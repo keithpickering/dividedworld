@@ -1,8 +1,10 @@
 /**
  * What is in the hand's drawer (the HUD opens it; engine/ui/frame/Hud.tsx): the player's cards as
  * postcards, each a button by its name ("Stick Around, Sweet postcard"), and, on the Phone board's
- * sheet, the heading with the count, the line that says what the card in view does, and the
- * Vending Machine link. The Main board's layout shows only the cards, on the arc that rises through
+ * sheet, the heading with the count on a leaning slab of glass, the line that says what the card in
+ * view does, and the Vending Machine link. The sheet draws no ground of its own, so the cards stand
+ * over the board; the line and the link stand in its foot, the one pane that holds the hand's smoke
+ * (frame.css). The Main board's layout shows only the cards, on the arc that rises through
  * the HUD's seam (engine/ui/cards/arc.ts says where each one stands; the hand-arc design, section 2);
  * the sheet's other parts are hidden there by its stylesheet, not left out, so one drawer serves
  * both layouts.
@@ -59,6 +61,7 @@ import { PackOpening } from '../vending/PackOpening.tsx';
 import { packSize } from '../vending/machine-words.ts';
 import { Layers } from '../glass/layer.tsx';
 import { Pane } from '../glass/Pane.tsx';
+import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { useBoard } from '../glass/useBoard.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Postcard, cardLabel } from './Postcard.tsx';
@@ -121,13 +124,17 @@ export interface HandProps {
   readonly opening?: string | null;
   /** Whether the sheet is shown. The HUD keeps the Hand mounted while its drawer is hidden, where nothing has a layout, so the phone measures, centers and poses when this becomes true. A Hand rendered alone is open. */
   readonly open?: boolean;
+  /** On the Phone board: whether the sheet's panes that show the light (the heading's slab, the empty line) take it: while the sheet is open and through its exit. Left out, while `open`. */
+  readonly lit?: boolean;
 }
 
-export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = null, playing = null, onPick, onClose, vendingHref, instant = false, opening = null, open = true }: HandProps) {
+export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = null, playing = null, onPick, onClose, vendingHref, instant = false, opening = null, open = true, lit = open }: HandProps) {
   const idBase = useId();
   /* The Main board's layout stands full-size cards on the arc; the Phone board's sheet holds smaller ones in a row. */
   const { board } = useBoard();
   const main = board === 'main';
+  /* The hand's smoke draws its recipe's calm under the foot's words (useSurfaceStyle, engine/ui/glass/Smoke.tsx). */
+  const calm = useSurfaceStyle('hand');
   const { api, instance, ui } = useKayfa();
   const names = useRefusalNames();
   const own = useSealedPacks(given === undefined, held);
@@ -411,13 +418,16 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   return (
     <>
       <div className="kb-hand-bar">
-        <h2 className="kb-hand-head kb-glass-display">Hand <CalmRegion as="span" className="kb-hand-head-count kb-num">· {count}</CalmRegion></h2>
-        <GlassButton size="s" className="kb-hand-close" aria-label="Close the hand" onClick={onClose}>
+        {/* The heading leans on a slab of its own, as a glass page's title does, and stands over the board, so the slab is solid; Close stands over the board too and says so. */}
+        <Pane kind="slab" solid cut="none" live={!main && lit} className="kb-hand-head-chip">
+          <h2 className="kb-hand-head kb-glass-display">Hand <span className="kb-hand-head-count kb-num">· {count}</span></h2>
+        </Pane>
+        <GlassButton size="s" className="kb-hand-close" aria-label="Close the hand" onClick={onClose} data-kb-over="">
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3 L13 13 M13 3 L3 13" /></svg>
         </GlassButton>
       </div>
       {shown === 0 ? (
-        <Pane as="p" solid cut="none" live={open} className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</Pane>
+        <Pane as="p" solid cut="none" live={main ? open : lit} className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</Pane>
       ) : (
         <ul
           className="kb-hand-cards"
@@ -429,6 +439,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
           onTouchMove={main ? undefined : onTouchMove}
           onTouchEnd={main ? undefined : onTouchEnd}
           onTouchCancel={main ? undefined : onTouchEnd}
+          /* On the phone the row stands over the board with no ground of its own, so a press on it beside the cards is a press on the board, which closes the hand as a press beside the sheet's other parts does (frame.css). A swipe makes no click. */
+          onClick={main ? undefined : (e) => { if (e.target === e.currentTarget) onClose(); }}
         >
           {sealed.map((p, i) => {
             const key = packKey(p);
@@ -522,19 +534,24 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
           })}
         </ul>
       )}
-      {shown > 0 && (refusal !== null || inView || packInView) && (
-        /* refusal-line: shows sentence() itself */
-        <CalmRegion as="p" className="kb-hand-says" {...(refusal !== null ? { role: 'alert', 'data-kb-refusal': '' } : {})}>
-          {refusal !== null
-            ? sentence(refusal, names)
-            : packInView
-              ? <><b>{nameOf(packInView)}.</b> Sealed. Press it to open it{rulesOf(packInView) ? `: its ${packSize(rulesOf(packInView)!)} cards go into your hand` : ''}.</>
-              : inView && armed === inView.key
-                ? <>{inView.name} is armed. Every post it can land on now shows a dashed <b>+ mark</b> beside its date, named Play {inView.name} on that post. Press it to play {inView.name} there.</>
-                : inView ? <><b>{inView.name}.</b> {inView.summary}</> : null}
-        </CalmRegion>
-      )}
-      <CalmRegion className="kb-hand-vending"><ButtonRow align="center"><GlassButton to={vendingHref}>Vending Machine</GlassButton></ButtonRow></CalmRegion>
+      {/* The foot is the sheet's one glass: the hand's smoke behind the line and the Vending Machine link, down to the shoulders (frame.css). The Main board draws none of it but a refusal. Its face lies under the smoke's opaque ground, so the light would show nothing on it: it takes none. */}
+      <Pane solid cut="none" live={false} className="kb-hand-foot" style={calm}>
+        <Smoke surface="hand" loop>
+          {shown > 0 && (refusal !== null || inView || packInView) && (
+            /* refusal-line: shows sentence() itself */
+            <CalmRegion as="p" className="kb-hand-says" {...(refusal !== null ? { role: 'alert', 'data-kb-refusal': '' } : {})}>
+              {refusal !== null
+                ? sentence(refusal, names)
+                : packInView
+                  ? <><b>{nameOf(packInView)}.</b> Sealed. Press it to open it{rulesOf(packInView) ? `: its ${packSize(rulesOf(packInView)!)} cards go into your hand` : ''}.</>
+                  : inView && armed === inView.key
+                    ? <>{inView.name} is armed. Every post it can land on now shows a dashed <b>+ mark</b> beside its date, named Play {inView.name} on that post. Press it to play {inView.name} there.</>
+                    : inView ? <><b>{inView.name}.</b> {inView.summary}</> : null}
+            </CalmRegion>
+          )}
+          <CalmRegion className="kb-hand-vending"><ButtonRow align="center"><GlassButton to={vendingHref}>Vending Machine</GlassButton></ButtonRow></CalmRegion>
+        </Smoke>
+      </Pane>
       {opened && (
         /* The reveal is a layer of its own; the drawer's keys (the phone's Tab trap) are not its. */
         <div style={{ display: 'contents' }} onKeyDown={(e) => e.stopPropagation()}>

@@ -1566,14 +1566,15 @@ button.kb-hud-secret:hover {
  * the hand button (engine/ui/cards/arc.ts: one to three kinds stand at the board's -11, -1 and 10
  * degrees, 150 by 225 each, more spread left in rows): the region is the
  * HUD's own box, on the HUD's own grid, so the cards stand over the hand button wherever the
- * button stands, and it takes no click but the cards'. Its sheet parts (the smoke, the heading
- * and Close, the line, the Vending Machine link) are the Phone board's and are not drawn there;
+ * button stands, and it takes no click but the cards'. Its sheet parts (the heading and Close,
+ * the foot's smoke, the line, the Vending Machine link) are the Phone board's and are not drawn there;
  * the cards are reached by Tab and the hand closes with Esc, and the hand button.
  *
- * On the Phone board's layout it is the board's sheet: the `hand` smoke, 364px under a ruled seam
- * above the HUD, its close a 48px icon at the top right, a heading with the count, the cards in a
- * row, one line saying what the card in view does and the Vending Machine link. Its type is the
- * phone's, so every rule for it is under the Phone board's mark.
+ * On the Phone board's layout it is the board's sheet, which draws no ground of its own: the board stays in view behind it (the
+ * owner's note of 2026-12-20). A heading with the count leans on a slab of glass at the top left, as a glass page's title does, its
+ * close a 48px icon at the top right, the cards in a row over the board, and under them the foot, the sheet's one glass: the `hand`
+ * smoke under a ruled edge, holding one line saying what the card in view does and the Vending Machine link, down to the HUD's
+ * shoulders. Its type is the phone's, so every rule for it is under the Phone board's mark.
  */
 /* Beats the drawer's own `display: grid` below, which the pane's class lifts above the attribute's rule. */
 .kb-hand-drawer.kb-glass-pane[hidden] {
@@ -1602,11 +1603,18 @@ button.kb-hud-secret:hover {
 
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer > .kb-glass-pane-face,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer > .kb-glass-pane-edge,
-:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer > .kb-smoke,
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-foot > .kb-glass-pane-face,
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-foot > .kb-glass-pane-edge,
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-foot > .kb-smoke,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-bar,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-says,
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-vending {
   display: none;
+}
+
+/* The foot draws nothing on the Main board; a refusal in it stands on the drawer's grid as if the foot were not there (the refusal's rule, below). */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-foot {
+  display: contents;
 }
 
 /*
@@ -1849,11 +1857,14 @@ button.kb-hud-secret:hover {
   left: 0;
   right: 0;
   /*
-   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the HUD's top less the tab's 24px, so no
-   * strip of the page shows under it beside the tab; its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
+   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its box comes down to the shoulder line, the HUD's top less the tab's 24px, and its foot's
+   * ground with it, so no strip of the page shows under the foot beside the tab; its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
    * on the drawer too, since the drawer is a sibling of the HUD's section and inherits nothing from it): the sheet keeps the two shoulders and gives up the
    * tab, which stands in front of it. What it holds ends the tab's height plus the glass's medium space above the tab's top, so the Vending Machine button
-   * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins.
+   * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins. The sheet's own box
+   * draws nothing (no ground, face, edge or seam) and takes no press: the foot, which reaches down through that padding, is its glass (below), and a press on the
+   * board between its parts falls through to the backdrop, which closes the hand as a press above the sheet does. The row of cards takes its presses for its swipe,
+   * and a press on it beside the cards closes the hand too (Hand.tsx).
    */
   bottom: calc(var(--kb-hud-measured, 124px) - var(--tab-h));
   z-index: 31;
@@ -1866,17 +1877,24 @@ button.kb-hud-secret:hover {
   height: auto;
   max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px - var(--kb-glass-space-m));
   overflow: auto;
-  /* chamfer: border drawn on the cut by none needed: the sheet's one border is its top edge, and this polygon cuts only its foot, where the HUD's tab stands in front of the notch with its own seam */
+  /* chamfer: border drawn on the cut by none needed: the sheet's one border is its foot's top edge, and this polygon cuts only the sheet's foot, where the HUD's tab stands in front of the notch with its own seam */
   clip-path: polygon(
     0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100%
   );
-  /* The sheet's top edge, where the phone has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
-  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+  /* No ground of its own (the glass's default, base.css), and no press: the board shows and takes nothing between the parts (the backdrop has it). */
+  background: transparent;
+  pointer-events: none;
 }
 
-/* The pane's own ring would draw a second edge round a sheet that is the window's whole width; its face, which the light touches, stays. */
+/* The sheet's own face and ring are not drawn; the foot and the heading's slab are panes of their own. */
+:where(:root[data-kb-layout='phone']) .kb-hand-drawer > .kb-glass-pane-face,
 :where(:root[data-kb-layout='phone']) .kb-hand-drawer > .kb-glass-pane-edge {
   display: none;
+}
+
+/* Each part takes its own presses again: the slab, Close, the row of cards (a swipe anywhere along it), the empty line and the foot. */
+:where(:root[data-kb-layout='phone']) :is(.kb-hand-head-chip, .kb-hand-close, .kb-hand-cards, .kb-hand-empty, .kb-hand-foot) {
+  pointer-events: auto;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-bar {
@@ -1884,7 +1902,24 @@ button.kb-hud-secret:hover {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
+  /* No left padding: the heading's slab runs off the window's left edge, as a glass page's lockup does on the phone (parts.css). */
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m) 0 0;
+}
+
+/*
+ * The heading's slab (the pause menu's page titles' lockup, parts.css, at the sheet's heading size): a `slab` pane, solid since the board is under it, whose face and
+ * ring lean with the glass's skew from the foot's right corner and reach past its left end, off the window, to fill the corner the lean opens. The heading leans
+ * with it from the foot of its line, so its left edge stays where the words start. The ring is the pane's own, on all four sides: this slab hangs from nothing.
+ */
+:where(:root[data-kb-layout='phone']) .kb-hand-head-chip {
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-l) var(--kb-glass-space-xs) var(--kb-glass-space-m);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hand-head-chip > .kb-glass-pane-face,
+:where(:root[data-kb-layout='phone']) .kb-hand-head-chip > .kb-glass-pane-edge {
+  left: calc(-1 * var(--kb-glass-space-3xl));
+  transform: skewX(var(--kb-glass-skew));
+  transform-origin: 100% 100%;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-head {
@@ -1892,20 +1927,21 @@ button.kb-hud-secret:hover {
   font-size: var(--kb-glass-type-heading-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
+  color: var(--kb-glass-text-hi);
+  transform: skewX(var(--kb-glass-skew));
+  transform-origin: 0 100%;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-head-count {
-  /* The count stands in its own calm, a few px wider than its ink, which the heading's box does not reach. */
+  /* The count stands on the slab with the heading, in the body face and the salty ink. */
   display: inline-block;
-  margin: calc(-1 * var(--kb-glass-space-2xs));
-  padding: var(--kb-glass-space-2xs);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-lead-size);
   font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-salty-text);
 }
 
-/* A GlassButton (Hand.tsx), a square at the sheet's 48px: the face and the lit state are the button's. */
+/* A GlassButton (Hand.tsx), a square at the sheet's 48px: the face and the lit state are the button's, its face opaque since the board is under it (`data-kb-over`). */
 .kb-hand-close.kb-glass-button {
   width: 48px;
   min-width: 0;
@@ -1988,6 +2024,22 @@ button.kb-hud-secret:hover {
   margin: var(--kb-glass-space-m) var(--kb-glass-space-m) 0;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
+}
+
+/*
+ * The foot: the sheet's one glass, a solid pane over the `hand` smoke (Hand.tsx), under a ruled top edge (the edge's light and its weight, no glow; the phone has no
+ * seam). It reaches down through the sheet's padding to the sheet's foot, the shoulder line, and pads its own foot by as much, so its ground meets the shoulders while
+ * the Vending Machine button stands where the sheet's padding put it. The sheet's polygon cuts it along the tab.
+ */
+:where(:root[data-kb-layout='phone']) .kb-hand-foot {
+  margin-bottom: calc(-1 * (var(--tab-h) + var(--kb-glass-space-m)));
+  padding-bottom: calc(var(--tab-h) + var(--kb-glass-space-m));
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+}
+
+/* The pane's own ring would draw a second edge round a foot that is the window's whole width. */
+:where(:root[data-kb-layout='phone']) .kb-hand-foot > .kb-glass-pane-edge {
+  display: none;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-says {
