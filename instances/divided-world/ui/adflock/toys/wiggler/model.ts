@@ -19,9 +19,8 @@ export const SPACING = 16;
 /** His walk, px/s, and his charge. */
 export const WALK = 40;
 export const CHARGE = 120;
-/** How much faster he walks for each segment pink, px/s (#2122; a number to tune), and so the fastest he walks, all four pink: still well under his charge. */
+/** How much faster he walks for each segment pink, px/s (#2122; a number to tune): all four pink, his fastest, is 72, still well under his charge. */
 export const WALK_STEP = 8;
-export const WALK_MOST = WALK + SEGMENTS * WALK_STEP;
 
 /** The turn is over, and the charge begins, this long after he went mad: the last segment is red at 480 ms and its pulse ends at 640. */
 export const TURNING_MS = SEGMENTS * TURN_STEP_MS + PULSE_MS;

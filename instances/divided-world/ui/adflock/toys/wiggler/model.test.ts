@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ANNOYED_MS, CHARGE, CHARGE_MS, PULSE_MS, SEGMENTS, SPACING, TURN_STEP_MS, WALK, WALK_MOST, WALK_STEP, bodyAt, fold, look, press, release, wallBetween, walkOf, wiggler } from './model.ts';
+import { ANNOYED_MS, CHARGE, CHARGE_MS, PULSE_MS, SEGMENTS, SPACING, TURN_STEP_MS, WALK, WALK_STEP, bodyAt, fold, look, press, release, wallBetween, walkOf, wiggler } from './model.ts';
 
 const Y = 'yellow';
 function allOn(start = 0): { w: ReturnType<typeof wiggler>; m: number } {
@@ -111,7 +111,7 @@ test('release of -1 (the toy\'s cancel: a pointer that left, a blur) cancels the
 const toggle = (w: ReturnType<typeof wiggler>, i: number, at: number) => release(press(w, i, at), i, at + 50);
 
 test('his walk is WALK calm, a step faster for each pink segment, and WALK again once they are yellow again (#2122)', () => {
-  assert.deepEqual([WALK_STEP, WALK_MOST], [8, 72]);
+  assert.equal(WALK_STEP, 8);
   let w = wiggler();
   assert.equal(walkOf(w), WALK);
   w = toggle(w, 2, 0);
@@ -133,8 +133,9 @@ test('a segment held down is not yet pink: the walk changes on the release, not 
 });
 
 test('his fastest walk is all four pink, and it is still well under his charge (#2122)', () => {
-  assert.equal(WALK_MOST, WALK + SEGMENTS * WALK_STEP);
-  assert.ok(WALK_MOST < CHARGE);
+  const most = walkOf(allOn().w);
+  assert.equal(most, WALK + SEGMENTS * WALK_STEP);
+  assert.ok(most < CHARGE);
 });
 
 /* #2122: he breaks out only at a wall, the one the toy picks. Walls stand at every whole floor's length along his walk: the right wall (1) at odd ones, met walking right, the left (-1) at even ones, met walking left. */

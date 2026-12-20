@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { ROW_Z_BASE } from '../../../../engine/ui/thread/cover.tsx';
 import { bodyOf } from '../../../../engine/ui/cards/body.ts';
 import { seeded } from '../seeded.ts';
+import { GONE_PX } from '../steel-chair/lid.ts';
 import type { Ad } from './ads.ts';
 
 /* The pool the effect deals from, set by each test; the real list is ads.ts's. */
@@ -884,6 +885,19 @@ describe('AdFlock: an ad with a toy', () => {
       (window as { __toyDir?: number }).__toyDir = 1;
       const left = await flown({ left: 40, top: 30 }, { x: 0, y: 0 });
       expect(left.at1(150).x).toBeGreaterThan(18);
+    } finally { vi.useRealTimers(); delete (window as { __toyDir?: unknown }).__toyDir; }
+  });
+
+  test('a flight is done when the middle of its box is GONE_PX past the layer\'s border: it is removed on the frame it gets there', async () => {
+    try {
+      /* A box whose middle is at 265 in a layer 300 wide, sent right: its middle passes 300 + GONE_PX long before the arc's time is up or it falls out of the bottom. */
+      (window as { __toyDir?: number }).__toyDir = 1;
+      const { flight, at1 } = await flown({ left: 240, top: 30 }, { x: 0, y: 0 });
+      let last = 265;
+      for (let f = 0; f < 60 && flight.isConnected; f++) { const x = 265 + at1(16).x; if (flight.isConnected) last = x; }
+      expect(flight.isConnected).toBe(false);
+      expect(last).toBeLessThan(300 + GONE_PX);
+      expect(last).toBeGreaterThan(300 + GONE_PX - 8);
     } finally { vi.useRealTimers(); delete (window as { __toyDir?: unknown }).__toyDir; }
   });
 
