@@ -5243,6 +5243,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if ([...acts.values()].some((a) => a.kind === 'visit_end' && a.target === visit)) return refuse('this visit is over');
       if ([...acts.values()].some((a) => a.kind === 'intercept' && a.character === through && a.payload.visit_act === visit)) return refuse('this character has already tried this visit');
       const challenge = v.payload.challenge as { kind: string; price?: number };
+      /* A quiz is one try for each player, not each mask (0500): the same account's other character having answered refuses this one. */
+      if (challenge.kind === 'quiz' && [...acts.values()].some((a) => a.kind === 'intercept' && a.payload.visit_act === visit && characters.get(a.character ?? '')?.owner === who.owner)) return refuse('you\'ve already answered this quiz with one of your characters');
       const quiz = visitQuizzes.get(visit);
       let worked: boolean;
       let bribed = 0;

@@ -10,10 +10,15 @@ import { renderIn } from '../test-world.tsx';
 import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { instance, cards, post, handButton, drawer, world, resetPlay, restorePlay } from './test-play.tsx';
 
 /* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
 vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+
+/* The sound cases hear what the mixer is asked to play (glass/cue-recorder.ts). */
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 beforeEach(resetPlay);
 afterEach(restorePlay);
@@ -53,10 +58,10 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
   const sprayRules: CardRules = { ...taggerRules, key: 'spray', name: 'Spray', reaches: ['post', 'character'], canApply: (target, effects, _c, now) => landsOn({ key: 'spray', reaches: ['post', 'character'] }, target, effects, now) };
   const spray: CardUi = { ...tagger, key: 'spray' };
   const withTagger: Instance = { ...instance, cards: [...instance.cards, taggerRules, sprayRules] };
-  async function onPost() {
+  async function onPost(sounds: Partial<typeof CUE_WORLD> = {}) {
     const w = world(withTagger);
     w.fake.seed.cards(w.me, { whoops: 2, 'stick-around': 1, tagger: 2, spray: 1 });
-    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, tagger, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: withTagger, cards: [...fx, tagger, spray], settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
     await screen.findByRole('article', { name: /^Post 4 /u });
     await screen.findByRole('button', { name: /^Hand, \d postcards?/u });
     return w;
@@ -157,6 +162,36 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
     expect(screen.queryByTestId('compose')).toBeNull();
     expect(within(post(2)).queryByRole('button', { name: 'Play Tagger on post 2' })).toBeNull();
   });
+
+  test('arming another card while a compose holds work sounds nothing on the press or on Stay, and card.arm (in its flavor) once on Leave, with no card.disarm', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const user = userEvent.setup();
+    await onPost(CUE_WORLD);
+    const flavor = withTagger.cards.find((c) => c.key === 'spray')!.alignment;
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const cards = () => heard().filter((k) => k.startsWith('card.'));
+    await armTagger(user);
+    await user.click(within(post(2)).getByRole('button', { name: 'Play Tagger on post 2' }));
+    await user.click(await screen.findByRole('button', { name: 'Scribble' }));
+    await settle();
+    /* What the first arming sounded is read off here, so the asserts below hear only what follows it. */
+    cards();
+    await user.click(handButton());
+    await user.click(within(drawer()).getAllByRole('button', { name: /^Spray, / })[0]!);
+    await screen.findByRole('dialog', { name: 'Leave?' });
+    await settle();
+    expect(cards()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Stay' }));
+    await settle();
+    expect(cards()).toEqual([]);
+    await user.click(handButton());
+    await user.click(within(drawer()).getAllByRole('button', { name: /^Spray, / })[0]!);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Leave?' })).getByRole('button', { name: 'Leave' }));
+    await settle();
+    expect(cards()).toEqual([`card.arm:${flavor}`]);
+  });
+
 
   test('a second card replaces the first compose, after the same ask: the other posts offer nothing while one is open', async () => {
     const user = userEvent.setup();

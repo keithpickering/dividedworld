@@ -16,6 +16,8 @@ import { hudKey } from '../player.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import type { CardUi, ConfigFormProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import type { CUE_WORLD } from '../glass/cue-recorder.ts';
+import { resetSound } from '../audio/sound.ts';
 
 export const economy = { 'whoops.price': 100, 'whoops.perLength': 25, 'whoops.lengthStep': 500, 'stick.price': 100 };
 
@@ -85,9 +87,9 @@ export function world(server: Instance = instance) {
 }
 
 /** `hand` is how many postcards the world's player holds: three (two Whoops! and a Stick Around) unless the test dealt more. */
-export async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards, on: Instance = instance, hand = 3) {
+export async function open(w: ReturnType<typeof world>, ui: CardUi[] = cards, on: Instance = instance, hand = 3, sounds: Partial<typeof CUE_WORLD> = {}) {
   /* The screens on the compiled instance, given the settings the backend reads, as the app gives them (web/src/App.tsx). */
-  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: on, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: on, cards: ui, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy }, ...sounds });
   await screen.findByRole('article', { name: /^Post 4 /u });
   await screen.findByRole('button', { name: new RegExp(`^Hand, ${hand} postcards`, 'u') });
 }
@@ -107,4 +109,5 @@ export function resetPlay() {
   localStorage.clear();
   window.history.replaceState(null, '', '/');
 }
-export function restorePlay() { vi.unstubAllGlobals(); vi.restoreAllMocks(); }
+/* The sound cases set an Interface preference and unlock the mixer; restorePlay puts both back even when one of them fails. */
+export function restorePlay() { vi.unstubAllGlobals(); vi.restoreAllMocks(); resetSound(); }

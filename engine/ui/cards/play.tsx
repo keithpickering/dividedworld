@@ -19,6 +19,12 @@
  * form itself is `PlayForm`, opened here so it stands over whichever page the player is on, and so a
  * post that is no longer on screen when the play lands does not take the form down with it.
  *
+ * Arming and putting back sound, in the glass's feel, asked in `apply`: the one place every way
+ * of arming or putting back passes, and never a state updater, which StrictMode runs twice.
+ * `card.arm` sounds in the card's flavor when a card other than the armed one is armed, and
+ * `card.disarm` when the armed one is put back. A card played or spent (`setArmed(null)` after
+ * it) and an account change put nothing back by a press, so they stay silent.
+ *
  * All of it is the signed-in account's: the armed card, the open form and what was
  * said are kept with the account they were made for and read against the account signed in now, so
  * a switch (or a sign-out) takes them away in the very commit it happens, and an answer that comes
@@ -42,6 +48,7 @@ import type { BeyondPost, EffectsAbove } from '../../rules/cards.ts';
 import { bringClear, bringFramed, contentAreaOfPost } from './clear.ts';
 import { Layers } from '../glass/layer.tsx';
 import { PREPARED_FAILED, usePrepared } from '../glass/prepared.ts';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
 
 /** A post a card may be played on, with what the form says about it. */
 export interface PlayTarget {
@@ -194,6 +201,8 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const { board } = useBoard();
   const phone = useRef(board === 'phone');
   phone.current = board === 'phone';
+  const cue = useCue();
+  useWarmCues(account ? ['card.arm', 'card.disarm'] : []);
   const nameOf = useCallback((card: string) => instance.cards.find((c) => c.key === card)?.name ?? card, [instance]);
   /* Read by the callbacks below without making each of them a new function when the state moves. */
   const armedNow = useRef(armed);
@@ -218,10 +227,12 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   }, []);
   const apply = useCallback((card: string | null) => {
     const was = armedNow.current;
+    if (card !== null && card !== was) cue('card.arm', { flavor: instance.cards.find((c) => c.key === card)?.alignment });
+    else if (card === null && was !== null) cue('card.disarm');
     setArmed(card);
     if (card !== null) setSaid(`${nameOf(card)} is armed. Press Play ${nameOf(card)} on a post, the dashed + mark beside its date, to play it there, or ${phone.current ? 'press Armed' : 'press the armed card or Esc'} to put it back.`);
     else if (was !== null) setSaid(`${nameOf(was)} is put back.`);
-  }, [nameOf, setArmed, setSaid]);
+  }, [nameOf, setArmed, setSaid, cue, instance]);
   const { send: sendWindow } = useWindow();
   const arm = useCallback((card: string | null) => {
     /* The posts a card is played on are in the window: arming brings it back from the taskbar or the desktop. Putting a card back does not. */

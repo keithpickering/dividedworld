@@ -9,19 +9,27 @@
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { LensHost } from './Lens.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { hudKey } from '../player.tsx';
-import { renderIn } from '../test-world.tsx';
+import { renderIn, renderInWorld } from '../test-world.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
+import { PlayProvider, usePlay } from './play.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import type { CardUi } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
 import { whoopsRules, instance, cards, post, handButton, drawer, here, arm, world, open, resetPlay, restorePlay } from './test-play.tsx';
 
 /* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
 vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+
+/* The sound cases hear what the mixer is asked to play (glass/cue-recorder.ts). */
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 beforeEach(resetPlay);
 afterEach(restorePlay);
@@ -358,6 +366,34 @@ describe('arming a card', () => {
     expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Whoops! is armed. Press Play Whoops! on a post, the dashed + mark beside its date, to play it there, or press the armed card or Esc to put it back.');
     await user.keyboard('{Escape}');
     expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Whoops! is put back.');
+  });
+
+  test('an instance swapped after mount is the one arming reads: its card sounds in its new flavor and is named by its new name', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const [first] = instance.cards;
+    const swapped: Instance = { ...instance, cards: [{ ...first!, alignment: 'sweet', name: 'Oops!' }] };
+    function Swap({ children }: { readonly children: ReactNode }) {
+      const k = useKayfa();
+      const [now, setNow] = useState(false);
+      return <KayfaProvider value={{ ...k, instance: now ? swapped : k.instance }}><button type="button" onClick={() => setNow(true)}>swap</button>{children}</KayfaProvider>;
+    }
+    function Pad() {
+      const play = usePlay();
+      return <button type="button" onClick={() => play?.arm('whoops')}>arm it</button>;
+    }
+    const user = userEvent.setup();
+    renderInWorld(<Swap><PlayProvider><Pad /></PlayProvider></Swap>, {
+      instance, ...CUE_WORLD,
+      seed: (fake) => { const me = fake.seed.account('me'); fake.seed.character(me, 'Pipewrench', 'face'); fake.signInAs(me); },
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    await user.click(screen.getByRole('button', { name: 'swap' }));
+    await user.click(screen.getByRole('button', { name: 'arm it' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual(['card.arm:sweet']);
+    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Oops! is armed.');
+    resetSound();
   });
 });
 

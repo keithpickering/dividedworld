@@ -52,7 +52,11 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
   let dealt = false;
   for (let load = 0; load < 12 && !dealt; load++) {
     await open(page, `wiggler-${load}`);
+    /* The flock waits for its post to be framed before its first window arrives, and the post sits below two neighbors: bring it into view. */
+    await article(page).scrollIntoViewIfNeeded();
     await expect.poll(() => article(page).locator('.dw-ad').count(), { message: 'a flock is dealt' }).toBeGreaterThan(0);
+    /* The windows arrive one at a time (instances/divided-world/ui/adflock/arrival.ts), the layer marked `data-dw-arriving` until the last has landed: the whole hand is read once it has. */
+    await expect(article(page).locator('.dw-adflock-layer[data-dw-arriving]'), 'every window of the hand has arrived').toHaveCount(0, { timeout: 15_000 });
     dealt = (await article(page).locator('.dw-ad-title', { hasText: 'Hot Wigglers in your thread' }).count()) > 0;
     if (dealt) await expect(article(page).locator('.dw-wig-stage'), 'his stage is drawn').toBeAttached({ timeout: 15_000 });
   }

@@ -11,10 +11,15 @@ import { usePlayer } from '../player.tsx';
 import { usePlay } from './play.tsx';
 import { renderIn } from '../test-world.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { economy, whoopsRules, stickRules, instance, cards, post, handButton, drawer, here, arm, world, open, resetPlay, restorePlay } from './test-play.tsx';
 
 /* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
 vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+
+/* The sound cases hear what the mixer is asked to play (glass/cue-recorder.ts). */
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 beforeEach(resetPlay);
 afterEach(restorePlay);
@@ -234,6 +239,24 @@ describe('the play form', () => {
     const played = (await w.fake.postPlays([w.ids[1]!])).plays.at(-1)!;
     expect(played.payload).toMatchObject({ card: 'whoops', layer: 1, message: 'you dropped your ink', config: { color: '#19e3ff' } });
   });
+
+  test('the arming sounds once; the play and the put-back that follows it sound neither card.arm nor card.disarm', async () => {
+    resetSound();
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    const user = userEvent.setup();
+    const w = world();
+    await open(w, cards, instance, 3, CUE_WORLD);
+    await playHere(user, 2);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual(['card.arm:salty']);
+    const form = screen.getByRole('dialog', { name: 'Whoops!' });
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(here(1)).toBeNull();
+    expect(heard().filter((k) => k.startsWith('card.'))).toEqual([]);
+  });
+
 
   test.each([
     ['Cancel', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
