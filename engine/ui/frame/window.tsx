@@ -29,14 +29,20 @@ export function useWindowStore(): WindowStore {
    * `now` is the state the reducer will reach, kept beside it by the same function.
    */
   const now = useRef<WindowState>('open');
+  /* A send after the store unmounted (a frame left for the glass, a late event) writes no attribute onto a root the frame no longer owns. */
+  const mounted = useRef(true);
   const send = useCallback((event: WindowEvent) => {
+    if (!mounted.current) return;
     now.current = nextWindow(now.current, event);
     paint(now.current);
     dispatch(event);
   }, []);
   /* Still declared before the frame's own layout effects, so the attribute is right whatever else set it (a state this render reached). */
   useLayoutEffect(() => { now.current = state; paint(state); }, [state]);
-  useLayoutEffect(() => () => document.documentElement.removeAttribute('data-kb-window'), []);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; document.documentElement.removeAttribute('data-kb-window'); };
+  }, []);
   return useMemo(() => ({ state, send }), [state, send]);
 }
 
