@@ -396,14 +396,14 @@ function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<Inst
  * The Strategy Guide's asides held to the instance (an `asides` that is not a plain object holds none): every aside the guide names is one `guide.asides` holds (own keys, so `constructor` is not),
  * and every aside held, named or not, has alt text and two widths that are finite numbers above zero (one problem however many are bad).
  */
-function asideProblems(ui: Partial<Pick<InstanceUi, 'guide' | 'onboarding'>>): string[] {
+function asideProblems(ui: Partial<Pick<InstanceUi, 'guide'>> & Pick<InstanceUi, 'onboarding'>): string[] {
   const out: string[] = [];
   const held: Record<string, unknown> = typeof ui.guide?.asides === 'object' && ui.guide.asides !== null && !Array.isArray(ui.guide.asides) ? ui.guide.asides : {};
   if (typeof ui.guide?.markdown === 'string') {
     for (const name of asideNames(parseProse(ui.guide.markdown))) if (!Object.hasOwn(held, name)) out.push(`the Strategy Guide names the aside "${name}", which the instance's guide.asides do not have`);
   }
   /* A letter draws no aside (markers.tsx's Letter), and /welcome's fill has none, so an aside line in it would be drawn nowhere or in one place only. */
-  const letter: unknown = ui.onboarding?.letter;
+  const letter: unknown = ui.onboarding.letter;
   if (typeof letter === 'string') {
     for (const name of asideNames(parseProse(letter))) out.push(`the welcome letter names the aside "${name}", which a letter does not draw`);
   }
