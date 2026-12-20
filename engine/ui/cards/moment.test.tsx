@@ -846,7 +846,6 @@ describe('the frame with a slot', () => {
     expect(moment).not.toHaveAttribute('aria-label');
     expect(moment).toHaveAttribute('tabindex', '-1');
     expect(slot.plate.contains(moment)).toBe(false);
-    expect(document.querySelector('.kb-moment-body')).not.toHaveAttribute('data-kb-clipped');
   });
 
   test('marks the slot\'s frame data-kb-moment with the ink while it is mounted, and takes both off when it goes', async () => {

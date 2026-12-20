@@ -66,7 +66,7 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
   readonly back?: (() => void) | undefined;
   /** What the press that goes back says ("Back to now" for a moment; the present's frame goes back to the rewind). */
   readonly backLabel?: string;
-  /** The frame is no moment: the plate says no "Nothing you do here is saved" ("the present" is the post itself). */
+  /** The frame is no moment: the plate does not say "Nothing you do here is saved" (the present is the post itself). */
   readonly bare?: boolean;
   /** Reset's press (design section 4): the plate's. In an ORIGIN box the head draws its own Reset, and the plate only says the status. */
   readonly reset?: (() => void) | undefined;
@@ -145,7 +145,7 @@ function backToNow(button: HTMLElement, play: CardPlay, back: () => void) {
 /**
  * A play's moment, read and drawn: the frame, and the moment's version drawn by `bodyOf` inside the effects of its plays.
  * While it loads, or where it failed, the frame holds the post's words as they are now (`now`), so the post never empties, with the
- * tag saying so and Try again under it.
+ * plate saying so and Try again under the words.
  */
 export function MomentView({ play, place, nameOf, bodyOf, back, now, source, onView, listInto }: {
   readonly play: CardPlay; readonly place: EffectPlace;
