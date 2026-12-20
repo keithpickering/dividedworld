@@ -260,6 +260,13 @@ describe('the welcome letter marker', () => {
     page('## Welcome letter\n\n<!-- kayfabb:letter -->');
     expect(within(sectionOf('Welcome letter')).getByText('A letter.')).toBeInTheDocument();
   });
+  test('leaves out an aside line in the letter, as it does a marker, and draws the words around it', () => {
+    renderInWorld(<Guide />, { path: '/guide', instance, letter: 'Before.\n\n<!-- kayfabb:aside pic -->\n\nAfter.', guide: { markdown: '## Welcome letter\n\n<!-- kayfabb:letter -->', hints: HINTS, asides: { pic: { draw: <i />, alt: 'A held picture.', width: { desktop: 10, phone: 5 } } } } });
+    const letter = sectionOf('Welcome letter');
+    expect(within(letter).getByText('Before.')).toBeInTheDocument();
+    expect(within(letter).getByText('After.')).toBeInTheDocument();
+    expect(letter.querySelector('figure.kb-guide-aside')).toBeNull();
+  });
 });
 
 describe('the reaction grid marker', () => {

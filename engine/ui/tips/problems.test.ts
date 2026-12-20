@@ -288,6 +288,16 @@ describe('instanceUiProblems', () => {
     const guided = { ...ui(good), guide: { markdown: '## A\n\n- {{icon:mask}} One.\n- {{icon:ghost}} Two.', hints: {} }, proseIcons: { mask: 'M' } };
     assert.deepEqual(instanceUiProblems(guided, rules), ['the Strategy Guide names the icon "ghost", which the instance\'s proseIcons do not have']);
   });
+  describe('an aside in the welcome letter', () => {
+    const lettered = (letter: string) => instanceUiProblems({ ...ui(good), onboarding: { ...ui(good).onboarding, letter } }, rules);
+    const bad = (name: string) => `the welcome letter names the aside "${name}", which a letter does not draw`;
+    test('is a problem, once for each name, inside a passage too; a letter with none has no problem', () => {
+      assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:aside pic -->'), [bad('pic')]);
+      assert.deepEqual(lettered('<!-- kayfabb:aside pic -->\n\n<!-- kayfabb:aside pic -->\n\n<!-- kayfabb:aside two -->'), [bad('pic'), bad('two')]);
+      assert.deepEqual(lettered('<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside pic -->\n<!-- kayfabb:end -->'), [bad('pic')]);
+      assert.deepEqual(lettered('Hello.\n\n<!-- kayfabb:letter -->'), []);
+    });
+  });
   describe('guide asides', () => {
     const A = (over: object = {}) => ({ draw: 'D', alt: 'A picture.', width: { desktop: 100, phone: 50 }, ...over });
     const guided = (markdown: string, asides?: unknown) => instanceUiProblems({ ...ui(good), guide: { markdown, hints: {}, ...(asides === undefined ? {} : { asides }) } as unknown as InstanceUi['guide'] }, rules);
@@ -301,6 +311,10 @@ describe('instanceUiProblems', () => {
       assert.deepEqual(guided(MD), [missing]);
       assert.deepEqual(guided(MD, { other: A() }), [missing]);
       assert.deepEqual(guided('<!-- kayfabb:aside constructor -->\n\n<!-- kayfabb:aside constructor -->'), ['the Strategy Guide names the aside "constructor", which the instance\'s guide.asides do not have']);
+    });
+    test('asides that is not an object holds no asides: a named aside is missing, and nothing throws', () => {
+      const missing = 'the Strategy Guide names the aside "pic", which the instance\'s guide.asides do not have';
+      for (const asides of ['pic', ['pic'], null]) assert.deepEqual(guided(MD, asides), [missing]);
     });
     test('an alt that is empty or white space is a problem, for an aside the guide names or not', () => {
       for (const alt of ['', '  \n ']) {

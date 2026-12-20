@@ -318,6 +318,14 @@ describe('asides', () => {
     assert.deepEqual(parse('<!-- kayfabb:aside a- -->'), [{ t: 'marker', name: 'aside a-' }]);
     assert.deepEqual(parse('<!-- kayfabb:aside 1a -->'), [{ t: 'marker', name: 'aside 1a' }]);
   });
+  test('a guide with CRLF line endings reads an aside line as an aside block', () => {
+    const tree = parse('## One\r\n\r\n<!-- kayfabb:aside pic -->\r\n\r\nWords.\r\n');
+    assert.deepEqual(tree.map((b) => b.t), ['heading', 'aside', 'p']);
+    assert.deepEqual([...asideNames(tree)], ['pic']);
+  });
+  test('an aside line straight after a heading line is a heading, then the aside, then the paragraph', () => {
+    assert.deepEqual(parse('## One\n<!-- kayfabb:aside x -->\nWords.').map((b) => b.t), ['heading', 'aside', 'p']);
+  });
   test('a malformed aside is never named by asideNames', () => {
     assert.deepEqual([...asideNames(parse('<!-- kayfabb:aside Bad_Name -->\n\n<!-- kayfabb:aside -->'))], []);
   });
