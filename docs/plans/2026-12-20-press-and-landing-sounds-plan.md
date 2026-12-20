@@ -156,7 +156,8 @@ PR: 2, after none
 `engine/ui/composer/Toolbar.tsx`, `engine/ui/composer/Editor.tsx` (Embed, Keep as link; not Preview),
 `engine/ui/polls/PollDraft.tsx` (all four), `engine/ui/bbcode/Video.tsx`, `engine/ui/frame/Frame.tsx` (Boards),
 `engine/ui/modal.tsx` (Close), `engine/ui/front-door/FrontDoor.tsx` (the sound switch),
-`engine/ui/profile-edit/Cropper.tsx` (all five). The builder's tests beside each changed file.
+`engine/ui/profile-edit/Cropper.tsx` (all five), `engine/ui/test-world.tsx` (the pack's stub-patch adds the
+`boardSounds` option; it stays as laid). The builder's tests beside each changed file.
 
 **The press.** `BoardButton` drawn as a `<button>` takes `press?: 'loads' | 'quiet'`, `'loads'` when not given. Its
 `onClick` is wrapped: when `press` is `'loads'` and the button is neither `disabled` nor `aria-disabled` (`true` or
