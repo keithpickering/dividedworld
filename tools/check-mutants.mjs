@@ -40,7 +40,10 @@
  *
  *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes):
  *            @stryker-mutator/vitest-runner, coverageAnalysis perTest, in groups (`vitestGroups`): the vitest test files
- *            split over `workers` runs (at most one for each file), balanced by each file's test count (`testCount`),
+ *            split over `workers` runs (at most one for each file), balanced by each file's run time: one vitest run
+ *            of the chosen files, before the groups, times each (`fileTimes`, `timeWeights`), within the minutes left
+ *            and at most TIMING_LIMIT_MINUTES (5); a file it leaves out weighs its test count (`testCount`) times the
+ *            mean time per test, and a timing that times nothing leaves every file weighed by its test count (#2087),
  *            each run mutating every pick of the vitest files
  *            against its own group's tests, all the groups running at once. The groups share the machine's pool of test
  *            processes (`testProcesses`, from the cores and the memory): each group's `concurrency` is the pool, less one
@@ -423,8 +426,9 @@ export function dropGlobRanges(changed, read) {
 
 /**
  * How many tests a test file declares: the lines that start, after indentation, with a `test` or `it` call, modifiers
- * such as `.each(...)`, a tagged `.each` table or `.skip` included. A stand-in for how long the file runs, which is
- * what the vitest groups are balanced on (#2055); a `.each` counts once. No source: 0.
+ * such as `.each(...)`, a tagged `.each` table or `.skip` included. What a file weighs when the timing leaves it out
+ * (`timeWeights`), as it was the whole weight before the files were timed (#2055, #2087); a `.each` counts once. No
+ * source: 0.
  * @param {string | null | undefined} source
  * @returns {number}
  */
@@ -460,6 +464,49 @@ export function vitestGroups(tests, workers, weigh = () => 1) {
   }
   return groups.map((g) => g.sort());
 }
+
+/**
+ * Each test file's run time from a vitest JSON report (`--reporter=json`): its path from `root` (the report's names are
+ * absolute) to its `endTime - startTime` in milliseconds. A file whose times are not numbers, or that lies outside `root`,
+ * is left out. No report, or no `testResults` list: an empty map.
+ * @param {unknown} report
+ * @param {string} root
+ * @returns {Map<string, number>}
+ */
+export function fileTimes(report, root) {
+  /** @type {Map<string, number>} */
+  const times = new Map();
+  const results = /** @type {any} */ (report)?.testResults;
+  if (!Array.isArray(results)) return times;
+  for (const r of results) {
+    if (typeof r?.name !== 'string' || typeof r.startTime !== 'number' || typeof r.endTime !== 'number') continue;
+    const rel = path.relative(root, r.name);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    times.set(rel.split(path.sep).join('/'), r.endTime - r.startTime);
+  }
+  return times;
+}
+
+/**
+ * What a vitest file weighs when its group is dealt (#2087): its run time in milliseconds where `times` holds it. A file
+ * the timing left out weighs its test count (`count`, at least 1) times the timed files' mean milliseconds per test, so
+ * the weights stay in one unit. With no file timed, a file weighs its test count, as before the timing (#2055).
+ * @param {string[]} files
+ * @param {Map<string, number>} times
+ * @param {(file: string) => number} count
+ * @returns {(file: string) => number}
+ */
+export function timeWeights(files, times, count) {
+  const timed = files.filter((f) => times.has(f));
+  if (!timed.length) return count;
+  const tests = (f) => Math.max(1, count(f));
+  const perTest = timed.reduce((a, f) => a + /** @type {number} */ (times.get(f)), 0) / timed.reduce((a, f) => a + tests(f), 0);
+  return (f) => (times.has(f) ? /** @type {number} */ (times.get(f)) : perTest * tests(f));
+}
+
+/** The most the timing run may take of the check's minutes; past it, the groups are weighed by test count. */
+export const TIMING_LIMIT_MINUTES = 5;
+const vitestBin = path.join(ROOT, 'node_modules/vitest/vitest.mjs');
 
 /** Why a pick no run tested needs no answer. */
 export const UNTESTED_REASON = 'every run that was to test it ended with a problem of its own (above); needs no answer';
@@ -798,17 +845,17 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
 /**
  * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample, static, untested }; `log` receives each line. `sample` is each pick's
  * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted; `untested` is the id of each pick whose every run ended with a problem of its own, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
- * call; `stryker` is the script that runs Stryker (a test's stand-in); `workers` bounds the number of vitest groups;
+ * call; `stryker` is the script that runs Stryker (a test's stand-in); `vitest` is the script that times the vitest files (a test's stand-in); `workers` bounds the number of vitest groups;
  * `cores` and `memoryBytes` are the pool's inputs. `head` is the commit the result is for (default `git rev-parse HEAD` in
  * `root`); `survivorsOut` is a path that, when the check ends with no problem, gets `{ version: 1, head, sample, survivors }`
  * (every survivor's id, answered or not, sorted; a static pick is in `sample` and not in `survivors`) for tools/mutation-answers.mjs's `recheck`; with a problem nothing is written.
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
- *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
+ *   stryker?: string, vitest?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
  *   testBudget?: Partial<{ vitest: number, node: number }>,
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, vitest: vitestTimer = vitestBin, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
   /* A runner the caller leaves out keeps its default budget, never 0. */
   const testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET, ...givenBudget };
   const startedAt = Date.now();
@@ -915,7 +962,35 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       if (byRunner[k].tests.size < all.size) log(`budget: ${byRunner[k].tests.size} of ${all.size} ${k} test file(s) run (${k.toUpperCase()}_TEST_BUDGET)`);
     }
     /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
-    const groups = vitestGroups([...byRunner.vitest.tests], workers, (t) => testCount(read(t)));
+    const vitestTests = [...byRunner.vitest.tests].sort();
+    const count = (t) => testCount(read(t));
+    /* Each file weighs its run time, timed here by one vitest run of the chosen files (#2087). A count leaves out how slow
+       a file's tests are: one that renders the whole Frame runs a hundred times as long a test as one that does not. A
+       table of times kept in the repository would drift, and the PR that makes a file slower is the one it would weigh
+       wrong, so the files are timed as they stand. No timing where each file has a group of its own. */
+    let weigh = count;
+    let timed = false;
+    if (vitestTests.length > Math.max(1, Number.isNaN(workers) ? 1 : Math.floor(workers))) {
+      const minutes = Math.min(TIMING_LIMIT_MINUTES, minutesLeft());
+      const out = path.join(scratch, 'vitest-times.json');
+      const t0 = Date.now();
+      const r = minutes > 0 ? await run(process.execPath, [vitestTimer, 'run', '--reporter=json', `--outputFile=${out}`, ...vitestTests], root, VITEST_ENV, minutes * 60_000) : null;
+      let times = new Map();
+      try { times = fileTimes(JSON.parse(fs.readFileSync(out, 'utf8')), fs.realpathSync(root)); } catch { /* no report: weighed by count below */ }
+      const got = vitestTests.filter((t) => times.has(t)).length;
+      const took = ((Date.now() - t0) / 1000).toFixed(1);
+      if (got) {
+        weigh = timeWeights(vitestTests, times, count);
+        timed = true;
+        log(`timing: ${got} vitest test file(s) timed in ${took} s${got < vitestTests.length ? `; ${vitestTests.length - got} not timed weigh their test count times the mean time per test` : ''}`);
+      } else {
+        const why = !r ? 'no minutes left' : r.error ? r.error.message : `exit ${r.status ?? r.signal}, no times`;
+        log(`timing: no vitest test file timed in ${took} s (${why}); the groups are weighed by each file's test count`);
+      }
+    }
+    const groups = vitestGroups(vitestTests, workers, weigh);
+    const shown = (t) => (timed ? `${(weigh(t) / 1000).toFixed(1)} s` : `${count(t)} test(s)`);
+    groups.forEach((g, i) => log(`  vitest ${i + 1}/${groups.length}: ${g.map((t) => `${t} (${shown(t)})`).join(', ')}`));
     /* A node run, if there is one, takes a process of the pool and runs beside the groups: they share the rest. */
     const hasNode = byRunner.node.picked.length > 0;
     const share = Math.max(1, Math.floor((testProcesses(cores, memoryBytes) - (hasNode ? 1 : 0)) / Math.max(1, groups.length)));

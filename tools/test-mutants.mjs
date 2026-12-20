@@ -1107,10 +1107,96 @@ end(0);
     const log = path.join(scratch, 'weighed.log');
     const standIn = path.join(scratch, 'weighed-stryker.mjs');
     fs.writeFileSync(standIn, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (cfg.testFiles) fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify([...cfg.testFiles].sort()) + '\\n');\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} }));\n`);
-    await checkMutants({ base, root: dir, stryker: standIn, workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: () => {} });
+    /* No vitest to time the files with: each weighs its test count (the timing's fallback, #2087). */
+    await checkMutants({ base, root: dir, stryker: standIn, vitest: path.join(scratch, 'no-such-vitest.mjs'), workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: () => {} });
     const ran = (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '').split('\n').filter(Boolean).sort();
     const want = [JSON.stringify(['engine/a.test.tsx', 'engine/b.test.tsx'].map(cm.globEscape)), JSON.stringify(['engine/c.test.tsx', 'engine/d.test.tsx'].map(cm.globEscape))].sort();
-    check('checkMutants: the vitest groups are dealt by each test file\'s test count, so the two heavy files run in different groups', JSON.stringify(ran) === JSON.stringify(want), ran.join('\n'));
+    check('checkMutants: with no times, the vitest groups are dealt by each test file\'s test count, so the two heavy files run in different groups', JSON.stringify(ran) === JSON.stringify(want), ran.join('\n'));
+  }
+
+  /* ---- the vitest groups are balanced by each file's run time, timed when the check runs (#2087) ---- */
+  {
+    const root = '/r';
+    const report = { testResults: [
+      { name: '/r/e/a.test.tsx', startTime: 1000, endTime: 4500.5 },
+      { name: '/r/e/b.test.tsx', startTime: 10, endTime: 10 },
+      { name: '/r/e/c.test.tsx', startTime: 'x', endTime: 9 },
+      { name: '/elsewhere/d.test.tsx', startTime: 0, endTime: 9 },
+      { startTime: 0, endTime: 9 },
+    ] };
+    const ft = cm.fileTimes(report, root);
+    check('fileTimes: each file under the root, by its path from the root, in milliseconds; a time that is not a number, or a file outside the root, is left out', JSON.stringify([...ft]) === JSON.stringify([['e/a.test.tsx', 3500.5], ['e/b.test.tsx', 0]]), JSON.stringify([...ft]));
+    check('fileTimes: no report, or one with no test results, is an empty map', cm.fileTimes(null, root).size === 0 && cm.fileTimes({}, root).size === 0 && cm.fileTimes({ testResults: 'x' }, root).size === 0);
+    /* a and b are slow, c and d fast. By count, c (3) goes first, then a and b (2 each) together, so the slow pair shares a group. */
+    const counts = { 'e/a.test.tsx': 2, 'e/b.test.tsx': 2, 'e/c.test.tsx': 3, 'e/d.test.tsx': 1 };
+    const files = Object.keys(counts);
+    const byCount = cm.vitestGroups(files, 2, (t) => counts[t]);
+    check('fixture: dealt by count, the two slow files share a group', JSON.stringify(byCount) === JSON.stringify([['e/c.test.tsx', 'e/d.test.tsx'], ['e/a.test.tsx', 'e/b.test.tsx']]), JSON.stringify(byCount));
+    const times = new Map([['e/a.test.tsx', 9000], ['e/b.test.tsx', 8000], ['e/c.test.tsx', 1000], ['e/d.test.tsx', 20]]);
+    const w1 = cm.timeWeights(files, times, (t) => counts[t]);
+    check('timeWeights: a timed file weighs its milliseconds', w1('e/a.test.tsx') === 9000 && w1('e/d.test.tsx') === 20, String(w1('e/a.test.tsx')));
+    const byTime = cm.vitestGroups(files, 2, w1);
+    check('vitestGroups by time: the two slow files go to different groups', JSON.stringify(byTime) === JSON.stringify([['e/a.test.tsx', 'e/d.test.tsx'], ['e/b.test.tsx', 'e/c.test.tsx']]), JSON.stringify(byTime));
+    /* A file the timing left out weighs its count times the timed files' milliseconds per test: (9000 + 8000 + 1000) / (2 + 2 + 3) per test. */
+    const w2 = cm.timeWeights(files, new Map([...times].filter(([f]) => f !== 'e/d.test.tsx')), (t) => counts[t]);
+    check('timeWeights: a file with no time weighs its test count times the timed files\' mean time per test', Math.abs(w2('e/d.test.tsx') - 18000 / 7) < 1e-9, String(w2('e/d.test.tsx')));
+    const w3 = cm.timeWeights(files, new Map(), (t) => counts[t]);
+    check('timeWeights: with no time at all, a file weighs its test count', files.every((f) => w3(f) === counts[f]), files.map(w3).join());
+
+    /* The check times the chosen vitest files with one vitest run and deals its groups by those times. */
+    const dir = path.join(scratch, 'timed');
+    fs.mkdirSync(path.join(dir, 'engine'), { recursive: true });
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), '// old\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'engine/g.ts'), 'export const g = (a: number) => a >= 1;\n');
+    const body = (n) => "import { g } from './g.ts';\n" + Array.from({ length: n }, (_, i) => `test('t${i}', () => g(${i}));\n`).join('');
+    const tc = { 'engine/a.test.tsx': 2, 'engine/b.test.tsx': 2, 'engine/c.test.tsx': 3, 'engine/d.test.tsx': 1 };
+    for (const [f, n] of Object.entries(tc)) fs.writeFileSync(path.join(dir, f), body(n));
+    const ms = { 'engine/a.test.tsx': 9000, 'engine/b.test.tsx': 8000, 'engine/c.test.tsx': 1000, 'engine/d.test.tsx': 20 };
+    const strykerLog = path.join(scratch, 'timed-stryker.log');
+    const vitestLog = path.join(scratch, 'timed-vitest.log');
+    const standIn = path.join(scratch, 'timed-stryker.mjs');
+    fs.writeFileSync(standIn, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (cfg.testFiles) fs.appendFileSync(${JSON.stringify(strykerLog)}, JSON.stringify([...cfg.testFiles].sort()) + '\\n');\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} }));\n`);
+    /* The vitest stand-in records its argv, its cwd and TZ, then, as TIMED_STAND_IN says, sleeps, leaves no report, or writes the times. */
+    const vitestStandIn = path.join(scratch, 'timed-vitest.mjs');
+    fs.writeFileSync(vitestStandIn, `import fs from 'node:fs';
+import path from 'node:path';
+const b = JSON.parse(process.env.TIMED_STAND_IN);
+fs.appendFileSync(${JSON.stringify(vitestLog)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), tz: process.env.TZ }) + '\\n');
+if (b.sleep) await new Promise((r) => setTimeout(r, b.sleep));
+const out = process.argv.find((a) => a.startsWith('--outputFile=')).slice('--outputFile='.length);
+if (!b.noReport) fs.writeFileSync(out, JSON.stringify({ testResults: Object.entries(b.ms).map(([f, t]) => ({ name: path.join(process.cwd(), f), startTime: 5, endTime: 5 + t })) }));
+process.exit(b.status ?? 0);
+`);
+    const go = async (stand, o = {}) => {
+      for (const f of [strykerLog, vitestLog]) fs.rmSync(f, { force: true });
+      process.env.TIMED_STAND_IN = JSON.stringify({ ms, ...stand });
+      const lg = [];
+      const r = await checkMutants({ base, root: dir, stryker: standIn, vitest: vitestStandIn, workers: 2, cores: 8, memoryBytes: 16 * 2 ** 30, testBudget: { vitest: 40, node: 40 }, log: (l) => lg.push(l), ...o });
+      const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').split('\n').filter(Boolean);
+      return { r, lg, ran: read(strykerLog).sort(), timed: read(vitestLog).map((l) => JSON.parse(l)) };
+    };
+    const pair = (x, y) => JSON.stringify([x, y].map(cm.globEscape));
+    const wantTime = [pair('engine/a.test.tsx', 'engine/d.test.tsx'), pair('engine/b.test.tsx', 'engine/c.test.tsx')].sort();
+    const wantCount = [pair('engine/a.test.tsx', 'engine/b.test.tsx'), pair('engine/c.test.tsx', 'engine/d.test.tsx')].sort();
+    const t = await go({});
+    check('checkMutants: the vitest groups are dealt by each test file\'s run time, so the two slow files run in different groups', JSON.stringify(t.ran) === JSON.stringify(wantTime), t.ran.join('\n') + '\n' + t.lg.join('\n'));
+    const argv = t.timed[0]?.argv ?? [];
+    check('checkMutants: one vitest run times the chosen files, in the repository, with the JSON reporter, in the zone the groups run in', t.timed.length === 1 && argv[0] === 'run' && argv.includes('--reporter=json') && argv.some((a) => a.startsWith('--outputFile=') && !a.startsWith(`--outputFile=${dir}`)) && JSON.stringify(argv.filter((a) => a.endsWith('.test.tsx')).sort()) === JSON.stringify(Object.keys(tc)) && t.timed[0].cwd === fs.realpathSync(dir) && t.timed[0].tz === cm.VITEST_ENV.TZ, JSON.stringify(t.timed));
+    check('checkMutants: a timing line says how many files were timed and how long it took, and each group\'s files are logged with their weights', t.lg.some((l) => /^timing: 4 vitest test file\(s\) timed in \d/.test(l)) && t.lg.some((l) => l.includes('vitest 1/2') && l.includes('engine/a.test.tsx (9.0 s)') && l.includes('engine/d.test.tsx (0.0 s)')), t.lg.join('\n'));
+    const none = await go({ noReport: true, status: 1 });
+    check('checkMutants: timing that leaves no report falls back to each file\'s test count, says so, and is no problem', JSON.stringify(none.ran) === JSON.stringify(wantCount) && !none.r.problems.some((p) => /tim/.test(p)) && none.lg.some((l) => /^timing: .*test count/.test(l)), none.ran.join('\n') + none.lg.join('\n'));
+    const started = Date.now();
+    const slow = await go({ sleep: 20_000 }, { limitMinutes: 0.05 });
+    check('checkMutants: timing is ended at the minutes left, and falls back to the test count', Date.now() - started < 15_000 && slow.lg.some((l) => /^timing: .*test count/.test(l)), `${Date.now() - started} ms ` + slow.lg.join('\n'));
+    const few = await go({}, { workers: 4 });
+    check('checkMutants: no file is timed when each file has a group of its own', few.timed.length === 0 && few.ran.length === 4, JSON.stringify(few.timed));
+    delete process.env.TIMED_STAND_IN;
   }
 
   const none = [];
