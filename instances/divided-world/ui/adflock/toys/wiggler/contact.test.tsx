@@ -235,7 +235,7 @@ describe('a part with no leg under it', () => {
 });
 
 describe('where the parts stand', () => {
-  test('read fresh from the file: walking right a segment stands `k * SPACING` px behind the head, walking left 22 px further ahead than that, the mirror for the widest head', async () => {
+  test('read fresh from the file: walking right a segment stands `k * SPACING` px behind the head, walking left 22 px further behind than that, the mirror for the widest head', async () => {
     /* `GAP` is worked out as the file loads, so the file is imported again here for a change to it to be seen. On a floor of 400: at s = 100 the head's left edge is at 100; at s = 500 it is at 300, walking left. */
     vi.resetModules();
     const { placesOf: fresh } = await import('./Toy.tsx');
