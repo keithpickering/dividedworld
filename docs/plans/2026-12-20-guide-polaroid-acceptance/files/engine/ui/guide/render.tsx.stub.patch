@@ -1,0 +1,21 @@
+diff --git a/engine/ui/guide/render.tsx b/engine/ui/guide/render.tsx
+index 479d2d2c..d5f3cc5f 100644
+--- a/engine/ui/guide/render.tsx
++++ b/engine/ui/guide/render.tsx
+@@ -13,6 +13,7 @@
+ import type { ReactNode } from 'react';
+ import type { ScreenSettings } from '../data/api.ts';
+ import { GlassLink } from '../glass/Link.tsx';
++import type { GuideAside } from '../types.ts';
+ import { settingText, type Block, type Inline } from './markdown.ts';
+ import './render.css';
+ 
+@@ -24,6 +25,8 @@ export interface Fill {
+   readonly marker: (name: string) => ReactNode;
+   /** The instance's prose icon of this name (`InstanceUi.proseIcons`); none, or nothing returned, draws no icon. */
+   readonly icon?: (name: string) => ReactNode;
++  /** The instance's aside of this name; none, or undefined returned, draws nothing. */
++  readonly aside?: (name: string) => GuideAside | undefined;
+ }
+ 
+ export const DASH = '—';
