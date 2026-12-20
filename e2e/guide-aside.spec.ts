@@ -11,7 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
  * own lines at its desktop width, as on the phone; otherwise it floats at the prose's right edge. An aside inside a blockquote is measured
  * against the quote.
  */
-test.use({ reducedMotion: 'reduce', bypassCSP: true });
+test.use({ reducedMotion: 'reduce' });
 
 const DESKTOP = '/?fixture=boards&story=boards-02-guide--aside';
 const PHONE = '/?fixture=boards&story=boards-02-guide--aside-phone';
@@ -23,8 +23,7 @@ interface Placement {
   readonly width: number;
   readonly box: number;
   readonly marginTop: number;
-  /** The first line of the paragraph after the figure: where it starts, across and down, and whether it begins below the figure's foot. */
-  readonly lineLeft: number;
+  /** The first line of the paragraph after the figure: where it ends across, and whether it begins below the figure's foot. */
   readonly lineRight: number;
   readonly lineBelow: boolean;
 }
@@ -64,7 +63,6 @@ async function placement(page: Page, figureSelector: string, containerSelector: 
       width: f.width / scale,
       box: contentWidth,
       marginTop: parseFloat(getComputedStyle(figure).marginTop),
-      lineLeft: (line.left - contentLeft) / scale,
       lineRight: (line.right - contentLeft) / scale,
       lineBelow: line.top >= f.bottom - 0.5,
     };

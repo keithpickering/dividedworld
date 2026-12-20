@@ -3,8 +3,9 @@
  * rules: `onboarding.tips` has every tip key the engine knows and none it does not, each with a title and a line, and the
  * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.marketName` and `copy.tradingPostName` are each text of 1 to 20 characters; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
  * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`; and a card's `cue`, when it has one, has words of at most six, and a gesture the engine draws (`CUE_GESTURES`). Pure, so the self-test can plant each defect; the build runs it
- * against the real instance (instances/divided-world/ui/index.test.tsx). The welcome letter names no aside (a letter draws none). Every `{{icon:<name>}}` the front door's note or the Strategy Guide
- * names is one of the instance's `proseIcons`.
+ * against the real instance (instances/divided-world/ui/index.test.tsx). Every `{{icon:<name>}}` the front door's note or the Strategy Guide
+ * names is one of the instance's `proseIcons`; every aside the Strategy Guide names is one of its `guide.asides`, each with alt text and
+ * two positive widths; and the welcome letter names no aside (a letter draws none).
  */
 import type { Instance } from '../../rules/types.ts';
 import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
@@ -402,7 +403,7 @@ function asideProblems(ui: Partial<Pick<InstanceUi, 'guide' | 'onboarding'>>): s
     for (const name of asideNames(parseProse(ui.guide.markdown))) if (!Object.hasOwn(held, name)) out.push(`the Strategy Guide names the aside "${name}", which the instance's guide.asides do not have`);
   }
   /* A letter draws no aside (markers.tsx's Letter), and /welcome's fill has none, so an aside line in it would be drawn nowhere or in one place only. */
-  const letter = (ui as { onboarding?: { letter?: unknown } }).onboarding?.letter;
+  const letter: unknown = ui.onboarding?.letter;
   if (typeof letter === 'string') {
     for (const name of asideNames(parseProse(letter))) out.push(`the welcome letter names the aside "${name}", which a letter does not draw`);
   }
