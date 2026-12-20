@@ -3920,6 +3920,33 @@ describe('the kinds grid', () => {
     expect(all.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
   });
 
+  test('a face-up card\'s tab counts its plays with no keyline, which only a live back\'s count has', async () => {
+    const row = await opened();
+    const two = within(row).getAllByRole('tab').find((t) => t.querySelector('.kb-lens-tab-name')!.textContent === 'Card 2')!;
+    const count = two.querySelector('.kb-lens-tab-count');
+    expect(count?.textContent).toBe('\u00d72');
+    expect(count).not.toHaveClass('kb-glass-keyline');
+  });
+
+  test('All\'s left margin is given back with its width: tabs that fit once it is gone drop it, and one that does not fit holds it', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    /* jsdom lays nothing out; the margin is read from the style. The row is 700 wide in a 330 box: a 400px margin freed makes 730, so the tabs fit without All. */
+    all.style.marginLeft = '400px';
+    fireEvent.scroll(row);
+    await waitFor(() => expect(allButton()).toBeNull());
+  });
+
+  test('All stays while its freed margin is too small to make the tabs fit', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    all.style.marginLeft = '100px';
+    fireEvent.scroll(row);
+    expect(allButton()).not.toBeNull();
+  });
+
   test('pressing it shows every kind in the tabs\' order, each with its count and an up-now sign where a play is in force', async () => {
     const row = await opened();
     overflow(row, true);

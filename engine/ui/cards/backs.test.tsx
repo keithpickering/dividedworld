@@ -175,6 +175,32 @@ describe('a card back', () => {
   });
 });
 
+describe('a live back\'s Lens tab, as the glass draws it', () => {
+  const lensOf = async (w: Awaited<ReturnType<typeof world>>) => {
+    await open(w);
+    await waitFor(() => expect(back(2)).not.toBeNull());
+    await userEvent.setup().click(back(2)!);
+    const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
+    return { lens, tab: await within(lens).findByRole('tab', { name: 'Card back' }) };
+  };
+
+  test('is marked face down for the glass', async () => {
+    const { tab } = await lensOf(await world());
+    expect(tab.getAttribute('data-kb-back')).toBe('down');
+  });
+
+  test('shows a count of two or more plays in a keyline', async () => {
+    const w = await world();
+    /* Two backs on one post (seeded: the server lays one at a time): the tab counts them. */
+    w.fake.seed.set(w.spritey, w.trapped, 'snare');
+    w.fake.signInAs(w.me);
+    const { tab } = await lensOf(w);
+    const count = tab.querySelector('.kb-lens-tab-count');
+    expect(count?.textContent).toBe('\u00d72');
+    expect(count).toHaveClass('kb-glass-keyline');
+  });
+});
+
 describe('a card a back laid', () => {
   test('its Lens says who set it, when, and whose quote set it off, above the card\'s own rows', async () => {
     const w = await world();
