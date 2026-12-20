@@ -175,8 +175,8 @@ export default function CatchToy({ toy, reduced, random, still, spawn, setCta }:
   };
 
   const over = game.phase === 'won' || game.phase === 'timeout';
-  /* The holes go when the game ends, with no blur to say so. */
-  useEffect(() => { if (over) setInHoles(false); }, [over]);
+  /* The holes go when the game ends, with no blur to say so; and they come back unfocused, ahead of the focus effect below, which a Play again from the keyboard hands to the first control. */
+  useEffect(() => { setInHoles(false); }, [over]);
   /* Read while the old stage is still on the page: on the render that first shows the end, the pressed control has not gone yet. */
   if (over && !wasOver.current) hadFocus.current = root.current?.contains(document.activeElement) ?? false;
   wasOver.current = over;
