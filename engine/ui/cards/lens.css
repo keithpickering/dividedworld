@@ -708,6 +708,7 @@
 
   .kb-lens-tabs { mask-image: none; }
 
+  /* The box's edge is a plain frame, so it takes the page's text color, not a button's. */
   .kb-lens-controls { border-color: CanvasText; }
 }
 
