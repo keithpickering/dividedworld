@@ -26,6 +26,7 @@ import { fadeOf, Lens, LensProvider, moreBelow, scrolledPast, useLensFor, useLen
 import lensCss from './lens.css?raw';
 import type { CardUi, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { usePlayer } from '../player.tsx';
 import { glassInk } from './ink.ts';
 
 /* These tests close a Lens and open another in the same step and look at the one page that results, as under Off: at full motion the closed one stays, inert, until its exit ends (glass/layer.test.tsx). */
@@ -1876,6 +1877,30 @@ describe('a visit\'s tab', () => {
       expect(within(l).getByRole('status')).toHaveTextContent('You already answered this quiz with Second Mask.');
       await userEvent.click(within(l).getByRole('button', { name: 'Form 0' }));
       expect((await w.fake.visitStory(w.thread, w.visit, w.second)).attempts).toHaveLength(1);
+    });
+
+    test('a quiz is one try for the player: a wrong try sent from this panel keeps the answers shut for the player\'s other mask when the story cannot be read again', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      const otherMask = w.fake.seed.character(w.me, 'Second Mask', 'face');
+      const real = w.fake.visitStory.bind(w.fake);
+      let reads = 0;
+      w.fake.visitStory = async (...a) => { if (++reads > 1) throw new Error('offline'); return real(...a); };
+      let swap!: (id: Id) => void;
+      const Probe = () => { swap = usePlayer().setHudCharacter; return null; };
+      renderIn(w.fake, <><Probe /><LoadedThread thread={w.thread} /></>, { path: `/t/${w.thread}`, instance, cards, copy: { modRole: 'A Moderator' } });
+      const l = await press(w);
+      await tabTo(within(l).getByRole('button', { name: 'Form 1-A' }));
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(within(l).getByRole('status')).toHaveTextContent('That was not the answer'));
+      await waitFor(() => expect(within(l).getByRole('button', { name: 'Form 0' })).toHaveAttribute('aria-disabled', 'true'));
+      /* Only the panel's own record of the try says Pipewrench answered: the reread failed. The HUD turns to the other mask. */
+      expect(reads).toBeGreaterThan(1);
+      act(() => swap(otherMask));
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(l).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      expect(within(l).getByRole('button', { name: 'Form 1-A' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(within(l).getByRole('button', { name: 'Form 0' }));
+      expect((await real(w.thread, w.visit, w.second)).attempts).toHaveLength(1);
     });
 
     test('a quiz another player\'s mask answered is still open to this one', async () => {
