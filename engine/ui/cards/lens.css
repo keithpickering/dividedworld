@@ -707,6 +707,8 @@
   .kb-lens-fade-top { display: none; }
 
   .kb-lens-tabs { mask-image: none; }
+
+  .kb-lens-controls { border-color: CanvasText; }
 }
 
 /*
@@ -732,6 +734,26 @@
 /* A named kit's label (Whoops!'s "Your tools, as the author") stands under the state's lines, over its one row. */
 .kb-lens-act .kb-kit-label {
   margin-bottom: var(--kb-glass-space-xs);
+}
+
+/*
+ * The card's state and its controls stand in one box (Lens.tsx), its legend "Controls" breaking the border. The `s` step of padding at the
+ * sides is the room a skewed tile's slant (about 4px at 44px) and its focus ring need, and nothing here clips, so neither is cut. No
+ * top padding: the legend is the top. Browsers give a fieldset a min-content width, so it is let shrink to the body.
+ */
+.kb-lens-controls {
+  min-width: 0;
+  margin: var(--kb-glass-space-s) 0;
+  padding: 0 var(--kb-glass-space-s) var(--kb-glass-space-s);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-control-edge);
+}
+
+.kb-lens-controls > legend {
+  padding-inline: var(--kb-glass-space-xs);
+  font-family: var(--kb-glass-font-display);
+  font-size: var(--kb-glass-type-label-size);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
 }
 
 /* An admin's End this card: the confirm stands over the page, its words plain and its two controls the Lens's own tiles. */

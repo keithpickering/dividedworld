@@ -9,7 +9,8 @@
  * the heading (its summary, or a back's line: `lensAbout`), then three rows, the same for every card:
  *  - State: the card's view of itself (`CardView`): a short status of what it is doing to this reader now, the line under it
  *    for how it ends and, where a save did not get through, why; a card with no effect says its `status` (`defaultView`).
- *  - Act: the view's controls, drawn by the kit (Kit.tsx), so every card's Lens looks, sizes and reads alike.
+ *  - Act: the view's controls, drawn by the kit (Kit.tsx), so every card's Lens looks, sizes and reads alike. With controls, State and Act
+ *    stand together in one "Controls" box (a fieldset).
  *  - Who: unfolded while any play of the kind is up now when the tab is first shown, else folded until opened ("3 plays · Gloomba, Pipewrench, Mrs. Hooligan"), then one row per play (`PlayRow`): #97's
  *    panel content for a play, an Act like a post, reacted to and spun from on its own. A card whose rules stack lists its
  *    rows by layer, top first, since which layer a stroke washes is what the rows explain; every other card in billing order.
@@ -1204,6 +1205,15 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const allButton = useRef<HTMLButtonElement>(null);
   const allOn = overflows && !onForm;
   const gridOn = grid && allOn;
+  /* The Controls box stands where the card's tab has controls; when it goes while focus was in it, the browser drops focus to the page's body, so it goes to the panel instead. */
+  const boxed = !onVisit && !onForm && !gridOn && view.controls.length > 0;
+  const wasBoxed = useRef(false);
+  useLayoutEffect(() => {
+    const was = wasBoxed.current;
+    wasBoxed.current = boxed;
+    const at = document.activeElement;
+    if (was && !boxed && (at === null || at === document.body || !at.isConnected)) body.current?.focus({ preventScroll: true });
+  }, [boxed]);
   const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays, economy);
   /* All arriving on the bar narrows the row after the tab was centered, so the open tab is brought into view again when it does. */
   useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card, allOn]);
@@ -1421,14 +1431,19 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
             onSpin={(act, label) => { lensCue('close'); store.close(); visit.onSpinAct?.(act, label, open.opener); }}
           />
         )}
-        {!onVisit && !onForm && <div className="kb-lens-section kb-lens-state">
-          <p className="kb-lens-line">{view.state}</p>
-          {view.ends && <p className="kb-lens-ends">{view.ends}</p>}
-          {view.report && <p className="kb-lens-report">{view.report}</p>}
-        </div>}
-        {!onVisit && !onForm && view.controls.length > 0 && (
-          <div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div>
-        )}
+        {(() => {
+          if (onVisit || onForm) return null;
+          const state = (
+            <div className="kb-lens-section kb-lens-state">
+              <p className="kb-lens-line">{view.state}</p>
+              {view.ends && <p className="kb-lens-ends">{view.ends}</p>}
+              {view.report && <p className="kb-lens-report">{view.report}</p>}
+            </div>
+          );
+          return boxed
+            ? <fieldset className="kb-lens-controls"><legend>Controls</legend>{state}<div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div></fieldset>
+            : state;
+        })()}
         {!onVisit && !onForm && <Who
           key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => { cue('btn.secondary'); setFolds((f) => ({ ...f, [card]: !(f[card] ?? firstUnfolded) })); }} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
           onSpin={(play, spinName) => { lensCue('close'); store.close(); onSpin(play, spinName, open.opener); }}
