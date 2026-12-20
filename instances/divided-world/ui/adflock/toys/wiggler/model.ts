@@ -19,6 +19,9 @@ export const SPACING = 16;
 /** His walk, px/s, and his charge. */
 export const WALK = 40;
 export const CHARGE = 120;
+/** How much faster he walks for each segment pink, px/s (#2122; a number to tune), and so the fastest he walks, all four pink: still well under his charge. */
+export const WALK_STEP = 8;
+export const WALK_MOST = WALK + SEGMENTS * WALK_STEP;
 
 /** The turn is over, and the charge begins, this long after he went mad: the last segment is red at 480 ms and its pulse ends at 640. */
 export const TURNING_MS = SEGMENTS * TURN_STEP_MS + PULSE_MS;
@@ -89,4 +92,21 @@ export function fold(s: number, length: number): Fold {
 /** The head and the four segments, the head at `fold(s)` and segment `k` at `fold(s - k * SPACING)`. */
 export function bodyAt(s: number, length: number): readonly Fold[] {
   return Array.from({ length: SEGMENTS + 1 }, (_, k) => fold(s - k * SPACING, length));
+}
+
+/** His walk at `w`'s mood, px/s (#2122, the owner: "anytime one of his segments is turned pink, he should speed up a little bit. Slow back down if it's turned yellow again"): `WALK` and a `WALK_STEP` for each segment pink now, so it comes back to `WALK` exactly once they are all yellow again. A segment held down counts by its color at rest: the walk changes on the release. */
+export function walkOf(w: Wiggler): number {
+  return WALK + WALK_STEP * w.rest.filter((c) => c === 'pink').length;
+}
+
+/**
+ * The walk at which the head first meets the wall on `side` (1 the right, -1 the left) stepping from `from` to `to` px along his walk on a floor `length` px long, or null when the step meets none (#2122: he breaks out only at a wall).
+ * The walls stand at every whole floor's length along the walk, the right one at odd ones and the left at even ones, as `fold` turns him; a wall at `from` is one he is leaving, and one at `to` is met. The other wall is passed by, as he turns at it.
+ */
+export function wallBetween(from: number, to: number, length: number, side: 1 | -1): number | null {
+  if (!(length > 0) || !(to > from)) return null;
+  let k = Math.floor(from / length) + 1;
+  if ((k % 2 === 0 ? -1 : 1) !== side) k++;
+  const at = k * length;
+  return at <= to ? at : null;
 }

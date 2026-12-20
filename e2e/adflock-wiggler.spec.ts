@@ -5,7 +5,7 @@ import { VIRTUAL_FRAMES } from './lid-watch.ts';
 /**
  * The Wiggler's flight (docs/plans/2026-12-19-adflock-toys-plan.md, Task 7; its Review focus, "the lid's lesson", steel-chair.spec.ts): when he breaks out of his window he is drawn on the effect's air layer
  * (`.dw-adflock-air`, a sibling of the clipped flock layer), and nothing between that layer and the page may clip him, or he is cut off at the post's border. This is the browser's word on what the stylesheets
- * and the ancestors say: a thread post holds the Wiggler's ad, the four segments are pressed by key, and every frame of his flight is read. At some frame the middle of his box is past a border of the post's row, most of it is left after every clipping ancestor's padding box (`overflow` other than visible, `contain: paint`, `clip-path`, `clip`). His window is first dragged to the row's right edge (a tall row holds the arc for its whole 1.2 s otherwise, and the HUD covers the left); the topmost element at a point of it is the flight itself, not a post
+ * and the ancestors say: a thread post holds the Wiggler's ad, the four segments are pressed by key, and every frame of his flight is read. At some frame the middle of his box is past a border of the post's row, most of it is left after every clipping ancestor's padding box (`overflow` other than visible, `contain: paint`, `clip-path`, `clip`). His window is first dragged to the row's bottom-right corner with the row's bottom at the screen's middle (he breaks out toward the side with more screen, across a row as wide as it, so he leaves the row falling through its bottom, and the HUD's bar covers the screen's bottom); the topmost element at a point of it is the flight itself, not a post
  * or a layer drawn over it. Then the flight is removed, and his flower is left on the empty stage.
  *
  * `KB_POISON=adflock-air-z` gives the air layer `z-index: auto` (he is drawn under the windows) and the first-frames check is red.
@@ -65,16 +65,14 @@ test('the Wiggler leaves his window and the post, and is seen outside it, clippe
   expect(dealt, 'a load dealt the Wiggler in twelve tries').toBe(true);
   if (POISON === 'adflock-air') await page.addStyleTag({ content: '.dw-adflock-air { overflow: hidden !important; }' });
   if (POISON === 'adflock-air-z') await page.addStyleTag({ content: '.dw-adflock-air { z-index: auto !important; }' });
-  /* Centered, so that he has room above and below the post: at the top of the window he would fly under the frame's header, which covers him. */
-  await article(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  /* The arc leaves through the side border nearer to where it starts (lid.ts), and a tall row is still holding him when the arc ends at 1.2 s: so his window is dragged by its title bar to the row's right edge first. */
+  /* He breaks out through the wall facing more of the screen (#2122), which on a row as wide as the screen is across the post, and the arc ends at 1.2 s, too soon to cross it: so he leaves the row by its bottom border, falling.
+     The row's bottom stands at the screen's middle, so he is seen below it, clear of the HUD's bar at the screen's bottom, which covers him; his window is dragged by its title bar to the row's bottom-right corner. */
+  /* By its title bar's arrow keys (20 px a press, held in the row): the row is about as tall as the screen above the HUD, so a pointer drag could not reach its bottom from its top. */
   const bar = article(page).locator('.dw-ad', { has: page.locator('.dw-wig-stage') }).locator('.dw-ad-tb');
-  const from = (await bar.boundingBox())!;
-  const layer = (await article(page).locator('.dw-adflock-layer').boundingBox())!;
-  await page.mouse.move(from.x + 40, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(layer.x + layer.width + 200, from.y + from.height / 2, { steps: 12 });
-  await page.mouse.up();
+  await bar.focus();
+  for (let i = 0; i < 70; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 50; i++) await page.keyboard.press('ArrowDown');
+  await article(page).locator('.kb-act-grid').evaluate((row) => { window.scrollBy({ top: row.getBoundingClientRect().bottom - innerHeight * 0.5, behavior: 'instant' }); });
   await page.evaluate(() => {
     const out = { frames: 0, outside: 0, visible: 0, painted: 0, early: 0, earlyHit: 0, earlyCovers: '', covers: '', clippers: [] as string[], gone: false };
     (window as unknown as { __wig: typeof out }).__wig = out;

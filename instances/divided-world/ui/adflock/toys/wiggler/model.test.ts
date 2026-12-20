@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ANNOYED_MS, CHARGE, CHARGE_MS, PULSE_MS, SEGMENTS, SPACING, TURN_STEP_MS, WALK, bodyAt, fold, look, press, release, wiggler } from './model.ts';
+import { ANNOYED_MS, CHARGE, CHARGE_MS, PULSE_MS, SEGMENTS, SPACING, TURN_STEP_MS, WALK, WALK_MOST, WALK_STEP, bodyAt, fold, look, press, release, wallBetween, walkOf, wiggler } from './model.ts';
 
 const Y = 'yellow';
 function allOn(start = 0): { w: ReturnType<typeof wiggler>; m: number } {
@@ -105,4 +105,66 @@ test('release of -1 (the toy\'s cancel: a pointer that left, a blur) cancels the
   assert.deepEqual(look(w, 40).segments, [Y, Y, Y, Y]);
   assert.equal(look(w, 189).head, 'annoyed');
   assert.equal(look(w, 190).head, 'calm');
+});
+
+/* #2122: his walk follows his mood, a step faster for each segment pink now, and back again. */
+const toggle = (w: ReturnType<typeof wiggler>, i: number, at: number) => release(press(w, i, at), i, at + 50);
+
+test('his walk is WALK calm, a step faster for each pink segment, and WALK again once they are yellow again (#2122)', () => {
+  assert.deepEqual([WALK_STEP, WALK_MOST], [8, 72]);
+  let w = wiggler();
+  assert.equal(walkOf(w), WALK);
+  w = toggle(w, 2, 0);
+  assert.equal(walkOf(w), 48);
+  w = toggle(w, 0, 200);
+  assert.equal(walkOf(w), 56);
+  w = toggle(w, 2, 400);
+  assert.equal(walkOf(w), 48);
+  w = toggle(w, 0, 600);
+  assert.equal(walkOf(w), WALK);
+  assert.equal(walkOf(allOn().w), 72);
+});
+
+test('a segment held down is not yet pink: the walk changes on the release, not the press (#2122)', () => {
+  const w = press(wiggler(), 1, 0);
+  assert.equal(walkOf(w), WALK);
+  assert.equal(walkOf(release(w, 1, 50)), 48);
+  assert.equal(walkOf(release(w, -1, 50)), WALK);
+});
+
+test('his fastest walk is all four pink, and it is still well under his charge (#2122)', () => {
+  assert.equal(WALK_MOST, WALK + SEGMENTS * WALK_STEP);
+  assert.ok(WALK_MOST < CHARGE);
+});
+
+/* #2122: he breaks out only at a wall, the one the toy picks. Walls stand at every whole floor's length along his walk: the right wall (1) at odd ones, met walking right, the left (-1) at even ones, met walking left. */
+test('wallBetween: no wall in open floor, none at a wall he is leaving, and none on a step that goes nowhere (#2122)', () => {
+  for (const side of [1, -1] as const) {
+    assert.equal(wallBetween(10, 90, 100, side), null);
+    assert.equal(wallBetween(100, 150, 100, side), null);
+    assert.equal(wallBetween(200, 299, 100, side), null);
+    assert.equal(wallBetween(50, 50, 100, side), null);
+    assert.equal(wallBetween(60, 40, 100, side), null);
+  }
+});
+
+test('wallBetween: the right wall is met walking right and the left walking left, at the walk where he meets it, and the other wall is passed by (#2122)', () => {
+  assert.equal(wallBetween(90, 110, 100, 1), 100);
+  assert.equal(wallBetween(90, 100, 100, 1), 100);
+  assert.equal(wallBetween(90, 110, 100, -1), null);
+  assert.equal(wallBetween(190, 210, 100, -1), 200);
+  assert.equal(wallBetween(190, 210, 100, 1), null);
+  assert.equal(wallBetween(290, 305, 100, 1), 300);
+  /* A step past both walls meets the nearer one of the side asked for. */
+  assert.equal(wallBetween(150, Infinity, 100, -1), 200);
+  assert.equal(wallBetween(150, Infinity, 100, 1), 300);
+  assert.equal(wallBetween(1, Infinity, 100, 1), 100);
+  assert.equal(wallBetween(1, Infinity, 100, -1), 200);
+  assert.equal(wallBetween(0, 250, 100, -1), 200);
+  assert.equal(wallBetween(99, 199, 100, -1), null);
+});
+
+test('wallBetween: on no floor at all there is no wall to meet (#2122)', () => {
+  assert.equal(wallBetween(0, 10, 0, 1), null);
+  assert.equal(wallBetween(0, 10, Number.NaN, -1), null);
 });

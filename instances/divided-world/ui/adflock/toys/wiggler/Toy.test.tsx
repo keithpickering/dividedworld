@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Ad } from '../../ads.ts';
 import { LANDING_MS } from '../../sounds.ts';
-import { PULSE_MS, TURN_STEP_MS, SEGMENTS } from './model.ts';
+import { CHARGE, PULSE_MS, TURN_STEP_MS, SEGMENTS } from './model.ts';
 
 const heard = vi.hoisted(() => ({ plays: [] as { key: string; opts: Record<string, unknown> | undefined }[], loops: [] as { key: string; id: string; gains: number[]; stops: number[] }[] }));
 vi.mock('../../../../../../engine/ui/audio/sound.ts', async (original) => {
@@ -28,8 +28,12 @@ const ad = { key: 'wigglers', look: 'chat', title: 'Wigglers', art: '🐛', text
 const WIDTH = 220;
 const FRAME = 16;
 const ANNOYED = 150;
+/** The floor of the 220 px stage, less the widest head (46 px). */
+const FLOOR = WIDTH - 46;
+/** From his going mad to his breakout, at the most: the turn, the charge, and the longest run after it to the wall he leaves by, past the other one, two floors at CHARGE (#2122). */
+const OUT = 640 + 3000 + Math.ceil(((2 * FLOOR) / CHARGE) * 1000) + FRAME * 2;
 
-interface Opts { reduced?: boolean; still?: boolean; random?: () => number; launch?: (from: DOMRect, draw: unknown) => void }
+interface Opts { reduced?: boolean; still?: boolean; random?: () => number; launch?: (from: DOMRect, draw: unknown, dir: 1 | -1) => void }
 const mount = (o: Opts = {}) => render(<WigglerToy toy={{ kind: 'wiggler' }} ad={ad} reduced={o.reduced ?? false} random={o.random ?? (() => 0)} still={o.still ?? false} spawn={() => {}} setCta={() => {}} {...(o.launch ? { launch: o.launch as never } : {})} />);
 const advance = (ms: number): void => { act(() => { vi.advanceTimersByTime(ms); }); };
 const seg = (k: number): HTMLElement => screen.getByRole('button', { name: `Wiggler segment ${k} of 4` });
@@ -317,7 +321,7 @@ describe('the mad turn, the charge and the launch', () => {
     const launch = vi.fn();
     mount({ launch });
     allFour();
-    advance(640 + 3000 + 100);
+    advance(OUT);
     expect(heard.loops[0]!.stops.length).toBe(1);
     expect(played('adflock.whoosh').length).toBe(1);
     expect(launch).toHaveBeenCalledTimes(1);
@@ -333,7 +337,7 @@ describe('the mad turn, the charge and the launch', () => {
   test('the landing is the effect\'s: the toy plays no can-settle of its own, however long it stays', () => {
     mount();
     allFour();
-    advance(640 + 3000 + 100 + LANDING_MS * 2);
+    advance(OUT + LANDING_MS * 2);
     expect(heard.plays.filter((p) => p.key.startsWith('steel-chair.can-settle-'))).toEqual([]);
   });
 
@@ -344,7 +348,7 @@ describe('the mad turn, the charge and the launch', () => {
     Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 130 });
     mount({ launch });
     allFour();
-    advance(640 + 3000 + 100);
+    advance(OUT);
     const [from] = launch.mock.calls[0]!;
     /* The parts stand on the stage's floor: the body's bottom is the floor's height up from the stage's bottom, its top the head's top; it lies in the stage across. */
     expect(from.bottom).toBe(300 + 130 - 12);
@@ -393,7 +397,7 @@ describe('the clock stops with the toy', () => {
   test('once launched the frame loop has ended, though the window stays', () => {
     mount();
     allFour();
-    advance(640 + 3000 + 100);
+    advance(OUT);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -543,13 +547,18 @@ describe('the clock is not kept for nothing', () => {
     expect(headLeft() - moved).toBeLessThan(5);
   });
 
-  test('out of view he still turns, charges and launches on time', () => {
-    mount();
+  test('out of view he still turns and charges on time, and at the charge\'s end breaks out at once through the wall facing more of the screen, with no one watching him run there (#2122)', () => {
+    const launch = vi.fn();
+    mount({ launch });
     Watch.report(false);
     allFour();
-    advance(640 + 3000 + 100);
+    advance(640 + 3000 + FRAME);
     expect(played('adflock.growl').length).toBe(1);
     expect(played('adflock.whoosh').length).toBe(1);
+    /* jsdom's stage stands at the window's left edge, so the room is on the right. */
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch.mock.calls[0]![2]).toBe(1);
+    expect(parseFloat(document.querySelector<HTMLElement>('[data-wig-flower]')!.style.left)).toBe(FLOOR);
   });
 
   test('a launch reached by a late first frame (frames skipped) plays the growl and the whoosh once each, in order, and starts no stomp it would never stop', () => {
@@ -578,7 +587,7 @@ describe('focus at the launch', () => {
     mount();
     seg(2).focus();
     allFour();
-    advance(640 + 3000 + 100);
+    advance(OUT);
     expect(document.activeElement).toBe(stage());
     expect(stage().getAttribute('tabindex')).toBe('-1');
     cleanup();
@@ -587,8 +596,84 @@ describe('focus at the launch', () => {
     mount();
     outside.focus();
     allFour();
-    advance(640 + 3000 + 100);
+    advance(OUT);
     expect(document.activeElement).toBe(outside);
     outside.remove();
+  });
+});
+
+/* #2122, the owner's words: "anytime one of his segments is turned pink, he should speed up a little bit. Slow back down if it's turned yellow again. And I think the breakout should happen only when he collides with
+ * either the left or right edge. And it should happen in that direction of force." */
+describe('his mood and his breakout (#2122)', () => {
+  /** How far the head walks in `ms`, in open floor walking right. */
+  const walked = (ms: number): number => { const from = headLeft(); advance(ms); return headLeft() - from; };
+
+  test('he walks a step faster for each pink segment, all four pink the fastest, and back at his calm walk once they are yellow again', () => {
+    mount();
+    expect(walked(320)).toBeCloseTo(40 * 0.32, 0);
+    tap(1);
+    expect(walked(320)).toBeCloseTo(48 * 0.32, 0);
+    tap(1);
+    expect(walked(320)).toBeCloseTo(40 * 0.32, 0);
+    cleanup();
+    mount();
+    allFour();
+    /* The turn, 640 ms, is walked at his fastest walk; the charge after it at CHARGE. */
+    expect(walked(400)).toBeCloseTo(72 * 0.4, 0);
+  });
+
+  /** Mounts him on a stage standing `left` px from the window's left edge, lets him walk `pre` ms, makes him mad, and runs frames until he breaks out: what was seen at the charge's end, and at the breakout. */
+  const run = (pre: number, left = 0) => {
+    cleanup();
+    vi.restoreAllMocks();
+    heard.plays.length = 0;
+    heard.loops.length = 0;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left, right: left + WIDTH, top: 300, bottom: 430, width: WIDTH, height: 130, x: left, y: 300, toJSON: () => ({}) } as DOMRect);
+    const launch = vi.fn();
+    mount({ launch });
+    advance(pre);
+    allFour();
+    advance(640 + 3000);
+    const atEnd = { out: launch.mock.calls.length > 0, whoosh: played('adflock.whoosh').length, stops: heard.loops[0]?.stops.length ?? -1, shaken: stage().style.transform !== '', head: launch.mock.calls.length > 0 ? null : headLeft() };
+    const moved = atEnd.out ? 0 : walked(FRAME * 3);
+    advance(OUT - 640 - 3000);
+    const flower = document.querySelector<HTMLElement>('[data-wig-flower]');
+    return { atEnd, moved, calls: launch.mock.calls.length, dir: launch.mock.calls[0]?.[2], flowerX: flower ? parseFloat(flower.style.left) : null };
+  };
+  const pres = [0, 300, 700, 1100, 1500, 1900, 2300, 2700, 3100, 3500];
+  /* The window is jsdom's, 1024 px wide: a stage at 0 has all its room on the right, one at 1024 - 220 - 20 has the most on the left. */
+  const NEAR_RIGHT = window.innerWidth - WIDTH - 20;
+
+  test('he breaks out only at a wall: wherever the charge ends, he leaves from the left wall or the right one', () => {
+    for (const left of [0, NEAR_RIGHT]) for (const pre of pres) {
+      const r = run(pre, left);
+      expect(r.calls, `after ${pre} ms at ${left}`).toBe(1);
+      expect([0, FLOOR], `after ${pre} ms at ${left}`).toContain(r.flowerX);
+    }
+  });
+
+  /* The owner, on this issue: "check which side of the window has more empty space on it and pick that one to be the one that Wiggler breaks out of so we see more of the animation, especially on a smaller screen." */
+  test('he leaves through the wall facing more of the screen, wherever the charge ends, the way he is going: rightward through the right wall, leftward through the left', () => {
+    for (const pre of pres) {
+      const r = run(pre, 0);
+      expect([r.flowerX, r.dir], `room on the right, after ${pre} ms`).toEqual([FLOOR, 1]);
+      const l = run(pre, NEAR_RIGHT);
+      expect([l.flowerX, l.dir], `room on the left, after ${pre} ms`).toEqual([0, -1]);
+    }
+  });
+
+  test('a charge that ends in open floor does not break out there: the stomping, the shake and the run go on until he meets the wall', () => {
+    let open = 0;
+    for (const left of [0, NEAR_RIGHT]) for (const pre of pres) {
+      const r = run(pre, left);
+      if (r.atEnd.head === null || r.atEnd.head <= 0 || r.atEnd.head >= FLOOR) continue;
+      open++;
+      expect(r.atEnd.out, `after ${pre} ms`).toBe(false);
+      expect(r.atEnd.whoosh).toBe(0);
+      expect(r.atEnd.stops).toBe(0);
+      expect(r.atEnd.shaken).toBe(true);
+      expect(Math.abs(r.moved)).toBeGreaterThan(4);
+    }
+    expect(open).toBeGreaterThan(0);
   });
 });
