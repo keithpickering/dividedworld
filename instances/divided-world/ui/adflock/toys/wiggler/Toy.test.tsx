@@ -75,7 +75,43 @@ describe('the picture', () => {
     }
   });
 
-  test('a leg with no body over it is clipped away in the feet\'s own columns: folded at a wall the feet carry an inset, and walking straight they carry none', () => {
+  /* The owner's "wiggler only has 3 body segments when going to the left, 4 as expected when going to the right". On the 220 px stage the floor is 174 px: at 3 s all five parts walk right in open floor, at 7.5 s all five walk left. */
+  const shown = (): number[] => {
+    const parts = [...document.querySelectorAll<HTMLElement>('.dw-wig-part')].filter((p) => Number(p.style.zIndex) > 0).map((p) => ({ el: p, l: parseFloat(p.style.left), r: parseFloat(p.style.left) + parseFloat(p.style.width), z: Number(p.style.zIndex) }));
+    return [1, 2, 3, 4].map((k) => {
+      const me = parts.find((p) => p.el === seg(k))!;
+      /* The part's box less every part drawn over it (a higher level), as px along the floor. */
+      let free = [[me.l, me.r]];
+      for (const o of parts.filter((p) => p.z > me.z)) free = free.flatMap(([a, b]) => [[a!, Math.min(b!, o.l)], [Math.max(a!, o.r), b!]]).filter(([a, b]) => b! > a!);
+      return free.reduce((n, [a, b]) => n + b! - a!, 0);
+    });
+  };
+
+  test('every segment shows at least 16 px of itself past the parts drawn over it, walking right and walking left', () => {
+    mount();
+    advance(3000);
+    expect(headLeft(), 'walking right, mid-floor').toBeGreaterThan(80);
+    for (const [k, px] of shown().entries()) expect(px, `walking right, segment ${k + 1}`).toBeGreaterThanOrEqual(16);
+    advance(4500);
+    for (const [k, px] of shown().entries()) expect(px, `walking left, segment ${k + 1}`).toBeGreaterThanOrEqual(16);
+    /* Both calm heads (22 and 23 sheet columns wide) are met walking left. */
+    for (let t = 0; t < 500; t += FRAME) { advance(FRAME); for (const [k, px] of shown().entries()) expect(px, `walking left, segment ${k + 1}, +${t} ms`).toBeGreaterThanOrEqual(16); }
+  });
+
+  test('no part jumps: each part\'s middle moves less than a px a frame, through both walls and every turn of a sprite', () => {
+    mount();
+    let was: number[] | null = null;
+    for (let t = 0; t < 12_000; t += FRAME) {
+      advance(FRAME);
+      const mids = [1, 2, 3, 4].map((k) => seg(k)).map((p) => parseFloat(p.style.left) + parseFloat(p.style.width) / 2);
+      if (was) for (const [k, m] of mids.entries()) expect(Math.abs(m - was[k]!), `segment ${k + 1} at ${t} ms`).toBeLessThan(1);
+      was = mids;
+    }
+  });
+
+  test('a leg with no body over it is clipped away in the feet\'s own columns: on a stage narrower than his body, folded at a wall the feet carry an inset, and walking straight they carry none', () => {
+    /* A stage of 86 px, a floor of 40: at 220 the body covers every leg at both walls (contact.test.tsx), so nothing is clipped there. */
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 86 });
     mount();
     const seen = new Set<string>();
     for (let i = 0; i < 700; i++) { advance(FRAME); seen.add(document.querySelector<HTMLElement>('div.dw-wig-part')!.style.clipPath); }
@@ -119,10 +155,10 @@ describe('which way he faces', () => {
 
   test('past the wall the head walks left and is drawn as the sheet has it, while a segment still to reach the wall stays flipped', () => {
     mount();
-    advance(5000);
+    advance(5500);
     expect(flip(headEl())).toBe('1');
     expect(flip(seg(1))).toBe('1');
-    /* Segment 4 trails by 64 px and has not yet reached the wall. */
+    /* About 220 px walked on a floor of 174: segment 1 trails the head by 27 px of path (`SPACING` and the 11 between a head's middle and a segment's) and has turned; segment 4 trails by 75 and has not yet reached the wall. */
     expect(flip(seg(4))).toBe('-1');
   });
 });

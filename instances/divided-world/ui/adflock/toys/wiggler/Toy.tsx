@@ -6,7 +6,7 @@
  * at `performance.now()`, advances his walk (`WALK` px/s, `CHARGE` while charging), and plays the sound of each phase he has entered: the growl at the turn, the stomping loop through the charge (stopped at the launch and
  * on unmount), the whoosh at the launch and, `LANDING_MS` later, the can-settle take that is his landing out of sight (a timer the toy clears if it goes first).
  *
- * The stage. The floor is the stage's width less the head's; the body is `bodyAt(s, floor)`. Each segment is a button (`aria-label` "Wiggler segment k of 4", `aria-pressed` its toggle), pressed by a pointer down or Space or
+ * The stage. The floor is the stage's width less the head's; the body stands where `placesOf(s, floor)` puts it, on the model's path (`fold`). Each segment is a button (`aria-label` "Wiggler segment k of 4", `aria-pressed` its toggle), pressed by a pointer down or Space or
  * Enter down and released by the pointer up or the key up; a pointer cancel, a lost pointer capture and a blur cancel the press (the press captures its pointer, so a segment that walks out from under a still cursor stays held), so nothing leaves a segment held. While charging the stage shakes by a 2 px jitter.
  * At the launch he leaves through `props.launch` (the effect's air layer, which flies what he is handed), and his flower, the calm head's top ten rows, falls to the floor and stays.
  *
@@ -20,13 +20,16 @@ import { squeakRate } from '../../sounds.ts';
 import { seeded } from '../../../seeded.ts';
 import type { ToyProps } from '../types.ts';
 import { ANNOYED_HEAD, CALM_HEADS, FEET_H, FEET_W, FEET_Y, FLOWER, LEGS, SILHOUETTE, LIT_HEAD, MAD_HEAD, SEGMENT_BOX, SHEET_URL, feetBox, type Box } from './sprites.ts';
-import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, TURNING_MS, TURN_STEP_MS, WALK, bodyAt, look, press, release, wiggler, type Color, type Look, type Wiggler } from './model.ts';
+import { ANNOYED_MS, CHARGE, CHARGE_MS, SEGMENTS, SPACING, TURNING_MS, TURN_STEP_MS, WALK, fold, look, press, release, wiggler, type Color, type Fold, type Look, type Wiggler } from './model.ts';
 import './wiggler.css';
 
 /** The sheet is drawn at 2x. */
 const Z = 2;
 /** The widest head, px at 2x: the floor is the stage's width less this, so every part stays on the stage. */
 const HEAD_W = 23 * Z;
+/** A segment's width, px at 2x (each color's box is 12 columns), and half of what the widest head is wider: how far right of a head-wide part's left edge a segment's left edge stands when the two share a middle. */
+const SEG_W = SEGMENT_BOX.yellow[2] * Z;
+const GAP = (HEAD_W - SEG_W) / 2;
 /** The floor's height, px. */
 const FLOOR_H = 12;
 /** How far a leg's top reaches into the part standing on it, px: the body's bottom stands this far under the leg's top, so the leg touches the body. */
@@ -112,10 +115,24 @@ function contactBottoms(frame: number, parts: readonly Stand[], feetLeft: number
 }
 
 /**
- * The body's parts, from the head's box and look, where `bodyAt` puts the five, and the walk `s` the feet's frame and the jiggle follow: the segments, the head, the feet under them. Each part's bottom is where the legs under it put it
+ * Where the five parts stand on a floor `floor` px long after `s` px of walk: each part's left edge, and the way it faces. The head's left edge is its point on the path, `fold(s)`, as the model's `bodyAt` has it. A segment stands by its
+ * middle: segment k's middle is where a head-wide part's would be at `fold(s - k * SPACING - GAP)`, so it trails the head's middle by `k * SPACING + GAP` px of path, and its outer edge trails the head's back edge by `k * SPACING` px
+ * whichever way he walks: the body walking left is the body walking right in a mirror. (Read as left edges, as `bodyAt` gives them, a segment walking left would stand `k * SPACING` px ahead of the head's left edge, inside the head,
+ * which is wider than that and drawn over it: the first segment was hidden whole, the owner's "only 3 body segments when going to the left".) A middle on the path does not jump when its sprite turns at a wall.
+ */
+export function placesOf(s: number, floor: number): readonly Fold[] {
+  return Array.from({ length: SEGMENTS + 1 }, (_, k): Fold => {
+    if (k === 0) return fold(s, floor);
+    const at = fold(s - k * SPACING - GAP, floor);
+    return { x: at.x + GAP, facing: at.facing };
+  });
+}
+
+/**
+ * The body's parts, from the head's box and look, where `placesOf` puts the five, and the walk `s` the feet's frame and the jiggle follow: the segments, the head, the feet under them. Each part's bottom is where the legs under it put it
  * (`contactBottoms`) and, below the head, no higher than where the legs put it `LAG_PX` earlier for each place down the body. Reduced motion and a still stand on frame 0 with no delay, whatever `s`.
  */
-export function partsOf(body: ReturnType<typeof bodyAt>, l: Look, head: Box, s: number, reduced: boolean): readonly Part[] {
+export function partsOf(body: readonly Fold[], l: Look, head: Box, s: number, reduced: boolean): readonly Part[] {
   const pulse = (p: number): boolean => !reduced && l.pulsing.includes(p);
   const boxes: Box[] = [head, ...Array.from({ length: SEGMENTS }, (_, i) => SEGMENT_BOX[l.segments[i]!])];
   /* The feet are centered on the body as drawn: from the leftmost edge of any part to the rightmost, whichever way he faces and however he is folded at a wall. */
@@ -211,7 +228,7 @@ export default function WigglerToy({ reduced, random, still, launch }: ToyProps<
     const l = look(model, now);
     if (!calmed && l.phase !== 'launched') along.current += dt * (l.phase === 'charging' ? CHARGE : WALK);
     const s = calmed ? floor / 2 : along.current;
-    const body = bodyAt(s, floor);
+    const body = placesOf(s, floor);
     const head = headBoxOf(l, now, calmed);
     const parts = partsOf(body, l, head, s, calmed);
     const now1 = ({ calm: 0, turning: 1, charging: 2, launched: 3 } as const)[l.phase];

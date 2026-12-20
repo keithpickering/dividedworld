@@ -8,8 +8,8 @@
  */
 import { describe, expect, test } from 'vitest';
 import { ANNOYED_HEAD, CALM_HEADS, FEET_BOXES, LIT_HEAD, MAD_HEAD, type Box } from './sprites.ts';
-import { SEGMENTS, bodyAt, look, wiggler, type Color } from './model.ts';
-import { partsOf } from './Toy.tsx';
+import { SEGMENTS, look, wiggler, type Color } from './model.ts';
+import { partsOf, placesOf } from './Toy.tsx';
 import { decode, px, sheet } from './sheet.fixtures.ts';
 
 const Z = 2;
@@ -64,7 +64,7 @@ function judge(parts: readonly Placed[], label: string): Verdict {
   return { legs: legs.length, covered, touching, misses };
 }
 
-const poseAt = (s: number, reduced = false): readonly Placed[] => partsOf(bodyAt(s, FLOOR), l0, CALM_HEADS[0]!, s, reduced);
+const poseAt = (s: number, reduced = false): readonly Placed[] => partsOf(placesOf(s, FLOOR), l0, CALM_HEADS[0]!, s, reduced);
 
 describe('the legs touch the body', () => {
   /* Right-walking: s from the point the tail has left the wall to the point the head reaches the other; left-walking the same after the fold. */
@@ -130,7 +130,7 @@ describe('every floor, head and segment color', () => {
     for (const head of heads) for (const segments of colors) {
       const l = { ...l0, segments };
       for (let s = 0; s < 2 * floor + 40; s += 11) {
-        const v = judge(partsOf(bodyAt(s, floor), l, head, s, false), `floor ${floor}, head ${head[0]},${head[1]}, ${segments.join('/')}, s=${s}`);
+        const v = judge(partsOf(placesOf(s, floor), l, head, s, false), `floor ${floor}, head ${head[0]},${head[1]}, ${segments.join('/')}, s=${s}`);
         judged++;
         covered += v.covered;
         expect(v.misses).toEqual([]);
@@ -174,7 +174,9 @@ describe('the body moves with the legs', () => {
      * segment whose delay is that far back stands on the hop's level (34); an absolute value instead of the wrap would show frame 0..2 there and a different level. The head, then segments 1 to 4. */
     for (let s = 0; s < 3; s++) expect(bottoms(s), `s=${s}`).toEqual([34, 34, 34, 32, 32]);
     for (let s = 3; s < 6; s++) expect(bottoms(s), `s=${s}`).toEqual([34, 34, 34, 34, 32]);
-    for (let s = 6; s < 12; s++) expect(bottoms(s), `s=${s}`).toEqual([32, 32, 32, 32, 32]);
+    /* From s = 6 the head and segments 1 and 3 are on frame 1 (32); segment 2, its delay at 1 to 5 px of walk from s = 7, is on the hop of frame 0 and stands over its lifted leg (34). */
+    expect(bottoms(6)).toEqual([32, 32, 32, 32, 32]);
+    for (let s = 7; s < 12; s++) expect(bottoms(s), `s=${s}`).toEqual([32, 32, 34, 32, 32]);
   });
 
   test('the head has no delay: it stands at one level for each frame of the feet, whatever the walk before it', () => {
@@ -199,7 +201,7 @@ describe('the body moves with the legs', () => {
   });
 
   test('reduced motion stands at the same bottoms at any s: no frame, no delay', () => {
-    const body = bodyAt(FLOOR / 2, FLOOR);
+    const body = placesOf(FLOOR / 2, FLOOR);
     const at = (s: number) => partsOf(body, l0, CALM_HEADS[0]!, s, true).map((p) => [p.key, p.bottom, p.box[1]]);
     expect(at(0).length).toBe(SEGMENTS + 2);
     for (const s of [1, 5, 6, 13, 99, 250, -40]) expect(at(s)).toEqual(at(0));
@@ -233,19 +235,26 @@ describe('a part with no leg under it', () => {
 });
 
 describe('legs with no body over them are not drawn', () => {
-  const feet = (s: number) => poseAt(s).find((p) => p.key === 'feet')!;
+  const feet = (s: number, floor = FLOOR) => partsOf(placesOf(s, floor), l0, CALM_HEADS[0]!, s, false).find((p) => p.key === 'feet')!;
+  /* A floor narrower than his body (40 px, a stage of 86): folded at a wall, the body is bunched narrower than the feet. On a floor of 60 px or more the segments, which stand within a head's width of the path, cover every leg at both walls. */
+  const NARROW = 40;
 
-  test('walking straight mid-floor no leg is clipped, and at the right wall, folded to the head\'s width, the legs past the body are', () => {
+  test('walking straight mid-floor no leg is clipped, and on a narrow floor, folded at the right wall, the legs past the body are', () => {
     for (const s of [100, 250, 500, 700]) expect(feet(s).clip, `s=${s}`).toBeUndefined();
-    /* Walking left from the right wall at s = 426, in the art's own columns (unflipped): the first three legs (columns 8 to 29) are drawn and the fourth (34 to 37) is not. */
-    expect(feet(426).clip).toEqual([0, 30]);
+    for (let s = 0; s < 2 * FLOOR; s += 0.5) expect(feet(s).clip, `s=${s}`).toBeUndefined();
+    /* Walking left from the right wall at s = 50, in the art's own columns (unflipped): the first three legs (columns 8 to 29) are drawn and the fourth (34 to 37) is not. */
+    expect(feet(50, NARROW).facing).toBe(-1);
+    expect(feet(50, NARROW).clip).toEqual([0, 30]);
   });
 
   test('the clip keeps the legs that are drawn, whichever way the feet are flipped', () => {
-    const visible = (s: number): number => { const p = feet(s); return cells(p).size; };
-    /* Clipped feet draw fewer columns than the same frame whole. */
-    const whole = cells({ ...feet(426), clip: undefined }).size;
-    expect(visible(426)).toBeLessThan(whole);
-    expect(visible(426)).toBe(whole - 10 * Z);
+    const visible = (s: number): number => cells(feet(s, NARROW)).size;
+    /* Clipped feet draw fewer columns than the same frame whole: unflipped at s = 50 walking left, and flipped at s = 11 walking right out from the left wall, the same frame and the same clip. */
+    for (const [s, facing] of [[50, -1], [11, 1]] as const) {
+      expect(feet(s, NARROW).facing, `s=${s}`).toBe(facing);
+      expect(feet(s, NARROW).clip, `s=${s}`).toEqual([0, 30]);
+      const whole = cells({ ...feet(s, NARROW), clip: undefined }).size;
+      expect(visible(s), `s=${s}`).toBe(whole - 10 * Z);
+    }
   });
 });
