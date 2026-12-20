@@ -195,7 +195,16 @@ test.describe('on a wide screen', () => {
     /* The author washes: held on the Lens's Wash (Space), the wall is swept and saved for everyone. */
     await hold(page, 'Wash', 6000);
     await expect.poll(() => meter(page), { timeout: 15_000 }).toBeLessThan(both);
-    const washed = await meter(page);
+    /* The first reading below the wall may be mid-fall: the sweep and its save are still landing (issue #2050). The wall has settled when two readings a beat apart agree. */
+    let washed = await meter(page);
+    await expect
+      .poll(async () => {
+        const before = washed;
+        await page.waitForTimeout(500);
+        washed = await meter(page);
+        return washed === before;
+      }, { timeout: 15_000 })
+      .toBe(true);
     /* The fall is the other mask's too: the wall is one, not each mask's own. */
     await swap(page, 'Mrs. Hooligan');
     expect(await meter(page)).toBe(washed);
