@@ -1269,6 +1269,19 @@ describe('AdFlock: the flock arrives one window at a time, with its sounds', () 
     keys.forEach((k, i) => { if (i > 0) expect(k, `window ${i} repeats the one before`).not.toBe(keys[i - 1]); });
   });
 
+  test('an alert drawn with the deal is the one a window plays when it arrives: arriving draws nothing again unless a spawn just played the same', () => {
+    framing.auto = false;
+    pool.ads = Array.from({ length: 11 }, (_, i) => ad(`k${i}`, null));
+    let late = false;
+    /* Zero at the deal draws chord, ding, chord (each away from the one before); a random drawn on arrival (0.99) would pick another. */
+    const random = (): number => (late ? 0.99 : 0);
+    renderInWorld(<AdFlockEffect {...propsOf([])} />, { settings: { cardSettings: { ...CARDS, ...three.settings } } as never, chance: { random, seed: () => 0 } });
+    frame(true);
+    late = true;
+    pass(GAP * 2);
+    expect(alerts().map((p) => p.key)).toEqual(['adflock.chord', 'adflock.ding', 'adflock.chord']);
+  });
+
   test('the arrival runs once a load: framed again, it goes on from where it was', () => {
     framing.auto = false;
     mountThree();
