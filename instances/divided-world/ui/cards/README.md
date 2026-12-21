@@ -12,6 +12,8 @@ Each card has a folder, `instances/divided-world/ui/cards/<key>/`, holding three
 - `mark.svg`, a small square emblem for the card. Always vector.
 - `art.json`, who you are and the terms you offer the art under.
 
+An `art.webp` also has two smaller copies beside it, which you don't draw: a tool makes them (below).
+
 Wherever the picture comes from, two things about the card's face decide how it reads:
 
 - **Keep your subject in the upper half.** The card's name sits on a plate that starts a little over half way down at
@@ -41,6 +43,14 @@ Wherever the picture comes from, two things about the card's face decide how it 
    on, and the card's rounded corners trim it.
 3. **Save it as `art.webp`**, a still image, at most 400 KB. Quality 90 is what the cards here use, and a picture of
    this size comes to 90 to 160 KB at it.
+4. **Make its smaller copies**, from the repository's folder, after adding or changing any `art.webp`:
+
+   ```
+   node tools/make-art-copies.mjs
+   ```
+
+   It writes `art-324.webp` and `art-648.webp` beside the picture and updates
+   `instances/divided-world/ui/art-copies.json`. Commit all of them with the picture; never edit a copy by hand.
 
 ## The cards' own pictures are 3D scenes
 
@@ -89,7 +99,8 @@ simulation), so a scene run as above makes its picture again as it shipped.
 
 **The art file is what ships; the scene is how to make it again.** Nothing in the build renders a scene or compares it
 with its picture, because a render needs Blender and minutes of CPU, and two renders of one scene are not the same
-bytes. So a change to a scene is finished only when the picture is rendered again and both are committed together.
+bytes. So a change to a scene is finished only when the picture is rendered again, its smaller copies are made
+(`node tools/make-art-copies.mjs`) and all are committed together.
 
 The scenes began as one day's exploration, recorded with its drafts in `docs/research/2026-11-11-card-renders/`.
 
@@ -140,8 +151,9 @@ the scene puts the highlight where the film is not.
   Both must be filled in. The credit is shown on the card sheet's foot line as "Art · Your name". Use your own name or
   handle, and describe the art, never a character.
 
-Then **open a pull request** with the three files in the card's folder. Each card in the game already has a folder, so
-new art for it replaces its picture. The owner approves art in review.
+Then **open a pull request** with the files in the card's folder, and `art-copies.json` if the picture is an
+`art.webp`. Each card in the game already has a folder, so new art for it replaces its picture. The owner approves art
+in review.
 
 The cards' own pictures, their marks, the card back, the Booster pack's art and the scenes they came from are under
 CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or
@@ -165,6 +177,10 @@ in an SVG that runs or fetches: scripts, `foreignObject`, `<image>`, `on...` att
 `xml:base`, animation that rewrites a link, a character reference such as `&#106;` inside an attribute, and any link
 or `url(...)` that points outside the file. It reads comments and titles too, so `<script` in a comment is refused as
 well. Some editors write a `<!DOCTYPE>` line at the top of an export; delete it.
+
+For an `art.webp` it also refuses a missing `art-324.webp` or `art-648.webp`, or one of the wrong size or over its cap
+(60 KB and 160 KB), and copies the record does not match, which is what a picture changed without them looks like. It
+refuses copies left in a folder with no `art.webp`. Run `node tools/make-art-copies.mjs` again to put these right.
 
 It reads only those files. Anything else in a card's folder, such as a `scene.py`, is yours.
 

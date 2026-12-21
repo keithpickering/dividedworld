@@ -44,6 +44,15 @@
  * with no picture is still a whole card); an extended header that claims 1080 by 1680 over a frame of
  * another size, since only the first chunk is read; and EXIF or XMP chunks, which are inert in an `<img>`.
  *
+ * A raster art (`art.webp` in a card's, a pack's or a back's folder) has two smaller copies beside it and a line in its
+ * instance's record, `ui/art-copies.json` (tools/art-copies.mjs says what they are; tools/make-art-copies.mjs makes
+ * them; docs/plans/2026-12-19-art-copies-design.md, section 2). Each copy is there, is a still WebP of exactly its size
+ * (324 by 504, 648 by 1008), and is at most its cap (60 KB, 160 KB). The record is an object with one entry for each
+ * raster folder and no other, holding exactly the SHA-256 of the `art.webp` (`source`) and of each copy (`324`,
+ * `648`): a source that no longer matches was changed without making its copies again, and a copy that does not is not
+ * the one the tool made. A folder with no `art.webp` holds no copy, and an instance with no raster art has no record.
+ * The guard hashes and reads headers only, so it cannot tell that a copy shows the picture it was recorded against.
+ *
  * An instance's card back is one folder, `ui/card-back/` (docs/plans/2026-11-11-rendered-card-back-design.md,
  * section 3), read where it exists: `art.svg` or `art.webp`, exactly one (the back of every card, with no separate back
  * for a hit pull), and `art.json`, as a card's. It has no `mark.svg`. Its picture is held to what a card's canvas is
@@ -63,7 +72,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { KEY, read, rootFaults, safetyFaults, webpInfo } from './art-files.mjs';
+import { COPY_CAPS, COPY_WIDTHS, RECORD, artFolders, copyName, copySize, instanceNames, sha256 } from './art-copies.mjs';
+import { read, rootFaults, safetyFaults, webpInfo } from './art-files.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -74,11 +84,11 @@ const RASTER = [1080, 1680];
 const RELIEF = [540, 840];
 
 /** Faults of a WebP read by its header alone, decoding nothing: [] when it is a still image of `size` (1080 by 1680 unless said). */
-function webpFaults(name, bytes, size = RASTER) {
+function webpFaults(name, bytes, size = RASTER, what = 'a raster canvas') {
   const info = webpInfo(bytes);
   if ('fault' in info) return [`${name}: ${info.fault}`];
   const out = [];
-  if (info.width !== size[0] || info.height !== size[1]) out.push(`${name}: is ${info.width} by ${info.height}; a raster canvas is exactly ${size[0]} by ${size[1]}`);
+  if (info.width !== size[0] || info.height !== size[1]) out.push(`${name}: is ${info.width} by ${info.height}; ${what} is exactly ${size[0]} by ${size[1]}`);
   if (info.animated) out.push(`${name}: is animated; a card's art is a still image`);
   return out;
 }
@@ -169,46 +179,103 @@ function backFaults(dir) {
   return [...canvasFaults(dir, BACK_HOLDS), ...manifestFaults(dir, BACK_HOLDS)];
 }
 
-/**
- * Every `instances/*\/ui/cards/<key>/` directory under a root. A folder whose name could not be a card's key is a
- * tool's leavings (Python's `__pycache__` when a scene is run, a dot-folder) and is not read (the owner, 2026-11-11).
- */
-function cardFolders(root, kind = 'cards') {
-  const inst = path.join(root, 'instances');
-  if (!fs.existsSync(inst)) return [];
+/** Every art folder of one kind (`cards`, `packs` or `card-back`) under a root, as a path. */
+const foldersOf = (root, kind) => artFolders(root).filter((f) => f.kind === kind).map((f) => path.join(root, 'instances', f.instance, 'ui', f.folder));
+const cardFolders = (root) => foldersOf(root, 'cards');
+const packFolders = (root) => foldersOf(root, 'packs');
+const backFolders = (root) => foldersOf(root, 'card-back');
+
+const REMAKE = 'run node tools/make-art-copies.mjs';
+
+/** The faults of one raster folder's copies: each there, under its cap, a still WebP of its size. */
+function copyFaults(dir) {
   const out = [];
-  for (const i of fs.readdirSync(inst, { withFileTypes: true })) {
-    const cards = path.join(inst, i.name, 'ui', kind);
-    if (!i.isDirectory() || !fs.existsSync(cards)) continue;
-    for (const c of fs.readdirSync(cards, { withFileTypes: true })) if (c.isDirectory() && KEY.test(c.name)) out.push(path.join(cards, c.name));
+  for (const width of COPY_WIDTHS) {
+    const p = path.join(dir, copyName(width));
+    const bytes = read(p);
+    if (bytes === null) {
+      out.push(`${p}: missing; ${REMAKE}`);
+      continue;
+    }
+    if (bytes.length > COPY_CAPS[width]) out.push(`${p}: is ${bytes.length} bytes; it may be at most ${COPY_CAPS[width] / KB} KB`);
+    out.push(...webpFaults(p, bytes, copySize(width), 'this copy'));
   }
-  return out.sort();
+  return out;
 }
 
-/** Every `instances/*\/ui/packs/<key>/` directory under a root, a pack's key being named as a card's is. */
-function packFolders(root) {
-  return cardFolders(root, 'packs');
-}
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** Every `instances/*\/ui/card-back/` directory under a root, where it exists. */
-function backFolders(root) {
-  const inst = path.join(root, 'instances');
-  if (!fs.existsSync(inst)) return [];
+/** The faults of one raster folder's entry in the record: its keys, and each hash against the file it names. */
+function entryFaults(record, key, entry, dir) {
+  if (!isObject(entry)) return [`${record}: the entry for ${key} is not an object; ${REMAKE}`];
   const out = [];
-  for (const i of fs.readdirSync(inst, { withFileTypes: true })) {
-    const back = path.join(inst, i.name, 'ui', 'card-back');
-    if (i.isDirectory() && fs.existsSync(back) && fs.statSync(back).isDirectory()) out.push(back);
+  const files = { source: 'art.webp', ...Object.fromEntries(COPY_WIDTHS.map((w) => [w, copyName(w)])) };
+  for (const k of Object.keys(entry)) {
+    if (!Object.hasOwn(files, k)) out.push(`${record}: the entry for ${key} has the key "${k}", which it does not take; ${REMAKE}`);
   }
-  return out.sort();
+  for (const [k, name] of Object.entries(files)) {
+    if (typeof entry[k] !== 'string') {
+      out.push(`${record}: the entry for ${key} has no "${k}" hash; ${REMAKE}`);
+      continue;
+    }
+    const bytes = read(path.join(dir, name));
+    if (bytes === null || sha256(bytes) === entry[k]) continue;
+    const said = k === 'source' ? 'changed after its copies were made' : 'is not the file the record holds';
+    out.push(`${path.join(dir, name)}: ${said}; ${REMAKE}`);
+  }
+  return out;
+}
+
+/** The faults of one instance's record against its raster folders (`keys`, relative to its `ui/`). */
+function recordFaults(ui, keys) {
+  const p = path.join(ui, RECORD);
+  const bytes = read(p);
+  if (bytes === null) return keys.length ? [`${p}: missing; ${REMAKE}`] : [];
+  let record;
+  try {
+    record = JSON.parse(bytes.toString('utf8'));
+  } catch (e) {
+    return [`${p}: is not JSON (${e.message}); ${REMAKE}`];
+  }
+  if (!isObject(record)) return [`${p}: is not an object of folder entries; ${REMAKE}`];
+  const out = [];
+  for (const key of keys) {
+    if (!Object.hasOwn(record, key)) out.push(`${p}: has no entry for ${key}; ${REMAKE}`);
+    else out.push(...entryFaults(p, key, record[key], path.join(ui, key)));
+  }
+  for (const key of Object.keys(record)) if (!keys.includes(key)) out.push(`${p}: has an entry for ${key}, which holds no art.webp; ${REMAKE}`);
+  if (keys.length === 0 && out.length === 0) out.push(`${p}: no folder here holds an art.webp, so there is no record; ${REMAKE}`);
+  return out;
+}
+
+/** Every fault in the copies and records under a root. */
+function artCopyFaults(root) {
+  const out = [];
+  const ui = (instance) => path.join(root, 'instances', instance, 'ui');
+  const raster = [];
+  for (const { instance, folder } of artFolders(root)) {
+    const dir = path.join(ui(instance), folder);
+    if (read(path.join(dir, 'art.webp')) !== null) {
+      raster.push({ instance, folder });
+      out.push(...copyFaults(dir));
+      continue;
+    }
+    for (const width of COPY_WIDTHS) {
+      const p = path.join(dir, copyName(width));
+      if (fs.existsSync(p)) out.push(`${p}: is a copy of an art.webp, and this folder has none; ${REMAKE}`);
+    }
+  }
+  for (const instance of instanceNames(root)) out.push(...recordFaults(ui(instance), raster.filter((r) => r.instance === instance).map((r) => r.folder)));
+  return out;
 }
 
 /**
- * Every fault in the card-art and card-back folders under a root: a list of lines, each naming the file and the
- * rule it broke; empty when all is well.
+ * Every fault in the card-art, pack and card-back folders under a root, and in the copies and records of their raster
+ * art: a list of lines, each naming the file and the rule it broke; empty when all is well.
  * @param {string} root
  */
 export function cardArtFaults(root) {
-  return [...cardFolders(root).map((d) => folderFaults(d)).flat(), ...packFolders(root).flatMap(packFaults), ...backFolders(root).flatMap(backFaults)];
+  return [...cardFolders(root).map((d) => folderFaults(d)).flat(), ...packFolders(root).flatMap(packFaults), ...backFolders(root).flatMap(backFaults), ...artCopyFaults(root)];
 }
 
 function main() {
@@ -221,7 +288,7 @@ function main() {
     for (const f of faults) console.error(`    ${rel(f)}`);
     process.exit(1);
   }
-  console.log(`  card art: ${cardFolders(root).length} card folder(s), ${packFolders(root).length} pack folder(s) and ${backFolders(root).length} card back folder(s) hold a canvas and a manifest, on the right canvas, running nothing`);
+  console.log(`  card art: ${cardFolders(root).length} card folder(s), ${packFolders(root).length} pack folder(s) and ${backFolders(root).length} card back folder(s) hold a canvas and a manifest, on the right canvas, running nothing, each raster art with its copies`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

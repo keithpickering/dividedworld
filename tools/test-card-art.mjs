@@ -11,13 +11,20 @@
  * Task 1). This reads no file in the repository: each
  * case writes a repository-shaped scratch folder in os.tmpdir() and runs the check over it through
  * its function and through the command, whose exit code is what the build reads.
+ *
+ * A fixture's raster art is given its two smaller copies and the instance's record of them (`supplyCopies`), so a case
+ * is red only for what it poisons. The last cases drive tools/make-art-copies.mjs over scratch folders too
+ * (docs/plans/2026-12-19-art-copies-plan.md, Task 1): what it removes, and what it refuses.
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cardArtFaults } from './check-card-art.mjs';
+import { makeArtCopies } from './make-art-copies.mjs';
+import { initWebp } from './webp-wasm.mjs';
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-card-art.mjs');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'card-art-'));
@@ -55,6 +62,37 @@ const altered = (buf, edit) => {
   return c;
 };
 
+const { encode } = await initWebp({ decode: false });
+/** A WebP from the tools' own encoder, `pixel(x, y)` giving each pixel's [r, g, b]; a flat gray unless said. */
+const encoded = async (width, height, pixel = (/** @type {number} */ _x, /** @type {number} */ _y) => [128, 128, 128]) => {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set([...pixel(x, y), 255], (y * width + x) * 4);
+  return Buffer.from(await encode({ data, width, height }, { quality: 82 }));
+};
+const COPY_324 = await encoded(324, 504);
+const COPY_648 = await encoded(648, 1008);
+const sha = (b) => createHash('sha256').update(b).digest('hex');
+
+/**
+ * Gives every folder of the demo instance that holds an art.webp its two copies, and the instance their record.
+ * `edit(ui)` runs between the two, so what it changes in a copy is what the record records.
+ */
+function supplyCopies(dir, edit = (/** @type {string} */ _ui) => {}) {
+  const ui = path.join(dir, 'instances/demo/ui');
+  const kept = (kind) => (fs.existsSync(path.join(ui, kind)) ? fs.readdirSync(path.join(ui, kind)).map((k) => `${kind}/${k}`) : []);
+  const raster = [...kept('cards'), ...kept('packs'), 'card-back'].filter((f) => fs.existsSync(path.join(ui, f, 'art.webp')));
+  for (const f of raster) {
+    fs.writeFileSync(path.join(ui, f, 'art-324.webp'), COPY_324);
+    fs.writeFileSync(path.join(ui, f, 'art-648.webp'), COPY_648);
+  }
+  edit(ui);
+  if (raster.length === 0) return dir;
+  const of = (f, name) => (fs.existsSync(path.join(ui, f, name)) ? sha(fs.readFileSync(path.join(ui, f, name))) : '');
+  const record = Object.fromEntries(raster.map((f) => [f, { source: of(f, 'art.webp'), 324: of(f, 'art-324.webp'), 648: of(f, 'art-648.webp') }]));
+  fs.writeFileSync(path.join(ui, 'art-copies.json'), JSON.stringify(record));
+  return dir;
+}
+
 let n = 0;
 /**
  * A repository-shaped folder with one clean card folder, then `poison(files)` applied: `files` maps
@@ -69,7 +107,7 @@ function repo(poison = () => {}) {
   const card = path.join(dir, 'instances/demo/ui/cards/demo-card');
   fs.mkdirSync(card, { recursive: true });
   for (const [f, body] of Object.entries(files)) if (body !== null) fs.writeFileSync(path.join(card, f), body);
-  return dir;
+  return supplyCopies(dir);
 }
 const run = (dir) => spawnSync(process.execPath, [script, '--root', dir], { encoding: 'utf8' });
 
@@ -222,7 +260,7 @@ try {
     const back = path.join(dir, 'instances/demo/ui/card-back');
     fs.mkdirSync(back, { recursive: true });
     for (const [f, body] of Object.entries(files)) if (body !== null) fs.writeFileSync(path.join(back, f), body);
-    return dir;
+    return supplyCopies(dir);
   };
   const backGreen = (name, poison) => {
     const dir = backRepo(poison);
@@ -279,7 +317,7 @@ try {
     const pack = path.join(dir, 'instances/demo/ui/packs/demo-pack');
     fs.mkdirSync(pack, { recursive: true });
     for (const [f, body] of Object.entries(files)) if (body !== null) fs.writeFileSync(path.join(pack, f), body);
-    return dir;
+    return supplyCopies(dir);
   };
   const packGreen = (name, poison) => {
     const dir = packRepo(poison);
@@ -319,6 +357,122 @@ try {
   packRed('a pack art.svg holding <script', (f) => { f['art.svg'] = ART('<script/>'); }, /packs.*art\.svg.*<script/i);
   // A card's own messages keep their words, and a card folder is still not a pack: relief.webp there is not read.
   green('a relief.webp in a card folder is not read', (f) => { f['relief.webp'] = PNG; });
+
+  /* ---- a raster art's copies and their record (docs/plans/2026-12-19-art-copies-plan.md, Task 1) ---- */
+  // A repository with a raster card, a raster card back, an SVG pack and a card folder with no canvas at all. `edit(ui)`
+  // runs before the record is made and `later(ui)` after it.
+  /** @param {{ edit?: (ui: string) => void, later?: (ui: string) => void }} [hooks] */
+  const copiesRepo = ({ edit, later = () => {} } = {}) => {
+    const dir = repo((f) => { f['art.svg'] = null; f['art.webp'] = WEBP_LOSSY; });
+    const ui = path.join(dir, 'instances/demo/ui');
+    const beside = { 'card-back/art.webp': WEBP_LOSSY, 'card-back/art.json': JSON_OK, 'packs/demo-pack/art.svg': ART(), 'packs/demo-pack/mark.svg': MARK, 'packs/demo-pack/art.json': JSON_OK };
+    for (const [f, body] of Object.entries(beside)) {
+      fs.mkdirSync(path.dirname(path.join(ui, f)), { recursive: true });
+      fs.writeFileSync(path.join(ui, f), body);
+    }
+    supplyCopies(dir, edit);
+    later(ui);
+    return dir;
+  };
+  const verdict = (name, dir, want) => {
+    const faults = cardArtFaults(dir);
+    check(name, faults.some((f) => want.test(f)), JSON.stringify(faults));
+    const c = run(dir);
+    check('  and the command exits 1 naming it', c.status === 1 && want.test(c.stderr), `${c.status} ${c.stderr}`);
+  };
+  const copyRed = (name, hooks, want) => verdict(name, copiesRepo(hooks), want);
+  const at = (ui, f) => path.join(ui, f);
+  const CARD = 'cards/demo-card';
+  const put = (f, body) => (ui) => fs.writeFileSync(at(ui, f), body);
+  const drop = (f) => (ui) => fs.rmSync(at(ui, f));
+  /** Rewrites the record through `change(record)`, which edits it or returns another value in its place. */
+  const rerecord = (change) => (ui) => {
+    const record = JSON.parse(fs.readFileSync(at(ui, 'art-copies.json'), 'utf8'));
+    const next = change(record);
+    fs.writeFileSync(at(ui, 'art-copies.json'), JSON.stringify(next === undefined ? record : next));
+  };
+
+  {
+    const dir = copiesRepo();
+    const faults = cardArtFaults(dir);
+    check('raster art with its copies and their record has no fault', faults.length === 0, JSON.stringify(faults));
+  }
+  copyRed('a card folder with no art-324.webp', { later: drop(`${CARD}/art-324.webp`) }, /demo-card\/art-324\.webp: missing; run node tools\/make-art-copies\.mjs/);
+  copyRed('a card back with no art-648.webp', { later: drop('card-back/art-648.webp') }, /card-back\/art-648\.webp: missing; run/);
+  copyRed('an art-324.webp of 648 by 1008', { edit: put(`${CARD}/art-324.webp`, COPY_648) }, /art-324\.webp: is 648 by 1008; this copy is exactly 324 by 504/);
+  copyRed('an art-648.webp of 324 by 504', { edit: put(`${CARD}/art-648.webp`, COPY_324) }, /art-648\.webp: is 324 by 504; this copy is exactly 648 by 1008/);
+  copyRed('an art-324.webp padded past 60 KB', { edit: put(`${CARD}/art-324.webp`, Buffer.concat([COPY_324, Buffer.alloc(61 * 1024)])) }, /art-324\.webp: is \d+ bytes; it may be at most 60 KB/);
+  copyRed('an art-648.webp padded past 160 KB', { edit: put(`${CARD}/art-648.webp`, Buffer.concat([COPY_648, Buffer.alloc(161 * 1024)])) }, /art-648\.webp: is \d+ bytes; it may be at most 160 KB/);
+  copyRed('an art-324.webp that is a PNG', { edit: put(`${CARD}/art-324.webp`, PNG) }, /art-324\.webp: is not a WebP image$/m);
+  copyRed('a copy beside an art.svg', { later: put('packs/demo-pack/art-324.webp', COPY_324) }, /demo-pack\/art-324\.webp: is a copy of an art\.webp, and this folder has none/);
+  copyRed('a copy in a folder with no canvas', { later: (ui) => { fs.mkdirSync(at(ui, 'cards/bare')); put('cards/bare/art-648.webp', COPY_648)(ui); } }, /bare\/art-648\.webp: is a copy of an art\.webp, and this folder has none/);
+  copyRed('the record removed', { later: drop('art-copies.json') }, /art-copies\.json: missing; run node tools\/make-art-copies\.mjs/);
+  copyRed('a record that is not JSON', { later: put('art-copies.json', '{"cards/demo-card":') }, /art-copies\.json: is not JSON/);
+  for (const [what, value] of [['null', null], ['an array', []], ['a string', 'x']]) {
+    copyRed(`a record that is ${what}`, { later: rerecord(() => value) }, /art-copies\.json: is not an object of folder entries/);
+  }
+  for (const [what, value] of [['null', null], ['an array', []], ['a number', 3]]) {
+    copyRed(`an entry that is ${what}`, { later: rerecord((r) => { r[CARD] = value; }) }, /art-copies\.json: the entry for cards\/demo-card is not an object/);
+  }
+  copyRed('an entry with no "648"', { later: rerecord((r) => { delete r[CARD][648]; }) }, /art-copies\.json: the entry for cards\/demo-card has no "648" hash/);
+  copyRed('an entry whose "source" is a number', { later: rerecord((r) => { r[CARD].source = 1; }) }, /art-copies\.json: the entry for cards\/demo-card has no "source" hash/);
+  copyRed('an entry with an extra key', { later: rerecord((r) => { r[CARD]['162'] = 'x'; }) }, /art-copies\.json: the entry for cards\/demo-card has the key "162"/);
+  copyRed('an art.webp changed after its copies were made', { later: put(`${CARD}/art.webp`, WEBP_LOSSLESS) }, /demo-card\/art\.webp: changed after its copies were made; run node tools\/make-art-copies\.mjs/);
+  copyRed('a copy with a byte changed after its header', { later: put(`${CARD}/art-648.webp`, altered(COPY_648, (c) => { c[c.length - 3] ^= 0xff; })) }, /demo-card\/art-648\.webp: is not the file the record holds/);
+  copyRed('a raster folder with no entry in the record', { later: rerecord((r) => { delete r[CARD]; }) }, /art-copies\.json: has no entry for cards\/demo-card; run/);
+  copyRed('an entry for a folder with no art.webp', { later: rerecord((r) => { r['cards/ghost'] = r[CARD]; }) }, /art-copies\.json: has an entry for cards\/ghost, which holds no art\.webp/);
+  verdict('a record left in an instance with no raster art', (() => { const d = repo(); fs.writeFileSync(path.join(d, 'instances/demo/ui/art-copies.json'), '{}'); return d; })(), /art-copies\.json: no folder here holds an art\.webp/);
+
+  /* ---- the make tool: what it removes and what it refuses ---- */
+  const SOURCE = await encoded(1080, 1680);
+  const made = async (name, fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      check(name, false, e.message);
+    }
+  };
+  /** The message of what `promise` rejects with, or '' when it resolves. */
+  const refusal = (/** @type {Promise<unknown>} */ promise) => promise.then(() => '', (e) => e.message);
+  const exists = (dir, f) => fs.existsSync(path.join(dir, 'instances/demo/ui', f));
+  const sourced = (art) => {
+    const dir = repo((f) => { f['art.svg'] = null; f['art.webp'] = art; });
+    fs.rmSync(path.join(dir, 'instances/demo/ui/art-copies.json'));
+    for (const w of [324, 648]) fs.rmSync(path.join(dir, `instances/demo/ui/${CARD}/art-${w}.webp`));
+    return dir;
+  };
+
+  await made('the tool makes copies the guard passes', async () => {
+    const dir = sourced(SOURCE);
+    await makeArtCopies(dir);
+    check('the tool makes copies the guard passes', cardArtFaults(dir).length === 0, JSON.stringify(cardArtFaults(dir)));
+  });
+  await made('a card gone from art.webp to art.svg loses its copies and the record, and the guard passes again', async () => {
+    const dir = sourced(SOURCE);
+    await makeArtCopies(dir);
+    const card = path.join(dir, 'instances/demo/ui', CARD);
+    fs.rmSync(path.join(card, 'art.webp'));
+    fs.writeFileSync(path.join(card, 'art.svg'), ART());
+    await makeArtCopies(dir);
+    const left = [`${CARD}/art-324.webp`, `${CARD}/art-648.webp`, 'art-copies.json'].filter((f) => exists(dir, f));
+    check('a card gone from art.webp to art.svg loses its copies and the record, and the guard passes again', left.length === 0 && cardArtFaults(dir).length === 0, JSON.stringify([left, cardArtFaults(dir)]));
+  });
+  for (const [what, art, want] of /** @type {[string, Buffer, RegExp][]} */ ([['not a WebP', PNG, /demo-card\/art\.webp: is not a WebP image/], ['540 by 840', WEBP_SMALL, /demo-card\/art\.webp: is 540 by 840/]])) {
+    await made(`the tool refuses a source that is ${what}`, async () => {
+      const dir = sourced(art);
+      const said = await refusal(makeArtCopies(dir));
+      check(`the tool refuses a source that is ${what}, naming it and writing nothing`, want.test(said) && !exists(dir, `${CARD}/art-324.webp`) && !exists(dir, 'art-copies.json'), said);
+    });
+  }
+  await made('the tool refuses a copy over its cap', async () => {
+    // Noise in blocks about a copy's pixel across, which lossy coding cannot make small.
+    const noise = [];
+    let seed = 1;
+    for (let i = 0; i < 270 * 420 * 3; i++) noise.push((seed = (seed * 48271) % 0x7fffffff) & 255);
+    const dir = sourced(await encoded(1080, 1680, (x, y) => noise.slice((Math.floor(y / 4) * 270 + Math.floor(x / 4)) * 3, (Math.floor(y / 4) * 270 + Math.floor(x / 4)) * 3 + 3)));
+    const said = await refusal(makeArtCopies(dir));
+    check('the tool refuses a copy over its cap, naming the file and the cap and writing nothing', /demo-card\/art-(324|648)\.webp: .*(60|160) KB/.test(said) && !exists(dir, `${CARD}/art-324.webp`), said);
+  });
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }
