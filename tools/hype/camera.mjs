@@ -141,7 +141,7 @@ export async function launchBrowser() {
  * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
  * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
  * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
- * `score: true` adds the score's recorder (tools/deck/score.mjs `scoreScript()`) to `init`, and the camera gains `score()`, the page's
+ * `score: true` adds the score's recorder (tools/deck/score.mjs `scoreScript()`) to `init`, installed FIRST so an init script that touches AudioContext is recorded, and the camera gains `score()`, the page's
  * `window.__deckScore()`, and `markScore()`, which sets the score's zero to the page's `performance.now() / 1000` at the call. The page's
  * clock and the frame clock are aligned by `freeze()`, so a take calls `markScore()` after `freeze()`, on the frame the film starts on
  * (before it, the page's time is still the wall's and the zero would be off by however long the take waits). Without `score`, neither
@@ -220,7 +220,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await loadPage(S, url, score ? [...init, scoreScript()] : init);
+  await loadPage(S, url, score ? [scoreScript(), ...init] : init);
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,

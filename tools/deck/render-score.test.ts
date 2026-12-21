@@ -7,8 +7,10 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { encodeWav, loadClip, playSteps } from './render-score.mjs';
+import vm from 'node:vm';
+import { encodeWav, loadClip, playSteps, renderScore } from './render-score.mjs';
 
 type Step = { at: number; op: string; node?: number; args: unknown[] };
 
@@ -50,14 +52,14 @@ test('steps at 0 build the graph at once: nodes, a connection to the destination
 
 test('a later step waits for a suspend at the render quantum at or before it, and is applied there with its own time', async () => {
   const f = fake();
-  const at = 1.0003; // 48014.4 frames: the quantum at or before is 47,998... 375 quanta = 48000
+  const at = 1.0003; // 48014.4 frames: the quantum at or before is 48,000 (375 quanta)
   const steps: Step[] = [
     { at: 0, op: 'create', node: 1, args: ['gain'] },
     { at, op: 'param', node: 1, args: ['gain', 'linearRampToValueAtTime', 0.5, at + 0.05] },
   ];
   const r = playSteps(steps, f.ctx, empty);
   assert.deepEqual(f.log, [], 'not applied before the render reaches it');
-  assert.deepEqual([...f.suspends.keys()], [48000 / 48000]);
+  assert.deepEqual([...f.suspends.keys()], [1]);
   await f.reach(1);
   assert.deepEqual(f.log, [['param', 'gain', 'gain', 'linearRampToValueAtTime', 0.5, at + 0.05], ['resume']]);
   assert.deepEqual(r.errors, []);
@@ -193,4 +195,117 @@ test('a suspend the context refuses is an error collected for the caller, naming
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(r.errors.length, 1);
   assert.match(String(r.errors[0]), /suspend at 1/);
+});
+
+test('a resume the context refuses after a suspend was reached is an error collected for the caller', async () => {
+  const f = fake();
+  f.ctx.resume = () => Promise.reject(new Error('cannot resume'));
+  const r = playSteps([
+    { at: 0, op: 'create', node: 1, args: ['gain'] },
+    { at: 1, op: 'connect', node: 1, args: ['destination'] },
+  ], f.ctx, empty);
+  await f.reach([...f.suspends.keys()][0]!);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(r.errors.length, 1);
+  assert.match(String(r.errors[0]), /cannot resume/);
+});
+
+test('a step that throws inside a suspend is collected, and the render is still resumed', async () => {
+  const f = fake();
+  const r = playSteps([
+    { at: 0, op: 'create', node: 3, args: ['mediaElementSource'] },
+    { at: 0.5, op: 'media', node: 3, args: ['play', 0] },
+  ], f.ctx, empty);
+  await f.reach([...f.suspends.keys()][0]!);
+  assert.deepEqual(f.log, [['resume']]);
+  assert.equal(r.errors.length, 1);
+  assert.match(String(r.errors[0]), /media element 3/);
+});
+
+test('a step at or past the context\'s length is dropped: never applied, no suspend; one just inside is kept', () => {
+  const f = fake(); // length 96000 frames, 2 s
+  playSteps([
+    { at: 0, op: 'create', node: 1, args: ['gain'] },
+    { at: 2, op: 'connect', node: 1, args: ['destination'] },
+    { at: 2.5, op: 'disconnect', node: 1, args: [] },
+  ], f.ctx, empty);
+  assert.equal(f.suspends.size, 0);
+  assert.deepEqual(f.log, []);
+  const g = fake();
+  playSteps([{ at: 0, op: 'create', node: 1, args: ['gain'] }, { at: 1.9999, op: 'connect', node: 1, args: ['destination'] }], g.ctx, empty);
+  assert.equal(g.suspends.size, 1);
+});
+
+test('a step in the first quantum is applied at once, with no suspend', () => {
+  const f = fake();
+  playSteps([
+    { at: 0, op: 'create', node: 1, args: ['gain'] },
+    { at: 0.001, op: 'connect', node: 1, args: ['destination'] },
+  ], f.ctx, empty);
+  assert.equal(f.suspends.size, 0);
+  assert.deepEqual(f.log, [['connect', 'gain', 'destination']]);
+});
+
+test('a media element\'s clip source connects to its gain, and the gain to the destination', () => {
+  const f = fake();
+  playSteps([
+    { at: 0, op: 'create', node: 3, args: ['mediaElementSource'] },
+    { at: 0, op: 'connect', node: 3, args: ['destination'] },
+    { at: 0, op: 'media', node: 3, args: ['play', 0] },
+  ], f.ctx, { buffers: {}, clips: { 3: { duration: 1 } } });
+  assert.deepEqual(f.log.filter((l) => l[0] === 'connect'), [['connect', 'gain', 'destination'], ['connect', 'bufferSource', 'gain']]);
+});
+
+test('playSteps names nothing outside itself: its source runs in a bare context that has only what a page has', () => {
+  const f = fake();
+  const sandbox = vm.runInNewContext(`(${playSteps})`, {});
+  const r = sandbox(
+    [{ at: 0, op: 'create', node: 1, args: ['gain'] }, { at: 0, op: 'connect', node: 1, args: ['destination'] }, { at: 1, op: 'disconnect', node: 1, args: [] }],
+    f.ctx, { buffers: {}, clips: {} });
+  assert.equal(r.errors.length, 0);
+  assert.deepEqual(f.log, [['connect', 'gain', 'destination']]);
+  assert.equal(f.suspends.size, 1);
+});
+
+test('loadClip fetches an http URL, and throws naming the clip on a bad status', async () => {
+  const server = createServer((req, res) => { if (req.url === '/ok') res.end(Buffer.from([7, 8, 9])); else { res.statusCode = 404; res.end(); } });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    assert.deepEqual([...(await loadClip(`${base}/ok`))], [7, 8, 9]);
+    await assert.rejects(loadClip(`${base}/missing`), /missing.*404/);
+  } finally {
+    server.close();
+  }
+});
+
+test('a data: URL that is not base64 is decoded bytewise: each %XX one byte, other characters as themselves', async () => {
+  assert.deepEqual([...(await loadClip('data:application/octet-stream,%C3%A9'))], [0xc3, 0xa9]);
+  assert.deepEqual([...(await loadClip('data:application/octet-stream,%FF%00'))], [0xff, 0x00]);
+  assert.deepEqual([...(await loadClip('data:text/plain,a%20b'))], [0x61, 0x20, 0x62]);
+});
+
+test('a media step on a node that is not a media element is an error naming the node', () => {
+  const f = fake();
+  const r = playSteps([
+    { at: 0, op: 'create', node: 7, args: ['gain'] },
+    { at: 0, op: 'media', node: 7, args: ['volume', 1] },
+  ], f.ctx, empty);
+  assert.equal(r.errors.length, 1);
+  assert.match(String(r.errors[0]), /node 7/);
+});
+
+test('a decoded-file buffer whose bytes are missing from the score is an error naming its sha, before any browser is opened', async () => {
+  const score = {
+    zero: 0,
+    events: [
+      { t: 0, op: 'create', node: 1, args: ['buffer', { duration: 1 }] },
+      { t: 0, op: 'create', node: 2, args: ['bufferSource'] },
+      { t: 0, op: 'set', node: 2, args: ['buffer', 1] },
+      { t: 0, op: 'start', node: 2, args: [0] },
+    ],
+    buffers: { 1: { sha256: 'feedface' } },
+    bytes: {},
+  };
+  await assert.rejects(renderScore(score, { length: 1, out: join(tmpdir(), 'kb-never.wav') }), /feedface/);
 });

@@ -86,6 +86,7 @@ export function playSteps(steps, ctx, { buffers, clips }) {
     } else if (op === 'stop') nodes.get(node).stop(Math.max(args[0], at));
     else if (op === 'media') {
       const m = media.get(node);
+      if (!m) throw new Error(`a media step names node ${node}, which the score did not create as a media element`);
       const [action, value] = args;
       if (action === 'volume') m.gain.gain.setValueAtTime(value, at);
       else if (action === 'play') { stopMedia(m, at); m.playing = true; startMedia(node, m, at, value); }
@@ -105,7 +106,8 @@ export function playSteps(steps, ctx, { buffers, clips }) {
   }
   for (const [q, group] of [...groups].sort((a, b) => a[0] - b[0])) {
     if (q === 0) { for (const s of group) run(s); continue; }
-    ctx.suspend(q / ctx.sampleRate).then(() => { for (const s of group) run(s); return ctx.resume(); }, (e) => { errors.push(e); });
+    /* A refusal of the suspend and a refusal of the resume inside it are both collected for the caller. */
+    ctx.suspend(q / ctx.sampleRate).then(() => { for (const s of group) run(s); return ctx.resume(); }).catch((e) => { errors.push(e); });
   }
   return { errors };
 }
@@ -138,7 +140,9 @@ export async function loadClip(src, serve = {}) {
       const comma = src.indexOf(',');
       const head = src.slice(5, comma);
       const body = src.slice(comma + 1);
-      return head.endsWith(';base64') ? Buffer.from(body, 'base64') : Buffer.from(decodeURIComponent(body), 'binary');
+      if (head.endsWith(';base64')) return Buffer.from(body, 'base64');
+      /* RFC 2397: each %XX is one byte; any other character is its own (UTF-8) bytes. */
+      return Buffer.concat(body.split(/(%[0-9a-f]{2})/i).map((part) => (/^%[0-9a-f]{2}$/i.test(part) ? Buffer.from([parseInt(part.slice(1), 16)]) : Buffer.from(part, 'utf8'))));
     }
     if (src.startsWith('file:')) return readFileSync(fileURLToPath(src));
     if (/^https?:/.test(src)) {
@@ -158,7 +162,7 @@ export async function loadClip(src, serve = {}) {
  * The page's half: builds the buffers and clips in the offline context, plays the steps, renders, and answers the channels as
  * base64 float32. It runs in the browser, so it names nothing outside itself and takes `playSteps` as its argument.
  */
-async function renderInPage(playSteps, { steps, frames, rate, buffers, clips }) {
+async function renderInPage(playSteps, { steps, frames, rate, buffers, clips, sources }) {
   const fromB64 = (s) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
   const toB64 = (u8) => { let bin = ''; for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(bin); };
   const ctx = new OfflineAudioContext(2, frames, rate);
@@ -174,16 +178,16 @@ async function renderInPage(playSteps, { steps, frames, rate, buffers, clips }) 
   }
   const decoded = {};
   const heard = {};
-  for (const [node, c] of Object.entries(clips)) {
-    if (!decoded[c.src]) {
-      try { decoded[c.src] = await ctx.decodeAudioData(fromB64(c.bytes).buffer); } catch (e) { throw new Error(`clip ${JSON.stringify(c.src)}: could not be decoded (${e && e.message ? e.message : e})`); }
+  for (const [node, src] of Object.entries(clips)) {
+    if (!decoded[src]) {
+      try { decoded[src] = await ctx.decodeAudioData(fromB64(sources[src]).buffer); } catch (e) { throw new Error(`clip ${JSON.stringify(src)}: could not be decoded (${e && e.message ? e.message : e})`); }
     }
-    heard[node] = decoded[c.src];
+    heard[node] = decoded[src];
   }
   const run = playSteps(steps, ctx, { buffers: made, clips: heard });
   const out = await ctx.startRendering();
   if (run.errors.length) throw run.errors[0];
-  return [0, 1].map((c) => toB64(new Uint8Array(out.getChannelData(c).buffer.slice(0))));
+  return [0, 1].map((c) => { const a = out.getChannelData(c); return toB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)); });
 }
 
 /**
@@ -195,17 +199,19 @@ export async function renderScore(score, { length, out, serve = {} }) {
   const steps = planScore(score, { length });
   /* Which buffers and which clips: what the steps use, so a take's unused bytes are not sent to the browser. */
   const buffers = {};
-  const clips = {};
-  const cache = new Map();
+  const clips = {}; // node -> src
+  const sources = {}; // src -> base64: a clip two elements play is sent once
   for (const s of steps) {
     if (s.op === 'set' && s.args[0] === 'buffer' && s.args[1] !== null) {
       const id = s.args[1];
       const b = score.buffers?.[id];
-      if (b && !buffers[id]) buffers[id] = b.sha256 ? { sha256: b.sha256, bytes: score.bytes[b.sha256] } : b;
+      if (!b) throw new Error(`the score sets buffer ${id}, which it holds no data for`);
+      if (b.sha256 && score.bytes?.[b.sha256] === undefined) throw new Error(`buffer ${id}: its file (sha256 ${b.sha256}) is not in the score's bytes`);
+      if (!buffers[id]) buffers[id] = b.sha256 ? { sha256: b.sha256, bytes: score.bytes[b.sha256] } : b;
     } else if (s.op === 'media' && s.args[0] === 'play' && !clips[s.node]) {
       const src = score.media?.[s.node]?.src ?? '';
-      if (!cache.has(src)) cache.set(src, (await loadClip(src, serve)).toString('base64'));
-      clips[s.node] = { src, bytes: cache.get(src) };
+      if (sources[src] === undefined) sources[src] = (await loadClip(src, serve)).toString('base64');
+      clips[s.node] = src;
     }
   }
   const { chrome, cdp } = await launchBrowser();
@@ -214,10 +220,11 @@ export async function renderScore(score, { length, out, serve = {} }) {
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
     const S = (method, params) => cdp.send(method, params, sessionId);
     await loadPage(S, 'about:blank');
-    const payload = JSON.stringify({ steps, frames, rate: RATE, buffers, clips });
+    const payload = JSON.stringify({ steps, frames, rate: RATE, buffers, clips, sources });
     const r = await S('Runtime.evaluate', { expression: `(${renderInPage})(${playSteps}, ${payload})`, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(`the score could not be rendered: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
     const channels = r.result.value.map((c) => { const b = Buffer.from(c, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); });
+    if (channels.some((c) => c.length !== frames)) throw new Error(`the render came back ${channels.map((c) => c.length).join(' and ')} frames long, not the ${frames} asked for`);
     writeFileSync(out, encodeWav(channels, RATE));
   } finally {
     try { await cdp.send('Browser.close'); } catch { /* gone */ }
