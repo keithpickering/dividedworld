@@ -30,9 +30,15 @@ Model: sonnet
 **Files:** `supabase/migrations/0514_re_debut.sql` (numbered above main's newest when built; `character_entrances` dropped
 and made again with two more columns, keeping its search path, its generic plan and its grants; `thread_page` copied from
 its newest migration with the two fields added to `people`; a partial index on `acts (target)` for placements, unless one
-stands), its SQL test, the export's and the cold-read budget's lists where they name either function.
+stands), an amendment to the laid `supabase/tests/0489-entrances.acceptance.sql`, its SQL test, the export's and the cold-read budget's lists where they name either function.
 
-A placement targets the `give_up` Act, whose character is the one placed.
+A placement targets the `give_up` Act, whose character is the one placed. `character_entrances` runs with its caller's
+rights and `authenticated` cannot select from `acts`, so it reads both from `acts_public`. `supabase/tests/0491-entrances.sql`,
+a builder's test, lifts the function's one `return query select` and requires its reads of the Acts to use `acts_entrances`;
+the query keeps that form, or the test is changed with it and the PR says why.
+
+The laid 0489 test holds each of `thread_page`'s `people` to an exact list of keys. The amendment adds `returns` and
+`returning` to the list as PR 9 of the Pound's plan left it, so this PR waits on the owner.
 
 Boundary: supabase/migrations/0514_re_debut.sql, supabase/tests/setup/fixtures.sql
 
@@ -86,6 +92,9 @@ export function debutCard(name: string, again?: boolean): EventCard;
 - `debutCard(name, true)` is the same card with `again: true` and the sentence "{name} re-debuts."
 - `EventFace` draws the eyebrow "Re-debut" where the card has `again`, and "Debut" where a debut's has not `[holds]`.
   Everything else it draws for the two is the same, and neither draws a class.
+
+What `Thread.tsx` draws, and when, is by eye here and held by the builder's own tests, one for each clause of its Files
+line above; so are the two fields in `api.ts`, the fake and the Supabase client.
 
 Acceptance: `engine/ui/thread/re-debut.acceptance.test.tsx`, and by eye: the band before an adopted character's first post, live and on a page loaded after
 

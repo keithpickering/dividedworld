@@ -538,7 +538,9 @@ PR: 9, after 8
 
 `my_letters` and `my_pound` are views on the caller's own rows. `log_page` gains `letters` and `pound`, each at most 200
 rows by its window, as its other sources are. Every page function that hands a screen `turns_announced` for the postbit
-hands it the placements of the same characters beside it.
+hands it the placements of the same characters beside it, as `placements`, a list of `{"character", "at", "act"}`, oldest
+first. On `thread_page` that is a ninth key of each of `people`, and the laid `supabase/tests/0489-entrances.acceptance.sql`
+holds them to exactly eight: this PR carries an amendment in `docs/plans/2026-12-15-debut-band-acceptance/amendments/` adding `placements` to its list, so it waits on the owner.
 
 Boundary: supabase/migrations/0511_pound_reads.sql, supabase/migrations/0510_adoption_files.sql, supabase/migrations/0509_the_pound.sql, supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql
 
