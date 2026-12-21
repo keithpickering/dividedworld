@@ -528,7 +528,7 @@ function namesOf(faces: Record<string, { name: string; pronouns: PronounSet | nu
   return (id) => { const f = faces[id]; return f ? taggedName(clip(f.name, 60), pronounsOr(f.pronouns, instanceSet)) : 'a character'; };
 }
 
-/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. */
+/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. `wordsMost` is the persona's own most characters of a reply (`Persona.length.most`), where it has one. */
 function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number):
   { ok: true; answer: ChatterAnswer; trims: Trim[] } | { ok: false; why: string; trims: readonly Trim[] } {
   const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}), ...(wordsMost !== undefined ? { wordsMost } : {}) });
