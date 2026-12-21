@@ -92,6 +92,9 @@ test('init scripts are given to the page before it is navigated, in the order gi
   assert.deepEqual(sent, [['Page.navigate', { url: 'https://example.test/story' }]]);
 });
 
+/* A CDP call or event still waited on when the socket closes is refused, never left pending: Chromium may close the socket before it
+ * answers Browser.close, and a camera's close() that waits on that answer would hang its caller with nothing left to wake it. */
+
 /** A socket that sends nowhere and closes when told. */
 const deadEnd = () => Object.assign(new EventTarget(), { send() {} });
 /** How `p` settled within 200 ms: 'resolved', 'rejected: <message>' or 'pending'. */
