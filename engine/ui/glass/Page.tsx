@@ -117,8 +117,8 @@ export function Page({ surface, menu = true, children }: PageProps) {
    * move between screens, by the feel's name and the side the screen slides from.
    */
   const cue = useCue();
-  /* The leaving's note, the pane's sounds and the entrance's ticks are fetched ahead, while the interface bus is on, so a screen's first tick is not a play that waits for its file. */
-  useWarmCues(['menu.back', 'pane.screen', 'pane.strip', ...FILL_CUES]);
+  /* The leaving's note, the pane's sounds, the link's tap and the entrance's ticks are fetched ahead, while the interface bus is on, so a screen's first tick, or its first link's tap, is not a play that waits for its file. */
+  useWarmCues(['menu.back', 'pane.screen', 'pane.strip', 'link', ...FILL_CUES]);
   /*
    * The screens seen on this visit, by their resolved key (entrance.ts `entranceKind`): a visit runs from the menu's opening to its closing, so
    * the set is emptied wherever the page sounds `menu.open`, keeping the screen then on show (its entrance was decided before, or is not played

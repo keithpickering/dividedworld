@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { BootProvider } from '../boot.tsx';
+import { stageSound } from '../audio/sound.ts';
 import { KayfaProvider, useKayfa, type Kayfa } from '../context.tsx';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
@@ -23,7 +24,7 @@ import { Tabs } from './Tabs.tsx';
 import { Page } from './Page.tsx';
 import { ScreenBody } from './ScreenBody.tsx';
 import { forgetBoard, rememberBoard } from './back.ts';
-import { CUE_WORLD, heard, heardAt, recorded } from './cue-recorder.ts';
+import { CUE_WORLD, heard, heardAt, recorded, warmed } from './cue-recorder.ts';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
@@ -716,6 +717,17 @@ describe('the column\'s link tap', () => {
     await userEvent.click(screen.getByText(name));
     return heard();
   };
+
+  test('the tap is fetched before the press, so the first one is not late', async () => {
+    const release = stageSound({ gameSound: 'off', interfaceSound: 'on' });
+    try {
+      warmed();
+      renderInWorld(<Page surface="characters"><a href="/t/4">own</a></Page>, { path: '/characters', seed: signedIn, ...CUE_WORLD });
+      await screen.findByText('own');
+      await waitFor(() => expect(warmed()).toContain('link'));
+      expect(heard()).not.toContain('link');
+    } finally { release(); }
+  });
 
   test('a link whose own handler prevents the default, as the router\'s does, still taps', async () => {
     expect(await pressed(<a href="/t/4" onClick={(e) => e.preventDefault()}>own</a>, 'own')).toEqual(['link']);
