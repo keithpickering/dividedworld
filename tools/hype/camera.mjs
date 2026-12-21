@@ -9,6 +9,9 @@
  *  - The pointer is the page's real one (Input.dispatchMouseEvent), with a drawn arrow following it, since a headless page draws none.
  *
  * A proof (the owner asked for one shot end to end). It uses the Chromium Playwright already installed and downloads nothing.
+ *
+ * Chromium is always started with --no-sandbox, as Playwright does by default: CI's non-root Ubuntu runner forbids the sandbox
+ * ("No usable sandbox!"), and the camera opens only the repository's own story and test pages.
  */
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -49,10 +52,19 @@ export function findHeadlessShell(roots, platform = process.platform) {
 
 const headlessShell = () => findHeadlessShell(browserRoots());
 
-/** A CDP connection over one WebSocket, with flat sessions. */
-class Cdp {
+/**
+ * A CDP connection over one WebSocket, with flat sessions. A call or an event still waited on when the socket closes is rejected, and
+ * so is one asked for after: Chromium may close the socket before it answers Browser.close, and a wait left pending holds nothing open,
+ * so its caller would stop with the event loop empty and no error.
+ */
+export class Cdp {
   constructor(ws) {
-    this.ws = ws; this.next = 1; this.waiting = new Map(); this.listeners = new Set();
+    this.ws = ws; this.next = 1; this.waiting = new Map(); this.listeners = new Set(); this.awaited = new Set(); this.closed = false;
+    ws.addEventListener('close', () => {
+      this.closed = true;
+      for (const w of [...this.waiting.values(), ...this.awaited]) w.reject(new Error(`${w.method}: the browser's socket closed before it answered`));
+      this.waiting.clear(); this.awaited.clear();
+    });
     ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);
       if (msg.id !== undefined) {
@@ -64,34 +76,57 @@ class Cdp {
   send(method, params = {}, sessionId) {
     const id = this.next++;
     return new Promise((resolve, reject) => {
+      if (this.closed) { reject(new Error(`${method}: the browser's socket is closed`)); return; }
       this.waiting.set(id, { resolve, reject, method });
       this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   }
+  /**
+   * The next event `method` (on `sessionId`, if given). A caller takes it after a call it sends first, and that call's rejection is the
+   * one it sees when the socket closes, so this one is marked handled here: it still rejects for whoever awaits it.
+   */
   once(method, sessionId) {
-    return new Promise((resolve) => {
-      const l = (msg) => { if (msg.method === method && (!sessionId || msg.sessionId === sessionId)) { this.listeners.delete(l); resolve(msg.params); } };
-      this.listeners.add(l);
+    const p = new Promise((resolve, reject) => {
+      if (this.closed) { reject(new Error(`${method}: the browser's socket is closed`)); return; }
+      const w = { reject, method };
+      const l = (msg) => { if (msg.method === method && (!sessionId || msg.sessionId === sessionId)) { this.listeners.delete(l); this.awaited.delete(w); resolve(msg.params); } };
+      this.listeners.add(l); this.awaited.add(w);
     });
+    p.catch(() => {});
+    return p;
   }
+}
+
+/**
+ * Loads `url` on a page through `S` (a CDP sender bound to its session), with each of `init` (scripts' source) given to the page first,
+ * in order, so each runs in every new document before the page's own scripts.
+ */
+export async function loadPage(S, url, init = []) {
+  for (const source of init) await S('Page.addScriptToEvaluateOnNewDocument', { source });
+  await S('Page.navigate', { url });
+}
+
+/** Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). */
+export function chromiumArgs(profile) {
+  return [
+    '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    '--no-sandbox',
+    '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
+    '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
+    '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
+    'about:blank',
+  ];
 }
 
 /**
  * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
  * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
  * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
+ * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {} }) {
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [] }) {
   const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
-  const chrome = spawn(headlessShell(), [
-    '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    /* A container runs as root, which Chromium refuses to sandbox. */
-    ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
-    '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
-    '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
-    '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
-    'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(headlessShell(), chromiumArgs(profile), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
     chrome.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
@@ -171,7 +206,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await S('Page.navigate', { url });
+  await loadPage(S, url, init);
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
