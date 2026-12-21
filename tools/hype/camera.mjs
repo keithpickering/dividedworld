@@ -619,8 +619,16 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
    * is sent at once, unless something is already held: then it is held too, so the events arrive in the order they were made.
    */
   const held = [];
+  /*
+   * The page's clock as an epoch time, in ms (`performance.timeOrigin + performance.now()`), kept from the freeze on: read once as the film starts and
+   * moved a frame with each frame. Once the page's time is the film's, every input event is stamped with it as it is sent (CDP's `timestamp`, seconds
+   * since the epoch), since an unstamped event is stamped with the wall clock: code that measures a gesture by its events' times (glitter's pickup,
+   * engine/ui/shine/flakes.ts) would see moves one frame apart as a quarter second apart on a heavy page, and lift nothing. Before the freeze the
+   * page's time is the wall's, and the browser's own stamp is right.
+   */
+  let pageNow = null;
   const input = (method, params, waits = true) => {
-    const send = () => sent(S(method, params));
+    const send = () => sent(S(method, pageNow === null ? params : { ...params, timestamp: pageNow / 1000 }));
     if (waits || held.length > 0) held.push(send); else send();
   };
   const dt = 1000 / fps;
@@ -663,6 +671,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       const done = cdp.once('Emulation.virtualTimeBudgetExpired', sessionId);
       await S('Emulation.setVirtualTimePolicy', { policy: 'advance', budget: dt });
       await done;
+      if (pageNow !== null) pageNow += dt;
     }
     /* Before the film starts the frame clock keeps the wall clock's pace, so it is never behind a frame time the browser has taken. */
     ticks = virtual ? ticks + dt : Math.max(ticks + dt, base + (Date.now() - wall));
@@ -753,6 +762,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       for (let i = 0; i < 4; i++) await frame(false);
       left = await gap();
       if (Math.abs(left) > dt) throw new Error(`the frame's clock and the page's are ${left.toFixed(1)}ms apart after being set together`);
+      pageNow = await evaluate('performance.timeOrigin + performance.now()');
       return left;
     },
     /** A drawn arrow that follows the pointer (the page's CSP takes no style sheet, so it is styled through the CSSOM). */
