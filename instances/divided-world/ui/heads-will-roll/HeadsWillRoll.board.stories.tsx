@@ -8,7 +8,7 @@
  * - `Phone`: the same crowd in a box 320 wide.
  * - `ReducedMotion`: motion reduced (`data-kb-motion="reduce"`): the heads do not glide, they are set down in a new place every 10 seconds, a cut and not a slide, and the sky stands still.
  * - `WithFab`: a Feelin' Fab and a Heads Will Roll on one post (issue #2204), in each play order, in a post's body and lifted out of it as Stick Around does. The foil shows in all four, and the words
- *   wear the foil's ink. The last box is a Heads Will Roll in an ORIGIN box inside a post that wears a Fab: space, with space's light ink. Look at it on both boards and under Brighter effects.
+ *   wear the foil's ink. The last two are a Heads Will Roll in an ORIGIN box inside a post that wears a Fab, and the other way round: each has its own backdrop and its own ink. Look at it on both boards and under Brighter effects.
  *
  * The stories draw the live effect. In jsdom, where they are swept for accessibility (web/a11y.test.tsx), they are at rest because the box has no area; the moving post is held in a browser by e2e/season-two-cards.spec.ts.
  *
@@ -121,6 +121,10 @@ function WithFabs() {
       <div className="kb-act-main" data-kb-content-area="" style={AREA}>
         <div className="kb-origin-area" data-kb-content-area="" data-story-box="origin" style={AREA}><HeadsWillRollEffect {...props} plays={HEADS.before} /></div>
         <FeelinFabEffect {...props} plays={FABS} />
+      </div>
+      <div className="kb-act-main" data-kb-content-area="" data-story-box="around" style={AREA}>
+        <div className="kb-origin-area" data-kb-content-area="" style={AREA}><FeelinFabEffect {...props} plays={FABS} /></div>
+        <HeadsWillRollEffect {...props} plays={HEADS.before} />
       </div>
     </div>
   );

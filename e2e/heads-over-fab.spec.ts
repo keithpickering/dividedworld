@@ -7,12 +7,12 @@ import { expect, test, type Page } from '@playwright/test';
  */
 test.use({ bypassCSP: true, viewport: { width: 1440, height: 1120 } });
 
-const SPACE = { ink: 'rgb(242, 245, 255)', link: 'rgb(159, 211, 255)' };
+const SPACE = { ink: 'rgb(242, 245, 255)' };
 
 async function open(page: Page, mode: 'light' | 'dark', bright: boolean) {
   await page.goto('/?fixture=boards&story=boards-31-heads-will-roll--with-fab');
-  await expect(page.locator('[data-story-box] .dw-hwr-ground')).toHaveCount(5, { timeout: 20_000 });
-  await expect(page.locator('[data-story-box] .dw-fab-foil')).toHaveCount(4);
+  await expect(page.locator('[data-story-box] .dw-hwr-ground')).toHaveCount(6, { timeout: 20_000 });
+  await expect(page.locator('[data-story-box] .dw-fab-foil')).toHaveCount(5);
   await page.evaluate(([m, b]) => {
     document.documentElement.setAttribute('data-kb-mode', m as string);
     if (b) document.documentElement.setAttribute('data-kb-effects', 'bright'); else document.documentElement.removeAttribute('data-kb-effects');
@@ -54,7 +54,9 @@ for (const [mode, bright] of [['light', false], ['dark', false], ['light', true]
   });
 }
 
-test("a Heads Will Roll in an ORIGIN box keeps space and space's ink, though the post around the box wears a foil", async ({ page }) => {
+test("an ORIGIN box and the post around it each answer for themselves: space keeps space's ink where only the other wears a foil", async ({ page }) => {
   await open(page, 'light', false);
-  expect(await read(page, 'origin')).toMatchObject({ top: 'sky', ink: SPACE.ink });
+  expect(await read(page, 'origin'), 'space in the box, a foil around it').toMatchObject({ top: 'sky', ink: SPACE.ink });
+  const around = page.locator('[data-story-box="around"]');
+  expect(await around.locator('.dw-hwr-words p').first().evaluate((p) => getComputedStyle(p).color), 'space around the box, a foil in it').toBe(SPACE.ink);
 });
