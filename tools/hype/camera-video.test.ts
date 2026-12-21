@@ -1,0 +1,188 @@
+/**
+ * The camera's video clock, on pictures (the plan's Task 5, issue #2158). A held video's picture, wherever the page draws it, is the clip's
+ * frame at the media time the film puts it at: the same pixels Chromium's own decode gives for that frame. Each case drives a real headless
+ * camera on a data: page, with the clip served at an https address as the acceptance test does.
+ *
+ * The reference is Chromium's own decode, taken from a second camera whose videos are NOT held: the clip is seeked natively on the wall
+ * clock (a seek never finishes once the film's clock is paused), and the frame read back from a canvas. A frame is compared on a grid of
+ * its pixels, per 8-bit channel. The tolerance is mean ≤ 1 and 99th percentile ≤ 3: ffmpeg's YUV→RGB rounds a level or two differently
+ * from Chromium's (measured on this clip: mean 0.3, largest difference 1), while the next frame reads 0.5 apart and one twelve frames on 2.9, and the
+ * cases assert that the picture is nearer its own frame than those.
+ */
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { openCamera } from './camera.mjs';
+
+type Cam = Awaited<ReturnType<typeof openCamera>>;
+
+const CLIP = fileURLToPath(new URL('../../instances/divided-world/ui/haze-motion/wide.vp9.webm', import.meta.url));
+const CLIP_URL = 'https://deck.example/wide.vp9.webm';
+const serve = { [CLIP_URL]: { file: CLIP, type: 'video/webm' } };
+const dataUrl = (html: string) => 'data:text/html,' + encodeURIComponent(html);
+const W = 1440, H = 1586, FPS = 24, STEP = 20;
+
+/** The page-side reader: the pixels of every STEP-th row and column of a canvas, as [r, g, b, ...]. */
+const READ = `const read = (cv) => { const d = cv.getContext('2d').getImageData(0, 0, ${W}, ${H}).data, o = []; for (let y = 0; y < ${H}; y += ${STEP}) for (let x = 0; x < ${W}; x += ${STEP}) { const i = (y * ${W} + x) * 4; o.push(d[i], d[i + 1], d[i + 2]); } return o; };`;
+
+/** The distance between two readings: mean and 99th percentile of the per-channel difference. */
+function distance(a: number[], b: number[]) {
+  assert.equal(a.length, b.length);
+  const d = a.map((v, i) => Math.abs(v - b[i])).sort((x, y) => x - y);
+  return { mean: d.reduce((s, v) => s + v, 0) / d.length, p99: d[Math.floor(d.length * 0.99)], max: d[d.length - 1] };
+}
+function assertSame(got: number[], want: number[], what: string) {
+  const d = distance(got, want);
+  assert.ok(d.mean <= 1 && d.p99 <= 3, `${what}: mean ${d.mean.toFixed(2)}, 99th percentile ${d.p99}, largest ${d.max} (allowed: mean ≤ 1, 99th ≤ 3)`);
+  return d;
+}
+function assertApart(a: number[], b: number[], what: string) {
+  const d = distance(a, b);
+  assert.ok(d.mean > 2, `${what}: two frames apart read ${d.mean.toFixed(2)} apart on average, so the comparison cannot tell them`);
+}
+
+/** Chromium's own decode of the frames at `indexes`, from a camera that holds nothing, seeking on the wall clock. */
+async function reference(indexes: number[]) {
+  const html = `<!doctype html><body><video id="v" muted crossorigin="anonymous" preload="auto" src="${CLIP_URL}"></video><canvas id="c" width="${W}" height="${H}"></canvas><script>${READ}
+    window.grab = (t) => new Promise((resolve) => { v.requestVideoFrameCallback(() => { c.getContext('2d').drawImage(v, 0, 0); resolve(read(c)); }); v.currentTime = t; });
+  </script>`;
+  const cam = await openCamera({ url: dataUrl(html), css: { width: 320, height: 240 }, scale: 1, serve });
+  try {
+    await cam.until('v.readyState >= 2', { timeout: 30_000 });
+    const out: Record<number, number[]> = {};
+    for (const index of indexes) {
+      cam.evaluate(`window.got = null; grab(${(index + 0.5) / FPS}).then((o) => { window.got = o; })`).catch(() => {});
+      await cam.until('window.got !== null && window.got !== undefined', { timeout: 30_000 });
+      out[index] = (await cam.evaluate('window.got')) as number[];
+    }
+    return out;
+  } finally { await cam.close(); }
+}
+
+/** A held camera on `html`, frozen once `ready` is true, handed to `body`. */
+async function held(html: string, ready: string, body: (cam: Cam) => Promise<void>, css = { width: 320, height: 240 }) {
+  const cam = await openCamera({ url: dataUrl(html), css, scale: 1, fps: 60, videos: 'film', serve });
+  try {
+    await cam.until(ready, { timeout: 30_000 });
+    await cam.freeze();
+    await body(cam);
+  } finally { await cam.close(); }
+}
+
+const PLAYING = `<!doctype html><body><video id="v" muted loop src="${CLIP_URL}"></video><canvas id="c" width="${W}" height="${H}"></canvas><script>${READ}v.play();</script>`;
+
+test('fidelity: after the freeze, drawImage(v) into a 2D canvas is the clip frame at the media time, as Chromium decodes it', { timeout: 90_000 }, async () => {
+  let at = 0, got: number[] = [];
+  await held(PLAYING, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 7; i++) await cam.frame(true);
+    const r = (await cam.evaluate("(() => { c.getContext('2d').drawImage(v, 0, 0); return { t: v.currentTime, px: read(c) }; })()")) as { t: number; px: number[] };
+    at = Math.floor(r.t * FPS + 1e-6); got = r.px;
+  });
+  const want = await reference([at, at + 1, at + 12]);
+  assertSame(got, want[at], `frame ${at}`);
+  assertApart(got, want[at + 12], `frames ${at} and ${at + 12}`);
+  assert.ok(distance(got, want[at]).mean < distance(got, want[at + 1]).mean, `the picture is frame ${at}, and closer to it than to the next`);
+});
+
+test('the GL path: texImage2D and texSubImage2D of v read back through a framebuffer give that frame, and UNPACK_FLIP_Y_WEBGL turns it over', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><video id="v" muted loop src="${CLIP_URL}"></video><canvas id="g" width="4" height="4"></canvas><script>
+    v.play();
+    window.upload = (how, flip) => {
+      const gl = g.getContext('webgl2'), tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      if (how === 'image') gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
+      else { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ${W}, ${H}, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, v); }
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const px = new Uint8Array(${W} * ${H} * 4);
+      gl.readPixels(0, 0, ${W}, ${H}, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const o = [];
+      for (let y = 0; y < ${H}; y += ${STEP}) for (let x = 0; x < ${W}; x += ${STEP}) { const i = (y * ${W} + x) * 4; o.push(px[i], px[i + 1], px[i + 2]); }
+      return { t: v.currentTime, px: o };
+    };
+  </script>`;
+  let at = 0;
+  const reads: Record<string, number[]> = {};
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 7; i++) await cam.frame(true);
+    for (const [name, how, flip] of [['image', 'image', 0], ['sub', 'sub', 0], ['flipped', 'image', 1]] as const) {
+      const r = (await cam.evaluate(`upload('${how}', ${flip})`)) as { t: number; px: number[] };
+      at = Math.floor(r.t * FPS + 1e-6); reads[name] = r.px;
+    }
+  });
+  const want = (await reference([at]))[at];
+  assertSame(reads.image, want, `texImage2D of frame ${at}`);
+  assertSame(reads.sub, want, `texSubImage2D of frame ${at}`);
+  /* Turned over: the grid's rows run the other way (the grid is STEP-spaced, and H is a multiple of STEP only after the first row's offset, so compare row to row mirrored). */
+  const cols = Math.ceil(W / STEP), rows = Math.ceil(H / STEP);
+  const mirrored = (px: number[]) => { const o: number[] = []; for (let r = rows - 1; r >= 0; r--) o.push(...px.slice(r * cols * 3, (r + 1) * cols * 3)); return o; };
+  assertApart(reads.flipped, reads.image, 'flipped and not');
+  assert.ok(distance(mirrored(reads.flipped), reads.image).mean < distance(reads.flipped, reads.image).mean, 'the flipped upload is closer to the frame turned over than to the frame');
+});
+
+test('no loop: a clip played into its end reports ended, paused, a pause and an ended event once each, and stays put', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><video id="v" muted src="${CLIP_URL}"></video><script>
+    window.ev = [];
+    for (const t of ['play', 'playing', 'pause', 'ended', 'seeking', 'seeked']) v.addEventListener(t, () => ev.push(t));
+  </script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    const duration = (await cam.evaluate('v.duration')) as number;
+    await cam.evaluate(`v.currentTime = v.duration - 0.2; v.play();`);
+    for (let i = 0; i < 6; i++) await cam.frame(true);
+    assert.equal(await cam.evaluate('[v.ended, v.paused]').then((x) => JSON.stringify(x)), '[false,false]', 'not at the end after 6 frames of a 0.2 s run');
+    for (let i = 0; i < 12; i++) await cam.frame(true);
+    const state = (await cam.evaluate('({ ended: v.ended, paused: v.paused, t: v.currentTime, ev: ev.slice() })')) as { ended: boolean; paused: boolean; t: number; ev: string[] };
+    assert.equal(state.ended, true);
+    assert.equal(state.paused, true);
+    assert.equal(state.t, duration);
+    assert.deepEqual(state.ev, ['seeking', 'seeked', 'play', 'playing', 'pause', 'ended']);
+    for (let i = 0; i < 30; i++) await cam.frame(true);
+    const later = (await cam.evaluate('({ ended: v.ended, paused: v.paused, t: v.currentTime, ev: ev.slice() })')) as typeof state;
+    assert.deepEqual(later, state, 'it stays where it ended, and fires nothing more');
+    /* Asked to play again, a clip that has ended starts over, as a browser's does. */
+    await cam.evaluate('v.play()');
+    for (let i = 0; i < 3; i++) await cam.frame(true);
+    assert.ok(((await cam.evaluate('v.currentTime')) as number) < 0.2, 'play() at the end restarts from the start');
+  });
+});
+
+/** The pixel of a screenshot (a JPEG) at (x, y), averaged over a 3 × 3 block, read by the page. */
+const shotPixel = (cam: Cam, jpeg: Buffer, x: number, y: number) => cam.evaluate(`(async () => {
+  const bmp = await createImageBitmap(await (await fetch('data:image/jpeg;base64,${jpeg.toString('base64')}')).blob());
+  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+  const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
+  const d = cx.getImageData(${x - 1}, ${y - 1}, 3, 3).data, s = [0, 0, 0];
+  for (let i = 0; i < 9; i++) for (let c = 0; c < 3; c++) s[c] += d[i * 4 + c] / 9;
+  return s;
+})()`) as Promise<number[]>;
+
+test('the overlay: on a visible video it sits on the content box and draws the frame; it hides when the video is not shown', { timeout: 90_000 }, async () => {
+  /* A box of 160 × 120 at (40, 30), a 4 px border and 6 px of padding, so the content box is 140 × 100 at (50, 40) and the frame (taller than it is wide) is contained in it. The page behind is magenta. */
+  const page = `<!doctype html><body style="margin:0;background:#f0f"><div style="position:absolute;left:40px;top:30px">
+    <video id="v" muted loop src="${CLIP_URL}" style="display:block;box-sizing:border-box;width:160px;height:120px;border:4px solid #0a0;padding:6px"></video></div>
+    <canvas id="c" width="${W}" height="${H}" style="display:none"></canvas><script>v.currentTime = 12; v.play();</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    const box = (await cam.evaluate(`(() => { const o = document.querySelector('canvas[data-kb-film-overlay]'); if (!o) return null; const r = o.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, getComputedStyle(o).display]; })()`)) as [number, number, number, number, string] | null;
+    assert.ok(box, 'the video has an overlay');
+    assert.deepEqual(box.slice(0, 4).map((n) => Math.round(n * 10) / 10), [50, 40, 140, 100], 'on the content box');
+    /* The contained frame is 90.8 × 100, centered in the box: the middle of the video is the middle of the frame. */
+    const shot = await cam.frame(true);
+    const frame = (await cam.evaluate(`(() => { const x = c.getContext('2d'); x.drawImage(v, 0, 0); const d = x.getImageData(${W / 2 - 6}, ${H / 2 - 6}, 13, 13).data, s = [0, 0, 0]; for (let i = 0; i < 169; i++) for (let k = 0; k < 3; k++) s[k] += d[i * 4 + k] / 169; return s; })()`)) as number[];
+    const seen = await shotPixel(cam, shot, 120, 90);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(seen[k] - frame[k]) <= 16, `the screenshot's middle of the video is ${seen.map(Math.round)}, the frame's is ${frame.map(Math.round)}`);
+    assert.ok(Math.abs(seen[0] - 255) + Math.abs(seen[1] - 0) + Math.abs(seen[2] - 255) > 60, 'and it is not the page behind it');
+    /* The letterbox beside the contained frame shows what is behind the overlay. */
+    const side = await shotPixel(cam, shot, 55, 90);
+    assert.ok(Math.abs(side[0] - 255) < 16 && side[1] < 16 && Math.abs(side[2] - 255) < 16, `the box beside the contained frame is the page: ${side.map(Math.round)}`);
+
+    await cam.evaluate("v.style.display = 'none'");
+    const gone = await cam.frame(true);
+    assert.equal(await cam.evaluate("getComputedStyle(document.querySelector('canvas[data-kb-film-overlay]')).display"), 'none');
+    const behind = await shotPixel(cam, gone, 120, 90);
+    assert.ok(Math.abs(behind[0] - 255) < 16 && behind[1] < 16 && Math.abs(behind[2] - 255) < 16, `with the video not shown the page shows: ${behind.map(Math.round)}`);
+  });
+});

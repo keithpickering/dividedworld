@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp } from './camera.mjs';
+import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp, rangeResponse, steppedTime } from './camera.mjs';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -123,4 +123,69 @@ test('an event waited on when the socket closes is rejected, and so is one waite
   ws.dispatchEvent(new Event('close'));
   assert.match(await settled(event), /^rejected: Emulation\.virtualTimeBudgetExpired: /u);
   assert.match(await settled(cdp.once('Page.loadEventFired')), /^rejected: Page\.loadEventFired: /u);
+});
+
+/* A pointer that is a mouse is the browser's own setting: Emulation.setEmulatedMedia ignores hover and pointer in this Chromium. */
+
+test('with pointer: mouse Chromium is told its device has hover and a fine pointer; without it, it is not told', () => {
+  const flag = (args) => args.find((a) => a.startsWith('--blink-settings='));
+  assert.equal(flag(chromiumArgs('/tmp/p', { pointer: 'mouse' })), '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4');
+  assert.equal(flag(chromiumArgs('/tmp/p')), undefined);
+  assert.equal(flag(chromiumArgs('/tmp/p', {})), undefined);
+  assert.equal(flag(chromiumArgs('/tmp/p', { pointer: 'touch' })), undefined);
+});
+
+/* A served file answers Range requests, since a video that cannot seek in what it is handed has nothing seekable. */
+
+test('no Range header: the whole file, 200, and it says it takes ranges', () => {
+  assert.deepEqual(rangeResponse(undefined, 100), { status: 200, start: 0, end: 99, headers: { 'Accept-Ranges': 'bytes', 'Content-Length': '100' } });
+});
+
+test('a closed range: 206 with that slice, its Content-Range and the whole size', () => {
+  assert.deepEqual(rangeResponse('bytes=10-19', 100), { status: 206, start: 10, end: 19, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes 10-19/100', 'Content-Length': '10' } });
+});
+
+test('an open end runs to the end of the file; a last byte past the end is cut to it', () => {
+  assert.deepEqual(rangeResponse('bytes=90-', 100), { status: 206, start: 90, end: 99, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': 'bytes 90-99/100', 'Content-Length': '10' } });
+  assert.equal(rangeResponse('bytes=0-5000', 100).end, 99);
+});
+
+test('an open start is the last bytes of the file', () => {
+  const r = rangeResponse('bytes=-30', 100);
+  assert.deepEqual([r.status, r.start, r.end, r.headers['Content-Range']], [206, 70, 99, 'bytes 70-99/100']);
+  assert.equal(rangeResponse('bytes=-500', 100).start, 0);
+});
+
+test('a range that starts past the end is refused with 416 and the size; one that is not a byte range, or runs backward, or is several, is ignored', () => {
+  const r = rangeResponse('bytes=100-', 100);
+  assert.equal(r.status, 416);
+  assert.equal(r.headers['Content-Range'], 'bytes */100');
+  assert.equal(rangeResponse('bytes=0-0', 0).status, 416);
+  assert.equal(rangeResponse('bytes=5-3', 100).status, 200);
+  assert.equal(rangeResponse('bytes=0-4,10-14', 100).status, 200);
+  assert.equal(rangeResponse('items=0-4', 100).status, 200);
+});
+
+/* The video clock's arithmetic: where a video the page asked to play is on the film's clock. */
+
+test('a video asked to play is where it started plus the film time since, at its own rate', () => {
+  assert.equal(steppedTime({ start: 1, askedAt: 1000, now: 1500, rate: 1, loop: false, duration: 10 }), 1.5);
+  assert.equal(steppedTime({ start: 0, askedAt: 0, now: 1000, rate: 2, loop: false, duration: 10 }), 2);
+  assert.equal(steppedTime({ start: 3, askedAt: 500, now: 500, rate: 1, loop: false, duration: 10 }), 3);
+});
+
+test('a looped video wraps by its duration; one that is not stops at its end', () => {
+  assert.ok(Math.abs(steppedTime({ start: 0, askedAt: 0, now: 25_000, rate: 1, loop: true, duration: 10 }) - 5) < 1e-9);
+  assert.equal(steppedTime({ start: 9, askedAt: 0, now: 1000, rate: 1, loop: true, duration: 10 }), 0);
+  assert.equal(steppedTime({ start: 9, askedAt: 0, now: 5000, rate: 1, loop: false, duration: 10 }), 10);
+});
+
+test('a duration that is not a number (not loaded) wraps nothing, and a rate of zero leaves the start', () => {
+  assert.equal(steppedTime({ start: 2, askedAt: 0, now: 5000, rate: 1, loop: true, duration: NaN }), 7);
+  assert.equal(steppedTime({ start: 2, askedAt: 0, now: 5000, rate: 0, loop: true, duration: 10 }), 2);
+});
+
+test('a negative rate runs backward: wrapped when it loops, stopped at 0 when it does not', () => {
+  assert.equal(steppedTime({ start: 1, askedAt: 0, now: 2000, rate: -1, loop: true, duration: 10 }), 9);
+  assert.equal(steppedTime({ start: 1, askedAt: 0, now: 2000, rate: -1, loop: false, duration: 10 }), 0);
 });

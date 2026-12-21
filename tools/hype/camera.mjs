@@ -7,6 +7,15 @@
  *  - The page's clock is virtual (Emulation.setVirtualTimePolicy): before each frame it is given one frame's worth of time, so timers,
  *    `Date`, `performance.now` and requestAnimationFrame all move at the film's pace.
  *  - The pointer is the page's real one (Input.dispatchMouseEvent), with a drawn arrow following it, since a headless page draws none.
+ *    With `pointer: 'mouse'` the page's device is also a mouse (hover, a fine pointer), as a desktop's is: a launch setting, since
+ *    Emulation.setEmulatedMedia ignores both in this Chromium.
+ *  - What `serve` answers is a file with Range requests honored (206, Accept-Ranges), as a server's would be: a clip answered whole and
+ *    without them is a stream with nothing seekable in it.
+ *  - A video is held (`videos: 'film'`): its play(), pause() and currentTime are kept as the page's asks and moved by the film's clock, the
+ *    native element is never played or seeked (under the paused clock a seek never finishes), and each frame the camera decodes the clip
+ *    once with ffmpeg and hands the page the picture for the media time, in the page's own canvas. So `currentTime`,
+ *    `requestVideoFrameCallback` (called on every filmed frame) and every place the page draws the video (2D, WebGL, an overlay on
+ *    the element itself) agree with the film, whatever the decoder would do in real time.
  *
  * A proof (the owner asked for one shot end to end). It uses the Chromium Playwright already installed and downloads nothing.
  *
@@ -14,9 +23,10 @@
  * ("No usable sandbox!"), and the camera opens only the repository's own story and test pages.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir, uptime } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -106,11 +116,309 @@ export async function loadPage(S, url, init = []) {
   await S('Page.navigate', { url });
 }
 
-/** Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). */
-export function chromiumArgs(profile) {
+/**
+ * What a served file answers to a request's Range header (`header`, undefined when there is none) for a file of `size` bytes: the status,
+ * the first and last byte to send (inclusive) and the headers. A media element asks for the bytes it needs and treats an answer that takes
+ * no ranges as a stream with nothing seekable in it, so a served clip says it takes them. A header that is not one byte range, or that runs
+ * backward, is ignored, as the standard says, and the whole file is sent.
+ */
+export function rangeResponse(header, size) {
+  const whole = { status: 200, start: 0, end: size - 1, headers: { 'Accept-Ranges': 'bytes', 'Content-Length': String(size) } };
+  const m = header === undefined ? null : /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return whole;
+  const unsatisfiable = { status: 416, start: 0, end: -1, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes */${size}`, 'Content-Length': '0' } };
+  let start, end;
+  if (m[1] === '') {
+    /* The last n bytes. */
+    const n = Number(m[2]);
+    if (n === 0) return unsatisfiable;
+    start = Math.max(0, size - n); end = size - 1;
+  } else {
+    start = Number(m[1]);
+    if (m[2] !== '' && Number(m[2]) < start) return whole;
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size) return unsatisfiable;
+  return { status: 206, start, end, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) } };
+}
+
+/**
+ * Where a video the page asked to play is on the film's clock: `start` (its media time when asked, in seconds) plus the page's time since
+ * `askedAt` (ms) at `rate`; wrapped by `duration` when it loops, stopped at the ends when it does not. A duration that is not a number (the
+ * video has not loaded) wraps nothing. This function is also pasted into the page (see `filmScript`), so it uses nothing outside itself.
+ */
+export function steppedTime({ start, askedAt, now, rate, loop, duration }) {
+  const t = start + ((now - askedAt) / 1000) * rate;
+  if (!Number.isFinite(duration) || duration <= 0) return t;
+  if (loop) return ((t % duration) + duration) % duration;
+  return Math.min(Math.max(t, 0), duration);
+}
+
+/**
+ * The script that holds the page's videos on the film's clock (see the header), run in every document before the page's own scripts. It
+ * replaces what a page can ask of an HTMLVideoElement on its prototype, which is every way one is made (createElement, the parser, `new`,
+ * cloneNode); an audio element is left alone. The native element is never played, and never seeked either: under the film's paused clock
+ * a seek never finishes. The page is told what it asked (play, pause, seek) and is shown the picture the camera hands it:
+ *
+ *  - `window.__kbFilm.step(virtual)` is called by the camera before each frame is drawn. It moves each element the page asked to play to
+ *    its place on the film's clock (the page's `performance.now()`, virtual from the freeze on), fires what a playing video fires, schedules
+ *    the `requestVideoFrameCallback`s into the frame about to be drawn, and answers which decoded pictures it needs (or, after the freeze,
+ *    which clips it is still waiting for).
+ *  - `put` is handed a picture of the clip (a PNG the camera decoded with ffmpeg) and keeps it in a canvas of the element's own, sized as
+ *    the video is. Wherever the page draws a held video (2D drawImage, createPattern, createImageBitmap, WebGL texImage2D and
+ *    texSubImage2D) it draws that canvas instead, once the element has one: a canvas honors UNPACK_FLIP_Y_WEBGL and the pixel-store
+ *    flags as a video does, and an ImageBitmap does not.
+ *  - A held video that is on the page and visible also gets an overlay, a canvas on top of the page that shows the same picture where
+ *    the video is. A native element that is never played shows its first frame and nothing else; the overlay is what shows the film.
+ *    LIMITS: it paints above everything, whatever is stacked over the video; a transform other than a translation on the video or an
+ *    ancestor is not followed (its box is the bounding box and its picture is not turned); a border radius, a filter, a blend mode and the
+ *    video's own clip-path or mask are not applied; a clip by an ancestor is a rectangle (overflow), and an ancestor that does not contain
+ *    the video (a fixed-position one) still clips it.
+ */
+function installFilm(stepped) {
+  const held = new WeakMap(), all = new Set(), videos = [];
+  const raf = window.requestAnimationFrame.bind(window);
+  const mediaProto = HTMLMediaElement.prototype, proto = HTMLVideoElement.prototype;
+  const nativePause = mediaProto.pause;
+  const origBitmap = window.createImageBitmap.bind(window);
+  const define = (target, name, descriptor) => Object.defineProperty(target, name, { configurable: true, ...descriptor });
+
+  /* A task of the page's event loop that no clock holds back (a timer would wait for the film's time), run in the order queued. */
+  const tasks = [], channel = new MessageChannel();
+  channel.port1.onmessage = () => { const f = tasks.shift(); if (f) f(); };
+  const task = (f) => { tasks.push(f); channel.port2.postMessage(0); };
+  const fire = (v, ...types) => { for (const type of types) task(() => { v.dispatchEvent(new Event(type)); }); };
+  /* Under the film's paused clock the page's tasks wait for the next frame's time, so what a step fires is fired at once, before the frame it belongs to. */
+  const emit = (v, ...types) => { for (const type of types) v.dispatchEvent(new Event(type)); };
+
+  const record = (v) => {
+    let r = held.get(v);
+    if (!r) {
+      r = { id: videos.length, asked: false, start: 0, at: 0, shown: null, dirty: false, clip: null, src: '', canvas: null, hasFrame: false, drawn: -1, cbs: new Map(), cbId: 0, presented: 0, overlay: null, overlayKey: '', autoplayed: false };
+      videos.push(v); held.set(v, r); all.add(v);
+      v.addEventListener('loadedmetadata', () => known(v), true);
+      if (v.readyState >= 1) known(v);
+    }
+    return r;
+  };
+  /* The element knows its source (`currentSrc` covers <source> children): the camera is asked to decode the clip, and autoplay is an asked play. */
+  const known = (v) => {
+    const r = held.get(v), url = v.currentSrc;
+    if (url && r.src !== url) {
+      if (r.src) { r.start = 0; r.shown = null; }
+      r.src = url; r.clip = null; r.hasFrame = false; r.drawn = -1;
+      if (typeof window.kbFilmDecode === 'function') window.kbFilmDecode(JSON.stringify({ url, id: r.id }));
+    }
+    if (v.autoplay && !r.autoplayed) { r.autoplayed = true; ask(v, r); }
+  };
+  const mediaTime = (r) => (r.shown === null ? r.start : r.shown);
+  const isEnded = (v, r) => !v.loop && v.duration > 0 && Number.isFinite(v.duration) && mediaTime(r) >= v.duration;
+  const ask = (v, r) => {
+    if (r.asked) return;
+    /* The element is never really playing, so nothing else makes it fetch data: ask for it, or it stays at "metadata". */
+    if (v.preload !== 'auto') v.preload = 'auto';
+    if (isEnded(v, r)) { r.start = 0; r.shown = 0; r.dirty = true; } else r.start = mediaTime(r);
+    r.at = performance.now(); r.asked = true;
+    fire(v, 'play', 'playing');
+  };
+
+  define(proto, 'play', { writable: true, value() { ask(this, record(this)); return Promise.resolve(); } });
+  define(proto, 'pause', { writable: true, value() {
+    const r = record(this);
+    if (!r.asked) return;
+    r.asked = false; r.start = mediaTime(r);
+    fire(this, 'pause');
+  } });
+  define(proto, 'paused', { get() { return !record(this).asked; } });
+  define(proto, 'ended', { get() { return isEnded(this, record(this)); } });
+  define(proto, 'currentTime', {
+    get() { return mediaTime(record(this)); },
+    set(x) {
+      const r = record(this);
+      x = Number(x);
+      if (!Number.isFinite(x)) throw new TypeError("Failed to set the 'currentTime' property on 'HTMLMediaElement': The provided double value is non-finite.");
+      r.start = r.shown = Math.min(Math.max(x, 0), Number.isFinite(this.duration) ? this.duration : Infinity);
+      r.at = performance.now(); r.dirty = true;
+      fire(this, 'seeking', 'seeked', 'timeupdate');
+    },
+  });
+  define(proto, 'requestVideoFrameCallback', { writable: true, value(cb) { const r = record(this); r.cbs.set(++r.cbId, cb); return r.cbId; } });
+  define(proto, 'cancelVideoFrameCallback', { writable: true, value(id) { record(this).cbs.delete(id); } });
+
+  /* What the native element still fires on its own (an autoplay that got started, its pause) is not what the page is told: it is told what the held element does. */
+  for (const type of ['play', 'playing', 'pause', 'ended', 'timeupdate', 'seeking', 'seeked']) {
+    window.addEventListener(type, (e) => {
+      if (!e.isTrusted || !(e.target instanceof HTMLVideoElement)) return;
+      e.stopImmediatePropagation();
+      if (type === 'play') { const v = e.target; nativePause.call(v); const r = record(v); r.autoplayed = true; ask(v, r); }
+    }, true);
+  }
+
+  /* Where the page draws a held video that has a picture, it draws the picture. */
+  const swap = (args) => args.map((x) => { if (x instanceof HTMLVideoElement) { const r = held.get(x); if (r && r.hasFrame) return r.canvas; } return x; });
+  const hook = (target, name) => {
+    const o = target && target[name];
+    if (typeof o === 'function') define(target, name, { writable: true, value(...args) { return o.apply(this, swap(args)); } });
+  };
+  for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) if (C) { hook(C.prototype, 'drawImage'); hook(C.prototype, 'createPattern'); }
+  for (const G of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (G) { hook(G.prototype, 'texImage2D'); hook(G.prototype, 'texSubImage2D'); }
+  define(window, 'createImageBitmap', { writable: true, value(...args) { return origBitmap(...swap(args)); } });
+
+  /* The overlay's box: a video's content box (its border box less borders and padding), the picture laid in it by object-fit and object-position. */
+  const place = (spec, freeX, freeY) => {
+    const t = spec.trim().split(/\s+/);
+    const one = (s, free) => (s.endsWith('%') ? (parseFloat(s) / 100) * free : parseFloat(s) || 0);
+    return [one(t[0] ?? '50%', freeX), one(t[1] ?? '50%', freeY)];
+  };
+  const hide = (r) => { if (r.overlay && r.overlay.style.display !== 'none') r.overlay.style.display = 'none'; };
+  const paint = (v, r) => {
+    if (!r.hasFrame || !v.isConnected || !v.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return hide(r);
+    const box = v.getBoundingClientRect();
+    if (!(box.width > 0 && box.height > 0)) return hide(r);
+    const cs = getComputedStyle(v), px = (k) => parseFloat(cs[k]) || 0;
+    const x = box.left + px('borderLeftWidth') + px('paddingLeft'), y = box.top + px('borderTopWidth') + px('paddingTop');
+    const w = box.width - px('borderLeftWidth') - px('borderRightWidth') - px('paddingLeft') - px('paddingRight');
+    const h = box.height - px('borderTopWidth') - px('borderBottomWidth') - px('paddingTop') - px('paddingBottom');
+    if (!(w > 0 && h > 0)) return hide(r);
+    /* Clipped to what every ancestor that clips its overflow lets through. */
+    let L = x, T = y, R = x + w, B = y + h;
+    for (let a = v.parentElement || (v.getRootNode().host ?? null); a; a = a.parentElement || (a.getRootNode().host ?? null)) {
+      if (a === document.documentElement || a === document.body) continue;
+      const s = getComputedStyle(a);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const q = a.getBoundingClientRect(), b = (k) => parseFloat(s[k]) || 0;
+      L = Math.max(L, q.left + b('borderLeftWidth')); R = Math.min(R, q.right - b('borderRightWidth'));
+      T = Math.max(T, q.top + b('borderTopWidth')); B = Math.min(B, q.bottom - b('borderBottomWidth'));
+    }
+    if (!(R > L && B > T)) return hide(r);
+    if (!r.overlay) {
+      const c = document.createElement('canvas');
+      c.setAttribute('data-kb-film-overlay', '');
+      Object.assign(c.style, { position: 'fixed', left: '0', top: '0', margin: '0', padding: '0', border: '0', pointerEvents: 'none', zIndex: '2147483645' });
+      document.documentElement.append(c);
+      r.overlay = c;
+    }
+    const c = r.overlay, dpr = window.devicePixelRatio || 1;
+    c.style.display = 'block';
+    c.style.transform = `translate(${x}px, ${y}px)`;
+    c.style.width = `${w}px`; c.style.height = `${h}px`;
+    c.style.clipPath = L > x || T > y || R < x + w || B < y + h ? `inset(${Math.max(0, T - y)}px ${Math.max(0, x + w - R)}px ${Math.max(0, y + h - B)}px ${Math.max(0, L - x)}px)` : '';
+    const key = [w, h, dpr, r.drawn, r.canvas.width, r.canvas.height, cs.objectFit, cs.objectPosition].join('|');
+    if (key === r.overlayKey) return;
+    r.overlayKey = key;
+    c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+    const iw = r.canvas.width, ih = r.canvas.height, fit = cs.objectFit;
+    const s = fit === 'fill' ? null : fit === 'cover' ? Math.max(w / iw, h / ih) : fit === 'none' ? 1 : fit === 'scale-down' ? Math.min(1, w / iw, h / ih) : Math.min(w / iw, h / ih);
+    const dw = s === null ? w : iw * s, dh = s === null ? h : ih * s;
+    const [ox, oy] = place(cs.objectPosition, w - dw, h - dh);
+    c.getContext('2d').drawImage(r.canvas, ox * dpr, oy * dpr, dw * dpr, dh * dpr);
+  };
+
+  window.__kbFilm = {
+    clip(url, fps, frames) { for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = { fps, frames }; } },
+    step(virtual) {
+      const now = performance.now();
+      const live = [], waiting = [];
+      for (const v of all) {
+        const r = held.get(v);
+        if (!(r.asked || r.dirty)) continue;
+        if (r.clip && v.readyState >= 1 && v.duration > 0) live.push(v);
+        /* After the freeze nothing moves until the clip is decoded, since the film must not run ahead of its picture. Before it, a video that is not ready is skipped, and its clock starts when it is. */
+        else if (virtual) { if (!v.error && (v.currentSrc || v.src)) waiting.push(v.currentSrc || v.src); } else if (r.asked) r.at = now;
+      }
+      if (waiting.length > 0) return { waiting, need: [] };
+      const need = [];
+      for (const v of live) {
+        const r = held.get(v), duration = v.duration, rate = v.playbackRate;
+        const t = r.asked ? stepped({ start: r.start, askedAt: r.at, now, rate, loop: v.loop, duration }) : r.start;
+        const playing = r.asked;
+        r.shown = t; r.dirty = false;
+        if (playing) emit(v, 'timeupdate');
+        if (playing && !v.loop && rate > 0 && t >= duration) { r.asked = false; r.start = duration; emit(v, 'pause', 'ended'); }
+        const index = Math.max(0, Math.min(Math.floor(t * r.clip.fps + 1e-6), r.clip.frames - 1));
+        if (index !== r.drawn || !r.hasFrame) need.push({ id: r.id, url: r.src, index });
+        if (r.cbs.size > 0) {
+          const batch = [...r.cbs.values()]; r.cbs.clear();
+          const meta = { mediaTime: t, width: v.videoWidth, height: v.videoHeight };
+          raf((time) => { for (const cb of batch) { try { cb(time, { ...meta, presentationTime: time, expectedDisplayTime: time, presentedFrames: ++r.presented }); } catch (e) { reportError(e); } } });
+        }
+      }
+      for (const v of all) { const r = held.get(v); if (r.hasFrame || r.overlay) paint(v, r); }
+      return { waiting, need };
+    },
+    async put(id, index, base64) {
+      const v = videos[id], r = held.get(v);
+      const bin = atob(base64), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bitmap = await origBitmap(new Blob([bytes], { type: 'image/png' }));
+      if (!r.canvas) r.canvas = document.createElement('canvas');
+      if (r.canvas.width !== bitmap.width || r.canvas.height !== bitmap.height) { r.canvas.width = bitmap.width; r.canvas.height = bitmap.height; }
+      const ctx = r.canvas.getContext('2d');
+      ctx.clearRect(0, 0, bitmap.width, bitmap.height);
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      r.drawn = index; r.hasFrame = true;
+      paint(v, r);
+    },
+  };
+}
+const filmScript = `(${installFilm})(${steppedTime})`;
+
+/* The clips the camera has decoded, kept for the life of the process: a file's key is its path, size and time, a fetched address's its address. */
+const clips = new Map();
+const scratch = [];
+process.once('exit', () => { for (const d of scratch) rmSync(d, { recursive: true, force: true }); });
+const tempDir = (what) => { const d = mkdtempSync(join(tmpdir(), `kb-hype-${what}-`)); scratch.push(d); return d; };
+const run = (cmd, args) => new Promise((resolve, reject) => {
+  const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '', err = '';
+  p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
+  p.on('error', reject);
+  p.on('exit', (c) => (c === 0 ? resolve(out) : reject(new Error(`${cmd} left with ${c}: ${err.trim()}`))));
+});
+
+/**
+ * Every frame of the clip at `url` as a PNG in a temp folder (000000.png, 000001.png, …), once for each clip: `{ dir, fps, frames }`. The
+ * bytes are a `serve` entry's file, a `file:` URL's file, or else what Node's fetch gets, kept in a temp file.
+ *
+ * The matrix and range are said to ffmpeg because the clips say nothing (an unspecified matrix, limited range): Chromium reads such a
+ * picture as BT.709, and so does this, so a frame is the one the browser itself would draw.
+ */
+export function decodeClip(url, serve = {}) {
+  const local = serve[url] ? serve[url].file : url.startsWith('file:') ? fileURLToPath(url) : null;
+  const key = local ? `file:${local}:${statSync(local).size}:${statSync(local).mtimeMs}` : `url:${url}`;
+  if (!clips.has(key)) {
+    clips.set(key, (async () => {
+      let file = local;
+      if (!file) {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+        file = join(tempDir('fetch'), 'clip');
+        writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      }
+      const probe = JSON.parse(await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'json', file])).streams[0];
+      const [n, d] = probe.r_frame_rate.split('/').map(Number);
+      const dir = tempDir('frames');
+      await run('ffmpeg', ['-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-vf', FILM_CONVERT, '-compression_level', '1', '-start_number', '0', join(dir, '%06d.png')]);
+      const frames = readdirSync(dir).length;
+      if (frames === 0) throw new Error(`ffmpeg decoded no frames of ${url}`);
+      return { dir, fps: n / (d || 1), frames };
+    })());
+  }
+  return clips.get(key);
+}
+const FILM_CONVERT = 'scale=out_range=pc,format=rgb24';
+
+/**
+ * Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). With `pointer: 'mouse'` the device
+ * is a mouse: hover and a fine pointer match. It is a launch setting because Emulation.setEmulatedMedia ignores hover and pointer in
+ * this Chromium (primaryHoverType 2 is hover, primaryPointerType 4 is fine, and the available types are the same).
+ */
+export function chromiumArgs(profile, { pointer } = {}) {
   return [
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-sandbox',
+    ...(pointer === 'mouse' ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []),
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
     '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
@@ -123,10 +431,12 @@ export function chromiumArgs(profile) {
  * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
  * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
  * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
+ * `pointer: 'mouse'` makes the page's device a mouse (see `chromiumArgs`). `videos: 'film'` holds the page's videos on the film's clock
+ * (see the header and `installFilm`); its script runs before every other of `init`.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [] }) {
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], pointer: device, videos }) {
   const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
-  const chrome = spawn(headlessShell(), chromiumArgs(profile), { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer: device }), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
     chrome.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
@@ -147,7 +457,14 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       if (m.method !== 'Fetch.requestPaused' || m.sessionId !== sessionId) return;
       const held = serve[m.params.request.url];
       if (!held) { S('Fetch.continueRequest', { requestId: m.params.requestId }).catch(() => {}); return; }
-      S('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: held.type }, { name: 'access-control-allow-origin', value: '*' }], body: readFileSync(held.file).toString('base64') }).catch(() => {});
+      const bytes = readFileSync(held.file);
+      const asked = Object.entries(m.params.request.headers ?? {}).find(([name]) => name.toLowerCase() === 'range');
+      const answer = rangeResponse(asked?.[1], bytes.length);
+      S('Fetch.fulfillRequest', {
+        requestId: m.params.requestId, responseCode: answer.status,
+        responseHeaders: [{ name: 'content-type', value: held.type }, { name: 'access-control-allow-origin', value: '*' }, ...Object.entries(answer.headers).map(([name, value]) => ({ name, value }))],
+        body: bytes.subarray(answer.start, answer.end + 1).toString('base64'),
+      }).catch(() => {});
     });
   }
   const errors = [];
@@ -155,6 +472,22 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
   });
+
+  /* A held video's clip is decoded once, when the page says its element knows its source; a clip that could not be is kept as the error that waits are given. */
+  const ready = new Map(), failed = new Map();
+  if (videos === 'film') {
+    await S('Runtime.addBinding', { name: 'kbFilmDecode' });
+    cdp.listeners.add((m) => {
+      if (m.method !== 'Runtime.bindingCalled' || m.sessionId !== sessionId || m.params.name !== 'kbFilmDecode') return;
+      const { url: src } = JSON.parse(m.params.payload);
+      if (ready.has(src) || failed.has(src)) return;
+      ready.set(src, null);
+      decodeClip(src, serve).then(async (clip) => {
+        ready.set(src, clip);
+        await evaluate(`window.__kbFilm.clip(${JSON.stringify(src)}, ${clip.fps}, ${clip.frames})`);
+      }).catch((e) => { failed.set(src, new Error(`the video ${src} could not be decoded: ${e.message}`)); errors.push(String(failed.get(src))); });
+    });
+  }
 
   const sent = (p) => { p.catch((e) => { errors.push(String(e)); }); };
   const dt = 1000 / fps;
@@ -167,6 +500,29 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   let virtual = false;
   let last = null;         // the last picture, kept for a frame with no damage
   let pointer = { x: -100, y: -100, down: false };
+
+  /**
+   * The film's videos are brought to this frame, and their pictures handed to the page, before it is drawn: a picture handed over after the
+   * draw would be shown a frame late, and a requestVideoFrameCallback, which runs inside the draw, would be given the frame before. After the
+   * freeze a video that is playing and not decoded yet is waited for on the wall clock, since the film's own time does not move.
+   */
+  async function stepVideos() {
+    const since = Date.now();
+    for (;;) {
+      const s = await evaluate(`window.__kbFilm ? window.__kbFilm.step(${virtual}) : null`);
+      if (!s) return;
+      if (s.waiting.length === 0) {
+        for (const { id, url: src, index } of s.need) {
+          const png = readFileSync(join(ready.get(src).dir, `${String(index).padStart(6, '0')}.png`));
+          await evaluate(`window.__kbFilm.put(${id}, ${index}, ${JSON.stringify(png.toString('base64'))})`);
+        }
+        return;
+      }
+      for (const src of s.waiting) if (failed.has(src)) throw failed.get(src);
+      if (Date.now() - since > 120_000) throw new Error(`the video ${s.waiting[0]} was not decoded in 120 s`);
+      await sleep(50);
+    }
+  }
 
   /** One frame: a frame's worth of the page's time, then the draw; with `shoot`, the picture too. */
   async function frame(shoot) {
@@ -185,6 +541,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (shoot && virtual) {
       await S('Runtime.evaluate', { expression: `(() => { let m = document.getElementById('kb-hype-mark'); if (!m) { m = document.createElement('div'); m.id = 'kb-hype-mark'; Object.assign(m.style, { position: 'fixed', right: '0', bottom: '0', width: '2px', height: '2px', pointerEvents: 'none', zIndex: '2147483646' }); document.documentElement.append(m); } m.style.background = m.dataset.on ? 'rgba(0,0,0,0.004)' : 'rgba(0,0,0,0.008)'; if (m.dataset.on) delete m.dataset.on; else m.dataset.on = '1'; })()` });
     }
+    if (videos === 'film') await stepVideos();
     const r = await S('HeadlessExperimental.beginFrame', { frameTimeTicks: ticks, interval: dt, noDisplayUpdates: false, ...(shoot ? { screenshot: { format: 'jpeg', quality: 96 } } : {}) });
     if (shoot && r.screenshotData) last = Buffer.from(r.screenshotData, 'base64');
     return last;
@@ -206,7 +563,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await loadPage(S, url, init);
+  await loadPage(S, url, videos === 'film' ? [filmScript, ...init] : init);
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
