@@ -2161,6 +2161,12 @@ describe('cards that left the game', () => {
       expect(text(backLine('bluff', [ev('bluff', 'withdrawn', { act: 'set2', price: 100 }), { card: 'bluff', kind: 'returned', act: null, price: 0, at }]))).toContain('Its copy had already become another card or been refunded');
     });
 
+    test('another row of the card at the instant the back ended does not say this copy came back', () => {
+      expect(text(backLine('bluff', [ev('bluff', 'pulled', { at: ended })]))).toContain('Its copy had already become another card or been refunded');
+      /* Where a row names this back's own move, it is the one believed. */
+      expect(text(backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('collector', 'renamedIn'), { card: 'trap-card', kind: 'returned', act: null, price: 0, at: ended }]))).toContain('become a Card Collector in your hand');
+    });
+
     test('one that ended before its card left did come back, and is named by its old name', () => {
       for (const [key, name] of [['trap-card', 'Trap Card'], ['bluff', 'Bluff']] as const) {
         expect(text(backLine(key, [{ card: key, kind: 'returned', act: null, price: 0, at: ended }]))).toBe(`${name} on your post #3 ended; nothing sprang it, and it came back to your hand.`);
