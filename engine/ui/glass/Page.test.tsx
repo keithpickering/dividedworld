@@ -13,10 +13,13 @@ import { KayfaProvider, useKayfa, type Kayfa } from '../context.tsx';
 import { PlayerProvider } from '../player.tsx';
 import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
 import { Link, RouterProvider, useLocation } from '../router.tsx';
+import { createPortal } from 'react-dom';
 import { Leaving } from './Held.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import * as enter from './enter.ts';
+import { GlassButton } from './Button.tsx';
 import { GlassLink } from './Link.tsx';
+import { Tabs } from './Tabs.tsx';
 import { Page } from './Page.tsx';
 import { ScreenBody } from './ScreenBody.tsx';
 import { forgetBoard, rememberBoard } from './back.ts';
@@ -412,11 +415,11 @@ describe('the glass page\'s sounds', () => {
     await userEvent.click(screen.getByRole('link', { name: 'vending' }));
     await waitFor(() => expect(pane()).toEqual(['pane.strip:smooth:left']));
   });
-  test('leaving for a board sounds menu.back', async () => {
+  test('leaving for a board by a link sounds its tap, then menu.back', async () => {
     await enter(false);
     heard();
     await userEvent.click(screen.getByRole('link', { name: 'out' }));
-    await waitFor(() => expect(heard()).toEqual(['menu.back']));
+    await waitFor(() => expect(heard()).toEqual(['link', 'menu.back']));
   });
   test('under StrictMode each sounds once: the way in, a move between screens, the way out', async () => {
     await enter(true);
@@ -427,7 +430,7 @@ describe('the glass page\'s sounds', () => {
     expect(pane()).toEqual(['pane.screen:smooth:left']);
     await userEvent.click(screen.getAllByRole('link', { name: 'out' })[0]!);
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    expect(heard()).toEqual(['menu.back']);
+    expect(heard()).toEqual(['link', 'menu.back']);
   });
   test('a page mounted straight after another was torn down sounds nothing of its own: the stray menu.back is the torn-down page\'s, a tick after its unmount', async () => {
     const page = <Page surface="settings"><p>here</p></Page>;
@@ -470,7 +473,7 @@ describe('the glass page\'s sounds', () => {
     await enter(false);
     await waitFor(() => expect(heard()).toEqual(['menu.open']));
     await userEvent.click(screen.getByRole('link', { name: 'out' }));
-    await waitFor(() => expect(heard()).toEqual(['menu.back']));
+    await waitFor(() => expect(heard()).toEqual(['link', 'menu.back']));
     rememberBoard('/');
     await userEvent.click(await screen.findByRole('link', { name: 'in' }));
     await screen.findByRole('link', { name: 'out' });
@@ -528,7 +531,7 @@ describe('the glass page\'s sounds', () => {
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
       expect(releases.length).toBeGreaterThan(0);
       expect(document.querySelector('[data-kb-exiting] .kb-glass-page')).not.toBeNull();
-      expect(heard()).toEqual(['menu.back']);
+      expect(heard()).toEqual(['link', 'menu.back']);
       act(() => { for (const r of releases) r(); });
       await waitFor(() => expect(document.querySelector('.kb-glass-page')).toBeNull());
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -539,7 +542,7 @@ describe('the glass page\'s sounds', () => {
       await userEvent.click(screen.getByRole('link', { name: 'out' }));
       await screen.findByRole('link', { name: 'in' });
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-      expect(heard()).toEqual(['menu.back']);
+      expect(heard()).toEqual(['link', 'menu.back']);
       rememberBoard('/');
       await userEvent.click(screen.getByRole('link', { name: 'in' }));
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -551,7 +554,7 @@ describe('the glass page\'s sounds', () => {
       await userEvent.click(screen.getByRole('link', { name: 'out' }));
       await screen.findByRole('link', { name: 'in' });
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-      expect(heard()).toEqual(['menu.back']);
+      expect(heard()).toEqual(['link', 'menu.back']);
       rememberBoard('/');
       await userEvent.click(screen.getByRole('link', { name: 'in' }));
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -696,5 +699,66 @@ describe('the entrance\'s fills', () => {
       await run(3000);
       expect(fillsHeard()).toEqual([]);
     });
+  });
+});
+
+describe('the column\'s link tap', () => {
+  /* The browser's own navigation is stopped at the document, after the page's handlers have run. */
+  const stay = (e: Event) => e.preventDefault();
+  beforeEach(() => document.addEventListener('click', stay));
+  afterEach(() => { cleanup(); document.removeEventListener('click', stay); });
+
+  /* What a press on the words `name` sounds, on a page drawn around `column`. */
+  const pressed = async (column: ReactElement, name: string, around: (page: ReactElement) => ReactElement = (page) => page) => {
+    renderInWorld(around(<Page surface="characters">{column}<p>ready</p></Page>), { path: '/characters', seed: signedIn, ...CUE_WORLD });
+    await screen.findByText('ready');
+    heard();
+    await userEvent.click(screen.getByText(name));
+    return heard();
+  };
+
+  test('a link whose own handler prevents the default, as the router\'s does, still taps', async () => {
+    expect(await pressed(<a href="/t/4" onClick={(e) => e.preventDefault()}>own</a>, 'own')).toEqual(['link']);
+  });
+
+  test('a link that says it is disabled itself taps nothing', async () => {
+    expect(await pressed(<a href="/t/4" aria-disabled="true">own</a>, 'own')).toEqual([]);
+  });
+
+  test('aria-disabled="false" disables nothing', async () => {
+    expect(await pressed(<div aria-disabled="false"><a href="/t/4">own</a></div>, 'own')).toEqual(['link']);
+  });
+
+  test('a link that carries data-kb-cue itself taps nothing', async () => {
+    expect(await pressed(<a href="/t/4" data-kb-cue="">own</a>, 'own')).toEqual([]);
+  });
+
+  test('a link with no address on this site taps nothing', async () => {
+    expect(await pressed(<a href="mailto:a@example.com">mail</a>, 'mail')).toEqual([]);
+  });
+
+  test('marks above the column do not count', async () => {
+    expect(await pressed(<a href="/t/4">own</a>, 'own', (page) => <div aria-disabled="true" data-kb-cue="">{page}</div>)).toEqual(['link']);
+  });
+
+  test('a link around the page is not one inside the column', async () => {
+    expect(await pressed(<p>words</p>, 'words', (page) => <a href="/t/4">{page}</a>)).toEqual([]);
+  });
+
+  test('a link drawn outside the column by a portal is not one inside it', async () => {
+    expect(await pressed(<>{createPortal(<a href="/t/4">away</a>, document.body)}</>, 'away')).toEqual([]);
+  });
+
+  test('a GlassButton and a tab drawn as links carry data-kb-cue, disabled or not', async () => {
+    renderInWorld(
+      <Page surface="characters">
+        <GlassButton to="/log">button</GlassButton>
+        <GlassButton to="/log" disabled>dead button</GlassButton>
+        <Tabs as="nav" label="Rows" current={null} items={[{ id: 'a', label: 'tab', to: '/log' }, { id: 'b', label: 'dead tab', to: '/log', disabled: true }]} />
+      </Page>,
+      { path: '/characters', seed: signedIn },
+    );
+    await screen.findByText('button');
+    for (const name of ['button', 'dead button', 'tab', 'dead tab']) expect(screen.getByText(name).closest('a'), name).toHaveAttribute('data-kb-cue', '');
   });
 });

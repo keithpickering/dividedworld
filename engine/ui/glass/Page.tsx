@@ -5,14 +5,16 @@
  *
  * A move between glass pages reads as one, as the frame's does: the page starts at its top and
  * focus is on its main, so a keyboard and a screen reader begin there. The content is drawn on
- * the glass itself, in the glass's type, at the column's scale.
+ * the glass itself, in the glass's type, at the column's scale. A press on a link in the column taps
+ * (`link`), heard by one listener on the main, so no screen marks its links; a link that sounds a cue
+ * of its own carries `data-kb-cue`.
  *
  * Its menu bar and column are the Main board's layout from the width useBoard works out and the
  * Phone board's below it, the switch the HUD makes at the same width; between that width and
  * 1440px the Main board's is drawn at the window's scale (shell.css).
  */
 import { AnimatePresence, useIsPresent } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
@@ -22,6 +24,7 @@ import { enterScreen } from './enter.ts';
 import { playFills } from './fills.ts';
 import { entranceKind } from './entrance.ts';
 import { Leaving } from './Held.tsx';
+import { plainClick } from './keys.ts';
 import { MenuBar } from './MenuBar.tsx';
 import { menuEntries, menuPlace } from './menu.ts';
 import { screen, useFeel } from './motion.ts';
@@ -218,12 +221,26 @@ export function Page({ surface, menu = true, children }: PageProps) {
   }, [screenKey]);
   /* The key settling after the first page lands (the path's, then the route's) is the same screen seen. */
   useEffect(() => { visited.current.add(resolved); }, [resolved]);
+  /*
+   * A link's tap: a plain click (a keyboard's Enter arrives as one) on a link with an address on this site (one with no `href` has no
+   * origin). Walking up from the link to the main, nothing may be disabled or sound a cue of its own; a walk that never meets the main
+   * is a link outside the column (one a portal drew, whose click React still brings here). The click is left to the link.
+   */
+  const tap = (e: MouseEvent<HTMLElement>) => {
+    const link = (e.target as Element).closest('a');
+    if (!link || link.origin !== window.location.origin || !plainClick(e)) return;
+    let el: Element | null = link;
+    for (; el && el !== e.currentTarget; el = el.parentElement) {
+      if (el.getAttribute('aria-disabled') === 'true' || el.hasAttribute('data-kb-cue')) return;
+    }
+    if (el) cue('link');
+  };
   return (
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
       <ClaimsProvider>
         <Smoke surface={surface} loop layer={PAGE_LAYER}>
           {menu && <MenuBar surface={surface} />}
-          <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined}>
+          <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined} onClick={tap}>
             <AnimatePresence initial={false} custom={dir}>
               <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
                 <ScreenKeyContext.Provider value={{ key: now.key, popped, visited: visited.current }}>{children}</ScreenKeyContext.Provider>
