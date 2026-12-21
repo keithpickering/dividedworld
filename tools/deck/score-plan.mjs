@@ -54,17 +54,17 @@ export function stateAt(tl, T, initial) {
   const now = (x) => (tgt ? tgt.g + (tgt.v0 - tgt.g) * Math.exp(-(x - tgt.t0) / tgt.c) : v);
   let i = 0;
   let pt = -Infinity;
-  let pv = initial;
+  let pv = initial; // the value the last event before T left: a ramp under way starts from it
   for (; i < tl.length && tl[i].t <= T; i++) {
     const e = tl[i];
     const cur = now(e.t);
     if (e.k === 'target') { v = cur; tgt = { g: e.v, v0: cur, t0: e.t, c: e.c }; } else { v = e.v; tgt = null; }
     pt = e.t;
-    pv = e.k === 'target' ? cur : e.v;
+    pv = v;
   }
   const next = tl[i];
   if (next && (next.k === 'lin' || next.k === 'exp') && i > 0 && typeof pv === 'number') {
-    const start = tl[i - 1].k === 'target' ? tgt.v0 : pv;
+    const start = pv;
     const f = next.t === pt ? 1 : (T - pt) / (next.t - pt);
     let value;
     if (next.k === 'lin') value = start + (next.v - start) * f;
@@ -149,9 +149,11 @@ export function planScore(score, { length }) {
         const dur = durationOf(n);
         if (n.fields.get('loop') === true) {
           let ls = n.fields.get('loopStart') ?? 0;
-          let le = n.fields.get('loopEnd') || dur;
-          if (!(le > ls)) { ls = 0; le = dur; }
-          if (pos >= le && Number.isFinite(le)) pos = ls + ((pos - ls) % (le - ls));
+          let le = n.fields.get('loopEnd') ?? 0;
+          // Web Audio's actual loop points: the set ones when 0 <= loopStart < loopEnd and loopEnd > 0, else the whole buffer.
+          // Not followed: clamping loopEnd to the buffer's duration (the laid acceptance test loops 1..3 in a 2 s buffer).
+          if (!(ls >= 0 && le > 0 && ls < le)) { ls = 0; le = dur; }
+          if (pos >= le) pos = ls + ((pos - ls) % (le - ls));
         } else if (pos > dur + 1e-9) continue;
         steps(0, 'start', id, [0, pos]);
       }
@@ -173,6 +175,7 @@ export function planScore(score, { length }) {
     let n;
     if (op === 'create') {
       if (typeof node !== 'number') fail(index, op, 'a create names a new node');
+      if (nodes.has(node)) fail(index, op, `node ${node} was already created`);
       nodes.set(node, { createArgs: ev.args, duration: ev.args[0] === 'buffer' ? ev.args[1]?.duration : undefined, kind: ev.args[0], fields: new Map(), conns: [], params: new Map(), src: null, media: ev.args[0] === 'mediaElementSource' ? { state: null, base: 0, since: 0, volume: undefined } : null });
     } else {
       n = nodes.get(node);
@@ -190,11 +193,13 @@ export function planScore(score, { length }) {
       if (!p) n.params.set(name, (p = { tl: [] }));
       addAutomation(p.tl, method, values, ev.t);
     } else if (op === 'set') {
+      if (ev.args[0] === 'buffer' && ev.args[1] !== null && nodes.get(ev.args[1])?.kind !== 'buffer') fail(index, op, `node ${ev.args[1]} is not a buffer created before this`);
       n.fields.delete(ev.args[0]);
       n.fields.set(ev.args[0], ev.args[1]);
     } else if (op === 'start') {
       if (n.kind === 'bufferSource' && (n.fields.get('buffer') ?? null) === null) fail(index, op, `source ${node} has no buffer`);
-      n.src = { when: ev.args[0], offset: ev.args[1], stop: null };
+      // a `when` earlier than the call starts at the call (Web Audio), so the source has played from the call, not from `when`
+      n.src = { when: Math.max(ev.args[0], ev.t), offset: ev.args[1], stop: null };
     } else if (op === 'stop') {
       if (n.src) n.src.stop = ev.args[0]; // a later stop replaces an earlier one, as Web Audio's does
     } else if (op === 'media') {

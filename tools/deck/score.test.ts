@@ -120,8 +120,8 @@ test('start and stop: when defaults to now, the offset is kept only when given',
   const src = c.createBufferSource();
   p.advance(250);
   src.start();
-  src.start(3, 0.5);
   src.stop(4);
+  c.createBufferSource().start(3, 0.5);
   const s = p.score();
   assert.deepEqual(events(s, 'start').map((e) => e.args), [[0.25], [3, 0.5]]);
   assert.deepEqual(events(s, 'stop').map((e) => e.args), [[4]]);
@@ -331,4 +331,89 @@ test('the mixer plays a media element and a resonant loop through it too', async
   assert.ok(events(s, 'create').some((e) => e.args[0] === 'convolver'));
   assert.ok(Object.values(s.buffers).some((b) => b.channels?.length === 2), 'the impulse is kept');
   assert.doesNotThrow(() => planScore(s, { length: 100 }));
+});
+
+test('decodeAudioData without crypto.subtle rejects, and calls the failure callback, with a named error', async () => {
+  const p = page();
+  p.win.crypto = {};
+  const c = p.ctx();
+  let seen: any = null;
+  await assert.rejects(c.decodeAudioData(bytesOf(10), () => {}, (e: any) => { seen = e; }), /score: crypto\.subtle is unavailable \(the page needs a secure context\)/);
+  assert.match(String(seen?.message), /crypto\.subtle is unavailable/);
+});
+
+test('a param\'s live timeline is pruned: reads stay right across 20,000 set/ramp pairs and stay as fast', () => {
+  const p = page();
+  const g = p.ctx().createGain();
+  const batch = (from: number) => {
+    const t0 = performance.now();
+    for (let i = from; i < from + 1000; i++) {
+      g.gain.setValueAtTime(0, i); g.gain.linearRampToValueAtTime(1, i + 1);
+      p.advance(500);
+      assert.equal(g.gain.value, 0.5);
+      p.advance(500);
+    }
+    return performance.now() - t0;
+  };
+  const first = batch(0);
+  for (let b = 1; b < 19; b++) batch(b * 1000);
+  const last = batch(19000);
+  assert.equal(g.gain.value, 1);
+  assert.ok(last < first * 4 + 100, `the last 1000 pairs took ${last.toFixed(0)} ms against ${first.toFixed(0)} ms for the first`);
+});
+
+test('a pruned timeline still answers a ramp from the right start, and a setTarget from where it began', () => {
+  const p = page();
+  const g = p.ctx().createGain();
+  g.gain.setValueAtTime(4, 0);
+  g.gain.setValueAtTime(2, 1);
+  g.gain.setTargetAtTime(0, 2, 1);
+  p.advance(3000);
+  g.gain.cancelScheduledValues(100); // a call at 3 s: the timeline is pruned here
+  assert.ok(Math.abs(g.gain.value - 2 * Math.exp(-1)) < 1e-9, 'approaching from 2 since 2 s');
+  p.advance(1000);
+  assert.ok(Math.abs(g.gain.value - 2 * Math.exp(-2)) < 1e-9);
+  const h = p.ctx().createGain();
+  h.gain.setValueAtTime(1, 4);
+  p.advance(500);
+  h.gain.setValueAtTime(3, 4.5);
+  h.gain.linearRampToValueAtTime(5, 6.5);
+  p.advance(1000);
+  assert.equal(h.gain.value, 4);
+});
+
+test('start takes no duration, stop needs a start, a second start throws, and loop set after start re-plans the natural end', async () => {
+  const p = page();
+  const c = p.ctx();
+  const buf = await c.decodeAudioData(bytesOf(2000));
+  const s = c.createBufferSource(); s.buffer = buf;
+  assert.throws(() => s.stop(), /InvalidStateError/);
+  assert.throws(() => s.start(0, 0, 1), /duration/);
+  const n = p.score().events.length;
+  s.start();
+  assert.throws(() => s.start(), /InvalidStateError/);
+  assert.equal(p.score().events.filter((e) => e.op === 'start').length, 1);
+  assert.equal(p.score().events.length, n + 1);
+  const fired: number[] = [];
+  const l = c.createBufferSource(); l.buffer = buf; l.onended = () => fired.push(c.currentTime);
+  l.start(); l.loop = true;
+  p.advance(5000);
+  assert.deepEqual(fired, []);
+  l.stop(6);
+  p.advance(2000);
+  assert.deepEqual(fired, [6]);
+  const back = c.createBufferSource(); back.buffer = buf; back.loop = true; const f2: number[] = []; back.onended = () => f2.push(c.currentTime);
+  back.start(); back.loop = false;
+  p.advance(3000);
+  assert.deepEqual(f2, [9]); // made at 7 s, a 2 s buffer
+});
+
+test('a node of one context connected to another context, or to its destination, throws', () => {
+  const p = page();
+  const a = p.ctx(); const b = p.ctx();
+  const ga = a.createGain();
+  assert.throws(() => ga.connect(b.createGain()), /another context/);
+  assert.throws(() => ga.connect(b.destination), /another context/);
+  assert.doesNotThrow(() => ga.connect(a.createGain()));
+  assert.doesNotThrow(() => ga.connect(a.destination));
 });

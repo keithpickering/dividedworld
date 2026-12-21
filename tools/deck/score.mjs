@@ -23,6 +23,11 @@
  * offset; never for a loop with no stop), so the mixer's voice bookkeeping behaves as in a browser. A `createBuffer`'s channels are
  * kept the first time the buffer is used (a source starts on it, or a convolver takes it), as they stand then. An element is also
  * written down as it stood when given (its volume, and playing if it was), since no event fires for that.
+ * `media[id].src` is the element's `currentSrc` at the moment it was given to `createMediaElementSource`.
+ * A node connected to a node or destination of another context throws (enforced, by the context that made each).
+ * Browser errors it copies: `start` twice, or `stop` before `start`, throws `InvalidStateError`; a `start` duration argument is not
+ * recorded, so it throws; `decodeAudioData` without `crypto.subtle` (a page that is not a secure context) rejects, named.
+ * A param's live timeline is pruned to what can still matter at or after now (the score's events keep every call).
  */
 import { addAutomation, PARAM_DEFAULTS, stateAt } from './score-plan.mjs';
 
@@ -69,10 +74,20 @@ function install(addAutomation, stateAt, DEFAULTS) {
 
   function param(node, name) {
     const tl = [];
+    /* Drop what no read at or after now can depend on: everything before the last settled event (a set or ramp end, which fixes the
+       value) at or before now. A `setTargetAtTime` starts from the value before it, so it stays with the settled event it follows. */
+    const prune = () => {
+      const t = now();
+      let j = tl.length - 1;
+      while (j >= 0 && tl[j].t > t) j--;
+      while (j >= 0 && tl[j].k === 'target') j--;
+      if (j > 0) tl.splice(0, j);
+    };
     const rec = (method, values) => {
       for (const v of values) finite(v, `${name}.${method} argument`);
       emit('param', node, [name, method, ...values]);
       addAutomation(tl, method, values, now());
+      prune();
       return p;
     };
     const p = strict('AudioParam', {
@@ -89,17 +104,20 @@ function install(addAutomation, stateAt, DEFAULTS) {
   }
 
   /** What a connect or disconnect names: 'destination' or a node's id; a param, or something it never made, throws. */
-  function target(to) {
+  function target(to, from) {
     if (params.has(to)) throw new Error('score: AudioParam is not a connect target (the mixer never connects to one)');
     const id = idOf.get(to);
     if (id === undefined) throw new Error('score: connect to a node the recorder did not make');
+    if (owner.get(to) !== owner.get(from)) throw new Error('score: connect to a node of another context (InvalidAccessError)');
     return id;
   }
+  /** The context a node (or destination) belongs to. */
+  const owner = new WeakMap();
   /** The members every node has: its connections. */
   function wiring(id) {
     return {
-      connect(to) { const t = target(to); emit('connect', id, [t]); return to; },
-      disconnect(to) { emit('disconnect', id, to === undefined ? [] : [target(to)]); },
+      connect(to) { const t = target(to, this); emit('connect', id, [t]); return to; },
+      disconnect(to) { emit('disconnect', id, to === undefined ? [] : [target(to, this)]); },
     };
   }
   /** A field the page may set, written down: `check` returns the value to keep, and `show` what the event carries. */
@@ -122,8 +140,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
   }
 
   /** Keep a createBuffer's channels, once, the first time the buffer is used. */
-  function snapshot(b) {
-    const meta = b.meta;
+  function snapshot(meta) {
     if (!meta || score.buffers[meta.id]) return;
     score.buffers[meta.id] = {
       sampleRate: meta.rate, encoding: 'float32-base64',
@@ -136,6 +153,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
     };
   }
   const metas = new WeakMap();
+  const decoded = new WeakSet();
   /** A buffer value the page assigns: a recorded buffer or null. */
   function bufferValue(x) {
     if (x === null) return null;
@@ -143,12 +161,11 @@ function install(addAutomation, stateAt, DEFAULTS) {
     if (id === undefined || !metas.has(x) && !decoded.has(x)) throw new Error('score: buffer is not one the recorder made');
     return x;
   }
-  const decoded = new WeakSet();
-
-  const destination = strict('AudioDestinationNode', {});
-  idOf.set(destination, 'destination');
-
   function makeContext() {
+    const destination = strict('AudioDestinationNode', {});
+    idOf.set(destination, 'destination');
+    owner.set(destination, destination);
+    const mk = (...a) => { const o = make(...a); owner.set(o, destination); return o; };
     let state = 'suspended';
     const ctx = strict('AudioContext', {
       get currentTime() { return now(); },
@@ -157,23 +174,23 @@ function install(addAutomation, stateAt, DEFAULTS) {
       get destination() { return destination; },
       resume() { state = 'running'; return Promise.resolve(); },
       suspend() { state = 'suspended'; return Promise.resolve(); },
-      createGain: () => make('gain', 'GainNode', (id, impl) => { impl.gain = param(id, 'gain'); }),
-      createDynamicsCompressor: () => make('compressor', 'DynamicsCompressorNode', (id, impl) => {
+      createGain: () => mk('gain', 'GainNode', (id, impl) => { impl.gain = param(id, 'gain'); }),
+      createDynamicsCompressor: () => mk('compressor', 'DynamicsCompressorNode', (id, impl) => {
         for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) impl[k] = param(id, k);
       }),
-      createBiquadFilter: () => make('biquad', 'BiquadFilterNode', (id, impl) => {
+      createBiquadFilter: () => mk('biquad', 'BiquadFilterNode', (id, impl) => {
         const type = field(id, 'type', 'lowpass', (x) => { if (typeof x !== 'string') throw new TypeError('score: type is not a string'); return x; });
         Object.defineProperty(impl, 'type', accessor(type));
         impl.frequency = param(id, 'frequency');
         impl.Q = param(id, 'Q');
       }),
-      createConvolver: () => make('convolver', 'ConvolverNode', (id, impl) => {
+      createConvolver: () => mk('convolver', 'ConvolverNode', (id, impl) => {
         const normalize = field(id, 'normalize', true, bool);
         let buffer = null;
         Object.defineProperty(impl, 'normalize', accessor(normalize));
-        Object.defineProperty(impl, 'buffer', { enumerable: true, get: () => buffer, set(x) { buffer = bufferValue(x); const m = buffer && metas.get(buffer); if (m) snapshot({ meta: m }); emit('set', id, ['buffer', buffer === null ? null : idOf.get(buffer)]); } });
+        Object.defineProperty(impl, 'buffer', { enumerable: true, get: () => buffer, set(x) { buffer = bufferValue(x); const m = buffer && metas.get(buffer); if (m) snapshot(m); emit('set', id, ['buffer', buffer === null ? null : idOf.get(buffer)]); } });
       }),
-      createBufferSource: () => make('bufferSource', 'AudioBufferSourceNode', (id, impl) => {
+      createBufferSource: () => mk('bufferSource', 'AudioBufferSourceNode', (id, impl) => {
         let buffer = null;
         let onended = null;
         let timer = 0;
@@ -184,7 +201,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
         const loopStart = field(id, 'loopStart', 0, num);
         const loopEnd = field(id, 'loopEnd', 0, num);
         impl.playbackRate = param(id, 'playbackRate');
-        Object.defineProperty(impl, 'loop', accessor(loop));
+        Object.defineProperty(impl, 'loop', { enumerable: true, get: loop.get, set(x) { loop.set(x); if (begun !== null) plan(); } });
         Object.defineProperty(impl, 'loopStart', accessor(loopStart));
         Object.defineProperty(impl, 'loopEnd', accessor(loopEnd));
         Object.defineProperty(impl, 'buffer', { enumerable: true, get: () => buffer, set(x) { buffer = bufferValue(x); emit('set', id, ['buffer', buffer === null ? null : idOf.get(buffer)]); } });
@@ -197,26 +214,37 @@ function install(addAutomation, stateAt, DEFAULTS) {
           const at = Math.min(...ends);
           timer = root.setTimeout(() => { if (typeof onended === 'function') onended.call(impl, { type: 'ended' }); }, Math.max(0, (at - now()) * 1000));
         };
-        impl.start = (when, offset) => {
+        /** The one-shot's natural end (null for a loop or with no buffer), from how it was started; re-planned when `loop` changes. */
+        let offsetAt = 0;
+        const plan = () => {
+          natural = !loop.get() && buffer ? begun + Math.max(0, buffer.duration - offsetAt) / (impl.playbackRate.value || 1) : null;
+          schedule();
+        };
+        const named = (name, msg) => Object.assign(new Error(`score: ${msg}`), { name });
+        impl.start = (when, offset, duration) => {
+          if (duration !== undefined) throw new Error('score: AudioBufferSourceNode.start does not record a duration (the third argument)');
+          if (begun !== null) throw named('InvalidStateError', 'start was already called on this source (InvalidStateError)');
           const w = when === undefined ? now() : finite(when, 'start when');
           emit('start', id, offset === undefined ? [w] : [w, finite(offset, 'start offset')]);
           const m = buffer && metas.get(buffer);
-          if (m) snapshot({ meta: m });
+          if (m) snapshot(m);
           begun = Math.max(w, now());
-          if (!loop.get() && buffer) natural = begun + Math.max(0, buffer.duration - (offset || 0)) / (impl.playbackRate.value || 1);
-          schedule();
+          offsetAt = offset || 0;
+          plan();
         };
         impl.stop = (when) => {
+          if (begun === null) throw named('InvalidStateError', 'stop was called before start on this source (InvalidStateError)');
           const w = when === undefined ? now() : finite(when, 'stop when');
           emit('stop', id, [w]);
-          if (begun !== null) { stopAt = w; /* a later stop replaces an earlier one, as Web Audio's does */ schedule(); }
+          stopAt = w; /* a later stop replaces an earlier one, as Web Audio's does */
+          schedule();
         };
       }),
       createMediaElementSource(el) {
         const heard = (e) => (e.muted ? 0 : e.volume);
         if (elements.has(el)) throw new Error('score: this element already has a media source (InvalidStateError)');
         elements.add(el);
-        const src = make('mediaElementSource', 'MediaElementAudioSourceNode', () => {});
+        const src = mk('mediaElementSource', 'MediaElementAudioSourceNode', () => {});
         const id = idOf.get(src);
         score.media[id] = { src: el.currentSrc };
         emit('media', id, ['volume', heard(el)]);
@@ -245,6 +273,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
         const run = (async () => {
           /* The decode detaches the bytes, so they are read first. */
           const copy = new Uint8Array(bytes.slice(0));
+          if (!root.crypto || !root.crypto.subtle) throw new Error('score: crypto.subtle is unavailable (the page needs a secure context)');
           const sha = Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256', copy)), (b) => b.toString(16).padStart(2, '0')).join('');
           const real = await new Offline(1, 1, 48000).decodeAudioData(bytes);
           if (!score.bytes[sha]) {

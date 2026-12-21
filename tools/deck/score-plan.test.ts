@@ -168,3 +168,40 @@ test('a source whose buffer was set to null has no buffer: its start throws', ()
     { t: 1, op: 'start', node: 2, args: [1] },
   ]), (e: Error) => /\b2\b/.test(e.message) && /start/.test(e.message));
 });
+
+const buf9 = (d: number): Ev[] => [
+  { t: 0, op: 'create', node: 1, args: ['buffer', { duration: d }] },
+  { t: 0, op: 'create', node: 2, args: ['bufferSource'] },
+  { t: 0, op: 'set', node: 2, args: ['buffer', 1] },
+];
+
+test('a start whose when is already past starts when it was called, not at its when', () => {
+  const out = plan(10, [
+    { t: 0, op: 'create', node: 1, args: ['buffer', { duration: 100 }] },
+    { t: 5, op: 'create', node: 2, args: ['bufferSource'] },
+    { t: 5, op: 'set', node: 2, args: ['buffer', 1] },
+    { t: 5, op: 'start', node: 2, args: [0] },
+  ]);
+  near(out.find((s) => s.op === 'start')!.args[1], 5, 'played five seconds, not ten');
+});
+
+test('loop points follow Web Audio: loopStart >= loopEnd or loopEnd 0 loops the whole buffer', () => {
+  const at = (loopStart: number, loopEnd: number, played: number) => {
+    const out = plan(played, [...buf9(4),
+      { t: 0, op: 'set', node: 2, args: ['loop', true] },
+      { t: 0, op: 'set', node: 2, args: ['loopStart', loopStart] },
+      { t: 0, op: 'set', node: 2, args: ['loopEnd', loopEnd] },
+      { t: 0, op: 'start', node: 2, args: [0] }]);
+    return out.find((s) => s.op === 'start')!.args[1];
+  };
+  near(at(1, 3, 6.5), 2.5, 'loop 1..3 in a 4 s buffer: 1 + (6.5 - 1) % 2 = 2.5');
+  near(at(3, 2, 5), 1, 'loopStart >= loopEnd loops the whole 4 s');
+  near(at(1, 0, 5), 1, 'loopEnd 0 loops the whole buffer');
+});
+
+test('a create of an id that exists, and a set buffer of an id never created or not a buffer, throw naming the index and op', () => {
+  assert.throws(() => plan(0, [gain, { t: 0, op: 'create', node: 1, args: ['gain'] }]), /event 1 \(create\)/);
+  assert.throws(() => plan(0, [...buf9(4), { t: 0, op: 'set', node: 2, args: ['buffer', 77] }]), /event 3 \(set\)/);
+  assert.throws(() => plan(0, [...buf9(4), { t: 0, op: 'set', node: 2, args: ['buffer', 2] }]), /event 3 \(set\)/);
+  assert.doesNotThrow(() => plan(0, [...buf9(4), { t: 0, op: 'set', node: 2, args: ['buffer', null] }]));
+});
