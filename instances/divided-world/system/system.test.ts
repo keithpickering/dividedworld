@@ -428,6 +428,41 @@ test('ONTOPIC 5.0 reviews a post once and answers talk about her review as conve
   assert.doesNotMatch(prompt, /You open every visit with/);
 });
 
+test('ONTOPIC 5.0 is the mean one: a snob critic who never softens a verdict, stays clean, and keeps five stars sincere and rare (staff voices, Task 4)', () => {
+  assert.deepEqual(ontopic.length, { usual: 'a full review, a few lines under each heading', most: 900 });
+  for (const o of ['boss', 'mod', 'member'] as const) {
+    const prompt = personaPrompt(system, ontopic, o);
+    assert.doesNotMatch(prompt, /gracious|unfailingly polite|between two compliments|compliment sandwich/i, o);
+    assert.match(prompt, /never soften/i, o);
+    assert.match(prompt, /never apologi[sz]e/i, o);
+    assert.match(prompt, /failure of vocabulary/i, o);
+    assert.match(prompt, /sincere and rare|rare and sincere/i, o);
+    assert.match(prompt, /beneath you/i, o);
+    assert.match(prompt, /backhanded/i, o);
+    assert.match(prompt, /sting/i, o);
+    assert.match(prompt, /verdict is always written|always write the verdict|always get(s)? written/i, o);
+  }
+  for (const [field, text] of [['temperament', ontopic.temperament], ['takesTheCrowd', ontopic.takesTheCrowd], ['takesACard', ontopic.takesACard], ['persuadedBy', ontopic.persuadedBy], ...Object.entries(ontopic.officeLines ?? {}).map(([k, v]): [string, string] => [`officeLines.${k}`, v ?? ''])] as [string, string][]) {
+    assert.doesNotMatch(text, /compliment sandwich|gracious|polite/i, field);
+  }
+});
+
+test('ONTOPIC 5.0\'s stock lines and concessions keep their bite: none holds a softener the staff voices plan names', () => {
+  const softeners = /warmly delivered|with respect and acid|politely|polite sigh|with sincere regret|with thanks|thank you for your report|with a warm refusal|respectfully declined|with sincere encouragement|with polite regret|with a note of concern/i;
+  const lines: [string, string][] = [];
+  for (const [k, ls] of Object.entries(ontopic.stockLines ?? {})) (ls as readonly string[]).forEach((l, i) => lines.push([`${k}[${i}]`, l]));
+  ontopic.concessions.forEach((l, i) => lines.push([`concessions[${i}]`, l]));
+  for (const [where, text] of lines) assert.doesNotMatch(text, softeners, where);
+});
+
+test('no string of ONTOPIC 5.0\'s says "mask" or "behind"; she speaks of the character and the person playing it', () => {
+  const strings: string[] = [ontopic.signature, ontopic.persuadedBy, ontopic.takesTheCrowd, ontopic.takesACard, ontopic.startingHobby, ontopic.temperament, ontopic.concessions.join('\n'), ontopic.selfPrompt ?? '', Object.values(ontopic.officeLines ?? {}).join('\n')];
+  for (const ls of Object.values(ontopic.stockLines ?? {})) strings.push((ls as readonly string[]).join('\n'));
+  // The shared premises (the offices' frame, not this persona's file) are held to this wording by their own task; only her own strings are checked here.
+  if (ontopic.weakness.kind === 'quiz') strings.push(ontopic.weakness.quizBrief ?? '', ...ontopic.weakness.questions.flatMap((q) => [q.question, ...q.choices]));
+  for (const text of strings) assert.doesNotMatch(text, /\bmasks?\b|\bbehind\b/i);
+});
+
 test('QC-1000 gives a submission one verdict and answers correspondence about it', () => {
   const prompt = personaPrompt(system, qualityControl, 'mod');
   assert.match(prompt, /it is correspondence about one/);
