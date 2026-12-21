@@ -394,7 +394,7 @@ function door(o: { attempt?: unknown; variants?: string[]; noteThrows?: boolean;
   const answer = async (request: unknown) => {
     const start = now;
     const out = await runAccount({
-      auth, service, player: () => ({ rpc: async <T>() => ({ account: 'u1' }) as T }), clock, site: SITE,
+      auth, service, player: () => ({ rpc: async <T>(fn: string, args: Record<string, unknown>) => { rpcs.push({ fn, args }); return ({ account: 'u1' }) as T; } }), clock, site: SITE,
       ...(o.ip === undefined ? {} : { ip: o.ip }), ...(o.secret === undefined ? {} : { secret: o.secret }),
       sendVariant: async (a) => { sent.push(a); if (o.sendThrows) throw new Error('mailer down'); },
     }, request);
@@ -463,6 +463,14 @@ test('a sign-in notes the network after its session is had, even where the accou
   assert.deepEqual(w.rpcs.filter((c) => c.fn === 'note_network').map((c) => c.args), [{ login: 'u1', key: await ipKey('9.9.9.9', 's') }]);
   assert.equal(errors.length, 1);
   assert.ok(!JSON.stringify(errors).includes('9.9.9.9'));
+});
+
+test('the sign-in that registers an account notes its network after the account is opened, so the note finds the account', async () => {
+  const w = door({ ip: '9.9.9.9', secret: 's' });
+  const out = await w.answer({ action: 'verifyCode', email: KNOWN, code: CODE });
+  assert.equal(out.status, 200);
+  const order = w.rpcs.map((c) => c.fn).filter((fn) => fn === 'open_account' || fn === 'note_network');
+  assert.deepEqual(order, ['open_account', 'note_network']);
 });
 
 test('ipFrom: no header named reads no header; a named one is its value through ipOf; a named one that is absent is none', () => {

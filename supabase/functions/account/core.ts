@@ -213,8 +213,11 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
       /* Said only after a correct code, so it proves nothing to anyone who does not hold the address; plain, never "try again". The hint is the one the screens read as a bar. */
       if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
       if ('refused' in out) return refused('code', NO_MATCH);
+      // After the account opens: note_network records nothing for a login with no account, and this sign-in is the one that makes it.
+      const done = await opened(deps, out.session).catch((e: unknown) => ({ failed: e }));
       await noteNetwork(deps, out.session);
-      return opened(deps, out.session);
+      if ('failed' in done) throw done.failed;
+      return done;
     }
     case 'verifyLink': {
       const hash = tokenHash(r);
@@ -223,8 +226,11 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
       /* The same plain answer as a code's: a banned login following its emailed link lands on the bar, never "try again". */
       if ('refused' in out && out.refused === 'barred') return { status: 403, body: { error: BARRED, hint: 'kayfabb.barred' } };
       if ('refused' in out) return refused('link', NO_LINK);
+      // After the account opens: note_network records nothing for a login with no account, and this sign-in is the one that makes it.
+      const done = await opened(deps, out.session).catch((e: unknown) => ({ failed: e }));
       await noteNetwork(deps, out.session);
-      return opened(deps, out.session);
+      if ('failed' in done) throw done.failed;
+      return done;
     }
     default:
       return refused('action', 'the actions are requestCode, verifyCode and verifyLink');
