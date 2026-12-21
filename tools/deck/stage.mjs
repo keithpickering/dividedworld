@@ -69,26 +69,31 @@ const PARTS = `(() => {
 /**
  * Opens the deck's stage for a take. `look`, `mode`, `as`, `view` and `world` are the story's own address parameters; `seed` seeds every source of chance (a segment's id).
  * `quiet` names what is taken out of frame: `toasts` and `host` (the address in the banner, which is the preview server's).
- * @param {{ look?: string, mode?: string, as?: string | null, view?: string | null, seed: string, world?: string, css?: { width: number, height: number }, scale?: number, quiet?: string[], port?: number }} options
+ * @param {{ open?: typeof openCamera, look?: string, mode?: string, as?: string | null, view?: string | null, seed: string, world?: string, css?: { width: number, height: number }, scale?: number, quiet?: string[], port?: number }} options
  */
-export async function openDeck({ look, mode, as = null, view = null, seed, world, css, scale = 2, quiet = ['toasts', 'host'], port = Number(flag('port', 4319)) }) {
+export async function openDeck({ look, mode, as = null, view = null, seed, world, css, scale = 2, quiet = ['toasts', 'host'], port = Number(flag('port', 4319)), open = openCamera }) {
   if (seed === undefined || seed === null || seed === '') throw new Error('openDeck needs a seed: a take is the same take each time it is shot');
   mkdirSync(OUT, { recursive: true });
-  const cam = await openCamera({
+  const cam = await open({
     url: deckUrl({ port, look, mode, as: as ?? undefined, view: view ?? undefined, world }),
     css, scale, serve: SERVE, init: [seededScript(seed)], score: true, pointer: 'mouse', videos: 'film',
   });
-  await cam.until(`Boolean(window.__kbDeck) && ${view === 'end' ? `document.querySelector('.kb-deck-end') !== null` : `document.querySelector('article.kb-act') !== null`}`, { label: 'the deck stage drawn (window.__kbDeck and the view)' });
-  await cam.evaluate(`(() => {
-    const quiet = ${JSON.stringify(quiet)};
-    const sheet = new CSSStyleSheet();
-    if (quiet.includes('toasts')) sheet.insertRule('.kb-toasts { display: none !important; }');
-    if (quiet.includes('host')) sheet.insertRule('.kb-tb-addr, .kb-tb-status-text { visibility: hidden !important; }');
-    sheet.insertRule('.kb-bb-img { image-rendering: pixelated; }');
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    for (const img of document.querySelectorAll('img.kb-bb-img')) img.loading = 'eager';
-  })()`);
-  await cam.until(`[...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "the posts' pictures loaded" });
-  await cam.evaluate(PARTS);
-  return cam;
+  try {
+    await cam.until(`Boolean(window.__kbDeck) && ${view === 'end' ? `document.querySelector('.kb-deck-end') !== null` : `document.querySelector('article.kb-act') !== null`}`, { label: 'the deck stage drawn (window.__kbDeck and the view)' });
+    await cam.evaluate(`(() => {
+      const quiet = ${JSON.stringify(quiet)};
+      const sheet = new CSSStyleSheet();
+      if (quiet.includes('toasts')) sheet.insertRule('.kb-toasts { display: none !important; }');
+      if (quiet.includes('host')) sheet.insertRule('.kb-tb-addr, .kb-tb-status-text { visibility: hidden !important; }');
+      sheet.insertRule('.kb-bb-img { image-rendering: pixelated; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      for (const img of document.querySelectorAll('img.kb-bb-img')) img.loading = 'eager';
+    })()`);
+    await cam.until(`[...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "the posts' pictures loaded" });
+    await cam.evaluate(PARTS);
+    return cam;
+  } catch (e) {
+    await cam.close().catch(() => {});
+    throw e;
+  }
 }

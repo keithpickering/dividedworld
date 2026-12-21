@@ -19,7 +19,7 @@
 import { glide } from '../../hype/pointer.mjs';
 import { renderScore } from '../render-score.mjs';
 import { readWav } from '../wav.mjs';
-import { SERVE } from '../stage.mjs';
+import { OUT, SERVE } from '../stage.mjs';
 import { thrownObject } from '../thrown.mjs';
 
 export const stage = { look: 'house', mode: 'dark' };
@@ -137,13 +137,13 @@ export async function take(deck) {
   const kept = await cam.evaluate(`(() => { try { return JSON.parse(localStorage.getItem('kb-reader:${tunePlay}')); } catch { return null; } })()`);
   deck.assert('the set kept its station and its channels for the reader', kept !== null && kept.station && Array.isArray(kept.channels) && kept.channels.length > 0);
   const STEP = 0.008;
-  /** Turns the two dials toward a place, a key every four frames (a page of five steps while far off, an arrow near), until both are within `within`; false if `max` frames pass first. */
+  /** Turns the two dials toward a place, a key every four frames (a page of five steps while far off, an arrow near), until both are within `within`: true when they are, null when the set has gone (a dial reads null), false if `max` frames pass first. */
   const turnTo = async (target, within, max, between) => {
     for (let i = 0; i < max; i++) {
       if (i % 4 === 0) {
         for (const [name, goal] of [['Fine tuning', target.x], ['Vertical hold', target.y]]) {
           const at = await read(name);
-          if (at === null) return true;
+          if (at === null) return null;
           const diff = goal - at;
           if (Math.abs(diff) <= within) continue;
           await press(name, Math.abs(diff) > 5 * STEP ? (diff > 0 ? 'PageUp' : 'PageDown') : diff > 0 ? 'ArrowRight' : 'ArrowLeft');
@@ -151,7 +151,8 @@ export async function take(deck) {
         }
       }
       const done = await Promise.all([read('Fine tuning'), read('Vertical hold')]);
-      if (done[0] === null || (Math.abs(done[0] - target.x) <= within && Math.abs(done[1] - target.y) <= within)) return true;
+      if (done[0] === null || done[1] === null) return null;
+      if (Math.abs(done[0] - target.x) <= within && Math.abs(done[1] - target.y) <= within) return true;
       await deck.frame();
       if (between) await between();
     }
@@ -176,10 +177,14 @@ export async function take(deck) {
   deck.note.clip.stoppedAtT = Number(deck.t.toFixed(3));
   deck.still('Tune It Out: the clip playing on a false channel');
   /* On to the station: the set locks and gives the post back. */
-  const locked = await turnTo(kept.station, 0.012, 30 * F);
-  deck.assert('the dials reached the station', locked);
-  await deck.run(2);
-  deck.assert('the set has gone: the post is the reader\'s', (await cam.evaluate(`document.querySelector('.dw-tune') === null || document.querySelector('.dw-tune').getAttribute('data-phase') !== 'tuning'`)));
+  const PHASE = `(() => { const s = document.querySelector('.dw-tune'); return s ? s.getAttribute('data-phase') : null; })()`;
+  let sawLock = false;
+  const watch = async () => { const phase = await cam.evaluate(PHASE); if (phase !== null && phase !== 'tuning') sawLock = true; };
+  const locked = await turnTo(kept.station, 0.012, 30 * F, watch);
+  for (let i = 0; i < 2 * F; i++) { await deck.frame(); await watch(); }
+  deck.assert(`the dials reached the station (${locked === null ? 'the set went before the last reading' : locked ? 'both within 0.012' : 'they did not'})`, locked === true || (locked === null && sawLock));
+  deck.assert('the set was seen locking: its phase left `tuning` while it was on the page', sawLock);
+  deck.assert('the set has gone: the post is the reader\'s', await cam.evaluate(`document.querySelector('.dw-tune') === null`));
 }
 
 /** The clip's sound, placed by the video clock: the score logs the element's play and pause at film time, and the WAV is louder there than the hiss alone. */
@@ -199,7 +204,7 @@ export async function after(deck, { score, wav }) {
   deck.assert(`the pause is logged at film time too (${pauses.length > 0 ? rel(pauses[0]).toFixed(3) : 'none: the clip played to the film\'s end'})`, pauses.length === 0 || (rel(pauses[0]) > from && rel(pauses[0]) <= deck.t + 0.1));
   const span = [from + 0.3, Math.min(to, from + 1.8)];
   /* The same score with the media's events taken out: what is left in the span is the hiss and whatever else the page played. */
-  const bare = `${'.runs/deck'}/proof-without-clip.wav`;
+  const bare = `${OUT}/proof-without-clip.wav`;
   await renderScore({ ...score, events: score.events.filter((e) => e.op !== 'media') }, { length: deck.t, out: bare, serve: SERVE });
   const without = readWav(bare);
   const withClip = wav.rms(span[0], span[1]), hiss = without.rms(span[0], span[1]);

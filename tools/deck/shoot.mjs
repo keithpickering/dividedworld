@@ -33,7 +33,7 @@
  *                                       the render's two channels summed and the RMS of a span in seconds from the film's start. `deck.assert` and `deck.note` work in it.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openFilm } from '../hype/camera.mjs';
@@ -93,8 +93,16 @@ export function stageOf(entry, mod) {
 
 const png = (jpeg, file) => {
   const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-i', '-', '-frames:v', '1', file], { input: jpeg });
-  if (r.status !== 0) throw new Error(`ffmpeg could not write ${file}`);
+  if (r.status !== 0) throw new Error(`ffmpeg could not write ${file}: ${String(r.stderr ?? '').trim().split('\n').slice(-5).join(' | ') || `exit ${r.status}`}`);
 };
+
+/** Removes a take's files in `dir` (`<id>.json`, `.wav`, `.mp4` and `stills/<id>-*.png`), and only that take's, so a failed or interrupted take never leaves the last good note and sound beside a new, broken film. */
+export function clearTake(id, dir = OUT) {
+  for (const ext of ['json', 'wav', 'mp4']) rmSync(`${dir}/${id}.${ext}`, { force: true });
+  const stillDir = `${dir}/stills`;
+  if (!existsSync(stillDir)) return;
+  for (const f of readdirSync(stillDir)) if (f.startsWith(`${id}-`) && f.endsWith('.png')) rmSync(`${stillDir}/${f}`, { force: true });
+}
 
 /** Films one take; returns its note. @param {string} id @param {{ still?: boolean, port?: number }} options */
 export async function shoot(id, { still = false, port = Number(flag('port', 4319)) } = {}) {
@@ -104,11 +112,11 @@ export async function shoot(id, { still = false, port = Number(flag('port', 4319
   const started = Date.now();
   const wall = () => (Date.now() - started) / 1000;
   mkdirSync(OUT, { recursive: true });
+  clearTake(id, OUT);
   const cam = await openDeck({ ...stageOf(entry, mod), seed: id, port });
-  const film = openFilm({ path: `${OUT}/${id}.mp4`, fps: FPS, out: SIZE, preset: 'veryfast' });
-  let frames = 0, last = null, begun = false, ended = false;
+  let film = null, frames = 0, last = null, begun = false, ended = false;
   const stills = [], asserts = [], note = {};
-  const finish = async () => { if (!ended) { ended = true; await film.end(); } };
+  const finish = async () => { if (!ended) { ended = true; await film?.end(); } };
   const deck = {
     id, entry: id === PROOF ? null : entry, seed: id, fps: FPS, css: cam.css, cam, note,
     get frames() { return frames; },
@@ -148,9 +156,10 @@ export async function shoot(id, { still = false, port = Number(flag('port', 4319
     },
   };
   try {
+    film = openFilm({ path: `${OUT}/${id}.mp4`, fps: FPS, out: SIZE, preset: 'veryfast' });
     await cam.drawPointer();
     await settle(cam, 60);
-    await take(mod, deck, finish);
+    await mod.take(deck);
     if (!begun) throw new Error(`${id}: the take never called deck.start()`);
     await finish();
     const score = await cam.score();
@@ -174,10 +183,6 @@ export async function shoot(id, { still = false, port = Number(flag('port', 4319
     await finish().catch(() => {});
     await cam.close();
   }
-}
-
-async function take(mod, deck, finish) {
-  try { await mod.take(deck); } catch (e) { await finish().catch(() => {}); throw e; }
 }
 
 async function main() {

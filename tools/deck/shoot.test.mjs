@@ -1,10 +1,11 @@
 /** shoot.mjs's checks, which need no browser (docs/plans/2026-12-21-effects-deck-plan.md, Task 10): the ids the run sheet holds, the segment module's shape, and the note a take writes. */
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkNote, checkTake, findSegment, loadTake, missingModules, PROOF } from './shoot.mjs';
+import { openDeck } from './stage.mjs';
+import { checkNote, checkTake, clearTake, findSegment, loadTake, missingModules, PROOF } from './shoot.mjs';
 
 const SHEET = [{ id: '01-whoops', card: 'whoops' }, { id: '02-kick-me', card: 'kick-me' }, { id: 'pile-up', cards: ['graffiti'], alternates: [] }, { id: 'end' }];
 /** The message of what `fn` throws, or null. @param {() => unknown} fn */
@@ -54,4 +55,27 @@ test('a note must hold its frame count, a 60 fps rate and a length that agrees; 
   assert.match(thrown(() => checkNote({ id: '01-whoops' }, { ...note, length: 3 })), /length/);
   assert.match(thrown(() => checkNote({ id: 'pile-up' }, note)), /alternates/);
   assert.equal(thrown(() => checkNote({ id: 'pile-up' }, { ...note, alternates: [] })), null);
+});
+
+test('clearTake removes a take\'s note, sound, film and stills, and leaves every other take\'s files alone', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'shoot-clear-'));
+  try {
+    mkdirSync(path.join(dir, 'stills'));
+    const mine = ['02-kick-me.json', '02-kick-me.wav', '02-kick-me.mp4', 'stills/02-kick-me-1.png', 'stills/02-kick-me-2.png'];
+    const others = ['02-kick-me-extra.json', '03-kick-me.json', '01-whoops.json', '01-whoops.wav', '01-whoops.mp4', 'stills/01-whoops-1.png', 'stills/02-kick-me.txt', 'proof-without-clip.wav'];
+    for (const f of [...mine, ...others]) writeFileSync(path.join(dir, f), 'x');
+    clearTake('02-kick-me', dir);
+    for (const f of mine) assert.equal(existsSync(path.join(dir, f)), false, `${f} was removed`);
+    for (const f of others) assert.equal(existsSync(path.join(dir, f)), true, `${f} was left`);
+    assert.doesNotThrow(() => clearTake('02-kick-me', dir), 'clearing a take with nothing to clear is fine');
+    assert.doesNotThrow(() => clearTake('x', path.join(dir, 'nowhere')), 'and so is a directory that is not there');
+    assert.ok(readdirSync(dir).length > 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('openDeck closes the camera it opened when the stage never draws, and rethrows', async () => {
+  let closed = 0;
+  const cam = { until: async () => { throw new Error('the deck stage was never drawn'); }, evaluate: async () => {}, close: async () => { closed++; } };
+  await assert.rejects(openDeck({ look: 'x', seed: 's', open: async () => /** @type {any} */ (cam) }), /never drawn/);
+  assert.equal(closed, 1, 'the camera was closed once');
 });
