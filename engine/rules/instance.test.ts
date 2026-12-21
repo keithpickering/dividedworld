@@ -10,6 +10,7 @@ import { DIGEST_MOST } from '../system/digest.ts';
 import { testGroups } from './test-system.ts';
 import { PRONOUN_PRESETS } from './pronouns.ts';
 import { JOBS } from './jobs.ts';
+import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
 
 const settings: Settings = {
   walletCap: 600,
@@ -2430,4 +2431,17 @@ test('server content that is not an object is a problem, never a throw', () => {
 
 test('an instance no longer carries a calendar in its system content', () => {
   assert.deepEqual(instanceProblems({ ...good, system: { ...good.system, calendar: 5 } as never }).filter((p) => /calendar/.test(p)), []);
+});
+
+test('a roster persona\'s length is checked: one line of at most 80 characters, and a most from 100 to the engine\'s bound', () => {
+  const withLength = (length: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, length } as never, bot] } }).filter((p) => p.includes(`"${boss.key}"`) && p.includes('length'));
+  for (const ok of [undefined, { usual: 'a line or two', most: 300 }, { usual: 'x'.repeat(80), most: 100 }, { usual: 'memo', most: CHATTER_WORDS_MOST }]) assert.deepEqual(withLength(ok), [], JSON.stringify(ok));
+  for (const usual of ['', '  ', 'x'.repeat(81), 'a\nb', 'a\rb', 5, null, undefined]) assert.ok(withLength({ usual, most: 300 }).length >= 1, JSON.stringify(usual));
+  for (const most of [99, 0, CHATTER_WORDS_MOST + 1, 300.5, '300', Number.NaN, null, undefined]) assert.ok(withLength({ usual: 'a line', most }).length >= 1, JSON.stringify(most));
+  for (const length of [null, 'x', 300, {}]) assert.ok(withLength(length).length >= 1, JSON.stringify(length));
+});
+
+test('a persona\'s length is held to the engine\'s bound, whatever the instance\'s postMaxLength', () => {
+  const problems = instanceProblems({ ...good, settings: { ...good.settings, postMaxLength: 150 }, system: { ...good.system, roster: [{ ...boss, length: { usual: 'a memo', most: 700 } } as never, bot] } });
+  assert.deepEqual(problems.filter((p) => p.includes('length')), []);
 });

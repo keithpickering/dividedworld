@@ -1226,3 +1226,94 @@ test('a ruling\'s place is read trimmed and case-insensitively, a non-text place
     }
   }
 });
+
+/* ------------------------------------------- a persona's size, the room's, and the bound (staff voices plan, Task 1) --- */
+
+{
+  const frame = { premise: 'OFFICE-PREMISE-MEMBER', answerRules: 'OFFICE-ANSWER-RULES' };
+  const lim = { readMost: 40_000, postMaxLength: 1500, titleMaxLength: 40 };
+  const mk = (o: Partial<ChatterInput> = {}): ChatterInput => ({
+    premise: 'POOL', persona: { selfPrompt: 'SELF', officeLines: {} }, office: 'member', offices: { boss: frame, mod: frame, member: frame },
+    pronouns: she, career: { led: [], offices: [] }, memory: null, notes: [], title: null, read: null, trigger: 'answered', now: Date.parse('2026-12-21T10:00:00Z'),
+    see: { now: Date.parse('2026-12-21T10:00:00Z'), seen: () => null }, diary: [], looseEnds: [], takesACard: 'TAKES', points: null, offeredCards: [], startThread: false, spinning: false, limits: lim, ...o,
+  }) as unknown as ChatterInput;
+  const rpost = (act: string, seq: number, body: string) => ({
+    act, seq, at: '2026-12-21T09:00:00.000Z', author: `c${seq}`, name: `P${seq}`, pronouns: null, body, replyTo: null, quotes: [], poll: null, plays: [], reactions: {}, rewoundTo: null,
+    marks: { you: false, answering: true, repliesToYou: false, quotesYou: false }, thirdPerson: `${body} (third)`, tier: 1,
+  });
+  const rread = (posts: ReturnType<typeof rpost>[], answered: string[]) => ({ posts, omitted: 0, answered, through: posts.length }) as unknown as ThreadReadResult;
+  const LEN = { usual: 'a line or two', most: 300 };
+  const ENGINE = 'Your words are a post on the board, in your own voice, at most 1500 characters.';
+  const roomLine = (n: number) => `The newest post you are answering is ${n} characters long. A short post gets a short answer.`;
+
+  test('a reply with a length says how it usually writes and its own bound, not the engine\'s', () => {
+    const { system } = chatterPrompt(mk({ length: LEN }));
+    assert.ok(system.includes('Your words are a post on the board, in your own voice. You usually write a line or two, and a reply of yours is never more than 300 characters.'));
+    assert.ok(!system.includes('at most 1500 characters'));
+    assert.ok(chatterPrompt(mk({ length: LEN, limits: { ...lim, postMaxLength: 200 } })).system.includes('never more than 200 characters'));
+    assert.ok(chatterPrompt(mk({ length: { usual: 'lots', most: 5000 }, limits: { ...lim, postMaxLength: 20_000 } })).system.includes(`never more than ${CHATTER_WORDS_MOST} characters`));
+  });
+
+  test('an opening post (start, spin, pitch) keeps the engine\'s line and adds the usual size on the same line', () => {
+    const pitch = { subject: 'Is SMB3 overrated?', source: null, board: 'General' };
+    for (const i of [mk({ startThread: true, length: LEN }), mk({ startThread: true, spinning: true, length: LEN }), mk({ startThread: true, pitch, length: LEN } as Partial<ChatterInput>)]) {
+      const { system } = chatterPrompt(i);
+      assert.ok(system.includes(`${ENGINE} You usually write a line or two; an opening post may run longer when it has a subject to set up.`), system);
+      assert.ok(!system.includes('never more than'));
+    }
+  });
+
+  test('[holds] with no length the engine\'s line stands for a reply and an opening post', () => {
+    for (const i of [mk(), mk({ startThread: true })]) {
+      const { system } = chatterPrompt(i);
+      assert.ok(system.includes(ENGINE));
+      assert.ok(!system.includes('You usually write'));
+    }
+  });
+
+  test('a usual of several lines or over 80 characters is shown on one line, clipped with an ellipsis', () => {
+    const usual = Array.from({ length: 30 }, (_, k) => `w${k}`).join('\n');
+    for (const i of [mk({ length: { usual, most: 300 } }), mk({ startThread: true, length: { usual, most: 300 } })]) {
+      const line = chatterPrompt(i).system.split('\n').find((l) => l.includes('You usually write'))!;
+      assert.ok(line.includes('…'));
+      assert.ok(line.includes('w0 w1 w2'));
+      assert.ok(!line.includes('w29'));
+    }
+  });
+
+  test('the room: a reply says how long the newest post it answers is, once, with or without a length', () => {
+    const older = rpost('old', 1, 'o'.repeat(300));
+    const newer = rpost('new', 2, 'n'.repeat(40));
+    for (const length of [undefined, LEN]) {
+      const { system } = chatterPrompt(mk({ read: rread([older, newer], ['old', 'new']), ...(length ? { length } : {}) }));
+      assert.equal(system.split(roomLine(40)).length - 1, 1);
+    }
+    assert.ok(chatterPrompt(mk({ read: rread([older, newer], ['new', 'old']) })).system.includes(roomLine(300)));
+    assert.ok(chatterPrompt(mk({ read: rread([older, newer], ['old', 'gone']) })).system.includes(roomLine(300)));
+  });
+
+  test('[holds] no room line for an opening post, a reply with no read, or a read that answers nothing', () => {
+    const p = rpost('p1', 1, 'a'.repeat(50));
+    for (const i of [mk({ startThread: true, read: rread([p], ['p1']) }), mk({ read: null }), mk({ read: rread([p], []) }), mk({ read: rread([p], ['elsewhere']) })]) {
+      assert.ok(!chatterPrompt(i).system.includes('The newest post you are answering'));
+    }
+  });
+
+  test('the repair bound: wordsMost cuts a reply at a sentence and names the bound', () => {
+    const s = 'Aaaa bbbb cccc. ';
+    const words = s.repeat(60).trim();
+    const r = ok({ words }, { postMaxLength: 20_000, wordsMost: 300 });
+    assert.ok(r.answer.words.length <= 300 && r.answer.words.endsWith('.'));
+    assert.equal(r.trims[0]?.predicate, 'maxLength(300)');
+    assert.deepEqual(ok({ words: 'Short one.' }, { postMaxLength: 20_000, wordsMost: 300 }).trims, []);
+    assert.equal(ok({ words }, { postMaxLength: 200, wordsMost: 300 }).trims[0]?.predicate, 'maxLength(200)');
+    assert.equal(ok({ words: s.repeat(200) }, { postMaxLength: 20_000, wordsMost: 5000 }).trims[0]?.predicate, `maxLength(${CHATTER_WORDS_MOST})`);
+  });
+
+  test('[holds] wordsMost is ignored for a post that asked a title, with none given, or not a whole number of at least 1', () => {
+    const words = 'Aaaa bbbb cccc. '.repeat(60).trim();
+    assert.deepEqual(ok({ words, title: 'T' }, { postMaxLength: 20_000, wordsMost: 300, askedTitle: true }).trims, []);
+    assert.deepEqual(ok({ words }, { postMaxLength: 20_000 }).trims, []);
+    for (const wordsMost of [0, 1.5, Number.NaN, -300]) assert.deepEqual(ok({ words }, { postMaxLength: 20_000, wordsMost }).trims, [], String(wordsMost));
+  });
+}
