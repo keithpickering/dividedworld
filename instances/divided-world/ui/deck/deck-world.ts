@@ -9,7 +9,8 @@
  *  - the reader the stage is opened as, who holds nothing (the caller signs them in).
  * A snapshot character is made with no reveal and no turn, so a reader's view of it shows no class: the snapshot was read by a reader, who could not
  * see one, and a class is private (CLAUDE.md, "A response never proves a private fact"). The snapshot's own class Acts (an unmask) are therefore not seeded;
- * only the words are. The snapshot's plays are kept as data and none is landed: a take lands each live, so its landing draws and its sting sounds.
+ * only the words are. A page's `under` replies, a spin's opening and a post's quote are not seeded either (the deck's takes write their own where a segment
+ * needs one). The snapshot's plays are kept as data and none is landed: a take lands each live, so its landing draws and its sting sounds.
  */
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import type { Character, StaffProfile } from '../../../../engine/ui/data/api.ts';
@@ -101,7 +102,10 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
   };
   const isStaff = (snapId: string) => known.get(snapId)?.staff !== undefined;
 
+  const done = new Set<string>();
   for (const t of snapshot.threads) {
+    if (done.has(t.id)) continue;
+    done.add(t.id);
     const posts = t.pages.flatMap((p) => p.acts).filter((a) => a.kind === 'post' && a.character !== null).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
     const [head, ...rest] = posts;
     if (head === undefined) continue;

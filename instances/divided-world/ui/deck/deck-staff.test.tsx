@@ -81,3 +81,34 @@ describe('seedDeck with a Mod Bot and a silent caster', () => {
     expect((await fake.profilePage(world.ids.characters[author]!))!.character.name).toBe('Author One');
   });
 });
+
+describe('seedDeck, a thread a Mod Bot opens and a thread named twice', () => {
+  async function opened() {
+    const fake: Fake = createFake({ instance });
+    const now = fake.clock.now();
+    const a = fake.seed.account('src-author', { seasoned: true });
+    const reader = fake.seed.account('src-reader', { seasoned: true });
+    const author = fake.seed.character(a, 'Author One', instance.classes[0]!.key, { at: now - 50 * HOUR });
+    const bot = fake.seed.staff('rulebot', 'Rule Bot', 'mod', { at: now - 60 * HOUR });
+    const { thread } = fake.seed.thread('general', bot, 'notice', 'Staff notice.', { at: now - 20 * HOUR });
+    fake.seed.post(thread, author, 'A reply.', { at: now - 19 * HOUR });
+    fake.signInAs(reader);
+    return { snap: await snapshot(fake, { threads: [thread], effectCards: CARDS }), bot };
+  }
+
+  test('a thread whose first post is a Mod Bot\'s is seeded, opened by the staff character', async () => {
+    const { snap, bot } = await opened();
+    const { fake, world } = seeded(snap);
+    expect(world.threads).toHaveLength(1);
+    const page = await fake.threadPage(world.threads[0]!, { page: 1 }, null, CARDS);
+    const posts = page!.acts.filter((a) => a.kind === 'post');
+    expect(posts.map((a) => (a.currentPayload as any).body)).toEqual(['Staff notice.', 'A reply.']);
+    expect(posts[0]!.character).toBe(world.ids.characters[bot]);
+  });
+
+  test('a thread named twice in the snapshot is seeded once', async () => {
+    const { snap } = await opened();
+    const { world } = seeded({ ...snap, threads: [snap.threads[0]!, snap.threads[0]!] });
+    expect(world.threads).toHaveLength(1);
+  });
+});
