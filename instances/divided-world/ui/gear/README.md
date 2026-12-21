@@ -126,7 +126,8 @@ items from parameters, and an item's `spec.json` says which and how:
 
 `params` is the family's own, and `worn` is `"head"`, `"neck"` or absent. A model made by hand can take the library's
 materials instead, with `dress` in place of `family`: `{ "dress": { "<object name>": "<material kind>" }, ... }`. A
-dressed object keeps its geometry and its present color. The kinds, and what each takes, are in
+dressed object keeps its geometry and its present color. Dressed objects that shared a material and take one kind go on
+sharing one, so a color variant's `recolor` of one still turns the other; name every object that shares it. The kinds, and what each takes, are in
 `../gear-kit/materials.py`.
 
 Then, from the repository:
