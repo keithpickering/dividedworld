@@ -243,10 +243,11 @@ posts as its creator could, each edit a new Act with the earlier words kept.
 - 5: plain lines for all three. A band is useful to break up a thread when one of these Acts happens inside it, and a
   thread of nothing but bands would be overwhelming.
 
-## 9. Proposed, and not in the plan: a re-debut
+## 9. A re-debut, after the lift
 
-The owner's idea, put tentatively: a "re-debut" when the new player first posts with the adopted character. It waits on
-the owner's answer.
+The owner's idea: a "re-debut" when the new player first posts with the adopted character. The owner said yes to it on
+2026-12-21, as an optional last PR. Its plan is `docs/plans/2026-12-21-the-pound-re-debut-plan.md`, apart from the
+main one because a plan's flag lifts in its last PR and this follows the lift.
 
 - **What it shows.** The debut band (`docs/plans/2026-12-15-debut-band-design.md`) before the character's first public
   post, spin, reveal or announced Turn after a `placed` placement, where that is a post or a spin. As with a debut,
@@ -259,7 +260,7 @@ the owner's answer.
 - **What it hints at.** Nothing private. That the character was adopted, and when it next posted, are both public. It
   looks the same when the player who gave it up is the one chosen. It says a new hand may be at work, which the placement
   already said.
-- **Its cost.** One PR after the lift: one function that returns a second kind of entrance, the eyebrow, and the thread's
+- **Its cost.** One PR after the lift: two more columns on that function, the eyebrow, and the thread's
   drawing. No new Act, state, setting or sound.
-- **Recommended: yes**, as an optional last PR. The placement happens in the Pound's own thread, where few are looking;
+- **Why.** The placement happens in the Pound's own thread, where few are looking;
   the band puts the return where the character is played.

@@ -59,6 +59,8 @@ section 4). A refusal reads the caller's own rows or public ones.
 placement clears a shown class (Tasks 9 and 15); a gift to a drive pays whoever holds the mask (Task 4); the Pound page
 is on the glass, under the menu's Characters (Task 14); the three Acts are plain lines in the Pound's thread (Task 15).
 
+**After the lift** comes an optional PR with a plan of its own, `docs/plans/2026-12-21-the-pound-re-debut-plan.md`.
+
 ## Task 1. The settings, the duty and the agency's content
 
 Model: sonnet
