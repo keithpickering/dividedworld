@@ -266,7 +266,10 @@ begin
   delete from staff_pitches where true;
   update settings set value = jsonb_set(value, '{pitchesWeekly}', '2') where key = 'pool';
   insert into staff_pitches (meeting, staff, board, subject, state, why, thread, post, at, ended_at)
-    values (written_m, 'pb-mem', '', 'Written this week', 'written', 'written', th, po, now() - interval '2 hours', now() - interval '1 hour');
+    -- Ended an hour ago, but never before this UTC week began: in a Monday's first hour, an hour ago is last week (#2144).
+    values (written_m, 'pb-mem', '', 'Written this week', 'written', 'written', th, po,
+      greatest(now() - interval '1 hour', date_trunc('week', now() at time zone 'UTC') at time zone 'UTC') - interval '1 hour',
+      greatest(now() - interval '1 hour', date_trunc('week', now() at time zone 'UTC') at time zone 'UTC'));
   insert into staff_pitches (meeting, staff, board, subject) values (earlier, 'pb-mod', '', 'Still open from the meeting before') returning id into old_open;
   perform pg_temp.expect(pitches_left(now()) = 1, 'one written this week and one open from an earlier meeting, pitchesWeekly 2: the open one costs nothing, so 1 is left, not ' || pitches_left(now()));
   -- The next meeting lapses the open one and stores its own: the room it was told of is there.
