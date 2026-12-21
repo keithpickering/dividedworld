@@ -1,4 +1,4 @@
--- Loser leaves town, Task 7: a duel card set face down (supabase/migrations/0509_duel_face_down.sql).
+-- Loser leaves town, Task 7: a duel card set face down (supabase/migrations/0512_duel_face_down.sql).
 -- It springs on a quote when a cast by the setter's character on the quoting character would land, and writes what the cast writes; otherwise the back stays set and a later quote may
 -- spring it. Every back costs the same reads.
 --

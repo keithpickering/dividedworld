@@ -1,4 +1,4 @@
--- Loser leaves town, Task 6: the cast (supabase/migrations/0508_duel_cast.sql).
+-- Loser leaves town, Task 6: the cast (supabase/migrations/0511_duel_cast.sql).
 -- A duel cast writes the window it names on the Act, its reach row and both duel_sides rows; both sides hold its mark; a side in a duel or resting, a banned or staff target and a
 -- cast on oneself are refused in their words with nothing written; two crossing casts land one.
 --

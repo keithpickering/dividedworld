@@ -1,4 +1,4 @@
--- Loser leaves town, Task 8: the settlement decides the duel (supabase/migrations/0510_duel_settled.sql).
+-- Loser leaves town, Task 8: the settlement decides the duel (supabase/migrations/0513_duel_settled.sql).
 -- The settlement after the one a duel was played in bans the side with the lower sum of the settlement's ledger rows (both on a tie) through play_ban, writes one duel_results row, decides
 -- once, leaves a failing duel's neighbors standing, and my_duels and log_page show the caller's own.
 --

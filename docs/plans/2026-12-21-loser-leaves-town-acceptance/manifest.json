@@ -6,28 +6,28 @@
       "engine/rules/instance.ts"
     ],
     "2": [
-      "supabase/migrations/0504_duel_catalog.sql"
+      "supabase/migrations/0507_duel_catalog.sql"
     ],
     "3": [
-      "supabase/migrations/0505_play_bans.sql"
+      "supabase/migrations/0508_play_bans.sql"
     ],
     "4": [
-      "supabase/migrations/0506_play_ban_appeals.sql",
+      "supabase/migrations/0509_play_ban_appeals.sql",
       "engine/system/judgment.ts"
     ],
     "5": [
-      "supabase/migrations/0507_play_ban_entries.sql",
+      "supabase/migrations/0510_play_ban_entries.sql",
       "engine/system/banlist.ts",
       "engine/rules/instance.ts"
     ],
     "6": [
-      "supabase/migrations/0508_duel_cast.sql"
+      "supabase/migrations/0511_duel_cast.sql"
     ],
     "7": [
-      "supabase/migrations/0509_duel_face_down.sql"
+      "supabase/migrations/0512_duel_face_down.sql"
     ],
     "8": [
-      "supabase/migrations/0510_duel_settled.sql"
+      "supabase/migrations/0513_duel_settled.sql"
     ],
     "9": [
       "engine/ui/data/api.ts",
@@ -56,26 +56,26 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0504_duel_catalog.sql",
-      "target": "supabase/migrations/0504_duel_catalog.sql",
+      "source": "files/supabase/migrations/0507_duel_catalog.sql",
+      "target": "supabase/migrations/0507_duel_catalog.sql",
       "task": "2",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0504-duel-catalog.acceptance.sql",
-      "target": "supabase/tests/0504-duel-catalog.acceptance.sql",
+      "source": "files/supabase/tests/0507-duel-catalog.acceptance.sql",
+      "target": "supabase/tests/0507-duel-catalog.acceptance.sql",
       "task": "2",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0505_play_bans.sql",
-      "target": "supabase/migrations/0505_play_bans.sql",
+      "source": "files/supabase/migrations/0508_play_bans.sql",
+      "target": "supabase/migrations/0508_play_bans.sql",
       "task": "3",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0505-play-bans.acceptance.sql",
-      "target": "supabase/tests/0505-play-bans.acceptance.sql",
+      "source": "files/supabase/tests/0508-play-bans.acceptance.sql",
+      "target": "supabase/tests/0508-play-bans.acceptance.sql",
       "task": "3",
       "kind": "test"
     },
@@ -86,14 +86,14 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0506_play_ban_appeals.sql",
-      "target": "supabase/migrations/0506_play_ban_appeals.sql",
+      "source": "files/supabase/migrations/0509_play_ban_appeals.sql",
+      "target": "supabase/migrations/0509_play_ban_appeals.sql",
       "task": "4",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0506-play-ban-appeals.acceptance.sql",
-      "target": "supabase/tests/0506-play-ban-appeals.acceptance.sql",
+      "source": "files/supabase/tests/0509-play-ban-appeals.acceptance.sql",
+      "target": "supabase/tests/0509-play-ban-appeals.acceptance.sql",
       "task": "4",
       "kind": "test"
     },
@@ -110,50 +110,50 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0507_play_ban_entries.sql",
-      "target": "supabase/migrations/0507_play_ban_entries.sql",
+      "source": "files/supabase/migrations/0510_play_ban_entries.sql",
+      "target": "supabase/migrations/0510_play_ban_entries.sql",
       "task": "5",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0507-play-ban-entries.acceptance.sql",
-      "target": "supabase/tests/0507-play-ban-entries.acceptance.sql",
+      "source": "files/supabase/tests/0510-play-ban-entries.acceptance.sql",
+      "target": "supabase/tests/0510-play-ban-entries.acceptance.sql",
       "task": "5",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0508_duel_cast.sql",
-      "target": "supabase/migrations/0508_duel_cast.sql",
+      "source": "files/supabase/migrations/0511_duel_cast.sql",
+      "target": "supabase/migrations/0511_duel_cast.sql",
       "task": "6",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0508-duel-cast.acceptance.sql",
-      "target": "supabase/tests/0508-duel-cast.acceptance.sql",
+      "source": "files/supabase/tests/0511-duel-cast.acceptance.sql",
+      "target": "supabase/tests/0511-duel-cast.acceptance.sql",
       "task": "6",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0509_duel_face_down.sql",
-      "target": "supabase/migrations/0509_duel_face_down.sql",
+      "source": "files/supabase/migrations/0512_duel_face_down.sql",
+      "target": "supabase/migrations/0512_duel_face_down.sql",
       "task": "7",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0509-duel-face-down.acceptance.sql",
-      "target": "supabase/tests/0509-duel-face-down.acceptance.sql",
+      "source": "files/supabase/tests/0512-duel-face-down.acceptance.sql",
+      "target": "supabase/tests/0512-duel-face-down.acceptance.sql",
       "task": "7",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0510_duel_settled.sql",
-      "target": "supabase/migrations/0510_duel_settled.sql",
+      "source": "files/supabase/migrations/0513_duel_settled.sql",
+      "target": "supabase/migrations/0513_duel_settled.sql",
       "task": "8",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0510-duel-settled.acceptance.sql",
-      "target": "supabase/tests/0510-duel-settled.acceptance.sql",
+      "source": "files/supabase/tests/0513-duel-settled.acceptance.sql",
+      "target": "supabase/tests/0513-duel-settled.acceptance.sql",
       "task": "8",
       "kind": "test"
     },

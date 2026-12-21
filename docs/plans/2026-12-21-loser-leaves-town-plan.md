@@ -27,7 +27,8 @@ new branches of the replaced functions are never taken.
 gains, which its migration takes with or without it; a release applies its migrations, then writes its seed, then
 deploys its functions. PR 12 adds two keys to `copy`, which PR 5's functions do not read and PR 5's SQL does.
 
-**Migrations** are numbered above main's newest when a build begins. The pack names them `0504` to `0510`. If main has
+**Migrations** are numbered above main's newest when a build begins. The pack names them `0507` to `0513`,
+after #1978's two and the one of #2239's plan, which merge first. If main has
 moved past one, the build renumbers it and lays its test under the new number by an amendment, and the PR waits on the
 owner for it. PRs 2 to 8 follow one another so that their numbers do.
 
@@ -87,11 +88,11 @@ Acceptance: `engine/rules/duel.acceptance.test.ts`
 Model: sonnet
 PR: 2, after 1
 
-**Files:** `supabase/migrations/0504_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
-`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0504-duel-catalog.sql`
+**Files:** `supabase/migrations/0507_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
+`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0507-duel-catalog.sql`
 and the test beside the seed.
 
-Boundary: supabase/migrations/0504_duel_catalog.sql
+Boundary: supabase/migrations/0507_duel_catalog.sql
 
 Spec:
 
@@ -104,7 +105,7 @@ Spec:
   card, a duel that does not reach a character alone, a `banDays` or `restDays` out of bounds, a stack above 1, a duel
   beside `scoresAs`. Each refusal names the card's key and `duel`.
 
-Acceptance: `supabase/tests/0504-duel-catalog.acceptance.sql`
+Acceptance: `supabase/tests/0507-duel-catalog.acceptance.sql`
 
 ## Task 3. A ban that names a play, off the ladder
 
@@ -113,12 +114,12 @@ PR: 3, after 2
 
 A ban today is written only by `infract` and names the infraction that filled the bar.
 
-**Files:** `supabase/migrations/0505_play_bans.sql` (new: the constraint `acts_ban_payload`, `acts_warn_guard`,
+**Files:** `supabase/migrations/0508_play_bans.sql` (new: the constraint `acts_ban_payload`, `acts_warn_guard`,
 `play_ban`, `ban_from_bar`, `live_infractions`, `punishment_running`, `infract`, `my_infractions`, `my_bans`,
-`alert_line_refs`), `supabase/tests/0505-play-bans.sql`. The build greps every reader of `kind = 'ban'` and of
+`alert_line_refs`), `supabase/tests/0508-play-bans.sql`. The build greps every reader of `kind = 'ban'` and of
 `infraction_act` and says in the PR what each does with a play's ban; `tools/rehearse/collect.ts` is one.
 
-Boundary: supabase/migrations/0505_play_bans.sql
+Boundary: supabase/migrations/0508_play_bans.sql
 
 Spec:
 
@@ -157,19 +158,19 @@ The caller's own reads, as the signed-in player:
 - `my_infractions.emptied_at` is null for an infraction with only a play's ban after it, and is the ladder ban's time
   where one follows.
 
-Acceptance: `supabase/tests/0505-play-bans.acceptance.sql`
+Acceptance: `supabase/tests/0508-play-bans.acceptance.sql`
 
 ## Task 4. The appeal of a play's ban
 
 Model: sonnet
 PR: 4, after 3
 
-**Files:** `supabase/migrations/0506_play_ban_appeals.sql` (new: `open_appeal`, `spin_answer_place`),
+**Files:** `supabase/migrations/0509_play_ban_appeals.sql` (new: `open_appeal`, `spin_answer_place`),
 `engine/system/judgment.ts` (`AppealPunishment.duel`, `appealPrompt`), `supabase/functions/staff/appeal.ts` (the opened
 appeal's `details`; a ban with a duel is judged with no post read), and the tests beside them. `close_appeal` and
 `appeal_hearer` are not changed.
 
-Boundary: supabase/migrations/0506_play_ban_appeals.sql, engine/system/judgment.ts
+Boundary: supabase/migrations/0509_play_ban_appeals.sql, engine/system/judgment.ts
 
 Spec:
 
@@ -198,19 +199,19 @@ ladder ban's length are as if the play's ban had never been.
   says the four rulings of a ban and where the ruling is posted.
 - With no `duel`, the system prompt and the message are what they were, word for word `[holds]`.
 
-Acceptance: `supabase/tests/0506-play-ban-appeals.acceptance.sql`, `engine/system/appeal-duel.acceptance.test.ts`
+Acceptance: `supabase/tests/0509-play-ban-appeals.acceptance.sql`, `engine/system/appeal-duel.acceptance.test.ts`
 
 ## Task 5. The Banlist entry
 
 Model: sonnet
 PR: 5, after 4
 
-**Files:** `supabase/migrations/0507_play_ban_entries.sql` (new: `play_ban` owes an entry, `ban_entry_head`,
+**Files:** `supabase/migrations/0510_play_ban_entries.sql` (new: `play_ban` owes an entry, `ban_entry_head`,
 `pending_ban_entries`, `post_ban_entry`), `engine/system/banlist.ts` (`BanEntryInput.duel`, the prompt and the old
 voice's document), `supabase/functions/staff/banlist.ts` (an entry with a duel: no thread read, and its poster may be the
 Boss), `engine/rules/types.ts` and `engine/rules/instance.ts` (the two keys of `copy`), and the tests beside them.
 
-Boundary: supabase/migrations/0507_play_ban_entries.sql, engine/system/banlist.ts, engine/rules/instance.ts
+Boundary: supabase/migrations/0510_play_ban_entries.sql, engine/system/banlist.ts, engine/rules/instance.ts
 
 Spec:
 
@@ -251,18 +252,18 @@ ends its note in the card's name and the other side, with no `under`; with a nul
 note and the opening of the poster's line, with no post, and does not throw. With no `duel` both are what they were, word for
 word `[holds]`.
 
-Acceptance: `supabase/tests/0507-play-ban-entries.acceptance.sql`, `engine/system/banlist-duel.acceptance.test.ts`, `engine/rules/duel-copy.acceptance.test.ts`
+Acceptance: `supabase/tests/0510-play-ban-entries.acceptance.sql`, `engine/system/banlist-duel.acceptance.test.ts`, `engine/rules/duel-copy.acceptance.test.ts`
 
 ## Task 6. The cast
 
 Model: sonnet
 PR: 6, after 5
 
-**Files:** `supabase/migrations/0508_duel_cast.sql` (new: `duel_sides`, `duel_of`, `duel_rest_until`, `place_cast`,
-`reach_effects`, `effects_above`), `supabase/tests/0508-duel-cast.sql`, `tools/instance-files.mjs`,
+**Files:** `supabase/migrations/0511_duel_cast.sql` (new: `duel_sides`, `duel_of`, `duel_rest_until`, `place_cast`,
+`reach_effects`, `effects_above`), `supabase/tests/0511-duel-cast.sql`, `tools/instance-files.mjs`,
 `supabase/tests/e2e/0003-export.ts`.
 
-Boundary: supabase/migrations/0508_duel_cast.sql
+Boundary: supabase/migrations/0511_duel_cast.sql
 
 Spec:
 
@@ -302,17 +303,17 @@ A banned `A` is refused as every card refuses it `[holds]`. A Ward on `B` turns 
   exactly one lands.
 - Whether one player owns both characters changes no refusal, no row and no answer. Neither does a retired side.
 
-Acceptance: `supabase/tests/0508-duel-cast.acceptance.sql`
+Acceptance: `supabase/tests/0511-duel-cast.acceptance.sql`
 
 ## Task 7. Set face down
 
 Model: sonnet
 PR: 7, after 6
 
-**Files:** `supabase/migrations/0509_duel_face_down.sql` (new: `spring_facts` and its type, the function that decides
-whether a back springs, `lay_sprung`), `supabase/tests/0509-duel-face-down.sql`.
+**Files:** `supabase/migrations/0512_duel_face_down.sql` (new: `spring_facts` and its type, the function that decides
+whether a back springs, `lay_sprung`), `supabase/tests/0512-duel-face-down.sql`.
 
-Boundary: supabase/migrations/0509_duel_face_down.sql
+Boundary: supabase/migrations/0512_duel_face_down.sql
 
 Spec:
 
@@ -326,7 +327,7 @@ the post it is set on, whoever set it.
 Every one of those reads is made for every back, whatever card it holds, so how long a quote takes says nothing of what
 is under it. A back holding any other card springs as it did `[holds]`.
 
-Acceptance: `supabase/tests/0509-duel-face-down.acceptance.sql`
+Acceptance: `supabase/tests/0512-duel-face-down.acceptance.sql`
 
 ## Task 8. The settlement decides it
 
@@ -335,13 +336,13 @@ PR: 8, after 7
 
 `settle()` (`engine/rules/settle.ts`) is not changed: a duel's result reads no class, vote or owner.
 
-**Files:** `supabase/migrations/0510_duel_settled.sql` (new: `duel_plays`, `duel_results`, `apply_settlement`,
-`my_duels`, `log_page`, `alert_line_refs` if Task 3 left it a name short), `supabase/tests/0510-duel-settled.sql`,
+**Files:** `supabase/migrations/0513_duel_settled.sql` (new: `duel_plays`, `duel_results`, `apply_settlement`,
+`my_duels`, `log_page`, `alert_line_refs` if Task 3 left it a name short), `supabase/tests/0513-duel-settled.sql`,
 `supabase/tests/e2e/0001-settlement.ts`, `tools/instance-files.mjs`, `supabase/tests/e2e/0003-export.ts`,
 `tools/check-web-reads.mjs` (its list of the caller's own views), `supabase/tests/0005-default-deny.sql` (the views an
 API role may read).
 
-Boundary: supabase/migrations/0510_duel_settled.sql
+Boundary: supabase/migrations/0513_duel_settled.sql
 
 Spec:
 
@@ -377,7 +378,7 @@ security on, no policy and no grant.
 none. `card` is the card's key.
 `log_page` answers them as `sources.duels`, beside `sources.bans`, whose rows are named column by column; its `bans` rows gain Task 3's new columns of `my_bans`.
 
-Acceptance: `supabase/tests/0510-duel-settled.acceptance.sql`
+Acceptance: `supabase/tests/0513-duel-settled.acceptance.sql`
 
 ## Task 9. The data layer and the fake backend
 
@@ -583,10 +584,10 @@ screen, the Guide's paragraph and Ultra Happy Heart's line.
 
 ## Where this meets the Pound
 
-The design's section 5. In build terms: the two plans' SQL PRs go in turn, and whichever is second takes the newest
-text. If the Pound's waiting masks are on `main` when Task 6 begins, its table gains a row, after `B` is `A`: `B` waits
-in the Pound, `22023`, `<B> is waiting in the Pound and earns no Aura, so it cannot be in <card>`, by an amendment; if
-they are not, the Pound's plan carries it.
+The design's section 5. This plan's SQL PRs all merge before the Pound's first one, so nothing here waits on it or adds
+to it. The Pound's plan takes the newest text of each function both replace, carries the refusal to play the card on a
+mask waiting in the Pound (and keeps that mask from being matched by a face-down one), and adds `my_duels` to its list of
+owner reads.
 
 ## Review focus
 

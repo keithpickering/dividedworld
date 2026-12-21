@@ -124,20 +124,19 @@ record on the profile (not asked for, open in the old design).
 
 ## 5. The Pound
 
-`docs/plans/2026-11-21-the-pound-design.md` is being refreshed by another session at the same time. The two touch in
-five places, and whichever is built second does the work named.
+`docs/plans/2026-11-21-the-pound-design.md` is being refreshed by another session at the same time. This plan's SQL goes
+first and the Pound's follows it, so the work where the two touch is the Pound's plan's:
 
 - **The same functions.** Both replace `apply_settlement`, `place_cast`, `spring_facts`, `infract`, `reverse_card`,
-  `seed_instance`, `card_kinds_problem`, `log_page`, `my_bans` and `my_infractions`. The second takes the newest text of
-  each. If both build at once, their SQL PRs must go in turn, since a migration must be numbered above main's newest.
-- **Who may read what.** The Pound changes "the caller owns the character" to "the caller held it then" for history.
-  This plan adds one such read, `my_duels`, by the settlement's time, and adds columns to `my_bans`, by the ban's. If
-  the Pound builds second, its list of owner reads gains `my_duels`.
+  `seed_instance`, `card_kinds_problem`, `log_page`, `my_bans` and `my_infractions`. The Pound's build takes the newest
+  text of each.
+- **Who may read what.** The Pound changes "the caller owns the character" to "the caller held it then" for history. Its
+  list of owner reads gains `my_duels`, by the settlement's time, and the new columns of `my_bans`, by the ban's.
+- **Playing it on a waiting mask** (choice 4). The Pound's plan adds the refusal, since no mask can wait before it.
 - **Given up in a match.** The match is decided as if nothing happened, and the ban goes with the mask to whoever adopts
   it. Both sums are the character's, whoever held it, so a change of hands mid-window changes nothing.
-- **Playing it on a waiting mask.** Choice 4.
 - **Set face down by a mask given up since.** The Pound has a waiting setter's cards stay set, as a retired one's do.
-  That covers this card.
+  That covers this card. One set by anyone does not spring on a waiting mask either, as a cast would not land.
 
 ## 6. Open
 

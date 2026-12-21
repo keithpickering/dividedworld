@@ -1,4 +1,4 @@
--- Loser leaves town, Task 4: the appeal of a play's ban (supabase/migrations/0506_play_ban_appeals.sql).
+-- Loser leaves town, Task 4: the appeal of a play's ban (supabase/migrations/0509_play_ban_appeals.sql).
 -- open_appeal answers a play's ban with the duel's facts and no rule; the season's Boss hears it; close_appeal moves it as it moves a ladder ban, and it never touches the warn bar or
 -- the ladder; spin_answer_place answers `on` as the post the play was played from.
 --
