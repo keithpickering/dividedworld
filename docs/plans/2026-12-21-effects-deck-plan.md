@@ -26,7 +26,10 @@ and `forcedFogLevel` (`instances/divided-world/ui/hot-box/ladder.ts`), and Task 
 **The layers.** Task 4 changes `engine/ui/glass/haze-motion.ts` and nothing else of `engine/`. No task changes
 `supabase/` or `web/src/`. Instance content goes in `instances/divided-world/ui/deck/`; repository tools go in
 `tools/deck/`, with Tasks 1 and 5 adding options to `tools/hype/camera.mjs`. A task that finds it cannot do its work
-without another change outside these stops and says so; it does not make the change.
+without another change outside these stops and says so; it does not make the change. Two such changes were put to the
+owner from PR 3 and kept (#2168): `.github/workflows/build.yml`'s build job installs the camera's headless shell
+(`npx playwright install --with-deps --only-shell chromium`), since `test:engine` runs the acceptance tests that film a
+page on the head; and `tools/hype/stage.mjs`'s `openStage` passes `score` through to `openCamera`.
 
 **The masks, ways out, scale.** Nothing reaches the app or a database a build session may not touch. The snapshot tool
 (Task 6) runs against the deployed instance only in the owner's hands; its test runs it on the fake.
@@ -151,6 +154,10 @@ PR: 3, after 2
   rendered and muxed. The PR shows a still from each with the score's events at that moment beside it. Tune It Out's
   clip sound waits for Task 5's video clock: if it cannot be placed from the logged times before then, the proof says
   so, and Task 10's proof carries it.
+- **Faults** (the owner, #2159). The mixer catches every throw the recorder makes, so a mixer grown by one unrecorded
+  member would film in silence. The score keeps every throw the recorder makes, and every rejection it returns, as
+  `faults: { t, message }[]` beside `events`, and the camera's `score()` fails a take whose score has any fault, naming
+  the first. A test drives the real mixer grown by one member and sees the take fail.
 
 Boundary: tools/deck/render-score.mjs, tools/deck/score.mjs, tools/hype/camera.mjs
 
