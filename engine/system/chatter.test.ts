@@ -219,6 +219,16 @@ test('a hot trigger\'s reason names the post it replies to, and oldFlame names t
   assert.ok(beat.system.includes('Why you are posting: a thread on one of your beats is among the hottest today; you are replying to its most reacted post.'), 'hotOnBeat');
 });
 
+test('a re-aimed pick says someone spoke up, in place of the trigger\'s reason; otherwise the reason is the trigger\'s', () => {
+  const why = 'Why you are posting: someone spoke up in a thread the staff have been talking in, and nobody has answered them; you are replying to their post. Answer what they said. The staff\'s own back-and-forth above is not the subject.';
+  for (const trigger of ['named', 'oldFlame', 'homeTurf'] as const) {
+    const system = chatterPrompt({ ...base, trigger, subject: 'c-g', reaimed: true }).system;
+    assert.ok(system.includes(why), system);
+    assert.equal(system.split('Why you are posting').length, 2, 'one reason');
+  }
+  assert.ok(chatterPrompt({ ...base, trigger: 'named', reaimed: false }).system.includes('Why you are posting: a post named you.'));
+});
+
 test('a hot pick carried from before the post was named keeps the old reasons', () => {
   const flame = chatterPrompt({ ...base, trigger: 'oldFlame', read: null, subject: null });
   assert.ok(flame.system.includes('Why you are posting: a character you have strong feelings about wrote one of today\'s hottest posts.'), 'no subject, no quote');

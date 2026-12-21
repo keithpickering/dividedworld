@@ -7,7 +7,7 @@
  *   1. Nothing at all unless `systemEnabled`.
  *   2. The week's spend (`pool_week`), the season and offices (`pool_context`), the last day's signals (`pool_signals`) and each persona's
  *      memory: the pick's inputs.
- *   3. `candidates`, then `pick`, seeded from the day.
+ *   3. `candidates`, then `backOff` over their quoted posts' chains (`pool_chains`; the staff loop's design), then `pick`, seeded from the day.
  *   4. For each pick: its career, memory, notes and thread; then one model call, duty `chatter` (a turn's is duty `conversation`), with `staff` set, so the call is a ledger row
  *      (models(), "Cost is a column"). A chat persona is asked in structure; a persona on the old voice writes its words in raw completion.
  *   5. The answer is repaired (repairChatter): every bound trimmed and named, and only what cannot be repaired without inventing content is rejected.
@@ -107,6 +107,7 @@ import { READ_WINDOW } from '../../../engine/system/read.ts';
 import { pacer, planTurns, roundShare, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import {
   allowance,
+  backOff,
   candidates,
   dayOf,
   dayRng,
@@ -116,6 +117,8 @@ import {
   priorities,
   seededRng,
   sessionRng,
+  type BackedOff,
+  type Chain,
   type PoolPhase,
   type PoolPick,
   type PostingOffice,
@@ -251,6 +254,8 @@ export type ChatterOutcome =
     readonly adopted: readonly PickRecord[];
     /** The personas whose pick of the day this round kept (the day's first round) for their session. */
     readonly kept: readonly string[];
+    /** The personas and threads the day's first round backed off (`backOff`); empty when it backed off none, and on every later round. */
+    readonly backedOff: readonly BackedOff[];
     /** The round's turns, taken, skipped, rejected and failed. */
     readonly turns: readonly TurnRecord[];
     /** What each open pitch came to this round. */
@@ -348,6 +353,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
   const already = new Set(week.today.map((r) => r.staff));
   const records: PickRecord[] = [];
   const kept: string[] = [];
+  const backedOff: BackedOff[] = [];
   const roster = tuned.system.roster;
 
   const slugs = new Set(Object.values(context.boards));
@@ -363,6 +369,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
       const keeping = await keepThePicks({ db, tuned, context, roster, slotAt, day, todays, threadsLeft, used, already });
       records.push(...keeping.records);
       kept.push(...keeping.kept);
+      backedOff.push(...keeping.backedOff);
     }
     // The sessions come last: they are what says the day's first round is done (see the header).
     await drawTheSessions(db, tuned, context, day);
@@ -408,7 +415,7 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
   // The staff meeting's pitches come after the picks and before the turns: a pitch is a persona's choice in its own session, and takes nothing from the week, the day or the characters.
   const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock });
   const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock });
-  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, turns, pitches };
+  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, backedOff, turns, pitches };
 }
 
 interface Keeping {
@@ -424,8 +431,8 @@ interface Keeping {
   readonly already: ReadonlySet<string>;
 }
 
-/** The daily path as ever it ran (the signals, `candidates`, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
-async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: string[] }> {
+/** The daily path as ever it ran (the signals, `candidates`, `backOff` over their chains, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
+async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: string[]; backedOff: readonly BackedOff[] }> {
   const { db, tuned, context, roster, slotAt, day, todays, threadsLeft } = k;
   const settings = tuned.settings;
   const signals = await db.rpc<PoolSignals>('pool_signals', { since: new Date(slotAt - DAY).toISOString(), until: new Date(slotAt).toISOString() });
@@ -447,7 +454,11 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
   const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
   const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
   const cands = candidates(signals, roster, memories, phase, { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads });
-  const picked = pick(cands, priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
+  // How deep in staff replies each quoted post sits, asked once for the day's candidates; a persona's reason to join a long run is backed off before the pick.
+  const quoted = [...new Set(cands.map((c) => c.quoting).filter((q): q is string => q !== null))];
+  const chains = quoted.length ? await db.rpc<Chain[]>('pool_chains', { acts: quoted }) : [];
+  const backed = backOff(cands, chains, settings.pool.backoff.keep, day);
+  const picked = pick(backed.kept, priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
   const records: PickRecord[] = [];
   const kept: string[] = [];
   // The picks already kept for the day (a first round redone in a later slot, whose signal window has shifted) count toward the day's allowance and are not kept again.
@@ -466,7 +477,7 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
     planned += 1;
     kept.push(p.staff);
   }
-  return { records, kept };
+  return { records, kept, backedOff: backed.backedOff };
 }
 
 /**
@@ -495,9 +506,9 @@ async function drawTheSessions(db: Db, tuned: Instance, context: Context, day: s
 }
 
 /** The bounds a call's prompt and repair are held to. */
-/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null; one written before `mustSpin` existed reads as false. */
+/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null; one written before `mustSpin` or `reaimed` existed reads as false. */
 function keptRead<K extends { pick: PoolPick }>(k: K): K {
-  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null, mustSpin: k.pick.mustSpin ?? false } };
+  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null, mustSpin: k.pick.mustSpin ?? false, reaimed: k.pick.reaimed ?? false } };
 }
 
 export function limitsOf(settings: Instance['settings']) {
@@ -952,7 +963,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         const frame = chatterPrompt({
           premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
           record: extra?.record ?? null, points, now,
-          trigger: p.trigger, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}),
+          trigger: p.trigger, reaimed: p.reaimed, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}),
         });
         const out = await sender.models.chat({
           duty: 'chatter', tier: DUTY_SPECS.chatter.tier, staff: p.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],

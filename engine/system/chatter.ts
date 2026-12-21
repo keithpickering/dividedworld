@@ -508,6 +508,8 @@ export interface ChatterInput extends DiaryRead {
   readonly trigger: PoolTrigger | 'answered';
   /** The character the trigger is about (the flame, for `oldFlame`), named in the reason through `names`; null or absent for the rest. */
   readonly subject?: string | null;
+  /** The back-off re-aimed the pick at a player's post nobody answered (`PoolPick.reaimed`): its reason says so, in place of the trigger's. */
+  readonly reaimed?: boolean;
   /** Today's public record for the thread, or none. */
   readonly record?: PublicRecord | null;
   /** The Boss's word the latest meeting wrote for this persona, or none. `boss` is the name of the Boss who wrote it (absent: "the Boss"). Weighed, never acted on. */
@@ -542,6 +544,9 @@ const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
   hotOnBeat: 'a thread on one of your beats is among the hottest today',
 };
 
+/** Why a re-aimed pick is posting (the staff loop's design, section 2): it says to answer the player, whatever trigger chose the persona. */
+const REAIMED_REASON = 'someone spoke up in a thread the staff have been talking in, and nobody has answered them; you are replying to their post. Answer what they said. The staff\'s own back-and-forth above is not the subject';
+
 /** Whether the read marks a post this call answers (a hot pick's quoted post, a turn's replies): the hot reasons name it. */
 const answers = (i: ChatterInput): boolean => i.read !== null && i.read.answered.length > 0;
 
@@ -550,6 +555,7 @@ const answers = (i: ChatterInput): boolean => i.read !== null && i.read.answered
  * names it when the read has one, and `oldFlame` names the flame. A hot pick with no quote, or a flame with no name to give (a pick kept from before this, a character with no face), keeps the plain reason.
  */
 function reasonOf(i: ChatterInput, names: (id: string) => string): string {
+  if (i.reaimed) return REAIMED_REASON;
   if (answers(i) && i.trigger === 'oldFlame' && i.subject) return `${names(i.subject)}, a character you have strong feelings about, wrote one of today's hottest posts: the one you are replying to`;
   if (answers(i) && i.trigger === 'homeTurf') return 'a thread you made has gotten hot; you are replying to its most reacted post today';
   if (answers(i) && i.trigger === 'hotOnBeat') return 'a thread on one of your beats is among the hottest today; you are replying to its most reacted post';
