@@ -469,6 +469,11 @@ test('backOff: backedOff depth is the deepest of those not kept in the thread, n
   assert.deepEqual(out2.backedOff, [{ staff: 'a', thread: 'T', depth: 1, outcome: 'dropped' }]);
 });
 
+test('backOff: a reason with no thread that quotes a chained post is recorded under the empty thread', () => {
+  const c = { ...bcand('a', 'T', 'X'), thread: null };
+  assert.deepEqual(backOff([c], [bchain('X', 2)], 0, BDAY).backedOff, [{ staff: 'a', thread: '', depth: 2, outcome: 'dropped' }]);
+});
+
 test('backOff: a persona\'s two re-aims at one post collapse to the first, in the order given', () => {
   const x = bcand('a', 'T', 'X', { trigger: 'named' });
   const y = bcand('a', 'T', 'Y', { trigger: 'quoted' });

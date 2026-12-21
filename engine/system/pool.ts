@@ -345,7 +345,7 @@ export function backOff(
     return draws.get(k)!;
   };
   // Each candidate: untouched, or not kept at the depth of its own quoted post, with the post it could be re-aimed at.
-  type Slot = { readonly c: Candidate } | { readonly c: Candidate; readonly depth: number; readonly reaim: string | null };
+  type Slot = { readonly c: Candidate; readonly depth?: number; readonly reaim?: string | null };
   const slots: Slot[] = cands.map((c) => {
     const chain = c.quoting === null ? undefined : byAct.get(c.quoting);
     if (chain === undefined || chain.depth < 1 || c.mustSpin || (c.trigger as string) === 'chain') return { c };
@@ -353,25 +353,25 @@ export function backOff(
     return { c, depth: chain.depth, reaim: chain.reaim };
   });
   // A persona's re-aims at one post collapse to its first; of the personas re-aiming at a post, the lowest seeded draw keeps it.
+  const reaimKey = (staff: string, post: string) => JSON.stringify([staff, post]);
   const firstOf = new Map<string, Slot>();
-  for (const s of slots) if ('reaim' in s && s.reaim !== null && !firstOf.has(JSON.stringify([s.c.staff, s.reaim]))) firstOf.set(JSON.stringify([s.c.staff, s.reaim]), s);
-  const winner = new Map<string, number>();
-  const rngFor = (post: string, staff: string) => seededRng(`kayfabb-reaim:${day}:${post}:${staff}`)();
-  const winnerOf = new Map<string, string>();
-  for (const s of firstOf.values()) {
-    const post = (s as { reaim: string }).reaim;
-    const n = rngFor(post, s.c.staff);
-    if (!winner.has(post) || n < winner.get(post)!) { winner.set(post, n); winnerOf.set(post, s.c.staff); }
+  const winner = new Map<string, { readonly staff: string; readonly n: number }>();
+  for (const s of slots) {
+    if (s.reaim == null || firstOf.has(reaimKey(s.c.staff, s.reaim))) continue;
+    firstOf.set(reaimKey(s.c.staff, s.reaim), s);
+    const n = seededRng(`kayfabb-reaim:${day}:${s.reaim}:${s.c.staff}`)();
+    const best = winner.get(s.reaim);
+    if (best === undefined || n < best.n) winner.set(s.reaim, { staff: s.c.staff, n });
   }
   const kept: Candidate[] = [];
   const back = new Map<string, { staff: string; thread: string; depth: number; outcome: 'reaimed' | 'dropped' }>();
   for (const s of slots) {
-    if (!('depth' in s)) { kept.push(s.c); continue; }
+    if (s.depth === undefined) { kept.push(s.c); continue; }
     const k = JSON.stringify([s.c.staff, s.c.thread]);
     const entry = back.get(k) ?? { staff: s.c.staff, thread: s.c.thread ?? '', depth: 0, outcome: 'dropped' as const };
     entry.depth = Math.max(entry.depth, s.depth);
     back.set(k, entry);
-    if (s.reaim !== null && firstOf.get(JSON.stringify([s.c.staff, s.reaim])) === s && winnerOf.get(s.reaim) === s.c.staff) {
+    if (s.reaim != null && firstOf.get(reaimKey(s.c.staff, s.reaim)) === s && winner.get(s.reaim)?.staff === s.c.staff) {
       kept.push({ ...s.c, quoting: s.reaim, act: s.reaim, subject: null, reaimed: true });
       entry.outcome = 'reaimed';
     }
