@@ -1664,8 +1664,8 @@ function systemProblems(instance: Instance): string[] {
       }
     }
     /* How long it writes (staff voices design, section 3): `usual` one line for the prompt, `most` a whole number up to the engine's own bound, whatever the instance's postMaxLength. */
-    if ((p as { length?: unknown }).length !== undefined) {
-      const len = (p as { length?: unknown }).length;
+    if (p.length !== undefined) {
+      const len: unknown = p.length;
       const l = typeof len === 'object' && len !== null && !Array.isArray(len) ? (len as Record<string, unknown>) : null;
       const usualOk = typeof l?.['usual'] === 'string' && l['usual'].trim() !== '' && l['usual'].length <= 80 && !/[\r\n]/.test(l['usual']);
       const mostOk = l !== null && isWhole(l['most'], 100) && l['most'] <= CHATTER_WORDS_MOST;

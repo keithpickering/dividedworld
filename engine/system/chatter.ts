@@ -340,6 +340,9 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
 }
 
 /** The answer after every bound, or the predicate that could not be repaired. Pure: nothing given is changed. */
+/** The engine's bound on a post's words, the one the prompt states and the repair cuts to. */
+const wordsBound = (postMaxLength: number): number => Math.min(postMaxLength, CHATTER_WORDS_MOST);
+
 export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
   const trims: Trim[] = [];
   const no = (path: string, predicate: string): RepairedChatter => ({ ok: false, path, predicate, trims });
@@ -353,8 +356,8 @@ export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
   let words = given['words'].trim();
   if (words === '') return no('words', 'nonEmpty');
   // A reply is held to its persona's own most as well; a post that was asked a title (a thread start, a spin, a pitch) keeps the engine's bound.
-  const own = !f.askedTitle && Number.isSafeInteger(f.wordsMost) && (f.wordsMost as number) >= 1 ? (f.wordsMost as number) : Infinity;
-  const wordsMost = Math.min(f.postMaxLength, CHATTER_WORDS_MOST, own);
+  const own = !f.askedTitle && f.wordsMost !== undefined && Number.isSafeInteger(f.wordsMost) && f.wordsMost >= 1 ? f.wordsMost : Infinity;
+  const wordsMost = Math.min(wordsBound(f.postMaxLength), own);
   if (words.length > wordsMost) {
     const cut = cutAtSentence(words, wordsMost);
     trim('words', `maxLength(${wordsMost})`, words.length, cut.length);
@@ -640,7 +643,7 @@ function pitchLines(p: PitchFacts, titleMax: number): string[] {
  * keeps the engine's line and is told only its usual size, since it has a subject to set up (staff voices design, section 3).
  */
 function wordsLine(i: ChatterInput): string {
-  const bound = Math.min(i.limits.postMaxLength, CHATTER_WORDS_MOST);
+  const bound = wordsBound(i.limits.postMaxLength);
   if (i.length === undefined) return `Your words are a post on the board, in your own voice, at most ${bound} characters.`;
   const usual = clip(i.length.usual, 80);
   if (i.startThread || i.pitch) return `Your words are a post on the board, in your own voice, at most ${bound} characters. You usually write ${usual}; an opening post may run longer when it has a subject to set up.`;
@@ -649,9 +652,10 @@ function wordsLine(i: ChatterInput): string {
 
 /** How long the newest post a reply answers is, as the read shows its body: a short post gets a short answer. Nothing for an opening post or a read that answers no post shown. */
 function roomLine(i: ChatterInput): string[] {
-  if (i.startThread || i.pitch || i.read === null) return [];
-  for (let k = i.read.answered.length - 1; k >= 0; k--) {
-    const post = i.read.posts.find((p) => p.act === i.read!.answered[k]);
+  const { read } = i;
+  if (i.startThread || i.pitch || read === null) return [];
+  for (let k = read.answered.length - 1; k >= 0; k--) {
+    const post = read.posts.find((p) => p.act === read.answered[k]);
     if (post) return [`The newest post you are answering is ${post.body.length} characters long. A short post gets a short answer.`];
   }
   return [];

@@ -1278,6 +1278,8 @@ test('a ruling\'s place is read trimmed and case-insensitively, a non-text place
       assert.ok(line.includes('…'));
       assert.ok(line.includes('w0 w1 w2'));
       assert.ok(!line.includes('w29'));
+      const shown = line.split('You usually write ')[1]!.split('…')[0]!;
+      assert.ok(shown.length <= 80 && shown.length > 70, shown);
     }
   });
 
@@ -1294,7 +1296,8 @@ test('a ruling\'s place is read trimmed and case-insensitively, a non-text place
 
   test('[holds] no room line for an opening post, a reply with no read, or a read that answers nothing', () => {
     const p = rpost('p1', 1, 'a'.repeat(50));
-    for (const i of [mk({ startThread: true, read: rread([p], ['p1']) }), mk({ read: null }), mk({ read: rread([p], []) }), mk({ read: rread([p], ['elsewhere']) })]) {
+    const pitch = { subject: 'Is SMB3 overrated?', source: null, board: 'General' };
+    for (const i of [mk({ startThread: true, read: rread([p], ['p1']) }), mk({ startThread: true, spinning: true, read: rread([p], ['p1']) }), mk({ pitch, read: rread([p], ['p1']) }), mk({ read: null }), mk({ read: rread([p], []) }), mk({ read: rread([p], ['elsewhere']) })]) {
       assert.ok(!chatterPrompt(i).system.includes('The newest post you are answering'));
     }
   });
