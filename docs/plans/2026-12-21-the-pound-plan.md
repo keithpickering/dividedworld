@@ -3,13 +3,13 @@ Record, written 2026-12-21.
 # The Pound: plan
 
 Carries out `docs/plans/2026-12-21-the-pound-design.md`, and supersedes `docs/plans/2026-11-21-the-pound-plan.md`.
-Fifteen PRs from `main`, one task each. Its acceptance pack is `docs/plans/2026-12-21-the-pound-acceptance/`; each PR
+Sixteen PRs from `main`, one task each. Its acceptance pack is `docs/plans/2026-12-21-the-pound-acceptance/`; each PR
 lays its own task's tests as its first commit
 (`node tools/acceptance.mjs lay docs/plans/2026-12-21-the-pound-acceptance --pr <n>`).
 
 Flags: the-pound
 
-**The order.** PRs 1, 2 and 5 can start at once. The longest chain is 2, 3, 4, 6, 7, 8, 9, 12, 13, 15.
+**The order.** PRs 1, 2 and 5 can start at once. The longest chain is 2, 3, 4, 6, 7, 8, 9, 12, 13, 14, 16.
 
 | PR | What | After |
 |---|---|---|
@@ -26,8 +26,9 @@ Flags: the-pound
 | 11 | The staff run and the seed | 8, 10 |
 | 12 | The data layer and the fake | 9 |
 | 13 | The glass: My characters, the letter, the log | 12 |
-| 14 | The board: the Pound page, the thread, Rankings | 12 |
-| 15 | The lift | 11, 13, 14 |
+| 14 | The glass: the Pound page, under the menu's Characters | 13 |
+| 15 | The board: the Pound thread, shown classes, Rankings | 12 |
+| 16 | The lift | 11, 14, 15 |
 
 **Every task** goes test first: the builder's own failing test, its red run, then the code. During a task run only the
 tests for the changed code; the SQL suite runs against Postgres on localhost. After the task run `npm run typecheck` and
@@ -39,7 +40,7 @@ renumbered migration replaces the pack's stub file (delete the stub in the same 
 own name, so a renumbering needs no amendment. Every function or view a task changes is copied from the newest migration
 that defines it and changed only as the task says. A migration's header lists what it re-declares.
 
-**Dark on the server.** Until PR 15 no new function has a grant to `anon` or `authenticated`, no new table has a policy,
+**Dark on the server.** Until PR 16 no new function has a grant to `anon` or `authenticated`, no new table has a policy,
 and nothing is scheduled. `service_role` gets what the staff run and the `act` function call. PRs 2, 3, 4 and 6 change
 what players already reach; each is complete alone and changes no answer for a mask that has never moved. An acceptance
 test calls an ungranted function as the file's own role with the caller's claim set
@@ -54,9 +55,9 @@ section 4). A refusal reads the caller's own rows or public ones.
 `instances/divided-world/system/agency.ts` (new), its copy and its Strategy Guide. The interfaces are
 `Settings.pound`, `SystemContent.agency`, `SystemContent.adoptionLines`, `SystemContent.duties` and `copy`.
 
-**Waiting on the owner.** Five questions are open (design, section 8). The plan is written on the recommendations. The
-answers bear on: question 1, Task 7's Turn; question 2, Tasks 9 and 14's shown class; question 3, Task 4's gift;
-question 4, Task 14's page; question 5, Task 14's lines. Tasks 1, 2, 3, 5, 6, 8, 10 and 11 stand whatever the answers.
+**The owner's answers** to the five questions (design, section 8) are in the tasks: an announced Turn stands (Task 7); a
+placement clears a shown class (Tasks 9 and 15); a gift to a drive pays whoever holds the mask (Task 4); the Pound page
+is on the glass, under the menu's Characters (Task 14); the three Acts are plain lines in the Pound's thread (Task 15).
 
 ## Task 1. The settings, the duty and the agency's content
 
@@ -71,11 +72,13 @@ every test world (`engine/rules/test-instance.ts`, `engine/rules/test-system.ts`
 `instances/divided-world/system/agency.ts` (new), `supabase/migrations/0504_pound_setting.sql` (the `pound` branch of
 `settings_held`, as 0483 added `trading`).
 
+The test worlds hold Divided World's values.
+
 Divided World: `letterPrice` 50, `fileHours` 24, `staleHours` 48, `lettersMost` 8, `rulingsPerDay` 20. Its agency has
 the key `agency` and the name "The Pound". Its self-prompt speaks as the board itself, protective of its characters, and
-keeps the adoption talk light. The PR shows both to the owner, who approves the name and the words in PR 15.
+keeps the adoption talk light. The PR shows both to the owner, who approves the name and the words in PR 16.
 
-Boundary: engine/rules/instance.ts, engine/system/duties.ts, engine/rules/test-instance.ts, engine/flags.ts, instances/divided-world/index.ts, supabase/migrations/0504_pound_setting.sql
+Boundary: engine/rules/instance.ts, engine/system/duties.ts, engine/rules/test-instance.ts, instances/divided-world/index.ts, supabase/migrations/0504_pound_setting.sql
 
 Spec:
 
@@ -90,7 +93,7 @@ interface SystemContent {
 
 - `instanceProblems(instance)` lists no problem for `testInstance` `[holds]` nor for Divided World's instance `[holds]`.
 - It lists a problem naming `pound` when the group is missing, is not an object, holds a field that is not one of the
-  five, or has a value that is not a whole number in its bounds:
+  five, leaves one out, or has a value that is not a whole number in its bounds:
 
 | field | least | most |
 |---|---|---|
@@ -111,10 +114,9 @@ interface SystemContent {
   each a problem naming `agency`.
 - `adoptionLines`, where given, has both lines, each 1 to 280 characters on one line; otherwise a problem naming
   `adoptionLines`.
-- Divided World has an `agency`, assigns it `adoption`, and holds `pound` as above.
-- `engineFlags.names` holds `the-pound`, whose plan is `docs/plans/2026-12-21-the-pound-plan.md`.
+- Divided World has an `agency`, assigns it `adoption`, and holds a `pound` inside the bounds.
 
-Acceptance: `engine/rules/pound-content.acceptance.test.ts`, `instances/divided-world/pound-content.acceptance.test.ts`, `supabase/tests/0504-pound-setting.acceptance.sql`
+Acceptance: `engine/rules/pound-content.acceptance.test.ts`, `instances/divided-world/pound-instance.acceptance.test.ts`, `supabase/tests/0504-pound-setting.acceptance.sql`
 
 ## Task 2. Ownership over time
 
@@ -184,7 +186,7 @@ Each of these takes `stretches_of(auth.uid())` in place of `c.owner = auth.uid()
 | `my_posts_written_on` | the written text's `created_at` |
 | `my_draws`, `my_walls_drawn_on` | the mark's or the cut's `at` |
 | `my_threads_moved`, `my_group_moves` | the move's `created_at` |
-| `my_appeals`, `my_reports`, `my_reports_left`, `my_apologies` | the Act's `created_at` |
+| `my_appeals`, `my_reports`, `my_apologies`, the count in `my_reports_left` | the Act's `created_at` |
 | `my_infractions`, `my_bans`, `my_falls_taken` | the Act's `created_at` |
 | `my_cards_ended`, `my_poll_closes` | the play's; the close's `created_at` |
 | `my_scored_as` | the play's `created_at` |
@@ -194,8 +196,9 @@ Each of these takes `stretches_of(auth.uid())` in place of `c.owner = auth.uid()
 
 `my_characters`, `my_wardrobe`, `pending_turns` and `characters`' `own` policy stay on the owner now. `log_page` reads
 these views, and also adds the names of masks its caller once held to `people`. An infraction or a ban still in force on
-a mask is public, and the adopter's screens read it as every reader does. `my_reports_left` counts by account, so it
-changes nothing unless it reads through a character.
+a mask is public, and the adopter's screens read it as every reader does. `my_reports_left` lists the masks
+the caller holds now, and counts only the reports made in the caller's own stretch: a count that included the old
+player's would tell the adopter how many they made that day. `open_report` (Task 4) counts the same way, so they agree.
 
 **The guard.** `tools/check-owner-reads.mjs` reads every migration's newest definition of each view, policy and function
 that names `owner` on `characters`, and requires each to be in one of three lists in the file: `now`, `then` or `payer`,
@@ -237,8 +240,10 @@ PR: 4, after 3
   `face_down.account` too, as `place_cast` does.
 - `fire_hint`, and the alerts of an appeal answered or refunded and of a report judged or refunded: the holder when the
   hinted Act, the appeal or the report was made.
-- `close_appeal`, `land_rows`, `reverse_card`, and every refund of a price: the account that paid, read from the wallet or
-  card event that took it, never the mask's owner now.
+- `land_rows` (a veil's caster) and `reverse_card` (who is told, and who is not): the account that paid for the play.
+  `close_appeal` already finds the payer by the wallet event; the build checks that every other refund does, and fixes any
+  that reads the mask's owner.
+- `open_report`'s daily count: the reports made in the caller's own stretch.
 - `intercept`: one try for each player, by who held the interceptor when each earlier try was made.
 - `take_back`: the caller must be `face_down.account`, and hold the setter now. After an adoption neither player can
   take the trap back; it ends on its own clock, and the refusal says so ("that card was set by another player").
@@ -301,14 +306,16 @@ The holder at `t` is the first of `before` whose `until` is after `t`, else `pla
   a window that lies wholly inside `away` gives the mask no entry at all, whatever reactions landed.
 - **A reaction on a waiting mask's Act** (the mask is away when it lands) pays the mask nothing in that window or any
   later one, and a later reaction by the same player that moves their vote takes nothing back for it. It still counts in
-  the reactor's own crowd pay.
+  the reactor's own crowd pay. For the mask's earnings the first is as if it
+  had never been left: the player's vote is what their other reactions make it, undiluted.
 - **Own reactions.** A reaction is dropped, from the mask's earnings and from its reactor's crowd pay, when the reactor
   held the Act's mask at the Act's time or at the reaction's time. A reaction by the coming adopter, left before they
   held the mask, still counts.
 - **Who left it.** A reaction whose `player` is not the holder of its `character` at its time throws, as today for a
   player who does not own it.
 - **Who is paid.** What a mask earns in a window goes to `player`, on posts an earlier holder made too.
-- **What it gave.** Votes left through the mask by an earlier holder give its class nothing as votes given or held.
+- **What it gave.** Votes left through the mask by a player other than `player` give its class nothing as votes given or
+  held. A player who held it, lost it and holds it again counts as `player` throughout.
 - **Another player's card** that would pay a share to a mask that is away when the vote lands pays nobody.
 - `estimateForOwner(input, instance, player)` names only masks whose `player` is that player, and leaves out the same
   reactions.
@@ -534,7 +541,7 @@ Spec:
 is the waiting masks, newest `since` first, 25 a page; `next` is `{"at", "id"}` for the page after, or null. Each mask is
 `{"id", "name", "pronouns", "tagline", "standing", "since", "file"}` and no other key, `standing` being its standing in
 the open season as Rankings shows it (0 with none), and `file` null, or `{"closes_at", "full"}` while the mask has a file
-with no ruling. The answer is the same for every caller and for a visitor. It holds no account, no class, no count of
+with no ruling. The answer is the same for every caller. It holds no account, no class, no count of
 letters, and does not differ between a file with one letter and a file with one short of full.
 
 `placements_public (character, at, act)`: each adoption that landed. It holds no account.
@@ -607,8 +614,8 @@ export function repairAdoption(raw: unknown, i: Pick<AdoptionInput, 'letters'>, 
 - An empty or missing line becomes the stock line for the verdict (`lines`, else `ADOPTION_LINES`), with a trim recorded.
 - **No quoting.** A line that shares five words in a row with any letter's body (compared in lower case, letters and
   digits only) becomes the stock line, with a trim recorded. Four in a row are left.
-- **No naming.** A line that holds one of `names` that some letter's body also holds, as whole words in any case, becomes
-  the stock line, with a trim. The caller leaves the given-up character's own name out of `names`. A name no letter holds
+- **No naming.** A line that holds one of `names` that some letter's body also holds, each as whole words in any case,
+  becomes the stock line, with a trim. The caller leaves the given-up character's own name out of `names`. A name no letter holds
   is left.
 - With verdict null, `line` is `''`.
 
@@ -620,7 +627,7 @@ Model: sonnet
 PR: 11, after 8, 10
 
 **Files:** `supabase/migrations/0512_agency.sql` (`characters_staff_kind_check` and its one-of index gain `agency`;
-`seed_instance`; `adoption_judge`, `adoption_calls_today`, `adoption_character`; `staff_call_records_duty_check` gains
+`seed_instance`; `adoption_judge`, `adoption_calls_today`, `adoption_character`, `adoption_names`; `staff_call_records_duty_check` gains
 `adoption`; `write_staff_act` lets the agency write a `placement` and nothing else; the agency in `characters_public`'s
 office, the presence views and `group_now` as the developer is), its SQL test, `supabase/functions/_shared/seed.ts` (the
 payload's `agency`, only where the flag is lit), `supabase/functions/staff/adoption.ts` (new), its test,
@@ -639,7 +646,8 @@ export function runAdoptions(db: Db, models: Models, instance: Instance, slot: s
 
 It reaches the database by these calls alone, beside `instance_settings`: `refund_stale_files {most}`,
 `files_due {most}`, `adoption_calls_today {}`, `adoption_judge {}` (a staff key), `file_letters {of_file}`,
-`adoption_character {of_character}` (the fields of `AdoptionInput.character`), `record_staff_call {cause_act, duty, staff,
+`adoption_character {of_character}` (one object, the fields of `AdoptionInput.character`), `adoption_names {of_file}` (a
+list of names), `record_staff_call {cause_act, duty, staff,
 record}` and `close_file {of_file, verdict, chosen, line, by_staff}`.
 
 - `where` `'deployed'` answers `dark` and calls nothing. `where` defaults to the runtime's.
@@ -648,25 +656,32 @@ record}` and `close_file {of_file, verdict, chosen, line, by_staff}`.
 - **On:** for each due file, while the day's calls are below `pound.rulingsPerDay`: the letters are read; one chat call is
   made with duty `adoption` and tier `light`; the call is recorded with `cause_act` the file's `act`; and the file is
   closed with the verdict, the chosen letter's id, the line and the judge's key.
+- The repair is given the names `adoption_names` answers and the instance's `adoptionLines`, so a line that names one of
+  them with a letter is posted as the stock line.
+- A close as `off` or `failed` has `chosen`, `line` and `by_staff` null.
 - **The allowance reached:** a file is left as it is, `waits`, with no call and no close.
 - **No letter to read** (`file_letters` answers none): closed `failed`, with no model call.
 - A dropped answer, or a model call that failed, closes the file `failed`, and its `why` says which.
-- `close_file` answering `why` `seat` makes the file `waits`, for the next run.
+- `close_file` answering `closed` false makes the file `waits`, with its `why` (`seat`, for the next run; `ruled`, already
+  done).
 - One file's database error leaves that file `waits` and the rest go on.
 - The prompt sent holds no letter's id.
+- `adoption_names(of_file)` is a jsonb list of the public names of characters, other than the file's own, that some letter
+  of the file holds as whole words in any case; empty where there is none. The service alone can run it.
 - `adoption_judge()` is the agency's key where `characters` holds an `agency` staff character, else the season's Boss.
 - `seed_instance` with an `agency` in its payload makes that staff character once, debuted, and a second seed with
   another name renames it. A payload without one makes none `[holds]`. `write_staff_act` by the agency takes a `placement`
   and refuses a `post`.
 
-Acceptance: `supabase/functions/staff/adoption.acceptance.test.ts`, `supabase/tests/0512-agency.acceptance.sql`
+Acceptance: `supabase/functions/staff/adoption-run.acceptance.test.ts`, `supabase/tests/0512-agency.acceptance.sql`
 
 ## Task 12. The data layer and the fake
 
 Model: sonnet
 PR: 12, after 9
 
-**Files:** `engine/rules/actions.ts` (`giveUp`, `takeBack`, `writeLetter`), `supabase/functions/act/core.ts`
+**Files:** `engine/rules/actions.ts` (`giveUp`, `reclaim`, `writeLetter`; `takeBack` is already the
+face-down card's), `supabase/functions/act/core.ts`
 (`BROADCASTS`: the thread where one was made, then the Act; nothing for a letter), `engine/ui/data/api.ts`,
 `engine/ui/data/fake.ts`, `web/src/data/supabase.ts`, `engine/ui/player.tsx`, `engine/ui/data/log-page.ts`,
 `engine/ui/log/useLog.ts`, `tools/check-web-reads.mjs`'s lists. Reads that have no grant yet are asked for only where the
@@ -679,7 +694,7 @@ Spec:
 ```ts
 interface KayfaApi { /* as today, and: */
   giveUp(character: Id): Promise<Answer<{ readonly thread: Id }>>;
-  takeBack(character: Id): Promise<Answer<{ readonly waits: boolean }>>;
+  reclaim(character: Id): Promise<Answer<{ readonly waits: boolean }>>;
   writeLetter(character: Id, cls: string, body: string): Promise<Answer<{ readonly closesAt: string; readonly balance: number }>>;
   poundPage(before: PoundCursor | null): Promise<PoundPage>;
 }
@@ -694,18 +709,21 @@ interface Log { /* as today, and: */ readonly letters?: readonly LetterRow[]; re
 interface Fake { /* as today, and: */ closeFile(character: Id, verdict: 'placed' | 'nobody' | 'failed', writer?: Id, line?: string): void }
 ```
 
-- `decide({ action: 'giveUp', character }, instance)` is the call `give_up` with `{ of_character }`; `takeBack` is `reclaim`
+- `decide({ action: 'giveUp', character }, instance)` is the call `give_up` with `{ of_character }`; `reclaim` is `reclaim`
   with `{ of_character }`; `writeLetter` with `character`, `class` and `text` is `write_letter` with `{ of_character,
   as_class, body }`, the body trimmed. A blank letter, one over 1000 characters, and a class the instance does not have are
   refused before any call.
 - The fake keeps the rules of Tasks 7 and 8, with the same words for the refusals: after `giveUp` the character is
   `inPoundSince`, its slot is free (`createCharacter` on a roster that was full succeeds), posting through it is refused,
-  and `poundPage(null)` lists it; `takeBack` returns it with the class it had; `writeLetter` charges
-  `settings.pound.letterPrice` and opens the file; a second letter by one account is refused; `takeBack` while a file is
+  and `poundPage(null)` lists it; `reclaim` returns it with the class it had; `writeLetter` charges
+  `settings.pound.letterPrice` and opens the file; a second letter by one account is refused; `reclaim` while a file is
   open answers `waits: true`, and the character is `reclaimWaits`.
 - `closeFile(character, 'placed', writer)` moves it: `myCharacters()` of the writer holds it with the class in their letter,
   and the old player's no longer does. `'nobody'` lands a waiting reclaim. `'failed'` gives every letter's price back.
-- `poundPage` answers the same to every account and to a visitor.
+- `closeFile` given a writer with no letter in the file, or with no free slot, throws.
+- `poundPage` answers the same to every account, 25 a page.
+- `log(null)` of an account holds its `letters` and `pound` rows for each thing above that `my_letters` and `my_pound`
+  (Task 9) would list.
 
 Acceptance: `engine/ui/data/pound-fake.acceptance.test.ts`, `engine/rules/pound-actions.acceptance.test.ts`
 
@@ -715,11 +733,9 @@ Model: sonnet
 PR: 13, after 12
 
 **Files:** `engine/ui/characters/Characters.tsx` (the panel's actions and lines; a `giveUp` dialog on the `Dialog` union,
-as `TurnDialog` is opened), `engine/ui/characters/GiveUpDialog.tsx` (new), `engine/ui/pound/Letter.tsx` (new, at
-`/pound/letter/:id`, on the glass, modeled on `engine/ui/trading/PostOffer.tsx` and `engine/ui/conduct/Report.tsx`, with
-`ClassCards`), the glass route's registration (`engine/ui/glass-routes.tsx`, `web/src/App.tsx`, `web/src/glass-paths.ts`,
-`engine/ui/glass/nav.ts`, `engine/ui/loaded.tsx`, `e2e/glass-screens.ts`, `e2e/a11y.spec.ts`), stories, the alerts'
-words, `engine/ui/log/lines.ts`.
+as `TurnDialog` is opened), `engine/ui/characters/GiveUpDialog.tsx` (new), `engine/ui/pound/Letter.tsx` (new, a dialog on
+`Overlay`, as `engine/ui/trading/PostOffer.tsx` and `engine/ui/conduct/Report.tsx` are, with `ClassCards`; Task 14 opens
+it from the Pound page), stories, the alerts' words, `engine/ui/log/lines.ts`.
 
 Everything here reads `engineFlags.lit('the-pound', WHERE)`. The words are plain, never in character, and pass
 `specs/player-copy.md`. The full roster's words ("There is no way to free a slot yet…", the panel's "To free a slot, ask an
@@ -743,7 +759,8 @@ Spec:
 - With no free slot and no file, pressing "Take it back" shows the refusal's words.
 - A retired character has none of these controls. The dialog and the panel pass axe.
 
-`<Letter character={id} />`: the form has a class to pick, a box labeled "Your letter", the price ("0.50" at the test
+`<Letter character={id} onClose={fn} />` is a dialog named "A letter for {name}", with a button "Cancel" that calls
+`onClose` and sends nothing. The form has a class to pick, a box labeled "Your letter", the price ("0.50" at the test
 world's 50), and the words "Nobody sees who wrote it." and "You pay whether or not you're chosen.". "Send the letter" does
 nothing but say what is missing while the letter is blank or no class is picked; sent, it says when the file closes. A
 mask not in the Pound shows "is not in the Pound" and no form. The form passes axe.
@@ -768,35 +785,83 @@ A refunded letter's row also shows the price that came back; a kept one shows th
 
 Acceptance: `engine/ui/characters/give-up.acceptance.test.tsx`, `engine/ui/pound/letter.acceptance.test.tsx`, `engine/ui/log/pound-lines.acceptance.test.tsx`
 
-## Task 14. The board: the Pound page, its thread, and Rankings
+## Task 14. The glass: the Pound page, under the menu's Characters
 
 Model: sonnet
-PR: 14, after 12
+PR: 14, after 13
 
-**Files:** `engine/ui/pound/PoundPage.tsx` (new), its loader and board route `/pound` (`web/src/App.tsx`), its link on the
-board index, `engine/ui/thread/lines.tsx` and `engine/ui/thread/Post.tsx` (the three kinds as plain `kb-act-line`s,
-question 5), `engine/ui/spin/Origin.tsx`, `engine/ui/postbit/reveals.ts` and its callers (question 2),
-`engine/ui/rankings/` (the mark), stories in each board theme, `e2e/` for the page in both color modes.
+**Files:** `engine/ui/pound/PoundPage.tsx` (new, with its styles), its loader and route `/pound`
+(`engine/ui/glass-docs.ts`, `engine/ui/glass-routes.tsx`, `engine/ui/loaded.tsx`, `web/src/App.tsx`,
+`web/src/glass-paths.ts` on the page smoke, `engine/ui/glass/nav.ts`), `engine/ui/glass/menu.ts`,
+`engine/ui/glass/MenuBar.tsx`, `engine/ui/glass/Page.tsx`, stories, `e2e/glass-screens.ts`, `e2e/a11y.spec.ts`,
+`e2e/glass-menu-count.spec.ts`, and every spec that finds the menu's tab by the name "My characters" (the board
+manifests under `e2e/boards/`, `engine/ui/glass/MenuBar.test.tsx`, `e2e/starter-pack.spec.ts`).
 
-The page is the board's (design, question 4), in whichever theme the reader has, as Search is. By eye, in the PR: the owner
-sees the page with a file open, a file full, no file and nobody waiting, and the Pound thread, in the House theme and one
-other, light and dark, and at phone width.
+**The menu.** The tab "My characters" becomes "Characters", which groups two pages with a strip under the bar, as Market
+and Guide do: "My characters" at `/characters`, and "The Pound" at `/pound`. Season's own tabs are parts of one page with
+one load; the Pound is a page of its own, so it takes the menu's strip and not `Tabs`. Only the tab is renamed. The page
+keeps the name My characters, and with it the HUD's avatar link, the overlays' kickers ("My characters › Turn") and every
+refusal that names it. Neither the Strategy Guide nor the onboarding tips name the tab, so no copy of Gabe's changes here.
 
-Boundary: engine/ui/pound/PoundPage.tsx, engine/ui/postbit/reveals.ts, engine/ui/thread/lines.tsx, engine/ui/data/api.ts, engine/ui/data/fake.ts, engine/ui/a11y.ts, engine/ui/test-world.tsx
+The laid test `engine/ui/glass/menu.acceptance.test.ts` calls `menuEntries` with two arguments and expects today's tabs,
+so the grouping comes by a third argument that the flag supplies. Task 16 takes the argument away and writes the
+amendment that test then needs.
+
+**Who can open it.** Every signed-in player. The old design let anyone see the page, but a signed-out visitor now reads
+no page of the board, and gets the sign-in line at `/season` and `/trading`; `/pound` gives the same.
+
+By eye, in the PR: the owner sees the page with a file open, a file full, no file and nobody waiting, the letter form
+over it, and the menu with its strip, in light and dark and at phone width.
+
+Boundary: engine/ui/pound/PoundPage.tsx, engine/ui/glass/menu.ts, engine/ui/loaded.tsx, engine/ui/data/api.ts, engine/ui/data/fake.ts, engine/ui/a11y.ts, engine/ui/test-world.tsx
 
 Spec:
 
-`<PoundPage />` in a test world, on a fake (Task 12): a heading "The Pound", and one row for each waiting character, newest
-first.
+```ts
+export function menuEntries(names: MenuNames, admin: boolean, pound?: boolean): readonly MenuEntry[];
+/** From engine/ui/loaded.tsx: the page with its document loaded, as its route draws it. */
+export function LoadedPound(): ReactNode;
+```
+
+- With `pound` left out or false, `menuEntries` is as today `[holds]`. With `pound` true the entry whose key is
+  `characters` has the label "Characters", `to` `/characters`, and the pages `{ key: 'characters', label: 'My characters',
+  to: '/characters' }` and `{ key: 'pound', label: 'The Pound', to: '/pound' }`. Every other entry, and the order, is as
+  without it.
+- `menuPlace` on those entries: `/characters` is that entry's page 0 and `/pound` its page 1. `/characters/new` and
+  `/characters/edit` are page 0. `/poundX` and `/pound/x` belong to no entry.
+
+`<LoadedPound />` in a test world, on a fake (Task 12), for a signed-in player: a heading "The Pound", and one row for each
+waiting character, newest first.
 
 - A row has the character's name, linked to its profile (`/c/{id}`), its tagline, its standing, and since when it has
   waited. Its file reads "No letters yet", "A file is open. It closes" with the time, "This file is full. It closes" with
   the time, or, once the time has passed, "This file has closed. The ruling is on its way."
-- A row has a link "Write a letter" to `/pound/letter/{id}`, except where the file is full or has closed.
+- A row has a button "Write a letter", except where the file is full or has closed. It opens the dialog of Task 13 for
+  that character. Once a letter is sent and the dialog is closed, the row says a file is open.
 - It says nothing of how many letters there are: a file with one letter and one with three read alike. It does not mark the
   reader's own character.
 - With nobody waiting it says "Nobody is waiting." With more than a page, "More" shows the next.
+- Signed out it draws the sign-in line `/season` draws, and no row.
 - The page passes axe.
+
+Acceptance: `engine/ui/pound/pound-page.acceptance.test.tsx`, `engine/ui/glass/pound-menu.acceptance.test.ts`
+
+## Task 15. The board: the Pound thread, shown classes, and Rankings
+
+Model: sonnet
+PR: 15, after 12
+
+**Files:** `engine/ui/thread/lines.tsx` and `engine/ui/thread/Post.tsx` (the three kinds as plain `kb-act-line`s),
+`engine/ui/spin/Origin.tsx`, `engine/ui/postbit/reveals.ts` and its callers, `engine/ui/rankings/` (the mark "In the
+Pound"), stories.
+
+The three Acts are plain lines and never bands: a band breaks up a thread that one of these Acts falls inside, and the
+Pound's thread holds nothing else. By eye, in the PR: the owner sees the Pound thread in the House theme and one other, in
+light and dark, and the mark in Rankings.
+
+Boundary: engine/ui/postbit/reveals.ts, engine/ui/thread/lines.tsx, engine/ui/data/api.ts, engine/ui/test-world.tsx
+
+Spec:
 
 `PoundLine({ act, name })` from `engine/ui/thread/lines.tsx` draws a `p.kb-act-line`: "{name} was given up to the Pound."
 for `give_up`; "{name} was taken back." for `reclaim`; and for a `placement`, "{name} was adopted." (`placed`) or "Nobody
@@ -807,38 +872,40 @@ is the given-up character's.
 before one of its placements has no entry. One that reveals after it has an entry. A placement at the reveal's exact time
 changes nothing. With no `placements`, every answer is as today `[holds]`.
 
-Acceptance: `engine/ui/pound/pound-page.acceptance.test.tsx`, `engine/ui/thread/pound-line.acceptance.test.tsx`, `engine/ui/postbit/reveals-placement.acceptance.test.ts`
+Acceptance: `engine/ui/thread/pound-line.acceptance.test.tsx`, `engine/ui/postbit/reveals-placement.acceptance.test.ts`
 
-## Task 15. The Pound opens
+## Task 16. The Pound opens
 
 Model: sonnet
-PR: 15, after 11, 13, 14
+PR: 16, after 11, 14, 15
 Lifts: the-pound
 
 **Files:** `engine/flags.ts` (the entry goes; the type check finds every read), `supabase/migrations/0513_pound_opens.sql`
 (the grants), `supabase/functions/staff/adoption.ts` (`where` and `dark` go), `supabase/functions/_shared/seed.ts`,
 `tools/check-web-reads.mjs`, `supabase/tests/0001-core.sql`'s list, `engine/ui/characters/Characters.tsx` and
-`NewCharacter.tsx` (the old full-roster words go), `e2e/boards/10-roster.ts`,
+`NewCharacter.tsx` (the old full-roster words go), `engine/ui/glass/menu.ts` (the third argument goes, with an amendment to
+`engine/ui/glass/menu.acceptance.test.ts` for the tab's name and its two pages), `e2e/boards/10-roster.ts`,
 `instances/divided-world/guide/strategy-guide.md` (a short Pound section, written with the `gabes-voice` skill, its numbers
 read from the settings), the rehearsal's world, an e2e walk (give up, write as another player, take back).
 
 Before it merges every by-eye check of this plan is answered. The owner approves in the PR the agency's name, its
-self-prompt, its stock lines and the Guide's section.
+self-prompt, its stock lines, the Guide's section and the amendment.
 
-Boundary: supabase/migrations/0513_pound_opens.sql, supabase/migrations/0511_pound_reads.sql, engine/ui/loaded.tsx, engine/ui/test-world.tsx
+Boundary: supabase/migrations/0513_pound_opens.sql, supabase/migrations/0511_pound_reads.sql, engine/ui/loaded.tsx, engine/ui/glass/menu.ts, engine/ui/test-world.tsx
 
 Spec:
 
 - `authenticated` can run `give_up(uuid)`, `reclaim(uuid)` and `write_letter(uuid, text, text)`; `anon` cannot.
-- `anon` and `authenticated` can run `pound_page(timestamptz, uuid)` and read `placements_public`. `authenticated` can read
-  `my_letters` and `my_pound`; `anon` cannot.
+- `authenticated` can run `pound_page(timestamptz, uuid)` and read `placements_public`, `my_letters` and `my_pound`; `anon`
+  can do none of these.
 - Neither can run `close_file`, `file_letters`, `files_due`, `refund_stale_files`, `move_mask`, `held_by`, `stretches_of`,
-  `adoption_judge` or `adoption_character`, nor read `character_owners`, `pound_stays`, `pound_leaves`, `adoption_files`,
+  `adoption_judge`, `adoption_character` or `adoption_names`, nor read `character_owners`, `pound_stays`, `pound_leaves`, `adoption_files`,
   `adoption_letters`, `adoption_rulings`, `letter_refunds` or `pound_reclaims` `[holds]`.
 - As a deployed build draws it (the test stubs the build's mode before it imports anything of the engine:
   `vi.stubEnv('MODE', 'production')`, `vi.resetModules()`, dynamic imports), `<LoadedCharacters />` for a player with one
   live character has a "Give up…" button; and with a full roster it says "giving up a character frees a slot", in any
   case, and nowhere "There is no way to free a slot yet".
+- `menuEntries(names, false)`, with two arguments, has the tab "Characters" with its two pages (Task 14).
 
 Acceptance: `supabase/tests/0513-pound-opens.acceptance.sql`, `supabase/tests/0513-pound-closed.holds.acceptance.sql`, `engine/ui/characters/pound-lift.acceptance.test.tsx`
 

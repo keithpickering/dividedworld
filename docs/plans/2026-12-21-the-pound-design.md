@@ -171,7 +171,7 @@ settlement, the screens and the log. **Instance:** `SystemContent.agency` (its k
 the `adoption` duty's assignee, the `pound` settings, the Pound thread's title, and the Guide's words. The interfaces
 that carry them in are `SystemContent`, `Settings` and `copy`. No engine file names Divided World or its agency.
 
-**One flag, `the-pound`.** It covers the controls in My characters, the letter form, the Pound page and its link, the
+**One flag, `the-pound`.** It covers the controls in My characters, the letter form, the Pound page and the menu's grouping, the
 Rankings mark, the seed's agency character and the staff run's new job. On the server the functions carry no grant until
 the last PR, so no deployed instance can put a mask in the Pound before then.
 
@@ -221,8 +221,7 @@ Sent to the coordinating session on 2026-12-21. The plan is written on the recom
    **A (recommended):** the drive runs its course and pays whoever holds the mask, the old player while it waits. B: it
    pays whoever held the mask when the drive was played. C: the drive closes to gifts at the give-up.
 4. **Where the Pound page lives.** Rankings has moved to the glass. **A (recommended):** a board page at `/pound`, in the
-   board's current themes, linked from the board index, with the letter form on the glass. B: a glass page beside the
-   Trading Post.
+   board's current themes, linked from the board index, with the letter form on the glass. B: a glass page.
 5. **How the three Acts look in the Pound thread.** Announcements are glass bands now. **A (recommended):** plain lines,
    the placement with the agency's words under it; all three take reactions. B: a band for the placement. C: bands for
    all three.
@@ -231,4 +230,36 @@ Sent to the coordinating session on 2026-12-21. The plan is written on the recom
 of the instance's copy; a file unruled for 48 hours refunds (`pound.staleHours`); an adopter may edit the mask's old
 posts as its creator could, each edit a new Act with the earlier words kept.
 
-**Answers:** none yet.
+**Answers** (the owner, 2026-12-21, relayed by the coordinating session):
+
+- 1, 2 and 3: A.
+- 4: the glass. "creating a character is glass, turning/revealing is glass, equipping gear in the wardrobe is glass -
+  since this is a similar character-level act and isn't something that existed in an 03 board, I lean toward glass. It
+  would probably need to become a submenu under "my characters" which becomes just "characters"". So the menu's tab is
+  Characters, with a strip of two pages, My characters and The Pound, as Market and Guide have. The page keeps the name My
+  characters, so the HUD's link, the overlays and the refusals that name it are unchanged, and no copy of Gabe's is
+  touched. A signed-out visitor gets the sign-in line, as at `/season`: the old design let anyone see the page, but no
+  board page is readable signed out now.
+- 5: plain lines for all three. A band is useful to break up a thread when one of these Acts happens inside it, and a
+  thread of nothing but bands would be overwhelming.
+
+## 9. Proposed, and not in the plan: a re-debut
+
+The owner's idea, put tentatively: a "re-debut" when the new player first posts with the adopted character. It waits on
+the owner's answer.
+
+- **What it shows.** The debut band (`docs/plans/2026-12-15-debut-band-design.md`) before the character's first public
+  post, spin, reveal or announced Turn after a `placed` placement, where that is a post or a spin. As with a debut,
+  whichever comes first is the entrance: a reveal or a Turn plays its own band, and no re-debut follows. A reclaim gives
+  none. The first debut's band stays where it is.
+- **What it says.** The eyebrow "Re-debut" with the date, and for a screen reader "{name} re-debuts." No class: the
+  placement has just cleared the shown one, so the band has none to show. The debut's story and hit are reused as they are.
+- **What it is computed from.** The public `placement` and `acts_public`, through `character_entrances`, as the debut is.
+  A post under "Whodunnit?" is passed over until its veil ends, by the same rule.
+- **What it hints at.** Nothing private. That the character was adopted, and when it next posted, are both public. It
+  looks the same when the player who gave it up is the one chosen. It says a new hand may be at work, which the placement
+  already said.
+- **Its cost.** One PR after the lift: one function that returns a second kind of entrance, the eyebrow, and the thread's
+  drawing. No new Act, state, setting or sound.
+- **Recommended: yes**, as an optional last PR. The placement happens in the Pound's own thread, where few are looking;
+  the band puts the return where the character is played.
