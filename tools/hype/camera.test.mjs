@@ -4,10 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp, rangeResponse, steppedTime, decodeClip, pageScripts, checkScore } from './camera.mjs';
@@ -201,32 +198,8 @@ test('the edges of a suffix range: bytes=-0 is unsatisfiable (416), and bytes= w
   assert.deepEqual([whole.status, whole.start, whole.end], [200, 0, 99]);
 });
 
-/* decodeClip: what it refuses, and what it does not keep. */
+/* decodeClip: what it refuses before it runs ffmpeg (what it does not keep, and what it names, need ffmpeg: tools/hype/camera-decode.test.ts). */
 
-const CLIP = fileURLToPath(new URL('../../instances/divided-world/ui/haze-motion/wide.vp9.webm', import.meta.url));
-
-test('a failed decode is not kept: the same address decodes once it answers', { timeout: 60_000 }, async () => {
-  /* A missing file is refused before any promise is cached; an address that fails inside the cached promise (a 404) is the case. */
-  const missing = join(mkdtempSync(join(tmpdir(), 'kb-camera-test-')), 'late.webm');
-  await assert.rejects(async () => decodeClip(pathToFileURL(missing).href));
-  let there = false;
-  const server = createServer((req, res) => { if (!there) { res.statusCode = 404; res.end(); } else res.end(readFileSync(CLIP)); });
-  await new Promise((r) => { server.listen(0, '127.0.0.1', () => { r(undefined); }); });
-  const url = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}/late.webm`;
-  try {
-    await assert.rejects(decodeClip(url), /answered 404/);
-    there = true;
-    const clip = await decodeClip(url);
-    assert.ok(clip.frames > 0 && existsSync(clip.dir));
-  } finally { server.close(); }
-});
-
-test('a file with no video stream is named as such', { timeout: 60_000 }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'kb-camera-test-'));
-  const file = join(dir, 'audio-only.wav');
-  await new Promise((resolve, reject) => { spawn('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=d=0.1', file]).on('exit', (c) => (c === 0 ? resolve() : reject(new Error('ffmpeg')))); });
-  await assert.rejects(decodeClip(pathToFileURL(file).href), (/** @type {Error} */ e) => e.message.endsWith('has no video stream') && e.message.includes('audio-only.wav'));
-});
 
 test('a blob: or data: address is refused up front, in plain words, not as "fetch failed"', async () => {
   for (const url of ['blob:https://x.example/1234', 'data:video/webm;base64,AAAA']) {
@@ -234,21 +207,6 @@ test('a blob: or data: address is refused up front, in plain words, not as "fetc
   }
 });
 
-/* The temp folders of a decode are removed when the process is stopped by a signal, which skips 'exit'. */
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  test(`${signal} removes the decoded frames, and the process still ends by that signal`, { timeout: 60_000 }, async () => {
-    const camera = fileURLToPath(new URL('./camera.mjs', import.meta.url));
-    const child = spawn(process.execPath, ['--input-type=module', '-e', `import { decodeClip } from ${JSON.stringify(camera)}; const c = await decodeClip(${JSON.stringify(pathToFileURL(CLIP).href)}); console.log(c.dir); setInterval(() => {}, 1000);`], { stdio: ['ignore', 'pipe', 'inherit'] });
-    let out = '';
-    const dir = await new Promise((resolve, reject) => { child.stdout.on('data', (d) => { out += d; if (out.includes('\n')) resolve(out.trim()); }); child.on('exit', () => reject(new Error('left early'))); });
-    assert.ok(existsSync(dir), 'the frames are there while it runs');
-    const ended = new Promise((resolve) => { child.on('exit', (code, sig) => resolve({ code, sig })); });
-    child.kill(/** @type {NodeJS.Signals} */ (signal));
-    const { code, sig } = await ended;
-    assert.equal(existsSync(dir), false, 'the frames are gone');
-    assert.equal(sig, signal, `ended by ${signal} (code ${code})`);
-  });
-}
 
 test('pageScripts: with the score on, its recorder comes first, so an init script that makes an AudioContext is recorded; off, init as given', () => {
   assert.deepEqual(pageScripts(['a', 'b'], true), [scoreScript(), 'a', 'b']);
