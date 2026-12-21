@@ -142,15 +142,16 @@ test('every office\'s premise sets the tone passage as a paragraph of its own, o
   }
 });
 
-test('every office\'s tone passage loosens manners and keeps the floor: for the joke only, swearing rare, no slur, on the mask and never the person, the never-amplify subjects off limits', () => {
+test('every office\'s tone passage loosens manners and keeps the floor: for the joke only, swearing rare, no slur, on the character and never the person playing it, the never-amplify subjects off limits', () => {
   assert.ok(TONE.startsWith('Tone. This board is for adults who are all in on the game, and you do not have to be nice to them.'));
   assert.ok(!TONE.includes('\n'), 'one paragraph');
+  assert.doesNotMatch(TONE, /\bmasks?\b/, 'the passage says "character" and "the person playing it" (the owner\'s read of #2183)');
   for (const kept of [
     'Being mean is only ever for the joke.',
     'so find the joke or leave the line out.',
     'when your own voice would, and rarely:',
     'Never a slur.',
-    'All of it lands on a mask and on what the mask did on this board, never on the person behind it,',
+    'All of it lands on a character and on what the character did on this board, never on the person playing it,',
     'the never-amplify subjects stay off limits however good the joke.',
   ]) for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.includes(kept), `${office}: ${kept}`);
 });

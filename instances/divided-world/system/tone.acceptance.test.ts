@@ -25,10 +25,10 @@ for (const office of OFFICES) {
     assert.ok(all[all.length - 1]!.startsWith('Bits. '));
   });
 
-  test(`the ${office}'s tone paragraph holds adults, joke, slur, mask and never-amplify`, () => {
+  test(`the ${office}'s tone paragraph holds adults, joke, slur, character and never-amplify`, () => {
     const [tone] = tones(office);
     assert.ok(tone !== undefined, 'there is a tone paragraph');
-    for (const word of ['adults', 'joke', 'slur', 'mask', 'never-amplify']) assert.ok(tone.includes(word), word);
+    for (const word of ['adults', 'joke', 'slur', 'character', 'never-amplify']) assert.ok(tone.includes(word), word);
   });
 }
 
