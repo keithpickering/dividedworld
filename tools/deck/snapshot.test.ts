@@ -44,14 +44,16 @@ test('a character on the page who wrote no post there (a caster) is not read as 
   const { fake, thread, reader, one, bot } = world();
   fake.signInAs(reader);
   const page = await fake.threadPage(thread, { page: 1 }, null, []);
-  const fakeCaster = { ...page!.people[0]!, character: { ...page!.people[0]!.character, id: 'caster-only' } };
+  /* A staff caster who wrote nothing, and an Act of theirs on the page that is not a post. */
+  const fakeCaster = { ...page!.people[0]!, character: { ...page!.people[0]!.character, id: 'caster-only', staff: 'ghost' } };
+  const castAct = { ...page!.acts[0]!, id: 'cast-act', kind: 'card' as const, character: 'caster-only' };
   const reads: string[] = [];
   const api = new Proxy(fake, {
     get(target, prop, receiver) {
       const v = Reflect.get(target, prop, receiver);
       if (prop === 'threadPage') return async (...args: unknown[]) => {
         const p = await (v as (...a: unknown[]) => Promise<typeof page>).apply(target, args);
-        return p && { ...p, people: [...p.people, fakeCaster] };
+        return p && { ...p, people: [...p.people, fakeCaster], acts: [...p.acts, castAct] };
       };
       if (prop === 'profilePage') return (c: string) => { reads.push(c); return (v as (c: string) => unknown).call(target, c); };
       return typeof v === 'function' ? v.bind(target) : v;
@@ -60,6 +62,7 @@ test('a character on the page who wrote no post there (a caster) is not read as 
   const got = await snapshot(api, { threads: [thread], effectCards: [] });
   assert.deepEqual(reads.sort(), [one, bot].sort());
   assert.deepEqual(Object.keys(got.threads[0]!.profiles).sort(), [one, bot].sort());
+  assert.deepEqual(Object.keys(got.threads[0]!.staff), ['rulebot'], 'a staff caster who wrote nothing has no staff profile read');
 });
 
 test('the command signs in by the mailed code, prints the host and never the key, and writes the snapshot', async () => {
@@ -118,6 +121,7 @@ test('the command stops on a refused code and on a missing argument, and writes 
       /that code is not right/,
     );
     await assert.rejects(run(['--url', 'https://abc.supabase.co', '--key', 'k', '--email', 'r@example.test', '--out', out], deps), /--threads/);
+    await assert.rejects(run(['--url', 'not a url', '--key', 'k', '--email', 'r@example.test', '--threads', 't', '--out', out], deps), /--url is not a URL/);
     assert.throws(() => readFileSync(out), /ENOENT/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

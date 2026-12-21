@@ -116,7 +116,13 @@ export async function run(argv: readonly string[], deps: RunDeps): Promise<void>
   const args = parse(argv);
   const threads = args.threads.split(',').map((t) => t.trim()).filter(Boolean);
   if (threads.length === 0) throw new Error(`--threads names no thread\n${USAGE}`);
-  deps.say(`Reading ${new URL(args.url).host} as ${args.email}.`);
+  let host: string;
+  try {
+    host = new URL(args.url).host;
+  } catch {
+    throw new Error(`--url is not a URL: ${args.url}\n${USAGE}`);
+  }
+  deps.say(`Reading ${host} as ${args.email}.`);
   const api = await deps.makeApi(args.url, args.key);
   const asked = await api.requestCode(args.email, null, null);
   if (!asked.ok) throw new Error(`the code was not sent: ${asked.error}`);
@@ -134,6 +140,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     await run(process.argv.slice(2), {
       makeApi: async (url, publishableKey) => {
+        /*
+         * The adapter's client keeps its session in Web Storage where the runtime has one (auth-js), which a newer
+         * Node may give it on disk (`--localstorage-file`). Hidden, auth-js holds the session in memory, and it ends
+         * with this process: the command writes no token down.
+         */
+        Object.defineProperty(globalThis, 'localStorage', { value: undefined, configurable: true });
         const { createSupabaseApi } = await import('../../web/src/data/supabase.ts');
         const { fallbackSettings } = await import('../../web/src/data/settings.ts');
         return createSupabaseApi({ url, publishableKey, settingsFallback: fallbackSettings });
