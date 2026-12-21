@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import type { Persona } from '../rules/types.ts';
 import type { Memory } from './memory.ts';
 import {
-  DEFAULT_STRENGTHS, NEW_POSTS_BELOW, TRIGGERS, allowance, candidates, dayRng, pick, placePick, priorities, priority, seededRng,
-  type Candidate, type PoolContext, type PoolPhase, type PoolSignals, type PoolPickSettings,
+  DEFAULT_STRENGTHS, NEW_POSTS_BELOW, TRIGGERS, allowance, backOff, candidates, dayRng, keepOdds, pick, placePick, priorities, priority, seededRng,
+  type Candidate, type Chain, type PoolContext, type PoolPhase, type PoolSignals, type PoolPickSettings,
 } from './pool.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -192,7 +192,7 @@ test('the one-per-persona check goes red against a pick that lets a persona post
   const twice: PickFn = (...args) => { const r = pick(...args); return { ...r, picks: [...r.picks, r.picks[0]!] }; };
   assert.throws(() => onePerPersona(twice), /each persona posts once/);
   // And one that skips the per-persona best and keeps every candidate.
-  const every: PickFn = (cs, pr, n, t, rng, pool) => ({ picks: cs.slice(0, n).map((c) => ({ ...c, startThread: false, cardSlot: false, mustSpin: false })), cardSlots: 0 });
+  const every: PickFn = (cs, pr, n, t, rng, pool) => ({ picks: cs.slice(0, n).map((c) => ({ ...c, startThread: false, cardSlot: false, mustSpin: false, reaimed: false })), cardSlots: 0 });
   assert.throws(() => onePerPersona(every), /each persona posts once/);
 });
 
@@ -408,4 +408,102 @@ test('placePick: the table', () => {
   assert.deepEqual(placePick(bare, at({ beatsBoard: 'b' })), { kind: 'start', board: 'b' });
   assert.deepEqual(placePick(bare, at({})), { kind: 'skip', why: 'no board on its beats to start a thread on' });
   assert.deepEqual(placePick(bare, at({ threadsLeft: 0, beatsBoard: 'b' })), { kind: 'skip', why: 'no thread to reply in, and the week has no thread left' });
+});
+
+/* ------------------------------------------------------------------------------------- the back-off and the re-aim ---- */
+
+const BDAY = '2026-11-04';
+const bcand = (staff: string, thread: string | null, quoting: string | null, o: Partial<Candidate> = {}): Candidate =>
+  ({ staff, office: 'member', trigger: 'named', thread, quoting, act: quoting, subject: null, mustSpin: false, ...o });
+const bchain = (act: string, depth: number, o: Partial<Chain> = {}): Chain => ({ act, thread: 'T', depth, authors: [], reaim: null, ...o });
+const freeze = <V,>(v: V): V => {
+  if (v !== null && typeof v === 'object') { Object.freeze(v); for (const k of Object.values(v)) freeze(k); }
+  return v;
+};
+
+test('keepOdds: 1 below depth 1 or from keep 1, 0 for keep 0 or less at depth 1 or more, else keep to the depth', () => {
+  assert.equal(keepOdds(0, 0), 1);
+  assert.equal(keepOdds(-1, 0.3), 1);
+  assert.equal(keepOdds(4, 1), 1);
+  assert.equal(keepOdds(4, 7), 1);
+  assert.equal(keepOdds(1, 0), 0);
+  assert.equal(keepOdds(3, -2), 0);
+  assert.equal(keepOdds(1, 0.5), 0.5);
+  assert.equal(keepOdds(3, 0.5), 0.125);
+});
+
+test('backOff: a post listed twice in the chains is read from its first entry', () => {
+  const c = bcand('a', 'T', 'X');
+  const out = backOff([c], [bchain('X', 0), bchain('X', 5)], 0, BDAY);
+  assert.deepEqual(out.kept, [c], 'the first says depth 0: left alone');
+  const out2 = backOff([c], [bchain('X', 2, { reaim: 'P' }), bchain('X', 0)], 0, BDAY);
+  assert.equal(out2.kept[0]!.quoting, 'P');
+  assert.equal(out2.backedOff[0]!.depth, 2);
+});
+
+test('backOff: the draw does not depend on the order of the lists', () => {
+  const cs = [bcand('a', 'T', 'X'), bcand('b', 'T', 'Y'), bcand('c', 'U', 'Z')];
+  const ch = [bchain('X', 1), bchain('Y', 1), bchain('Z', 1, { thread: 'U' })];
+  for (let d = 0; d < 20; d++) {
+    const day = `2026-02-${String(d + 1).padStart(2, '0')}`;
+    const fwd = backOff(cs, ch, 0.5, day).kept.map((k) => k.staff).sort();
+    const rev = backOff([...cs].reverse(), [...ch].reverse(), 0.5, day).kept.map((k) => k.staff).sort();
+    assert.deepEqual(rev, fwd, day);
+  }
+});
+
+test('backOff: a chain-trigger candidate is left alone at any depth (the trigger arrives with Task 4, so it is read as a string)', () => {
+  const c = bcand('a', 'T', 'X', { trigger: 'chain' as unknown as Candidate['trigger'] });
+  const out = backOff([c], [bchain('X', 6, { reaim: 'P' })], 0, BDAY);
+  assert.deepEqual(out.kept, [c]);
+  assert.deepEqual(out.backedOff, []);
+});
+
+test('backOff: backedOff depth is the deepest of those not kept in the thread, not of the kept', () => {
+  // One draw per persona and thread, so both candidates stand or fall together; with keep 0 both are not kept and the deepest counts.
+  const cs = [bcand('a', 'T', 'X'), bcand('a', 'T', 'Y', { trigger: 'quoted' })];
+  const out = backOff(cs, [bchain('X', 1), bchain('Y', 3)], 0, BDAY);
+  assert.deepEqual(out.backedOff, [{ staff: 'a', thread: 'T', depth: 3, outcome: 'dropped' }]);
+  // A candidate at depth 0 (left alone) in the same thread does not count.
+  const out2 = backOff([bcand('a', 'T', 'X'), bcand('a', 'T', 'Y', { trigger: 'quoted' })], [bchain('X', 1), bchain('Y', 0)], 0, BDAY);
+  assert.deepEqual(out2.backedOff, [{ staff: 'a', thread: 'T', depth: 1, outcome: 'dropped' }]);
+});
+
+test('backOff: a persona\'s two re-aims at one post collapse to the first, in the order given', () => {
+  const x = bcand('a', 'T', 'X', { trigger: 'named' });
+  const y = bcand('a', 'T', 'Y', { trigger: 'quoted' });
+  const ch = [bchain('X', 1, { reaim: 'P' }), bchain('Y', 1, { reaim: 'P' })];
+  assert.deepEqual(backOff([x, y], ch, 0, BDAY).kept.map((k) => k.trigger), ['named']);
+  assert.deepEqual(backOff([y, x], ch, 0, BDAY).kept.map((k) => k.trigger), ['quoted']);
+});
+
+test('backOff: the loser of a contested re-aim is left out and the record says dropped', () => {
+  const ch = [bchain('X', 2, { reaim: 'P' }), bchain('Y', 2, { reaim: 'P' })];
+  const out = backOff([bcand('a', 'T', 'X'), bcand('b', 'T', 'Y')], ch, 0, BDAY);
+  assert.equal(out.kept.length, 1);
+  const win = out.kept[0]!.staff;
+  assert.equal(out.backedOff.find((b) => b.staff === win)!.outcome, 'reaimed');
+  assert.equal(out.backedOff.find((b) => b.staff !== win)!.outcome, 'dropped');
+});
+
+test('backOff: a re-aim keeps trigger, office and thread, sets quoting and act to the reaim, subject null and reaimed true', () => {
+  const c = bcand('a', 'T', 'X', { trigger: 'oldFlame', office: 'boss', subject: 'char-1' });
+  const [r] = backOff([c], [bchain('X', 1, { reaim: 'P' })], 0, BDAY).kept;
+  assert.deepEqual(r, { ...c, quoting: 'P', act: 'P', subject: null, reaimed: true });
+});
+
+test('backOff: nothing given is changed, and a kept candidate is the same object', () => {
+  const c = bcand('a', 'T', 'X');
+  const cs = freeze([c, bcand('b', null, null)]);
+  const ch = freeze([bchain('X', 2, { reaim: 'P' })]);
+  const before = JSON.stringify([cs, ch]);
+  backOff(cs, ch, 0, BDAY);
+  assert.equal(JSON.stringify([cs, ch]), before);
+  assert.equal(backOff(cs, ch, 1, BDAY).kept[0], c);
+});
+
+test('pick: reaimed is copied from the candidate, true or false', () => {
+  const s: PoolPickSettings = { strengths: DEFAULT_STRENGTHS, holdback: 0 };
+  assert.equal(pick([bcand('a', 'T', 'P', { reaimed: true })], {}, 1, 0, seededRng('d'), s).picks[0]!.reaimed, true);
+  assert.equal(pick([bcand('a', 'T', 'P')], {}, 1, 0, seededRng('d'), s).picks[0]!.reaimed, false);
 });
