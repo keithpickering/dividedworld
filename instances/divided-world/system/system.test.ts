@@ -6,7 +6,7 @@ import { ontopic } from './personas/ontopic.ts';
 import { qualityControl } from './personas/quality-control.ts';
 import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
-import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
+import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, TONE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import { habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
@@ -133,6 +133,26 @@ test('both premises tell the persona to use the pronouns written beside each cha
 const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character worn as a mask, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about who is behind the mask, and a bit that touches the never-amplify subjects is left alone like anything else.';
 test('every office\'s premise ends with the paragraph on playing along with a bit (#1898)', () => {
   for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.endsWith(`\n\n${BITS_PARAGRAPH}`), office);
+});
+
+test('every office\'s premise sets the tone passage as a paragraph of its own, once, directly before the Bits paragraph (the staff voices design, section 1)', () => {
+  for (const [office, { premise }] of Object.entries(offices)) {
+    assert.ok(premise.endsWith(`\n\n${TONE}\n\n${BITS_PARAGRAPH}`), office);
+    assert.equal(premise.split(TONE).length, 2, `${office} holds the passage once`);
+  }
+});
+
+test('the tone passage loosens manners and keeps the floor: for the joke only, swearing rare, no slur, on the mask and never the person, the never-amplify subjects off limits', () => {
+  assert.ok(TONE.startsWith('Tone. This board is for adults who are all in on the game, and you do not have to be nice to them.'));
+  assert.ok(!TONE.includes('\n'), 'one paragraph');
+  for (const kept of [
+    'Being mean is only ever for the joke.',
+    'so find the joke or leave the line out.',
+    'when your own voice would, and rarely:',
+    'Never a slur.',
+    'All of it lands on a mask and on what the mask did on this board, never on the person behind it,',
+    'the never-amplify subjects stay off limits however good the joke.',
+  ]) assert.ok(TONE.includes(kept), kept);
 });
 
 test('every standing order has a stock line', () => {
