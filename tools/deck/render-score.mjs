@@ -13,7 +13,7 @@
  * sample asked. A connection, a `set` and a `create` have no time of their own in an offline graph, so a step with any is applied in a
  * `suspend` at the render quantum (128 frames, 2.7 ms) AT OR BEFORE its time: a connection changes up to one quantum early and never
  * late, so a note scheduled to the sample never misses its own connection. Steps in one quantum share one suspend. A step that lies in
- * the first quantum is applied before rendering starts, and one in the last quantum or beyond cannot be heard and is dropped. An
+ * the first quantum is applied before rendering starts, and one whose quantum starts at or past the render's end cannot be heard and is dropped. An
  * error inside a suspend cannot be thrown to the caller, so `playSteps` returns `{ errors }`, which `renderScore` throws after the render.
  *
  * Buffers: `buffers[id]` is the decoded buffer a `set buffer` names; `clips[node]` is the decoded clip a media element plays. The
@@ -68,7 +68,7 @@ export function playSteps(steps, ctx, { buffers, clips }) {
       if (!make) throw new Error(`the score creates a "${kind}" node, which the player does not know`);
       const n = ctx[make]();
       nodes.set(node, n);
-      if (kind === 'mediaElementSource') media.set(node, { gain: n, source: null, playing: false, time: 0 });
+      if (kind === 'mediaElementSource') media.set(node, { gain: n, source: null, playing: false });
     } else if (op === 'connect') nodes.get(node).connect(target(args[0]));
     else if (op === 'disconnect') { if (args.length === 0) nodes.get(node).disconnect(); else nodes.get(node).disconnect(target(args[0])); }
     else if (op === 'param') {
@@ -105,7 +105,7 @@ export function playSteps(steps, ctx, { buffers, clips }) {
   }
   for (const [q, group] of [...groups].sort((a, b) => a[0] - b[0])) {
     if (q === 0) { for (const s of group) run(s); continue; }
-    ctx.suspend(q / ctx.sampleRate).then(() => { for (const s of group) run(s); return ctx.resume(); });
+    ctx.suspend(q / ctx.sampleRate).then(() => { for (const s of group) run(s); return ctx.resume(); }, (e) => { errors.push(e); });
   }
   return { errors };
 }

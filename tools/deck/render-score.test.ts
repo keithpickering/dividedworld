@@ -182,3 +182,15 @@ test('loadClip reads a path, a file: URL, a data: URL and an address the camera 
   await assert.rejects(loadClip('blob:https://x.test/abc'), /blob:https:\/\/x\.test\/abc/);
   await assert.rejects(loadClip(''), /clip/);
 });
+
+test('a suspend the context refuses is an error collected for the caller, naming its time, not an unhandled rejection', async () => {
+  const f = fake();
+  f.ctx.suspend = (t: number) => Promise.reject(new Error(`cannot suspend at ${t}`));
+  const r = playSteps([
+    { at: 0, op: 'create', node: 1, args: ['gain'] },
+    { at: 1, op: 'connect', node: 1, args: ['destination'] },
+  ], f.ctx, empty);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(r.errors.length, 1);
+  assert.match(String(r.errors[0]), /suspend at 1/);
+});
