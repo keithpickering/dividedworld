@@ -1,8 +1,9 @@
 /**
  * The posting pool's daily pick (the staff roster design, sections 4 to 6; its plan, Task 9), in plain code. Three steps, none of
- * them a model's:
+ * them a model's (the back-off between the first two is the staff loop's):
  *
  *   candidates(signals, roster, memories, phase, ctx)   who has a reason to post today, and about what
+ *   backOff(candidates, chains, keep, day)              a reason that quotes a long run of staff posts is kept by odds, re-aimed or left out
  *   priority(tally)                                      how loudly the crowd answers a persona's posts
  *   pick(candidates, priorities, allowance, ...)         who posts, at most once each, up to the day's allowance
  *
@@ -117,6 +118,8 @@ export interface Candidate {
   readonly subject: string | null;
   /** The thread is on The System's board, which takes no reply: this post is a spin off `act`, or it is not posted. */
   readonly mustSpin: boolean;
+  /** The back-off turned this reason into a reply to a player's post nobody answered (`backOff`): `quoting` and `act` are that post. Absent on every other candidate. */
+  readonly reaimed?: boolean;
 }
 
 /** The season and the window `successorStumbles` reads, with the two staff it turns on. */
@@ -297,6 +300,85 @@ export const dayRng = (day: string): (() => number) => seededRng(`kayfabb-pool:$
 /** The generator for a persona's sessions on a day (the chattier staff design), so a rerun draws the same visits. */
 export const sessionRng = (day: string, key: string): (() => number) => seededRng(`kayfabb-sessions:${day}:${key}`);
 
+/* ---------------------------------------------------------------------------------------------------------- back-off ---- */
+
+/** One of `pool_chains`'s objects: a post, its thread, how many staff posts in a row a reply to it would sit on, their authors, and the player's post nobody answered (null where none). */
+export interface Chain { readonly act: string; readonly thread: string; readonly depth: number; readonly authors: readonly string[]; readonly reaim: string | null }
+
+/**
+ * The odds a reason to quote a post of chain depth `depth` is kept: `keep` to the power `depth`, so a reply to a player (depth 0) is never backed off and each
+ * staff post in a row halves the odds at 0.5. A `keep` of 1 or more backs nothing off and 0 or less backs off every reason at depth 1 and deeper, so the setting's
+ * two ends are exact rather than a rounding of the power.
+ */
+export function keepOdds(depth: number, keep: number): number {
+  if (depth < 1 || keep >= 1) return 1;
+  if (keep <= 0) return 0;
+  return keep ** depth;
+}
+
+/** A persona and thread whose reasons were backed off: `reaimed` when the persona kept a re-aim there, else `dropped`; `depth` the deepest chain it backed off from. */
+export interface BackedOff { readonly staff: string; readonly thread: string; readonly depth: number; readonly outcome: 'reaimed' | 'dropped' }
+
+/**
+ * The back-off (the staff loop's design, sections 1 and 2): a core's reason to quote a post of chain depth `d` is kept with odds `keepOdds(d, keep)`. The draw is
+ * seeded on the day, the persona and the thread, so a rerun decides the same, the list's order does not matter, and a persona with three reasons in one thread gets one
+ * draw, not three chances. A reason not kept whose quoted post's chain names a `reaim` (a player's post nobody answered) becomes a reply to that post instead; one
+ * persona takes a re-aim at a post once, and where several personas would re-aim at the same post the one with the lowest seeded draw keeps it. The rest are left out.
+ *
+ * Left alone: a reason with no post to quote, a post with no chain or a chain of depth 0, a spin off The System's board (`mustSpin`: it opens a thread and answers
+ * nothing) and a `chain` trigger (the pull on a core outside a chain is itself the reason; the trigger is the staff loop's Task 4, so it is read as a string here).
+ * Returns the candidates in the order given, kept as they are, changed into a re-aim or left out, and a record of each persona and thread backed off. Pure.
+ */
+export function backOff(
+  cands: readonly Candidate[],
+  chains: readonly Chain[],
+  keep: number,
+  day: string,
+): { readonly kept: Candidate[]; readonly backedOff: BackedOff[] } {
+  // A post listed twice is read from its first entry.
+  const byAct = new Map<string, Chain>();
+  for (const c of chains) if (!byAct.has(c.act)) byAct.set(c.act, c);
+  const draws = new Map<string, number>();
+  const drawFor = (staff: string, thread: string | null) => {
+    const k = JSON.stringify([staff, thread]);
+    if (!draws.has(k)) draws.set(k, seededRng(`kayfabb-backoff:${day}:${staff}:${thread ?? ''}`)());
+    return draws.get(k)!;
+  };
+  // Each candidate: untouched, or not kept at the depth of its own quoted post, with the post it could be re-aimed at.
+  type Slot = { readonly c: Candidate; readonly depth?: number; readonly reaim?: string | null };
+  const slots: Slot[] = cands.map((c) => {
+    const chain = c.quoting === null ? undefined : byAct.get(c.quoting);
+    if (chain === undefined || chain.depth < 1 || c.mustSpin || (c.trigger as string) === 'chain') return { c };
+    if (drawFor(c.staff, c.thread) < keepOdds(chain.depth, keep)) return { c };
+    return { c, depth: chain.depth, reaim: chain.reaim };
+  });
+  // A persona's re-aims at one post collapse to its first; of the personas re-aiming at a post, the lowest seeded draw keeps it.
+  const reaimKey = (staff: string, post: string) => JSON.stringify([staff, post]);
+  const firstOf = new Map<string, Slot>();
+  const winner = new Map<string, { readonly staff: string; readonly n: number }>();
+  for (const s of slots) {
+    if (s.reaim == null || firstOf.has(reaimKey(s.c.staff, s.reaim))) continue;
+    firstOf.set(reaimKey(s.c.staff, s.reaim), s);
+    const n = seededRng(`kayfabb-reaim:${day}:${s.reaim}:${s.c.staff}`)();
+    const best = winner.get(s.reaim);
+    if (best === undefined || n < best.n) winner.set(s.reaim, { staff: s.c.staff, n });
+  }
+  const kept: Candidate[] = [];
+  const back = new Map<string, { staff: string; thread: string; depth: number; outcome: 'reaimed' | 'dropped' }>();
+  for (const s of slots) {
+    if (s.depth === undefined) { kept.push(s.c); continue; }
+    const k = JSON.stringify([s.c.staff, s.c.thread]);
+    const entry = back.get(k) ?? { staff: s.c.staff, thread: s.c.thread ?? '', depth: 0, outcome: 'dropped' as const };
+    entry.depth = Math.max(entry.depth, s.depth);
+    back.set(k, entry);
+    if (s.reaim != null && firstOf.get(reaimKey(s.c.staff, s.reaim)) === s && winner.get(s.reaim)?.staff === s.c.staff) {
+      kept.push({ ...s.c, quoting: s.reaim, act: s.reaim, subject: null, reaimed: true });
+      entry.outcome = 'reaimed';
+    }
+  }
+  return { kept, backedOff: [...back.values()] };
+}
+
 /* ------------------------------------------------------------------------------------------------------------- pick ---- */
 
 export interface PoolPick {
@@ -314,6 +396,8 @@ export interface PoolPick {
   readonly cardSlot: boolean;
   /** The pick's thread is on The System's board and it is the day's thread start: it spins off `act`. */
   readonly mustSpin: boolean;
+  /** The pick's candidate was re-aimed by the back-off: its prompt says why it is posting, and that the staff's own back-and-forth is not the subject. */
+  readonly reaimed: boolean;
 }
 
 /** What the pick reads of the pool's settings. */
@@ -378,6 +462,7 @@ export function pick(
     startThread: i === 0 && threadsLeft > 0,
     cardSlot: i < cardSlots,
     mustSpin: s.c.mustSpin,
+    reaimed: s.c.reaimed === true,
   }));
   return { picks, cardSlots };
 }

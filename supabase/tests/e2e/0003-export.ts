@@ -510,7 +510,7 @@ test('an instance exported and imported into a fresh database is the same instan
       -- A request that still waits (0424): a confer joins the queue staff_requests_open, which the export carries as it carries every table (the lapsed one above has left it).
       insert into staff_requests (request_act, thread, asker, staff, turn_act, ruling, office) select post_act, thread, (select character from acts where id = post_act), 'exp-boss', post_act, 'confer', 'boss' from pool_turns limit 1;
       -- A staff pitch (0495), no client's: the Boss's pitch for the last meeting, written as the thread and the post its turn wrote, so that its thread and post references round-trip with it.
-      insert into staff_pitches (meeting, staff, board, subject, interest, state, thread, post, ended_at) select (select max(id) from meetings), 'exp-boss', 'general', 'An exported pitch', 'exporting', 'written', thread, post_act, now() from pool_turns limit 1;
+      insert into staff_pitches (meeting, staff, board, subject, interest, source_kind, source_text, source_url, state, thread, post, ended_at) select (select max(id) from meetings), 'exp-boss', 'general', 'An exported pitch', 'exporting', 'feed', 'An exported headline', 'https://a.example/exported', 'written', thread, post_act, now() from pool_turns limit 1;
       -- Owed lines (0445), insert-only and no client's: one the Boss's staff run voiced (a debt and its payment) and one still owed (a debt and its place in the queue), carried by the export as every table is.
       perform pay_owed_line(owe_line('exp-boss', 'moveMet', t, null, null, null, '{"maker": "exp-boss"}'), 'Carried across.');
       perform owe_line('exp-boss', 'moveMet', t, null, null, null, '{"maker": "exp-boss"}');

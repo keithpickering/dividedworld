@@ -16,6 +16,7 @@ import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } f
 import { MOVE_KINDS } from '../system/moves.ts';
 import { DUTIES } from '../system/duties.ts';
 import { CONCESSION_MOST } from '../system/quiz.ts';
+import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
 import { PRONOUN_FORMS, STAFF_TOKENS, STOCK_LINE_KEYS, STOCK_LINE_TOKENS } from '../system/stock.ts';
@@ -1661,6 +1662,15 @@ function systemProblems(instance: Instance): string[] {
         if (!(POSTING_OFFICES as readonly string[]).includes(office)) out.push(`${who} has an office line for "${office}", which is not an office that posts (${POSTING_OFFICES.join(', ')})`);
         else if (!text(line)) out.push(`${who} has a blank office line for "${office}"`);
       }
+    }
+    /* How long it writes (staff voices design, section 3): `usual` one line for the prompt, `most` a whole number up to the engine's own bound, whatever the instance's postMaxLength. */
+    if (p.length !== undefined) {
+      const len: unknown = p.length;
+      // Whatever is no { usual, most } (null, a string, a number, a list) has neither field, so it fails both.
+      const l = (len ?? {}) as Record<string, unknown>;
+      const usualOk = typeof l['usual'] === 'string' && l['usual'].trim() !== '' && l['usual'].length <= 80 && !/[\r\n]/.test(l['usual']);
+      const mostOk = isWhole(l['most'], 100) && l['most'] <= CHATTER_WORDS_MOST;
+      if (!usualOk || !mostOk) out.push(`${who} has a length that fails: it is { usual, most }, \`usual\` one line of at most 80 characters and \`most\` a whole number from 100 to ${CHATTER_WORDS_MOST}`);
     }
     if (p.habits !== undefined) { const why = habitsProblem(p.habits); if (why) out.push(`${who} has habits that fail: ${why}`); }
     if (p.pronouns !== undefined) for (const why of pronounProblems(p.pronouns)) out.push(`${who} has pronouns that fail: ${why}`);

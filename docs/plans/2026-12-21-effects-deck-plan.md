@@ -226,6 +226,14 @@ The design's section 2, "The video clock". Read `tools/hype/camera.mjs` whole fi
   `beginFrame`. The element's `paused` reads as the page asked, and `play()` resolves.
 - **If a seek cannot finish while the page's virtual time is paused**, the task stops and tells the owner what it
   measured. It does not drop the option, and it does not swap in another approach.
+- *Amended 2026-12-21, the owner's answer to #2158*
+  (https://github.com/keithpickering/dividedworld/issues/2158#issuecomment-7911873363): pre-decoded frames; the
+  `--blink-settings` mouse; Range in `serve`; the visible video drawn in its own place in the page; the extra hooks
+  accepted. A seek never finished under paused virtual time, so the camera decodes each clip ahead with ffmpeg and
+  hands the page the frame for each film frame wherever it draws a held video (`drawImage`, `texImage2D`/
+  `texSubImage2D`, `createImageBitmap`, `createPattern`, and a visible `<video>`'s own place, keeping its transforms
+  and what is drawn over it), and the video reports film time. `setEmulatedMedia` ignores hover and pointer, so
+  `pointer: 'mouse'` is a launch flag. The camera's `serve` answers Range requests, so a served clip is seekable.
 
 Boundary: tools/hype/camera.mjs
 
