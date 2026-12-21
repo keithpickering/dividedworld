@@ -1752,6 +1752,14 @@ function systemProblems(instance: Instance): string[] {
       else if (w !== w.toLowerCase()) out.push(`scrubWords entry "${w}" is not lower case; the scrubber folds the text to lower case, so it could never match`);
     }
   }
+  // The pitch's source line is words a player reads, with the headline's link put where `{url}` stands: one line, short, `{url}` once.
+  if (sys.pitchSourceLine !== undefined) {
+    const t = sys.pitchSourceLine;
+    const tokens = typeof t === 'string' ? t.match(/\{[^}]*\}/g) ?? [] : [];
+    if (typeof t !== 'string' || /[\r\n]/.test(t) || t.length > 80 || tokens.length !== 1 || tokens[0] !== '{url}') {
+      out.push('system.pitchSourceLine is not one line of at most 80 characters that holds {url} once and no other {...} token');
+    }
+  }
   // A feed is fetched by the meeting: only over https, so nothing in between reads or rewrites what the Boss is told.
   if (Array.isArray(sys.feeds)) {
     for (const f of sys.feeds) {

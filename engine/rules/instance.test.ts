@@ -2433,6 +2433,15 @@ test('an instance no longer carries a calendar in its system content', () => {
   assert.deepEqual(instanceProblems({ ...good, system: { ...good.system, calendar: 5 } as never }).filter((p) => /calendar/.test(p)), []);
 });
 
+test('system.pitchSourceLine: left out is no problem; one line of at most 80 characters with {url} once and no other token is', () => {
+  const only = (i: Instance) => instanceProblems(i).filter((p) => p.includes('system.pitchSourceLine'));
+  assert.deepEqual(only(withSystem({})), []);
+  for (const ok of ['Source: {url}', '{url}', 'x'.repeat(75) + '{url}']) assert.deepEqual(only(withSystem({ pitchSourceLine: ok })), [], ok);
+  for (const bad of [5, null, '', 'Source:', '{board}', '{url} and {url}', 'Source: {url} {board}', 'Source:\n{url}', 'x'.repeat(76) + '{url}']) {
+    assert.equal(only(withSystem({ pitchSourceLine: bad as never })).length, 1, String(bad));
+  }
+});
+
 test('a roster persona\'s length is checked: one line of at most 80 characters, and a most from 100 to the engine\'s bound', () => {
   const withLength = (length: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, length } as never, bot] } }).filter((p) => p.includes(`"${boss.key}"`) && p.includes('length'));
   for (const ok of [undefined, { usual: 'a line or two', most: 300 }, { usual: 'x'.repeat(80), most: 100 }, { usual: 'memo', most: CHATTER_WORDS_MOST }]) assert.deepEqual(withLength(ok), [], JSON.stringify(ok));
