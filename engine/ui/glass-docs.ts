@@ -45,6 +45,16 @@ export function lazyScreen<C extends ComponentType<any>>(importer: () => Promise
   return { Component: Screen, preload: () => once() };
 }
 
+/**
+ * A screen whose route also waits for `more` (what an instance's words on it draw, the guide's pictures): the loader lands when the chunk and
+ * `more` have, so the screen opens whole, and resolves to the chunk. No `more` is the screen as it was. A `more` that fails does not fail the
+ * screen: what it would have fetched draws its own placeholder.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as lazyScreen's own signature
+export function withPreload<C extends ComponentType<any>>(screen: LazyScreen<C>, more?: Preload): LazyScreen<C> {
+  return { ...screen, preload: () => Promise.all([screen.preload(), Promise.resolve().then(() => more?.()).catch(() => undefined)]).then(([chunk]) => chunk) };
+}
+
 /** The chunk and the document side by side: the load lands when both have, and fails when either does. */
 async function beside<T>(preload: Preload, read: () => Promise<T>): Promise<T> {
   const [, doc] = await Promise.all([preload(), read()]);

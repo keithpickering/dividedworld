@@ -13,7 +13,7 @@
  * A `{{icon:<name>}}` is `icon`'s picture inside a span hidden from a screen reader, or nothing for a name it does not have; a list item
  * that opens with a drawn icon is a `kb-prose-icon-item`, which wears the icon where its bullet was (render.css).
  */
-import type { CSSProperties, ReactNode } from 'react';
+import { Component, type CSSProperties, type ReactNode } from 'react';
 import type { ScreenSettings } from '../data/api.ts';
 import { GlassLink } from '../glass/Link.tsx';
 import type { GuideAside } from '../types.ts';
@@ -64,6 +64,16 @@ function Inlines({ nodes, fill }: { readonly nodes: readonly Inline[]; readonly 
 /** A heading's level in the tag it is drawn as: `demote` levels down (the letter's `##` is a `###` inside a section), at most the sixth. */
 const tag = (level: number, demote: number): 'h2' | 'h3' | 'h4' | 'h5' | 'h6' => `h${Math.min(6, Math.max(2, level + demote))}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
+/**
+ * An instance's drawing is its own code, and it may load a piece late (a picture's chunk). If it throws while it renders, only it is lost: the
+ * figure stays, named by its alt text, and draws nothing, and the guide's words around it are not unmounted with the page.
+ */
+class AsideDrawing extends Component<{ readonly children: ReactNode }, { readonly failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError(): { failed: boolean } { return { failed: true }; }
+  override render(): ReactNode { return this.state.failed ? null : this.props.children; }
+}
+
 export function Blocks({ blocks, fill, demote = 0 }: { readonly blocks: readonly Block[]; readonly fill: Fill; readonly demote?: number }) {
   return (
     <>
@@ -99,7 +109,7 @@ export function Blocks({ blocks, fill, demote = 0 }: { readonly blocks: readonly
             const a = fill.aside?.(b.name);
             if (a === undefined) return null;
             const style = { '--kb-guide-aside-width': `${a.width.desktop}px`, '--kb-guide-aside-width-phone': `${a.width.phone}px` } as CSSProperties;
-            return <figure key={i} className="kb-guide-aside" role="img" aria-label={a.alt} style={style}><div className="kb-guide-aside-drawing" aria-hidden="true">{a.draw}</div></figure>;
+            return <figure key={i} className="kb-guide-aside" role="img" aria-label={a.alt} style={style}><div className="kb-guide-aside-drawing" aria-hidden="true"><AsideDrawing>{a.draw}</AsideDrawing></div></figure>;
           }
           case 'marker': {
             const drawn = fill.marker(b.name);

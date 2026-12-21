@@ -893,6 +893,12 @@ export interface GuideUi {
   readonly hints: Readonly<Record<string, string>>;
   /** The pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`. */
   readonly asides?: Readonly<Record<string, GuideAside>>;
+  /**
+   * What the guide's asides need fetched before the page's first render (a picture's own chunk, say), so they are drawn with it and the page
+   * does not fill in after. The guide's route awaits it beside the guide's own chunk (web/src/App.tsx); an aside's `draw` still works where
+   * nothing awaited it, drawing a placeholder until its piece lands.
+   */
+  readonly preload?: () => Promise<unknown>;
 }
 
 /**
