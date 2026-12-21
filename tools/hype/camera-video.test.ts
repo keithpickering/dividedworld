@@ -148,6 +148,26 @@ test('a second element of a clip already decoded, mounted during the film, plays
   });
 });
 
+/* A video whose page gives it another source mid-film (the haze swaps its loop's source between the wide and the narrow) loads it natively, which needs the film's time: the film goes on while it does. */
+test('a playing video given another source during the film loads it and plays it on the film\'s clock', { timeout: 90_000 }, async () => {
+  const NARROW = 'https://deck.example/narrow.vp9.webm';
+  const page = `<!doctype html><body><video id="v" muted loop src="${CLIP_URL}"></video><script>v.play();</script>`;
+  const cam = await openCamera({ url: dataUrl(page), css: { width: 320, height: 240 }, scale: 1, fps: 60, videos: 'film', serve: { ...serve, [NARROW]: { file: CLIP.replace('wide.vp9', 'narrow.vp9'), type: 'video/webm' } } });
+  try {
+    await cam.until('v.readyState >= 3', { timeout: 30_000 });
+    await cam.freeze();
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    await cam.evaluate(`v.src = ${JSON.stringify(NARROW)}; v.play();`);
+    let n = 0;
+    for (; n < 600 && !(await cam.evaluate('v.videoWidth === 442 && v.currentTime > 0')); n++) await cam.frame(true);
+    assert.ok(n < 600, 'the new source never came to play');
+    const t0 = (await cam.evaluate('v.currentTime')) as number;
+    for (let i = 0; i < 30; i++) await cam.frame(true);
+    const t1 = (await cam.evaluate('v.currentTime')) as number;
+    assert.ok(Math.abs(t1 - t0 - 0.5) <= 1 / 24, `on its new source the video moved ${t1 - t0} s in 30 frames, not 0.5`);
+  } finally { await cam.close(); }
+});
+
 test('no loop: a clip played into its end reports ended, paused, a pause and an ended event once each, and stays put', { timeout: 90_000 }, async () => {
   const page = `<!doctype html><body><video id="v" muted src="${CLIP_URL}"></video><script>
     window.ev = [];

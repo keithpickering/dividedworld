@@ -326,11 +326,12 @@ function installFilm(stepped) {
         if (r.clip && v.readyState >= 1 && v.duration > 0) live.push(v);
         /*
          * After the freeze, a video whose clip the camera is decoding is waited for, on the wall clock, since the film must not run ahead of
-         * its picture. One that does not know its source yet is loading natively, which moves only with the film's time (waiting for it here
-         * would hold that time still for good): it is skipped, as a browser's video asked to play before it has data does not move, and its
-         * clock starts when it is ready. Before the freeze a video that is not ready is skipped alike.
+         * its picture. One that does not know its source yet, or has been given another (the haze swaps its loop's), is loading natively,
+         * which moves only with the film's time (waiting for it here would hold that time still for good): it is skipped, as a browser's video
+         * asked to play before it has data does not move, and its clock starts when it is ready. Before the freeze a video that is not ready
+         * is skipped alike.
          */
-        else if (virtual && r.src && !v.error) waiting.push(r.src); else if (r.asked) r.at = now;
+        else if (virtual && r.src && !r.clip && r.src === v.currentSrc && !v.error) waiting.push(r.src); else if (r.asked) r.at = now;
       }
       if (waiting.length > 0) return { waiting, need: [] };
       const need = [];
