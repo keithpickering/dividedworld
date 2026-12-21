@@ -18,8 +18,10 @@ the log true.
 it publishes the web build, so the two may share a release. A web build from before PR 3 ignores the new keys. No
 setting changes.
 
-**Numbers.** The migration is `0504`, above main's newest (`0503_first_members.sql`). If main has moved past it, the build
-renumbers it and lays its test under the new number by an amendment, and that PR waits on the owner.
+**Numbers.** The migration is `0506`. Main's newest is `0503_first_members.sql`, and open PR #1978 holds 0504 and 0505,
+so PR 2's build starts after #1978 has merged. PRs 1 and 3 add no migration, and PR 1 may start at once. If main has
+passed 0505 when PR 2's build begins, the build renumbers the migration above main's newest and lays its tests under the
+new number by an amendment, and that PR waits on the owner.
 
 **The layers.** All engine, with the web client's read. **The masks.** One added value, `visit_opened`, read from a
 public Act; nothing says why a visit did not open (design, section 4). **Ways out.** No state is added.
@@ -67,7 +69,7 @@ Acceptance: `engine/ui/cards/report-backfire.acceptance.test.tsx`
 Model: sonnet
 PR: 2, after none
 
-**Files:** `supabase/migrations/0504_report_visit_opened.sql` (new), `supabase/tests/0504-report-visit-opened.sql` (the
+**Files:** `supabase/migrations/0506_report_visit_opened.sql` (new), `supabase/tests/0506-report-visit-opened.sql` (the
 builder's tests), `supabase/tests/0124-log-page.sql` (it compares the page's reports and appeals with fixed column
 lists), `supabase/tests/0305-veil-sweep.sql` and any other sweep that lists these columns.
 
@@ -75,7 +77,7 @@ lists), `supabase/tests/0305-veil-sweep.sql` and any other sweep that lists thes
 copied whole from `0485_trade_reads.sql`, with only its `rp` and `ap` lists changed. The build first checks that no later
 migration redefines either.
 
-Boundary: supabase/migrations/0504_report_visit_opened.sql
+Boundary: supabase/migrations/0506_report_visit_opened.sql
 
 Spec:
 
@@ -94,7 +96,7 @@ Spec:
 - A player reads only their own characters' reports, and `anon` can read neither `my_reports` nor `log_page` `[holds]`.
 - No key says why a visit did not open. `refund` is null for a backfire `[holds]`.
 
-Acceptance: `supabase/tests/0504-report-visit-opened.acceptance.sql`, `supabase/tests/0504-report-visit-opened.holds.acceptance.sql`
+Acceptance: `supabase/tests/0506-report-visit-opened.acceptance.sql`, `supabase/tests/0506-report-visit-opened.holds.acceptance.sql`
 
 ## Task 3. The log says no visit opened
 
