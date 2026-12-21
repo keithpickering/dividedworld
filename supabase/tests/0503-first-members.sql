@@ -21,6 +21,27 @@ create function pg_temp.payload(first_members jsonb) returns jsonb language sql 
       'moves', jsonb_build_array(jsonb_build_object('key', 'nameSuccessor', 'structural', true)),
       'demands', jsonb_build_array(jsonb_build_object('key', 'postsOnBoard'))) || coalesce(first_members, '{}'::jsonb)) $$;
 
+-- Case: the current Boss is never a row (0445: "the Boss's own office is the season's and is never a row"). This block runs first on purpose: each file starts on a clone
+-- whose only season (the fixtures' season 1) has no Boss yet, so the first seed_instance here is a true fresh seed, and a later one is a reseed.
+-- Each of the seating's two guards is pinned alone: (A) `k is distinct from firstBoss` is the only one that keeps a fresh seed's firstBoss out, since the season has no Boss
+-- until the seed sets it after the seating; (B) `not exists (open season with boss = k)` is the only one that keeps the sitting Boss out when the payload names another firstBoss.
+do $$
+begin
+  if exists (select 1 from seasons where ends_at is null and boss is not null) then raise exception 'the clone does not start with a Boss-less season'; end if;
+  -- Fresh seed (guard A alone): firstMembers names the payload's own firstBoss, and no season has a Boss yet.
+  perform seed_instance(pg_temp.payload(jsonb_build_object('firstMembers', jsonb_build_array('mb-boss'))));
+  if pg_temp.rows('mb-boss') is distinct from '' then raise exception 'a fresh seed seated its firstBoss as a member: %', pg_temp.rows('mb-boss'); end if;
+  if pg_temp.office('mb-boss') is distinct from 'boss' then raise exception 'the fresh seed''s Boss is not boss now: %', pg_temp.office('mb-boss'); end if;
+  -- Reseed naming the same Boss again: still no row.
+  perform seed_instance(pg_temp.payload(jsonb_build_object('firstMembers', jsonb_build_array('mb-boss'))));
+  if pg_temp.rows('mb-boss') is distinct from '' or pg_temp.office('mb-boss') is distinct from 'boss' then raise exception 'a reseed moved the Boss: % / %', pg_temp.rows('mb-boss'), pg_temp.office('mb-boss'); end if;
+  -- Reseed whose firstBoss is another persona (guard B alone): mb-boss still sits, the payload's firstBoss is not it, and firstMembers names it.
+  perform seed_instance(pg_temp.payload(jsonb_build_object('firstBoss', 'mb-two', 'firstMembers', jsonb_build_array('mb-boss'))));
+  if (select boss from seasons where ends_at is null) is distinct from 'mb-boss' then raise exception 'the reseed moved the sitting Boss: %', (select boss from seasons where ends_at is null); end if;
+  if pg_temp.rows('mb-boss') is distinct from '' then raise exception 'the sitting Boss was seated as a member: %', pg_temp.rows('mb-boss'); end if;
+  if pg_temp.office('mb-boss') is distinct from 'boss' then raise exception 'the sitting Boss is not boss now: %', pg_temp.office('mb-boss'); end if;
+end $$;
+
 do $$
 declare said text;
 begin
@@ -40,19 +61,6 @@ begin
     said := sqlerrm;
   end;
   if said !~ 'firstMembers names mb-nobody, which no persona in the seed''s roster is' then raise exception 'wrong words: %', said; end if;
-end $$;
-
--- Case: the current Boss is never a row (0445: "the Boss's own office is the season's and is never a row"). A fresh seed whose firstMembers names its own firstBoss
--- seats nobody: no row for it, and staff_office_now still gives boss.
-do $$
-declare before_rows text; first_rows text;
-begin
-  perform seed_instance(pg_temp.payload(jsonb_build_object('firstMembers', jsonb_build_array('mb-boss'))));
-  if pg_temp.rows('mb-boss') is distinct from '' then raise exception 'the Boss was seated as a member: %', pg_temp.rows('mb-boss'); end if;
-  if pg_temp.office('mb-boss') is distinct from 'boss' then raise exception 'the Boss is not boss now: %', pg_temp.office('mb-boss'); end if;
-  -- A reseed with the Boss named again (the season's boss now set) still writes nothing for it.
-  perform seed_instance(pg_temp.payload(jsonb_build_object('firstMembers', jsonb_build_array('mb-boss'))));
-  if pg_temp.rows('mb-boss') is distinct from '' or pg_temp.office('mb-boss') is distinct from 'boss' then raise exception 'a reseed moved the Boss: % / %', pg_temp.rows('mb-boss'), pg_temp.office('mb-boss'); end if;
 end $$;
 
 -- Case: a second run of the same payload writes no second row; a persona benched before and then named stays benched with no new row.
