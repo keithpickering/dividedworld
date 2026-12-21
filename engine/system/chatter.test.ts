@@ -1240,6 +1240,7 @@ test('sourceLine: the template with its {url} replaced, and null where there is 
   const link400 = 'https://a.example/' + 'x'.repeat(400 - 'https://a.example/'.length);
   assert.equal(sourceLine('Source: {url}', link400)?.length, 408);
   assert.equal(sourceLine('y'.repeat(81) + '{url}', link400), null, 'a result over SOURCE_LINE_MOST');
+  assert.equal(sourceLine('y'.repeat(80) + '{url}', link400)?.length, SOURCE_LINE_MOST, 'a result of exactly SOURCE_LINE_MOST is a line');
   assert.equal(sourceLine('Source: {url}', 'https://a.example/a$&b'), 'Source: https://a.example/a$&b', 'no replacement pattern is read');
 });
 
@@ -1258,6 +1259,17 @@ test('repairPitch: reserve takes room from the words, at a sentence, and names t
   const pass = repairPitch({ decision: 'write', title: 'T', words: 'Short.', reason: '' }, { ...PITCH_LIMITS, reserve: 60 });
   assert.deepEqual(pass.ok && pass.answer, { decision: 'write', title: 'T', words: 'Short.' });
   assert.deepEqual(pass.trims, []);
+});
+
+test('repairPitch: a reserve that leaves the words no room refuses the write, never a blank post or a bound below zero', () => {
+  const raw = { decision: 'write', title: 'T', words: 'One sentence here. Another sentence follows it.', reason: '' };
+  for (const reserve of [PITCH_LIMITS.postMaxLength, PITCH_LIMITS.postMaxLength + 60]) {
+    const r = repairPitch(raw, { ...PITCH_LIMITS, reserve });
+    assert.deepEqual([r.ok, !r.ok && r.why], [false, 'words has no room left beside the reserve'], String(reserve));
+  }
+  const one = repairPitch(raw, { ...PITCH_LIMITS, reserve: PITCH_LIMITS.postMaxLength - 1 });
+  assert.deepEqual(one.ok && one.answer.decision === 'write' && one.answer.words, 'O');
+  assert.deepEqual(repairPitch({ decision: 'pass', reason: 'Not mine.' }, { ...PITCH_LIMITS, reserve: PITCH_LIMITS.postMaxLength + 60 }), repairPitch({ decision: 'pass', reason: 'Not mine.' }, PITCH_LIMITS));
 });
 
 test('a pitch prompt with a source url says the board adds the link, once, and never shows the url', () => {

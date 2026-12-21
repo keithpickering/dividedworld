@@ -2436,7 +2436,7 @@ test('system.pitchSourceLine: left out is no problem; one line of at most 80 cha
   const only = (i: Instance) => instanceProblems(i).filter((p) => p.includes('system.pitchSourceLine'));
   assert.deepEqual(only(withSystem({})), []);
   for (const ok of ['Source: {url}', '{url}', 'x'.repeat(75) + '{url}']) assert.deepEqual(only(withSystem({ pitchSourceLine: ok })), [], ok);
-  for (const bad of [5, null, '', 'Source:', '{url} and {url}', 'Source: {url} {board}', 'Source:\n{url}', 'x'.repeat(76) + '{url}']) {
+  for (const bad of [5, null, '', 'Source:', '{board}', '{url} and {url}', 'Source: {url} {board}', 'Source:\n{url}', 'x'.repeat(76) + '{url}']) {
     assert.equal(only(withSystem({ pitchSourceLine: bad as never })).length, 1, String(bad));
   }
 });

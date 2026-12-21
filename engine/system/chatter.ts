@@ -866,6 +866,8 @@ export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: num
   // The room the board's source line takes is the caller's `reserve`; anything but a whole number from 0 is no room.
   const reserve = typeof limits.reserve === 'number' && Number.isInteger(limits.reserve) && limits.reserve > 0 ? limits.reserve : 0;
   const wordsMost = Math.min(limits.postMaxLength, CHATTER_WORDS_MOST) - reserve;
+  // A reserve that takes the whole post leaves nothing to cut to: a write with no words cannot be repaired without inventing them, so it is refused, and the caller chooses whether to ask for less room.
+  if (wordsMost < 1) return no('words has no room left beside the reserve');
   if (words.length > wordsMost) {
     const cut = cutAtSentence(words, wordsMost);
     trim('words', `maxLength(${wordsMost})`, words.length, cut.length);
