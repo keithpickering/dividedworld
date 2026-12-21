@@ -11,9 +11,10 @@
  * The rules a persona cannot loosen are the game's (CLAUDE.md), written here as the Boss would
  * need them said: it never knows who is behind a mask, it reads only the digest of public play,
  * its free text is shown and never acted on, and a real argument is deflated, never joined. The
- * tone passage (`TONE`) lets a persona be mean and crude, and keeps the floor (the staff voices
- * design, section 1): the never-amplify list, no real people, no slurs, and meanness that lands
- * on a mask and on what the mask did on the board, never on the person behind it.
+ * tone passage (`TONE`) lets a persona be mean and crude, and says the floor under that (the staff
+ * voices design, section 1): no slurs, the never-amplify subjects off limits, and meanness that
+ * lands on a mask and on what the mask did on the board, never on the person behind it. No real
+ * people and no side in a real argument stay where they were, in the premises and answer rules.
  *
  * The frame is Gabe's forum (the rehearsal patch design, section 2): Gabe made the staff out of
  * Personality Cores, and the Boss, the Mod Bots and the members work his board for him. Nothing
