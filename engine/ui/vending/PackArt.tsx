@@ -14,8 +14,11 @@
  * crimps and prints nothing but the count, and a relief, when given, lights it (`PackLight`). The torn parts cut that picture along the tear line alone.
  *
  * Its size is `--kb-pack-w` (86px by default, a card slot's); every measure is a share of it, as a card's are of `--kb-pc-w`.
+ * `width` is also which copy of the art is asked for (art-sources.ts): a caller that sizes the pack by `style` gives the widest it is drawn at.
+ * `PackLight` reads the full picture whatever the width: it decodes it once a page, at the pack's box size.
  */
 import type { CSSProperties } from 'react';
+import { artImageSet, artSources } from '../cards/art-sources.ts';
 import type { PackArtLook } from '../cards/types.ts';
 import { PackLight } from './packLight.ts';
 import './pack.css';
@@ -24,7 +27,7 @@ export interface PackArtProps {
   readonly name: string;
   /** How many cards it holds, said on the wrapper ("5 CARDS"). */
   readonly count: number;
-  readonly art?: Pick<PackArtLook, 'color' | 'ink'> & Partial<Pick<PackArtLook, 'canvas' | 'mark' | 'picture' | 'relief'>>;
+  readonly art?: Pick<PackArtLook, 'color' | 'ink'> & Partial<Pick<PackArtLook, 'canvas' | 'canvasSet' | 'mark' | 'picture' | 'pictureSet' | 'relief'>>;
   readonly part?: 'whole' | 'opened' | 'top';
   /** The pack's width in px; the wrapper is a half as tall again. */
   readonly width?: number;
@@ -36,13 +39,13 @@ export function PackArt({ name, count, art, part = 'whole', width = 86, classNam
   const vars = {
     '--kb-pack-w': `${width}px`,
     ...(art ? { '--kb-pack-color': art.color, '--kb-pack-ink': art.ink } : {}),
-    ...(art?.canvas ? { '--kb-pack-canvas': `url("${art.canvas}")` } : {}),
+    ...(art?.canvas ? { '--kb-pack-canvas': artImageSet(art.canvas, art.canvasSet, width) } : {}),
     ...style,
   } as CSSProperties;
   if (art?.picture) {
     return (
       <span className={`kb-pack${className ? ` ${className}` : ''}`} data-part={part} data-kb-pictured="" aria-hidden="true" data-kb-art style={vars}>
-        <img className="kb-pack-picture" src={art.picture} alt="" draggable={false} decoding="async" />
+        <img className="kb-pack-picture" {...artSources(art.picture, art.pictureSet, width)} alt="" draggable={false} decoding="async" />
         <span className="kb-pack-count" data-kb-text={`${count} cards`} />
         {art.relief ? <PackLight picture={art.picture} relief={art.relief} part={part} /> : null}
       </span>

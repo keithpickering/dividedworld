@@ -53,6 +53,26 @@ describe('a pack with no picture', () => {
   });
 });
 
+describe('a pack\'s art with smaller copies', () => {
+  const copies = [{ src: '/p3.webp', width: 324 }] as const;
+
+  test('a picture with no width given is sized for the 86px a pack is by default, and its light reads the full picture', () => {
+    const root = drawn({ ...base, picture: '/pack.webp', pictureSet: copies, relief: '/relief.webp' });
+    const img = root.querySelector('img.kb-pack-picture')!;
+    expect(img).toHaveAttribute('sizes', '86px');
+    expect(img).toHaveAttribute('srcset', '/p3.webp 324w, /pack.webp 1080w');
+    expect(root.querySelector('canvas.kb-pack-light')).toHaveAttribute('data-picture', '/pack.webp');
+  });
+
+  test('with no copies a picture has no srcset or sizes, and a canvas is a plain url()', () => {
+    const img = drawn({ ...base, picture: '/pack.webp' }).querySelector('img.kb-pack-picture')!;
+    expect(img).not.toHaveAttribute('srcset');
+    expect(img).not.toHaveAttribute('sizes');
+    cleanup();
+    expect(drawn({ ...base, canvas: '/foil.webp' }).style.getPropertyValue('--kb-pack-canvas')).toBe('url("/foil.webp")');
+  });
+});
+
 test('each part sets data-part, pictured or not', () => {
   for (const art of [base, { ...base, picture: '/pack.webp' }]) {
     for (const part of ['whole', 'opened', 'top'] as const) {

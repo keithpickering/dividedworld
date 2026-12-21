@@ -12,7 +12,7 @@ import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Alignment, Quadrant, Span } from '../rules/types.ts';
 import type { Stance } from '../system/recap.ts';
-import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
+import type { ArtCopy, CardArt, CardUi, PackArtLook } from './cards/types.ts';
 import type { Alert, TrophySprite } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
 import type { TipKey } from './tips/keys.ts';
@@ -778,9 +778,10 @@ export interface InstanceUi {
    * The instance's look for a card's back (`PostcardBack`), each a URL the bundler resolved. `mark` is drawn at the center of the
    * back's crossed bands; without it the back is the bands alone. `canvas` is a picture for the back, a canvas as a card's is
    * (specs/card-art.md); a back with its picture draws that, and no mark over it. Both are the instance's, never a card's, and
-   * every card has the same back, so a back still says nothing about the card it is.
+   * every card has the same back, so a back still says nothing about the card it is. `canvasSet` is a raster picture's smaller
+   * copies, as a card's art has (`CardArt.canvasSet`).
    */
-  readonly cardBack?: { readonly mark: string; readonly canvas?: string };
+  readonly cardBack?: { readonly mark: string; readonly canvas?: string; readonly canvasSet?: readonly ArtCopy[] };
   /**
    * The instance's throbber, the picture in the toolbar's corner box (engine/ui/frame/Throbber.tsx): a URL the bundler resolved for one
    * image of `frames` square frames side by side, frame 0 the one shown at rest. While a page opens the frames step round in one second.

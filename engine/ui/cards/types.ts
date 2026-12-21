@@ -492,6 +492,12 @@ export interface ConfigFormProps {
  * the play form draw. It is the instance's art, the one place a card's color is written, so a screen
  * never names one (tools/check-ui-tokens.mjs).
  */
+/** A smaller copy of a raster art: its URL, as the bundler resolved it, and its width in px (docs/plans/2026-12-19-art-copies-design.md, 2.5). */
+export interface ArtCopy {
+  readonly src: string;
+  readonly width: number;
+}
+
 export interface CardArt {
   /** The card's color, for its border, its glow and its fill: any CSS color. */
   readonly color: string;
@@ -502,6 +508,8 @@ export interface CardArt {
    * (specs/card-art.md). It is decoration: the card's name and rules say the rest.
    */
   readonly canvas: string;
+  /** Smaller copies of a raster `canvas`, so a screen draws it from the smallest that covers the card's width (art-sources.ts). An SVG has none. */
+  readonly canvasSet?: readonly ArtCopy[];
   /** The mark: a square SVG drawn to read at 18px, a URL the bundler resolved. */
   readonly mark: string;
   /** Who made the art, from its manifest, said on the sheet's foot line: "Art · <credit>". */
@@ -515,6 +523,8 @@ export interface PackArtLook extends Omit<CardArt, 'canvas'> {
   readonly canvas?: string;
   /** The whole pack, 1080 by 1680 on a transparent ground: its outline is the pack's, and the engine prints only the count on it. */
   readonly picture?: string;
+  /** Smaller copies of `picture`, as `canvasSet` is of a canvas. */
+  readonly pictureSet?: readonly ArtCopy[];
   /** The picture's relief, 540 by 840: which way the film faces, for the page's light. Only with `picture`. */
   readonly relief?: string;
 }
