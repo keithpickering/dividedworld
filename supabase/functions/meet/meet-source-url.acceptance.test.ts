@@ -182,7 +182,7 @@ test('with two feeds the Nth item shown is the one the pitch names, and its link
   const shown = await hold(TWO, bodies, undefined);
   const order = [...shown.first.matchAll(/^- \[f(\d+)\] (.*)$/gm)].map((m) => [`f${m[1]}`, m[2]]);
   assert.deepEqual(order, [['f1', 'A one'], ['f2', 'B one'], ['f3', 'A two'], ['f4', 'B two']]);
-  const links: Record<string, string | null> = { f1: 'https://a.example/1', f2: 'https://b.example/1', f3: 'https://a.example/2', f4: null };
+  const links: Record<string, string | undefined> = { f1: 'https://a.example/1', f2: 'https://b.example/1', f3: 'https://a.example/2', f4: undefined };
   const titles: Record<string, string> = { f1: 'A one', f2: 'B one', f3: 'A two', f4: 'B two' };
   for (const f of ['f1', 'f2', 'f3', 'f4']) {
     const r = await hold(TWO, bodies, { ...PITCH, source: f });
