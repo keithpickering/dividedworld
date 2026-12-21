@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { EXCERPT_WORDS } from './excerpt.ts';
 import { READ_WORDS, readThread, type ReadCandidate, type ReadPost, type ThreadReadResult } from './read.ts';
 import { testSystem } from '../rules/test-system.ts';
-import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, sourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
+import { parse } from '../bbcode/parse.ts';
+import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, sourceLine, withSourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
 import { personaPrompt } from './prompt.ts';
 import { noteMost } from './memory.ts';
 import { PRONOUN_PRESETS, type PronounSet } from '../rules/pronouns.ts';
@@ -1383,3 +1384,59 @@ test('a pitch prompt with a source url says the board adds the link, once, and n
     for (const wordsMost of [0, 1.5, Number.NaN, -300]) assert.deepEqual(ok({ words }, { postMaxLength: 20_000, wordsMost }).trims, [], String(wordsMost));
   });
 }
+
+// ---- #2208 F7: a tag the words leave open never takes the source line ----
+const F7_LINK = 'https://a.example/1';
+const F7_LINE = `Source: ${F7_LINK}`;
+const F7_AUTOLINK = { type: 'autolink', href: F7_LINK, text: F7_LINK };
+
+test('withSourceLine: words that leave no tag open get a blank line and the line, unchanged', () => {
+  for (const words of ['Opening.', '[b]Bold[/b] words.', 'An unclosed [code]literal is text', 'See [url=https://b.example]this[/url].']) {
+    assert.equal(withSourceLine(words, F7_LINE, 20_000), `${words}\n\n${F7_LINE}`, words);
+  }
+});
+
+test('withSourceLine: a tag the words leave open is closed, so the line is the post\'s last top-level words and its link is its own', () => {
+  const cases: [string, string][] = [
+    ['[url=https://b.example]x', '[/url]'], ['[quote]hm', '[/quote]'], ['[b]x', '[/b]'], ['[spoiler]x', '[/spoiler]'], ['[ispoiler]x', '[/ispoiler]'],
+    ['[list][*]a', '[/list]'], ['[color=red]x', '[/color]'], ['[quote][b]x', '[/b][/quote]'], ['A sentence. [i]Then [u]two', '[/u][/i]'],
+  ];
+  for (const [words, closers] of cases) {
+    const body = withSourceLine(words, F7_LINE, 20_000);
+    assert.equal(body, `${words}${closers}\n\n${F7_LINE}`, words);
+    const tree = parse(body);
+    assert.deepEqual(tree.at(-1), F7_AUTOLINK, `${words}: the last top-level node is the link`);
+    assert.deepEqual(tree.at(-2), { type: 'text', text: '\n\nSource: ' }, `${words}: the line's words are top-level`);
+  }
+});
+
+test('withSourceLine: a closer the board would show as text is never written', () => {
+  // `[url]` around words that are no address is text, and its closer would be too: the words read the same without it.
+  assert.equal(withSourceLine('See [url]this', F7_LINE, 20_000), `See [url]this\n\n${F7_LINE}`);
+  const body = withSourceLine('[b]See [url]this', F7_LINE, 20_000);
+  assert.equal(body, `[b]See [url]this[/b]\n\n${F7_LINE}`);
+  assert.deepEqual(parse(body).at(-1), F7_AUTOLINK);
+});
+
+test('withSourceLine: a template with words after its link still ends the post, outside any tag', () => {
+  const line = `Read ${F7_LINK} for more.`;
+  const body = withSourceLine('[quote]hm', line, 20_000);
+  assert.equal(body, `[quote]hm[/quote]\n\n${line}`);
+  assert.deepEqual(parse(body).slice(-3), [{ type: 'text', text: '\n\nRead ' }, F7_AUTOLINK, { type: 'text', text: ' for more.' }]);
+});
+
+test('withSourceLine: where the closers leave the post over its limit, the words go alone and whole', () => {
+  const words = '[b]x';
+  const fits = `${words}[/b]\n\n${F7_LINE}`;
+  assert.equal(withSourceLine(words, F7_LINE, fits.length), fits, 'exactly at the limit');
+  assert.equal(withSourceLine(words, F7_LINE, fits.length - 1), words, 'one over');
+  assert.equal(withSourceLine('Plain.', F7_LINE, `Plain.\n\n${F7_LINE}`.length), `Plain.\n\n${F7_LINE}`, 'no closer, no extra room asked');
+});
+
+test('withSourceLine: a line the words would still swallow once closed is left off', () => {
+  // The line's own bracket finishes a tag the words began: no closer mends that, so the post keeps its words and has no line.
+  const line = 'Source: https://a.example/x]';
+  const words = 'Words [quote=';
+  assert.notDeepEqual(parse(`${words}\n\n${line}`).slice(-2), parse(line).slice(-2), 'the poison is live: the plain join changes how the line reads');
+  assert.equal(withSourceLine(words, line, 20_000), words);
+});
