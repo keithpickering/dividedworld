@@ -15,9 +15,12 @@
   - It never says "The System". A player reads "the Boss", "the staff" and "the game".
   - "The actual rules" is real moderation and is written plainly, with no persona and no jokes.
   - No Markdown headings above the second level start a section; each second-level heading is a section and an anchor.
+  - An aside is the instance's picture named in ui/polaroid/asides.tsx, and its alt text is the guide's words.
 -->
 
 ## Introduction
+
+<!-- kayfabb:aside gabe-beach -->
 
 Welcome to Divided World. After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it's been worth the wait. I wrote this guide to help explain how things work around here. If you're on this page, it's because you're a real Gamer and you want The Goods—so I'll cut to the chase.
 
