@@ -5,14 +5,18 @@
  *
  * A `when` block (a passage under `<!-- kayfabb:if system-on -->` or `system-off`) is drawn as its blocks while the instance's switch matches, and as nothing otherwise.
  *
+ * An aside (`{ t: 'aside' }`) is the fill's `GuideAside` of that name, or nothing: one `figure` named for a screen reader by the instance's alt
+ * text, holding the instance's drawing hidden from it, with the two widths as custom properties the guide's CSS places it by.
+ *
  * A marker is drawn by `marker`, which the screen gives (engine/ui/guide/markers.tsx), and a `{{setting:<path>}}` by `settingText`
  * against the live settings: a path it cannot say is a dash, never a number made up, and tools/check-guide.mjs refuses the path at build.
  * A `{{icon:<name>}}` is `icon`'s picture inside a span hidden from a screen reader, or nothing for a name it does not have; a list item
  * that opens with a drawn icon is a `kb-prose-icon-item`, which wears the icon where its bullet was (render.css).
  */
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { ScreenSettings } from '../data/api.ts';
 import { GlassLink } from '../glass/Link.tsx';
+import type { GuideAside } from '../types.ts';
 import { settingText, type Block, type Inline } from './markdown.ts';
 import './render.css';
 
@@ -24,6 +28,8 @@ export interface Fill {
   readonly marker: (name: string) => ReactNode;
   /** The instance's prose icon of this name (`InstanceUi.proseIcons`); none, or nothing returned, draws no icon. */
   readonly icon?: (name: string) => ReactNode;
+  /** The instance's aside of this name; none, or undefined returned, draws nothing. */
+  readonly aside?: (name: string) => GuideAside | undefined;
 }
 
 export const DASH = '—';
@@ -88,6 +94,12 @@ export function Blocks({ blocks, fill, demote = 0 }: { readonly blocks: readonly
             /* Drawn only while the setting says so; while it is not a boolean (settings not loaded) neither passage is. No wrapper: the blocks are the section's own. */
             const on = fill.settings.systemEnabled;
             return on === (b.system === 'on') && typeof on === 'boolean' ? <Blocks key={i} blocks={b.blocks} fill={fill} demote={demote} /> : null;
+          }
+          case 'aside': {
+            const a = fill.aside?.(b.name);
+            if (a === undefined) return null;
+            const style = { '--kb-guide-aside-width': `${a.width.desktop}px`, '--kb-guide-aside-width-phone': `${a.width.phone}px` } as CSSProperties;
+            return <figure key={i} className="kb-guide-aside" role="img" aria-label={a.alt} style={style}><div className="kb-guide-aside-drawing" aria-hidden="true">{a.draw}</div></figure>;
           }
           case 'marker': {
             const drawn = fill.marker(b.name);

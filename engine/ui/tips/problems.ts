@@ -4,13 +4,14 @@
  * welcome letter is text; the licensing names an https source and has terms; the code of conduct has a positive whole version and sections with unique keys, each with a title and text; `copy.marketName` and `copy.tradingPostName` are each text of 1 to 20 characters; `copy.marquees`, when given, is a non-empty list of names of 1 to 20 characters; `copy.badges`, when given, is a non-empty list of pairs of two words of 12 characters between them; the front door names only cast
  * members, reactions and ranks the instance has, and cards with a `CardUi`, each play landing where it sits by its card's own `canApply`; a card's `sounds`, when it names any, are keys of the instance's `sounds.slots`; and a card's `cue`, when it has one, has words of at most six, and a gesture the engine draws (`CUE_GESTURES`). Pure, so the self-test can plant each defect; the build runs it
  * against the real instance (instances/divided-world/ui/index.test.tsx). Every `{{icon:<name>}}` the front door's note or the Strategy Guide
- * names is one of the instance's `proseIcons`.
+ * names is one of the instance's `proseIcons`; every aside the Strategy Guide names is one of its `guide.asides`, each with alt text and
+ * two positive widths; and the welcome letter names no aside (a letter draws none).
  */
 import type { Instance } from '../../rules/types.ts';
 import type { CardEffect, CardRules, CardTarget } from '../../rules/cards.ts';
 import { parse } from '../../bbcode/parse.ts';
 import { visibleWalk } from '../../bbcode/visible.ts';
-import { MAP, type ClassMarks, type FrontDoorPost, type InstanceUi } from '../types.ts';
+import { MAP, type ClassMarks, type FrontDoorPost, type GuideAside, type InstanceUi } from '../types.ts';
 import type { CardPlay, CardUi } from '../cards/types.ts';
 import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
@@ -24,7 +25,7 @@ import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
 import { contentOf, type Attachment } from '../../rules/anchor.ts';
 import { frontDoorId } from '../front-door/ids.ts';
 import { MOST_POST_PLAYS } from '../front-door/moments.ts';
-import { iconNames, parse as parseProse } from '../guide/markdown.ts';
+import { asideNames, iconNames, parse as parseProse } from '../guide/markdown.ts';
 import { absolutePictures, absoluteSrc, CHECK_ORIGIN, writtenSrc } from '../front-door/pictures.ts';
 
 /** The longest a marquee name may be: the sign's width at 390px. */
@@ -120,6 +121,7 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
   if (typeof on.letter !== 'string' || on.letter.trim() === '') out.push('the onboarding has no letter');
   out.push(...frontDoorProblems(ui, instance));
   out.push(...proseIconProblems(ui));
+  out.push(...asideProblems(ui));
   out.push(...classLookProblems(ui.classLooks, instance));
   /* A card's `sounds` are keys of the instance's own sound slots, so a typo fails the build and not a play (docs/plans/2026-11-17-sound-preload-design.md). */
   const slotKeys = new Set((ui.sounds?.slots ?? []).map((s) => s.key));
@@ -386,6 +388,30 @@ function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<Inst
   for (const [where, md] of prose) {
     if (typeof md !== 'string') continue;
     for (const name of iconNames(parseProse(md))) if (!has(name)) out.push(`${where} names the icon "${name}", which the instance's proseIcons do not have`);
+  }
+  return out;
+}
+
+/**
+ * The Strategy Guide's asides held to the instance (an `asides` that is not a plain object holds none): every aside the guide names is one `guide.asides` holds (own keys, so `constructor` is not),
+ * and every aside held, named or not, has alt text and two widths that are finite numbers above zero (one problem however many are bad).
+ */
+function asideProblems(ui: Partial<Pick<InstanceUi, 'guide'>> & Pick<InstanceUi, 'onboarding'>): string[] {
+  const out: string[] = [];
+  const held: Record<string, unknown> = typeof ui.guide?.asides === 'object' && ui.guide.asides !== null && !Array.isArray(ui.guide.asides) ? ui.guide.asides : {};
+  if (typeof ui.guide?.markdown === 'string') {
+    for (const name of asideNames(parseProse(ui.guide.markdown))) if (!Object.hasOwn(held, name)) out.push(`the Strategy Guide names the aside "${name}", which the instance's guide.asides do not have`);
+  }
+  /* A letter draws no aside (markers.tsx's Letter), and /welcome's fill has none, so an aside line in it would be drawn nowhere or in one place only. */
+  const letter: unknown = ui.onboarding.letter;
+  if (typeof letter === 'string') {
+    for (const name of asideNames(parseProse(letter))) out.push(`the welcome letter names the aside "${name}", which a letter does not draw`);
+  }
+  const positive = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n) && n > 0;
+  for (const name of Object.keys(held)) {
+    const a = held[name] as Partial<GuideAside> | null | undefined;
+    if (typeof a?.alt !== 'string' || a.alt.trim() === '') out.push(`the guide aside "${name}" has no alt text`);
+    if (!positive(a?.width?.desktop) || !positive(a?.width?.phone)) out.push(`the guide aside "${name}" has a width that is not a positive number of pixels`);
   }
   return out;
 }

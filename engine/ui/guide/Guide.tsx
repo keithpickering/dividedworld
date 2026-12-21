@@ -43,6 +43,7 @@ export function Guide() {
     settings,
     path,
     icon: (name) => ui.proseIcons?.[name],
+    aside: (name) => (ui.guide.asides !== undefined && Object.hasOwn(ui.guide.asides, name) ? ui.guide.asides[name] : undefined),
     marker: (name: string): ReactNode => {
       switch (name as MarkerName) {
         case 'letter': return <Letter fill={fill} />;
