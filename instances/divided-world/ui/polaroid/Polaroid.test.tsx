@@ -14,7 +14,7 @@ import { Polaroid } from './Polaroid.tsx';
 
 afterEach(cleanup);
 
-const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'polaroid.css'), 'utf8');
+const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'polaroid.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
 /** The declarations of the first rule whose selector is exactly `selector`. */
 const rule = (selector: string): string => new RegExp(`(?:^|\\})\\s*${selector.replace(/[.]/gu, '\\.')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
 
@@ -41,14 +41,15 @@ describe('the Polaroid', () => {
     expect(pin, 'a pin').not.toBeNull();
     expect(pin!.closest('.dw-polaroid-paper')).toBeNull();
     expect(pin!.closest('.dw-polaroid-lift')).toBeNull();
+    expect(rule('.dw-polaroid-pin'), 'the pin\'s rule').toMatch(/position:\s*absolute/u);
     expect(rule('.dw-polaroid-pin')).not.toMatch(/rotate/u);
+    expect(rule('.dw-polaroid-lift'), 'the shadow turns with the paper').toMatch(/transform:\s*rotate\(3\.5deg\)/u);
   });
 
   test('it has no words, and every measure is in proportion to its width (no px but hairlines of zero)', () => {
     const { container } = render(<Polaroid art={sprite} />);
     expect(container.textContent).toBe('');
-    const body = css.replace(/\/\*[\s\S]*?\*\//gu, '');
-    expect(body.match(/\d*\.?\d+px/gu) ?? []).toEqual([]);
+    expect(css.match(/\d*\.?\d+px/gu) ?? []).toEqual([]);
   });
 
   test('the guide\'s aside is this Polaroid, with the plan\'s alt text and widths', () => {
