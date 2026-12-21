@@ -147,6 +147,11 @@ export async function launchBrowser() {
  * (before it, the page's time is still the wall's and the zero would be off by however long the take waits). Without `score`, neither
  * method exists and nothing is added to the page.
  */
+/** The scripts a camera's page is given before its own: `init`, with the score's recorder FIRST when `score` is on (an init script that makes an AudioContext is then recorded). */
+export function pageScripts(init, score) {
+  return score ? [scoreScript(), ...init] : init;
+}
+
 export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false }) {
   const { chrome, cdp } = await launchBrowser();
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
@@ -220,7 +225,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await loadPage(S, url, score ? [scoreScript(), ...init] : init);
+  await loadPage(S, url, pageScripts(init, score));
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,

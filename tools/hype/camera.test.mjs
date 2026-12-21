@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp } from './camera.mjs';
+import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp, pageScripts } from './camera.mjs';
+import { scoreScript } from '../deck/score.mjs';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -123,4 +124,9 @@ test('an event waited on when the socket closes is rejected, and so is one waite
   ws.dispatchEvent(new Event('close'));
   assert.match(await settled(event), /^rejected: Emulation\.virtualTimeBudgetExpired: /u);
   assert.match(await settled(cdp.once('Page.loadEventFired')), /^rejected: Page\.loadEventFired: /u);
+});
+
+test('pageScripts: with the score on, its recorder comes first, so an init script that makes an AudioContext is recorded; off, init as given', () => {
+  assert.deepEqual(pageScripts(['a', 'b'], true), [scoreScript(), 'a', 'b']);
+  assert.deepEqual(pageScripts(['a', 'b'], false), ['a', 'b']);
 });
