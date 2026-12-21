@@ -382,7 +382,16 @@ export function duckExpression(spans, { db, attack, release }, until, from = -In
     return `min(clip((t-${down.toFixed(4)})/${attack},0,1),clip((${(end + release).toFixed(4)}-t)/${release},0,1))`;
   });
   if (!ramps.length) return '1';
-  const deep = ramps.reduce((a, b) => `max(${a},${b})`);
+  // Paired level by level, not folded one by one: ffmpeg's parser refuses an expression nested about 95 deep, and a
+  // deck's game sound has more sounding spans than that (the effects deck's edit, tools/deck/edit.mjs).
+  /** @param {string[]} xs @returns {string} */
+  const most = (xs) => {
+    if (xs.length === 1) return /** @type {string} */ (xs[0]);
+    const up = [];
+    for (let i = 0; i < xs.length; i += 2) up.push(i + 1 < xs.length ? `max(${xs[i]},${xs[i + 1]})` : /** @type {string} */ (xs[i]));
+    return most(up);
+  };
+  const deep = most(ramps);
   return `1-${dip.toFixed(6)}*(${deep})*lt(t,${until.toFixed(4)})`;
 }
 

@@ -510,3 +510,16 @@ test('the caption is a pill no wider than its words: libass\'s own box, never a 
   assert.deepEqual(ec.captionFilters('off', '/tmp/cap.srt', 'Verdana'), []);
   assert.match(ec.captionFilters('foot', '/tmp/cap.srt', 'Verdana')[0], /Alignment=2/);
 });
+
+test('many clips duck as one: the expression nests by the log of their count, as ffmpeg\'s parser can read', () => {
+  const gain = (/** @type {string} */ source, /** @type {number} */ t) =>
+    new Function('t', 'clip', 'min', 'max', 'lt', `return ${source};`)(t, (/** @type {number} */ v, /** @type {number} */ a, /** @type {number} */ b) => Math.min(b, Math.max(a, v)), Math.min, Math.max, (/** @type {number} */ a, /** @type {number} */ b) => +(a < b));
+  const spans = Array.from({ length: 500 }, (_, i) => ({ start: 2 * i + 1, length: 0.5 }));
+  const e = duckExpression(spans, { db: -8, attack: 0.15, release: 0.4 }, 1100, 0);
+  let depth = 0, deepest = 0;
+  for (const c of e) { if (c === '(') deepest = Math.max(deepest, ++depth); else if (c === ')') depth -= 1; }
+  assert.ok(deepest <= 20, `the expression nests ${deepest} deep`);
+  const dip = 10 ** (-8 / 20);
+  for (const i of [0, 1, 250, 499]) assert.ok(Math.abs(gain(e, 2 * i + 1.25) - dip) < 1e-6, `under clip ${i}`);
+  assert.ok(Math.abs(gain(e, 2 * 250 + 0.5) - 1) < 1e-6, 'between clips the music is back up');
+});
