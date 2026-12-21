@@ -73,7 +73,7 @@ export function filterHand(cards: readonly ArcCard[], filter: HandFilter, armed:
 /** The key of the first card, in the order given, whose name holds every word of `q`; null for a blank `q` or none. */
 export function firstNamed(cards: readonly ArcCard[], q: string): string | null {
   const words = wordsOf(q);
-  // No words would be held by every name.
+  // With no words, every name would hold them all.
   if (words.length === 0) return null;
   return cards.find((c) => !c.face.unknown && nameHolds(c.face, words))?.face.key ?? null;
 }
