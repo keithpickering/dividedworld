@@ -1,1 +1,3 @@
 # Amendments
+
+01 engine/system/chatter-length.acceptance.test.ts (Task 1): the test sits in `engine/` and imports `instances/divided-world/index.ts`, which `tools/check-engine-boundary.mjs` refuses ("KayfaBB never knows which instance it runs"), so the build is red with it laid. The amendment takes out that import and the six roster-check cases that needed it; every other case is unchanged. The same cases (a `usual` that is blank, not text, over one line or over 80 characters; a `most` outside 100 to `CHATTER_WORDS_MOST` or not a whole number; a `length` that is no object or `null`; only the failing persona named; no problem without one) are held on the engine's own fixture instance by the builder's tests in `engine/rules/instance.test.ts`.

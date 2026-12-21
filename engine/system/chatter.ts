@@ -211,6 +211,8 @@ export interface RepairFacts {
   readonly offered: readonly OfferedCard[];
   /** The ruling a staff turn may make; absent, the block is not offered and a given one is dropped (`notAsked`). */
   readonly ruling?: RulingFacts;
+  /** The persona's own most characters of a reply (`Persona.length.most`); a post that was asked a title keeps the engine's bound. Not a whole number of at least 1, it is ignored. */
+  readonly wordsMost?: number;
 }
 
 export type RepairedChatter =
@@ -337,6 +339,9 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   ].join('\n');
 }
 
+/** The engine's bound on a post's words, the one the prompt states and the repair cuts to. */
+const wordsBound = (postMaxLength: number): number => Math.min(postMaxLength, CHATTER_WORDS_MOST);
+
 /** The answer after every bound, or the predicate that could not be repaired. Pure: nothing given is changed. */
 export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
   const trims: Trim[] = [];
@@ -350,7 +355,9 @@ export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
   if (typeof given['words'] !== 'string') return no('words', 'isString');
   let words = given['words'].trim();
   if (words === '') return no('words', 'nonEmpty');
-  const wordsMost = Math.min(f.postMaxLength, CHATTER_WORDS_MOST);
+  // A reply is held to its persona's own most as well; a post that was asked a title (a thread start, a spin, a pitch) keeps the engine's bound.
+  const own = !f.askedTitle && f.wordsMost !== undefined && Number.isSafeInteger(f.wordsMost) && f.wordsMost >= 1 ? f.wordsMost : Infinity;
+  const wordsMost = Math.min(wordsBound(f.postMaxLength), own);
   if (words.length > wordsMost) {
     const cut = cutAtSentence(words, wordsMost);
     trim('words', `maxLength(${wordsMost})`, words.length, cut.length);
@@ -518,6 +525,8 @@ export interface ChatterInput extends DiaryRead {
   readonly names?: (id: string) => string;
   /** A thread the staff meeting suggested this persona start. */
   readonly pitch?: PitchFacts;
+  /** How long the persona writes (`Persona.length`): its usual size and the most a reply of its runs. Absent, the engine's bound is the only one. */
+  readonly length?: { readonly usual: string; readonly most: number };
 }
 
 const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
@@ -629,6 +638,29 @@ function pitchLines(p: PitchFacts, titleMax: number): string[] {
   ];
 }
 
+/**
+ * The line about a post's words. A persona with a `length` is told how it usually writes; a reply is held to the least of its own most and the engine's bound, and an opening post (a thread start, a spin, a pitch)
+ * keeps the engine's line and is told only its usual size, since it has a subject to set up (staff voices design, section 3).
+ */
+function wordsLine(i: ChatterInput): string {
+  const bound = wordsBound(i.limits.postMaxLength);
+  if (i.length === undefined) return `Your words are a post on the board, in your own voice, at most ${bound} characters.`;
+  const usual = clip(i.length.usual, 80);
+  if (i.startThread || i.pitch) return `Your words are a post on the board, in your own voice, at most ${bound} characters. You usually write ${usual}; an opening post may run longer when it has a subject to set up.`;
+  return `Your words are a post on the board, in your own voice. You usually write ${usual}, and a reply of yours is never more than ${Math.min(bound, i.length.most)} characters.`;
+}
+
+/** How long the newest post a reply answers is, as the read shows its body: a short post gets a short answer. Nothing for an opening post or a read that answers no post shown. */
+function roomLine(i: ChatterInput): string[] {
+  const { read } = i;
+  if (i.startThread || i.pitch || read === null) return [];
+  for (let k = read.answered.length - 1; k >= 0; k--) {
+    const post = read.posts.find((p) => p.act === read.answered[k]);
+    if (post) return [`The newest post you are answering is ${post.body.length} characters long. A short post gets a short answer.`];
+  }
+  return [];
+}
+
 export function chatterPrompt(i: ChatterInput): { readonly system: string; readonly message: string } {
   const names = i.names ?? ((id: string) => id);
   const career = careerText(i.career);
@@ -659,7 +691,8 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
     ...(i.pitch ? [pitchLines(i.pitch, l.titleMaxLength).join('\n')] : []),
     [
       ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),
-      'Your words are a post on the board, in your own voice, at most ' + `${Math.min(l.postMaxLength, CHATTER_WORDS_MOST)} characters.`,
+      wordsLine(i),
+      ...roomLine(i),
       'You cannot know who is behind any character; do not guess aloud at who owns a mask.',
       ...(i.pitch ? [] : i.startThread
         ? [`You are ${i.spinning ? 'spinning a new thread off the post shown below' : 'starting a thread'}. Give it a title, one line of at most ${l.titleMaxLength} characters.`]
@@ -861,7 +894,7 @@ export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: num
   }
   if (typeof given['words'] !== 'string' || given['words'].trim() === '') return no('words is missing or blank');
   let words = given['words'].trim();
-  const wordsMost = Math.min(limits.postMaxLength, CHATTER_WORDS_MOST);
+  const wordsMost = wordsBound(limits.postMaxLength);
   if (words.length > wordsMost) {
     const cut = cutAtSentence(words, wordsMost);
     trim('words', `maxLength(${wordsMost})`, words.length, cut.length);
