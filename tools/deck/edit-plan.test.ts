@@ -6,7 +6,7 @@ import { TARGET, duckSpans, formatLength, loudnormFilter, parseLoudnorm, parseSi
 test('timeline: fractional fps lengths add up and the last start plus length is the deck', () => {
   const sheet = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   const out = timeline(sheet, { a: { frames: 1001, fps: 30000 / 1001 }, b: { frames: 7, fps: 60 }, c: { frames: 1, fps: 60 } });
-  assert.ok(Math.abs(out[0]!.length - 33.4334) < 1e-3 || Math.abs(out[0]!.length - 1001 / (30000 / 1001)) < 1e-9);
+  assert.ok(Math.abs(out[0]!.length - 1002001 / 30000) < 1e-9, `${out[0]!.length}`);
   assert.equal(out[1]!.start, out[0]!.length);
   assert.equal(out[2]!.start, out[0]!.length + out[1]!.length);
 });
@@ -19,6 +19,10 @@ test('timeline: an empty sheet is an empty timeline, and a take no sheet entry n
 test('duckSpans: silences that touch, and one that starts at length, leave no empty spans', () => {
   assert.deepEqual(duckSpans([{ start: 0, end: 1 }, { start: 1, end: 3 }, { start: 5, end: 6 }, { start: 6, end: 8 }], 8), [{ start: 3, end: 5 }]);
   assert.deepEqual(duckSpans([{ start: 4, end: 4 }], 4), [{ start: 0, end: 4 }]);
+});
+
+test('duckSpans: a silence inside an earlier one leaves the earlier one\'s end standing', () => {
+  assert.deepEqual(duckSpans([{ start: 0, end: 5 }, { start: 3, end: 4 }], 8), [{ start: 5, end: 8 }]);
 });
 
 test('formatLength: ten minutes and more, and the hundredths carry', () => {
@@ -51,10 +55,19 @@ test('parseSilences: a start slightly below zero is clamped and an end past the 
   assert.deepEqual(parseSilences(log, 14), [{ start: 0, end: 14 }]);
 });
 
+test('parseSilences: an end with no start before it is dropped, and an exponent is read', () => {
+  assert.deepEqual(parseSilences('silence_end: 1 | silence_duration: 1\nsilence_start: 2e-05\nsilence_end: 3 | silence_duration: 3', 5), [{ start: 2e-05, end: 3 }]);
+});
+
 test('parseLoudnorm: reads the JSON block loudnorm prints to the log, after other lines', () => {
   const log = 'size=N/A\n[Parsed_loudnorm_0 @ 0x2] \n{\n\t"input_i" : "-20.31",\n\t"input_tp" : "-3.10",\n\t"input_lra" : "5.20",\n\t"input_thresh" : "-30.9",\n\t"output_i" : "-14.1",\n\t"target_offset" : "0.05"\n}\n';
   assert.equal(parseLoudnorm(log).input_i, '-20.31');
   assert.throws(() => parseLoudnorm('nothing'), /loudnorm/);
+});
+
+test('parseLoudnorm: a silent mix, measured at -inf, is refused by name', () => {
+  const log = '{\n\t"input_i" : "-inf",\n\t"input_tp" : "-inf",\n\t"input_lra" : "0.00",\n\t"input_thresh" : "-70.00",\n\t"target_offset" : "inf"\n}';
+  assert.throws(() => parseLoudnorm(log), /the mix is silent/);
 });
 
 test('loudnormFilter: the second pass carries the first pass\'s measurements and the target', () => {

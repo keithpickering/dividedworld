@@ -31,3 +31,9 @@ test('--length names a segment with no note', () => {
     assert.match(r.stderr, /missing-take/u);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('--music with no file after it is refused, not ignored', () => {
+  const r = edit(['--music']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--music needs a file/u);
+});

@@ -12,7 +12,7 @@
  * leveled by two-pass `loudnorm` to -14 LUFS integrated and -1 dBTP. The film is 1920 x 1080, 60 fps, H.264 and AAC at 48 kHz.
  * Pure arithmetic is in `edit-plan.mjs`; nothing runs ffmpeg unless this file is the command.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,7 @@ export const FPS = 60, RATE = 48000, FADE_IN = 0.5, SILENT_DB = -50, DUCK = { db
 /** Run ffmpeg and hand back what it said on stderr, for the two filters that report there. @param {string[]} args @param {string} label */
 function listen(args, label) {
   const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-nostats', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) throw new Error(`ffmpeg could not ${label}`);
+  if (r.status !== 0) throw new Error(`ffmpeg could not ${label}:\n${(r.stderr ?? '').trim().split('\n').slice(-5).join('\n')}`);
   return r.stderr;
 }
 
@@ -46,6 +46,7 @@ function readTakes(dir, sheet, whole) {
 
 function main() {
   const SHEET = flag('sheet', 'instances/divided-world/ui/deck/run-sheet.json'), DIR = flag('takes', '.runs/deck');
+  if (process.argv.includes('--music') && !flag('music', '')) throw new Error('--music needs a file');
   const MUSIC = flag('music', ''), OUT = flag('out', path.join('.runs', 'deck', 'effects-deck.mp4'));
   const sheet = JSON.parse(readFileSync(SHEET, 'utf8'));
   const lengthOnly = process.argv.includes('--length');
@@ -61,9 +62,18 @@ function main() {
     if (short) throw new Error(short);
   }
 
-  const work = path.join(path.dirname(OUT), 'work-edit');
-  rmSync(work, { recursive: true, force: true });
-  mkdirSync(work, { recursive: true });
+  mkdirSync(path.dirname(OUT), { recursive: true });
+  const work = mkdtempSync(path.join(path.dirname(OUT), '.edit-work-'));
+  try { cut(tl, last, length, DIR, MUSIC, OUT, work); } finally { rmSync(work, { recursive: true, force: true }); }
+  console.log(`${OUT}: ${formatLength(length)}`);
+}
+
+/**
+ * The picture, the sound, the mix and the leveling, in the scratch folder `work`.
+ * @param {{ id: string, start: number, length: number }[]} tl @param {{ start: number, length: number }} last @param {number} length
+ * @param {string} DIR @param {string} MUSIC @param {string} OUT @param {string} work
+ */
+function cut(tl, last, length, DIR, MUSIC, OUT, work) {
   const n = tl.length;
 
   // The picture: every take scaled to the frame, at 60 fps, cut hard, encoded once.
@@ -93,8 +103,6 @@ function main() {
   // Two-pass loudnorm: measure, then level with the measurements.
   const measured = parseLoudnorm(listen(['-i', mix, '-af', loudnormFilter(), '-f', 'null', '-'], 'measure the loudness'));
   run(['-i', picture, '-i', mix, '-filter_complex', `[1:a]${loudnormFilter(measured)},aresample=${RATE}[a]`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-ar', String(RATE), '-t', length.toFixed(6), '-movflags', '+faststart', OUT], 'write the deck');
-  rmSync(work, { recursive: true, force: true });
-  console.log(`${OUT}: ${formatLength(length)}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

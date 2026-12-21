@@ -84,7 +84,10 @@ export function parseSilences(log, length) {
 export function parseLoudnorm(log) {
   const m = /\{[^{}]*"input_i"[^{}]*\}/u.exec(log);
   if (!m) throw new Error('ffmpeg\'s loudnorm printed no measurements');
-  return JSON.parse(m[0]);
+  /** @type {Record<string, string>} */
+  const measured = JSON.parse(m[0]);
+  if (!Number.isFinite(Number(measured.input_i))) throw new Error(`the mix is silent: loudnorm measured it at ${measured.input_i} LUFS`);
+  return measured;
 }
 
 /**
