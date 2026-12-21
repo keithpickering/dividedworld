@@ -1,0 +1,18 @@
+diff --git a/engine/system/feed.ts b/engine/system/feed.ts
+index 901eaff58..9bdbb01bd 100644
+--- a/engine/system/feed.ts
++++ b/engine/system/feed.ts
+@@ -89,3 +89,13 @@ export function feedTitles(xml: string, limit: number, most = 200): string[] {
+   }
+   return out;
+ }
++
++/* Stub for the acceptance pack (docs/plans/2026-12-21-pitch-source-links-acceptance, Task 1): the names and shapes, with no link kept. */
++export const FEED_LINK_MOST = 0;
++export interface FeedItem { readonly title: string; readonly link: string | null }
++export function feedLink(_raw: string): string | null {
++  return null;
++}
++export function feedItems(xml: string, limit: number, most = 200): FeedItem[] {
++  return feedTitles(xml, limit, most).map((title) => ({ title, link: null }));
++}
