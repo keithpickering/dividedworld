@@ -12,6 +12,7 @@
  * only the words are. The snapshot's plays are kept as data and none is landed: a take lands each live, so its landing draws and its sting sounds.
  */
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
+import type { Character, StaffProfile } from '../../../../engine/ui/data/api.ts';
 import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
 import { FILM_CAST } from '../hype/stage-world.ts';
 
@@ -66,25 +67,52 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
   const acts: Record<string, string> = {};
   const threads: string[] = [];
   const plays: DeckPlay[] = [];
-  const made = (snapId: string, name: string, at: number): string => {
+
+  /* Everyone the snapshot names, by its id: a profile's character, else a page's person (a caster who wrote nothing is only in `people`). */
+  const known = new Map<string, Character>();
+  const staffProfiles = new Map<string, StaffProfile | null>();
+  for (const t of snapshot.threads) {
+    for (const page of t.pages) for (const p of page.people) if (!known.has(p.character.id)) known.set(p.character.id, p.character);
+    for (const [id, profile] of Object.entries(t.profiles)) if (profile !== null) known.set(id, profile.character);
+    for (const [key, profile] of Object.entries(t.staff)) if (!staffProfiles.has(key) || staffProfiles.get(key) === null) staffProfiles.set(key, profile);
+  }
+
+  /**
+   * The fake's character for a snapshot id. A staff character (its `staff` key set) is seeded once as staff, with its office, title and signature from the snapshot
+   * (a Mod Bot, `mod`, where the office is none the fake knows) and its staff profile: it has no player. Any other is a character of `others`, with the hidden class.
+   * An id the snapshot names nowhere stays itself.
+   */
+  const resolve = (snapId: string, fallbackName = 'Unknown poster'): string => {
     const have = characters[snapId];
     if (have !== undefined) return have;
-    const id = fake.seed.character(others, name, HIDDEN_CLASS, { at });
+    const c = known.get(snapId);
+    const at = (c !== undefined ? Date.parse(c.joined) : NaN) || first - 24 * HOUR;
+    let id: string;
+    if (c?.staff !== undefined) {
+      const office = c.office === 'boss' || c.office === 'mod' || c.office === 'member' || c.office === 'benched' ? c.office : 'mod';
+      id = fake.seed.staff(c.staff, c.name, office, { title: c.title, signature: c.signature, at });
+      const sp = staffProfiles.get(c.staff);
+      if (sp) fake.seed.staffProfile(c.staff, { interests: sp.interests, mood: sp.mood, signature: sp.signature, at: Date.parse(sp.at) || at });
+    } else {
+      id = fake.seed.character(others, c?.name ?? fallbackName, HIDDEN_CLASS, { at });
+    }
     characters[snapId] = id;
     return id;
   };
+  const isStaff = (snapId: string) => known.get(snapId)?.staff !== undefined;
 
   for (const t of snapshot.threads) {
     const posts = t.pages.flatMap((p) => p.acts).filter((a) => a.kind === 'post' && a.character !== null).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-    const nameOf = (c: string) => t.profiles[c]?.character.name ?? 'Unknown poster';
-    const joinedOf = (c: string) => Date.parse(t.profiles[c]?.character.joined ?? '') || Date.parse(t.thread.createdAt) - 24 * HOUR;
     const [head, ...rest] = posts;
     if (head === undefined) continue;
-    const opened = fake.seed.thread('general', made(head.character!, nameOf(head.character!), joinedOf(head.character!)), t.thread.title, (head.currentPayload as { body: string }).body, { at: Date.parse(head.createdAt) });
+    const opened = fake.seed.thread('general', resolve(head.character!), t.thread.title, (head.currentPayload as { body: string }).body, { at: Date.parse(head.createdAt) });
     threads.push(opened.thread);
     acts[head.id] = opened.act;
     for (const a of rest) {
-      acts[a.id] = fake.seed.post(opened.thread, made(a.character!, nameOf(a.character!), joinedOf(a.character!)), (a.currentPayload as { body: string }).body, { at: Date.parse(a.createdAt) });
+      const body = (a.currentPayload as { body: string }).body;
+      const at = Date.parse(a.createdAt);
+      const who = resolve(a.character!);
+      acts[a.id] = isStaff(a.character!) ? fake.seed.staffPost(who, opened.thread, body, { at }) : fake.seed.post(opened.thread, who, body, { at });
     }
   }
 
@@ -100,7 +128,7 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
         plays.push({
           id: p.id,
           post: acts[p.targetActId ?? ''] ?? p.targetActId ?? '',
-          caster: characters[p.character ?? ''] ?? p.character ?? '',
+          caster: p.character !== null && known.has(p.character) ? resolve(p.character) : p.character ?? '',
           card: payload.card,
           config,
           seed: payload.seed ?? config['seed'] ?? null,
