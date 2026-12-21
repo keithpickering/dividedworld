@@ -1,0 +1,12 @@
+diff --git a/engine/ui/glass/haze-motion.ts b/engine/ui/glass/haze-motion.ts
+index 6c24e1e7..a8adf4de 100644
+--- a/engine/ui/glass/haze-motion.ts
++++ b/engine/ui/glass/haze-motion.ts
+@@ -319,3 +319,7 @@ let page: HazeMotion | null = null;
+ export function hazeMotion(): HazeMotion {
+   return (page ??= createHazeMotion(browserEnv()));
+ }
++
++/** Stub (acceptance pack): the switch for a software renderer, with no behavior yet. */
++export function allowSoftwareMotion(on: boolean): void { void on; }
++export function softwareMotionAllowed(): boolean { return false; }
