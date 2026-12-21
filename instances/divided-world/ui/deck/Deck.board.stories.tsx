@@ -7,7 +7,7 @@
  * The address dresses the stage: `look=<theme key>` is the forum's theme as the player's own preference (`default` when absent), and `mode=light|dark`
  * its mode (for `house`, which holds both); `as=<a FILM_CAST key>` is the seat: that seat's player is signed in and its character is the one the HUD plays
  * (no seat: a reader who holds no character); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded) and `view=end` the end card's
- * ground (a screen of its own, Task 8); `world=snapshot` reads `world.json`, and the sample (`world.sample.json`) is read otherwise, and always when `world.json` is absent.
+ * ground (a screen of its own: the glass's air, moving, with the title lockup reading "Divided World" and its fact strip "dw.gripe", and no other words); `world=snapshot` reads `world.json`, and the sample (`world.sample.json`) is read otherwise, and always when `world.json` is absent.
  * The root says which it read in `data-deck-world` (`sample` or `snapshot`).
  *
  * Tips are off, motion is full (Smooth), smoke is full, game sound is on and the sound captions are hidden, always: the deck is filmed with its sound
@@ -22,16 +22,20 @@ import { applyAppearance } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
+import { Page } from '../../../../engine/ui/glass/Page.tsx';
+import { PageHead } from '../../../../engine/ui/glass/PageHead.tsx';
 import { allowSoftwareMotion } from '../../../../engine/ui/glass/haze-motion.ts';
 import { HazeLoop, useHazeMotion } from '../../../../engine/ui/glass/haze-motion-react.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { hudKey } from '../../../../engine/ui/player.tsx';
-import { storyWork } from '../../../../engine/ui/story-moves.ts';
+import { storyLater, storyWork } from '../../../../engine/ui/story-moves.ts';
 import type { World } from '../../../../engine/ui/story.tsx';
 import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
 import { forceFogLevel } from '../hot-box/ladder.ts';
 import { allowSoftware } from '../steel-chair/solid.ts';
 import { seedDeck, type DeckWorld } from './deck-world.ts';
+import { Label } from './Label.tsx';
+import './end.css';
 import sample from './world.sample.json';
 
 interface Deck extends DeckWorld {
@@ -46,6 +50,10 @@ interface Deck extends DeckWorld {
   readonly show: (view: string) => void;
   /** Puts another look on the page in place, as the player's own preference: a theme key, and for `house` its mode. */
   readonly look: (key: string, mode?: 'light' | 'dark') => Promise<void>;
+  /** Shows the card's label over the stage, coming in (Label.tsx). */
+  readonly label: (cardKey: string) => void;
+  /** Turns the label to going out; it is taken away once its out has played. */
+  readonly unlabel: () => void;
 }
 declare global { interface Window { __kbDeck?: Deck } }
 
@@ -71,6 +79,9 @@ const world: World = (fake) => {
   if (seat !== null) { try { globalThis.localStorage?.setItem(hudKey(seat.account), seat.character); } catch { /* a private window keeps nothing; the HUD plays its first character */ } }
 };
 
+/** The longest the label's out plays (label.css: the back slab's 150ms delay and 240ms wipe), with room to spare, at the research page's time scale of 1. */
+const OUT_MS = 600;
+
 /** The stage's preferences, set as the signed-in player: the look, full motion and smoke, the sound on and its captions off, and no tip left to open. */
 async function dress(fake: Fake, key: string, mode: string | null) {
   await fake.setPreferences({ theme: key, ...(mode === 'light' || mode === 'dark' ? { mode } : {}), motion: 'full', smoke: 'full', effects: 'bright', gameSound: 'on', captions: 'off' });
@@ -81,6 +92,11 @@ function Staged() {
   const { api, ui, instance } = useKayfa();
   const controller = useHazeMotion();
   const [ready, setReady] = useState(false);
+  const [labeled, setLabeled] = useState<{ readonly card: string; readonly phase: 'in' | 'out'; readonly take: number } | null>(null);
+  useEffect(() => {
+    if (labeled?.phase !== 'out') return;
+    return storyLater(() => { setLabeled(null); }, OUT_MS);
+  }, [labeled]);
   const [shown, setShown] = useState<{ readonly view: string; readonly epoch: number }>({ view: VIEW, epoch: 0 });
 
   /*
@@ -131,6 +147,9 @@ function Staged() {
       ...made, fake: api as Fake, read: READ, seat: SEAT,
       show: (view) => { setShown((s) => ({ view, epoch: s.epoch + 1 })); },
       look: async (key, mode) => { await dress(api as Fake, key, mode ?? null); setDressed((n) => n + 1); },
+      /* Each call is a fresh label (its own `take`), so its in plays from the start and its foot is read from the HUD as it is now. */
+      label: (card) => { setLabeled((l) => ({ card, phase: 'in', take: (l?.take ?? 0) + 1 })); },
+      unlabel: () => { setLabeled((l) => (l === null ? l : { ...l, phase: 'out' })); },
     };
     window.__kbDeck = deck;
     return () => { delete window.__kbDeck; };
@@ -142,9 +161,14 @@ function Staged() {
   return (
     <div data-deck-world={READ} style={{ display: 'contents' }}>
       <HazeLoop />
-      {!ready ? <Frame><div aria-busy="true" /></Frame> : (
-        <Frame key={shown.epoch}>{view === 'end' ? <div aria-hidden="true" /> : <LoadedThread thread={thread} />}</Frame>
+      {!ready ? <Frame><div aria-busy="true" /></Frame> : view === 'end' ? (
+        /* The end card: the glass's air, moving, and the title lockup with its fact strip, as the glass draws them, centered in the frame and standing
+           inset, so nothing runs off its edge (the owner, #2171; end.css). No other words. */
+        <Page key={shown.epoch} surface="desktop" menu={false}><div className="kb-deck-end"><PageHead title="Divided World" eyebrow="dw.gripe" inset /></div></Page>
+      ) : (
+        <Frame key={shown.epoch}><LoadedThread thread={thread} /></Frame>
       )}
+      {labeled && <Label key={labeled.take} card={labeled.card} phase={labeled.phase} />}
     </div>
   );
 }
