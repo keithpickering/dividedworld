@@ -27,6 +27,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSy
 import { homedir, tmpdir, uptime } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { scoreScript } from '../deck/score.mjs';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -482,16 +483,13 @@ export function chromiumArgs(profile, { pointer = undefined } = {}) {
 }
 
 /**
- * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
- * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
- * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
- * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
- * `pointer: 'mouse'` makes the page's device a mouse (see `chromiumArgs`). `videos: 'film'` holds the page's videos on the film's clock
- * (see the header and `installFilm`); its script runs before every other of `init`.
+ * Starts a headless shell on a fresh profile and connects to it: `{ chrome, cdp, profile }`. The camera and tools/deck/render-score.mjs
+ * both open their browser through this, so there is one launch. The caller closes it (`Browser.close`, then `chrome.kill()`), and removes
+ * `profile` once the browser has left. `pointer` is passed to `chromiumArgs`.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], pointer: device = undefined, videos = undefined }) {
+export async function launchBrowser({ pointer = undefined } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
-  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer: device }), { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer }), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
     chrome.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
@@ -499,7 +497,44 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   });
   const ws = new WebSocket(wsUrl);
   await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
-  const cdp = new Cdp(ws);
+  return { chrome, cdp: new Cdp(ws), profile };
+}
+
+/**
+ * Returns the score, or throws when it has any fault. The recorder writes down every throw it makes and every rejection it returns,
+ * because the page's mixer catches them (a broken audio stack must never break a player's page) and a take would film in silence with
+ * no error. The Error names the first fault (its t relative to the score's zero, and its message) and how many there are.
+ */
+export function checkScore(score) {
+  const faults = (score && score.faults) || [];
+  if (!faults.length) return score;
+  const [first] = faults;
+  throw new Error(`score: the take's recorder faulted ${faults.length} time${faults.length === 1 ? '' : 's'}; the first, at ${(first.t - score.zero).toFixed(3)} s: ${first.message}`);
+}
+/**
+ * The scripts a camera's page is given before its own: `init`, with the score's recorder FIRST when `score` is on (an init script that makes
+ * an AudioContext is then recorded), then the video clock's when `film` is (it holds every video before the page's own scripts can make
+ * one). The score hears a held video's `play`, `pause` and `seeked` as events and reads its `currentTime`, so it logs the film's times.
+ */
+export function pageScripts(init, score, film = false) {
+  return [...(score ? [scoreScript()] : []), ...(film ? [filmScript] : []), ...init];
+}
+
+/**
+ * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
+ * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
+ * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
+ * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
+ * `score: true` adds the score's recorder (tools/deck/score.mjs `scoreScript()`) to `init`, installed FIRST so an init script that touches AudioContext is recorded, and the camera gains `score()`, the page's
+ * `window.__deckScore()`, and `markScore()`, which sets the score's zero to the page's `performance.now() / 1000` at the call. The page's
+ * clock and the frame clock are aligned by `freeze()`, so a take calls `markScore()` after `freeze()`, on the frame the film starts on
+ * (before it, the page's time is still the wall's and the zero would be off by however long the take waits). Without `score`, neither
+ * method exists and nothing is added to the page. `score()` throws for a take whose score has a fault (`checkScore`).
+ * `pointer: 'mouse'` makes the page's device a mouse (see `chromiumArgs`). `videos: 'film'` holds the page's videos on the film's clock
+ * (see the header and `installFilm`); its script runs before every other of `init`, after the score's.
+ */
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined }) {
+  const { chrome, cdp, profile } = await launchBrowser({ pointer: device });
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (method, params) => cdp.send(method, params, sessionId);
@@ -627,12 +662,18 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await loadPage(S, url, videos === 'film' ? [filmScript, ...init] : init);
+  await loadPage(S, url, pageScripts(init, score, videos === 'film'));
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
     /** The browser's own profile folder, removed by `close()`. */
     get profile() { return profile; },
+    ...(score ? {
+      /** The page's score so far (tools/deck/score.mjs): `{ zero, events, faults, buffers, bytes, media }`. FAILS (throws) when the score has any fault: see `checkScore`. */
+      score: async () => checkScore(await evaluate('window.__deckScore()')),
+      /** Sets the score's zero to the page's `performance.now() / 1000` now; call it after `freeze()`, on the film's first frame. */
+      markScore: async () => { await evaluate('window.__deckScore.mark()'); },
+    } : {}),
     /** From here the page's time is the film's: it moves only when a frame is asked for. */
     async freeze() {
       await S('Emulation.setVirtualTimePolicy', { policy: 'pause' });

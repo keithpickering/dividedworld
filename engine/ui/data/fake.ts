@@ -113,7 +113,7 @@ export interface Seed {
   retire(character: Id): void;
   /** A character's name changed in its row only (what a Turn's rename does to `characters`): no Act is written, so every post that names it by id reads the new name. */
   rename(character: Id, name: string): void;
-  /** A thread with its first Act; a null character is The System's, on its board only. */
+  /** A thread with its first Act; a null character is The System's, on its board only, and a staff character's opens it as its own post. */
   thread(board: string, character: Id | null, title: string, body?: string, options?: SeedAct): { thread: Id; act: Id };
   post(thread: Id, character: Id | null, body: string, options?: SeedAct & { quote?: Id }): Id;
   /** The place a seeded Act holds in its thread (its `seq`), so a story names a post by the Act it seeded and not by a number that the posts seeded before it (a Mod's outcome post among them) move. */
@@ -6828,6 +6828,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         if (!board.isSystem) throw new Error('an Act with no character is on the staff board');
         const t = openThread(board.id, title, null, o.at);
         return { thread: t.id, act: systemAct(t.id, o, body).id };
+      }
+      /* A staff character has no player to act as: its opening is written as `staffPost` writes its posts. */
+      if (characters.get(character)?.staff) {
+        const t = openThread(board.id, title, null, o.at);
+        return { thread: t.id, act: write({ character, kind: 'post', thread: t.id, payload: { body }, at: o.at }).id };
       }
       const made = accepted(asAt(ownerOf(character), o.at, () => startThread(slug, character, title, body)));
       return { thread: made.thread.id, act: made.act.id };
