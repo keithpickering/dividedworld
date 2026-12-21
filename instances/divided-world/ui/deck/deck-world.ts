@@ -63,7 +63,7 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
     seats[c.key] = { account, character };
   });
 
-  const others = fake.seed.account('deck-others', { seasoned: true });
+  const others = fake.seed.account('deck-others');
   const characters: Record<string, string> = {};
   const acts: Record<string, string> = {};
   const threads: string[] = [];

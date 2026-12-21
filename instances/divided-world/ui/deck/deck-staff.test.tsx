@@ -112,3 +112,73 @@ describe('seedDeck, a thread a Mod Bot opens and a thread named twice', () => {
     expect(world.threads).toHaveLength(1);
   });
 });
+
+describe('seedDeck, what a caller sees of each part of a snapshot', () => {
+  const withPlays = (snap: Awaited<ReturnType<typeof source>>['snap'], f: (payload: any) => void) => ({
+    ...snap,
+    threads: snap.threads.map((t) => ({ ...t, pages: t.pages.map((p) => ({ ...p, plays: p.plays.map((a) => { const payload = JSON.parse(JSON.stringify(a.currentPayload)); f(payload); return { ...a, currentPayload: payload }; }) })) })),
+  });
+
+  test('a staff post keeps the snapshot\'s date, and a play keeps its config', async () => {
+    const { snap, bot, byPlayer } = await source();
+    const { fake, world } = seeded(snap);
+    const botPost = snap.threads[0]!.pages[0]!.acts.find((a) => a.character === bot && a.kind === 'post')!;
+    const page = await fake.threadPage(world.threads[0]!, { page: 1 }, null, CARDS);
+    expect(page!.acts.find((a) => a.id === world.ids.acts[botPost.id])!.createdAt).toBe(botPost.createdAt);
+    expect(world.plays.find((p) => p.id === byPlayer)!.config).toEqual({ color: '#ff2bd6' });
+  });
+
+  test('a play\'s seed is the payload\'s, else the config\'s, else null', async () => {
+    const { snap } = await source();
+    expect(seeded(snap).world.plays.map((p) => p.seed)).toEqual([null, null]);
+    expect(seeded(withPlays(snap, (p) => { p.config.seed = 7; })).world.plays.map((p) => p.seed)).toEqual([7, 7]);
+    expect(seeded(withPlays(snap, (p) => { p.config.seed = 7; p.seed = 'own'; })).world.plays.map((p) => p.seed)).toEqual(['own', 'own']);
+  });
+
+  test('a play named by a thread read twice is kept once', async () => {
+    const { snap } = await source();
+    expect(seeded({ ...snap, threads: [snap.threads[0]!, snap.threads[0]!] }).world.plays).toHaveLength(2);
+  });
+
+  test('a null profile falls back to the page\'s people; an author named nowhere is "Unknown poster" and a plain character', async () => {
+    const { snap, author, caster } = await source();
+    const t = snap.threads[0]!;
+    const nulled = { ...snap, threads: [{ ...t, profiles: { ...t.profiles, [author]: null } }] };
+    const a = seeded(nulled);
+    expect((await a.fake.profilePage(a.world.ids.characters[author]!))!.character.name).toBe('Author One');
+    const nowhere = { ...snap, threads: [{ ...t, profiles: Object.fromEntries(Object.entries(t.profiles).filter(([id]) => id !== author)), pages: t.pages.map((p) => ({ ...p, people: p.people.filter((x) => x.character.id !== author) })) }] };
+    const b = seeded(nowhere);
+    const ghost = (await b.fake.profilePage(b.world.ids.characters[author]!))!.character;
+    expect(ghost.name).toBe('Unknown poster');
+    expect(ghost.staff).toBeUndefined();
+    void caster;
+  });
+
+  test('a null staff profile in one thread does not hide the same Mod Bot\'s profile in another', async () => {
+    const { snap } = await source();
+    const t = snap.threads[0]!;
+    const both = { ...snap, threads: [{ ...t, id: 'first-copy', staff: { rulebot: null } }, t] };
+    const { fake } = seeded(both);
+    expect(await fake.staffProfile('rulebot')).toMatchObject({ mood: 'stern' });
+  });
+
+  test('a Boss keeps its office, and one whose office the fake does not know is a Mod Bot', async () => {
+    const { snap, bot } = await source();
+    for (const [office, want] of [['boss', 'boss'], ['member', 'member'], ['benched', 'benched'], ['developer', 'mod']] as const) {
+      const t = snap.threads[0]!;
+      const edit = (c: any) => (c.id === bot ? { ...c, office } : c);
+      const changed = { ...snap, threads: [{ ...t, profiles: Object.fromEntries(Object.entries(t.profiles).map(([id, p]) => [id, p && { ...p, character: edit(p.character) }])), pages: t.pages.map((p) => ({ ...p, people: p.people.map((x) => ({ ...x, character: edit(x.character) })) })) }] };
+      const { fake, world } = seeded(changed);
+      expect((await fake.profilePage(world.ids.characters[bot]!))!.character.office, office).toBe(want);
+    }
+  });
+
+  test('a character is made as joined on the date the snapshot says', async () => {
+    const { snap, author } = await source();
+    const t = snap.threads[0]!;
+    const edit = (c: any) => (c.id === author ? { ...c, joined: '2024-02-01' } : c);
+    const changed = { ...snap, threads: [{ ...t, profiles: Object.fromEntries(Object.entries(t.profiles).map(([id, p]) => [id, p && { ...p, character: edit(p.character) }])), pages: t.pages.map((p) => ({ ...p, people: p.people.map((x) => ({ ...x, character: edit(x.character) })) })) }] };
+    const { fake, world } = seeded(changed);
+    expect((await fake.profilePage(world.ids.characters[author]!))!.character.joined).toBe('2024-02-01');
+  });
+});
