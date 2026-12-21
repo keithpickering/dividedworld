@@ -15,7 +15,7 @@
 --   veiled post gets the same answer from every author, and it is treated as no one's: it ends a chain and is never a re-aim. The answer is computed from public Acts only and is one object for each post asked, whoever the asker is.
 -- Ways out: no state is added that a player, a character or a post can be put in. A function that reads, a setting check that accepts two more things and a spend trigger that may now say 'chain'.
 -- A busy instance: the walk is at most 12 rows of acts by primary key for each asked post, and at most 200 posts are asked, so at most 2,400 probes of acts_pkey and as many of characters_pkey however long the thread. The re-aim reads the
---   thread's posts and spins newest first, ordered (created_at, id), through acts_patrol_posts (thread, created_at desc, id desc) where kind in ('post', 'spin') (0110); no index is added. Its lower bound is the asked post's own (created_at, id), so it
+--   thread's posts newest first (kind = 'post' implies the index's predicate), ordered (created_at, id), through acts_patrol_posts (thread, created_at desc, id desc) where kind in ('post', 'spin') (0110); no index is added. Its lower bound is the asked post's own (created_at, id), so it
 --   reads no row from before the post, and the index holds no card, ballot, visit or other non-post Act, so those are never read however many follow the post. It stops at the first row that qualifies. The rows it passes are later posts that do not
 --   qualify: a staff persona's post, a post under a live author veil, or a post a staff post answers (one probe of acts_target each). What no constant bounds: a run of later posts that are all of those, which is as long as the staff's
 --   posts, the veils and the answered posts are in that thread after the asked post, and when none qualifies the scan reads that whole run; a thread's many players' posts never lengthen it, because the newest unanswered one ends it. A veil is one probe of
@@ -56,7 +56,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
   left join lateral (
     -- The newest later post of a player (no staff key), not veiled, that no staff post answers. Newest first by (created_at, id) through acts_patrol_posts (posts and spins only), the first row that qualifies ends the read.
     select x.id from acts x join characters xc on xc.id = x.character and xc.staff is null
-    where h.depth > 0 and x.thread = s.thread and x.kind in ('post', 'spin') and x.kind = 'post' and (x.created_at, x.id) > (s.created_at, s.id)
+    where h.depth > 0 and x.thread = s.thread and x.kind = 'post' and (x.created_at, x.id) > (s.created_at, s.id)
       and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = x.id)
       and not exists (
         select 1 from acts y join characters yc on yc.id = y.character
@@ -74,7 +74,7 @@ language plpgsql immutable set search_path = public, pg_temp as $$
 declare
   fields text[] := array['weekly', 'holdback', 'threadsWeekly', 'cardRarityMost', 'priorityDays', 'notesRead', 'chatterThreadPosts', 'strengths', 'sessions', 'turns', 'charsPerDay', 'readMost', 'chatterCron', 'pitchesWeekly', 'backoff'];
   triggers text[] := array['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat'];
-  shape text := 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), backoff (optional: an object of exactly keep, a number above 0 and at most 1), '
+  shape text := 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), backoff (optional: an object of exactly keep, the odds that a staff reason to reply to a post is kept, multiplied once for each staff post in a row that the post sits on, a number above 0 and at most 1), '
     'holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of '
     'named, quoted, legacy, successorStumbles, oldFlame, homeTurf, seasonTurn, hotOnBeat, and optionally chain) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), '
     'turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000) and chatterCron (a five-field cron expression, each field inside its range)';
