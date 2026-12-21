@@ -3,9 +3,10 @@
  * staff, a caster who wrote no post resolves from the page's `people`, and an author with no profile is named from `people`.
  */
 import { describe, expect, test } from 'vitest';
-import { createFake, type Fake } from '../../../../engine/ui/data/fake.ts';
+import { createFake, TEST_CODE, type Fake } from '../../../../engine/ui/data/fake.ts';
 import { snapshot } from '../../../../tools/deck/snapshot.ts';
 import { instance } from '../../index.ts';
+import { FILM_CAST } from '../hype/stage-world.ts';
 import { seedDeck } from './deck-world.ts';
 
 const HOUR = 3_600_000;
@@ -180,5 +181,44 @@ describe('seedDeck, what a caller sees of each part of a snapshot', () => {
     const changed = { ...snap, threads: [{ ...t, profiles: Object.fromEntries(Object.entries(t.profiles).map(([id, p]) => [id, p && { ...p, character: edit(p.character) }])), pages: t.pages.map((p) => ({ ...p, people: p.people.map((x) => ({ ...x, character: edit(x.character) })) })) }] };
     const { fake, world } = seeded(changed);
     expect((await fake.profilePage(world.ids.characters[author]!))!.character.joined).toBe('2024-02-01');
+  });
+
+  test('the backend\'s clock is at the page\'s now once seeded', async () => {
+    const { snap } = await source();
+    const { fake } = seeded(snap);
+    expect(Math.abs(fake.clock.now() - Date.now())).toBeLessThan(60_000);
+  });
+
+  test('the season starts before the earliest act and before now, however far back the acts go', async () => {
+    const { snap } = await source();
+    const t = snap.threads[0]!;
+    const early = '2020-03-01T00:00:00.000Z';
+    const old = { ...snap, threads: [{ ...t, pages: t.pages.map((p) => ({ ...p, acts: p.acts.map((a, i) => (i === 0 ? { ...a, createdAt: early } : a)) })) }] };
+    const { fake } = seeded(old);
+    const starts = Date.parse((await fake.season())!.startsAt);
+    expect(starts).toBeLessThanOrEqual(Date.parse(early));
+    expect(starts).toBeLessThan(Date.now());
+    const none = seeded({ ...snap, threads: [] });
+    expect(Date.parse((await none.fake.season())!.startsAt)).toBeLessThan(Date.now());
+  });
+
+  test('each seat is a seasoned player holding its one character, in its revealed class, with its avatar', async () => {
+    const { snap } = await source();
+    const { fake, world } = seeded(snap);
+    for (const c of FILM_CAST) {
+      const seat = world.seats[c.key]!;
+      fake.signInAs(seat.account);
+      expect((await fake.preferences()).welcomedAt, `${c.key} has seen the welcome`).not.toBeNull();
+      const mine = (await fake.myCharacters()).find((m) => m.id === seat.character)!;
+      expect(mine.class, `${c.key}'s class`).toBe(c.revealed!.class);
+      expect((await fake.profilePage(seat.character))!.character.avatarSquare, `${c.key}'s avatar`).toBe(c.avatarSquare ?? null);
+    }
+  });
+
+  test('`others` is the player who signs in as deck-others@example.test, and holds the snapshot\'s characters', async () => {
+    const { snap, author } = await source();
+    const { fake, world } = seeded(snap);
+    expect((await fake.verifyCode('deck-others@example.test', TEST_CODE)).ok).toBe(true);
+    expect((await fake.myCharacters()).map((c) => c.id)).toContain(world.ids.characters[author]);
   });
 });
