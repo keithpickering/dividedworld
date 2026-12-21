@@ -28,7 +28,7 @@ OPTS = {
     'fuzz': {'size': 0.045, 'bump': 1.0},                        # the size of a tuft
     'canvas': {'size': 0.03, 'bump': 0.5},                      # one thread of the weave
     'felt': {'size': 0.03, 'bump': 0.25},                        # the size of a fleck
-    'twill': {'size': 0.05, 'bump': 0.6},                        # one diagonal wale
+    'twill': {'size': 0.028, 'bump': 0.4},                        # one diagonal wale
     'leather': {'size': 0.06, 'bump': 0.5},                    # the size of a pebble of grain
     'paper': {'size': 0.03, 'bump': 0.25},                       # the size of a fiber
     'plastic-gloss': {'bump': 0.0},
@@ -323,11 +323,11 @@ def twill(n, color, o):
     def wale(u, v):
         ridge = n.wave(n.mul(n.add(u, v), f * 0.7071))
         pick = n.wave(n.mul(n.sub(u, v), f * 1.2))
-        return n.mul(ridge, n.add(n.mul(pick, 0.25), 0.75))
+        return n.mul(ridge, n.add(n.mul(pick, 0.12), 0.88))
 
     height = n.planar(wale)
     n.bump(height, o['bump'], o['size'] * 0.45)
-    n.ramp(n.tone((height, 0.44, 0.5), (n.noise(0.02, detail=2.0), 0.5, 0.6), (n.noise(0.3), 0.5, 0.45)),
+    n.ramp(n.tone((height, 0.47, 0.3), (n.noise(0.02, detail=2.0), 0.5, 0.6), (n.noise(0.3), 0.5, 0.45)),
            color, dark=0.55, light=1.3)
     n.set(Roughness=0.72, Sheen_Weight=0.15, Specular_IOR_Level=0.3)
 

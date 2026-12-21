@@ -166,35 +166,39 @@ def build_family(key, spec):
     items = as_meshes(items)
 
     saved = [*items, pivot]
-    if 'worn' in spec:
-        if 'wearer' in bpy.data.objects:
-            sys.exit(f'{key}: the family made an object named wearer, which is the builder\'s to add')
-        saved.append(mannequin.wearer(spec['worn']))
-    checked(key, items, pivot)
-
     for o in saved:
         lost = sorted({other.name for other in pointed_at(o) if other not in saved})
         if lost:
             sys.exit(f'{key}: {o.name} leans on {", ".join(lost)}, which the family did not return, so the model '
                      f'would lose it')
+    if 'wearer' in bpy.data.objects:
+        sys.exit(f'{key}: the family made an object named wearer, which is the builder\'s to add')
+    give_back_names(items)
+    if 'worn' in spec:
+        saved.append(mannequin.wearer(spec['worn']))
+    checked(key, items, pivot)
+
     for o in list(bpy.data.objects):
         if o not in saved:
             bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.orphans_purge(do_recursive=True)
-    give_back_names(saved)
 
 
-def give_back_names(saved):
-    """A part named as one of the mannequin's places ("crown") came out as "crown.001". With the mannequin gone,
-    give it the family's name back, which a rig.json's recolor and the owner rely on."""
+def give_back_names(items):
+    """A part named as one of the mannequin's places ("crown") came out as "crown.001", since the place holds the name.
+    No part leans on a place, so the empties go now and the part gets the family's name back, which a rig.json's recolor
+    and the owner rely on."""
+    for place_name in mannequin.places():
+        empty = bpy.data.objects.get(place_name)
+        if empty is not None and empty not in items:
+            bpy.data.objects.remove(empty, do_unlink=True)
     renamed = {}
-    for o in saved:
+    for o in items:
         stem, dot, tail = o.name.rpartition('.')
-        if dot and tail.isdigit() and stem in {'head', 'neck', *mannequin.places()} and stem not in bpy.data.objects:
-            was = o.name
+        if dot and tail.isdigit() and stem in mannequin.places() and stem not in bpy.data.objects:
+            renamed[o.name] = stem
             o.name = stem
-            renamed[was] = stem
-    for o in saved:
+    for o in items:
         if o.get('on_surface') in renamed:
             o['on_surface'] = renamed[o['on_surface']]
 
