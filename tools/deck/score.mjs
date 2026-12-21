@@ -45,7 +45,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
   const now = () => perf.now() / 1000;
   const score = { zero: 0, events: [], faults: [], buffers: {}, bytes: {}, media: {} };
   /** The ONE way the recorder fails: writes the error into `faults` (the mixer swallows what it throws), then hands it back. `throw fault(new Error(...))` at every throw site. */
-  const fault = (err) => { score.faults.push({ t: now(), message: String(err && err.message) }); return err; };
+  const fault = (err) => { score.faults.push({ t: now(), message: err && typeof err.message === 'string' ? err.message : String(err) }); return err; };
   let nextId = 1;
   const emit = (op, node, args) => {
     const e = { t: now(), op, args };
@@ -302,7 +302,8 @@ function install(addAutomation, stateAt, DEFAULTS) {
           decoded.add(b);
           return b;
         })();
-        /* Every rejection (the missing crypto above, and the browser's own decode error) is a fault, once, before the page hears of it. */
+        /* Every rejection (the missing crypto above, and the browser's own decode error) is a fault, once, before the page hears of it.
+           So nothing inside `run` throws through `fault()`: a throw there would be recorded twice. */
         const recorded = run.catch((e) => { throw fault(e); });
         recorded.then((b) => { if (ok) ok(b); }, (e) => { if (fail) fail(e); });
         return recorded;

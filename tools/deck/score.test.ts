@@ -493,3 +493,9 @@ test('faults: a real mixer grown by one unrecorded member plays null, and the sc
   assert.equal(s.faults[0]!.message, 'score: AudioBufferSourceNode has no "detune"');
   assert.throws(() => checkScore(s), /AudioBufferSourceNode has no "detune"/, 'and the camera fails the take');
 });
+
+test('a rejection that is not an Error is a fault whose message is what it rejected with, not "undefined"', async () => {
+  const p = page(class { async decodeAudioData() { throw 'EncodingError: no codec'; } });
+  await assert.rejects(p.ctx().decodeAudioData(bytesOf(10)));
+  assert.deepEqual(p.score().faults.map((f) => f.message), ['EncodingError: no codec']);
+});
