@@ -3,7 +3,7 @@ import { Suspense, useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import type { KayfaApi } from './data/api.ts';
 import { SIGNED_OUT_DOC } from './screen-docs.ts';
-import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadTrading, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, tradingKey, updatesAsked, updatesKey } from './glass-docs.ts';
+import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadTrading, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, tradingKey, updatesAsked, updatesKey, withPreload } from './glass-docs.ts';
 
 const q = (s: string) => new URLSearchParams(s);
 const deferred = <T = void>() => {
@@ -122,6 +122,29 @@ describe('the loaders', () => {
     const preload = vi.fn(() => Promise.resolve('chunk'));
     expect(await loadChunk(preload)).toBeUndefined();
     expect(preload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('withPreload', () => {
+  test('lands when the chunk and the extra have, and resolves to the chunk', async () => {
+    const chunk = { default: () => null };
+    const order: string[] = [];
+    const screen = lazyScreen(() => new Promise<typeof chunk>((done) => setTimeout(() => { order.push('chunk'); done(chunk); }, 5)));
+    const more = vi.fn(() => new Promise<void>((done) => setTimeout(() => { order.push('more'); done(); }, 15)));
+    expect(await withPreload(screen, more).preload()).toBe(chunk);
+    expect(order).toEqual(['chunk', 'more']);
+    expect(more).toHaveBeenCalledTimes(1);
+  });
+
+  test('with no extra it is the screen as it was; an extra that fails does not fail the screen', async () => {
+    const chunk = { default: () => null };
+    expect(await withPreload(lazyScreen(() => Promise.resolve(chunk))).preload()).toBe(chunk);
+    expect(await withPreload(lazyScreen(() => Promise.resolve(chunk)), () => Promise.reject(new Error('offline'))).preload()).toBe(chunk);
+  });
+
+  test('keeps the screen\'s own component', () => {
+    const screen = lazyScreen(() => Promise.resolve({ default: () => null }));
+    expect(withPreload(screen).Component).toBe(screen.Component);
   });
 });
 
