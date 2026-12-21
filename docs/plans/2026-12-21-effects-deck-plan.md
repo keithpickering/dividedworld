@@ -46,6 +46,10 @@ PR: 1, after none
 - `tools/hype/camera.mjs`, `openCamera`: a new option `init: string[]`, default `[]`. Each is given to
   `Page.addScriptToEvaluateOnNewDocument` before `Page.navigate`, so it runs before any of the page's own scripts. The
   hype shots are unchanged.
+- `tools/hype/camera.mjs` launches Chromium with `--no-sandbox` always, as Playwright does by default, not only when
+  run as root. CI's runner is not root and its Ubuntu forbids the sandbox Chromium needs ("No usable sandbox!"), so the
+  camera has never started there; #2146's acceptance run showed it. The camera opens only the repository's own story and
+  test pages. Tasks 3 and 5's red proofs run on bases that carry this, and are the first that open the camera in CI.
 - New `tools/deck/seeded.mjs`, `seededScript(seed)`: the source of a script that replaces `Math.random`,
   `crypto.getRandomValues` and `crypto.randomUUID` with one stream: mulberry32, seeded by the 32-bit FNV-1a hash of
   `seed`.
