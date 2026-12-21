@@ -3,7 +3,7 @@
  * live reaction tiles come loose and orbit inside its content area, and to react a reader catches one. The orbit (orbit.ts) is the physics; this is the screen.
  *
  * Where. The space fills the post's content area border to border (a post's body in a thread, the ORIGIN box's area in the box: engine/ui/cards/body.ts `bodyOf`, as Feelin' Fab's
- * foil), the sky (a ground and a starfield that drifts while the heads move) in the area's `ground` band under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer in its `reach`
+ * foil), the sky (a ground and a starfield that drifts while the heads move) in the area's `ground` band under the words, which are drawn over it in light ink with a shadow (or, where Feelin' Fab's foil covers the sky, in the foil's ink: heads-will-roll.css); the heads lie in a layer in its `reach`
  * band, in front of the post (engine/ui/cards/effect-bands.ts, `useBand`): both are portaled into slots that fill the area's padding box, so they are placed at the slot's own corner. The layer takes no pointer but its heads
  * (their own `pointer-events`, since a slot and its layer take none), so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits every path to the box at its far point.
  *
