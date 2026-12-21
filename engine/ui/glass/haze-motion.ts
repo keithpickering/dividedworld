@@ -319,3 +319,7 @@ let page: HazeMotion | null = null;
 export function hazeMotion(): HazeMotion {
   return (page ??= createHazeMotion(browserEnv()));
 }
+
+/** Stub (acceptance pack): the switch for a software renderer, with no behavior yet. */
+export function allowSoftwareMotion(on: boolean): void { void on; }
+export function softwareMotionAllowed(): boolean { return false; }
