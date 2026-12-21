@@ -2,7 +2,8 @@
  * The label (Label.tsx; docs/plans/2026-12-21-effects-deck-plan.md, Task 8): where it sits (its foot 16 px above the HUD's top edge, read from the HUD's
  * box at mount) and the color each alignment gives it. What it says and hides is held by Label.acceptance.test.tsx.
  */
-import { cleanup } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildWorld, renderIn } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
@@ -26,6 +27,22 @@ describe('where it sits', () => {
   test('its foot is 16 px above the HUD\'s top edge, read from the HUD\'s box at mount', () => {
     hudAt(window.innerHeight - 100);
     draw('whoops');
+    expect(rootOf().style.bottom).toBe('116px');
+  });
+
+  test('the foot is read once, at mount: a HUD that moves after leaves the label where it stood', () => {
+    hudAt(window.innerHeight - 100);
+    let turn: (p: 'in' | 'out') => void = () => {};
+    function Turning() {
+      const [phase, setPhase] = useState<'in' | 'out'>('in');
+      turn = setPhase;
+      return <Label card="whoops" phase={phase} />;
+    }
+    renderIn(buildWorld(undefined, instance), <Turning />, { instance });
+    document.querySelectorAll('[data-test-hud]').forEach((n) => { n.remove(); });
+    hudAt(window.innerHeight - 300);
+    act(() => { turn('out'); });
+    expect(rootOf().getAttribute('data-phase')).toBe('out');
     expect(rootOf().style.bottom).toBe('116px');
   });
 

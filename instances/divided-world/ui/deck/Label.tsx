@@ -40,7 +40,7 @@ export function Label({ card, phase }: { card: string; phase: 'in' | 'out' }) {
       <div className="kb-deck-slab kb-deck-back" />
       <div className="kb-deck-slab kb-deck-front" />
       <div className="kb-deck-body">
-        {mark ? <img className="kb-deck-mark" src={mark} alt="" draggable={false} /> : null}
+        {mark ? <img className="kb-deck-mark" src={mark} alt="" /> : null}
         <div>
           <div className="kb-deck-name">{rules.name}</div>
           <div className="kb-deck-kind">{rules.alignment} · {rules.rarity}</div>
