@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { checkScore } from '../hype/camera.mjs';
 import { createMixer } from '../../engine/ui/audio/mixer.ts';
 import { planScore } from './score-plan.mjs';
 import { scoreScript } from './score.mjs';
@@ -490,4 +491,5 @@ test('faults: a real mixer grown by one unrecorded member plays null, and the sc
   assert.equal(events(s, 'start').length, 0, 'and the take is silent');
   assert.equal(s.faults.length >= 1, true);
   assert.equal(s.faults[0]!.message, 'score: AudioBufferSourceNode has no "detune"');
+  assert.throws(() => checkScore(s), /AudioBufferSourceNode has no "detune"/, 'and the camera fails the take');
 });
