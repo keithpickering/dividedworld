@@ -32,7 +32,8 @@
  * The bar is parked from the light (`data-kb-parked`, engine/ui/glass/light.ts): it is on screen the whole time the board is read, so nothing in it follows the
  * pointer and nothing in it blurs (the glass screens plan, Task 8). Its controls are lit by a rule: Menu and Alerts (`.kb-glass-lit`, a cyan fill), the orbs' link
  * (the ready tone, gold), the Turn's opener (a lit host: the class's Tag inside it is the lit plate) and Hand, a spend, filled Salty at rest and lit as a Salty plate. The hand's drawer is
- * a live Pane, solid and uncut: only the Phone board's sheet draws it.
+ * a Pane, solid and uncut, that draws no ground of its own on either board and so takes no light: on the Phone board's sheet only the parts in it are glass, and
+ * its heading's slab is the light's receiver (Hand.tsx).
  *
  * What the hand holds is the cards' (engine/ui/cards/Hand.tsx): a sheet above the bar on the Phone
  * board's layout, and on the Main board's the cards themselves, on the arc through the seam over the
@@ -195,9 +196,8 @@ export function Hud() {
   /* Read with the economy as the server holds it now (withCardEconomy); a card in the hand has no buy price. */
   const faces = useMemo(() => facesOf(instance.cards, ui.cards, withCardEconomy(instance.settings, settings.cardEconomy), ui.copy.cardKinds), [instance, ui.cards, ui.copy.cardKinds, settings.cardEconomy]);
   const selectId = useId();
-  /* Each of the two surfaces here draws its own recipe's calm under its text (useSurfaceStyle, engine/ui/glass/Smoke.tsx). */
+  /* The HUD's surface draws its recipe's calm under its text (useSurfaceStyle, engine/ui/glass/Smoke.tsx); the hand's sheet draws its own, in its foot (Hand.tsx). */
   const hudCalm = useSurfaceStyle('hud');
-  const handCalm = useSurfaceStyle('hand');
   const hud = player.hudCharacter;
   /* The thread the player is reading (thread/open.tsx), read from the hook and never from the route: it goes to the Reveal, and with the way to My characters, so the Reveal there can start on it. */
   const openThread = useOpenThread();
@@ -718,22 +718,21 @@ export function Hud() {
     <>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
-        <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, ...tabVars, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
-          <Smoke surface="hand" loop>
-            <Hand
-              held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
-              sealed={sealedRead.sealed}
-              onOpened={async () => { await player.refresh(); await sealedRead.reload(); }}
-              handLink={() => handButton.current}
-              armed={armed}
-              playing={playing}
-              instant={!feel}
-              opening={armed}
-              open={handOpen}
-              onPick={hud ? pick : undefined}
-              onClose={() => { setHandOpen(false); handButton.current?.focus(); }}
-            />
-          </Smoke>
+        <Pane ref={drawer} id={drawerId} solid cut="none" live={false} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...tabVars, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
+          <Hand
+            held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
+            sealed={sealedRead.sealed}
+            onOpened={async () => { await player.refresh(); await sealedRead.reload(); }}
+            handLink={() => handButton.current}
+            armed={armed}
+            playing={playing}
+            instant={!feel}
+            opening={armed}
+            open={handOpen}
+            lit={!wide && (handOpen || drawerLeaving)}
+            onPick={hud ? pick : undefined}
+            onClose={() => { setHandOpen(false); handButton.current?.focus(); }}
+          />
         </Pane>
       )}
       {signedIn && peeked && (

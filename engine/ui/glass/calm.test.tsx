@@ -78,9 +78,10 @@ describe('the calm drawn on a surface is the calm the guard reads it at', { time
   });
   test('the Game HUD and the hand, each on its own', async () => {
     const { container } = renderInWorld(<Frame><p>page</p></Frame>, { path: '/', seed: signedIn, glass });
-    await waitFor(() => expect(document.querySelector('.kb-hand-bar')).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('.kb-hand-vending')).not.toBeNull());
     expect(drawn(container.querySelector('.kb-hud-bar')!)).toBe(guarded('hud'));
-    expect(drawn(document.querySelector('.kb-hand-bar')!)).toBe(guarded('hand'));
+    /* The hand's smoke is its foot's, the glass under its line and its Vending Machine link (frame.css). */
+    expect(drawn(document.querySelector('.kb-hand-vending')!)).toBe(guarded('hand'));
     /* The board's page is no glass surface: its calm, if it draws one, is the theme's. */
     expect(drawn(screen.getByText('page'))).toBe(glass.calm.opacity);
   });

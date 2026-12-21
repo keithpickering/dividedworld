@@ -153,8 +153,8 @@ test.describe('with reduced motion', () => {
 
 /**
  * The HUD's bar is parked (the glass screens plan, Task 8; the design's section 6): it is on screen the whole time the board is read, so with the pointer moving over it
- * nothing inside it has the light written on it, though the hand's drawer beside it is a live pane. Its lit controls (Menu, Alerts, Hand, the orbs) take the lit fill by a rule,
- * the light's shine at its resting place. The drawer itself, on the phone's sheet, is lit.
+ * nothing inside it has the light written on it, though the hand's sheet above it holds live panes. Its lit controls (Menu, Alerts, Hand, the orbs) take the lit fill by a rule,
+ * the light's shine at its resting place. The phone sheet's heading slab is lit; its drawer draws nothing and is not.
  */
 const HUD_SCREEN = "The HUD, on the Main board's moment";
 const hudScreen = () => PAGES.find((s) => s.name === HUD_SCREEN)!;
@@ -183,7 +183,7 @@ for (const [label, viewport] of [['1440', { width: 1440, height: 900 }], ['a pho
         return null;
       }).filter((t): t is { sel: string; x: number; y: number } => t !== null));
       expect(targets.length, 'the bar has its lit controls').toBeGreaterThanOrEqual(3);
-      /* The light is live on the page (the drawer's pane is registered), so a write here would be a leak, not a parked light. */
+      /* The hand's drawer and its panes are on the page, so a write here would be a leak, not a parked light. */
       expect(await page.locator('.kb-hand-drawer[data-kb-pane]').count(), 'the hand\'s drawer is on the page').toBe(1);
       await page.mouse.move(b.x + 4, b.y + 4);
       for (const t of targets) {
@@ -201,18 +201,20 @@ for (const [label, viewport] of [['1440', { width: 1440, height: 900 }], ['a pho
   });
 }
 
-test.describe('the hand\'s drawer, on the phone', () => {
+test.describe('the hand\'s sheet, on the phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('is a live pane: a pointer over the open sheet writes the light into it', async ({ page }) => {
+  test('its heading slab is a live pane: a pointer over it writes the light into it, and none into the drawer, which draws nothing', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, PAGES.find((p) => p.name === 'The hand, open')!);
     await settled(page, { loops: true });
     const drawer = page.getByRole('dialog', { name: 'Your hand' });
     await expect(drawer).toBeVisible();
-    expect(await drawer.getAttribute('data-kb-pane')).toBe('pane');
-    await pointAt(page, drawer, 0.5, 0.2);
-    await expect.poll(() => lightOf(drawer)).not.toBeNull();
+    const slab = drawer.locator('.kb-hand-head-chip');
+    expect(await slab.getAttribute('data-kb-pane')).toBe('slab');
+    await pointAt(page, slab, 0.5, 0.5);
+    await expect.poll(() => lightOf(slab)).not.toBeNull();
+    expect(await lightOf(drawer), 'the drawer').toBeNull();
     expect(await rootHasLight(page)).toBe(false);
     /* The light is running, and the HUD's Hand button, which stays live under the open sheet, is still parked: the guard is needed here. */
     const hand = page.locator('.kb-hud-hand');
@@ -222,7 +224,7 @@ test.describe('the hand\'s drawer, on the phone', () => {
     expect(await lightOnBar(page), 'the light is written inside the bar while the sheet is open').toEqual([]);
   });
 
-  test('is not a receiver while the hand is shut', async ({ page }) => {
+  test('its drawer and heading slab are not receivers while the hand is shut', async ({ page }) => {
     await open(page, PAGES.find((p) => p.name === "The HUD, on the Main board's moment")!);
     await settled(page, { loops: true });
     const drawer = page.locator('.kb-hand-drawer');
@@ -230,5 +232,6 @@ test.describe('the hand\'s drawer, on the phone', () => {
     await page.mouse.move(200, 300, { steps: 4 });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await lightOf(drawer)).toBeNull();
+    expect(await lightOf(drawer.locator('.kb-hand-head-chip'))).toBeNull();
   });
 });
