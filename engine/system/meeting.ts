@@ -85,6 +85,32 @@ export const MOVE_PLACE_WORDS =
   'Each move lands as a post. Say where in "place": the id of a thread you were given, when the move answers something said in that thread, or "staff" for a thread of its own on the staff board, when it reaches beyond one thread. '
   + 'Your bundle lands in one place, which you name in "bundle_place" with your staff. For a request you fulfill, "here" lands its move in the request\'s thread and "staff" on the staff board.';
 
+/** A bundle is at least this many moves: one move alone is the moves turn's (the bundle turn design). */
+export const BUNDLE_LEAST = 0;
+
+/** Whether this meeting offers the Boss a bundle at all. */
+export function bundleOffered(_o: { readonly bank: number; readonly bundleMostParts: number }): boolean { throw new Error('not built'); }
+
+/** How many moves the moves turn answered: the length of its value's `moves` list; 0 for anything else. */
+export function movesAnswered(_movesPart: unknown): number { throw new Error('not built'); }
+
+/** The whole moves the bank holds for a bundle after the moves answered: never below 0. */
+export function bundleLeft(_o: { readonly bank: number; readonly movesAnswered: number }): number { throw new Error('not built'); }
+
+/** What the turn after the moves is. */
+export type BundleTurn = 'bundle' | 'successor' | 'none';
+export function bundleTurn(_o: { readonly offered: boolean; readonly bank: number; readonly movesAnswered: number; readonly successor: boolean }): BundleTurn { throw new Error('not built'); }
+
+/** The schema and the rule of a turn that asks for the successor alone. */
+export function successorSchema(): Record<string, unknown> { throw new Error('not built'); }
+export const SUCCESSOR_RULE: Rule = { type: 'object', fields: {} };
+
+/** The words that tell the Boss when a bundle's turn comes (said only where a bundle is offered). */
+export const BUNDLE_TURN_WORDS = '<not built>';
+
+/** MOVE_PLACE_WORDS without its bundle sentence, for a meeting that offers no bundle. */
+export const MOVE_PLACE_WORDS_NO_BUNDLE = '<not built>';
+
 /* --------------------------------------------------------------------------------- the rule ---- */
 
 /**
@@ -329,7 +355,7 @@ export function movesAsk(o: { readonly inherited: boolean }): string {
  * The ask that opens a later turn. The bundle turn names `successor` only where one may be named now (the rehearsal patch design, section 5), as `movesAsk` names
  * `inherited` only where moves were inherited; every other turn's ask is its part's own.
  */
-export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonly successor: boolean }): string {
+export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonly successor: boolean; readonly bundle?: boolean }): string {
   const part = MEETING_PARTS.find((p) => p.key === key)!;
   if (key !== 'bundle' || o.successor) return part.ask;
   return 'Your moves stand as you answered them. This turn is your bundle: answer bundle if you compose one, and leave it out if you do not.';
