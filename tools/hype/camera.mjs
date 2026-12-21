@@ -555,9 +555,10 @@ export function pageScripts(init, score, film = false) {
  * method exists and nothing is added to the page. `score()` throws for a take whose score has a fault (`checkScore`).
  * `pointer: 'mouse'` makes the page's device a mouse (see `chromiumArgs`). `videos: 'film'` holds the page's videos on the film's clock
  * (see the header and `installFilm`); its script runs before every other of `init`, after the score's.
+ * `launch` is a test's seam: what opens the browser, `launchBrowser` unless a test passes a stand-in of the same shape.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined }) {
-  const { chrome, cdp, profile } = await launchBrowser({ pointer: device });
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined, launch = launchBrowser }) {
+  const { chrome, cdp, profile } = await launch({ pointer: device });
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (method, params) => cdp.send(method, params, sessionId);
@@ -612,6 +613,16 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   }
 
   const sent = (p) => { p.catch((e) => { errors.push(String(e)); }); };
+  /*
+   * A button, a key or the wheel waits in the renderer for a frame, and whatever is asked of the page meanwhile waits behind it. A frame asks the page
+   * things before it is begun (the mark, the videos), so these are held and sent only then, or the frame is never answered. A move does not wait and
+   * is sent at once, unless something is already held: then it is held too, so the events arrive in the order they were made.
+   */
+  const held = [];
+  const input = (method, params, waits = true) => {
+    const send = () => sent(S(method, params));
+    if (waits || held.length > 0) held.push(send); else send();
+  };
   const dt = 1000 / fps;
   /*
    * The frame clock, in ms of the machine's uptime, which is what the browser's own frame times are in: a frame time from long before
@@ -664,6 +675,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       await S('Runtime.evaluate', { expression: `(() => { let m = document.getElementById('kb-hype-mark'); if (!m) { m = document.createElement('div'); m.id = 'kb-hype-mark'; Object.assign(m.style, { position: 'fixed', right: '0', bottom: '0', width: '2px', height: '2px', pointerEvents: 'none', zIndex: '2147483646' }); document.documentElement.append(m); } m.style.background = m.dataset.on ? 'rgba(0,0,0,0.004)' : 'rgba(0,0,0,0.008)'; if (m.dataset.on) delete m.dataset.on; else m.dataset.on = '1'; })()` });
     }
     if (videos === 'film') await stepVideos();
+    for (const send of held.splice(0)) send();
     const r = await S('HeadlessExperimental.beginFrame', { frameTimeTicks: ticks, interval: dt, noDisplayUpdates: false, ...(shoot ? { screenshot: { format: 'jpeg', quality: 96 } } : {}) });
     if (shoot && r.screenshotData) last = Buffer.from(r.screenshotData, 'base64');
     return last;
@@ -762,30 +774,30 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
         for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { a.style.opacity = '1'; }, { capture: true, passive: true });
       })()`);
     },
-    /* Input is delivered with a frame, so its answer comes only once the next frame is asked for: none of the three waits for it. */
+    /* Input is delivered with a frame, so its answer comes only once the next frame is asked for: none of these waits for it. */
     async move(x, y) {
       pointer = { ...pointer, x, y };
-      sent(S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: pointer.down ? 'left' : 'none', buttons: pointer.down ? 1 : 0, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: pointer.down ? 'left' : 'none', buttons: pointer.down ? 1 : 0, pointerType: 'mouse' }, false);
     },
     /** A turn of the wheel at the pointer: `dy` px down the page (up when it is less than 0). */
     async wheel(dy) {
-      sent(S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pointer.x, y: pointer.y, deltaX: 0, deltaY: dy, button: 'none', buttons: 0, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pointer.x, y: pointer.y, deltaX: 0, deltaY: dy, button: 'none', buttons: 0, pointerType: 'mouse' });
     },
     /** One key pressed and released on the focused field, as a keyboard makes it (keydown, input, keyup); a shot spaces the keys of a text over its frames itself. */
     key(char) {
       const NAMED = { Enter: { code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }, ArrowDown: { code: 'ArrowDown', windowsVirtualKeyCode: 40 }, ArrowUp: { code: 'ArrowUp', windowsVirtualKeyCode: 38 }, Escape: { code: 'Escape', windowsVirtualKeyCode: 27 } };
       const named = NAMED[char];
       const down = named ? { key: char, ...named } : { key: char, text: char };
-      sent(S('Input.dispatchKeyEvent', { type: named && !named.text ? 'rawKeyDown' : 'keyDown', ...down }));
-      sent(S('Input.dispatchKeyEvent', { type: 'keyUp', key: down.key, ...(named ? { code: named.code, windowsVirtualKeyCode: named.windowsVirtualKeyCode } : {}) }));
+      input('Input.dispatchKeyEvent', { type: named && !named.text ? 'rawKeyDown' : 'keyDown', ...down });
+      input('Input.dispatchKeyEvent', { type: 'keyUp', key: down.key, ...(named ? { code: named.code, windowsVirtualKeyCode: named.windowsVirtualKeyCode } : {}) });
     },
     async press() {
       pointer.down = true;
-      sent(S('Input.dispatchMouseEvent', { type: 'mousePressed', x: pointer.x, y: pointer.y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mousePressed', x: pointer.x, y: pointer.y, button: 'left', buttons: 1, clickCount: 1, pointerType: 'mouse' });
     },
     async release() {
       pointer.down = false;
-      sent(S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x, y: pointer.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' }));
+      input('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x, y: pointer.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' });
     },
     /** Closes the browser, waits for it to be gone and removes its profile folder. */
     async close() {
