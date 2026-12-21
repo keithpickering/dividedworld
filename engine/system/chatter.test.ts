@@ -1418,6 +1418,13 @@ test('withSourceLine: a closer the board would show as text is never written', (
   assert.deepEqual(parse(body).at(-1), F7_AUTOLINK);
 });
 
+test('withSourceLine: a line that is the link alone ends the post the same way', () => {
+  const body = withSourceLine('[b]x', F7_LINK, 20_000);
+  assert.equal(body, `[b]x[/b]\n\n${F7_LINK}`);
+  assert.deepEqual(parse(body).slice(-2), [{ type: 'text', text: '\n\n' }, F7_AUTOLINK]);
+  assert.equal(withSourceLine('Ends on a link https://b.example/x', F7_LINK, 20_000), `Ends on a link https://b.example/x\n\n${F7_LINK}`);
+});
+
 test('withSourceLine: a template with words after its link still ends the post, outside any tag', () => {
   const line = `Read ${F7_LINK} for more.`;
   const body = withSourceLine('[quote]hm', line, 20_000);
