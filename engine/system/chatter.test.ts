@@ -1439,4 +1439,6 @@ test('withSourceLine: a line the words would still swallow once closed is left o
   const words = 'Words [quote=';
   assert.notDeepEqual(parse(`${words}\n\n${line}`).slice(-2), parse(line).slice(-2), 'the poison is live: the plain join changes how the line reads');
   assert.equal(withSourceLine(words, line, 20_000), words);
+  // A tag read as text sits on a real one of its name, and the closer would land on it and show: it is not written, so the real tag still takes the line.
+  for (const stacked of ['[b][b=1]x', '[quote][quote=]x']) assert.equal(withSourceLine(stacked, F7_LINE, 20_000), stacked, stacked);
 });
