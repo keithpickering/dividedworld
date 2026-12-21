@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp, rangeResponse, steppedTime, decodeClip, pageScripts, checkScore } from './camera.mjs';
+import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp, rangeResponse, steppedTime, decodeClip, pageScripts, checkScore, openCamera } from './camera.mjs';
 import { scoreScript } from '../deck/score.mjs';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -229,4 +229,71 @@ test('checkScore: a score with no faults is returned as it is; one with faults t
   const bad = { ...ok, zero: 1, faults: [{ t: 3.25, message: 'score: GainNode has no "pan"' }, { t: 4, message: 'other' }] };
   assert.throws(() => checkScore(bad), (/** @type {Error} */ e) => /2 times/.test(e.message) && /2\.250 s/.test(e.message) && /GainNode has no "pan"/.test(e.message) && !/other/.test(e.message));
   assert.throws(() => checkScore({ ...bad, faults: [bad.faults[0]] }), /1 time[^s]/);
+});
+
+/*
+ * Held input (openCamera). The stand-in browser behind the real Cdp keeps the renderer's one rule that hung shoots: a press, release,
+ * key or wheel is answered only when a frame is begun, and a Runtime.evaluate that arrives while one waits is answered only after it.
+ */
+function rendererDouble() {
+  const sent = [];     // what the browser was asked, in order: an input by its type, everything else by its method
+  const waiting = [];  // the ids the renderer has not answered
+  let inputs = 0, onMessage;
+  const emit = (msg) => queueMicrotask(() => onMessage({ data: JSON.stringify(msg) }));
+  const ws = {
+    addEventListener: (type, l) => { if (type === 'message') onMessage = l; },
+    send(text) {
+      const { id, method, params, sessionId } = JSON.parse(text);
+      sent.push(method.startsWith('Input.') ? params.type : method);
+      if (method.startsWith('Input.') && params.type !== 'mouseMoved') { inputs++; waiting.push(id); return; }
+      if (method === 'Runtime.evaluate' && inputs > 0) { waiting.push(id); return; }
+      if (method === 'HeadlessExperimental.beginFrame') { inputs = 0; for (const w of waiting.splice(0)) emit({ id: w, result: { result: { value: null } } }); }
+      /* The clocks' gap (freeze) is 0; the videos' step is null: the page holds none. */
+      const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
+      emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
+      if (params.policy === 'advance') emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+    },
+  };
+  const profile = mkdtempSync(join(tmpdir(), 'kb-camera-test-'));
+  /* The stand-in has only what openCamera touches of the browser's process. */
+  return { sent, launch: /** @type {any} */ (async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile })) };
+}
+
+const answered = async (promise, what) => {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} was not answered in 2 s`)), 2_000); });
+  try { return await Promise.race([promise, late]); } finally { clearTimeout(timer); }
+};
+
+test('input that waits for a frame is sent after what the frame asks the page and just before it is begun, so the frame is answered', async () => {
+  const browser = rendererDouble();
+  const cam = await openCamera({ url: 'about:blank', videos: 'film', launch: browser.launch });
+  await cam.freeze();
+  /** @type {[string, () => unknown, string[]][]} */
+  const acts = [
+    ['press', () => cam.press(), ['mousePressed']], ['release', () => cam.release(), ['mouseReleased']],
+    ['wheel', () => cam.wheel(100), ['mouseWheel']], ['key', () => cam.key('a'), ['keyDown', 'keyUp']],
+  ];
+  for (const [name, act, events] of acts) {
+    browser.sent.length = 0;
+    await act();
+    await answered(cam.frame(true), `the frame after ${name}`);
+    /* The two evaluates are the corner mark and the videos' step. */
+    assert.deepEqual(browser.sent.slice(-(events.length + 3)), ['Runtime.evaluate', 'Runtime.evaluate', ...events, 'HeadlessExperimental.beginFrame'], name);
+  }
+  await cam.close();
+});
+
+test('a move is sent at once, and one made after a held press stays after it', async () => {
+  const browser = rendererDouble();
+  const cam = await openCamera({ url: 'about:blank', videos: 'film', launch: browser.launch });
+  browser.sent.length = 0;
+  await cam.move(1, 1);
+  assert.deepEqual(browser.sent, ['mouseMoved']);
+  await cam.press();
+  await cam.move(2, 2);
+  assert.deepEqual(browser.sent, ['mouseMoved']);
+  await answered(cam.frame(false), 'the frame after a press and a move');
+  assert.deepEqual(browser.sent.slice(1), ['Runtime.evaluate', 'mousePressed', 'mouseMoved', 'HeadlessExperimental.beginFrame']);
+  await cam.close();
 });
