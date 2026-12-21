@@ -8,12 +8,55 @@ create function pg_temp.keyof(folded text) returns text language sql as $$
   select encode(extensions.digest(folded, 'sha256'), 'hex')
 $$;
 
+-- ---- The door's locks, raced (each driven red by deleting the lock) ----
+-- A racer is a session of its own, so what it reads is committed through tests.commit; a round is fresh, its names its own. Two asks at once read the same count or the same
+-- open-flag state unless the lock makes them take turns; ten rounds, as the network race in 0505-link-signals.sql.
+do $$
+declare
+  round integer;
+  k text;
+  said text[];
+  passed integer;
+  holder uuid;
+begin
+  -- register_attempt, one address key: two prior asks in the hour, so a third passes and a fourth must not (perAddress 3). Two at once, from two IPs.
+  for round in 1 .. 10 loop
+    k := 'race-addr-' || round || '@x.io';
+    perform tests.commit(format($sql$insert into register_attempts (key) values (%1$L), (%1$L)$sql$, 'address:' || pg_temp.keyof(k)));
+    said := tests.race_service(format('select register_attempt(%L, %L)', 'ip:ra-' || round || 'a', k), format('select register_attempt(%L, %L)', 'ip:ra-' || round || 'b', k));
+    if said[1] is not null or said[2] is not null then raise exception 'address race, round %: %', round, said; end if;
+    select count(*) into passed from register_attempts where key = 'address:' || pg_temp.keyof(k);
+    if passed <> 3 then raise exception 'two asks on one address at once, round %: % rows of the address key, not 3 (both passed a count of 2)', round, passed; end if;
+  end loop;
+  -- register_attempt, one IP key: nine prior asks from the IP (perIp 10), two different addresses at once.
+  for round in 1 .. 10 loop
+    perform tests.commit(format($sql$insert into register_attempts (key) select %1$L from generate_series(1, 9)$sql$, 'ip:rip-' || round));
+    said := tests.race_service(format('select register_attempt(%L, %L)', 'ip:rip-' || round, 'race-ip-a' || round || '@x.io'), format('select register_attempt(%L, %L)', 'ip:rip-' || round, 'race-ip-b' || round || '@x.io'));
+    if said[1] is not null or said[2] is not null then raise exception 'ip race, round %: %', round, said; end if;
+    select count(*) into passed from register_attempts where key = 'ip:rip-' || round;
+    if passed <> 10 then raise exception 'two asks on one IP at once, round %: % rows of the IP key, not 10', round, passed; end if;
+  end loop;
+  -- door_check, one account: two different variant asks at once raise one open door flag.
+  for round in 1 .. 10 loop
+    holder := gen_random_uuid();
+    perform tests.commit(format($sql$
+      insert into auth.users (id, email) values (%1$L, 'race-door-%2$s@test.invalid');
+      insert into accounts (id) values (%1$L);
+    $sql$, holder, round));
+    said := tests.race_service(format('select door_check(%L)', 'race-door-' || round || '+a@test.invalid'), format('select door_check(%L)', 'race-door-' || round || '+b@test.invalid'));
+    if said[1] is not null or said[2] is not null then raise exception 'door race, round %: %', round, said; end if;
+    select count(*) into passed from link_flags where a = holder and signal = 'door';
+    if passed <> 1 then raise exception 'two variant asks at once, round %: % door flags, not one', round, passed; end if;
+  end loop;
+end $$;
+
 -- ---- The fold's edges ----
 do $$
 begin
   perform pg_temp.expect(fold_address('a.b+c@Example.ORG') = 'a.b@example.org', 'a non-gmail address keeps its dots: ' || fold_address('a.b+c@Example.ORG'));
   perform pg_temp.expect(fold_address(E'\t x.y@gmail.com \n') = 'xy@gmail.com', 'tabs and newlines are trimmed: ' || fold_address(E'\t x.y@gmail.com \n'));
   perform pg_temp.expect(fold_address('a@b@gmail.com') = 'a@b@gmail.com', 'split at the last @, so the domain is gmail.com and the local part is a@b: ' || fold_address('a@b@gmail.com'));
+  perform pg_temp.expect(fold_address('a+b"@x"@z.io') = 'a@z.io', 'the split is at the LAST @ (the first would give a@x"@z.io): ' || fold_address('a+b"@x"@z.io'));
   perform pg_temp.expect(fold_address('nobody') = 'nobody', 'no @: lowercased as is');
   perform pg_temp.expect(fold_address(null) is null, 'null folds to null');
   perform pg_temp.expect(fold_address('x@gmail.com.evil.io') = 'x@gmail.com.evil.io', 'only the whole domain gmail.com is special');
@@ -200,28 +243,64 @@ begin
   perform pg_temp.expect((select count(*) from link_flags where a in (mixed, sso)) = 0, 'flags-on-own: no door flag on the account of the address it asked with');
 end $$;
 
--- ---- door_check's read of auth.users is served by an index, not a scan of every login ----
+-- ---- A keyless login stored not lowercase answers 'same' for its own address (the backfill's known link), and gets no flag ----
+do $$
+declare
+  holder uuid;
+  keyless uuid;
+begin
+  alter table auth.users disable trigger all;
+  insert into auth.users (email, created_at) values ('kim.lee@example.org', '2001-01-01T00:00:00Z') returning id into holder;
+  insert into auth.users (email, created_at) values ('Kim.Lee+x@Example.org', '2002-01-01T00:00:00Z') returning id into keyless;
+  insert into accounts (id, created_at) values (holder, now()), (keyless, now());
+  delete from login_keys where login in (holder, keyless);
+  alter table auth.users enable trigger all;
+  perform login_keys_backfill();
+  perform pg_temp.expect(exists (select 1 from login_keys where login = holder) and not exists (select 1 from login_keys where login = keyless), 'the later login is keyless and the older holds');
+  perform pg_temp.expect(exists (select 1 from known_links where a = least(holder, keyless) and b = greatest(holder, keyless)), 'the backfill linked them');
+  delete from link_flags where a in (holder, keyless);
+  perform pg_temp.expect(door_check('kim.lee+x@example.org') = 'same', 'the keyless login''s own address: ' || door_check('kim.lee+x@example.org'));
+  perform pg_temp.expect(door_check(' KIM.LEE+X@example.org') = 'same', 'its own address in other case');
+  perform pg_temp.expect((select count(*) from link_flags where a in (holder, keyless)) = 0, 'a flag was raised on the holder for a login''s own address');
+  perform pg_temp.expect(door_check('kim.lee+y@example.org') = 'variant', 'another spelling is still a variant');
+  -- With the link removed the keyless login's address is a variant again (the case the comment names as not covered).
+  delete from known_links where a = least(holder, keyless) and b = greatest(holder, keyless);
+  perform pg_temp.expect(door_check('kim.lee+x@example.org') = 'variant', 'without a known link the keyless login''s address is a variant');
+end $$;
+
+-- ---- door_check's reads of auth.users are each served by an index, not a scan of every login ----
 -- It runs on every sign-in and sign-up ask, so a read that grows with the number of logins is a read that grows with the instance.
--- The plan is taken for the statement as door_check holds it (read from the function's own source, so the guard cannot drift from
--- it), as a generic plan with the sequential scan off: on a table this small the planner scans whatever the indexes are, so the
--- question is whether an index can serve the read at all. A plan that says "Seq Scan on users" has none.
+-- Every `select 1 from auth.users [alias] where …` in door_check's own source is planned (read from the source, so the guard cannot drift from it) as a generic plan
+-- with the sequential scan off: on a table this small the planner scans whatever the indexes are, so the question is whether an index can serve the read at all. A plan that
+-- says "Seq Scan on users" has none. The read by email must also carry the address as the index's own condition ("Index Cond: (email = …)"): wrapping the column in
+-- lower(btrim(...)) keeps a partial index in the plan but reads every non-SSO login through it. A read by id must probe the primary key.
 do $$
 declare
   src text;
   q text;
+  cnt integer := 0;
   ln record;
-  plan text := '';
+  plan text;
 begin
-  insert into auth.users (email) select 'plan.guard' || n || '@example.org' from generate_series(1, 3000) n;
+  insert into auth.users (email) select 'plan.guard' || g || '@example.org' from generate_series(1, 3000) g;
   analyze auth.users;
-  select regexp_replace(substring(prosrc from '(select 1 from auth\.users where .*?)\) then return ''same'''), '\maddress\M', '$1', 'g') into q
-    from pg_proc where proname = 'door_check' and pronamespace = 'public'::regnamespace;
-  perform pg_temp.expect(q is not null, 'the same-address read of auth.users was found in door_check''s source');
+  select prosrc into src from pg_proc where proname = 'door_check' and pronamespace = 'public'::regnamespace;
   set local enable_seqscan = off;
   set local plan_cache_mode = force_generic_plan;
-  execute 'prepare plan_guard(text) as ' || q;
-  for ln in execute 'explain execute plan_guard(''plan.guard77@example.org'')' loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
-  deallocate plan_guard;
-  perform pg_temp.expect(plan !~ 'Seq Scan on users', 'door_check reads auth.users through an index: ' || plan);
-  perform pg_temp.expect(plan ~ 'Index', 'the plan names an index: ' || plan);
+  for q in select regexp_replace(regexp_replace(regexp_replace(m[1], '\maddress\M', '$1', 'g'), '\mholding\M', '$2', 'g'), '\masked\M', '$3', 'g')
+           from regexp_matches(src, '(select 1 from auth\.users(?: \w+)?? where .*?)\) then return', 'g') m loop
+    cnt := cnt + 1;
+    plan := '';
+    execute 'prepare plan_guard(text, uuid, text) as ' || q;
+    for ln in execute 'explain execute plan_guard(''plan.guard77@example.org'', ''00000000-0000-0000-0000-000000000001'', ''plan.guard77@example.org'')' loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
+    deallocate plan_guard;
+    perform pg_temp.expect(plan !~ 'Seq Scan on users', 'read ' || cnt || ' of auth.users in door_check reads through an index: ' || q || plan);
+    perform pg_temp.expect(plan ~ 'Index', 'read ' || cnt || ' names an index: ' || q || plan);
+    if q !~ 'u\.id' then
+      perform pg_temp.expect(plan ~ 'Index Cond: \(email = ', 'the read by email carries the address as its index condition: ' || q || plan);
+    else
+      perform pg_temp.expect(plan ~ 'Index Cond: \(id = ', 'a read by id probes the primary key: ' || q || plan);
+    end if;
+  end loop;
+  perform pg_temp.expect(cnt = 3, 'door_check has three reads of auth.users and the guard planned ' || cnt);
 end $$;

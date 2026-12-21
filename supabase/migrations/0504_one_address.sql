@@ -64,9 +64,15 @@ create table login_keys (login uuid primary key references auth.users (id) on de
 
 create table known_links (a uuid not null references accounts (id), b uuid not null references accounts (id),
   at timestamptz not null default now(), by uuid references accounts (id), primary key (a, b), check (a < b));
+-- door_check reads a holder's known links from either side: by (a, b)'s key for a, by this one for b.
+create index known_links_b on known_links (b);
 
 create table link_flags (id bigint generated always as identity primary key, a uuid not null references accounts (id),
   b uuid references accounts (id), signal text not null, evidence jsonb not null default '{}', at timestamptz not null default now());
+-- The open-flag guards read flags by pair and signal (note_network, flag_vote_feeding, close_link_flag's pair close) or by account and the
+-- 'door' signal (door_check), and flags are never deleted, so without these each guard would read every flag ever raised.
+create index link_flags_pair_signal on link_flags (a, b, signal);
+create index link_flags_door on link_flags (a) where signal = 'door';
 create table link_flag_closes (flag bigint primary key references link_flags (id), as_ text not null, by uuid references accounts (id), at timestamptz not null default now());
 
 -- An admin's allowance for one exact address against the account whose fold it shares, from that account's door flag; and its one use.
@@ -182,12 +188,16 @@ begin
   -- a plain equality on email with is_sso_user = false, which is what Supabase's own users_email_partial_key (unique on (email) where
   -- is_sso_user = false) serves: one index probe, not a scan of every login. Wrapping the column in lower(btrim(...)) would reach no
   -- index on auth.users, which is not ours to alter. A login the backfill left without a login_keys row still answers here. A stored
-  -- address that is not lowercase, or an SSO login, misses that probe, so the holder check below answers 'same' for it: it reads
-  -- the holder's own row by primary key, never a scan, and keeps a player's own address from ever being treated as a variant.
+  -- address that is not lowercase, or an SSO login, misses that probe. Two reads by primary key then answer 'same' for it, never a scan:
+  -- the holder's own row, and each login on a known link with the holder (the backfill records a collision as one, so a login it left
+  -- keyless is read there). What this does not cover: a login that holds no key, is stored in a form the probe misses, and has no known link
+  -- with the holder (an admin removed the link, or its account did not exist when the backfill ran); its own address is then a variant.
   if exists (select 1 from auth.users where email = lower(btrim(address, E' \t\r\n')) and is_sso_user = false) then return 'same'; end if;
   select login into holding from login_keys where key = address_key(address);
   if holding is null then return 'none'; end if;
   if exists (select 1 from auth.users u where u.id = holding and lower(btrim(u.email, E' \t\r\n')) = lower(btrim(address, E' \t\r\n'))) then return 'same'; end if;
+  if exists (select 1 from auth.users u where lower(btrim(u.email, E' \t\r\n')) = asked
+             and u.id in (select k.b from known_links k where k.a = holding union all select k.a from known_links k where k.b = holding)) then return 'same'; end if;
   -- The one exact address an admin allowed against this holder asks as any address does: 'none', and no flag. One probe of the allowance's unique address.
   if exists (select 1 from address_allowances w where w.address = asked and w.holder = holding) then return 'none'; end if;
   -- One lock on the account, so two variant asks at once raise one flag.

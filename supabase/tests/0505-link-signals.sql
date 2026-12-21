@@ -51,6 +51,36 @@ begin
   end loop;
 end $$;
 
+-- ---- two vote checks at once ----
+-- Each round is a pair with ten committed votes (fan to fav); two settlement runs at once must raise the pair's flag once. Without the signals' lock both read no open flag and insert.
+do $$
+declare
+  round integer;
+  fan uuid; fav uuid; said text[];
+begin
+  for round in 1 .. 10 loop
+    fan := gen_random_uuid(); fav := gen_random_uuid();
+    perform tests.commit(format($sql$
+      do $d$
+      declare t uuid := tests.thread('Lo race thread %3$s'); fc uuid; vc uuid; act uuid; i integer;
+      begin
+        insert into auth.users (id, email) values (%1$L, 'lo-vrace-fan%3$s@test.invalid'), (%2$L, 'lo-vrace-fav%3$s@test.invalid');
+        insert into accounts (id, created_at) values (%1$L, '2000-01-01T00:00:00Z'), (%2$L, '2000-01-01T00:00:00Z');
+        fc := tests.character(%1$L, 'Lo VR Fan %3$s'); vc := tests.character(%2$L, 'Lo VR Fav %3$s');
+        for i in 1..10 loop
+          act := tests.post(vc, t, 'Lo race post ' || i);
+          insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at) values (act, fc, %1$L, 'up', 1, now() - interval '1 day');
+        end loop;
+      end $d$;
+    $sql$, fan, fav, round));
+    said := tests.race_service('select flag_vote_feeding(now())', 'select flag_vote_feeding(now())');
+    if said[1] is not null or said[2] is not null then raise exception 'two vote checks at once, round %: %', round, said; end if;
+    if (select count(*) from link_flags where signal = 'votes' and a = fan and b = fav) is distinct from 1::bigint then
+      raise exception 'two vote checks at once, round %: % votes flags for the pair, not one', round, (select count(*) from link_flags where signal = 'votes' and a = fan and b = fav);
+    end if;
+  end loop;
+end $$;
+
 -- ---- the alert across two settlement runs ----
 do $$
 declare
@@ -143,4 +173,48 @@ begin
   perform pg_temp.expect(exists (select 1 from sign_in_networks where account = p and key = 'edge-k'), 'a row exactly networkDays old was pruned');
   insert into sign_in_networks (account, key, at) values (p, 'edge-j', now() - interval '30 days' - interval '1 second');
   perform pg_temp.expect(note_network(q, 'edge-j') = 0, 'a row a second past networkDays counted');
+end $$;
+
+-- ---- a network flag beside an open votes flag ----
+-- note_network's guard looks only at an open 'network' flag of the pair, so another signal's open flag never hides the network flag.
+do $$
+declare
+  p uuid := pg_temp.player('nv-p');
+  q uuid := pg_temp.player('nv-q');
+begin
+  insert into link_flags (a, b, signal) values (least(p, q), greatest(p, q), 'votes');
+  perform pg_temp.expect(note_network(p, 'nv-k') = 0, 'a first sign-in on a network raised a flag');
+  perform pg_temp.expect(note_network(q, 'nv-k') = 1, 'an open votes flag of the pair stopped the network flag');
+  perform pg_temp.expect((select count(*) from link_flags where signal = 'network' and a = least(p, q) and b = greatest(p, q)) = 1, 'the pair has not one network flag');
+  perform pg_temp.expect(note_network(p, 'nv-k') = 0, 'a second sign-in raised a second network flag while one is open');
+end $$;
+
+-- ---- the open-flag guards read link_flags through an index ----
+-- A table of flag history (flags are never deleted): each guard's predicate, planned with the sequential scan off (on a table this small the planner scans whatever the indexes are),
+-- must find the index named before its bar. The guards' own statements are not read from the source here: these are their predicates.
+do $$
+declare
+  ln record;
+  plan text;
+  guard text;
+begin
+  create temp table lo_pool as select gen_random_uuid() as id, g from generate_series(1, 100) g;
+  insert into auth.users (id, email) select id, 'lo-pool' || g || '@test.invalid' from lo_pool;
+  insert into accounts (id) select id from lo_pool;
+  insert into link_flags (a, b, signal) select x.id, y.id, (array['network', 'votes'])[1 + (x.g + y.g) % 2] from lo_pool x cross join generate_series(1, 30) k join lo_pool y on y.g = 1 + (x.g * 7 + k) % 100;
+  insert into link_flags (a, signal) select x.id, 'door' from lo_pool x cross join generate_series(1, 30) k;
+  analyze link_flags;
+  set local enable_seqscan = off;
+  set local plan_cache_mode = force_generic_plan;
+  foreach guard in array array[
+    'link_flags_pair_signal|select 1 from link_flags f where f.signal = ''network'' and f.a = $1 and f.b = $2',
+    'link_flags_pair_signal|select 1 from link_flags f where f.signal = ''votes'' and f.a = $1 and f.b = $2',
+    'link_flags_pair_signal|select 1 from link_flags o where o.b is not null and ((o.a = $1 and o.b = $2) or (o.a = $2 and o.b = $1)) and o.id <> 0',
+    'link_flags_door|select 1 from link_flags f where f.a = $1 and f.signal = ''door'''] loop
+    plan := '';
+    execute 'prepare guard_plan(uuid, uuid) as ' || split_part(guard, '|', 2);
+    for ln in execute 'explain execute guard_plan(gen_random_uuid(), gen_random_uuid())' loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
+    deallocate guard_plan;
+    perform pg_temp.expect(plan !~ 'Seq Scan on link_flags' and plan ~ split_part(guard, '|', 1), 'the guard reads link_flags without ' || split_part(guard, '|', 1) || ': ' || guard || plan);
+  end loop;
 end $$;

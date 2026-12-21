@@ -162,7 +162,7 @@ begin
     insert into known_links (a, b, by) values (least(f.a, f.b), greatest(f.a, f.b), who) on conflict do nothing;
     insert into link_flag_closes (flag, as_, by)
     select o.id, 'known', who from link_flags o
-    where o.b is not null and least(o.a, o.b) = least(f.a, f.b) and greatest(o.a, o.b) = greatest(f.a, f.b) and o.id <> f.id
+    where o.b is not null and ((o.a = f.a and o.b = f.b) or (o.a = f.b and o.b = f.a)) and o.id <> f.id
       and not exists (select 1 from link_flag_closes c where c.flag = o.id);
   end if;
 end $$;
