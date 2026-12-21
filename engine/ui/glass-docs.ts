@@ -52,7 +52,7 @@ export function lazyScreen<C extends ComponentType<any>>(importer: () => Promise
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as lazyScreen's own signature
 export function withPreload<C extends ComponentType<any>>(screen: LazyScreen<C>, more?: Preload): LazyScreen<C> {
-  return { ...screen, preload: () => Promise.all([screen.preload(), Promise.resolve(more?.()).catch(() => undefined)]).then(([chunk]) => chunk) };
+  return { ...screen, preload: () => Promise.all([screen.preload(), Promise.resolve().then(() => more?.()).catch(() => undefined)]).then(([chunk]) => chunk) };
 }
 
 /** The chunk and the document side by side: the load lands when both have, and fails when either does. */

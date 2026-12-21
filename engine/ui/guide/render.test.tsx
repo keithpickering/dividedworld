@@ -1,7 +1,7 @@
 /** The guide's renderer (render.tsx) on its own: a prose icon is the fill's picture, hidden from a screen reader, and a list item that opens with a drawn one wears it in place of its bullet. */
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { ScreenSettings } from '../data/api.ts';
 import type { GuideAside } from '../types.ts';
 import { parse, type Block } from './markdown.ts';
@@ -42,6 +42,16 @@ describe('asides', () => {
       expect(c.querySelector('figure')).toBeNull();
       expect([...c.children].map((e) => e.tagName)).toEqual(['P', 'P']);
     }
+  });
+  test('an aside whose drawing throws while it renders draws nothing in its place, and the words around it stay', () => {
+    const Broken = (): ReactNode => { throw new Error('chunk 404'); };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const c = draw(tree, withAside(() => aside({ draw: <Broken /> })));
+      expect(c.textContent).toBe('Before.After.');
+      expect(c.querySelector('figure.kb-guide-aside')).not.toBeNull();
+      expect(c.querySelector('.kb-guide-aside-drawing')?.childElementCount).toBe(0);
+    } finally { quiet.mockRestore(); }
   });
   test('an aside inside a `when` passage that is shown is drawn, and one inside a passage not shown is not', () => {
     const blocks = parse('<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside pic -->\n<!-- kayfabb:end -->');

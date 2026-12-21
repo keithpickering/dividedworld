@@ -140,6 +140,7 @@ describe('withPreload', () => {
     const chunk = { default: () => null };
     expect(await withPreload(lazyScreen(() => Promise.resolve(chunk))).preload()).toBe(chunk);
     expect(await withPreload(lazyScreen(() => Promise.resolve(chunk)), () => Promise.reject(new Error('offline'))).preload()).toBe(chunk);
+    expect(await withPreload(lazyScreen(() => Promise.resolve(chunk)), () => { throw new Error('threw at once'); }).preload()).toBe(chunk);
   });
 
   test('keeps the screen\'s own component', () => {
