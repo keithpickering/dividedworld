@@ -2159,3 +2159,28 @@ test('a successor-only turn whose answer is rejected is recorded rejected with i
   assert.deepEqual(chats[2]!.messages[3], { role: 'assistant', content: '(this part was not kept: the answer failed required at successor)' });
   assert.equal(payload.successor, null);
 });
+
+test('a setting of at most one part offers no bundle, whatever the bank holds', async () => {
+  const d = fakeDb({ bank: 5 });
+  const m = movesModel(0);
+  const single: Instance = { ...quiet, settings: { ...quiet.settings, bundleMostParts: 1 } };
+  await run(d.db, m.models, single, SLOT, clock, noFeeds);
+  assert.deepEqual(m.chats.map(turnOf), ['moves', 'staff', 'self']);
+  assert.deepEqual(d.state.applied[0]!.payload.record.parts[1], { part: 'bundle', outcome: 'skipped', left: 5 });
+});
+
+test('a skipped turn is not a part kept: a meeting whose every call fails closes failed beside it', async () => {
+  const d = fakeDb({ bank: 1.5 });
+  const m = fakeModels(() => new Error('upstream 500'));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'failed', JSON.stringify(out));
+  assert.equal(d.count('apply_meeting'), 0);
+  assert.deepEqual(d.state.failed[0]!.record.parts.map((p: any) => [p.part, p.outcome]), [['moves', 'failed'], ['bundle', 'skipped'], ['staff', 'failed'], ['self', 'failed']]);
+});
+
+test('an infrastructure error in the successor-only turn closes the meeting with that turn named successor', async () => {
+  const d = fakeDb({ bank: 1.5, endsIn: 3 * DAY });
+  const m = movesModel(0, new LedgerWriteFailed('the ledger is down'));
+  await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), /ledger is down/);
+  assert.deepEqual(d.state.failed[0]!.record.parts, [{ part: 'moves', outcome: 'ok' }, { part: 'successor', outcome: 'failed', error: 'the ledger is down' }]);
+});
