@@ -159,7 +159,7 @@ function afterScroll(fs: readonly Frame[], ms: number): Frame[] {
 /**
  * What each frame drew, from the first one the page's scroll had moved in, to `ms` after it. A sample is read as its frame starts, before the driver's
  * write in that frame, so what a frame drew is the next frame's sample: for the frames `afterScroll` gives, these are the samples one frame on.
- * The time is the drawing frame's; when the frame after it came is not asked. Empty when no frame followed the scroll's first.
+ * The window is judged by the drawing frame's time; when the frame after it came is not asked. Empty when no frame followed the scroll's first.
  */
 function drawnAfterScroll(fs: readonly Frame[], ms: number): Frame[] {
   const y0 = fs[0]!.y;
