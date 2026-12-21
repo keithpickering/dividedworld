@@ -487,17 +487,17 @@ export interface ConfigFormProps {
   };
 }
 
-/**
- * A card's face, as data: a color and an image, which the Vending Machine's slot, the hand's card and
- * the play form draw. It is the instance's art, the one place a card's color is written, so a screen
- * never names one (tools/check-ui-tokens.mjs).
- */
 /** A smaller copy of a raster art: its URL, as the bundler resolved it, and its width in px (docs/plans/2026-12-19-art-copies-design.md, 2.5). */
 export interface ArtCopy {
   readonly src: string;
   readonly width: number;
 }
 
+/**
+ * A card's face, as data: a color and an image, which the Vending Machine's slot, the hand's card and
+ * the play form draw. It is the instance's art, the one place a card's color is written, so a screen
+ * never names one (tools/check-ui-tokens.mjs).
+ */
 export interface CardArt {
   /** The card's color, for its border, its glow and its fill: any CSS color. */
   readonly color: string;

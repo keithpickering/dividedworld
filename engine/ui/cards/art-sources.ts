@@ -9,16 +9,16 @@ import type { ArtCopy } from './types.ts';
 export const ART_WIDTH = 1080;
 
 /** The art's copies, narrowest first, then the art itself. */
-const widest = (src: string, copies: readonly ArtCopy[]): readonly ArtCopy[] => [...[...copies].sort((a, b) => a.width - b.width), { src, width: ART_WIDTH }];
+const narrowestFirst = (src: string, copies: readonly ArtCopy[]): readonly ArtCopy[] => [...[...copies].sort((a, b) => a.width - b.width), { src, width: ART_WIDTH }];
 
 /** An `<img>`'s sources for an art drawn `width` CSS px wide: its `src`, and `srcSet` and `sizes` where it has copies. */
 export function artSources(src: string, copies: readonly ArtCopy[] | undefined, width: number): { readonly src: string; readonly srcSet?: string; readonly sizes?: string } {
   if (!copies?.length) return { src };
-  return { src, srcSet: widest(src, copies).map((c) => `${c.src} ${c.width}w`).join(', '), sizes: `${width}px` };
+  return { src, srcSet: narrowestFirst(src, copies).map((c) => `${c.src} ${c.width}w`).join(', '), sizes: `${width}px` };
 }
 
 /** A CSS image for an art drawn `width` CSS px wide: `url(...)`, or an `image-set()` of its copies and itself, each at its density there. */
 export function artImageSet(src: string, copies: readonly ArtCopy[] | undefined, width: number): string {
   if (!copies?.length) return `url("${src}")`;
-  return `image-set(${widest(src, copies).map((c) => `url("${c.src}") ${Number((c.width / width).toFixed(2))}x`).join(', ')})`;
+  return `image-set(${narrowestFirst(src, copies).map((c) => `url("${c.src}") ${Number((c.width / width).toFixed(2))}x`).join(', ')})`;
 }

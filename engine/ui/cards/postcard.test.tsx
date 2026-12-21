@@ -267,6 +267,8 @@ describe('the back', () => {
       const card = container.firstElementChild as HTMLElement;
       expect(card.style.getPropertyValue('--kb-pc-w')).toBe('200px');
       expect(card.querySelector('img')!.getAttribute('sizes')).toBe('200px');
+      /* A press that moves is the card's own gesture, never the browser's drag of the picture. */
+      expect(card.querySelector('img')).toHaveAttribute('draggable', 'false');
       /* Neither prop reaches the element. */
       expect(card.hasAttribute('width')).toBe(false);
       expect(card.hasAttribute('canvasset')).toBe(false);

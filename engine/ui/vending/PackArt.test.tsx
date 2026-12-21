@@ -24,6 +24,7 @@ describe('a pack with a picture', () => {
     expect(imgs[0]).toHaveAttribute('src', '/pack.webp');
     expect(imgs[0]).toHaveAttribute('alt', '');
     expect(imgs[0]).toHaveAttribute('decoding', 'async');
+    expect(imgs[0]).toHaveAttribute('draggable', 'false');
     expect(root.querySelector('.kb-pack-count')).toHaveAttribute('data-kb-text', '5 cards');
     for (const gone of ['.kb-pack-seal', '.kb-pack-sheen', '.kb-pack-mark', '.kb-pack-name']) expect(root.querySelector(gone)).toBeNull();
     expect(root).toHaveAttribute('aria-hidden', 'true');
