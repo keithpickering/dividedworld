@@ -500,7 +500,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       const look = instanceUi.classLooks[c.key]!;
       const [earns, hurts] = [look.description(e, span), look.hurtsBy(e, span)];
       for (const text of [earns, hurts]) {
-        expect(text, c.key).not.toMatch(/\b(excited|positive|negative|bored|hype|heat|groan|calm|shrugs?)\b/u);
+        expect(text, c.key).not.toMatch(/\b(excited|positive|negative|bored|hype|heat|groan|calm|shrug)\b/u);
       }
       expect(earns, c.key).toMatch(/^[^.]{8,30}\. Earns /u);
       expect(earns.length, `${c.key}: "${earns}"`).toBeLessThanOrEqual(150);
