@@ -279,6 +279,15 @@ describe('the back', () => {
     ]) expect((container.firstElementChild as HTMLElement).style.getPropertyValue('--kb-pc-w')).toBe('31px');
   });
 
+  test('a card is armed, and its picture waits to load, only where the caller says so', () => {
+    const plain = render(<Postcard face={face({ canvas: '/a.webp' })} size="slot" />).container.firstElementChild!;
+    expect(plain).not.toHaveAttribute('data-armed');
+    expect(plain.querySelector('img')).not.toHaveAttribute('loading');
+    const said = render(<Postcard face={face({ canvas: '/a.webp' })} size="slot" armed lazy />).container.firstElementChild!;
+    expect(said).toHaveAttribute('data-armed');
+    expect(said.querySelector('img')).toHaveAttribute('loading', 'lazy');
+  });
+
   test('a face of a card the instance no longer has draws the back\'s copies', () => {
     const img = render(<Postcard face={unknownFace('ghost', { canvas: '/back.webp', canvasSet: copies })} size="phone" />).container.querySelector('img.kb-postcard-art')!;
     expect(img.getAttribute('srcset')).toBe('/b3.webp 324w, /back.webp 1080w');
