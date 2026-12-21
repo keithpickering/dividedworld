@@ -169,3 +169,14 @@ test('a part with no kept call says so plainly, and the meeting label counts onl
   assert.match(html, /Meeting 1: [^<]*\(replayed; no call was kept for 1 part\)/);
   assert.ok(!/Part moves: failed \(replayed\)/.test(html));
 });
+
+test('a skipped part says why it was not asked, with no error, and is not counted as a lost call', () => {
+  const withCall = { part: 'staff', outcome: 'ok', error: null, sent: { system: 's', messages: [{ role: 'user', content: 'c' }] }, answer: { a: 1 }, replayed: false };
+  const skipped = { part: 'bundle', outcome: 'skipped', error: null, sent: null, answer: null, replayed: null };
+  const log = clean();
+  const html = reportHtml({ ...log, days: [{ ...log.days[0]!, meetings: [{ ...meeting, parts: [skipped, withCall] }] }] });
+  assert.match(html, /Part bundle: skipped</);
+  assert.match(html, /Skipped: the bank could not pay for a bundle, so the turn was not asked\./);
+  assert.doesNotMatch(html, /No call was kept for this part\./);
+  assert.doesNotMatch(html, /no call was kept for/);
+});
