@@ -11,6 +11,7 @@ const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, LedgerWriteFailed, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
+import { partOf as fakePartOf } from '../../tests/e2e/meeting-fake.ts';
 import { MEETING_PARTS, SUCCESSOR_RULE, movesAsk, partAsk, partRule, partSchema, successorSchema, type MeetingPartKey } from '../../../engine/system/meeting.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
@@ -2183,4 +2184,16 @@ test('an infrastructure error in the successor-only turn closes the meeting with
   const m = movesModel(0, new LedgerWriteFailed('the ledger is down'));
   await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), /ledger is down/);
   assert.deepEqual(d.state.failed[0]!.record.parts, [{ part: 'moves', outcome: 'ok' }, { part: 'successor', outcome: 'failed', error: 'the ledger is down' }]);
+});
+
+test('the e2e files\' fake model reads which part each turn asks for, with a bundle, without one, and for the successor alone', async () => {
+  for (const [bank, last, want] of [
+    [5.9, false, ['moves', 'bundle', 'staff', 'self']],
+    [5.9, true, ['moves', 'bundle', 'staff', 'self']],
+    [1.5, false, ['moves', 'staff', 'self']],
+    [1.5, true, ['moves', 'bundle', 'staff', 'self']],
+  ] as const) {
+    const { chats } = await meetWith(bank, 0, last);
+    assert.deepEqual(chats.map((c) => fakePartOf({ system: c.system, messages: [...c.messages] })), want, `a bank of ${bank}${last ? ' in the last week' : ''}`);
+  }
 });

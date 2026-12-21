@@ -1573,7 +1573,7 @@ test('the system prompt says the meeting is answered in up to four turns where a
   assert.equal(MEETING_PARTS.length, 4);
   const told = meetingSystemPrompt({ boss: testSystem.roster[0]!, bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] }, farewell: { postMaxLength: 500 }, beats: shownSplit });
   assert.ok(told.includes('the "self" part (minutes, beats, farewell, handoff, recap)'), 'a meeting with beats and a farewell to write is told to answer them in the self part');
-  assert.ok(text.endsWith('Answer only in the structure you are asked for.'));
+  assert.ok(text.endsWith(' What you answered in an earlier turn stands. Answer only in the structure you are asked for.'));
 });
 
 test('the turn count and the parts named follow the offer and the successor', () => {
