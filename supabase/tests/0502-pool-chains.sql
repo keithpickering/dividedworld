@@ -174,6 +174,20 @@ begin
   perform pg_temp.says('the answer is veiled, so the player post is waiting again', s2, 1, '["pb-ontopic"]', p3);
 end $$;
 
+-- ---- A staff persona's spin answers the post it spins ----
+do $$
+declare
+  t uuid; t2 uuid; p1 uuid; s2 uuid; p3 uuid;
+begin
+  t := tests.thread('Pb spin answers'); p1 := pg_temp.post('Pb Ann', t); s2 := pg_temp.post('pb-ontopic', t, p1); p3 := pg_temp.post('Pb Bob', t);
+  perform pg_temp.says('before the spin', s2, 1, '["pb-ontopic"]', p3);
+  t2 := tests.thread('Pb spin of it');
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  perform tests.act(pg_temp.char('pb-fangame'), 'spin', t2, '{}'::jsonb, p3, now() - interval '3 hours' + nextval('pb_ticks') * interval '1 second');
+  perform set_config('kayfabb.staff_writer', '', true);
+  perform pg_temp.says('a staff spin of the player''s post answers it', s2, 1, '["pb-ontopic"]', null);
+end $$;
+
 -- ---- The doors, tried by running them ----
 do $$
 declare
@@ -214,6 +228,34 @@ begin
   -- A developer's post answering a player's post is no answer: the player's post after the persona's post is still the re-aim.
   t := tests.thread('Pb developer answers'); p1 := pg_temp.post('Pb Ann', t); s3 := pg_temp.post('pb-ontopic', t, p1); p4 := pg_temp.post('Pb Bob', t); d := pg_temp.rawpost(t, p4);
   perform pg_temp.says('a developer answering a player is no answer', s3, 1, '["pb-ontopic"]', p4);
+end $$;
+
+-- `work` is the rows of acts fetched plus the entries its indexes returned; `seqs` the sequential scans of acts.
+create function pg_temp.work(asked uuid, out fetched bigint, out work bigint, out seqs bigint, out got jsonb) language plpgsql as $$
+begin
+  if to_regclass('pg_temp.work_before') is null then create temp table work_before (rel text, scans bigint, entries bigint, fetched bigint) on commit drop; end if;
+  delete from work_before where true;
+  insert into work_before select * from tests.xstats();
+  got := pool_chains(array[asked]);
+  select coalesce(sum(x.fetched - b.fetched) filter (where x.rel = 'acts'), 0),
+         coalesce(sum(x.fetched - b.fetched) filter (where x.rel = 'acts'), 0) + coalesce(sum(x.entries - b.entries) filter (where x.rel like 'acts\_%'), 0),
+         coalesce(sum(x.scans - b.scans) filter (where x.rel = 'acts'), 0)
+    into fetched, work, seqs from tests.xstats() x join work_before b using (rel);
+end $$;
+
+-- ---- A few characters and one long thread: no sequential scan ----
+-- Five characters write 40,000 posts in one thread; the persona answered the first. Run before the file's other bulk fixtures, so the instance has the few characters it has here.
+do $$
+declare t uuid; p1 uuid; s2 uuid; r record;
+begin
+  t := tests.thread('Pb one long'); p1 := pg_temp.post('Pb Ann', t); s2 := pg_temp.post('pb-ontopic', t, p1);
+  perform set_config('session_replication_role', 'replica', true);
+  insert into acts (character, kind, thread, payload, seq, created_at)
+  select (array[pg_temp.char('Pb Ann'), pg_temp.char('Pb Bob')])[1 + g % 2], 'post', t, '{"body": "L"}', 2 + g, now() + g * interval '1 millisecond' from generate_series(1, 40000) g;
+  perform set_config('session_replication_role', 'origin', true);
+  analyze acts; analyze characters;
+  select * into r from pg_temp.work(s2);
+  perform pg_temp.expect(r.seqs = 0 and r.fetched <= 60, 'one long thread: fetched ' || r.fetched || ' rows of acts in ' || r.seqs || ' sequential scans');
 end $$;
 
 -- ---- A thread of 30,000 posts: the walk and the re-aim are reads by key ----
@@ -352,6 +394,58 @@ begin
     cur := pg_temp.post('pb-ontopic', t, prev); prev := cur;
   end loop;
   perform pg_temp.expect((pg_temp.chain_of(prev) ->> 'depth')::integer = 12, 'a chain of 20 reports ' || (pg_temp.chain_of(prev) ->> 'depth'));
+end $$;
+
+-- ---- The cost follows the rows passed, not the instance's history ----
+-- `posts` posts of 300 players over 1,000 threads and `staffed` posts of personas each answering one of them, written with triggers off.
+create function pg_temp.history(tag text, posts integer, staffed integer) returns void language plpgsql as $$
+declare chars uuid[]; threads_ uuid[]; staff uuid[] := array[pg_temp.char('pb-ontopic'), pg_temp.char('pb-fangame'), pg_temp.char('pb-quality')];
+begin
+  perform tests.character(tests.account('pb-history-' || tag || g), 'Pb ' || tag || ' ' || g) from generate_series(1, 300) g;
+  select array_agg(id) into chars from characters where name like 'Pb ' || tag || ' %';
+  insert into threads (board, title) select (select board from threads limit 1), 'Pb ' || tag || ' thread ' || g from generate_series(1, 1000) g;
+  perform set_config('session_replication_role', 'replica', true);
+  select array_agg(id) into threads_ from threads where title like 'Pb ' || tag || ' thread %';
+  insert into acts (character, kind, thread, payload, seq, created_at)
+  select chars[1 + g % 300], 'post', threads_[1 + g % 1000], '{"body": "H"}', 1 + g / 1000, now() - interval '5 days' + g * interval '1 millisecond' from generate_series(0, posts - 1) g;
+  insert into acts (character, kind, thread, payload, target_act_id, seq, created_at)
+  select staff[1 + a.n % 3], 'post', a.thread, '{"body": "S"}', a.id, 1000000 + a.n, a.created_at + interval '1 day'
+  from (select id, thread, created_at, row_number() over (order by created_at)::integer as n from acts where thread = any (threads_) limit staffed) a;
+  perform set_config('session_replication_role', 'origin', true);
+end $$;
+
+do $$
+declare
+  t uuid; p1 uuid; s2 uuid; q uuid; s2b uuid; qb uuid; p uuid; i integer; small record; big record; r record; state text; many uuid;
+begin
+  -- The asked post with one unanswered player post after it, and (b) a thread where 40 later posts the re-aim must pass come before (under) the qualifying one.
+  t := tests.thread('Pb one later'); p1 := pg_temp.post('Pb Ann', t); s2 := pg_temp.post('pb-ontopic', t, p1); q := pg_temp.post('Pb Bob', t);
+  t := tests.thread('Pb forty passed'); p1 := pg_temp.post('Pb Ann', t); s2b := pg_temp.post('pb-ontopic', t, p1); qb := pg_temp.post('Pb Bob', t);
+  for i in 1..20 loop
+    p := pg_temp.post('Pb Ann', t);
+    perform pg_temp.post('pb-fangame', t, p);
+  end loop;
+  perform pg_temp.history('small', 5000, 250);
+  analyze acts; analyze characters;
+  select * into small from pg_temp.work(s2b);
+  perform pg_temp.expect((small.got -> 0 ->> 'reaim') = qb::text, 'forty passed: the re-aim is ' || coalesce(small.got -> 0 ->> 'reaim', 'null'));
+  perform pg_temp.history('large', 20000, 2000);
+  analyze acts; analyze characters;
+  foreach state in array array['default', 'dear random reads', 'generic plans', 'empty statistics'] loop
+    if state = 'dear random reads' then set local random_page_cost = 100; end if;
+    if state = 'generic plans' then set local plan_cache_mode = force_generic_plan; end if;
+    if state = 'empty statistics' then update pg_class set reltuples = 0, relpages = 0 where oid = 'acts'::regclass; end if;
+    select * into r from pg_temp.work(s2);
+    raise notice 'history, one later, %: fetched %, work %, seqs %', state, r.fetched, r.work, r.seqs;
+    perform pg_temp.expect((r.got -> 0 ->> 'reaim') = q::text, state || ': the one later post is not the re-aim');
+    perform pg_temp.expect(r.seqs = 0 and r.fetched <= 60, state || ': with a long staff history the answer fetched ' || r.fetched || ' rows of acts in ' || r.seqs || ' sequential scans');
+    select * into big from pg_temp.work(s2b);
+    raise notice 'history, forty passed, %: fetched %, work % (small history %), seqs %', state, big.fetched, big.work, small.work, big.seqs;
+    perform pg_temp.expect((big.got -> 0 ->> 'reaim') = qb::text, state || ': forty passed: the re-aim is wrong');
+    perform pg_temp.expect(big.seqs = 0 and big.work <= small.work + 10, state || ': forty passed cost ' || big.work || ' at 25,000 posts and ' || small.work || ' at 5,000, ' || big.seqs || ' sequential scans');
+  end loop;
+  reset random_page_cost; reset plan_cache_mode;
+  analyze acts;
 end $$;
 
 -- ---- setting_pool and the spend: the words ----

@@ -2,7 +2,7 @@
 -- back-off, the re-aim and the pull of a chain.
 --
 --   pool_chains(acts)    for each distinct id among the first 200 of `acts` that names a post (an Act of kind post, or a thread's first Act, a spin's included): {act, thread, depth, authors, reaim}. A staff post is a post of a character with a staff
---                        key whose staff_kind is 'persona', not under a live author veil (tested as pool_waiting_rows tests one, 0420). depth is 0 for a post that is not a staff post, else 1 plus one for each further staff post met by following
+--                        key whose staff_kind is 'persona', not under a live author veil (author_veil_covers, 0434: post_veils_live's rule, the one pool_waiting_rows applies, read by key). depth is 0 for a post that is not a staff post, else 1 plus one for each further staff post met by following
 --                        target_act_id inside the same thread, stopping at a post that is not a staff post, at no target, at a target in another thread, or at 12; authors are those posts' staff keys, each once, in the order met.
 --                        reaim is null at depth 0, else the newest post of the thread written after the post (later by (created_at, id), the order the pool's other reads use) by a character with no staff key, not under a live author veil, and that no staff post answers; null where none.
 --                        An id that names no post is left out; an empty or null list returns []. Stable, security definer, search_path public, pg_temp as the pool's other reads set it; execute is the service role's alone, as pool_waiting's is.
@@ -11,16 +11,56 @@
 --   pool_spends.trigger  (0089's check, the newest: no later migration replaces it) accepts 'chain' beside the nine values it accepts today.
 --
 -- Latest definitions copied: setting_pool (0495_staff_pitches.sql, the newest: 0085, 0415, 0421 and 0495 define it, and no later one); the check on pool_spends.trigger (0089_pool_spends.sql). The replaced function keeps its search_path and its revoked grants (create or replace).
--- Masks: nothing here reads who owns a character, a class or who reacted. A staff persona's key and the thread are public; a post under a live author veil is judged by the post alone (post_veil_cover joined to post_veils_live), never by who wrote it, so a
+-- Masks: nothing here reads who owns a character, a class or who reacted. A staff persona's key and the thread are public; a post under a live author veil is judged by the post alone (author_veil_covers, which reads post_veil_cover, post_veils and card ends by key), never by who wrote it, so a
 --   veiled post gets the same answer from every author, and it is treated as no one's: it ends a chain and is never a re-aim. The answer is computed from public Acts only and is one object for each post asked, whoever the asker is.
 -- Ways out: no state is added that a player, a character or a post can be put in. A function that reads, a setting check that accepts two more things and a spend trigger that may now say 'chain'.
--- A busy instance: the walk is at most 12 rows of acts by primary key for each asked post, and at most 200 posts are asked, so at most 2,400 probes of acts_pkey and as many of characters_pkey however long the thread. The re-aim reads the
---   thread's posts newest first (kind = 'post' implies the index's predicate), ordered (created_at, id), through acts_patrol_posts (thread, created_at desc, id desc) where kind in ('post', 'spin') (0110); no index is added. Its lower bound is the asked post's own (created_at, id), so it
---   reads no row from before the post, and the index holds no card, ballot, visit or other non-post Act, so those are never read however many follow the post. It stops at the first row that qualifies. The rows it passes are later posts that do not
---   qualify: a staff persona's post, a post under a live author veil, or a post a staff post answers (one probe of acts_target each). What no constant bounds: a run of later posts that are all of those, which is as long as the staff's
---   posts, the veils and the answered posts are in that thread after the asked post, and when none qualifies the scan reads that whole run; a thread's many players' posts never lengthen it, because the newest unanswered one ends it. A veil is one probe of
---   post_veil_cover's key for each post looked at.
+--   pool_chain_reaim, pool_chain_answered   the re-aim and its "does a staff post answer this post" test, each a plpgsql function with settings of its own; no role runs them.
+-- A busy instance: the walk is at most 12 rows of acts by primary key for each asked post, and at most 200 posts are asked, so at most 2,400 probes of acts_pkey and as many of characters_pkey however long the thread. The re-aim and the answer test
+--   are plpgsql functions with sequential, bitmap scans and sorts off, so no plan can turn either into a join over the instance's Acts (0425's way). The re-aim reads the thread's posts newest first, ordered (created_at, id), through
+--   acts_patrol_posts (0110), from the newest end down to the asked post's own (created_at, id), so it reads no earlier row and no card, ballot, visit or other non-post Act. For each row it passes it probes the character by key, the veil by key, and
+--   acts_target by (target, kind) for the posts and spins that answer it, then each of those rows' character and veil by key. Its cost follows the rows it passes and the replies to them, never the instance's history or other threads (measured: the
+--   same rows of acts at 20,000, 100,000 and 400,000 posts). It stops at the first row that qualifies. What no constant bounds: a run of later posts that are all staff, veiled or answered is read in full when none qualifies, and so are the posts and
+--   spins answering each. plpgsql's loop fetches rows a few at a time (10, then 50), so up to that many more rows of the thread are fetched than passed. No index is added.
 -- The tests that drive it red are supabase/tests/0502-pool-chains.acceptance.sql and supabase/tests/0502-pool-chains.sql.
+
+-- The two helpers the re-aim is read through. Each is a plpgsql function with settings of its own, so no planner can flatten it into a join over the instance's Acts (0425's and 0434's way): each statement inside reads by a key, under
+-- settings that leave no sequential scan, bitmap scan or sort free of a disabled node. Only pool_chains calls them, as their owner; no role runs them.
+
+-- Whether a staff post answers the post `to_act`: a post (kind post, or a spin that is its thread's first Act) targeting it, by a staff persona, not under a live author veil. The kinds are those a writer can make a thread's first Act with a
+-- target (a spin) or a post: every other Act with a target is written in its target's own thread, after it, so it is never a first Act. Reads acts_target by (target, kind), then each row's character by its key and its veil by key.
+create function pool_chain_answered(to_act uuid) returns boolean
+language plpgsql stable security definer set search_path = public, pg_temp set enable_seqscan = off set enable_bitmapscan = off set enable_sort = off set enable_incremental_sort = off as $$
+declare
+  y record;
+begin
+  for y in select a.id, a.character from acts a
+           where a.target_act_id between pool_chain_answered.to_act and pool_chain_answered.to_act and a.kind in ('post', 'spin') and (a.kind = 'post' or a.seq = 1)
+           order by a.target_act_id loop
+    if exists (select 1 from characters c where c.id = y.character and c.staff is not null and c.staff_kind = 'persona') and not author_veil_covers(y.id) then
+      return true;
+    end if;
+  end loop;
+  return false;
+end $$;
+revoke execute on function pool_chain_answered(uuid) from public, anon, authenticated, service_role;
+
+-- The newest post of the thread after (after_at, after_id) by a character with no staff key, not under a live author veil, that no staff post answers; null where none. The thread's posts, newest first, are read from acts_patrol_posts in its own
+-- order from the newest end down to the post asked, and the first that qualifies ends the read; each row's character, veil and answer are read by key.
+create function pool_chain_reaim(in_thread uuid, after_at timestamptz, after_id uuid) returns uuid
+language plpgsql stable security definer set search_path = public, pg_temp set enable_seqscan = off set enable_bitmapscan = off set enable_sort = off set enable_incremental_sort = off as $$
+declare
+  x record;
+begin
+  for x in select a.id, a.character from acts a
+           where a.thread = pool_chain_reaim.in_thread and a.kind = 'post' and (a.created_at, a.id) > (pool_chain_reaim.after_at, pool_chain_reaim.after_id)
+           order by a.created_at desc, a.id desc loop
+    if exists (select 1 from characters c where c.id = x.character and c.staff is null) and not author_veil_covers(x.id) and not pool_chain_answered(x.id) then
+      return x.id;
+    end if;
+  end loop;
+  return null;
+end $$;
+revoke execute on function pool_chain_reaim(uuid, timestamptz, uuid) from public, anon, authenticated, service_role;
 
 create function pool_chains(acts uuid[]) returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
@@ -36,13 +76,13 @@ language sql stable security definer set search_path = public, pg_temp as $$
     select s.id, 1, a.thread, c.staff, a.target_act_id
     from asked s join acts a on a.id = s.id join characters c on c.id = a.character
     where c.staff is not null and c.staff_kind = 'persona'
-      and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = a.id)
+      and not author_veil_covers(a.id)
     union all
     select w.root, w.n + 1, b.thread, c.staff, b.target_act_id
     from walk w join acts b on b.id = w.target and b.thread = w.thread and (b.kind = 'post' or b.seq = 1)
     join characters c on c.id = b.character
     where w.n < 12 and c.staff is not null and c.staff_kind = 'persona'
-      and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = b.id)
+      and not author_veil_covers(b.id)
   ),
   met as (select root, staff, min(n) as first_n from walk group by root, staff),
   chains as (
@@ -50,20 +90,9 @@ language sql stable security definer set search_path = public, pg_temp as $$
            jsonb_agg(m.staff order by m.first_n) as authors
     from met m group by m.root
   )
-  select coalesce(jsonb_agg(jsonb_build_object('act', s.id, 'thread', s.thread, 'depth', coalesce(h.depth, 0), 'authors', coalesce(h.authors, '[]'::jsonb), 'reaim', r.id)), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('act', s.id, 'thread', s.thread, 'depth', coalesce(h.depth, 0), 'authors', coalesce(h.authors, '[]'::jsonb), 'reaim', case when h.depth > 0 then pool_chain_reaim(s.thread, s.created_at, s.id) end)), '[]'::jsonb)
   from asked s
   left join chains h on h.root = s.id
-  left join lateral (
-    -- The newest later post of a player (no staff key), not veiled, that no staff post answers. Newest first by (created_at, id) through acts_patrol_posts (posts and spins only), the first row that qualifies ends the read.
-    select x.id from acts x join characters xc on xc.id = x.character and xc.staff is null
-    where h.depth > 0 and x.thread = s.thread and x.kind = 'post' and (x.created_at, x.id) > (s.created_at, s.id)
-      and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = x.id)
-      and not exists (
-        select 1 from acts y join characters yc on yc.id = y.character
-        where y.target_act_id = x.id and (y.kind = 'post' or y.seq = 1) and yc.staff is not null and yc.staff_kind = 'persona'
-          and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = y.id))
-    order by x.created_at desc, x.id desc limit 1
-  ) r on true
 $$;
 revoke execute on function pool_chains(uuid[]) from public, anon, authenticated;
 grant execute on function pool_chains(uuid[]) to service_role;
