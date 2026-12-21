@@ -6131,6 +6131,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (links === null) return refuse('only an admin closes a flag');
       const f = links.flags.find((x) => x.id === flag);
       if (f === undefined) return refuse('that flag is not open');
+      if (as !== 'dismissed' && f.opened === false) return refuse('that login has not opened its account yet, so there is nothing to ' + (as === 'known' ? 'mark as known' : 'act on') + ' (dismiss the flag, or allow the address)');
       if (as !== 'known') { links = { ...links, flags: links.flags.filter((x) => x.id !== flag) }; return ok(null); }
       if (f.b === null) return refuse('a flag with one account cannot be a known link');
       const same = (x: LinkFlag): boolean => x.b !== null && ((x.a.account === f.a.account && x.b.account === f.b!.account) || (x.a.account === f.b!.account && x.b.account === f.a.account));

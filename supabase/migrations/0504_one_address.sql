@@ -23,7 +23,8 @@
 -- register_attempts is the door's hourly counter, one row for each key for each request, counted under one advisory
 -- lock for each key, taken in sorted order, so two requests on one key at once cannot both pass a count under the limit
 -- while requests on other keys never queue behind them. door_check says which kind of address asked
--- and raises one door flag on a variant's account. A door flag, like every state, ends: by an admin's close
+-- and raises one door flag on the login that holds a variant's fold, whether or not its account is open (#2014: a login that signed in and never
+-- opened its account still holds its key, and the newcomer's email promises an admin can act). A door flag, like every state, ends: by an admin's close
 -- (link_flag_closes), and the next variant after it raises a new one.
 --
 -- A second person whose address folds into someone else's (a provider that does not alias `+`, so `j+x@corp.example` is
@@ -35,7 +36,7 @@
 -- other spelling of the mailbox is still a variant. The allowance binds to the holder: it lets an address through only while
 -- the holder's login holds the fold, so it never frees a fold that someone else has come to hold. The fold key is not stored
 -- beside the address: it is address_key(address) on every read, so there is no second copy to drift from the fold. When the
--- newcomer's account opens (open_account, 0505), the pair is a known link and the allowance's use is a row of
+-- newcomer's account opens (open_account, 0505), or the holder's if that opens last, the pair is a known link and the allowance's use is a row of
 -- address_allowance_uses, written once, so an allowance is never edited. An unused allowance is the admin's to remove; a
 -- used one stays (its address has a login), and the known link it became is removed as any known link is.
 --
@@ -67,7 +68,10 @@ create table known_links (a uuid not null references accounts (id), b uuid not n
 -- door_check reads a holder's known links from either side: by (a, b)'s key for a, by this one for b.
 create index known_links_b on known_links (b);
 
-create table link_flags (id bigint generated always as identity primary key, a uuid not null references accounts (id),
+-- `a` names a login, not an account: accounts.id is auth.users.id, so for every flag but a door flag the two are one uuid (the signals read only
+-- accounts), and a door flag may name a login that has signed in and never opened its account (#2014), which still holds its key. The account is read
+-- by that id at read time (admin_links), so a flag is never updated when the account opens.
+create table link_flags (id bigint generated always as identity primary key, a uuid not null references auth.users (id),
   b uuid references accounts (id), signal text not null, evidence jsonb not null default '{}', at timestamptz not null default now());
 -- The open-flag guards read flags by pair and signal (note_network, flag_vote_feeding, close_link_flag's pair close) or by account and the
 -- 'door' signal (door_check), and flags are never deleted, so without these each guard would read every flag ever raised.
@@ -75,10 +79,10 @@ create index link_flags_pair_signal on link_flags (a, b, signal);
 create index link_flags_door on link_flags (a) where signal = 'door';
 create table link_flag_closes (flag bigint primary key references link_flags (id), as_ text not null, by uuid references accounts (id), at timestamptz not null default now());
 
--- An admin's allowance for one exact address against the account whose fold it shares, from that account's door flag; and its one use.
+-- An admin's allowance for one exact address against the login whose fold it shares (holder; its account may not be open yet), from that account's door flag; and its one use.
 create table address_allowances (id bigint generated always as identity primary key,
   address text not null unique check (address <> '' and address = lower(btrim(address, E' \t\r\n'))),
-  holder uuid not null references accounts (id), flag bigint not null references link_flags (id), by uuid references accounts (id),
+  holder uuid not null references auth.users (id), flag bigint not null references link_flags (id), by uuid references accounts (id),
   at timestamptz not null default now());
 create table address_allowance_uses (allowance bigint primary key references address_allowances (id), account uuid not null unique references accounts (id),
   at timestamptz not null default now());
@@ -200,9 +204,9 @@ begin
              and u.id in (select k.b from known_links k where k.a = holding union all select k.a from known_links k where k.b = holding)) then return 'same'; end if;
   -- The one exact address an admin allowed against this holder asks as any address does: 'none', and no flag. One probe of the allowance's unique address.
   if exists (select 1 from address_allowances w where w.address = asked and w.holder = holding) then return 'none'; end if;
-  -- One lock on the account, so two variant asks at once raise one flag.
+  -- One lock on the holding login, so two variant asks at once raise one flag.
   perform pg_advisory_xact_lock(hashtext(holding::text));
-  if exists (select 1 from accounts where id = holding) and not exists (
+  if not exists (
     select 1 from link_flags f where f.a = holding and f.signal = 'door'
       and not exists (select 1 from link_flag_closes c where c.flag = f.id)) then
     insert into link_flags (a, signal) values (holding, 'door');

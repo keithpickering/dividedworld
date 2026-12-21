@@ -3062,6 +3062,8 @@ export interface LinkAccount { readonly account: Id; readonly characters: readon
 export interface LinkFlag {
   readonly id: number; readonly signal: 'door' | 'network' | 'votes'; readonly at: string;
   readonly evidence: Readonly<Record<string, number>>; readonly a: LinkAccount; readonly b: LinkAccount | null;
+  /** False for a door flag whose login has signed in and never opened its account (#2014): `a` then has no characters, and the flag can be dismissed or allowed, not marked or acted on. Absent means open. */
+  readonly opened?: boolean;
 }
 /** A pair an admin has said is allowed, and when. */
 export interface KnownLink { readonly a: LinkAccount; readonly b: LinkAccount; readonly at: string }

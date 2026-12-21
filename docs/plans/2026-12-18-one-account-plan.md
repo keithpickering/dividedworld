@@ -108,6 +108,13 @@ exact address the newcomer replied from, lowercased and trimmed. `login_keys_hol
 still a variant. The allowance binds to the holder: it works only while the holder's login holds the fold. The
 functions are Task 2's, and the screen is Task 8's.
 
+**Added after the owner's answer on #2014 (amendment 08).** A door flag may name a login that has no account yet: a login
+that signed in and never opened its account still holds its key, and the newcomer's email promises an admin can act.
+`link_flags.a` and `address_allowances.holder` reference `auth.users (id)` and not `accounts (id)` (the two ids are one
+uuid), so `door_check` raises one open door flag for any holding login, under the same lock and the same `link_flags_door`
+guard. The signals still read only accounts, so every other flag names an account. Nothing is updated when the account
+opens: the account is read by that id at read time.
+
 ## Task 2. The network and vote-feeding signals, the admin reads, the alert: migration 0505
 
 Model: sonnet
@@ -177,6 +184,12 @@ must fold into the flag's account's key and be no login's address yet; it is rec
 allowances not yet used, and `open_account` replaced whole, so that a login made from an allowed address opens its
 account as a known link with the holder and writes the allowance's use. Granted to `authenticated`, each checking
 `is_admin()` inside, like the other admin functions. Test: `supabase/tests/0505-door-allowance.sql`.
+
+**Added after the owner's answer on #2014.** `admin_links` gives each flag `opened`, whether its account exists, and its
+party then has no characters. `close_link_flag` refuses `known` and `acted` on a flag whose login has no account, in
+plain words, and still dismisses it. `allow_door_address` works on it unchanged. `open_account` writes the allowance's
+use when the newcomer's account opens and records the known link once both accounts exist: when the newcomer's opens if
+the holder's does, and otherwise when the holder's opens. Both orders end with one known link.
 
 ## Task 3. The two settings
 
@@ -453,6 +466,11 @@ moderation emails wait unsent, and the door's variant-address email goes out wit
 to sign in with the address they first used, or to ask for a code again later."), because the client holds no settings
 rows. The strip is not shown on the Reports page, which has its own notice. It reads `admin_address_set` (0505), one
 boolean, rather than `reportsPage`, once per page, and a read that fails shows nothing.
+
+**Added after the owner's answer on #2014.** A flag with `opened: false` reads "A login that has not opened its account
+yet asked, in a different spelling of its address, for a code." with "No account and no characters yet." It offers
+Dismiss and `Allow this address`; `Mark as known link` and the Act buttons are left out, with a line saying why. Once the
+account opens the row reads as any door flag.
 
 ## Task 9. The settlement job runs the vote check; Auth's limits in the config
 

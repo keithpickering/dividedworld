@@ -16,10 +16,12 @@
 -- `sent` or `refused` attempt has closed (a `failed` attempt is tried again, so it is still waiting). A burst of flags in one statement, or across two
 -- settlement runs while the first alert is unsent, is one email an admin. Its facts are {}: the mail says there is something to look at, never what.
 --
--- A second person's way through the door (#2007; 0504's address_allowances): on a door flag, an admin types the exact address the newcomer replied
+-- A second person's way through the door (#2007; 0504's address_allowances): on a door flag (which may name a login that has not opened its account yet, #2014), an admin types the exact address the newcomer replied
 -- from (allow_door_address). It must fold into the flag's account's key and be no login's address yet; it is recorded, and the flag is closed as
 -- 'known'. admin_links lists the allowances not yet used, and remove_address_allowance takes one back. open_account, replaced here whole from
--- 0341_conduct_mail.sql, records the pair as a known link when the new account's login has an allowed address, and writes the allowance's use.
+-- 0341_conduct_mail.sql, writes the allowance's use when the new account's login has an allowed address, and records the pair as a known link once both accounts are open: when the
+-- newcomer's opens if the holder's is, and otherwise when the holder's opens. admin_links gives each flag `opened` (whether its account is open); close_link_flag
+-- refuses 'known' and 'acted' on a flag whose login has none, plainly.
 --
 -- Nothing here is reachable by a player. sign_in_networks has row-level security on and every grant revoked; the two signal functions are for
 -- service_role (the edge function and the job); the five admin functions are granted to authenticated and each checks is_admin() inside, as the
@@ -121,7 +123,7 @@ declare
 begin
   if not coalesce(is_admin(), false) then return null; end if;
   select count(*)::integer into total from link_flags f where not exists (select 1 from link_flag_closes c where c.flag = f.id);
-  select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'signal', t.signal, 'at', t.at, 'evidence', t.evidence, 'a', link_party(t.a), 'b', link_party(t.b)) order by t.at desc, t.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'signal', t.signal, 'at', t.at, 'evidence', t.evidence, 'opened', exists (select 1 from accounts x where x.id = t.a), 'a', link_party(t.a), 'b', link_party(t.b)) order by t.at desc, t.id desc), '[]'::jsonb)
   into listed
   from (select f.* from link_flags f where not exists (select 1 from link_flag_closes c where c.flag = f.id) order by f.at desc, f.id desc limit 200) t;
   return jsonb_build_object('flags', listed, 'more', total > 200,
@@ -155,6 +157,11 @@ begin
   select * into f from link_flags x where x.id = close_link_flag.flag for update;
   if not found or exists (select 1 from link_flag_closes c where c.flag = f.id) then
     raise exception 'that flag is not open' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  -- A door flag may name a login whose account is not open yet (#2014): it can be dismissed, or allowed, but there is no account to mark or to act on.
+  if as_ in ('known', 'acted') and not exists (select 1 from accounts x where x.id = f.a) then
+    raise exception 'that login has not opened its account yet, so there is nothing to % (dismiss the flag, or allow the address)', case when as_ = 'known' then 'mark as known' else 'act on' end
+      using hint = 'kayfabb.refusal', errcode = '22023';
   end if;
   if as_ = 'known' and f.b is null then raise exception 'a flag that names one account has no pair to know' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   insert into link_flag_closes (flag, as_, by) values (f.id, as_, who);
@@ -252,16 +259,17 @@ begin
   select caller, open_account.conduct_version from settings s
   where s.key = 'conductVersion' and open_account.conduct_version is not null and (s.value #>> '{}')::integer = open_account.conduct_version
   on conflict do nothing;
-  -- One probe of the allowance's unique address, by the login's own address.
-  with used as (
-    insert into address_allowance_uses (allowance, account)
-    select w.id, caller from address_allowances w
-    where w.address = (select lower(btrim(u.email, E' \t\r\n')) from auth.users u where u.id = caller) and w.holder <> caller
-      and not exists (select 1 from address_allowance_uses x where x.allowance = w.id)
-    returning allowance
-  )
+  -- One probe of the allowance's unique address, by the login's own address. The use is written when the newcomer's account opens; the known link
+  -- needs both accounts, so it is made now if the holder's account is open, and otherwise when the holder's account opens (the next statement).
+  insert into address_allowance_uses (allowance, account)
+  select w.id, caller from address_allowances w
+  where w.address = (select lower(btrim(u.email, E' \t\r\n')) from auth.users u where u.id = caller) and w.holder <> caller
+    and not exists (select 1 from address_allowance_uses x where x.allowance = w.id);
   insert into known_links (a, b, by)
-  select least(w.holder, caller), greatest(w.holder, caller), w.by from used join address_allowances w on w.id = used.allowance
+  select least(w.holder, u.account), greatest(w.holder, u.account), w.by
+  from address_allowance_uses u join address_allowances w on w.id = u.allowance
+  where (u.account = caller or w.holder = caller)
+    and exists (select 1 from accounts x where x.id = w.holder) and exists (select 1 from accounts y where y.id = u.account)
   on conflict do nothing;
   return jsonb_build_object('account', caller, 'opened', true);
 end $$;

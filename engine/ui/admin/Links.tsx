@@ -10,6 +10,9 @@
  * and the admin types the address they asked with. That one address may then have a login of its own, and the flag closes; the address waits under
  * Allowed addresses, with a Remove, until its account opens and the two accounts become a known link.
  *
+ * A door flag may name a login that has not opened its account yet (#2014; `opened: false`): it reads so, shows no characters, and offers Dismiss and
+ * Allow; marking as known and acting need an account, so those buttons are left out with a line saying why.
+ *
  * Glass, plain and out of character ("The fiction may lie; the log never does"). An admin's alone: a caller who has no page is told so.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -37,6 +40,7 @@ const ACCOUNT_OUTCOMES = [
 /** A flag's one sentence, from its signal and evidence. */
 export function flagSentence(flag: LinkFlag): string {
   const e = flag.evidence;
+  if (flag.signal === 'door' && flag.opened === false) return 'A login that has not opened its account yet asked, in a different spelling of its address, for a code.';
   if (flag.signal === 'door') return 'A different spelling of this account\'s address asked for a code.';
   if (flag.signal === 'network') return `Signed in from the same network ${e['sign_ins'] ?? 0} times in ${e['days'] ?? 0} days.`;
   return `${e['votes'] ?? 0} of ${e['of'] ?? 0} votes in ${e['days'] ?? 0} days went to the second account's characters.`;
@@ -170,20 +174,22 @@ function FlagItem({ flag, onChanged }: { readonly flag: LinkFlag; readonly onCha
   const bButton = useRef<HTMLButtonElement>(null);
   const dismiss = useAct(() => api.closeLinkFlag(flag.id, 'dismissed'), () => onChanged('Dismissed the flag.'));
   const known = useAct(() => api.closeLinkFlag(flag.id, 'known'), () => onChanged('Marked the pair as a known link.'));
+  const unopened = flag.opened === false;
   const toggle = (which: 'a' | 'b') => setOpen(open === which ? null : which);
   const refusal = dismiss.refusal ?? known.refusal;
   return (
     <li className="kb-links-item">
       <Pane as="div" solid cut="none" className="kb-reports-item">
         <p id={sentenceId} className="kb-links-sentence">{flagSentence(flag)}</p>
-        <AccountLine label="First account" account={flag.a} />
+        {unopened ? <p className="kb-links-account">No account and no characters yet.</p> : <AccountLine label="First account" account={flag.a} />}
         {flag.b !== null && <AccountLine label="Second account" account={flag.b} />}
         <ButtonRow>
           <GlassButton aria-describedby={sentenceId} busy={dismiss.busy} onClick={dismiss.go}>Dismiss</GlassButton>
-          {flag.b !== null && <GlassButton aria-describedby={sentenceId} busy={known.busy} onClick={known.go}>Mark as known link</GlassButton>}
-          <GlassButton ref={aButton} aria-describedby={sentenceId} aria-expanded={open === 'a'} onClick={() => toggle('a')}>Act on first account</GlassButton>
+          {flag.b !== null && !unopened && <GlassButton aria-describedby={sentenceId} busy={known.busy} onClick={known.go}>Mark as known link</GlassButton>}
+          {!unopened && <GlassButton ref={aButton} aria-describedby={sentenceId} aria-expanded={open === 'a'} onClick={() => toggle('a')}>Act on first account</GlassButton>}
           {flag.b !== null && <GlassButton ref={bButton} aria-describedby={sentenceId} aria-expanded={open === 'b'} onClick={() => toggle('b')}>Act on second account</GlassButton>}
         </ButtonRow>
+        {unopened && <p className="kb-queue-note">Marking as known and acting need an account, and this login has not opened one yet. Dismiss the flag, or allow the address.</p>}
         {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
         {flag.signal === 'door' && <AllowForm flag={flag} onChanged={onChanged} />}
         {open === 'a' && <OutcomeForm key="a" flag={flag} which="first" account={flag.a} onChanged={onChanged} onCancel={() => { setOpen(null); aButton.current?.focus(); }} />}

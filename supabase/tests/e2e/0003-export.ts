@@ -516,6 +516,9 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into link_flags (a, b, signal, evidence) select (array_agg(id order by id))[1], (array_agg(id order by id))[2], 'network', '{"sign_ins": 2, "days": 30}' from (select id from accounts order by id limit 2) x;
       insert into link_flag_closes (flag, as_) select max(id), 'dismissed' from link_flags;
       insert into link_flags (a, signal) select id, 'door' from accounts order by id limit 1;
+      -- A door flag naming a login that has not opened its account (#2014): its a column is an auth.users id with no accounts row, and round-trips as it is.
+      insert into auth.users (id, email) values ('00000000-0000-4000-8000-0000000000d1', 'exported.unopened@example.org');
+      insert into link_flags (a, signal) values ('00000000-0000-4000-8000-0000000000d1', 'door');
       insert into sign_in_networks (account, key) select id, 'exported-network' from accounts order by id limit 1;
       insert into register_attempts (key) values ('address:exported');
       -- An allowed address on the open door flag (0504), and its use by the second account, so both rows round-trip with the flag and accounts they name.

@@ -325,3 +325,78 @@ begin
   perform tests.unbecome();
   perform pg_temp.expect(got is null, 'a player was told ' || coalesce(got::text, 'null') || ', not refused');
 end $$;
+
+-- ---- A holder that has not opened its account (#2014): the variant raises a flag naming the login, an admin allows on it, and the known link lands whichever account opens last ----
+do $$
+declare
+  adm uuid := tests.account('dh-admin');
+  h1 uuid; n1 uuid; h2 uuid; n2 uuid;
+  f1 bigint; f2 bigint;
+  said text;
+  page jsonb;
+  flag jsonb;
+begin
+  insert into admins (account) values (adm);
+  insert into settings (key, value) values ('registrationMode', '"open"') on conflict (key) do update set value = excluded.value;
+  insert into auth.users (email) values ('h1.holder@example.org') returning id into h1;
+  insert into auth.users (email) values ('h2.holder@example.org') returning id into h2;
+  perform pg_temp.expect(door_check('h1.holder+x@example.org') = 'variant', 'a variant of a login with no account is not a variant');
+  perform pg_temp.expect(door_check('h1.holder+y@example.org') = 'variant', 'a second variant is not a variant');
+  perform pg_temp.expect((select count(*) from link_flags where a = h1 and signal = 'door') = 1, 'a login with no account has not one open door flag');
+  f1 := pg_temp.door_flag(h1);
+
+  -- The row says so plainly.
+  perform tests.become(adm);
+  page := admin_links();
+  perform tests.unbecome();
+  select x into flag from jsonb_array_elements(page -> 'flags') x where (x ->> 'id')::bigint = f1;
+  perform pg_temp.expect(flag ->> 'opened' = 'false' and flag -> 'a' ->> 'account' = h1::text and flag -> 'a' -> 'characters' = '[]'::jsonb, format('the row of a login with no account: %s', flag));
+
+  -- Known and Act need an account, in words; Dismiss does not.
+  said := pg_temp.as_admin(adm, format('select close_link_flag(%s, %L)', f1, 'known'));
+  perform pg_temp.expect(said like '22023|kayfabb.refusal|that login has not opened its account yet%', 'known on a login with no account: ' || coalesce(said, 'it went through'));
+  said := pg_temp.as_admin(adm, format('select close_link_flag(%s, %L)', f1, 'acted'));
+  perform pg_temp.expect(said like '22023|kayfabb.refusal|that login has not opened its account yet%', 'acted on a login with no account: ' || coalesce(said, 'it went through'));
+  perform pg_temp.expect(pg_temp.door_flag(h1) = f1, 'a refusal closed the flag');
+
+  -- Order 1: the newcomer's account opens first; the known link waits for the holder's.
+  said := pg_temp.as_admin(adm, format('select allow_door_address(%s, %L)', f1, 'h1.holder+x@example.org'));
+  perform pg_temp.expect(said is null, 'allow on a login with no account was refused: ' || coalesce(said, ''));
+  perform pg_temp.expect(door_check('h1.holder+x@example.org') = 'none', 'the allowed address is held');
+  insert into auth.users (email) values ('h1.holder+x@example.org') returning id into n1;
+  perform tests.become(n1);
+  perform open_account(null);
+  perform tests.unbecome();
+  perform pg_temp.expect(exists (select 1 from address_allowance_uses u where u.account = n1), 'the use was not written');
+  perform pg_temp.expect(not exists (select 1 from known_links k where n1 in (k.a, k.b)), 'a known link was made with an account that does not exist');
+  perform tests.become(h1);
+  perform open_account(null);
+  perform tests.unbecome();
+  perform pg_temp.expect((select count(*) from known_links k where k.a = least(h1, n1) and k.b = greatest(h1, n1) and k.by = adm) = 1, 'order 1: not one known link by the admin');
+
+  -- Order 2: the holder opens first, its flag still open and now read with its account; then the newcomer's.
+  perform door_check('h2.holder+x@example.org');
+  f2 := pg_temp.door_flag(h2);
+  perform tests.become(h2);
+  perform open_account(null);
+  perform tests.unbecome();
+  perform pg_temp.expect(pg_temp.door_flag(h2) = f2, 'the holder''s opening closed or replaced its flag');
+  perform tests.become(adm);
+  page := admin_links();
+  perform tests.unbecome();
+  select x into flag from jsonb_array_elements(page -> 'flags') x where (x ->> 'id')::bigint = f2;
+  perform pg_temp.expect(flag ->> 'opened' = 'true', format('the row after the account opened: %s', flag));
+  said := pg_temp.as_admin(adm, format('select allow_door_address(%s, %L)', f2, 'h2.holder+x@example.org'));
+  perform pg_temp.expect(said is null, 'allow after the account opened was refused: ' || coalesce(said, ''));
+  insert into auth.users (email) values ('h2.holder+x@example.org') returning id into n2;
+  perform tests.become(n2);
+  perform open_account(null);
+  perform tests.unbecome();
+  perform pg_temp.expect((select count(*) from known_links k where k.a = least(h2, n2) and k.b = greatest(h2, n2) and k.by = adm) = 1, 'order 2: not one known link by the admin');
+
+  -- Dismiss works on a login with no account.
+  insert into auth.users (email) values ('h3.holder@example.org');
+  perform door_check('h3.holder+x@example.org');
+  said := pg_temp.as_admin(adm, format('select close_link_flag(%s, %L)', pg_temp.door_flag((select id from auth.users where email = 'h3.holder@example.org')), 'dismissed'));
+  perform pg_temp.expect(said is null, 'dismiss on a login with no account: ' || coalesce(said, ''));
+end $$;

@@ -41,6 +41,36 @@ describe('the sentences', () => {
   });
 });
 
+describe('a login that has not opened its account yet', () => {
+  const unopened = (): LinksPage => ({ flags: [{ id: 9, signal: 'door', at: AT, evidence: {}, opened: false, a: acct('acc-x'), b: null }], more: false, known: [] });
+
+  test('says so plainly, offers Dismiss and Allow, and leaves out Act with the reason', async () => {
+    open(unopened());
+    const row = await item('has not opened its account yet');
+    expect(within(row).getByText('A login that has not opened its account yet asked, in a different spelling of its address, for a code.')).toBeInTheDocument();
+    expect(within(row).getByText('No account and no characters yet.')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Allow this address' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Act on first account' })).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Mark as known link' })).toBeNull();
+    expect(within(row).getByText('Marking as known and acting need an account, and this login has not opened one yet. Dismiss the flag, or allow the address.')).toBeInTheDocument();
+  });
+
+  test('dismissing it closes it', async () => {
+    open(unopened());
+    const row = await item('has not opened its account yet');
+    await userEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    expect(await screen.findByText('No open flags.')).toBeInTheDocument();
+  });
+
+  test('a door flag whose account has opened reads as any door flag', async () => {
+    const p = unopened();
+    open({ ...p, flags: [{ ...p.flags[0]!, opened: true, a: acct('acc-x', 'Solo') }] });
+    const row = await item('A different spelling');
+    expect(within(row).getByRole('button', { name: 'Act on first account' })).toBeInTheDocument();
+  });
+});
+
 describe('the page', () => {
   test('a caller with no page sees only the line for admins', async () => {
     open(null, false);

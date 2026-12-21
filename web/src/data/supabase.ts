@@ -2503,6 +2503,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
           id: num(f['id']), signal: f['signal'] === 'network' || f['signal'] === 'votes' ? f['signal'] : 'door', at: String(f['at'] ?? ''),
           evidence: Object.fromEntries(Object.entries(isObject(f['evidence']) ? f['evidence'] : {}).map(([k, v]) => [k, num(v)])),
           a: account(f['a']), b: isObject(f['b']) ? account(f['b']) : null,
+          ...(f['opened'] === false ? { opened: false } : {}),
         })),
         more: x['more'] === true,
         known: rowsOf(x['known']).map((k): KnownLink => ({ a: account(k['a']), b: account(k['b']), at: String(k['at'] ?? '') })),

@@ -3230,7 +3230,7 @@ describe('the moves a board shows, a staff profile and the admin queue', () => {
 
   it('reads the links page from admin_links, closes a flag, removes a known link, allows an address and removes one through their functions, and gives a player no page', async () => {
     const acct = (account: string, characters: string[]) => ({ account, characters });
-    const body = { flags: [{ id: 5, signal: 'network', at: 't', evidence: { sign_ins: 3, days: 30 }, a: acct('x', ['Mira']), b: acct('y', []) }, { id: 4, signal: 'door', at: 't', evidence: {}, a: acct('x', []), b: null }], more: true, known: [{ a: acct('p', ['Q']), b: acct('r', []), at: 't' }], allowed: [{ id: 7, address: 'j+x@corp.example', holder: acct('x', ['Mira']), at: 't' }] };
+    const body = { flags: [{ id: 5, signal: 'network', at: 't', evidence: { sign_ins: 3, days: 30 }, a: acct('x', ['Mira']), b: acct('y', []) }, { id: 4, signal: 'door', at: 't', evidence: {}, a: acct('x', []), b: null }, { id: 3, signal: 'door', at: 't', evidence: {}, opened: false, a: acct('z', []), b: null }], more: true, known: [{ a: acct('p', ['Q']), b: acct('r', []), at: 't' }], allowed: [{ id: 7, address: 'j+x@corp.example', holder: acct('x', ['Mira']), at: 't' }] };
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/is_admin')) return json(true);
       if (r.url.pathname.endsWith('/rpc/admin_links')) return json(body);
