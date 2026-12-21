@@ -421,6 +421,16 @@ describe('a run', () => {
       expect(landings.state('p1').run?.play).toBe('x2');
     });
 
+    test('a post whose place on the page changes takes its new turn in a cascade', () => {
+      const at = (minute: number) => `2026-10-29T12:0${minute}:00.000Z`;
+      const { store, settles, landings, rerender } = mount([post('p1', at(1)), post('p2', at(2))]);
+      frame('p1');
+      frame('p2');
+      rerender(<KayfaProvider value={kayfa()}>{[post('p1', at(3)), post('p2', at(2))].map((p) => <Stage key={p.id} plays={store} post={p} settles={settles} />)}</KayfaProvider>);
+      arrive(store, [threadPlay('x1')]);
+      expect([landings.state('p2').run?.index, landings.state('p1').run?.index]).toEqual([0, 1]);
+    });
+
     test('a play on the character the post is now drawn under reaches it', () => {
       const { store, settles, landings, rerender } = mount([post('p1')]);
       frame('p1');
