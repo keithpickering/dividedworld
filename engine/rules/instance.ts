@@ -1719,6 +1719,16 @@ function systemProblems(instance: Instance): string[] {
     if (!rosterKeys.has(k)) out.push(`firstStaff names "${k}", which is not in the roster`);
     else if (k === sys.firstBoss) out.push(`firstStaff names "${k}", who is firstBoss; the first season's Boss is not also on staff from the start`);
   }
+  if (sys.firstMembers !== undefined) {
+    const seen = new Set<string>();
+    for (const k of sys.firstMembers) {
+      if (!rosterKeys.has(k)) out.push(`firstMembers names "${k}", which is not in the roster`);
+      else if (k === sys.firstBoss) out.push(`firstMembers names "${k}", who is firstBoss; the Boss is not also a member from the start`);
+      else if (sys.firstStaff?.includes(k)) out.push(`firstMembers names "${k}", who is also in firstStaff; a persona is seated once`);
+      else if (seen.has(k)) out.push(`firstMembers names "${k}" twice`);
+      seen.add(k);
+    }
+  }
   const duties = sys.duties ?? ({} as SystemContent['duties']);
   for (const d of DUTIES) {
     const who = duties[d];

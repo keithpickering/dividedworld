@@ -1155,6 +1155,11 @@ export interface SystemContent {
   readonly rosterStockHeading: string;
   /** The roster keys on staff when the instance is seeded (never the first Boss). */
   readonly firstStaff: readonly string[];
+  /**
+   * The roster keys seated as members when the instance is seeded (staff loop design, section 4): each has no office until the seed gives it one (cause `seed`) and debuts. Never the first Boss, never also in
+   * `firstStaff`, no key twice. A persona in neither list waits.
+   */
+  readonly firstMembers?: readonly string[];
   readonly duties: Readonly<Record<Duty, DutyAssignee>>;
   readonly stockLines: StockLines;
   readonly feeds: readonly FeedSource[];
