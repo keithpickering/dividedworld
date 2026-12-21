@@ -1,0 +1,207 @@
+{
+ "play": "00000000-0000-4000-8000-00000000001c",
+ "dealt": [
+  "aura.finance",
+  "Your AI companion",
+  "DOWNLOAD MORE RAM",
+  "Hot Wigglers in your thread",
+  "Congratulations!!!"
+ ],
+ "afterHydra": [
+  "aura.finance",
+  "Your AI companion",
+  "Hot Wigglers in your thread",
+  "Your AI companion"
+ ],
+ "id": "15-adflock",
+ "seed": "15-adflock",
+ "frames": 1124,
+ "fps": 60,
+ "length": 18.733333333333334,
+ "peak": 0.7435,
+ "wall": 221.2,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the card lands",
+   "t": 0.15,
+   "file": ".runs/deck/stills/15-adflock-1.png"
+  },
+  {
+   "n": 2,
+   "label": "popup: the flock over the post",
+   "t": 3.15,
+   "file": ".runs/deck/stills/15-adflock-2.png"
+  },
+  {
+   "n": 3,
+   "label": "dodge: the × leapt away",
+   "t": 4,
+   "file": ".runs/deck/stills/15-adflock-3.png"
+  },
+  {
+   "n": 4,
+   "label": "spawn: the closed ad left another behind",
+   "t": 6.467,
+   "file": ".runs/deck/stills/15-adflock-4.png"
+  },
+  {
+   "n": 5,
+   "label": "dragged: the Wiggler pulled out by his title bar",
+   "t": 7.983,
+   "file": ".runs/deck/stills/15-adflock-5.png"
+  },
+  {
+   "n": 6,
+   "label": "wiggler: mad, turning red",
+   "t": 10.817,
+   "file": ".runs/deck/stills/15-adflock-6.png"
+  },
+  {
+   "n": 7,
+   "label": "wiggler: charging",
+   "t": 12.717,
+   "file": ".runs/deck/stills/15-adflock-7.png"
+  },
+  {
+   "n": 8,
+   "label": "wiggler: launched out of the post",
+   "t": 17.633,
+   "file": ".runs/deck/stills/15-adflock-8.png"
+  },
+  {
+   "n": 9,
+   "label": "the end: the empty window and the flock",
+   "t": 18.733,
+   "file": ".runs/deck/stills/15-adflock-9.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "an ad popped onto the post, with its popup sound",
+   "ok": true,
+   "t": 0.9
+  },
+  {
+   "label": "the first ad is the Wiggler's",
+   "ok": true,
+   "t": 0.9
+  },
+  {
+   "label": "four more ads popped up (five windows)",
+   "ok": true,
+   "t": 3.15
+  },
+  {
+   "label": "the dodging ad is up (aura.finance, Your AI companion, DOWNLOAD MORE RAM, Hot Wigglers in your thread, Congratulations!!!)",
+   "ok": true,
+   "t": 3.15
+  },
+  {
+   "label": "the × of the dodging ad is in reach (leap 1)",
+   "ok": true,
+   "t": 3.15
+  },
+  {
+   "label": "the × dodged: the window leapt away (leap 1)",
+   "ok": true,
+   "t": 4
+  },
+  {
+   "label": "the × of the dodging ad is in reach (leap 2)",
+   "ok": true,
+   "t": 4
+  },
+  {
+   "label": "the × dodged: the window leapt away (leap 2)",
+   "ok": true,
+   "t": 4.8
+  },
+  {
+   "label": "the third press closed it",
+   "ok": true,
+   "t": 5.333
+  },
+  {
+   "label": "the hydra ad's × is in reach",
+   "ok": true,
+   "t": 5.583
+  },
+  {
+   "label": "closing it spawned another: still four windows",
+   "ok": true,
+   "t": 6.467
+  },
+  {
+   "label": "the closed hydra window is gone",
+   "ok": true,
+   "t": 6.467
+  },
+  {
+   "label": "the Wiggler's title bar is in reach",
+   "ok": true,
+   "t": 6.467
+  },
+  {
+   "label": "the Wiggler's window was dragged by its title bar (-250, 186 px)",
+   "ok": true,
+   "t": 7.983
+  },
+  {
+   "label": "segment 2 is in reach",
+   "ok": true,
+   "t": 7.983
+  },
+  {
+   "label": "1 of his segments is pink",
+   "ok": true,
+   "t": 8.567
+  },
+  {
+   "label": "segment 4 is in reach",
+   "ok": true,
+   "t": 8.85
+  },
+  {
+   "label": "2 of his segments are pink",
+   "ok": true,
+   "t": 9.3
+  },
+  {
+   "label": "segment 1 is in reach",
+   "ok": true,
+   "t": 9.4
+  },
+  {
+   "label": "3 of his segments are pink",
+   "ok": true,
+   "t": 9.867
+  },
+  {
+   "label": "segment 3 is in reach",
+   "ok": true,
+   "t": 9.967
+  },
+  {
+   "label": "all four pressed: he gets mad, his head turns red",
+   "ok": true,
+   "t": 10.417
+  },
+  {
+   "label": "he broke out of his window and flew",
+   "ok": true,
+   "t": 17.283
+  },
+  {
+   "label": "his window is left empty, with his flower",
+   "ok": true,
+   "t": 18.733
+  },
+  {
+   "label": "the landing's sting and the first ad's popup sound are heard (RMS 0.1070 over the first 1.6 s)",
+   "ok": true,
+   "t": 18.733
+  }
+ ],
+ "errors": []
+}
