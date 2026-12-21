@@ -9,6 +9,9 @@
  *  - The pointer is the page's real one (Input.dispatchMouseEvent), with a drawn arrow following it, since a headless page draws none.
  *
  * A proof (the owner asked for one shot end to end). It uses the Chromium Playwright already installed and downloads nothing.
+ *
+ * Chromium is always started with --no-sandbox, as Playwright does by default: CI's non-root Ubuntu runner forbids the sandbox
+ * ("No usable sandbox!"), and the camera opens only the repository's own story and test pages.
  */
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -76,22 +79,27 @@ class Cdp {
   }
 }
 
-/**
- * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
- * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
- * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
- */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {} }) {
-  const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
-  const chrome = spawn(headlessShell(), [
+/** Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). */
+export function chromiumArgs(profile) {
+  return [
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    /* A container runs as root, which Chromium refuses to sandbox. */
-    ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
+    '--no-sandbox',
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
     '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  ];
+}
+
+/**
+ * Opens the camera on a page. `css` is the page's size in CSS px, `scale` its device pixel ratio: the frames are css × scale.
+ * `serve` is files the camera answers for itself, by address ({ 'https://…': { file, type } }): a post shows a picture only from an
+ * https address, and a film's picture is a file here, so the page asks for the address and the camera hands it the file.
+ * `init` is scripts' source (strings), each run in every new document before the page's own scripts, in the order given.
+ */
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [] }) {
+  const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
+  const chrome = spawn(headlessShell(), chromiumArgs(profile), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
     chrome.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
@@ -171,6 +179,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
+  for (const source of init) await S('Page.addScriptToEvaluateOnNewDocument', { source });
   await S('Page.navigate', { url });
 
   return {

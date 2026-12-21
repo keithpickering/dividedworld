@@ -69,3 +69,24 @@ test('the roots, in order: PLAYWRIGHT_BROWSERS_PATH, /opt/pw-browsers, LOCALAPPD
   assert.deepEqual(roots, ['/p', '/opt/pw-browsers', join('/l', 'ms-playwright'), join('/h', '.cache', 'ms-playwright')]);
   assert.deepEqual(browserRoots({}, '/h'), ['/opt/pw-browsers', join('/h', '.cache', 'ms-playwright')]);
 });
+
+/* The camera's launch flags and init scripts. */
+import { chromiumArgs, openCamera } from './camera.mjs';
+
+test('Chromium is always started with --no-sandbox, root or not (CI is not root and has no usable sandbox)', () => {
+  assert.ok(chromiumArgs('/tmp/p').includes('--no-sandbox'));
+});
+
+test('init scripts run before the page\'s own scripts, in the order given, and a camera with none is unchanged', async () => {
+  const page = 'data:text/html,<script>document.title=[window.__a,window.__b].join()</script>';
+  const cam = await openCamera({ url: page, css: { width: 200, height: 100 }, scale: 1, init: ['window.__a = "one"', 'window.__b = "two"'] });
+  try {
+    await cam.until("document.readyState === 'complete'", { timeout: 20_000 });
+    assert.equal(await cam.evaluate('document.title'), 'one,two');
+  } finally { await cam.close(); }
+  const plain = await openCamera({ url: page, css: { width: 200, height: 100 }, scale: 1 });
+  try {
+    await plain.until("document.readyState === 'complete'", { timeout: 20_000 });
+    assert.equal(await plain.evaluate('document.title'), ',');
+  } finally { await plain.close(); }
+});
