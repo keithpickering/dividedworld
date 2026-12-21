@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cronMinutes, decideOptions, runChatter } from './core.ts';
-import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
+import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -119,7 +119,7 @@ interface World {
   /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
   season?: { startsAt: number; endsAt: number } | null;
   /** The staff meeting's open pitches, as `open_pitches` lists them (oldest first). A written, passed or dropped pitch leaves the list. */
-  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; at: string }[];
+  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; source_url?: string | null; at: string }[];
   /** `write_pitch_thread`, `pass_pitch` or `drop_pitch` raises this database error code (the pitch is taken: 55000). */
   pitchRaises?: Partial<Record<'write_pitch_thread' | 'pass_pitch' | 'drop_pitch', string>>;
 }
@@ -2772,4 +2772,78 @@ test('a transport failure asking on_system_board about a pick\'s thread stops th
   const d = fakeDb({ systemThreadsFail: 'transport', sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
   await assert.rejects(() => run(d, fakeModels(normal)), TransportError);
   assert.equal(d.count('write_staff_act'), 0);
+});
+
+// ---- Task 5 of the pitch source links plan: the opening post ends with the headline's link ----
+const SOURCE_URL = 'https://zz-source-host.test/unique-path-7?q=headline-token';
+const SOURCE_LINE = `Source: ${SOURCE_URL}`;
+const SOURCE_RESERVE = SOURCE_LINE.length + 2;
+const ADDS = 'The board adds the headline\'s link under your post';
+const linked = (postMaxLength: number = dividedWorld.settings.postMaxLength, template: string | null = 'Source: {url}'): Instance => {
+  const { pitchSourceLine: _was, ...system } = dividedWorld.system;
+  return { ...dividedWorld, settings: { ...dividedWorld.settings, postMaxLength }, system: { ...system, ...(template === null ? {} : { pitchSourceLine: template }) } };
+};
+const feedPitch = (o: Record<string, unknown> = {}) => aPitch(1, { source_kind: 'feed', source_text: 'A studio shuts down', source_url: SOURCE_URL, ...o });
+const pitched = async (instance: Instance, words = 'Opening.', pitch = feedPitch()) => {
+  const d = fakeDb({ pitches: [pitch], sessions: [PITCH_SESSION] });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'A title', words, reason: '' } : normal(r)));
+  const out = await run(d, m, instance);
+  assert.ok(out.status === 'ok');
+  const asked = m.chats.filter((c) => (c.schema as any).required.includes('decision'));
+  assert.equal(asked.length, 1);
+  return { status: out.pitches![0]!.status, body: d.of('write_pitch_thread')[0]?.body as string, system: asked[0]!.system, sent: `${asked[0]!.system}\n${asked[0]!.messages.map((x) => x.content).join('\n')}` };
+};
+const wordsAtMost = (n: number) => `Your words are a post on the board, in your own voice, at most ${n} characters.`;
+
+test('a feed pitch with a link on an instance with a template ends its post with the source line, and the prompt holds no part of the link', async () => {
+  const p = await pitched(linked());
+  assert.equal(p.body, `Opening.\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(ADDS));
+  for (const part of [SOURCE_URL, 'zz-source-host', 'unique-path-7', 'headline-token']) assert.ok(!p.sent.includes(part), part);
+});
+
+test('where there is no line to make, the body is the words and the prompt promises no link', async () => {
+  const cases: [string, Instance, Record<string, unknown>][] = [
+    ['no template, a good link', linked(undefined, null), {}],
+    ['a link feedLink refuses', linked(), { source_url: 'javascript:alert(1)' }],
+    ['a null link', linked(), { source_url: null }],
+    ['no source_url key', linked(), { source_url: undefined }],
+    ['a day pitch', linked(), { source_kind: 'day' }],
+  ];
+  for (const [name, instance, o] of cases) {
+    const p = await pitched(instance, 'Opening.', feedPitch(o));
+    assert.equal(p.status, 'written', name);
+    assert.equal(p.body, 'Opening.', name);
+    assert.ok(!p.system.includes(ADDS), name);
+  }
+});
+
+test('the prompt states the room the line leaves, words that fill it come through whole, and longer ones are cut above a whole line', async () => {
+  for (const postMaxLength of [500, 100_000]) {
+    const most = Math.min(postMaxLength, CHATTER_WORDS_MOST);
+    const room = most - SOURCE_RESERVE;
+    const exact = `${'a'.repeat(room - 1)}.`;
+    const whole = await pitched(linked(postMaxLength), exact);
+    assert.ok(whole.system.includes(wordsAtMost(room)), `states ${room}`);
+    assert.equal(whole.body, `${exact}\n\n${SOURCE_LINE}`);
+    const cut = await pitched(linked(postMaxLength), 'Short one. '.repeat(400));
+    assert.ok(cut.body.length <= most, `${cut.body.length} of ${most}`);
+    assert.ok(cut.body.endsWith(`.\n\n${SOURCE_LINE}`));
+  }
+});
+
+test('a post too short for the line gets the words alone, and the paid answer is never refused for it', async () => {
+  for (const postMaxLength of [20, SOURCE_RESERVE]) {
+    const p = await pitched(linked(postMaxLength), 'Words. '.repeat(20));
+    assert.equal(p.status, 'written', String(postMaxLength));
+    assert.ok(p.body.length <= postMaxLength && p.body.startsWith('Words.') && !p.body.includes('Source'), p.body);
+    assert.ok(!p.system.includes(ADDS));
+    assert.ok(p.system.includes(wordsAtMost(postMaxLength)));
+  }
+});
+
+test('one character of room is room enough for the line', async () => {
+  const p = await pitched(linked(SOURCE_RESERVE + 1), 'Words.');
+  assert.equal(p.body, `W\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(wordsAtMost(1)));
 });
