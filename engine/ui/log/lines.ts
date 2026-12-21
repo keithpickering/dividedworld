@@ -23,7 +23,7 @@ import { matchWords, playOf as playKindOf, reachesOf } from '../../rules/cards.t
 import { cardNameOf } from '../../rules/card-names.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
-import type { Act, CardEvent, TradeShown, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEvent, FaceDownEnd, TradeShown, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { micros } from '../data/log-page.ts';
 import { officeRole } from '../board/move-words.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
@@ -1498,13 +1498,35 @@ function endedRows(data: LogData, words: Words): LogRow[] {
 const TRIGGERED: Readonly<Record<string, string>> = { cast: 'a cast', reaction: 'a reaction', reply: 'a reply', quote: 'a quote', visit: 'a visit' };
 
 /**
+ * What became of the copy of a back that ended by its time, in the words after "nothing sprang it". It came back only where the ledger says so: `my_card_ledger` shows a `returned` row (no Act) at the instant the
+ * back ended, so on the same page of the log, and shows none for a back a seed had already moved (`card_leaves`). That move is a `renamedOut` or `withdrawn` row naming the back's play, dated at the seed, so
+ * it can be on an older page nobody has loaded: the line then says only what the instance's lists prove, a rename for a key a card's `formerly` names and either move for any other key that left.
+ */
+function unsprungCopy(e: FaceDownEnd, data: Pick<LogData, 'log'>, instance: Instance): string {
+  const { cards } = data.log;
+  const name = cardNameOf(instance, e.card) ?? 'a card';
+  const moved = cards.find((c) => c.act === e.play && (c.kind === 'renamedOut' || c.kind === 'withdrawn'));
+  if (moved?.kind === 'withdrawn') return `. Its copy had already been refunded, when ${name} was withdrawn from the game.`;
+  if (!moved && cards.some((c) => c.kind === 'returned' && c.act === null && c.card === e.card && sameTime(c.at, e.endedAt))) return ', and it came back to your hand.';
+  const heir = instance.cards.find((c) => c.formerly?.some((f) => f.key === e.card))?.key;
+  if (moved || heir !== undefined) {
+    /* The card it became at that seed, which a later seed may have renamed again: the one card that took copies then, or the one of them that lists the old key. */
+    const took = moved ? [...new Set(cards.filter((c) => c.kind === 'renamedIn' && sameTime(c.at, moved.at)).map((c) => c.card))] : [];
+    const into = took.length === 1 ? took[0] : took.find((key) => key === heir);
+    const became = into === undefined ? undefined : cardNameOf(instance, into);
+    return `. Its copy had already become ${became === undefined ? 'another card' : aOrAn(became)} in your hand, when ${name} was renamed.`;
+  }
+  return instance.withdrawn.some((w) => w.key === e.card) ? `. Its copy had already become another card or been refunded, when ${name} left the game.` : '.';
+}
+
+/**
  * The end of each card the player set face down: a spring (what it landed on, what it caught, or the visit it ended), or its time with nothing
  * springing it. A spring written before the face-down Moves has an `outcome` and no `did`, and keeps its old words: a payout's line says what
  * reached the wallet, from the player's own wallet event for the spring; a strike says what it laid.
  */
 function setEndRows(data: LogData, words: Words, take: (match: (w: WalletEvent) => boolean) => WalletEvent | undefined): LogRow[] {
   const rules = (key: unknown) => words.instance.cards.find((c) => c.key === key);
-  const cardName = (key: unknown) => rules(key)?.name ?? 'a card';
+  const cardName = (key: unknown) => (typeof key === 'string' ? cardNameOf(words.instance, key) : undefined) ?? 'a card';
   const nameOf = (id: Id | null | undefined) => (id ? data.mine.find((c) => c.id === id)?.name ?? data.names.get(id) ?? 'someone' : 'someone');
   const rows: LogRow[] = [];
   for (const e of data.log.setEnds) {
@@ -1518,7 +1540,7 @@ function setEndRows(data: LogData, words: Words, take: (match: (w: WalletEvent) 
       continue;
     }
     if (!e.spring) {
-      rows.push({ key: `setEnded:${e.play}`, kind: 'setEnded', at: e.endedAt, what: `${cardName(e.card)} ended`, details: [`${cardName(e.card)} on `, on, ' ended; nothing sprang it, and it came back to your hand.'], aura: 0, wallet: null, characters });
+      rows.push({ key: `setEnded:${e.play}`, kind: 'setEnded', at: e.endedAt, what: `${cardName(e.card)} ended`, details: [`${cardName(e.card)} on `, on, ` ended; nothing sprang it${unsprungCopy(e, data, words.instance)}`], aura: 0, wallet: null, characters });
       continue;
     }
     const did = spring?.payload.did;

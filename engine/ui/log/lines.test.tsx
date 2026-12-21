@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { Act, Log, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import { createFake } from '../data/fake.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
 import { actsFollowed, actsNamed, endingSentence, lockoutEnd, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
 import { around, mergeLogs } from './useLog.ts';
@@ -401,7 +402,8 @@ describe('cards set face down, traps and catches', () => {
   });
 
   test('a card back that ended says nothing sprang it', () => {
-    const log = { ...empty, setEnds: [{ play: 'set1', card: 'dud', post: 'post3', spring: null, endedAt: later, endedBy: 'time' as const }] };
+    const log = { ...empty, setEnds: [{ play: 'set1', card: 'dud', post: 'post3', spring: null, endedAt: later, endedBy: 'time' as const }],
+      cards: [{ card: 'dud', kind: 'returned' as const, act: null, price: 0, at: later }] };
     const [row] = logRows(data({ log, mine, acts: new Map(posts.map((a) => [a.id, a])), names }), w, 600, null);
     expect(row!.kind).toBe('setEnded');
     expect(text(row!)).toBe('Dud on your post #3 ended; nothing sprang it, and it came back to your hand.');
@@ -2108,6 +2110,75 @@ describe('cards that left the game', () => {
     const found = (item: string) => logRows(data({ log: { ...empty, cosmetics: [{ id: 'e1', character: 'p', at, kind: 'found', outcome: 'card', item } as unknown as Log['cosmetics'][number]] }, mine: [char('p', 'Pipewrench', 'heel')] }), w, 600, null).find((r) => r.kind === 'found')!;
     expect(text(found('bluff'))).toBe('Something happened to Pipewrench: you found a Bluff.');
     expect(text(found('trap-card'))).toBe('Something happened to Pipewrench: you found a Trap Card.');
+  });
+
+  describe('a face-down card that ends after its card left the game', () => {
+    const ended = '2026-11-25T10:00:00.000Z';
+    const post = { id: 'post3', kind: 'post', character: 'c', thread: 't', seq: 3, targetActId: null, payload: {}, currentPayload: {}, createdAt: at, editedAt: null, shownEditedAt: null } as Act;
+    const backLine = (card: string, cards: Log['cards'], over: Partial<Log['setEnds'][number]> = {}, instance = w.instance) => logRows(data({
+      log: { ...empty, cards, setEnds: [{ play: 'set1', card, post: 'post3', spring: null, endedAt: ended, endedBy: 'time', ...over }] },
+      mine: [char('c', 'Spritey', 'heel')], acts: new Map([[post.id, post]]),
+    }), { ...w, instance }, 600, null).find((r) => r.key === 'setEnded:set1')!;
+
+    test('a renamed one says what its copy became, and never that it came back', () => {
+      const row = backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('collector', 'renamedIn')]);
+      expect(row.what).toBe('Trap Card ended');
+      expect(text(row)).toBe('Trap Card on your post #3 ended; nothing sprang it. Its copy had already become a Card Collector in your hand, when Trap Card was renamed.');
+    });
+
+    test('a withdrawn one says its copy was refunded, and never that it came back', () => {
+      const row = backLine('bluff', [ev('bluff', 'withdrawn', { act: 'set1', price: 100 })]);
+      expect(row.what).toBe('Bluff ended');
+      expect(text(row)).toBe('Bluff on your post #3 ended; nothing sprang it. Its copy had already been refunded, when Bluff was withdrawn from the game.');
+    });
+
+    test('one renamed twice says the card its copy became at the first rename, not the card that is now', () => {
+      const twice = { ...w.instance, cards: [...testInstance.cards, { ...collector, key: 'hoarder', name: 'Hoarder', formerly: [{ key: 'trap-card', name: 'Trap Card' }, { key: 'collector', name: 'Card Collector' }] }] };
+      const row = backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('collector', 'renamedIn'), ev('collector', 'renamedOut', { at: ended }), ev('hoarder', 'renamedIn', { at: ended })], {}, twice);
+      expect(text(row)).toContain('Its copy had already become a Card Collector in your hand');
+    });
+
+    test('where several cards took copies at the seed, the one that lists the old key is named, and none is guessed', () => {
+      const other = { ...base, key: 'other', name: 'Other' };
+      const moved = [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('other', 'renamedIn'), ev('collector', 'renamedIn')];
+      expect(text(backLine('trap-card', moved, {}, { ...w.instance, cards: [...w.instance.cards, other] }))).toContain('become a Card Collector in your hand');
+      const unlisted = { ...w.instance, cards: [...testInstance.cards, other, { ...collector, formerly: [] }], withdrawn: [{ key: 'trap-card', name: 'Trap Card', refund: 100 }] };
+      expect(text(backLine('trap-card', moved, {}, unlisted))).toContain('become another card in your hand');
+    });
+
+    test('with the seed on an older page, it says only what is known, and never that it came back', () => {
+      expect(text(backLine('trap-card', []))).toBe('Trap Card on your post #3 ended; nothing sprang it. Its copy had already become another card in your hand, when Trap Card was renamed.');
+      expect(text(backLine('bluff', []))).toBe('Bluff on your post #3 ended; nothing sprang it. Its copy had already become another card or been refunded, when Bluff left the game.');
+      expect(text(backLine('nobody-knows', []))).toBe('a card on your post #3 ended; nothing sprang it.');
+      /* Another back's move, and a copy of the same card that came back at another time, say nothing of this one. */
+      expect(text(backLine('bluff', [ev('bluff', 'withdrawn', { act: 'set2', price: 100 }), { card: 'bluff', kind: 'returned', act: null, price: 0, at }]))).toContain('Its copy had already become another card or been refunded');
+    });
+
+    test('one that ended before its card left did come back, and is named by its old name', () => {
+      for (const [key, name] of [['trap-card', 'Trap Card'], ['bluff', 'Bluff']] as const) {
+        expect(text(backLine(key, [{ card: key, kind: 'returned', act: null, price: 0, at: ended }]))).toBe(`${name} on your post #3 ended; nothing sprang it, and it came back to your hand.`);
+      }
+    });
+
+    test('one taken back before its card left is named by its old name', () => {
+      expect(text(backLine('bluff', [], { endedBy: 'taken back' }))).toBe('You took back Bluff from your post #3.');
+    });
+
+    test('from the seed to its end, a moved back\'s own log never says it came back', async () => {
+      const fake = createFake({ instance: w.instance });
+      const ana = fake.seed.account('ana');
+      fake.signInAs(ana);
+      const ranked = fake.seed.character(ana, 'Spritey', 'heel');
+      const { act: on } = fake.seed.thread('general', ranked, 'Hello', 'First post');
+      const renamed = fake.seed.set(ranked, on, 'trap-card', {});
+      const gone = fake.seed.set(ranked, on, 'bluff', {});
+      fake.seed.retireCards();
+      fake.clock.advance(400 * 86_400_000);
+      const rows = logRows(data({ log: await fake.log(null), mine: [char(ranked, 'Spritey', 'heel')] }), w, 600, null);
+      expect(text(rows.find((r) => r.key === `setEnded:${renamed}`)!)).toContain('Its copy had already become a Card Collector in your hand, when Trap Card was renamed.');
+      expect(text(rows.find((r) => r.key === `setEnded:${gone}`)!)).toContain('Its copy had already been refunded, when Bluff was withdrawn from the game.');
+      expect(rows.map(text).join(' ')).not.toContain('came back');
+    });
   });
 
   test('a play from before the seed names the card by its old name, never "a card"', () => {
