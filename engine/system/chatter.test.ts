@@ -1300,6 +1300,10 @@ test('a ruling\'s place is read trimmed and case-insensitively, a non-text place
     for (const i of [mk({ startThread: true, read: rread([p], ['p1']) }), mk({ startThread: true, spinning: true, read: rread([p], ['p1']) }), mk({ pitch, read: rread([p], ['p1']) }), mk({ read: null }), mk({ read: rread([p], []) }), mk({ read: rread([p], ['elsewhere']) })]) {
       assert.ok(!chatterPrompt(i).system.includes('The newest post you are answering'));
     }
+    // Nothing at all is said in its place: a read that answers nothing leaves the prompt as a read that answers a post, less that one line.
+    const lines = (answered: string[]) => chatterPrompt(mk({ read: rread([p], answered) })).system.split('\n');
+    assert.deepEqual(lines([]), lines(['p1']).filter((l) => !l.startsWith('The newest post you are answering')));
+    assert.deepEqual(lines(['elsewhere']), lines([]));
   });
 
   test('the repair bound: wordsMost cuts a reply at a sentence and names the bound', () => {
