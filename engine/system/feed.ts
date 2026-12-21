@@ -80,10 +80,84 @@ export function feedLink(raw: string): string | null {
   return links.length === 1 && only?.type === 'autolink' && only.text === link ? link : null;
 }
 
-/** The value of attribute `name` in the tag text `tag`, or null. */
+/**
+ * `text` with each `<![CDATA[ … ]]>` section replaced by its contents, `&` and `<` escaped so that decoding gives them
+ * back as written. An indexOf walk, not a pattern: an opener with no `]]>` after it has none for any later opener
+ * either, so the walk stops there and many openers cost no more than the text's length.
+ */
+function unwrapCdata(text: string): string {
+  const parts: string[] = [];
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('<![CDATA[', at);
+    if (open === -1) break;
+    const close = text.indexOf(']]>', open + 9);
+    if (close === -1) break;
+    parts.push(text.slice(at, open), text.slice(open + 9, close).replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+    at = close + 3;
+  }
+  parts.push(text.slice(at));
+  return parts.join('');
+}
+
+/**
+ * `text` with each `<` through the next `>` replaced by a space. A walk, not `/<[^>]*>/g`: a `<` with no `>` after it has
+ * none for any later `<` either, so the walk stops there, where the pattern would rescan to the end from every one.
+ */
+function dropTags(text: string): string {
+  const parts: string[] = [];
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('<', at);
+    if (open === -1) break;
+    const close = text.indexOf('>', open + 1);
+    if (close === -1) break;
+    parts.push(text.slice(at, open), ' ');
+    at = close + 1;
+  }
+  parts.push(text.slice(at));
+  return parts.join('');
+}
+
+/**
+ * The value of attribute `name` in the tag text `tag`, or null: the first real occurrence, read by walking the tag's
+ * attributes in order (a name, then an optional `=` and a quoted or bare value), so a quoted value that happens to hold
+ * `rel='alternate'` is a value and never an attribute. Each step moves forward, so the cost is the tag's length.
+ */
 function attr(tag: string, name: string): string | null {
-  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
-  return m ? (m[1] ?? m[2] ?? '') : null;
+  const space = (c: string | undefined) => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
+  const n = tag.length;
+  let i = 1;
+  while (i < n && !space(tag[i]) && tag[i] !== '/') i++; // the element's own name
+  while (i < n) {
+    while (i < n && (space(tag[i]) || tag[i] === '/')) i++;
+    const start = i;
+    while (i < n && !space(tag[i]) && tag[i] !== '=' && tag[i] !== '/') i++;
+    const key = tag.slice(start, i).toLowerCase();
+    if (i === start) {
+      i++; // a stray character that starts no name: step over it
+      continue;
+    }
+    while (i < n && space(tag[i])) i++;
+    let value: string | null = null;
+    if (tag[i] === '=') {
+      i++;
+      while (i < n && space(tag[i])) i++;
+      const quote = tag[i];
+      if (quote === '"' || quote === "'") {
+        const close = tag.indexOf(quote, i + 1);
+        if (close === -1) return null; // an unterminated value runs to the end of the tag, so nothing follows it
+        value = tag.slice(i + 1, close);
+        i = close + 1;
+      } else {
+        const from = i;
+        while (i < n && !space(tag[i])) i++;
+        value = tag.slice(from, i);
+      }
+    }
+    if (key === name) return value ?? '';
+  }
+  return null;
 }
 
 /**
@@ -111,8 +185,7 @@ function innerLink(low: string, xml: string, from: number, to: number): string |
       const close = nextClose(seg, 'link', pos);
       if (!close) closes = false;
       else {
-        const text = xml.slice(from + pos, from + close[0]).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_w, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
-        candidate = decode(text);
+        candidate = decode(unwrapCdata(xml.slice(from + pos, from + close[0])));
         pos = close[1];
       }
     }
@@ -154,8 +227,8 @@ export function feedItems(xml: string, limit: number, most = 200): FeedItem[] {
     // A title is the first <title> inside the item or entry.
     const t = innerTitle(low, xml, tagEnd + 1, close[0]);
     if (t === null) continue;
-    const inner = t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_w, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
-    const title = decode(inner.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const inner = unwrapCdata(t);
+    const title = decode(dropTags(inner)).replace(/\s+/g, ' ').trim();
     if (title !== '') out.push({ title: title.length > most ? title.slice(0, most) : title, link: innerLink(low, xml, tagEnd + 1, close[0]) });
   }
   return out;

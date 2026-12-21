@@ -80,3 +80,54 @@ test('feedItems: unclosed <link tags are read in linear time', () => {
   assert.ok(performance.now() - started < 1000, `took ${performance.now() - started} ms`);
   assert.deepEqual(items.map((i) => i.link), [null, 'https://a.example/u']);
 });
+
+const within = (ms: number, run: () => void) => {
+  const started = performance.now();
+  run();
+  const took = performance.now() - started;
+  assert.ok(took < ms, `took ${took} ms`);
+};
+
+test('feedItems: many CDATA openers with no close are read in linear time, in a link and in a title', () => {
+  const opens = '<![CDATA['.repeat(60000);
+  within(1000, () => assert.equal(feedItems(`<item><title>T</title><link>${opens}</link></item>`, 5)[0]!.link, null));
+  within(1000, () => assert.deepEqual(feedTitles(`<item><title>${opens}</title></item>`, 5).length, 1));
+});
+
+test('feedItems: CDATA is unwrapped section by section, escaping & and < inside it, and an unclosed opener stays text', () => {
+  const t = (inner: string) => feedTitles(`<item><title>${inner}</title></item>`, 5)[0];
+  assert.equal(t('<![CDATA[a & b < c]]>'), 'a & b < c');
+  assert.equal(t('x <![CDATA[<i>1</i>]]> y <![CDATA[2 &amp; 3]]> z'), 'x <i>1</i> y 2 &amp; 3 z');
+  assert.equal(t('<![CDATA[one]]> then <![CDATA[open'), 'one then <![CDATA[open');
+  assert.equal(t('<![CDATA[<![CDATA[x]]>'), '<![CDATA[x');
+});
+
+test('feedItems: <link> opens with no close cost no more than the item\'s length', () => {
+  within(1000, () => assert.equal(feedItems(`<item><title>T</title>${'<link>'.repeat(60000)}</item>`, 5)[0]!.link, null));
+});
+
+test('feedItems: link forms, Atom with no rel, rel with stray case and space, self-closing, and & in CDATA', () => {
+  const A = 'https://a.example';
+  const one = (xml: string) => feedItems(xml, 5)[0]!.link;
+  assert.equal(one(`<entry><title>T</title><link href="${A}/n"/></entry>`), `${A}/n`);
+  assert.equal(one(`<entry><title>T</title><link rel=" Alternate " href="${A}/r"/></entry>`), `${A}/r`);
+  assert.equal(one(`<item><title>T</title><link/><link>${A}/2</link></item>`), `${A}/2`);
+  assert.equal(one(`<item><title>T</title><link><![CDATA[${A}/?a=1&b=2]]></link></item>`), `${A}/?a=1&b=2`);
+  assert.equal(one(`<item><title>T</title><link><![CDATA[${A}/?a=1&amp;b=2]]></link></item>`), `${A}/?a=1&amp;b=2`);
+});
+
+test('feedItems: an attribute is read only where it is an attribute, never out of another one\'s value', () => {
+  const A = 'https://a.example';
+  const one = (xml: string) => feedItems(xml, 5)[0]!.link;
+  assert.equal(one(`<entry><title>T</title><link title=" rel='alternate'" rel="self" href="${A}/feed"/></entry>`), null);
+  assert.equal(one(`<entry><title>T</title><link title=" href='${A}/x'" rel="self"/></entry>`), null);
+  assert.equal(one(`<item><title>T</title><link title=" href='${A}/x'">${A}/text</link></item>`), `${A}/text`);
+  assert.equal(one(`<entry><title>T</title><link HREF='${A}/q' rel=alternate /></entry>`), `${A}/q`);
+  assert.equal(one(`<entry><title>T</title><link href="${A}/1" href="${A}/2"/></entry>`), `${A}/1`);
+});
+
+test('feedItems: a huge tag is read in linear time', () => {
+  within(1000, () => feedItems(`<item><title>T</title><link${' '.repeat(1000000)}></link></item>`, 5));
+  within(1000, () => feedItems(`<item><title>T</title><link${' a=""'.repeat(200000)}></link></item>`, 5));
+  within(1000, () => feedItems(`<item><title>T</title><link${' ='.repeat(200000)}></link></item>`, 5));
+});
