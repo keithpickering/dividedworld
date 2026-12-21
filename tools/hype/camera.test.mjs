@@ -297,3 +297,32 @@ test('a move is sent at once, and one made after a held press stays after it', a
   assert.deepEqual(browser.sent.slice(1), ['Runtime.evaluate', 'mousePressed', 'mouseMoved', 'HeadlessExperimental.beginFrame']);
   await cam.close();
 });
+
+/*
+ * The pointer's clock (openCamera, a real browser). Once the page's time is the film's, an input event's timeStamp is on the page's clock: code
+ * that measures a gesture by its events' times (glitter's pickup, engine/ui/shine/flakes.ts, ages a move by STALE_MS) sees moves one frame apart
+ * as one frame apart, however long the frames take to draw. Unstamped, the browser stamps each event with the wall clock, and a heavy page's
+ * frame takes a quarter second of it.
+ */
+test('after the freeze, pointer events one frame apart are one frame apart on the page\'s clock, however slow the frames on the wall', async () => {
+  const html = `<html><body><script>window.log = []; addEventListener('pointermove', (e) => log.push([e.timeStamp, performance.now()]));</script></body></html>`;
+  const cam = await openCamera({ url: `data:text/html,${encodeURIComponent(html)}`, pointer: 'mouse' });
+  try {
+    await cam.freeze();
+    for (let i = 0; i < 6; i++) {
+      await cam.move(100 + 10 * i, 100);
+      await new Promise((r) => setTimeout(r, 150));
+      await cam.frame(true);
+    }
+    /** @type {[number, number][]} */
+    const all = await cam.evaluate('log');
+    /* The browser may add a move of its own (a hover check after the first layout); the six asked for are the last six. */
+    assert.ok(all.length >= 6, `each move was a pointermove (${all.length})`);
+    const log = all.slice(-6);
+    for (let i = 1; i < log.length; i++) {
+      const step = log[i][0] - log[i - 1][0];
+      assert.ok(Math.abs(step - cam.dt) < 1, `move ${i} came ${step.toFixed(1)} ms after the one before on its timeStamp, not one frame (${cam.dt.toFixed(1)} ms)`);
+      assert.ok(Math.abs(log[i][0] - log[i][1]) <= cam.dt + 1, `move ${i}'s timeStamp ${log[i][0].toFixed(1)} is within a frame of the page's clock as it ran (${log[i][1].toFixed(1)})`);
+    }
+  } finally { await cam.close(); }
+});
