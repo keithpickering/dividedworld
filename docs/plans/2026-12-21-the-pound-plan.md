@@ -410,6 +410,9 @@ plain case for each new kind, where the type check asks for one), `instances/div
 - `retire_character` on a waiting mask writes the leave `retired`.
 - Loser Leaves Town: `place_cast` starts from its text and gains the refusal in the Spec, after its row "`B` is `A`"; the
   constraints on `acts` list both plans' kinds and payloads. Nothing else of a duel reads waiting.
+  The builder's own test gives up a mask already in a duel, settles it, and finds the ban on the mask, then on its adopter's
+  once Task 8 lands. The pack's two duel cases, here and in Task 3, run only where Loser Leaves Town's schema is: the PR says
+  they ran.
 
 Boundary: supabase/migrations/0519_the_pound.sql, supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql
 

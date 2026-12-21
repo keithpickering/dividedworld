@@ -2,6 +2,9 @@
 -- a row dated before T is A's alone, one dated at or after T is B's alone, whenever it was written. A mask that never moved reads as before.
 --
 -- Not decided by the Spec, so not asserted: the order of the rows each read returns; what else log_page's people holds.
+--
+-- The last block is my_duels (Loser Leaves Town's view): a decided duel is a row for whoever held the caller's side at its settlement's applied_at. It is guarded on the view
+-- existing and goes through dynamic SQL, so it runs only once that build is in; on a database without the view it is skipped.
 
 -- The ids of my_infractions, my_ballots, my_appeals and class_history rows of a mask, as the caller reads them, sorted.
 create function pg_temp.seen(what text, mask uuid) returns text language plpgsql as $$
@@ -135,4 +138,43 @@ begin
     raise exception 'my_reports_left as B counts reports made before B held the mask: %', (select "left" from my_reports_left where "character" = r);
   end if;
   perform tests.unbecome();
+end $$;
+
+-- ---- my_duels, where the database has it: by the settlement's applied_at, not by when the duel was played ----
+do $$
+declare a uuid; b uuid; c uuid; m uuid; other uuid; t uuid; post uuid; play uuid; sid bigint; cut timestamptz := now() - interval '1 day'; n integer; got text;
+  plays uuid[] := '{}';
+  applied timestamptz[] := array[now() - interval '25 hours', now() - interval '1 day', now() - interval '23 hours'];
+begin
+  if to_regclass('public.my_duels') is null then return; end if;
+  a := tests.account('rsd-a');
+  b := tests.account('rsd-b');
+  c := tests.account('rsd-c');
+  m := tests.character(a, 'Rsd Moved', 'alpha', now() - interval '40 days');
+  other := tests.character(c, 'Rsd Other', 'alpha', now() - interval '40 days');
+  t := tests.thread('Rsd');
+  execute $q$insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('rsd-duel', 'Rsd Duel', 'salty', 'legendary', 'cast', '{character}', interval '1 day', '{"banDays": 3, "restDays": 7}')$q$;
+  -- Three duels, all played before T, m on either side. They are applied an hour before T, at T and an hour after T; every window ends before T.
+  for n in 1 .. 3 loop
+    post := tests.post(other, t, 'Played from here ' || n, cut - interval '20 days');
+    play := tests.act(m, 'card', t, jsonb_build_object('card', 'rsd-duel', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', other, 'targetName', 'Rsd Other',
+      'starts', cut - interval '19 days', 'ends', cut - interval '18 days'), post, cut - interval '19 days' + n * interval '1 minute');
+    execute 'insert into duel_sides (play, "character", opens, closes) values ($1, $2, $4, $5), ($1, $3, $4, $5)' using play, m, other, cut - interval '19 days', cut - interval '18 days';
+    insert into settlements (starts_at, ends_at, season, applied_at)
+      select cut - (12 - n) * interval '1 day', cut - (11 - n) * interval '1 day', id, applied[n] from seasons where ends_at is null
+      returning id into sid;
+    execute 'insert into duel_results (settlement, play, caster, target, caster_amount, target_amount) values ($1, $2, $3, $4, 100, 250)'
+      using sid, play, case when n = 2 then other else m end, case when n = 2 then m else other end;
+    plays := plays || play;
+  end loop;
+  perform move_mask(m, b, tests.post(other, t, 'cause'), cut);
+
+  perform tests.become(a);
+  execute 'select coalesce(string_agg(play::text, '','' order by play::text), '''') from my_duels where "character" = $1' into got using m;
+  perform tests.unbecome();
+  if got is distinct from pg_temp.ids(plays[1]) then raise exception 'my_duels as A is not the one duel applied before the mask moved: % (the three, applied before T, at T and after: %)', got, plays; end if;
+  perform tests.become(b);
+  execute 'select coalesce(string_agg(play::text, '','' order by play::text), '''') from my_duels where "character" = $1' into got using m;
+  perform tests.unbecome();
+  if got is distinct from pg_temp.ids(plays[2], plays[3]) then raise exception 'my_duels as B is not the two duels applied at or after the mask moved: % (the three, applied before T, at T and after: %)', got, plays; end if;
 end $$;

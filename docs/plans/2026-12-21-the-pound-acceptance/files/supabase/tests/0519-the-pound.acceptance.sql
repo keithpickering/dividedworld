@@ -1,8 +1,11 @@
 -- The Pound, Task 7 (docs/plans/2026-12-21-the-pound-plan.md): give_up and reclaim, and what a waiting mask cannot do. The functions are not granted yet, so a caller
 -- is the file's own role with the caller's claim set. That a signed-in player cannot run them yet is not asserted: Task 16 grants them, and this test stays. A race runs first, on rows it commits.
 --
--- Not decided by the Spec, so not asserted: the refusals' SQLSTATEs; the Pound thread's title; where an announced Turn's Act goes; what `here` does for a waiting mask
+-- Not decided by the Spec, so not asserted: the other refusals' SQLSTATEs; the Pound thread's title; where an announced Turn's Act goes; what `here` does for a waiting mask
 -- (refuse, or write nothing) as long as no box lists it; the order in which refusals that both apply are made.
+--
+-- The last block is a card played on a waiting mask. An ordinary card lands. A duel card (Loser Leaves Town: card_kinds.duel) is refused; that part is guarded on the column
+-- existing and goes through dynamic SQL, so it runs only once that build is in, and on a database without the column it is skipped.
 
 create function pg_temp.err(stmt text) returns text language plpgsql as $$
 begin execute stmt; return null; exception when others then return sqlstate || ' ' || sqlerrm; end $$;
@@ -250,4 +253,60 @@ begin
   end if;
 
   if has_function_privilege('anon', 'give_up(uuid)', 'execute') or has_function_privilege('anon', 'reclaim(uuid)', 'execute') then raise exception 'a visitor can run give_up or reclaim'; end if;
+end $$;
+
+-- ---- A card played on a waiting mask: an ordinary one lands; a duel card, where the database has duels, is refused ----
+do $$
+declare
+  a uuid; b uuid; waiter uuid; own uuid; theirs uuid; t uuid; post uuid; who uuid; through uuid; stmt text; duels boolean; before text; after text; landed jsonb;
+  code text; words text; hint text; wanted text := 'Gd Waiter is waiting in the Pound and earns no Aura, so it cannot be in Gd Duel';
+begin
+  duels := exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'card_kinds' and column_name = 'duel');
+  a := tests.account('gd-a');
+  b := tests.account('gd-b');
+  waiter := tests.character(a, 'Gd Waiter');
+  own := tests.character(a, 'Gd Own');
+  theirs := tests.character(b, 'Gd Stranger');
+  t := tests.thread('Gd');
+  post := tests.post(waiter, t, 'Written before the Pound.');
+  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts) values ('gd-mark', 'Gd Mark', 'salty', 'uncommon', 'cast', '{character}', interval '1 day');
+  insert into card_ledger (account, card, kind, price) values (a, 'gd-mark', 'bought', 0), (b, 'gd-mark', 'bought', 0);
+  perform pg_temp.as_(a);
+  perform give_up(waiter);
+  if waiting(waiter) is distinct from true then raise exception 'the mask is not waiting'; end if;
+
+  landed := play_card(b, 'gd-mark', theirs, waiter, '{}', 0, '', 'character', post);
+  if not exists (select 1 from acts where id = (landed ->> 'id')::uuid and kind = 'card') then raise exception 'an ordinary card on a waiting mask did not land: %', landed; end if;
+
+  if not duels then return; end if;
+  execute $q$insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('gd-duel', 'Gd Duel', 'salty', 'legendary', 'cast', '{character}', interval '1 day', '{"banDays": 3, "restDays": 7}')$q$;
+  insert into card_ledger (account, card, kind, price) values (a, 'gd-duel', 'bought', 0), (b, 'gd-duel', 'bought', 0);
+  foreach through in array array[own, theirs] loop
+    who := case when through = own then a else b end;
+    stmt := format('select play_card(%L, %L, %L, %L, %L, 0, %L, %L, %L)', who, 'gd-duel', through, waiter, '{}', '', 'character', post);
+    execute $q$select (select count(*) from acts) || ' Acts, ' || (select count(*) from play_reach) || ' reaches, ' || (select count(*) from duel_sides) || ' duel sides'$q$ into before;
+    code := null; words := null; hint := null;
+    begin
+      execute stmt;
+    exception when others then
+      get stacked diagnostics code = returned_sqlstate, words = message_text, hint = pg_exception_hint;
+    end;
+    if words is null then raise exception 'a duel card on a waiting mask landed (caster %)', case when through = own then 'the giver''s own other character' else 'a stranger''s' end; end if;
+    if code is distinct from '22023' or hint is distinct from 'kayfabb.refusal' or words is distinct from wanted then
+      raise exception 'a duel card on a waiting mask is refused otherwise: % "%" hint "%", not 22023 "%"', code, words, hint, wanted;
+    end if;
+    execute $q$select (select count(*) from acts) || ' Acts, ' || (select count(*) from play_reach) || ' reaches, ' || (select count(*) from duel_sides) || ' duel sides'$q$ into after;
+    if after is distinct from before then raise exception 'a refused duel card wrote something: % then %', before, after; end if;
+    if card_held(who, 'gd-duel') is distinct from 1 then raise exception 'a refused duel card left the hand: % held', card_held(who, 'gd-duel'); end if;
+  end loop;
+
+  perform pg_temp.as_(a);
+  perform reclaim(waiter);
+  begin
+    execute stmt;
+    words := null;
+  exception when others then
+    get stacked diagnostics words = message_text;
+  end;
+  if words = wanted then raise exception 'a duel card on a reclaimed mask is still refused for the Pound: %', words; end if;
 end $$;
