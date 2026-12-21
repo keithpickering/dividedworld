@@ -1165,6 +1165,8 @@ export interface SystemContent {
    * starting list admins edit. An entry may be several words.
    */
   readonly scrubWords: readonly string[];
+  /** STUB: the line a pitched thread's opening post ends with, `{url}` standing for the headline's link. */
+  readonly pitchSourceLine?: string;
   /** Material the community likes, a starting list The System learns more of. */
   readonly wheelhouse: readonly string[];
   /** Problems with a board name The System proposes; empty when it is in style. */
