@@ -417,3 +417,18 @@ test('a node of one context connected to another context, or to its destination,
   assert.doesNotThrow(() => ga.connect(a.createGain()));
   assert.doesNotThrow(() => ga.connect(a.destination));
 });
+
+test('pruning keeps what a cancel at now falls back to, and a cancel reaching back past what was pruned throws, naming it', () => {
+  const p = page();
+  const g = p.ctx().createGain();
+  g.gain.setValueAtTime(0.7, 0);
+  p.advance(1000);
+  g.gain.setValueAtTime(0.2, 1);
+  g.gain.cancelScheduledValues(1);
+  assert.equal(g.gain.value, 0.7, 'the cancel at now falls back to the value set before it, as a browser does');
+  p.advance(1000);
+  g.gain.setValueAtTime(0.4, 2);
+  p.advance(1000);
+  g.gain.setValueAtTime(0.9, 3);
+  assert.throws(() => g.gain.cancelScheduledValues(0.5), /score: .*cancelScheduledValues\(0\.5\)/);
+});

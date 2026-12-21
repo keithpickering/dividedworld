@@ -33,7 +33,7 @@ import { addAutomation, PARAM_DEFAULTS, stateAt } from './score-plan.mjs';
 
 /** The runtime of the script. It runs in the page, so it is source text: no imports, nothing from this file's scope but its arguments. */
 function install(addAutomation, stateAt, DEFAULTS) {
-  const root = globalThis;
+  const root = /** @type {any} */ (globalThis); /* the page's window, typed loosely: the recorder replaces its AudioContext */
   /* The page's own OfflineAudioContext, taken before any page script can replace it. */
   const Offline = root.OfflineAudioContext || root.webkitOfflineAudioContext;
   const perf = root.performance;
@@ -75,16 +75,22 @@ function install(addAutomation, stateAt, DEFAULTS) {
   function param(node, name) {
     const tl = [];
     /* Drop what no read at or after now can depend on: everything before the last settled event (a set or ramp end, which fixes the
-       value) at or before now. A `setTargetAtTime` starts from the value before it, so it stays with the settled event it follows. */
+       value) strictly before now. A `setTargetAtTime` starts from the value before it, so it stays with the settled event it follows.
+       Strictly before: under the film's clock many calls share one time, and the mixer's `cancelScheduledValues(now)` then falls back to
+       the event before now. A cancel reaching back to or past the earliest event kept, once anything was dropped, throws, naming it. */
+    let dropped = false;
     const prune = () => {
       const t = now();
       let j = tl.length - 1;
-      while (j >= 0 && tl[j].t > t) j--;
+      while (j >= 0 && tl[j].t >= t) j--;
       while (j >= 0 && tl[j].k === 'target') j--;
-      if (j > 0) tl.splice(0, j);
+      if (j > 0) { tl.splice(0, j); dropped = true; }
     };
     const rec = (method, values) => {
       for (const v of values) finite(v, `${name}.${method} argument`);
+      if (method === 'cancelScheduledValues' && dropped && tl.length && values[0] <= tl[0].t) {
+        throw new Error(`score: ${name}.cancelScheduledValues(${values[0]}) reaches back past what the recorder keeps of this param`);
+      }
       emit('param', node, [name, method, ...values]);
       addAutomation(tl, method, values, now());
       prune();
