@@ -14,7 +14,7 @@
  * tone passage (`TONE`) lets a persona be mean and crude, and says the floor under that (the staff
  * voices design, section 1): no slurs, the never-amplify subjects off limits, and meanness that
  * lands on a mask and on what the mask did on the board, never on the person behind it. No real
- * people and no side in a real argument stay where they were, in the premises and answer rules.
+ * people (every office) and no side in a real argument (Boss and member) stay in the answer rules.
  *
  * The frame is Gabe's forum (the rehearsal patch design, section 2): Gabe made the staff out of
  * Personality Cores, and the Boss, the Mod Bots and the members work his board for him. Nothing
