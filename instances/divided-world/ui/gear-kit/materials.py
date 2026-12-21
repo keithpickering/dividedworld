@@ -26,10 +26,10 @@ OPTS = {
     'knit': {'columns': 58, 'rows': 13.0, 'bump': 0.75},        # columns round the whole item; rows per unit of height
     'rib-knit': {'ribs': 46, 'bump': 1.0},                       # ribs round the whole item
     'fuzz': {'size': 0.045, 'bump': 1.0},                        # the size of a tuft
-    'canvas': {'size': 0.045, 'bump': 0.5},                      # one thread of the weave
+    'canvas': {'size': 0.03, 'bump': 0.5},                      # one thread of the weave
     'felt': {'size': 0.03, 'bump': 0.25},                        # the size of a fleck
     'twill': {'size': 0.05, 'bump': 0.6},                        # one diagonal wale
-    'leather': {'size': 0.085, 'bump': 0.55},                    # the size of a pebble of grain
+    'leather': {'size': 0.06, 'bump': 0.5},                    # the size of a pebble of grain
     'paper': {'size': 0.03, 'bump': 0.25},                       # the size of a fiber
     'plastic-gloss': {'bump': 0.0},
     'plastic-matte': {'size': 0.018, 'bump': 0.2},               # the molded grain
@@ -169,7 +169,7 @@ class Nodes:
             for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
                 t = self.new('ShaderNodeVectorTransform')
                 t.vector_type, t.convert_from, t.convert_to = 'VECTOR', 'OBJECT', 'WORLD'
-                t.inputs[0].default_value = axis
+                t.inputs['Vector'].default_value = axis
                 scales.append(self.vector('LENGTH', t.outputs[0]))
             join = self.new('ShaderNodeCombineXYZ')
             for i, s in enumerate(scales):
@@ -272,21 +272,22 @@ def rib_knit(n, color, o):
     turns, radius, z = n.around()
     wale = n.math('ABSOLUTE', n.math('SINE', n.mul(turns, float(o['ribs']) * math.pi)))
     wale = n.math('POWER', wale, 0.55)
-    cross = n.wave(n.mul(n.sub(z, radius), 17.0))
-    n.bump(n.add(wale, n.mul(cross, 0.12)), o['bump'], 0.09)
+    # Each wale's stitches are a faint chevron: a ring straight across would make a waffle of it.
+    lean = n.math('ABSOLUTE', n.sub(n.math('FRACT', n.mul(turns, float(o['ribs']))), 0.5))
+    cross = n.wave(n.add(n.mul(n.sub(z, radius), 15.0), n.mul(lean, -1.6)))
+    n.bump(n.add(wale, n.mul(cross, 0.05)), o['bump'], 0.09)
     n.bump(n.noise(0.02, detail=4.0, rough=0.7), 0.3, 0.01)
-    n.ramp(n.tone((wale, 0.78, 0.85), (cross, 0.5, 0.12), (n.noise(0.07), 0.5, 0.4)), color, dark=0.35, light=1.25)
+    n.ramp(n.tone((wale, 0.78, 0.85), (cross, 0.5, 0.05), (n.noise(0.07), 0.5, 0.4)), color, dark=0.35, light=1.25)
     n.set(Roughness=0.9, Sheen_Weight=0.4, Sheen_Roughness=0.5, Specular_IOR_Level=0.2)
 
 
 def fuzz(n, color, o):
     """A pom-pom's tufts: clumps and strands, deep shadows between them."""
     size = o['size']
-    clump = n.voronoi(size)
-    strand = n.noise(size * 0.45, detail=5.0, rough=0.75, distortion=1.0)
-    height = n.add(n.sub(1.0, clump), n.mul(strand, 0.8))
-    n.bump(height, o['bump'], size * 1.2)
-    n.ramp(n.tone((strand, 0.5, 2.0), (clump, 0.5, -0.5)), color, dark=0.5, light=1.3)
+    clump = n.noise(size * 2.2, detail=2.0, distortion=1.5)
+    strand = n.noise(size * 0.4, detail=6.0, rough=0.8, distortion=2.5)
+    n.bump(n.add(clump, n.mul(strand, 0.7)), o['bump'], size * 1.6)
+    n.ramp(n.tone((strand, 0.5, 2.6), (clump, 0.5, 1.2)), color, dark=0.45, light=1.35)
     n.set(Roughness=1.0, Sheen_Weight=1.0, Sheen_Roughness=0.4, Specular_IOR_Level=0.1)
 
 
@@ -333,10 +334,10 @@ def twill(n, color, o):
 
 def leather(n, color, o):
     """Pebbled leather: creases between the pebbles and a waxy shine."""
-    crease = n.step(n.voronoi(o['size'], 'DISTANCE_TO_EDGE'), 0.0, 0.22)
+    crease = n.step(n.voronoi(o['size'], 'DISTANCE_TO_EDGE'), 0.0, 0.35)
     pore = n.noise(o['size'] * 0.3, detail=3.0)
-    n.bump(n.add(crease, n.mul(pore, 0.35)), o['bump'], o['size'] * 0.35)
-    n.ramp(n.tone((crease, 0.8, 0.45), (n.noise(0.3, detail=4.0), 0.5, 0.9)), color, dark=0.5, light=1.3)
+    n.bump(n.add(crease, n.mul(pore, 0.9)), o['bump'], o['size'] * 0.2)
+    n.ramp(n.tone((crease, 0.7, 0.22), (n.noise(0.3, detail=4.0), 0.5, 1.0)), color, dark=0.5, light=1.3)
     n.set(Roughness=0.42, Specular_IOR_Level=0.6, Coat_Weight=0.15, Coat_Roughness=0.3)
 
 
@@ -381,7 +382,7 @@ def enamel(n, color, o):
     n.ramp(n.tone((ripple, 0.5, 0.5)), color, dark=0.6, light=1.25)
     n.bump(ripple, o['bump'], 0.12)
     n.set(Roughness=0.32, Specular_IOR_Level=0.35, Coat_Weight=1.0, Coat_Roughness=0.03, Coat_IOR=1.6)
-    window(n, 3.0)
+    window(n, 2.2)
 
 
 def metal(n, color, o, tone):
@@ -408,9 +409,9 @@ def metal_silver(n, color, o):
 
 def metal_brushed(n, color, o):
     """Brushed metal: fine lines drawn round the local Z axis."""
-    lines = n.noise(o['size'], detail=2.0, stretch=(0.05, 0.05, 1.0))
-    metal(n, color, o, n.tone((lines, 0.5, 2.5)))
-    n.bump(lines, 0.35, o['size'] * 0.5)
+    lines = n.noise(o['size'], detail=2.0, rough=0.4, stretch=(0.02, 0.02, 1.0))
+    metal(n, color, o, n.tone((lines, 0.5, 0.9)))
+    n.bump(lines, 0.3, o['size'] * 0.4)
 
 
 def lens(n, color, o):
@@ -427,7 +428,7 @@ def lens(n, color, o):
         r = n.add(n.math('POWER', n.math('DIVIDE', u, along), 2.0), n.math('POWER', n.math('DIVIDE', v, across), 2.0))
         return n.sub(1.0, n.step(r, 0.45, 1.3))
 
-    key = n.add(spot(0.70, 0.73, 0.17, 0.07, -0.75), spot(0.82, 0.56, 0.035, 0.035, 0.0))
+    key = n.add(spot(0.71, 0.76, 0.13, 0.055, -0.75), spot(0.82, 0.61, 0.03, 0.03, 0.0))
     streak = n.mul(spot(0.34, 0.27, 0.2, 0.035, -0.75), 0.25)
     glint = n.math('MINIMUM', n.mul(n.add(key, streak), o['glint']), 1.0)
     n.ramp(n.sub(1.0, z), color, dark=1.6, light=0.55)     # fac 0 is the bottom, lighter; 1 the top, darker

@@ -43,6 +43,9 @@ HEAD = (
 )
 NOSE = ((0.06, 0.0), (BRIDGE_Z, 0.015), (-0.18, 0.07), (NOSE_Z, 0.15), (-0.47, 0.07), (-0.54, 0.0))  # (z, proud of the face)
 NOSE_WIDTH = 0.10
+# A face is flatter and squarer than an ellipse: the exponent of the front half's cross-section (2 is an ellipse, which
+# the back half is). It keeps the temples broad, so a head hides a pair of glasses' far arm as a real one does.
+FACE_SQUARE = 2.6
 EAR = dict(x=-0.10, y=0.83, radii=(0.14, 0.09, 0.22))   # an ellipsoid half sunk in each side
 NECK = dict(x=-0.10, radius=0.44, top=-0.55)            # a cylinder under the skull
 
@@ -86,8 +89,9 @@ def _nose(z):
 def _surface(z, angle, row):
     front, back, side = row
     c, s = math.cos(angle), math.sin(angle)
-    x = (front if c >= 0 else back) * c
-    y = max(side, 0.0) * s
+    k = 2 / FACE_SQUARE if c > 0 else 1.0
+    x = (front if c >= 0 else back) * math.copysign(abs(c) ** k, c)
+    y = max(side, 0.0) * math.copysign(abs(s) ** k, s)
     if c > 0:
         x += _nose(z) * math.exp(-(y / NOSE_WIDTH) ** 2)
     return (x, y, z)
@@ -167,6 +171,11 @@ def _object(name, verts, faces):
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     return ob
+
+
+def half_width(z):
+    """How far the head reaches to each side at a height: its outline seen from the front."""
+    return max(_row(z)[2], 0.0)
 
 
 def places():

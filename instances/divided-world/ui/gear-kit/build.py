@@ -165,13 +165,6 @@ def build_family(key, spec):
     pivot = pivot_of(key)
     items = as_meshes(items)
 
-    # A name the mannequin holds comes out as "band.001", which a rig.json could not rely on.
-    taken = {'head', 'neck', *mannequin.places()}
-    for o in items:
-        stem, dot, tail = o.name.rpartition('.')
-        if dot and tail.isdigit() and stem in taken:
-            sys.exit(f'{key}: an object came out as {o.name}; {stem} is the mannequin\'s name, so give the part another')
-
     saved = [*items, pivot]
     if 'worn' in spec:
         if 'wearer' in bpy.data.objects:
@@ -188,6 +181,22 @@ def build_family(key, spec):
         if o not in saved:
             bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.orphans_purge(do_recursive=True)
+    give_back_names(saved)
+
+
+def give_back_names(saved):
+    """A part named as one of the mannequin's places ("crown") came out as "crown.001". With the mannequin gone,
+    give it the family's name back, which a rig.json's recolor and the owner rely on."""
+    renamed = {}
+    for o in saved:
+        stem, dot, tail = o.name.rpartition('.')
+        if dot and tail.isdigit() and stem in {'head', 'neck', *mannequin.places()} and stem not in bpy.data.objects:
+            was = o.name
+            o.name = stem
+            renamed[was] = stem
+    for o in saved:
+        if o.get('on_surface') in renamed:
+            o['on_surface'] = renamed[o['on_surface']]
 
 
 def build_dress(key, spec, model):
