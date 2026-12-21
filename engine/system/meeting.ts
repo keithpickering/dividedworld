@@ -1,7 +1,7 @@
 /**
  * What the meeting asks of the model and what it makes of the answer (system design, sections 2, 4 and 6; the system plan,
- * Task 9). The meeting is one structured call: the Boss reads the digest and its memory, and answers with the moves it makes
- * (it writes no memory and no profile: each persona's recap does, staff recap design sections 1 and 8). This file holds the engine's side of that call, pure, so supabase/functions/meet/core.ts
+ * Task 9). The meeting is a few structured calls (MEETING_PARTS): the Boss reads the digest and its memory, and answers with the moves it makes
+ * (it writes no memory and no profile: each persona's recap does, staff recap design sections 1 and 8). This file holds the engine's side of those calls, pure, so supabase/functions/meet/core.ts
  * only moves data between the database, the model and here:
  *
  * - the rule and the JSON schema the answer follows, built from the catalogs of moves and demands (one list each, moves.ts and
