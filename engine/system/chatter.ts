@@ -339,10 +339,10 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   ].join('\n');
 }
 
-/** The answer after every bound, or the predicate that could not be repaired. Pure: nothing given is changed. */
 /** The engine's bound on a post's words, the one the prompt states and the repair cuts to. */
 const wordsBound = (postMaxLength: number): number => Math.min(postMaxLength, CHATTER_WORDS_MOST);
 
+/** The answer after every bound, or the predicate that could not be repaired. Pure: nothing given is changed. */
 export function repairChatter(raw: unknown, f: RepairFacts): RepairedChatter {
   const trims: Trim[] = [];
   const no = (path: string, predicate: string): RepairedChatter => ({ ok: false, path, predicate, trims });
@@ -894,7 +894,7 @@ export function repairPitch(raw: unknown, limits: { readonly titleMaxLength: num
   }
   if (typeof given['words'] !== 'string' || given['words'].trim() === '') return no('words is missing or blank');
   let words = given['words'].trim();
-  const wordsMost = Math.min(limits.postMaxLength, CHATTER_WORDS_MOST);
+  const wordsMost = wordsBound(limits.postMaxLength);
   if (words.length > wordsMost) {
     const cut = cutAtSentence(words, wordsMost);
     trim('words', `maxLength(${wordsMost})`, words.length, cut.length);

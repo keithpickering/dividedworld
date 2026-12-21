@@ -1,10 +1,8 @@
 // A persona's size, the room's size and the bound (docs/plans/2026-12-21-staff-voices-plan.md, Task 1): what the pool's prompt says of how long a persona writes and of how long the post it answers is,
-// the roster's check of a persona's `length`, and the bound `repairChatter` cuts a reply to. Pure code, through chatter.ts, instance.ts and the instance's own roster; nothing is mocked.
+// and the bound `repairChatter` cuts a reply to. Pure code, through chatter.ts; nothing is mocked. The roster's check of a persona's `length` is held by engine/rules/instance.test.ts (amendment 01).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CHATTER_WORDS_MOST, chatterPrompt, repairChatter, type ChatterInput } from './chatter.ts';
-import { instanceProblems } from '../rules/instance.ts';
-import { instance as dividedWorld } from '../../instances/divided-world/index.ts';
 
 const she = { subject: 'she', object: 'her', determiner: 'her', possessive: 'hers', reflexive: 'herself', plural: false };
 const frame = { premise: 'OFFICE-PREMISE-MEMBER', answerRules: 'OFFICE-ANSWER-RULES' };
@@ -199,49 +197,4 @@ test('[holds] a wordsMost that is not a whole number of at least 1 is ignored', 
     assert.equal(out.answer.words, words, String(wordsMost));
     assert.deepEqual(out.trims, [], String(wordsMost));
   }
-});
-
-/* ------------------------------------------------------------------------------------------- the roster's check --- */
-
-const KEY = 'fangame';
-type World = typeof dividedWorld;
-const withLength = (length: unknown): World => ({
-  ...dividedWorld,
-  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === KEY ? ({ ...p, length } as unknown as typeof p) : p)) },
-});
-const about = (problems: string[]) => problems.filter((p) => p.includes(KEY) && p.includes('length'));
-
-test('[holds] the roster holds the persona this file changes', () => {
-  assert.ok(dividedWorld.system.roster.some((p) => p.key === KEY));
-});
-
-test('[holds] a persona with no length, and one with a good length, has no problem for it', () => {
-  assert.deepEqual(about(instanceProblems(dividedWorld)), []);
-  for (const length of [A_LINE_OR_TWO, { usual: 'x'.repeat(80), most: 100 }, { usual: 'a memo', most: CHATTER_WORDS_MOST }]) {
-    assert.deepEqual(instanceProblems(withLength(length)), [], JSON.stringify(length));
-  }
-});
-
-test('a length whose usual is blank, not text, over one line or over 80 characters is a problem naming the persona and length', () => {
-  for (const usual of ['', '   ', 'x'.repeat(81), 'two\nlines', 'a\rb', 123, undefined, null]) {
-    assert.ok(about(instanceProblems(withLength({ usual, most: 300 }))).length >= 1, JSON.stringify(usual));
-  }
-});
-
-test('a length whose most is not a whole number from 100 to CHATTER_WORDS_MOST is a problem naming the persona and length', () => {
-  for (const most of [99, 0, -300, CHATTER_WORDS_MOST + 1, 300.5, '300', Number.NaN, undefined, null]) {
-    assert.ok(about(instanceProblems(withLength({ usual: 'a line or two', most }))).length >= 1, JSON.stringify(most));
-  }
-});
-
-test('a length that is no object is a problem naming the persona and length', () => {
-  for (const length of ['a line or two', 300, ['a line or two', 300], {}]) {
-    assert.ok(about(instanceProblems(withLength(length))).length >= 1, JSON.stringify(length));
-  }
-});
-
-test('only the persona whose length fails is named', () => {
-  const problems = instanceProblems(withLength({ usual: '', most: 300 }));
-  assert.ok(about(problems).length >= 1, 'it is named');
-  assert.ok(problems.every((p) => !p.includes('ontopic') && !p.includes('quality-control')), problems.join('\n'));
 });

@@ -2438,7 +2438,16 @@ test('a roster persona\'s length is checked: one line of at most 80 characters, 
   for (const ok of [undefined, { usual: 'a line or two', most: 300 }, { usual: 'x'.repeat(80), most: 100 }, { usual: 'memo', most: CHATTER_WORDS_MOST }]) assert.deepEqual(withLength(ok), [], JSON.stringify(ok));
   for (const usual of ['', '  ', 'x'.repeat(81), 'a\nb', 'a\rb', 5, null, undefined]) assert.ok(withLength({ usual, most: 300 }).length >= 1, JSON.stringify(usual));
   for (const most of [99, 0, CHATTER_WORDS_MOST + 1, 300.5, '300', Number.NaN, null, undefined]) assert.ok(withLength({ usual: 'a line', most }).length >= 1, JSON.stringify(most));
-  for (const length of [null, 'x', 300, {}]) assert.ok(withLength(length).length >= 1, JSON.stringify(length));
+  for (const length of [null, 'x', 300, {}, ['a line or two', 300]]) assert.ok(withLength(length).length >= 1, JSON.stringify(length));
+  assert.ok(withLength({ usual: 'a line', most: -300 }).length >= 1);
+});
+
+test('only the persona whose length fails is named, and a good length leaves the instance whole', () => {
+  const withBoss = (length: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, length } as never, bot] } });
+  const problems = withBoss({ usual: '', most: 300 });
+  assert.equal(problems.length, 1);
+  assert.ok(problems[0]!.includes(`"${boss.key}"`) && !problems[0]!.includes(bot.key));
+  assert.deepEqual(withBoss({ usual: 'a line or two', most: 300 }), []);
 });
 
 test('a persona\'s length is held to the engine\'s bound, whatever the instance\'s postMaxLength', () => {
