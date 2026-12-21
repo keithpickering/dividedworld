@@ -192,6 +192,30 @@ begin
   perform pg_temp.expect(jsonb_array_length(got) = 1, 'the service role did not get its answer: ' || got::text);
 end $$;
 
+-- The developer's persona (the one staff character that is no persona; the instance has one at most), and a post of it, written with triggers off for the insert, as session_replication_role = replica does (the game's own writers never let it post).
+create function pg_temp.devid() returns uuid language sql as $$ select id from characters where staff_kind = 'developer' limit 1 $$;
+create function pg_temp.rawpost(th uuid, target uuid) returns uuid language plpgsql as $$
+declare made uuid;
+begin
+  perform set_config('session_replication_role', 'replica', true);
+  insert into acts (character, kind, thread, payload, target_act_id, seq, created_at)
+  values (pg_temp.devid(), 'post', th, '{"body": "Dev."}', target, (select next_seq from threads where id = th), now() - interval '3 hours' + nextval('pb_ticks') * interval '1 second') returning id into made;
+  update threads set next_seq = next_seq + 1 where id = th;
+  perform set_config('session_replication_role', 'origin', true);
+  return made;
+end $$;
+
+do $$
+declare t uuid; p1 uuid; s3 uuid; p4 uuid; d uuid;
+begin
+  if not exists (select 1 from characters where staff_kind = 'developer') then
+    insert into characters (name, staff, staff_kind, debuted_at) values ('Pb Dev', 'pb-dev', 'developer', now());
+  end if;
+  -- A developer's post answering a player's post is no answer: the player's post after the persona's post is still the re-aim.
+  t := tests.thread('Pb developer answers'); p1 := pg_temp.post('Pb Ann', t); s3 := pg_temp.post('pb-ontopic', t, p1); p4 := pg_temp.post('Pb Bob', t); d := pg_temp.rawpost(t, p4);
+  perform pg_temp.says('a developer answering a player is no answer', s3, 1, '["pb-ontopic"]', p4);
+end $$;
+
 -- ---- A thread of 30,000 posts: the walk and the re-aim are reads by key ----
 -- The staff post answers a player's 10th post and is the 11th post; 29,989 players' posts follow it, so the re-aim must find the newest of them, and the walk reads one row.
 do $$
@@ -247,6 +271,8 @@ begin
     perform pg_temp.expect(r.acts_fetched <= 60, state || ': the answer fetched ' || r.acts_fetched || ' rows of acts');
   end loop;
   reset random_page_cost; reset plan_cache_mode;
+  -- the forged statistics are put right, so that what follows in this transaction is planned on the true ones
+  analyze acts;
 end $$;
 
 -- ---- Tens of thousands of Acts that are no posts after the staff post: the re-aim reads posts only ----
@@ -289,42 +315,21 @@ begin
     perform pg_temp.expect(r.acts_scans = 0 and r.acts_fetched <= 60, state || ': a post under the cards, the answer fetched ' || r.acts_fetched || ' rows of acts in ' || r.acts_scans || ' scans');
   end loop;
   reset random_page_cost; reset plan_cache_mode;
+  -- the forged statistics are put right, so that what follows in this transaction is planned on the true ones
+  analyze acts;
 end $$;
 
--- The developer's persona (or the stand-in for one this file made), and a post of it, written with the Acts' triggers off for the insert.
-create function pg_temp.devid() returns uuid language sql as $$ select id from characters where staff_kind = 'developer' $$;
-create function pg_temp.rawpost(th uuid, target uuid) returns uuid language plpgsql as $$
-declare made uuid;
-begin
-  alter table acts disable trigger user;
-  insert into acts (character, kind, thread, payload, target_act_id, seq, created_at)
-  values (pg_temp.devid(), 'post', th, '{"body": "Dev."}', target, (select next_seq from threads where id = th), now() - interval '3 hours' + nextval('pb_ticks') * interval '1 second') returning id into made;
-  update threads set next_seq = next_seq + 1 where id = th;
-  alter table acts enable trigger user;
-  return made;
-end $$;
-
--- ---- Staff that are no persona (a Mod Bot), depth 0 on a player's post, the tie of (created_at, id), the cap ----
+-- ---- Staff that are no persona (the developer), depth 0 on a player's post, the tie of (created_at, id), the cap ----
 do $$
 declare
   t uuid; p1 uuid; b2 uuid; s3 uuid; p4 uuid; q uuid; s uuid; at_ timestamptz; prev uuid; cur uuid; i integer;
 begin
-  -- A staff character of another kind (the developer's persona, 0062), which the game's own writers never let write a post: the Acts are written with their triggers off, as the file's other bulk Acts are.
-  if not exists (select 1 from characters where staff_kind = 'developer') then
-    insert into characters (name, staff, staff_kind, debuted_at) values ('Pb Dev', 'pb-bot', 'developer', now());
-  else
-    update characters set staff = staff where false;
-  end if;
-  -- A bot's post is no staff post for the walk: asked, depth 0.
-  t := tests.thread('Pb bot asked'); p1 := pg_temp.post('Pb Ann', t); b2 := pg_temp.rawpost(t, p1);
-  perform pg_temp.says('a bot post asked', b2, 0, '[]', null);
-  -- It ends a chain: a persona answering the bot's post is a chain of one.
+  -- The developer's post is no staff post for the walk: asked, depth 0.
+  t := tests.thread('Pb developer asked'); p1 := pg_temp.post('Pb Ann', t); b2 := pg_temp.rawpost(t, p1);
+  perform pg_temp.says('a developer post asked', b2, 0, '[]', null);
+  -- It ends a chain: a persona answering the developer's post is a chain of one.
   s3 := pg_temp.post('pb-ontopic', t, b2);
-  perform pg_temp.says('a persona answering a bot', s3, 1, '["pb-ontopic"]', null);
-  -- It does not answer a player's post: the player's post after the persona's post is still the re-aim.
-  t := tests.thread('Pb bot answers'); p1 := pg_temp.post('Pb Ann', t); s3 := pg_temp.post('pb-ontopic', t, p1); p4 := pg_temp.post('Pb Bob', t); b2 := pg_temp.rawpost(t, p4);
-  perform pg_temp.says('a bot answering a player is no answer', s3, 1, '["pb-ontopic"]', p4);
-
+  perform pg_temp.says('a persona answering the developer', s3, 1, '["pb-ontopic"]', null);
   -- A player's post is depth 0 with no re-aim, though a later player post is unanswered.
   t := tests.thread('Pb depth zero'); p1 := pg_temp.post('Pb Ann', t); p4 := pg_temp.post('Pb Bob', t);
   perform pg_temp.says('a player post with a later unanswered one', p1, 0, '[]', null);
@@ -358,9 +363,9 @@ declare
     "turns": {"waitHours": 48, "perThread": 2, "perSession": 4}, "charsPerDay": 780000, "readMost": 40000, "chatterCron": "37 17 * * *"}';
   said text;
 begin
-  perform pg_temp.expect(setting_pool(good || '{"backoff": {"keep": 0.5}}') is null, 'backoff 0.5 is refused');
-  perform pg_temp.expect(setting_pool(good || '{"backoff": {"keep": 1}}') is null, 'backoff 1 is refused');
-  perform pg_temp.expect(setting_pool(good || '{"backoff": {"keep": 1.0001}}') ~ 'backoff', 'a keep just above 1 is accepted');
+  perform pg_temp.expect(setting_pool(good || '{"backoff": {"keep": 0.5}}') is null, 'backoff 0.5 is accepted, a failure means a valid keep is refused');
+  perform pg_temp.expect(setting_pool(good || '{"backoff": {"keep": 1}}') is null, 'a keep of 1 (the whole of the odds) is refused');
+  perform pg_temp.expect(setting_pool(good || '{"backoff": {"keep": 1.0001}}') ~ 'backoff', 'a keep just above 1 is accepted, or the refusal does not name backoff');
   said := setting_pool(good || '{"backoff": {"keep": 0}}');
   perform pg_temp.expect(said ~ 'backoff', 'the refusal does not name backoff: ' || said);
   said := setting_pool(jsonb_set(good, '{strengths,chain}', '0'));
@@ -373,7 +378,8 @@ begin
   perform pg_temp.expect(setting_pool('[]') is not null and setting_pool('{}') is not null, 'a row that is no pool is accepted');
   -- the shape's words name the new fields
   perform pg_temp.expect(setting_pool('[]') ~ 'backoff' and setting_pool('[]') ~ 'chain', 'the shape does not say what backoff and chain are: ' || setting_pool('[]'));
-  perform pg_temp.expect(pg_temp.coded(format('insert into pool_spends (day, staff, trigger, post_act) values (%L, %L, %L, %L)', date '2031-07-02', 'pb-ontopic', 'chain', (select id from acts where kind = 'post' limit 1))) is null, 'the chain trigger is refused');
+  perform pg_temp.expect(pg_temp.coded(format('insert into pool_spends (day, staff, trigger, post_act) values (%L, %L, %L, %L)', date '2031-07-02', 'pb-ontopic', 'chain', (select id from acts where kind = 'post' limit 1))) is null, 'the chain trigger is refused by pool_spends');
+  perform pg_temp.expect(pg_temp.coded(format('insert into pool_spends (day, staff, trigger, post_act) values (%L, %L, %L, %L)', date '2031-07-03', 'pb-ontopic', 'nonsense', (select id from acts where kind = 'post' limit 1))) like '23514%', 'a trigger that is none was not refused by the check');
   -- the check on the spend still refuses a null trigger
   perform pg_temp.expect(pg_temp.coded($q$ insert into pool_spends (day, staff, trigger, post_act) values (date '2031-07-01', 'pb-ontopic', null, null) $q$) like '23%', 'a spend with no trigger was written');
 end $$;
