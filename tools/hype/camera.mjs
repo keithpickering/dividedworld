@@ -7,6 +7,15 @@
  *  - The page's clock is virtual (Emulation.setVirtualTimePolicy): before each frame it is given one frame's worth of time, so timers,
  *    `Date`, `performance.now` and requestAnimationFrame all move at the film's pace.
  *  - The pointer is the page's real one (Input.dispatchMouseEvent), with a drawn arrow following it, since a headless page draws none.
+ *    With `pointer: 'mouse'` the page's device is also a mouse (hover, a fine pointer), as a desktop's is: a launch setting, since
+ *    Emulation.setEmulatedMedia ignores both in this Chromium.
+ *  - What `serve` answers is a file with Range requests honored (206, Accept-Ranges), as a server's would be: a clip answered whole and
+ *    without them is a stream with nothing seekable in it.
+ *  - A video is held (`videos: 'film'`): its play(), pause() and currentTime are kept as the page's asks and moved by the film's clock, the
+ *    native element is never played or seeked (under the paused clock a seek never finishes), and each frame the camera decodes the clip
+ *    once with ffmpeg and hands the page the picture for the media time, in the page's own canvas. So `currentTime`,
+ *    `requestVideoFrameCallback` (called on every filmed frame) and every place the page draws the video (2D, WebGL, a canvas in the video's place
+ *    after it) agree with the film, whatever the decoder would do in real time.
  *
  * A proof (the owner asked for one shot end to end). It uses the Chromium Playwright already installed and downloads nothing.
  *
@@ -14,9 +23,10 @@
  * ("No usable sandbox!"), and the camera opens only the repository's own story and test pages.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir, uptime } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { scoreScript } from '../deck/score.mjs';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -107,11 +117,387 @@ export async function loadPage(S, url, init = []) {
   await S('Page.navigate', { url });
 }
 
-/** Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). */
-export function chromiumArgs(profile) {
+/**
+ * What a served file answers to a request's Range header (`header`, undefined when there is none) for a file of `size` bytes: the status,
+ * the first and last byte to send (inclusive) and the headers. A media element asks for the bytes it needs and treats an answer that takes
+ * no ranges as a stream with nothing seekable in it, so a served clip says it takes them. A header that is not one byte range, or that runs
+ * backward, is ignored, as the standard says, and the whole file is sent.
+ */
+export function rangeResponse(header, size) {
+  const whole = { status: 200, start: 0, end: size - 1, headers: { 'Accept-Ranges': 'bytes', 'Content-Length': String(size) } };
+  const m = header === undefined ? null : /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return whole;
+  const unsatisfiable = { status: 416, start: 0, end: -1, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes */${size}`, 'Content-Length': '0' } };
+  let start, end;
+  if (m[1] === '') {
+    /* The last n bytes. */
+    const n = Number(m[2]);
+    if (n === 0) return unsatisfiable;
+    start = Math.max(0, size - n); end = size - 1;
+  } else {
+    start = Number(m[1]);
+    if (m[2] !== '' && Number(m[2]) < start) return whole;
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size) return unsatisfiable;
+  return { status: 206, start, end, headers: { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) } };
+}
+
+/**
+ * Where a video the page asked to play is on the film's clock: `start` (its media time when asked, in seconds) plus the page's time since
+ * `askedAt` (ms) at `rate`; wrapped by `duration` when it loops, stopped at the ends when it does not. A duration that is not a number (the
+ * video has not loaded) wraps nothing. This function is also pasted into the page (see `filmScript`), so it uses nothing outside itself.
+ */
+export function steppedTime({ start, askedAt, now, rate, loop, duration }) {
+  const t = start + ((now - askedAt) / 1000) * rate;
+  if (!Number.isFinite(duration) || duration <= 0) return t;
+  if (loop) return ((t % duration) + duration) % duration;
+  return Math.min(Math.max(t, 0), duration);
+}
+
+/**
+ * The script that holds the page's videos on the film's clock (see the header), run in every document before the page's own scripts (an
+ * iframe's too, but the camera steps only the top frame's videos, so a video inside an iframe is held but never moved or handed a picture: it does not play). It
+ * replaces what a page can ask of an HTMLVideoElement on its prototype, which is every way one is made (createElement, the parser, `new`,
+ * cloneNode); an audio element is left alone. The native element is never played, and never seeked either: under the film's paused clock
+ * a seek never finishes. The page is told what it asked (play, pause, seek) and is shown the picture the camera hands it:
+ *
+ *  - `window.__kbFilm.step(virtual)` is called by the camera before each frame is drawn. It moves each element the page asked to play to
+ *    its place on the film's clock (the page's `performance.now()`, virtual from the freeze on), fires what a playing video fires, schedules
+ *    the `requestVideoFrameCallback`s into the frame about to be drawn, and answers which decoded pictures it needs (or, after the freeze,
+ *    which clips it is still waiting for).
+ *  - `put` is handed a picture of the clip (a PNG the camera decoded with ffmpeg) and keeps it in a canvas of the element's own, sized as
+ *    the video is. Wherever the page draws a held video (2D drawImage, createPattern, createImageBitmap, WebGL texImage2D and
+ *    texSubImage2D) it draws that canvas instead, once the element has one: a canvas honors UNPACK_FLIP_Y_WEBGL and the pixel-store
+ *    flags as a video does, and an ImageBitmap does not.
+ *  - A held video that is on the page and visible also gets a canvas in its own place, right after it in the document, that shows the same
+ *    picture where the video is (`data-kb-film-overlay`). A native element that is never played shows its first frame and nothing else; the
+ *    canvas is what shows the film. It is laid on the video's untransformed border box and takes the video's transform, opacity, filter,
+ *    clip-path, blend mode, z-index and border radius, so it follows the clip's transforms and is clipped by the same ancestors; it is never
+ *    on a layer above the page.
+ *    NOT HOOKED: texImage3D and texSubImage3D, `new VideoFrame(video)`, WebGPU's importExternalTexture and `captureStream` read the
+ *    element's native picture, which is never stepped (its first frame, or none), not the film's.
+ *    LIMITS: it is a positioned sibling right after the video, so it paints just above the video and below any later positioned sibling (the
+ *    subtitles and snow Tune It Out lays over its clip); in-flow content after the video that overlaps it, which is rare, paints under it.
+ *    A video that is not absolutely or fixed positioned is followed by measuring the canvas against it, which needs both to have the same
+ *    offset parent; where they do not, the canvas is not shown. A mask on the video, `translate`, `rotate` and `scale` properties and the
+ *    video's own `object-view-box` are not copied.
+ */
+function installFilm(stepped) {
+  /* `all` is the elements held now, `byId` the same by id; a record outlives its element's place there (see `release`). */
+  const held = new WeakMap(), all = new Set(), byId = new Map(), clipOf = new Map();
+  let nextId = 0;
+  const raf = window.requestAnimationFrame.bind(window);
+  const mediaProto = HTMLMediaElement.prototype, proto = HTMLVideoElement.prototype;
+  const nativePause = mediaProto.pause;
+  const origBitmap = window.createImageBitmap.bind(window);
+  const define = (target, name, descriptor) => Object.defineProperty(target, name, { configurable: true, ...descriptor });
+
+  /* A task of the page's event loop that no clock holds back (a timer would wait for the film's time), run in the order queued. */
+  const tasks = [], channel = new MessageChannel();
+  channel.port1.onmessage = () => { const f = tasks.shift(); if (f) f(); };
+  const task = (f) => { tasks.push(f); channel.port2.postMessage(0); };
+  const fire = (v, ...types) => { for (const type of types) task(() => { v.dispatchEvent(new Event(type)); }); };
+  /* Under the film's paused clock the page's tasks wait for the next frame's time, so what a step fires is fired at once, before the frame it belongs to. */
+  const emit = (v, ...types) => { for (const type of types) v.dispatchEvent(new Event(type)); };
+
+  /* Every way the page reaches an element (play, pause, a seek, a frame callback, its source) comes through here, so a released element that the page uses again is held again. */
+  const track = (v, r) => { all.add(v); byId.set(r.id, v); if (!r.clip && r.src) r.clip = clipOf.get(r.src) ?? null; };
+  const record = (v) => {
+    const r = held.get(v);
+    if (r) { if (!all.has(v)) track(v, r); return r; }
+    const n = { id: nextId++, asked: false, start: 0, at: 0, shown: null, dirty: false, clip: null, src: '', canvas: null, hasFrame: false, drawn: -1, cbs: new Map(), cbId: 0, presented: 0, overlay: null, overlayKey: '', autoplayed: false };
+    held.set(v, n); track(v, n);
+    v.addEventListener('loadedmetadata', () => { record(v); known(v); }, true);
+    if (v.readyState >= 1) known(v);
+    return n;
+  };
+  /*
+   * An element the page has let go of (out of the document, not asked to play, nothing to show or call back) is released: its overlay is
+   * removed and it leaves the page's lists, so a page that mounts and drops videos does not keep an overlay, a step or a list entry for
+   * each for good. Its record stays with the element (its time, its asks, and its picture, which a page that still draws a detached
+   * paused video, a texture's source or a thumbnail, must go on getting), held only by the element, so it goes when the page drops the
+   * element. A use by the page holds it again (`record`). One that is playing is never released, whether or not it is in the document:
+   * the haze's video never is, and a browser plays it all the same.
+   */
+  const release = (v, r) => {
+    if (r.overlay) { r.overlay.remove(); r.overlay = null; }
+    r.overlayKey = '';
+    all.delete(v); byId.delete(r.id);
+  };
+  /* The element knows its source (`currentSrc` covers <source> children): the camera is asked to decode the clip, and autoplay is an asked play. */
+  const known = (v) => {
+    const r = held.get(v), url = v.currentSrc;
+    if (url && r.src !== url) {
+      if (r.src) { r.start = 0; r.shown = null; }
+      r.src = url; r.clip = clipOf.get(url) ?? null; r.hasFrame = false; r.drawn = -1;
+      const bound = /** @type {any} */ (window).kbFilmDecode;
+      if (typeof bound === 'function') bound(JSON.stringify({ url, id: r.id }));
+    }
+    if (v.autoplay && !r.autoplayed) { r.autoplayed = true; ask(v, r); }
+  };
+  const mediaTime = (r) => (r.shown === null ? r.start : r.shown);
+  const isEnded = (v, r) => !v.loop && v.duration > 0 && Number.isFinite(v.duration) && mediaTime(r) >= v.duration;
+  const ask = (v, r) => {
+    if (r.asked) return;
+    /* The element is never really playing, so nothing else makes it fetch data: ask for it, or it stays at "metadata". */
+    if (v.preload !== 'auto') v.preload = 'auto';
+    if (isEnded(v, r)) { r.start = 0; r.shown = 0; r.dirty = true; } else r.start = mediaTime(r);
+    r.at = performance.now(); r.asked = true;
+    fire(v, 'play', 'playing');
+  };
+
+  define(proto, 'play', { writable: true, value() { ask(this, record(this)); return Promise.resolve(); } });
+  define(proto, 'pause', { writable: true, value() {
+    const r = record(this);
+    if (!r.asked) return;
+    r.asked = false; r.start = mediaTime(r);
+    fire(this, 'pause');
+  } });
+  define(proto, 'paused', { get() { return !record(this).asked; } });
+  define(proto, 'ended', { get() { return isEnded(this, record(this)); } });
+  define(proto, 'currentTime', {
+    get() { return mediaTime(record(this)); },
+    set(x) {
+      const r = record(this);
+      x = Number(x);
+      if (!Number.isFinite(x)) throw new TypeError("Failed to set the 'currentTime' property on 'HTMLMediaElement': The provided double value is non-finite.");
+      /*
+       * GAP: the picture changes only at the camera's next `step`, which is before the next frame is drawn. A page that sets `currentTime`
+       * and draws the video in the same task gets the picture of the previous media time until then (a native seek is as late, but not
+       * by a frame of the film).
+       */
+      r.start = r.shown = Math.min(Math.max(x, 0), Number.isFinite(this.duration) ? this.duration : Infinity);
+      r.at = performance.now(); r.dirty = true;
+      fire(this, 'seeking', 'seeked', 'timeupdate');
+    },
+  });
+  define(proto, 'requestVideoFrameCallback', { writable: true, value(cb) { const r = record(this); r.cbs.set(++r.cbId, cb); return r.cbId; } });
+  define(proto, 'cancelVideoFrameCallback', { writable: true, value(id) { record(this).cbs.delete(id); } });
+
+  /* What the native element still fires on its own (an autoplay that got started, its pause) is not what the page is told: it is told what the held element does. */
+  for (const type of ['play', 'playing', 'pause', 'ended', 'timeupdate', 'seeking', 'seeked']) {
+    window.addEventListener(type, (e) => {
+      if (!e.isTrusted || !(e.target instanceof HTMLVideoElement)) return;
+      e.stopImmediatePropagation();
+      if (type === 'play') { const v = e.target; nativePause.call(v); const r = record(v); r.autoplayed = true; ask(v, r); }
+    }, true);
+  }
+
+  /* Where the page draws a held video that has a picture, it draws the picture. */
+  const swap = (args) => args.map((x) => { if (x instanceof HTMLVideoElement) { const r = held.get(x); if (r && r.hasFrame) return r.canvas; } return x; });
+  const hook = (target, name) => {
+    const o = target && target[name];
+    if (typeof o === 'function') define(target, name, { writable: true, value(...args) { return o.apply(this, swap(args)); } });
+  };
+  for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) if (C) { hook(C.prototype, 'drawImage'); hook(C.prototype, 'createPattern'); }
+  for (const G of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (G) { hook(G.prototype, 'texImage2D'); hook(G.prototype, 'texSubImage2D'); }
+  define(window, 'createImageBitmap', { writable: true, value(...args) { return origBitmap(...swap(args)); } });
+
+  /*
+   * The film's canvas, in the video's own place: the next sibling of the video, laid on its untransformed border box, so it keeps the clip's
+   * transforms, opacity, filter and clip-path (copied from the video's computed style) and every ancestor clips and transforms it as it does
+   * the video. Its borders are transparent and its padding the video's, so its content box is the video's content box, where the picture is
+   * laid by the video's object-fit and object-position at the device's pixel ratio.
+   */
+  const place = (spec, freeX, freeY) => {
+    const t = spec.trim().split(/\s+/);
+    const one = (s, free) => (s.endsWith('%') ? (parseFloat(s) / 100) * free : parseFloat(s) || 0);
+    return [one(t[0] ?? '50%', freeX), one(t[1] ?? '50%', freeY)];
+  };
+  const hide = (r) => { if (r.overlay && r.overlay.style.display !== 'none') r.overlay.style.display = 'none'; };
+  const drop = (r) => { if (r.overlay) { r.overlay.remove(); r.overlay = null; } r.overlayKey = ''; };
+  const COPIED = ['transform', 'transformOrigin', 'zIndex', 'opacity', 'filter', 'clipPath', 'mixBlendMode', 'visibility', 'borderRadius'];
+  const paint = (v, r) => {
+    if (!r.hasFrame) return hide(r);
+    /* Out of the document there is no place to be in: the canvas is removed, and made again where the video is put back. */
+    if (!v.isConnected) return drop(r);
+    if (!v.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return hide(r);
+    const ow = v.offsetWidth, oh = v.offsetHeight;
+    if (!(ow > 0 && oh > 0)) return hide(r);
+    const cs = getComputedStyle(v), px = (k) => parseFloat(cs[k]) || 0;
+    const w = ow - px('borderLeftWidth') - px('borderRightWidth') - px('paddingLeft') - px('paddingRight');
+    const h = oh - px('borderTopWidth') - px('borderBottomWidth') - px('paddingTop') - px('paddingBottom');
+    if (!(w > 0 && h > 0)) return hide(r);
+    let c = r.overlay, moved = false;
+    if (!c) {
+      c = document.createElement('canvas');
+      c.setAttribute('data-kb-film-overlay', '');
+      r.overlay = c; moved = true;
+    }
+    /* Kept right after the video, wherever the page moves either. */
+    if (c.previousSibling !== v || c.parentNode !== v.parentNode) { v.after(c); moved = true; }
+    const dpr = window.devicePixelRatio || 1, positioned = cs.position === 'absolute' || cs.position === 'fixed';
+    const key = [ow, oh, w, h, dpr, r.drawn, r.canvas.width, r.canvas.height, cs.objectFit, cs.objectPosition, cs.position, positioned ? '' : `${v.offsetLeft},${v.offsetTop}`,
+      cs.top, cs.left, cs.right, cs.bottom, cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft,
+      cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth, cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft, ...COPIED.map((k) => cs[k])].join('|');
+    if (key === r.overlayKey && !moved && c.style.display !== 'none') return;
+    r.overlayKey = key;
+    const st = c.style;
+    st.display = 'block'; st.boxSizing = 'border-box'; st.pointerEvents = 'none';
+    st.width = `${ow}px`; st.height = `${oh}px`;
+    st.borderStyle = 'solid'; st.borderColor = 'transparent';
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) { st[`border${side}Width`] = cs[`border${side}Width`]; st[`padding${side}`] = cs[`padding${side}`]; }
+    for (const k of COPIED) st[k] = cs[k];
+    if (positioned) {
+      st.position = cs.position;
+      for (const k of ['top', 'left', 'right', 'bottom', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft']) st[k] = cs[k];
+    } else {
+      /*
+       * A static, relative or sticky video is laid in the flow, which the canvas is not: it is absolute at zero, measured, and then moved by
+       * the difference between where the video is and where that put it. That is the same place only when both have the same offset parent
+       * (the nearest positioned ancestor); where they do not, the canvas is not shown, as a picture in the wrong place is worse than the
+       * native element's own first frame.
+       */
+      st.position = 'absolute'; st.margin = '0'; st.left = '0'; st.top = '0'; st.right = 'auto'; st.bottom = 'auto';
+      if (c.offsetParent !== v.offsetParent) { st.display = 'none'; r.overlayKey = ''; return; }
+      st.left = `${v.offsetLeft - c.offsetLeft}px`; st.top = `${v.offsetTop - c.offsetTop}px`;
+    }
+    c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
+    const iw = r.canvas.width, ih = r.canvas.height, fit = cs.objectFit;
+    const sc = fit === 'fill' ? null : fit === 'cover' ? Math.max(w / iw, h / ih) : fit === 'none' ? 1 : fit === 'scale-down' ? Math.min(1, w / iw, h / ih) : Math.min(w / iw, h / ih);
+    const dw = sc === null ? w : iw * sc, dh = sc === null ? h : ih * sc;
+    const [ox, oy] = place(cs.objectPosition, w - dw, h - dh);
+    c.getContext('2d').drawImage(r.canvas, ox * dpr, oy * dpr, dw * dpr, dh * dpr);
+  };
+
+  /** @type {any} */ (window).__kbFilm = {
+    clip(url, fps, frames) { clipOf.set(url, { fps, frames }); for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = clipOf.get(url); } },
+    step(virtual) {
+      const now = performance.now();
+      const live = [], waiting = [];
+      for (const v of all) {
+        const r = held.get(v);
+        if (!(r.asked || r.dirty)) { if (!v.isConnected && r.cbs.size === 0) release(v, r); continue; }
+        if (r.clip && v.readyState >= 1 && v.duration > 0) live.push(v);
+        /*
+         * After the freeze, a video whose clip the camera is decoding is waited for, on the wall clock, since the film must not run ahead of
+         * its picture. One that does not know its source yet, or has been given another (the haze swaps its loop's), is loading natively,
+         * which moves only with the film's time (waiting for it here would hold that time still for good): it is skipped, as a browser's video
+         * asked to play before it has data does not move, and its clock starts when it is ready. Before the freeze a video that is not ready
+         * is skipped alike.
+         */
+        else if (virtual && r.src && !r.clip && r.src === v.currentSrc && !v.error) waiting.push(r.src); else if (r.asked) r.at = now;
+      }
+      if (waiting.length > 0) return { waiting, need: [] };
+      const need = [];
+      for (const v of live) {
+        const r = held.get(v), duration = v.duration, rate = v.playbackRate;
+        const t = r.asked ? stepped({ start: r.start, askedAt: r.at, now, rate, loop: v.loop, duration }) : r.start;
+        const playing = r.asked;
+        r.shown = t; r.dirty = false;
+        if (playing) emit(v, 'timeupdate');
+        if (playing && !v.loop && rate > 0 && t >= duration) { r.asked = false; r.start = duration; emit(v, 'pause', 'ended'); }
+        /* Played backward to 0 it stops there, paused, and has not ended. */
+        if (playing && !v.loop && rate < 0 && t <= 0) { r.asked = false; r.start = 0; emit(v, 'pause'); }
+        const index = Math.max(0, Math.min(Math.floor(t * r.clip.fps + 1e-6), r.clip.frames - 1));
+        if (index !== r.drawn || !r.hasFrame) need.push({ id: r.id, url: r.src, index });
+        if (r.cbs.size > 0) {
+          const batch = [...r.cbs.values()]; r.cbs.clear();
+          const meta = { mediaTime: t, width: v.videoWidth, height: v.videoHeight };
+          raf((time) => { for (const cb of batch) { try { cb(time, { ...meta, presentationTime: time, expectedDisplayTime: time, presentedFrames: ++r.presented }); } catch (e) { reportError(e); } } });
+        }
+      }
+      for (const v of all) { const r = held.get(v); if (r.hasFrame || r.overlay) paint(v, r); }
+      return { waiting, need };
+    },
+    async put(id, index, base64) {
+      const v = byId.get(id);
+      if (!v) return;
+      const r = held.get(v);
+      const bin = atob(base64), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const bitmap = await origBitmap(new Blob([bytes], { type: 'image/png' }));
+      if (!r.canvas) r.canvas = document.createElement('canvas');
+      if (r.canvas.width !== bitmap.width || r.canvas.height !== bitmap.height) { r.canvas.width = bitmap.width; r.canvas.height = bitmap.height; }
+      const ctx = r.canvas.getContext('2d');
+      ctx.clearRect(0, 0, bitmap.width, bitmap.height);
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      r.drawn = index; r.hasFrame = true;
+      paint(v, r);
+    },
+  };
+}
+const filmScript = `(${installFilm})(${steppedTime})`;
+
+/* The clips the camera has decoded, kept for the life of the process: a file's key is its path, size and time, a fetched address's its address. */
+const clips = new Map();
+const scratch = [];
+const sweep = () => { for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true }); };
+process.once('exit', sweep);
+/*
+ * A signal skips 'exit', so the folders are removed on SIGINT and SIGTERM too. Once this listener has run it is gone, and the signal is
+ * raised again only when no other listener of the process is left for it: the default action (ending by that signal) is then what the
+ * process does, as without this file; a process that handles the signal itself keeps doing so.
+ */
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => { sweep(); if (process.listenerCount(signal) === 0) process.kill(process.pid, signal); });
+}
+const tempDir = (what) => { const d = mkdtempSync(join(tmpdir(), `kb-hype-${what}-`)); scratch.push(d); return d; };
+const run = (cmd, args) => new Promise((resolve, reject) => {
+  const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '', err = '';
+  p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
+  p.on('error', reject);
+  p.on('exit', (c) => (c === 0 ? resolve(out) : reject(new Error(`${cmd} left with ${c}: ${err.trim()}`))));
+});
+
+/* The matrix and range are said to ffmpeg because the clips say nothing (an unspecified matrix, limited range): Chromium reads such a picture as BT.709, and so does this. */
+const FILM_CONVERT = 'scale=out_range=pc,format=rgb24';
+
+/**
+ * Every frame of the clip at `url` as a PNG in a temp folder (000000.png, 000001.png, …), once for each clip: `{ dir, fps, frames }`. The
+ * bytes are a `serve` entry's file, a `file:` URL's file, or else what Node's fetch gets, kept in a temp file.
+ *
+ * The matrix and range are said to ffmpeg (FILM_CONVERT), so a frame is the one the browser itself would draw.
+ *
+ * FOOTPRINT: every frame is a full-size PNG on disk, about 296 MB for one of the game's clips, plus the clip itself when it was fetched.
+ * Both live in `kb-hype-*` folders of the temp dir, are kept for the life of the process, and are removed when it exits or is stopped by
+ * SIGINT or SIGTERM (not by SIGKILL, which no process can answer).
+ *
+ * LIMITS: a variable-frame-rate clip is indexed at its nominal rate (`r_frame_rate`), so its frames are not at the times it shows them;
+ * alpha is dropped (the frames are rgb24; the game's clips have none). Only an address Node can read is decoded: a `serve` entry, a
+ * `file:` URL, or http(s); a `blob:` or `data:` address is refused. A decode that fails is not kept: the next call tries again.
+ */
+export function decodeClip(url, serve = {}) {
+  if (!serve[url] && !/^(file|https?):/i.test(url)) throw new Error(`the camera decodes only a served, file:, http or https address, not ${url.slice(0, 60)}`);
+  const local = serve[url] ? serve[url].file : url.startsWith('file:') ? fileURLToPath(url) : null;
+  const key = local ? `file:${local}:${statSync(local).size}:${statSync(local).mtimeMs}` : `url:${url}`;
+  if (!clips.has(key)) {
+    const decoded = (async () => {
+      let file = local;
+      if (!file) {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+        file = join(tempDir('fetch'), 'clip');
+        writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      }
+      const probe = JSON.parse(await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'json', file])).streams[0];
+      if (!probe) throw new Error(`${url} has no video stream`);
+      const [n, d] = probe.r_frame_rate.split('/').map(Number);
+      const dir = tempDir('frames');
+      await run('ffmpeg', ['-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-vf', FILM_CONVERT, '-compression_level', '1', '-start_number', '0', join(dir, '%06d.png')]);
+      const frames = readdirSync(dir).length;
+      if (frames === 0) throw new Error(`ffmpeg decoded no frames of ${url}`);
+      return { dir, fps: n / (d || 1), frames };
+    })();
+    clips.set(key, decoded);
+    decoded.catch(() => { if (clips.get(key) === decoded) clips.delete(key); });
+  }
+  return clips.get(key);
+}
+
+/**
+ * Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). With `pointer: 'mouse'` the device
+ * is a mouse: hover and a fine pointer match. It is a launch setting because Emulation.setEmulatedMedia ignores hover and pointer in
+ * this Chromium (primaryHoverType 2 is hover, primaryPointerType 4 is fine, and the available types are the same).
+ */
+export function chromiumArgs(profile, { pointer = undefined } = {}) {
   return [
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-sandbox',
+    ...(pointer === 'mouse' ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []),
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
     '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
@@ -120,12 +506,13 @@ export function chromiumArgs(profile) {
 }
 
 /**
- * Starts a headless shell on a fresh profile and connects to it: `{ chrome, cdp }`. The camera and tools/deck/render-score.mjs both
- * open their browser through this, so there is one launch. The caller closes it (`Browser.close`, then `chrome.kill()`).
+ * Starts a headless shell on a fresh profile and connects to it: `{ chrome, cdp, profile }`. The camera and tools/deck/render-score.mjs
+ * both open their browser through this, so there is one launch. The caller closes it (`Browser.close`, then `chrome.kill()`), and removes
+ * `profile` once the browser has left. `pointer` is passed to `chromiumArgs`.
  */
-export async function launchBrowser() {
+export async function launchBrowser({ pointer = undefined } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
-  const chrome = spawn(headlessShell(), chromiumArgs(profile), { stdio: ['ignore', 'ignore', 'pipe'] });
+  const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer }), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let err = '';
     chrome.stderr.on('data', (d) => { err += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(err); if (m) resolve(m[1]); });
@@ -133,7 +520,7 @@ export async function launchBrowser() {
   });
   const ws = new WebSocket(wsUrl);
   await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
-  return { chrome, cdp: new Cdp(ws) };
+  return { chrome, cdp: new Cdp(ws), profile };
 }
 
 /**
@@ -147,9 +534,13 @@ export function checkScore(score) {
   const [first] = faults;
   throw new Error(`score: the take's recorder faulted ${faults.length} time${faults.length === 1 ? '' : 's'}; the first, at ${(first.t - score.zero).toFixed(3)} s: ${first.message}`);
 }
-/** The scripts a camera's page is given before its own: `init`, with the score's recorder FIRST when `score` is on (an init script that makes an AudioContext is then recorded). */
-export function pageScripts(init, score) {
-  return score ? [scoreScript(), ...init] : init;
+/**
+ * The scripts a camera's page is given before its own: `init`, with the score's recorder FIRST when `score` is on (an init script that makes
+ * an AudioContext is then recorded), then the video clock's when `film` is (it holds every video before the page's own scripts can make
+ * one). The score hears a held video's `play`, `pause` and `seeked` as events and reads its `currentTime`, so it logs the film's times.
+ */
+export function pageScripts(init, score, film = false) {
+  return [...(score ? [scoreScript()] : []), ...(film ? [filmScript] : []), ...init];
 }
 
 /**
@@ -162,9 +553,11 @@ export function pageScripts(init, score) {
  * clock and the frame clock are aligned by `freeze()`, so a take calls `markScore()` after `freeze()`, on the frame the film starts on
  * (before it, the page's time is still the wall's and the zero would be off by however long the take waits). Without `score`, neither
  * method exists and nothing is added to the page. `score()` throws for a take whose score has a fault (`checkScore`).
+ * `pointer: 'mouse'` makes the page's device a mouse (see `chromiumArgs`). `videos: 'film'` holds the page's videos on the film's clock
+ * (see the header and `installFilm`); its script runs before every other of `init`, after the score's.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false }) {
-  const { chrome, cdp } = await launchBrowser();
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined }) {
+  const { chrome, cdp, profile } = await launchBrowser({ pointer: device });
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const S = (method, params) => cdp.send(method, params, sessionId);
@@ -177,7 +570,14 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       if (m.method !== 'Fetch.requestPaused' || m.sessionId !== sessionId) return;
       const held = serve[m.params.request.url];
       if (!held) { S('Fetch.continueRequest', { requestId: m.params.requestId }).catch(() => {}); return; }
-      S('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: held.type }, { name: 'access-control-allow-origin', value: '*' }], body: readFileSync(held.file).toString('base64') }).catch(() => {});
+      const bytes = readFileSync(held.file);
+      const asked = Object.entries(m.params.request.headers ?? {}).find(([name]) => name.toLowerCase() === 'range');
+      const answer = rangeResponse(asked?.[1], bytes.length);
+      S('Fetch.fulfillRequest', {
+        requestId: m.params.requestId, responseCode: answer.status,
+        responseHeaders: [{ name: 'content-type', value: held.type }, { name: 'access-control-allow-origin', value: '*' }, ...Object.entries(answer.headers).map(([name, value]) => ({ name, value }))],
+        body: bytes.subarray(answer.start, answer.end + 1).toString('base64'),
+      }).catch(() => {});
     });
   }
   const errors = [];
@@ -185,6 +585,31 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
   });
+
+  /* A held video's clip is decoded once, when the page says its element knows its source; a clip that could not be is kept as the error that waits are given. */
+  const ready = new Map(), failed = new Map();
+  if (videos === 'film') {
+    await S('Runtime.addBinding', { name: 'kbFilmDecode' });
+    cdp.listeners.add((m) => {
+      if (m.method !== 'Runtime.bindingCalled' || m.sessionId !== sessionId || m.params.name !== 'kbFilmDecode') return;
+      const { url: src } = JSON.parse(m.params.payload);
+      if (failed.has(src)) return;
+      /*
+       * A clip already decoded is handed to the element that has just learned it (a remount, as Tune It Out's keyed <video> is each time a
+       * channel comes back); one still decoding is handed to every element of it when it is done.
+       */
+      if (ready.has(src)) {
+        const clip = ready.get(src);
+        if (clip) evaluate(`window.__kbFilm.clip(${JSON.stringify(src)}, ${clip.fps}, ${clip.frames})`).catch((e) => { errors.push(String(e)); });
+        return;
+      }
+      ready.set(src, null);
+      Promise.resolve().then(() => decodeClip(src, serve)).then(async (clip) => {
+        ready.set(src, clip);
+        await evaluate(`window.__kbFilm.clip(${JSON.stringify(src)}, ${clip.fps}, ${clip.frames})`);
+      }).catch((e) => { failed.set(src, new Error(`the video ${src} could not be decoded: ${e.message}`)); errors.push(String(failed.get(src))); });
+    });
+  }
 
   const sent = (p) => { p.catch((e) => { errors.push(String(e)); }); };
   const dt = 1000 / fps;
@@ -197,6 +622,29 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   let virtual = false;
   let last = null;         // the last picture, kept for a frame with no damage
   let pointer = { x: -100, y: -100, down: false };
+
+  /**
+   * The film's videos are brought to this frame, and their pictures handed to the page, before it is drawn: a picture handed over after the
+   * draw would be shown a frame late, and a requestVideoFrameCallback, which runs inside the draw, would be given the frame before. After the
+   * freeze a video that is playing and not decoded yet is waited for on the wall clock, since the film's own time does not move.
+   */
+  async function stepVideos() {
+    const since = Date.now();
+    for (;;) {
+      const s = await evaluate(`window.__kbFilm ? window.__kbFilm.step(${virtual}) : null`);
+      if (!s) return;
+      if (s.waiting.length === 0) {
+        for (const { id, url: src, index } of s.need) {
+          const png = readFileSync(join(ready.get(src).dir, `${String(index).padStart(6, '0')}.png`));
+          await evaluate(`window.__kbFilm.put(${id}, ${index}, ${JSON.stringify(png.toString('base64'))})`);
+        }
+        return;
+      }
+      for (const src of s.waiting) if (failed.has(src)) throw failed.get(src);
+      if (Date.now() - since > 120_000) throw new Error(`the video ${s.waiting[0]} was not decoded in 120 s`);
+      await sleep(50);
+    }
+  }
 
   /** One frame: a frame's worth of the page's time, then the draw; with `shoot`, the picture too. */
   async function frame(shoot) {
@@ -215,6 +663,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (shoot && virtual) {
       await S('Runtime.evaluate', { expression: `(() => { let m = document.getElementById('kb-hype-mark'); if (!m) { m = document.createElement('div'); m.id = 'kb-hype-mark'; Object.assign(m.style, { position: 'fixed', right: '0', bottom: '0', width: '2px', height: '2px', pointerEvents: 'none', zIndex: '2147483646' }); document.documentElement.append(m); } m.style.background = m.dataset.on ? 'rgba(0,0,0,0.004)' : 'rgba(0,0,0,0.008)'; if (m.dataset.on) delete m.dataset.on; else m.dataset.on = '1'; })()` });
     }
+    if (videos === 'film') await stepVideos();
     const r = await S('HeadlessExperimental.beginFrame', { frameTimeTicks: ticks, interval: dt, noDisplayUpdates: false, ...(shoot ? { screenshot: { format: 'jpeg', quality: 96 } } : {}) });
     if (shoot && r.screenshotData) last = Buffer.from(r.screenshotData, 'base64');
     return last;
@@ -236,10 +685,12 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  await loadPage(S, url, pageScripts(init, score));
+  await loadPage(S, url, pageScripts(init, score, videos === 'film'));
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
+    /** The browser's own profile folder, removed by `close()`. */
+    get profile() { return profile; },
     ...(score ? {
       /** The page's score so far (tools/deck/score.mjs): `{ zero, events, faults, buffers, bytes, media }`. FAILS (throws) when the score has any fault: see `checkScore`. */
       score: async () => checkScore(await evaluate('window.__deckScore()')),
@@ -336,7 +787,14 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       pointer.down = false;
       sent(S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x, y: pointer.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' }));
     },
-    async close() { try { await cdp.send('Browser.close'); } catch { /* gone */ } chrome.kill(); },
+    /** Closes the browser, waits for it to be gone and removes its profile folder. */
+    async close() {
+      const gone = new Promise((resolve) => { if (chrome.exitCode !== null || chrome.signalCode !== null) resolve(); else chrome.once('exit', resolve); });
+      try { await cdp.send('Browser.close'); } catch { /* gone */ }
+      chrome.kill();
+      await gone;
+      rmSync(profile, { recursive: true, force: true });
+    },
   };
 }
 
