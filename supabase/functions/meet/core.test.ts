@@ -1994,6 +1994,44 @@ test('a feed source is sent as shown: one line, at most 200 characters', async (
   assert.equal(d.state.applied[0]!.payload.pitch.source_text, 'a'.repeat(200));
 });
 
+/* The pitch's source link (the pitch source links plan, Task 4): the link of the Nth shown item travels beside its title and is never shown to the model. */
+const linked = async (bodies: Record<string, string | number>, source: string, urls = Object.keys(bodies)) => {
+  const feeds: Instance = { ...quiet, system: { ...quiet.system, feeds: urls.map((url, i) => ({ name: `Feed ${i + 1}`, url })) } };
+  const fetchFeed = (async (url: string) => {
+    const body = bodies[url];
+    return typeof body === 'number' ? new Response('', { status: body }) : new Response(body, { status: 200 });
+  }) as unknown as typeof fetch;
+  const d = fakeDb({ offices: OFFICES, pitchesLeft: 1, pitchBoards: PITCH_BOARDS });
+  const m = fakeModels(ASK(source));
+  await run(d.db, m.models, feeds, SLOT, clock, fetchFeed);
+  return { pitch: d.state.applied[0]!.payload.pitch as Record<string, unknown>, prompt: JSON.stringify(m.chats) };
+};
+const items = (...xs: [string, string?][]) => `<rss><channel>${xs.map(([t, l]) => `<item><title>${t}</title>${l ? `<link>${l}</link>` : ''}</item>`).join('')}</channel></rss>`;
+
+test('a pitch on a feed item with a link carries it as source_url; one on an item with none has no such key', async () => {
+  const bodies = { 'https://a.test/': items(['One', 'https://a.test/1'], ['Two']) };
+  assert.equal((await linked(bodies, 'f1')).pitch['source_url'], 'https://a.test/1');
+  assert.ok(!('source_url' in (await linked(bodies, 'f2')).pitch));
+});
+
+test('a pitch on a day, or on no source, has no source_url key, and no prompt holds a link', async () => {
+  const bodies = { 'https://a.test/': items(['One', 'https://a.test/1']) };
+  for (const source of ['d1', '']) assert.ok(!('source_url' in (await linked(bodies, source)).pitch), source);
+  assert.ok(!(await linked(bodies, 'f1')).prompt.includes('https://a.test/1'));
+});
+
+test('the links keep their titles\' order across interleaved feeds, and a feed that fails costs no other item its link', async () => {
+  const bodies = {
+    'https://a.test/': items(['A1', 'https://a.test/1'], ['A2', 'https://a.test/2']),
+    'https://b.test/': items(['B1', 'https://b.test/1'], ['B2']),
+  };
+  const got = await Promise.all(['f1', 'f2', 'f3', 'f4'].map(async (f) => (await linked(bodies, f)).pitch));
+  assert.deepEqual(got.map((p) => [p['source_text'], p['source_url'] ?? null]), [['A1', 'https://a.test/1'], ['B1', 'https://b.test/1'], ['A2', 'https://a.test/2'], ['B2', null]]);
+  const down = { 'https://a.test/': 500, 'https://b.test/': bodies['https://b.test/'] };
+  const r = (await linked(down, 'f1')).pitch;
+  assert.deepEqual([r['source_text'], r['source_url']], ['B1', 'https://b.test/1']);
+});
+
 test('the source ids are the ones shown: days past the digest\'s cap are not offered', async () => {
   const many = Array.from({ length: 25 }, (_, i) => todayEntry({ year: 1900 + i, kind: ['release', 'event', 'business', 'legal'][i % 4], line: `Line ${i}` }));
   const r = await pitchRun({}, ASK('d1'), quiet, calOf(many));
