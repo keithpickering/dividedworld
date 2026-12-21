@@ -6,7 +6,8 @@
  *
  * It draws at the width its box gives it, every measure in proportion to that width (polaroid.css), so the same Polaroid is the desktop's and
  * the phone's. The paper and its photo turn together; the lifted corner's shadow turns with them; the pin does not. The figure around it
- * names it for a screen reader, so nothing here is read.
+ * names it for a screen reader, so nothing here is read. It is a physical object drawn with its own soft shadows, so its root is marked
+ * `data-kb-art`: the glass's rest rule (e2e/glass-rest.spec.ts) reads what stands inside a drawn object as that object's own world.
  */
 import type { ReactElement } from 'react';
 import { PixelArt, type PixelArtModule } from '../../../../engine/ui/pixel-art.tsx';
@@ -14,7 +15,7 @@ import './polaroid.css';
 
 export function Polaroid({ art }: { readonly art: PixelArtModule }): ReactElement {
   return (
-    <div className="dw-polaroid">
+    <div className="dw-polaroid" data-kb-art>
       <div className="dw-polaroid-lift" />
       <div className="dw-polaroid-paper">
         <div className="dw-polaroid-face" />

@@ -35,6 +35,11 @@ describe('the Polaroid', () => {
     expect(rule('.dw-polaroid-paper')).toMatch(/transform:\s*rotate\(3\.5deg\)/u);
   });
 
+  test('its root is marked as drawn art, so the glass\'s rest rule reads its shadows as the object\'s own', () => {
+    const { container } = render(<Polaroid art={sprite} />);
+    expect(container.querySelector('.dw-polaroid')).toHaveAttribute('data-kb-art');
+  });
+
   test('the pin is outside the turn: not in the paper, and no rotation on it', () => {
     const { container } = render(<Polaroid art={sprite} />);
     const pin = container.querySelector('.dw-polaroid-pin');
