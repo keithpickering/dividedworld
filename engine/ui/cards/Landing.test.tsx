@@ -140,6 +140,19 @@ describe('joining and leaving', () => {
     expect(landings.state('p1').withheld.has('x2')).toBe(false);
   });
 
+  test('a host given another post leaves the first, whose landing ends, and takes the second\'s plays', () => {
+    const { store, settles, landings, rerender } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(phase(landings)).toBe('flying');
+    rerender(<KayfaProvider value={kayfa()}><Stage key="p1" plays={store} post={post('p2')} settles={settles} /></KayfaProvider>);
+    expect(landings.state('p1').run).toBeNull();
+    expect(layers()).toBe(0);
+    frame('p2');
+    arrive(store, [play('x2', 'fab', 'p2')]);
+    expect(phase(landings, 'p2')).toBe('flying');
+  });
+
   test('a post that is scrolled away breaks the wait, and a play arriving then waits', () => {
     const { store, landings } = mount([post('p1')]);
     const w = watched.areas[0]!;

@@ -255,6 +255,30 @@ describe('a host that rejoins its post with new homes', () => {
     assert.equal(l.state('q').run?.play, 'on-author');
   });
 
+  test('a waiting play it keeps still lands on one host alone: when its turn comes on another, it goes from this one', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['author', 't']));
+    l.join('q', host(2, ['t']));
+    l.arrive({ play: 'a', home: 't', beyond: true });
+    l.rejoin('p', host(1, ['stand-in', 't']));
+    l.framed('q', true);
+    assert.equal(l.state('q').run?.play, 'a');
+    assert.equal(l.state('p').withheld.size, 0);
+  });
+
+  test('a play it let go of, waiting nowhere else, is over: it can be thrown again where it is asked for', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['author']));
+    l.arrive({ play: 'a', home: 'author', beyond: true });
+    l.rejoin('p', host(1, ['stand-in']));
+    l.join('q', host(2, ['author']));
+    l.framed('q', true);
+    l.arrive({ play: 'a', home: 'author', beyond: true });
+    assert.equal(l.state('q').run, null);
+    l.arrive({ play: 'a', home: 'author', beyond: true }, { again: true });
+    assert.equal(l.state('q').run?.play, 'a');
+  });
+
   test('a landing already running runs on, though its play was on a home the host no longer has', () => {
     const l = createLandings();
     l.join('p', host(1, ['author']));
