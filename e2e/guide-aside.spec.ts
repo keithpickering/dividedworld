@@ -143,3 +143,12 @@ test('phone: it stands centered on its own lines at its phone width', async ({ p
   const p = await placement(page, 'figure.kb-guide-aside', '.kb-guide-prose');
   expectStanding(p, 259);
 });
+
+test('phone, 320px (prose narrower than the phone width): it is no wider than the prose, and stands centered on its own lines', async ({ page }) => {
+  await open(page, PHONE, { width: 320, height: 700 });
+  const p = await placement(page, 'figure.kb-guide-aside', '.kb-guide-prose');
+  expect(p.box).toBeLessThan(259);
+  expectStanding(p, p.box);
+  expect(p.left).toBeGreaterThanOrEqual(-0.5);
+  expect(p.right).toBeLessThanOrEqual(p.box + 0.5);
+});

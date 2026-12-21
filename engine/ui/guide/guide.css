@@ -567,9 +567,13 @@
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
 
-/* An aside on the phone does not float: it stands centered on its own lines at its phone width. */
+/*
+ * An aside on the phone does not float: it stands centered on its own lines at its phone width, or at the prose's width on a phone too narrow
+ * for that (the drawing scales with its box).
+ */
 :where(:root[data-kb-layout='phone']) .kb-guide-aside {
   float: none;
   width: var(--kb-guide-aside-width-phone);
+  max-width: 100%;
   margin: var(--kb-glass-space-l) auto;
 }
