@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import { checkScore } from '../hype/camera.mjs';
 import { createMixer } from '../../engine/ui/audio/mixer.ts';
 import { planScore } from './score-plan.mjs';
 import { scoreScript } from './score.mjs';
 
 type Ev = { t: number; op: string; node?: number; args: unknown[] };
-type Score = { zero: number; events: Ev[]; buffers: Record<string, any>; bytes: Record<string, string>; media: Record<string, { src: string }> };
+type Score = { zero: number; events: Ev[]; faults: { t: number; message: string }[]; buffers: Record<string, any>; bytes: Record<string, string>; media: Record<string, { src: string }> };
 
 /** A page: a clock in ms that `advance` moves (running the timers it passes), a decoder whose duration is the bytes' length over 1000, and the script run in it. */
 function page(offline?: unknown) {
@@ -48,7 +49,7 @@ test('it sets AudioContext and webkitAudioContext and __deckScore, and nothing e
   const p = page();
   assert.equal(p.win.AudioContext, p.win.webkitAudioContext);
   assert.deepEqual([...p.leaked].filter((k) => !['AudioContext', 'webkitAudioContext', '__deckScore'].includes(k)), []);
-  assert.deepEqual(Object.keys(p.score()), ['zero', 'events', 'buffers', 'bytes', 'media']);
+  assert.deepEqual(Object.keys(p.score()), ['zero', 'events', 'faults', 'buffers', 'bytes', 'media']);
   assert.equal(p.score().zero, 0);
 });
 
@@ -309,6 +310,7 @@ test('the real mixer plays a one-shot and a loop from a point through it, and th
   assert.ok(events(s, 'param').some((e) => e.args[0] === 'playbackRate' && e.args[1] === 'setTargetAtTime'));
   assert.deepEqual(events(s, 'create').filter((e) => e.args[0] === 'buffer').length, 2);
   assert.equal(Object.keys(s.bytes).length, 1, 'both files are the same bytes');
+  assert.deepEqual(s.faults, [], 'normal play through the real mixer faults nothing, so a good take is never failed');
   assert.doesNotThrow(() => planScore(s, { length: 100 }));
   const carriedAt = (zero: number) => planScore({ ...s, zero }, { length: 100 }).filter((x) => x.at === 0 && x.op === 'start');
   assert.equal(carriedAt(1.5).length, 2, 'both are still sounding at 1.5 s');
@@ -330,6 +332,7 @@ test('the mixer plays a media element and a resonant loop through it too', async
   assert.ok(events(s, 'create').some((e) => e.args[0] === 'mediaElementSource'));
   assert.ok(events(s, 'create').some((e) => e.args[0] === 'convolver'));
   assert.ok(Object.values(s.buffers).some((b) => b.channels?.length === 2), 'the impulse is kept');
+  assert.deepEqual(s.faults, [], 'normal play (element, resonance) faults nothing');
   assert.doesNotThrow(() => planScore(s, { length: 100 }));
 });
 
@@ -431,4 +434,68 @@ test('pruning keeps what a cancel at now falls back to, and a cancel reaching ba
   p.advance(1000);
   g.gain.setValueAtTime(0.9, 3);
   assert.throws(() => g.gain.cancelScheduledValues(0.5), /score: .*cancelScheduledValues\(0\.5\)/);
+});
+
+test('faults: a read or write the recorder lacks, and a rejection, each land in the score with the page\'s time and the message', async () => {
+  const p = page(class { async decodeAudioData() { throw new Error('bad file'); } });
+  const c = p.ctx();
+  assert.deepEqual(p.score().faults, []);
+  p.advance(2500);
+  assert.throws(() => c.createOscillator, /createOscillator/);
+  assert.throws(() => { c.createGain().channelCount = 2; }, /channelCount/);
+  p.advance(500);
+  await assert.rejects(c.decodeAudioData(bytesOf(10)), /bad file/);
+  p.win.__deckScore.mark();
+  const f = p.score().faults;
+  assert.deepEqual(f, [
+    { t: 2.5, message: 'score: AudioContext has no "createOscillator"' },
+    { t: 2.5, message: 'score: GainNode cannot set "channelCount"' },
+    { t: 3, message: 'bad file' },
+  ]);
+  assert.equal(p.score().faults.length, 3, 'mark() does not clear the faults');
+});
+
+test('faults: the browser-copied errors and the guards are recorded too, once each', async () => {
+  const p = page();
+  p.win.crypto = {};
+  const c = p.ctx();
+  const s = c.createBufferSource();
+  assert.throws(() => s.stop(), /InvalidStateError/);
+  assert.throws(() => c.createGain().gain.setValueAtTime(Number.NaN, 0), /finite/);
+  await assert.rejects(c.decodeAudioData(bytesOf(10)), /crypto\.subtle/);
+  const m = p.score().faults.map((x) => x.message);
+  assert.equal(m.length, 3);
+  assert.match(m[0]!, /stop was called before start/);
+  assert.match(m[1]!, /finite/);
+  assert.match(m[2]!, /crypto\.subtle is unavailable/);
+});
+
+test('faults: a real mixer grown by one unrecorded member plays null, and the score names what the recorder refused', async () => {
+  const p = page();
+  /* The mixer's own call path: a context whose createBufferSource hands back a source that touches one member the recorder lacks, as a grown mixer would. */
+  const makeContext = () => {
+    const real = p.ctx();
+    return new Proxy(real, {
+      get(t, k) {
+        if (k !== 'createBufferSource') return t[k];
+        return () => { const src = t.createBufferSource(); void src.detune; return src; };
+      },
+    });
+  };
+  const mixer = createMixer({ makeContext, fetchBytes: async () => bytesOf(5000), now: () => 0 });
+  mixer.setBus('game', { on: true, volume: 100 });
+  assert.equal(await mixer.unlock(), true);
+  const slot = { key: 'k', src: '/a.mp3', bus: 'game', caption: 'A', captionKind: 'incidental' } as const;
+  assert.equal(await mixer.play(slot), null, 'the mixer swallows the throw, as it should for a player');
+  const s = p.score();
+  assert.equal(events(s, 'start').length, 0, 'and the take is silent');
+  assert.equal(s.faults.length >= 1, true);
+  assert.equal(s.faults[0]!.message, 'score: AudioBufferSourceNode has no "detune"');
+  assert.throws(() => checkScore(s), /AudioBufferSourceNode has no "detune"/, 'and the camera fails the take');
+});
+
+test('a rejection that is not an Error is a fault whose message is what it rejected with, not "undefined"', async () => {
+  const p = page(class { async decodeAudioData() { throw 'EncodingError: no codec'; } });
+  await assert.rejects(p.ctx().decodeAudioData(bytesOf(10)));
+  assert.deepEqual(p.score().faults.map((f) => f.message), ['EncodingError: no codec']);
 });

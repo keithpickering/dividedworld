@@ -3,7 +3,7 @@
  *
  * `scoreScript()` is the SOURCE of a script (the camera's `init` hands it to the page before the page's own scripts, as
  * Page.addScriptToEvaluateOnNewDocument). It replaces `window.AudioContext` and `webkitAudioContext` with a recording context and adds
- * `window.__deckScore()`, which returns the score `{ zero, events, buffers, bytes, media }` (JSON-safe; `zero` starts at 0 and
+ * `window.__deckScore()`, which returns the score `{ zero, events, faults, buffers, bytes, media }` (JSON-safe; `zero` starts at 0 and
  * `__deckScore.mark()` sets it to now). Nothing else is added to the page. Every call the page makes is an event
  * `{ t, op, node?, args }` in the shapes tools/deck/score-plan.mjs's header and Spec name, and `planScore` turns the score into steps.
  * The side maps hold what an event's args cannot: `buffers[id]` is `{ sha256 }` for a decoded file (its bytes are in `bytes[sha256]`,
@@ -14,6 +14,11 @@
  * writes that the recorder does not have THROWS, naming it (`score: AudioContext has no "createOscillator"`), so a mixer that grows a
  * node fails a take loudly and never films in silence. `then`, symbols and `toJSON` read as undefined so a promise may resolve to
  * one and an inspector may look at one.
+ *
+ * `faults` is `{ t, message }[]` (t in the page's seconds, as an event's): every throw the recorder makes and every rejection it returns,
+ * browser-copied errors included, written there by the one `fault()` helper before it is thrown. The mixer catches whatever its audio
+ * calls throw (right for players: a broken audio stack never breaks a page), so a mixer grown by one unrecorded member would play
+ * null and film in silence with no error; the camera's `score()` fails a take whose faults are not empty. `mark()` does not clear it.
  *
  * Choices: the clock is `performance.now() / 1000` (the page's virtual clock under the camera). A context starts `suspended`, as a
  * browser's does before a gesture, and `resume()` makes it `running` at once. A param's `.value` read answers where its automation
@@ -38,7 +43,9 @@ function install(addAutomation, stateAt, DEFAULTS) {
   const Offline = root.OfflineAudioContext || root.webkitOfflineAudioContext;
   const perf = root.performance;
   const now = () => perf.now() / 1000;
-  const score = { zero: 0, events: [], buffers: {}, bytes: {}, media: {} };
+  const score = { zero: 0, events: [], faults: [], buffers: {}, bytes: {}, media: {} };
+  /** The ONE way the recorder fails: writes the error into `faults` (the mixer swallows what it throws), then hands it back. `throw fault(new Error(...))` at every throw site. */
+  const fault = (err) => { score.faults.push({ t: now(), message: err && typeof err.message === 'string' ? err.message : String(err) }); return err; };
   let nextId = 1;
   const emit = (op, node, args) => {
     const e = { t: now(), op, args };
@@ -57,18 +64,18 @@ function install(addAutomation, stateAt, DEFAULTS) {
         if (typeof k === 'symbol') return Reflect.get(t, k);
         if (k === 'then' || k === 'toJSON') return undefined;
         if (k in t) return t[k];
-        throw new Error(`score: ${label} has no "${k}"`);
+        throw fault(new Error(`score: ${label} has no "${k}"`));
       },
       set(t, k, v) {
         const d = typeof k === 'string' ? Object.getOwnPropertyDescriptor(t, k) : undefined;
         if (d && d.set) { t[k] = v; return true; }
-        throw new Error(`score: ${label} cannot set "${String(k)}"`);
+        throw fault(new Error(`score: ${label} cannot set "${String(k)}"`));
       },
       has: (t, k) => k in t,
     });
   }
   const finite = (v, what) => {
-    if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(`score: ${what} is not a finite number`);
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw fault(new TypeError(`score: ${what} is not a finite number`));
     return v;
   };
 
@@ -89,7 +96,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
     const rec = (method, values) => {
       for (const v of values) finite(v, `${name}.${method} argument`);
       if (method === 'cancelScheduledValues' && dropped && tl.length && values[0] <= tl[0].t) {
-        throw new Error(`score: ${name}.cancelScheduledValues(${values[0]}) reaches back past what the recorder keeps of this param`);
+        throw fault(new Error(`score: ${name}.cancelScheduledValues(${values[0]}) reaches back past what the recorder keeps of this param`));
       }
       emit('param', node, [name, method, ...values]);
       addAutomation(tl, method, values, now());
@@ -111,10 +118,10 @@ function install(addAutomation, stateAt, DEFAULTS) {
 
   /** What a connect or disconnect names: 'destination' or a node's id; a param, or something it never made, throws. */
   function target(to, from) {
-    if (params.has(to)) throw new Error('score: AudioParam is not a connect target (the mixer never connects to one)');
+    if (params.has(to)) throw fault(new Error('score: AudioParam is not a connect target (the mixer never connects to one)'));
     const id = idOf.get(to);
-    if (id === undefined) throw new Error('score: connect to a node the recorder did not make');
-    if (owner.get(to) !== owner.get(from)) throw new Error('score: connect to a node of another context (InvalidAccessError)');
+    if (id === undefined) throw fault(new Error('score: connect to a node the recorder did not make'));
+    if (owner.get(to) !== owner.get(from)) throw fault(new Error('score: connect to a node of another context (InvalidAccessError)'));
     return id;
   }
   /** The context a node (or destination) belongs to. */
@@ -132,7 +139,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
     return { get: () => v, set(x) { v = check(x); emit('set', node, [name, show ? show(v) : v]); } };
   }
   const accessor = (f) => ({ get: f.get, set: f.set, enumerable: true });
-  const bool = (x) => { if (typeof x !== 'boolean') throw new TypeError('score: not a boolean'); return x; };
+  const bool = (x) => { if (typeof x !== 'boolean') throw fault(new TypeError('score: not a boolean')); return x; };
   const num = (x) => finite(x, 'a field');
 
   function make(kind, label, build) {
@@ -164,7 +171,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
   function bufferValue(x) {
     if (x === null) return null;
     const id = idOf.get(x);
-    if (id === undefined || !metas.has(x) && !decoded.has(x)) throw new Error('score: buffer is not one the recorder made');
+    if (id === undefined || !metas.has(x) && !decoded.has(x)) throw fault(new Error('score: buffer is not one the recorder made'));
     return x;
   }
   function makeContext() {
@@ -185,7 +192,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
         for (const k of ['threshold', 'knee', 'ratio', 'attack', 'release']) impl[k] = param(id, k);
       }),
       createBiquadFilter: () => mk('biquad', 'BiquadFilterNode', (id, impl) => {
-        const type = field(id, 'type', 'lowpass', (x) => { if (typeof x !== 'string') throw new TypeError('score: type is not a string'); return x; });
+        const type = field(id, 'type', 'lowpass', (x) => { if (typeof x !== 'string') throw fault(new TypeError('score: type is not a string')); return x; });
         Object.defineProperty(impl, 'type', accessor(type));
         impl.frequency = param(id, 'frequency');
         impl.Q = param(id, 'Q');
@@ -228,8 +235,8 @@ function install(addAutomation, stateAt, DEFAULTS) {
         };
         const named = (name, msg) => Object.assign(new Error(`score: ${msg}`), { name });
         impl.start = (when, offset, duration) => {
-          if (duration !== undefined) throw new Error('score: AudioBufferSourceNode.start does not record a duration (the third argument)');
-          if (begun !== null) throw named('InvalidStateError', 'start was already called on this source (InvalidStateError)');
+          if (duration !== undefined) throw fault(new Error('score: AudioBufferSourceNode.start does not record a duration (the third argument)'));
+          if (begun !== null) throw fault(named('InvalidStateError', 'start was already called on this source (InvalidStateError)'));
           const w = when === undefined ? now() : finite(when, 'start when');
           emit('start', id, offset === undefined ? [w] : [w, finite(offset, 'start offset')]);
           const m = buffer && metas.get(buffer);
@@ -239,7 +246,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
           plan();
         };
         impl.stop = (when) => {
-          if (begun === null) throw named('InvalidStateError', 'stop was called before start on this source (InvalidStateError)');
+          if (begun === null) throw fault(named('InvalidStateError', 'stop was called before start on this source (InvalidStateError)'));
           const w = when === undefined ? now() : finite(when, 'stop when');
           emit('stop', id, [w]);
           stopAt = w; /* a later stop replaces an earlier one, as Web Audio's does */
@@ -248,7 +255,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
       }),
       createMediaElementSource(el) {
         const heard = (e) => (e.muted ? 0 : e.volume);
-        if (elements.has(el)) throw new Error('score: this element already has a media source (InvalidStateError)');
+        if (elements.has(el)) throw fault(new Error('score: this element already has a media source (InvalidStateError)'));
         elements.add(el);
         const src = mk('mediaElementSource', 'MediaElementAudioSourceNode', () => {});
         const id = idOf.get(src);
@@ -269,7 +276,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
         const data = Array.from({ length: channels }, () => new Float32Array(length));
         const b = strict('AudioBuffer', {
           duration, length, sampleRate: rate, numberOfChannels: channels,
-          getChannelData(i) { if (!(i >= 0 && i < channels)) throw new RangeError('score: no such channel'); return data[i]; },
+          getChannelData(i) { if (!(i >= 0 && i < channels)) throw fault(new RangeError('score: no such channel')); return data[i]; },
         });
         idOf.set(b, id);
         metas.set(b, { id, rate, channels: data });
@@ -279,7 +286,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
         const run = (async () => {
           /* The decode detaches the bytes, so they are read first. */
           const copy = new Uint8Array(bytes.slice(0));
-          if (!root.crypto || !root.crypto.subtle) throw new Error('score: crypto.subtle is unavailable (the page needs a secure context)');
+          if (!root.crypto || !root.crypto.subtle) throw new Error('score: crypto.subtle is unavailable (the page needs a secure context)'); /* recorded below, with every other rejection */
           const sha = Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256', copy)), (b) => b.toString(16).padStart(2, '0')).join('');
           const real = await new Offline(1, 1, 48000).decodeAudioData(bytes);
           if (!score.bytes[sha]) {
@@ -295,8 +302,11 @@ function install(addAutomation, stateAt, DEFAULTS) {
           decoded.add(b);
           return b;
         })();
-        run.then((b) => { if (ok) ok(b); }, (e) => { if (fail) fail(e); });
-        return run;
+        /* Every rejection (the missing crypto above, and the browser's own decode error) is a fault, once, before the page hears of it.
+           So nothing inside `run` throws through `fault()`: a throw there would be recorded twice. */
+        const recorded = run.catch((e) => { throw fault(e); });
+        recorded.then((b) => { if (ok) ok(b); }, (e) => { if (fail) fail(e); });
+        return recorded;
       },
     });
     return ctx;
