@@ -1165,7 +1165,10 @@ export interface SystemContent {
    * starting list admins edit. An entry may be several words.
    */
   readonly scrubWords: readonly string[];
-  /** STUB: the line a pitched thread's opening post ends with, `{url}` standing for the headline's link. */
+  /**
+   * The line a pitched thread's opening post ends with, `{url}` standing for the headline's link (docs/plans/2026-12-21-pitch-source-links-design.md,
+   * section 1). One line of at most 80 characters, holding `{url}` once and no other `{...}` token; an instance that gives none gets no line.
+   */
   readonly pitchSourceLine?: string;
   /** Material the community likes, a starting list The System learns more of. */
   readonly wheelhouse: readonly string[];

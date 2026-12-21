@@ -2431,3 +2431,12 @@ test('server content that is not an object is a problem, never a throw', () => {
 test('an instance no longer carries a calendar in its system content', () => {
   assert.deepEqual(instanceProblems({ ...good, system: { ...good.system, calendar: 5 } as never }).filter((p) => /calendar/.test(p)), []);
 });
+
+test('system.pitchSourceLine: left out is no problem; one line of at most 80 characters with {url} once and no other token is', () => {
+  const only = (i: Instance) => instanceProblems(i).filter((p) => p.includes('system.pitchSourceLine'));
+  assert.deepEqual(only(withSystem({})), []);
+  for (const ok of ['Source: {url}', '{url}', 'x'.repeat(75) + '{url}']) assert.deepEqual(only(withSystem({ pitchSourceLine: ok })), [], ok);
+  for (const bad of [5, null, '', 'Source:', '{url} and {url}', 'Source: {url} {board}', 'Source:\n{url}', 'x'.repeat(76) + '{url}']) {
+    assert.equal(only(withSystem({ pitchSourceLine: bad as never })).length, 1, String(bad));
+  }
+});
