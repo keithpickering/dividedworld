@@ -238,12 +238,14 @@ begin
   perform pg_temp.expect(door_check('doorholder@gmail.com') = 'same', 'the login''s own address is "same" after flags');
   perform pg_temp.expect((select count(*) from link_flags) = 2, 'a "same" raised a flag');
 
-  -- A login with no account: variant, and nothing to flag.
+  -- A login with no account: variant, and a door flag that names the login, so an admin can act on it (#2014).
   before_count := (select count(*) from link_flags);
   perform pg_temp.expect(door_check('no.acct+z@gmail.com') = 'variant', 'a variant of a login with no account is "variant"');
-  perform pg_temp.expect((select count(*) from link_flags) = before_count, 'a flag was raised on a login with no account');
+  perform pg_temp.expect((select count(*) from link_flags) = before_count + 1
+    and exists (select 1 from link_flags where a = bare and b is null and signal = 'door'), 'a variant of a login with no account raised no door flag naming it');
 
   -- Another account's door flag is its own.
+  before_count := (select count(*) from link_flags);
   perform pg_temp.login('someone@example.org');
   perform pg_temp.expect(door_check('Someone+tag@example.org') = 'variant', 'a variant of another login');
   perform pg_temp.expect((select count(*) from link_flags) = before_count + 1, 'a variant of another login raised no flag of its own');
