@@ -30,7 +30,7 @@
 -- A second person whose address folds into someone else's (a provider that does not alias `+`, so `j+x@corp.example` is
 -- not `j@corp.example`'s mailbox) is held at the door like a sock, and the variant email tells them to reply. Their way out
 -- (design section 9; #2007) is address_allowances: an admin, acting on the holder's open door flag (allow_door_address, 0505),
--- writes the one exact address they replied from, lowercased and trimmed, against the holder's account. That exact address
+-- writes the one exact address they replied from, lowercased and trimmed, against the holder's login (its account, once it has one). That exact address
 -- is then let through both holds: login_keys_hold lets Auth make its login, holding no key (as a login the backfill left
 -- keyless holds none), and door_check answers it 'none', as for any address, so a code is sent and no flag raised. Every
 -- other spelling of the mailbox is still a variant. The allowance binds to the holder: it lets an address through only while
