@@ -207,7 +207,8 @@ function installFilm(stepped) {
     if (url && r.src !== url) {
       if (r.src) { r.start = 0; r.shown = null; }
       r.src = url; r.clip = null; r.hasFrame = false; r.drawn = -1;
-      if (typeof window.kbFilmDecode === 'function') window.kbFilmDecode(JSON.stringify({ url, id: r.id }));
+      const bound = /** @type {any} */ (window).kbFilmDecode;
+      if (typeof bound === 'function') bound(JSON.stringify({ url, id: r.id }));
     }
     if (v.autoplay && !r.autoplayed) { r.autoplayed = true; ask(v, r); }
   };
@@ -314,7 +315,7 @@ function installFilm(stepped) {
     c.getContext('2d').drawImage(r.canvas, ox * dpr, oy * dpr, dw * dpr, dh * dpr);
   };
 
-  window.__kbFilm = {
+  /** @type {any} */ (window).__kbFilm = {
     clip(url, fps, frames) { for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = { fps, frames }; } },
     step(virtual) {
       const now = performance.now();
@@ -323,8 +324,13 @@ function installFilm(stepped) {
         const r = held.get(v);
         if (!(r.asked || r.dirty)) continue;
         if (r.clip && v.readyState >= 1 && v.duration > 0) live.push(v);
-        /* After the freeze nothing moves until the clip is decoded, since the film must not run ahead of its picture. Before it, a video that is not ready is skipped, and its clock starts when it is. */
-        else if (virtual) { if (!v.error && (v.currentSrc || v.src)) waiting.push(v.currentSrc || v.src); } else if (r.asked) r.at = now;
+        /*
+         * After the freeze, a video whose clip the camera is decoding is waited for, on the wall clock, since the film must not run ahead of
+         * its picture. One that does not know its source yet is loading natively, which moves only with the film's time (waiting for it here
+         * would hold that time still for good): it is skipped, as a browser's video asked to play before it has data does not move, and its
+         * clock starts when it is ready. Before the freeze a video that is not ready is skipped alike.
+         */
+        else if (virtual && r.src && !v.error) waiting.push(r.src); else if (r.asked) r.at = now;
       }
       if (waiting.length > 0) return { waiting, need: [] };
       const need = [];
@@ -414,7 +420,7 @@ const FILM_CONVERT = 'scale=out_range=pc,format=rgb24';
  * is a mouse: hover and a fine pointer match. It is a launch setting because Emulation.setEmulatedMedia ignores hover and pointer in
  * this Chromium (primaryHoverType 2 is hover, primaryPointerType 4 is fine, and the available types are the same).
  */
-export function chromiumArgs(profile, { pointer } = {}) {
+export function chromiumArgs(profile, { pointer = undefined } = {}) {
   return [
     '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--no-sandbox',
@@ -434,7 +440,7 @@ export function chromiumArgs(profile, { pointer } = {}) {
  * `pointer: 'mouse'` makes the page's device a mouse (see `chromiumArgs`). `videos: 'film'` holds the page's videos on the film's clock
  * (see the header and `installFilm`); its script runs before every other of `init`.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], pointer: device, videos }) {
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], pointer: device = undefined, videos = undefined }) {
   const profile = mkdtempSync(join(tmpdir(), 'kb-hype-'));
   const chrome = spawn(headlessShell(), chromiumArgs(profile, { pointer: device }), { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
@@ -480,7 +486,16 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     cdp.listeners.add((m) => {
       if (m.method !== 'Runtime.bindingCalled' || m.sessionId !== sessionId || m.params.name !== 'kbFilmDecode') return;
       const { url: src } = JSON.parse(m.params.payload);
-      if (ready.has(src) || failed.has(src)) return;
+      if (failed.has(src)) return;
+      /*
+       * A clip already decoded is handed to the element that has just learned it (a remount, as Tune It Out's keyed <video> is each time a
+       * channel comes back); one still decoding is handed to every element of it when it is done.
+       */
+      if (ready.has(src)) {
+        const clip = ready.get(src);
+        if (clip) evaluate(`window.__kbFilm.clip(${JSON.stringify(src)}, ${clip.fps}, ${clip.frames})`).catch((e) => { errors.push(String(e)); });
+        return;
+      }
       ready.set(src, null);
       decodeClip(src, serve).then(async (clip) => {
         ready.set(src, clip);

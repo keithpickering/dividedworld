@@ -123,6 +123,31 @@ test('the GL path: texImage2D and texSubImage2D of v read back through a framebu
   assert.ok(distance(mirrored(reads.flipped), reads.image).mean < distance(reads.flipped, reads.image).mean, 'the flipped upload is closer to the frame turned over than to the frame');
 });
 
+/*
+ * A clip already decoded for one element is the same clip for the next: Tune It Out remounts its <video> (keyed by the channel) each time a
+ * channel is shown again, and a remount must not wait on a decode that was done before it.
+ */
+test('a second element of a clip already decoded, mounted during the film, plays on the film\'s clock', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><video id="v" muted loop src="${CLIP_URL}"></video><script>
+    v.play();
+    window.mount = (id) => { const w = document.createElement('video'); w.id = id; w.muted = true; w.loop = true; w.src = ${JSON.stringify(CLIP_URL)}; document.body.append(w); w.play(); window[id] = w; w.calls = 0; const cb = () => { w.calls++; w.requestVideoFrameCallback(cb); }; w.requestVideoFrameCallback(cb); };
+  </script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    /* After the freeze the first frame waits for the first element's decode, so by now the clip is decoded. */
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    await cam.evaluate("mount('a')");
+    let n = 0;
+    for (; n < 600 && !(await cam.evaluate('a.readyState >= 2 && a.currentTime > 0')); n++) await cam.frame(true);
+    assert.ok(n < 600, 'the second element never came to play');
+    const a0 = (await cam.evaluate('a.currentTime')) as number;
+    const c0 = (await cam.evaluate('a.calls')) as number;
+    for (let i = 1; i <= 30; i++) await cam.frame(true);
+    const [a1, c1] = (await cam.evaluate('[a.currentTime, a.calls]')) as [number, number];
+    assert.ok(Math.abs(a1 - a0 - 0.5) <= 1 / 24, `the second element moved ${a1 - a0} s in 30 frames, not 0.5`);
+    assert.equal(c1 - c0, 30, 'its frame callback is called on each of the 30 frames');
+  });
+});
+
 test('no loop: a clip played into its end reports ended, paused, a pause and an ended event once each, and stays put', { timeout: 90_000 }, async () => {
   const page = `<!doctype html><body><video id="v" muted src="${CLIP_URL}"></video><script>
     window.ev = [];
