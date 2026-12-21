@@ -29,12 +29,15 @@ function listen(args, label) {
   return r.stderr;
 }
 
-/** @param {string} dir @param {{ id: string }[]} sheet */
-function readTakes(dir, sheet) {
+/**
+ * Each take's note, and with `whole` its picture and sound too: `--length` needs only the notes.
+ * @param {string} dir @param {{ id: string }[]} sheet @param {boolean} whole
+ */
+function readTakes(dir, sheet, whole) {
   /** @type {Record<string, { frames: number, fps: number }>} */
   const takes = {};
   for (const { id } of sheet) {
-    for (const ext of ['mp4', 'wav', 'json']) if (!existsSync(path.join(dir, `${id}.${ext}`))) throw new Error(`no take for "${id}": ${path.join(dir, `${id}.${ext}`)} is missing (node tools/deck/shoot.mjs)`);
+    for (const ext of whole ? ['json', 'mp4', 'wav'] : ['json']) if (!existsSync(path.join(dir, `${id}.${ext}`))) throw new Error(`no take for "${id}": ${path.join(dir, `${id}.${ext}`)} is missing (node tools/deck/shoot.mjs)`);
     const note = JSON.parse(readFileSync(path.join(dir, `${id}.json`), 'utf8'));
     takes[id] = { frames: note.frames, fps: note.fps ?? FPS };
   }
@@ -45,11 +48,12 @@ function main() {
   const SHEET = flag('sheet', 'instances/divided-world/ui/deck/run-sheet.json'), DIR = flag('takes', '.runs/deck');
   const MUSIC = flag('music', ''), OUT = flag('out', path.join('.runs', 'deck', 'effects-deck.mp4'));
   const sheet = JSON.parse(readFileSync(SHEET, 'utf8'));
-  const tl = timeline(sheet, readTakes(DIR, sheet));
+  const lengthOnly = process.argv.includes('--length');
+  const tl = timeline(sheet, readTakes(DIR, sheet, !lengthOnly));
   const last = tl[tl.length - 1];
   if (!last) throw new Error('the run sheet is empty');
   const length = last.start + last.length;
-  if (process.argv.includes('--length')) { console.log(formatLength(length)); return; }
+  if (lengthOnly) { console.log(formatLength(length)); return; }
 
   if (MUSIC) {
     if (!existsSync(MUSIC)) throw new Error(`no track at ${MUSIC}`);
