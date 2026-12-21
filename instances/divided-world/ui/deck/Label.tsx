@@ -5,7 +5,8 @@
  * as it mounts.
  *
  * The alignment's color is the glass's: Salty `--kb-glass-salty`, Sweet `--kb-glass-sweet`. Pepperoni has no glass color, so it is the board's
- * `--kb-pepperoni`. The name and the line are the instance's card rules (`useKayfa().instance.cards`), never text written here. The label is a drawing
+ * `--kb-pepperoni`. The name and the line are the instance's card rules (`useKayfa().instance.cards`), never text written here, and the mark is the one the
+ * card's screens draw (`useKayfa().ui.cards`, its `mark.svg`); a card whose screens give none is labeled without one. The label is a drawing
  * laid over a take: hidden from a screen reader and taking no press.
  */
 import { useLayoutEffect, useState, type CSSProperties } from 'react';
@@ -22,9 +23,10 @@ const COLOR = {
 const GAP = 16;
 
 export function Label({ card, phase }: { card: string; phase: 'in' | 'out' }) {
-  const { instance } = useKayfa();
+  const { instance, ui } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
   if (rules === undefined) throw new Error(`the label has no card "${card}": the instance's cards are ${instance.cards.map((c) => c.key).join(', ')}`);
+  const mark = ui.cards.find((c) => c.key === card)?.art?.mark;
   const [foot, setFoot] = useState(GAP);
   useLayoutEffect(() => {
     const hud = document.querySelector('section[aria-label="Game HUD"]');
@@ -37,6 +39,7 @@ export function Label({ card, phase }: { card: string; phase: 'in' | 'out' }) {
       <div className="kb-deck-slab kb-deck-back" />
       <div className="kb-deck-slab kb-deck-front" />
       <div className="kb-deck-body">
+        {mark ? <img className="kb-deck-mark" src={mark} alt="" draggable={false} /> : null}
         <div>
           <div className="kb-deck-name">{rules.name}</div>
           <div className="kb-deck-kind">{rules.alignment} · {rules.rarity}</div>

@@ -6,6 +6,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildWorld, renderIn } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
+import { instanceUi } from '../index.ts';
 import { Label } from './Label.tsx';
 
 afterEach(() => { cleanup(); document.querySelectorAll('[data-test-hud]').forEach((n) => { n.remove(); }); });
@@ -39,9 +40,29 @@ describe('the alignment\'s color', () => {
   for (const [alignment, token] of [['salty', '--kb-glass-salty'], ['sweet', '--kb-glass-sweet'], ['pepperoni', '--kb-pepperoni']] as const) {
     test(`${alignment} is ${token}`, () => {
       const rules = instance.cards.find((c) => c.alignment === alignment);
-      if (!rules) return; // the instance holds no card of this alignment: nothing to draw
+      expect(rules, `the instance holds a ${alignment} card`).toBeDefined();
+      if (!rules) return;
       draw(rules.key);
       expect(colorOf()).toBe(`var(${token})`);
     });
   }
+});
+
+describe('the card\'s mark', () => {
+  test('it carries the mark the card\'s screens draw (its `mark.svg`), as an image with no words', () => {
+    for (const key of ['whoops', 'autocorrect', 'feelin-fab']) {
+      const mark = instanceUi.cards.find((c) => c.key === key)?.art?.mark;
+      expect(mark, `${key} has a mark`).toBeTruthy();
+      const drawn = renderIn(buildWorld(undefined, instance), <Label card={key} phase="in" />, { instance, cards: instanceUi.cards });
+      const img = rootOf().querySelector('img');
+      expect(img?.getAttribute('src')).toBe(mark);
+      expect(img?.getAttribute('alt')).toBe('');
+      drawn.unmount();
+    }
+  });
+
+  test('a card whose screens give no mark is labeled without one', () => {
+    draw('whoops');
+    expect(rootOf().querySelector('img')).toBeNull();
+  });
 });

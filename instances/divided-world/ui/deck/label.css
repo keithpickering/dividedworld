@@ -6,6 +6,7 @@
   --kb-deck-u: 1vw;
   --t: 1;
   --expo: cubic-bezier(.16, 1, .3, 1);
+  --back: cubic-bezier(.34, 1.56, .64, 1);
   --in: cubic-bezier(.7, 0, .84, 0);
   position: fixed;
   left: calc(3.4 * var(--kb-deck-u));
@@ -19,17 +20,21 @@
 .kb-deck-label .kb-deck-back{background:var(--kb-deck-a);inset:calc(-.5 * var(--kb-deck-u)) calc(-.9 * var(--kb-deck-u)) calc(.5 * var(--kb-deck-u)) calc(.9 * var(--kb-deck-u))}
 .kb-deck-label .kb-deck-front{background:rgba(8,6,16,.9);box-shadow:0 calc(.4 * var(--kb-deck-u)) calc(1.2 * var(--kb-deck-u)) rgba(0,0,0,.45)}
 .kb-deck-label .kb-deck-body{position:relative;display:flex;align-items:center;gap:calc(1 * var(--kb-deck-u));padding:calc(.9 * var(--kb-deck-u)) calc(2.4 * var(--kb-deck-u)) calc(1 * var(--kb-deck-u)) calc(1.6 * var(--kb-deck-u))}
+.kb-deck-label .kb-deck-mark{width:calc(3.2 * var(--kb-deck-u));height:calc(3.2 * var(--kb-deck-u));object-fit:contain}
 .kb-deck-label .kb-deck-name{font:400 calc(3.2 * var(--kb-deck-u))/1 var(--kb-glass-font-display);color:#fff;white-space:nowrap}
 .kb-deck-label .kb-deck-kind{font:800 calc(1 * var(--kb-deck-u))/1 var(--kb-glass-font-body);letter-spacing:.16em;text-transform:uppercase;color:var(--kb-deck-a-text);margin-top:calc(.3 * var(--kb-deck-u));white-space:nowrap}
 .kb-deck-label[data-phase=in] .kb-deck-back{animation:kb-deck-c-wipe calc(300ms*var(--t)) var(--expo) both}
 .kb-deck-label[data-phase=in] .kb-deck-front{animation:kb-deck-c-wipe calc(340ms*var(--t)) var(--expo) calc(70ms*var(--t)) both}
+.kb-deck-label[data-phase=in] .kb-deck-mark{animation:kb-deck-a-pop calc(380ms*var(--t)) var(--back) calc(220ms*var(--t)) both}
 .kb-deck-label[data-phase=in] .kb-deck-name{animation:kb-deck-c-slide calc(460ms*var(--t)) var(--expo) calc(170ms*var(--t)) both}
 .kb-deck-label[data-phase=in] .kb-deck-kind{animation:kb-deck-c-slide calc(460ms*var(--t)) var(--expo) calc(260ms*var(--t)) both}
+.kb-deck-label[data-phase=out] .kb-deck-name,.kb-deck-label[data-phase=out] .kb-deck-kind,.kb-deck-label[data-phase=out] .kb-deck-mark{animation:kb-deck-c-gone calc(180ms*var(--t)) var(--in) both}
 .kb-deck-label[data-phase=out] .kb-deck-front{animation:kb-deck-c-unwipe calc(240ms*var(--t)) var(--in) calc(80ms*var(--t)) both}
 .kb-deck-label[data-phase=out] .kb-deck-back{animation:kb-deck-c-unwipe calc(240ms*var(--t)) var(--in) calc(150ms*var(--t)) both}
 @keyframes kb-deck-c-wipe{from{transform:skewX(-10deg) scaleX(0)}to{transform:skewX(-10deg) scaleX(1)}}
 @keyframes kb-deck-c-unwipe{from{transform:skewX(-10deg) scaleX(1);transform-origin:right}to{transform:skewX(-10deg) scaleX(0);transform-origin:right}}
 @keyframes kb-deck-c-slide{from{transform:translateX(calc(-2.5 * var(--kb-deck-u)));opacity:0;filter:blur(calc(.25 * var(--kb-deck-u)))}to{transform:none;opacity:1;filter:none}}
+@keyframes kb-deck-a-pop{from{transform:scale(.3) rotate(-25deg);opacity:0}to{transform:none;opacity:1}}
 @keyframes kb-deck-c-gone{to{transform:translateX(calc(2 * var(--kb-deck-u)));opacity:0;filter:blur(calc(.2 * var(--kb-deck-u)))}}
 @media (prefers-reduced-motion: reduce) {
   .kb-deck-label * { animation-duration: 1ms !important; animation-delay: 0ms !important; }
