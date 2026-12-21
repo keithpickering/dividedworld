@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { instanceProblems } from './instance.ts';
-import { instance } from '../../instances/divided-world/index.ts';
+import { testInstance as instance } from './test-instance.ts';
 
 // `system.firstMembers` (staff loop design, section 4): the check's own cases.
 const { roster, firstBoss, firstStaff } = instance.system;
