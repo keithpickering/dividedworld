@@ -34,6 +34,10 @@ export function onThisHost(value: string): string | null {
   return `${url.pathname}${url.search}`;
 }
 
+/* The ▼: a solid triangle, Windows Classic's 7 by 4 combo-box arrow, drawn so it is one size on every device, where a
+ * character's size is the font's. The first-load splash draws the same (splash/markup.ts). */
+const DROP = <svg className="kb-tb-drop-arrow" viewBox="0 0 7 4" aria-hidden="true" focusable="false"><path d="M0 0h7L3.5 4z" fill="currentColor" /></svg>;
+
 export function AddressField({ icon, dropIcon, onRefuse }: {
   readonly icon?: ReactNode;
   readonly dropIcon?: ReactNode;
@@ -103,7 +107,7 @@ export function AddressField({ icon, dropIcon, onRefuse }: {
         aria-expanded={open} aria-controls={`${id}-list`}
         onClick={() => show(!open)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); show(true); } }}
-      ><span aria-hidden="true">{dropIcon ?? '▾'}</span></button>
+      ><span aria-hidden="true">{dropIcon ?? DROP}</span></button>
       {open ? (
         <ul ref={list} id={`${id}-list`} className="kb-tb-recent" role="listbox" aria-label="Recent pages" tabIndex={-1}
           aria-activedescendant={recent.length > 0 ? `${id}-o${active}` : undefined} onKeyDown={onListKey}>

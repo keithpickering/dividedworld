@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import manifest from './sounds/sounds.json' with { type: 'json' };
 
 import './url-loader-stub.ts';
-const { GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
+const { ADFLOCK_LEVEL, GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
 const { GLASS_URLS } = await import('./glass-urls.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
@@ -40,8 +40,10 @@ test('every slot has a finite gain above 0, and every file in the manifest is a 
 });
 
 /* A slot's level (the design's mix, index.test.tsx's table) only takes a sound down, so its peak never passes the ceiling gainOf holds. */
+/* AdFlock's slots are the exception: their files hold the bench's mix (ui/sounds/adflock/make.mjs), so a slot's gain is ADFLOCK_LEVEL itself and not the manifest's loudness. AdFlock's music (music/) is measured, as other files are. */
 test('every slot\'s gain is the gain of its own file\'s manifest entry, or that times a level below 1', () => {
   for (const s of filed) {
+    if (s.key.startsWith('adflock.') && !fileOf(s.src).startsWith('music/')) { assert.equal(s.gain, ADFLOCK_LEVEL, s.key); continue; }
     const file = fileOf(s.src);
     const entry = manifest.find((e) => e.file === file);
     assert.ok(entry, `${s.key} names ${file}, which the manifest lacks`);
@@ -142,7 +144,7 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
   const glass = sounds.slots.filter((s) => s.key.startsWith('glass.'));
   /* The menu's opening is the event band's file (issue #1731): a glass slot with no file of the glass's own. */
   assert.deepEqual(glass.map((s) => s.key).sort(), [...files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`), 'glass.menu-open'].sort());
-  assert.equal(glass.length, 89);
+  assert.equal(glass.length, 92);
   assert.deepEqual(Object.keys(GLASS_URLS).sort(), files.map((f) => f.slice(0, -'.wav'.length)), 'glass-urls.ts imports exactly the folder\'s WAVs');
   const captionOf = (key: string): string => {
     if (key.startsWith('glass.land-')) return 'Reaction lands';
@@ -156,6 +158,7 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
     if (key.startsWith('glass.dialog-close-')) return 'Dialog closes';
     if (key.startsWith('glass.pane-open-')) return 'Pane opens';
     if (key.startsWith('glass.pane-close-')) return 'Pane closes';
+    if (key.startsWith('glass.arm-')) return `${key.slice('glass.arm-'.length)[0]!.toUpperCase()}${key.slice('glass.arm-'.length + 1)} card armed`;
     return 'Click';
   };
   for (const s of glass) {
@@ -169,4 +172,11 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
     assert.equal(s.gain, s.key === 'glass.menu-open' || s.key === 'glass.menu-back' ? GLASS_MENU_LEVEL : GLASS_LEVEL, `${s.key} is not at its level`);
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
   }
+});
+
+test('the sponge\'s drag is the one slot that rings a plate, and the music the only slots that loop from a point', () => {
+  const drag = sounds.slots.find((s) => s.key === 'sponge.drag');
+  assert.deepEqual(drag?.resonance, { baseHz: 260, decayS: 0.9, damping: 0.6, aspect: 0.62, wet: 0.3 });
+  assert.deepEqual(sounds.slots.filter((s) => s.resonance !== undefined).map((s) => s.key), ['sponge.drag']);
+  assert.deepEqual(sounds.slots.filter((s) => s.loopFrom !== undefined).map((s) => [s.key, s.loopFrom]), [['adflock.mayhem', 13.715692], ['adflock.overdrive', 13.717891]]);
 });

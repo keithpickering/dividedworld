@@ -57,7 +57,8 @@ describe('Report to admins on the Lens', () => {
     expect(body.lastElementChild).toContainElement(link);
     expect(link.closest('.kb-report-foot')).not.toBeNull();
     expect(link).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(within(panel).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Report post #2']);
+    expect(within(panel).queryAllByRole('tab')).toHaveLength(0);
+    expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('Report post #2');
     /* The board's own Report form is unchanged, and the plain link is not a mark, a chip or a glass button. */
     expect(within(panel).getByRole('button', { name: /^Report ·/u })).toBeInTheDocument();
     expect(link.className).not.toMatch(/kb-(?:glass-button|mark|chip|button)\b/u);

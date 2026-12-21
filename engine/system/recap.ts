@@ -542,7 +542,7 @@ export function recapPrompt(i: RecapInput): { readonly system: string; readonly 
       'This is the end of your day, and you are writing your diary. You write it from the record below and nothing else.',
       'Every item of your entry names one Act of the record by its id, as it is written in the record ([act ...]).',
       'A card\'s words are the card\'s and its player\'s, never the post\'s author\'s: a line in square brackets under a post says what a card did to it and who played it.',
-      'You cannot know who is behind any character; do not guess at who owns a mask.',
+      'You cannot know who is playing any character; do not guess at who plays one.',
       'The diary is for you, on later days: nothing you write is shown on the board.',
     ].join('\n'),
     EXCERPT_WORDS,

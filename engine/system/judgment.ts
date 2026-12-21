@@ -570,7 +570,7 @@ export function modPrompt(i: ModPromptInput): string {
     ['The rules a rule may set (the catalog; anything else is no rule):', ...predicateCatalogLines()].join('\n'),
     move,
     cardWordsLine(i.takesACard),
-    'You cannot know who is behind any character; do not guess aloud at who owns a mask.',
+    'You cannot know who is playing any character; do not guess aloud at who plays one.',
   ].join('\n\n');
 }
 

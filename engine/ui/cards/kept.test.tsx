@@ -247,7 +247,7 @@ describe('the Lens on a character\'s postbit', () => {
     renderIn(fake, <PostMarks post="c1" postAt={postAt} plays={store} compare={false} to="/t" nameOf={() => 'x'} faceOf={() => null} tallies={createTallies()} mine={createMine()} reachAt={reachAt} onSpin={() => {}} />, { instance, cards });
     await userEvent.click(await screen.findByRole('button', { name: /^glow, 1 play/u }));
     const lens = await screen.findByRole('dialog', { name: 'Cards on this character' });
-    return { tabs: within(lens).getAllByRole('tab').map((t) => t.textContent), text: lens.textContent ?? '' };
+    return { tabs: within(lens).getAllByRole('tab').map((t) => t.querySelector('.kb-lens-tab-name')?.textContent), text: lens.textContent ?? '' };
   };
 
   test('lists only the live play on a post written outside the ended kept play\'s window', async () => {

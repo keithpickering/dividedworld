@@ -27,6 +27,7 @@ const names: string[] = [];
 for (const cue of GLASS_CUES) {
   names.push(cue);
   for (let n = 0; n < 16; n++) names.push(`${cue}:${n}`);
+  for (const flavor of ['sweet', 'salty', 'pepperoni']) names.push(`${cue}:${flavor}`);
   for (const feel of ['smooth', 'snappy', 'still']) {
     names.push(`${cue}:${feel}`);
     for (const side of ['left', 'right']) names.push(`${cue}:${feel}:${side}`);

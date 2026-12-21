@@ -1,0 +1,105 @@
+{
+  "plan": "docs/plans/2026-12-21-staff-loop-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0502_pool_chains.sql"
+    ],
+    "2": [
+      "engine/system/pool.ts"
+    ],
+    "3": [
+      "supabase/functions/chatter/core.ts",
+      "engine/system/chatter.ts",
+      "engine/system/pool.ts",
+      "engine/rules/instance.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "4": [
+      "engine/system/pool.ts",
+      "engine/system/chatter.ts",
+      "engine/rules/instance.ts",
+      "supabase/functions/chatter/core.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "5": [
+      "supabase/migrations/0503_first_members.sql",
+      "engine/rules/instance.ts",
+      "supabase/functions/_shared/seed.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "6": [
+      "instances/divided-world/index.ts",
+      "engine/rules/instance.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0502_pool_chains.sql",
+      "target": "supabase/migrations/0502_pool_chains.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0502-pool-chains.acceptance.sql",
+      "target": "supabase/tests/0502-pool-chains.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/pool.ts.stub.patch",
+      "target": "engine/system/pool.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/pool-backoff.acceptance.test.ts",
+      "target": "engine/system/pool-backoff.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/round-backoff.acceptance.test.ts",
+      "target": "supabase/functions/chatter/round-backoff.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/backoff-setting.acceptance.test.ts",
+      "target": "instances/divided-world/backoff-setting.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/pool-join.acceptance.test.ts",
+      "target": "engine/system/pool-join.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/chatter/round-join.acceptance.test.ts",
+      "target": "supabase/functions/chatter/round-join.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0503-first-members.acceptance.sql",
+      "target": "supabase/tests/0503-first-members.acceptance.sql",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/first-members.acceptance.test.ts",
+      "target": "engine/rules/first-members.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/system/coolguy.acceptance.test.ts",
+      "target": "instances/divided-world/system/coolguy.acceptance.test.ts",
+      "task": "6",
+      "kind": "test"
+    }
+  ]
+}

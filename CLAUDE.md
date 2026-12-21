@@ -128,7 +128,9 @@ meet the usual standards: contrast, focus, keyboard and labels. The site's name 
 decorative text, held to no contrast ratio: a reader who cannot make them out loses only the name of the site they
 already know they are on, so a theme may letter them as its look asks. The board's title bar's words are decorative
 text too: they repeat the page's title, which the browser's tab and a screen reader already give, so a player's two
-colors are held to no ratio; its buttons hold as the rest of the forum does. Everything else on the masthead (its focus
+colors are held to no ratio. Its buttons hold to contrast, focus, keyboard and labels as the rest of the forum does, but
+to no target size: Minimize and Close are a toy and Maximize is a full screen the device already gives, so on a phone
+they keep a small drawing, smaller than the toolbar's icons as a 2003 browser's were. Everything else on the masthead (its focus
 ring, its loading status, its search) holds as the rest of the forum does. A card or a game effect that is meant to be tough to
 get through has an accessible path that takes about as long and costs about as much as the one it replaces: Whoops!'s
 wash control is timed like a scrub, and reduced motion makes Stick Around's snap-back instant, but it still snaps back.

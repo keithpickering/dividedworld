@@ -41,7 +41,7 @@ import { effectCards } from '../../engine/ui/cards/plays.ts';
 import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
 import { SearchScreen } from '../../engine/ui/search/SearchScreen.tsx';
 import { Routes, type DisplayFailure, type Failures, type Route } from '../../engine/ui/routes.tsx';
-import { ESTIMATE_WAIT_MS, lazyScreen } from '../../engine/ui/glass-docs.ts';
+import { ESTIMATE_WAIT_MS, lazyScreen, withPreload } from '../../engine/ui/glass-docs.ts';
 import { glassRoutes, type GlassScreens } from '../../engine/ui/glass-routes.tsx';
 import { GlassCannotDisplay, GlassCannotFind } from '../../engine/ui/glass/Unavailable.tsx';
 import { ThreadScreen } from '../../engine/ui/thread/Thread.tsx';
@@ -66,7 +66,7 @@ const screens: GlassScreens = {
   trading: lazyScreen(() => import('../../engine/ui/trading/TradingPost.tsx').then((m) => ({ default: m.TradingScreen }))),
   alerts: lazyScreen(() => import('../../engine/ui/alerts/Alerts.tsx').then((m) => ({ default: m.AlertsScreen }))),
   updates: lazyScreen(() => import('../../engine/ui/updates/Updates.tsx').then((m) => ({ default: m.UpdatesScreen }))),
-  guide: lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))),
+  guide: withPreload(lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))), instanceUi.guide.preload),
   cards: lazyScreen(() => import('../../engine/ui/guide/CardBrowser.tsx').then((m) => ({ default: m.CardBrowser }))),
   contact: lazyScreen(() => import('../../engine/ui/contact/Contact.tsx').then((m) => ({ default: m.ContactScreen }))),
   conduct: lazyScreen(() => import('../../engine/ui/conduct/Conduct.tsx').then((m) => ({ default: m.ConductScreen }))),

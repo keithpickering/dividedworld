@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONDITIONS, iconNames, inlineText, MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
+import { asideNames, CONDITIONS, iconNames, inlineText, MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
 import type { ScreenSettings } from '../data/api.ts';
 
 const text = (t: string): Inline => ({ t: 'text', text: t });
@@ -302,5 +302,34 @@ describe('settingText', () => {
     for (const path of ['nope', 'cardEconomy.nope', 'registrationMode', 'toastDefaults', 'cardEconomy', 'toString', '__proto__', 'constructor.name', '']) {
       assert.equal(settingText(path, settings), undefined, path);
     }
+  });
+});
+
+describe('asides', () => {
+  test('an aside line does not disturb the icons, the markers or the paragraphs around it', () => {
+    const tree = parse('A {{icon:mask}} one.\n<!-- kayfabb:aside pic -->\nB two.\n\n<!-- kayfabb:classes -->');
+    assert.deepEqual(tree.map((b) => b.t), ['p', 'aside', 'p', 'marker']);
+    assert.deepEqual([...iconNames(tree)], ['mask']);
+    assert.deepEqual([...asideNames(tree)], ['pic']);
+  });
+  test('an aside with a digit or hyphens in its name is read; one with a capital, an underscore, a leading hyphen or a digit-first-then-nothing is not', () => {
+    assert.deepEqual(parse('<!-- kayfabb:aside a1-b2-c3 -->'), [{ t: 'aside', name: 'a1-b2-c3' }]);
+    assert.deepEqual(parse('<!-- kayfabb:aside -a -->'), [{ t: 'marker', name: 'aside -a' }]);
+    assert.deepEqual(parse('<!-- kayfabb:aside a- -->'), [{ t: 'marker', name: 'aside a-' }]);
+    assert.deepEqual(parse('<!-- kayfabb:aside 1a -->'), [{ t: 'marker', name: 'aside 1a' }]);
+  });
+  test('a guide with CRLF line endings reads an aside line as an aside block', () => {
+    const tree = parse('## One\r\n\r\n<!-- kayfabb:aside pic -->\r\n\r\nWords.\r\n');
+    assert.deepEqual(tree.map((b) => b.t), ['heading', 'aside', 'p']);
+    assert.deepEqual([...asideNames(tree)], ['pic']);
+  });
+  test('an aside line straight after a heading line is a heading, then the aside, then the paragraph', () => {
+    assert.deepEqual(parse('## One\n<!-- kayfabb:aside x -->\nWords.').map((b) => b.t), ['heading', 'aside', 'p']);
+  });
+  test('a malformed aside is never named by asideNames', () => {
+    assert.deepEqual([...asideNames(parse('<!-- kayfabb:aside Bad_Name -->\n\n<!-- kayfabb:aside -->'))], []);
+  });
+  test('an aside inside a quote is found by asideNames too', () => {
+    assert.deepEqual([...asideNames(parse('> <!-- kayfabb:aside q -->'))], ['q']);
   });
 });

@@ -68,11 +68,12 @@ test('moving to a board changes both', async ({ page }) => {
   await expect(barTitle(page)).toHaveText(now);
 });
 
-test('Close opens My characters (the glass characters page)', async ({ page }) => {
+test('Close closes the window at the Index; it no longer opens My characters (the HUD\'s Menu does)', async ({ page }) => {
   await openThread(page);
   await bar(page).getByRole('button', { name: 'Close' }).click();
-  await expect(page).toHaveURL(/\/characters/u);
-  await expect(page.getByRole('heading', { level: 1, name: /^Your characters/u })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-kb-window', 'closed');
+  expect(new URL(page.url()).pathname).toBe('/');
+  await expect(page.locator('button.kb-desktop-icon')).toBeFocused();
 });
 
 test('Maximize enters full screen where the run allows it', async ({ page }) => {
@@ -113,10 +114,10 @@ test.describe('a phone', () => {
     const preview = page.locator('.kb-acct-titlebar-preview .kb-titlebar');
     await preview.scrollIntoViewIfNeeded();
     const barBox = (await preview.boundingBox())!;
-    expect(barBox.height).toBeCloseTo(26, 0);
+    expect(barBox.height).toBeCloseTo(20, 0);
     for (const b of await preview.locator('.kb-titlebar-btn').all()) {
       const box = (await b.boundingBox())!;
-      expect(box.height).toBeCloseTo(22, 0);
+      expect(box.height).toBeCloseTo(16, 0);
       expect(box.y).toBeGreaterThanOrEqual(barBox.y);
       expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + barBox.height);
     }

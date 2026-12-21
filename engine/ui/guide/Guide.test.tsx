@@ -260,6 +260,13 @@ describe('the welcome letter marker', () => {
     page('## Welcome letter\n\n<!-- kayfabb:letter -->');
     expect(within(sectionOf('Welcome letter')).getByText('A letter.')).toBeInTheDocument();
   });
+  test('leaves out an aside line in the letter, as it does a marker, and draws the words around it', () => {
+    renderInWorld(<Guide />, { path: '/guide', instance, letter: 'Before.\n\n<!-- kayfabb:aside pic -->\n\nAfter.', guide: { markdown: '## Welcome letter\n\n<!-- kayfabb:letter -->', hints: HINTS, asides: { pic: { draw: <i />, alt: 'A held picture.', width: { desktop: 10, phone: 5 } } } } });
+    const letter = sectionOf('Welcome letter');
+    expect(within(letter).getByText('Before.')).toBeInTheDocument();
+    expect(within(letter).getByText('After.')).toBeInTheDocument();
+    expect(letter.querySelector('figure.kb-guide-aside')).toBeNull();
+  });
 });
 
 describe('the reaction grid marker', () => {
@@ -469,5 +476,21 @@ describe('the glass\'s parts (the glass screens plan, Task 6)', () => {
     /* It is the class's own tone: its fill is the instance's token for this key. */
     expect(tag.getAttribute('style')).toContain('--kb-glass-class-face-fill');
     expect(within(face).getByRole('heading', { level: 3, name: 'Face' })).toContainElement(tag as HTMLElement);
+  });
+});
+
+describe('asides on the page', () => {
+  const draw = <i />;
+  const withAsides = (markdown: string, asides: NonNullable<GuideUi['asides']>) =>
+    renderInWorld(<Guide />, { path: '/guide', instance, guide: { markdown, hints: HINTS, asides } });
+  const A = { draw, alt: 'A held picture.', width: { desktop: 10, phone: 5 } };
+  test('a name that is only an inherited property of the record is not held, so it draws nothing', () => {
+    withAsides('## One\n\n<!-- kayfabb:aside toString -->\n\n<!-- kayfabb:aside constructor -->\n\nWords.', { pic: A });
+    expect(document.querySelector('figure.kb-guide-aside')).toBeNull();
+    expect(screen.getByText('Words.')).toBeTruthy();
+  });
+  test('an aside inside a conditional passage is drawn while the passage is', () => {
+    renderInWorld(<Guide />, { path: '/guide', instance, settings: { systemEnabled: true }, guide: { markdown: '## One\n\n<!-- kayfabb:if system-on -->\n<!-- kayfabb:aside pic -->\n<!-- kayfabb:end -->', hints: HINTS, asides: { pic: A } } });
+    expect(screen.getByRole('img', { name: 'A held picture.' })).toBeTruthy();
   });
 });

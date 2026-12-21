@@ -40,7 +40,11 @@
  *
  *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes):
  *            @stryker-mutator/vitest-runner, coverageAnalysis perTest, in groups (`vitestGroups`): the vitest test files
- *            split over `workers` runs (at most one for each file), each run mutating every pick of the vitest files
+ *            split over `workers` runs (at most one for each file), balanced by each file's run time: one vitest run
+ *            of the chosen files, before the groups, times each (`fileTimes`, `timeWeights`), within the minutes left
+ *            and at most TIMING_LIMIT_MINUTES (5); a file it leaves out weighs its test count (`testCount`) times the
+ *            mean time per test, and a timing that times nothing leaves every file weighed by its test count (#2087),
+ *            each run mutating every pick of the vitest files
  *            against its own group's tests, all the groups running at once. The groups share the machine's pool of test
  *            processes (`testProcesses`, from the cores and the memory): each group's `concurrency` is the pool, less one
  *            slot when a node run exists, divided by the number of groups, and at least 1.
@@ -59,6 +63,9 @@
  * line starting `budget:`; each file's line says `<chosen> of <found>` for each runner.
  *
  * The cap. The whole check has CHECK_LIMIT_MINUTES (30), from the moment `checkMutants` starts (`--limit-minutes N` sets it).
+ * A PR's description may raise it for that PR, to MAX_LIMIT_MINUTES (45) at most, with one line `Mutation limit: <N>
+ * minutes (<reason>)` whose reason cites the issue or PR where the owner approved it (`descriptionLimit`, #2087); the
+ * line is read when the check starts, so it goes in before the push it is for, and the limit used is logged first.
  * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it, or not
  * started for it, is a PROBLEM that names the run and the limit and says to split the PR along its plan's tasks, never a pass.
  * A Stryker that leaves no report is a PROBLEM too. The picks that every run that was to test them ended this way are
@@ -81,7 +88,10 @@
  * lists so is static, held to no test (`STATIC_REASON`, design docs/plans/2026-12-15-mutation-pick-cost-design.md,
  * section 2): it is in `static` and in the sample, never in `survivors`, needs no answer (an answer naming it is stale),
  * and is logged with its id. A pick some run tested is judged by the runs that tested it. The node run has no
- * `ignoreStatic` (Stryker refuses it without `perTest` coverage), so it tests every pick it is given. A pick that no report
+ * `ignoreStatic` (Stryker refuses it without `perTest` coverage), so the check judges it from the source
+ * (`runsOnlyAsItLoads`, #2013): a pick in no function's body or parameters and no instance field's initializer, that holds
+ * no function, is left out of the node run, which lists it as static. Instrumented, such a line can fail the dry run: a
+ * flag registry's `flags({...})` entry, which tools/check-flags.mjs reads as a plain literal. A pick that no report
  * lists, or lists `Ignored` without `static: true` (the enumeration and the run disagree) is a PROBLEM that names it,
  * never a pass. A survivor is killed by a new test, or listed in the PR description under `## Equivalent mutants`, one
  * line each, `path:line:column mutator: reason` (`answers`; the id may be in backticks, the path may hold spaces, a CRLF
@@ -418,20 +428,112 @@ export function dropGlobRanges(changed, read) {
 }
 
 /**
- * The vitest run's groups: the test files, duplicates dropped, sorted by path (JavaScript's default string order), file
- * k of the sorted list in group k mod n, where n = min(max(1, floor(workers)), the number of files). Each group keeps
- * the sorted order. No files: [].
+ * How many tests a test file declares: the lines that start, after indentation, with a `test` or `it` call, modifiers
+ * such as `.each(...)`, a tagged `.each` table or `.skip` included. What a file weighs when the timing leaves it out
+ * (`timeWeights`), as it was the whole weight before the files were timed (#2055, #2087); a `.each` counts once. No
+ * source: 0.
+ * @param {string | null | undefined} source
+ * @returns {number}
+ */
+export function testCount(source) {
+  return source == null ? 0 : (source.match(/^[ \t]*(?:test|it)(?:\.\w+)*[ \t]*[(`]/gm) ?? []).length;
+}
+
+/**
+ * The vitest run's groups: the test files, duplicates dropped, sorted by path (JavaScript's default string order), then
+ * dealt heaviest first, each to the lightest group so far (the lowest-numbered of the lightest on a tie), where a file
+ * weighs `weigh(file)`, any weight below 1 or not a number counting as 1. Files of equal weight are dealt in path
+ * order, so equal weights, and no `weigh`, deal file k of the sorted list to group k mod n. n = min(max(1,
+ * floor(workers)), the number of files). Each group keeps the sorted order. No files: []. Dealt by count alone, the
+ * groups ran heavy files together past the check's cap whichever way the names fell (#2055).
  * @param {string[]} tests
  * @param {number} workers
+ * @param {(file: string) => number} [weigh]
  * @returns {string[][]}
  */
-export function vitestGroups(tests, workers) {
+export function vitestGroups(tests, workers, weigh = () => 1) {
   const sorted = [...new Set(tests)].sort();
   const n = Math.min(Math.max(1, Number.isNaN(workers) ? 1 : Math.floor(workers)), sorted.length);
+  const atLeastOne = (w) => (w >= 1 ? w : 1);
+  const weight = new Map(sorted.map((t) => [t, atLeastOne(Number(weigh(t)))]));
   /** @type {string[][]} */
   const groups = Array.from({ length: n }, () => []);
-  sorted.forEach((t, k) => groups[k % n].push(t));
-  return groups;
+  const loads = groups.map(() => 0);
+  /* Array.prototype.sort is stable, so files of equal weight keep their path order. */
+  for (const t of [...sorted].sort((a, b) => weight.get(b) - weight.get(a))) {
+    const g = loads.indexOf(Math.min(...loads));
+    groups[g].push(t);
+    loads[g] += weight.get(t);
+  }
+  return groups.map((g) => g.sort());
+}
+
+/**
+ * Each test file's run time from a vitest JSON report (`--reporter=json`): its path from `root` (the report's names are
+ * absolute) to its `endTime - startTime` in milliseconds, summed where the report names a file more than once (the story
+ * sweep runs once for each of its parts, each a project). A file whose times are not numbers, or that lies outside `root`,
+ * is left out. No report, or no `testResults` list: an empty map.
+ * @param {unknown} report
+ * @param {string} root
+ * @returns {Map<string, number>}
+ */
+export function fileTimes(report, root) {
+  /** @type {Map<string, number>} */
+  const times = new Map();
+  const results = /** @type {any} */ (report)?.testResults;
+  if (!Array.isArray(results)) return times;
+  for (const r of results) {
+    if (typeof r?.name !== 'string' || typeof r.startTime !== 'number' || typeof r.endTime !== 'number') continue;
+    const rel = path.relative(root, r.name);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    const file = rel.split(path.sep).join('/');
+    times.set(file, (times.get(file) ?? 0) + r.endTime - r.startTime);
+  }
+  return times;
+}
+
+/**
+ * What a vitest file weighs when its group is dealt (#2087): its run time in milliseconds where `times` holds it. A file
+ * the timing left out weighs its test count (`count`, at least 1) times the timed files' mean milliseconds per test, so
+ * the weights stay in one unit. With no file timed, a file weighs its test count, as before the timing (#2055).
+ * @param {string[]} files
+ * @param {Map<string, number>} times
+ * @param {(file: string) => number} count
+ * @returns {(file: string) => number}
+ */
+export function timeWeights(files, times, count) {
+  const timed = files.filter((f) => times.has(f));
+  if (!timed.length) return count;
+  const tests = (f) => Math.max(1, count(f));
+  const perTest = timed.reduce((a, f) => a + /** @type {number} */ (times.get(f)), 0) / timed.reduce((a, f) => a + tests(f), 0);
+  return (f) => (times.has(f) ? /** @type {number} */ (times.get(f)) : perTest * tests(f));
+}
+
+/** The most the timing run may take of the check's minutes; past it, the groups are weighed by test count. */
+export const TIMING_LIMIT_MINUTES = 5;
+const vitestBin = path.join(ROOT, 'node_modules/vitest/vitest.mjs');
+
+/** The most a PR's description may raise the check's limit to (`descriptionLimit`); mutation.yml's timeout holds it plus 10. */
+export const MAX_LIMIT_MINUTES = 45;
+
+/**
+ * The limit a PR's description asks for (#2087): the first line that is exactly `Mutation limit: <N> minutes (<reason>)`,
+ * where N is whole and the reason cites the issue or PR (`#<number>`) where the owner approved it. N is held to
+ * CHECK_LIMIT_MINUTES at least and MAX_LIMIT_MINUTES at most. No such line, or a malformed one: the cap, with no reason;
+ * a line that starts `Mutation limit:` and cannot be read is returned as `malformed`, so the log can show the typo.
+ * The check reads the description when it starts, so the line must be there before the push it is for: an edit runs only
+ * the answers against the saved result.
+ * @param {string | null | undefined} text
+ * @returns {{ minutes: number, reason: string | null, malformed?: string }}
+ */
+export function descriptionLimit(text) {
+  const body = String(text ?? '');
+  const m = /^Mutation limit: (\d+) minutes \(([^()\n]*#\d+[^()\n]*)\)[ \t]*$/m.exec(body);
+  if (!m) {
+    const near = /^Mutation limit:.*$/m.exec(body)?.[0].trim();
+    return near ? { minutes: CHECK_LIMIT_MINUTES, reason: null, malformed: near } : { minutes: CHECK_LIMIT_MINUTES, reason: null };
+  }
+  return { minutes: Math.min(MAX_LIMIT_MINUTES, Math.max(CHECK_LIMIT_MINUTES, Number(m[1]))), reason: m[2].trim() };
 }
 
 /** Why a pick no run tested needs no answer. */
@@ -529,6 +631,52 @@ export const CHECK_LIMIT_MINUTES = 30;
 export function isModuleString(path) {
   if (path.node.type !== 'StringLiteral' && path.node.type !== 'TemplateLiteral') return false;
   return !path.getFunctionParent() && !path.findParent((p) => p.isClassBody());
+}
+
+/**
+ * A pick whose code runs only as its file loads, judged from the source for the node run, whose command runner has no
+ * `ignoreStatic` (#2013): its span lies in no function's body or parameters and no instance field's initializer, and holds
+ * no function, method, accessor, constructor, parameter or instance field (whose code runs later, when a test calls or
+ * constructs it). A flag registry's `flags({...})`
+ * entry is one; a module-level arrow mutated whole is not. Spans in report form (1-based); a `.tsx` file is read as TSX.
+ * @param {string} source
+ * @param {{ file: string, line: number, column: number, endLine: number, endColumn: number }} c
+ * @returns {boolean}
+ */
+export function runsOnlyAsItLoads(source, c) {
+  const sf = parsed(c.file, source);
+  const at = (line, column) => sf.getPositionOfLineAndCharacter(line - 1, column - 1);
+  const start = at(c.line, c.column);
+  const end = at(c.endLine, c.endColumn);
+  /* The innermost node that holds the span. */
+  let node = sf;
+  for (;;) {
+    const inner = node.getChildren(sf).find((k) => k.getStart(sf) <= start && end <= k.end);
+    if (!inner) break;
+    node = inner;
+  }
+  /* What the span covers: the node itself, or (a span over several of its children) those children. */
+  const covered = node.getStart(sf) === start && node.end === end ? [node] : node.getChildren(sf).filter((k) => k.getStart(sf) < end && start < k.end);
+  /* Code that runs later: a function of any kind, a parameter (its default runs at the call) or an instance field (its
+     initializer runs at construction). */
+  const later = (n) => ts.isFunctionLike(n) || ts.isParameter(n) || (ts.isPropertyDeclaration(n) && !isStatic(n));
+  const holdsCode = (n) => later(n) || n.getChildren(sf).some(holdsCode);
+  if (covered.some(holdsCode)) return false;
+  for (let n = node; n.parent; n = n.parent) {
+    const p = n.parent;
+    if (ts.isFunctionLike(p) && (('body' in p && p.body === n) || p.parameters.includes(n))) return false;
+    if (ts.isPropertyDeclaration(p) && p.initializer === n && !isStatic(p)) return false;
+  }
+  return true;
+}
+const isStatic = (n) => n.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword) === true;
+/** The last file `runsOnlyAsItLoads` parsed: a file's picks are judged one after another, so each file is parsed once. */
+let lastParsed = null;
+function parsed(file, source) {
+  if (lastParsed?.file !== file || lastParsed.source !== source) {
+    lastParsed = { file, source, sf: ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS) };
+  }
+  return lastParsed.sf;
 }
 
 /** The instrumenter's ignorer interface: a reason to leave a node's mutants out, or nothing. */
@@ -724,21 +872,29 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
 
 /**
  * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample, static, untested }; `log` receives each line. `sample` is each pick's
- * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted; `untested` is the id of each pick whose every run ended with a problem of its own, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
- * call; `stryker` is the script that runs Stryker (a test's stand-in); `workers` bounds the number of vitest groups;
+ * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted; `untested` is the id of each pick whose every run ended with a problem of its own, sorted. `limitMinutes` is the cap on the whole check (given, it wins; else the description's `descriptionLimit`), counted from the
+ * call; `stryker` is the script that runs Stryker (a test's stand-in); `vitest` is the script that times the vitest files (a test's stand-in); `workers` bounds the number of vitest groups;
  * `cores` and `memoryBytes` are the pool's inputs. `head` is the commit the result is for (default `git rev-parse HEAD` in
  * `root`); `survivorsOut` is a path that, when the check ends with no problem, gets `{ version: 1, head, sample, survivors }`
  * (every survivor's id, answered or not, sorted; a static pick is in `sample` and not in `survivors`) for tools/mutation-answers.mjs's `recheck`; with a problem nothing is written.
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
- *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
+ *   stryker?: string, vitest?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
  *   testBudget?: Partial<{ vitest: number, node: number }>,
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes: givenLimit, head = null, survivorsOut = null, stryker: strykerBin = stryker, vitest: vitestTimer = vitestBin, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
   /* A runner the caller leaves out keeps its default budget, never 0. */
   const testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET, ...givenBudget };
   const startedAt = Date.now();
+  /* A limit given to the check (--limit-minutes) wins; otherwise the description's line, logged with its reason, so a
+     reviewer sees who allowed a raised limit (#2087). */
+  const asked = descriptionLimit(answersText);
+  const limitMinutes = typeof givenLimit === 'number' ? givenLimit : asked.minutes;
+  log(typeof givenLimit === 'number' ? `limit: ${limitMinutes} minutes, given to the check`
+    : asked.reason ? `limit: ${limitMinutes} minutes, from the description: ${asked.reason}`
+      : asked.malformed ? `limit: ${limitMinutes} minutes; the description's line ${JSON.stringify(asked.malformed)} is not \`Mutation limit: <N> minutes (<reason citing #<issue or PR>>)\`, so it was not used`
+        : `limit: ${limitMinutes} minutes`);
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
@@ -798,6 +954,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const seen = new Map();
   /** the picks of each run that left a problem of its own */
   const failed = [];
+  /** the picks the node run was to test that run only as their file loads, so it was not given them */
+  const nodeStatic = [];
   try {
     const byRunner = { vitest: { picked: [], tests: new Set() }, node: { picked: [], tests: new Set() } };
     /* The tests each file has (`testsFor`) decide which runs it is in; the budget then chooses among them, for each runner. */
@@ -806,29 +964,71 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       const mine = picksOf(c.file);
       if (!mine.length) { log(`  ${c.file}: 0 sampled (no mutant to pick on its changed lines; no test is asked for, nothing is run)`); continue; }
       const r = testsFor(c.file, testFiles, read, prTests);
-      const into = [];
-      if (r.vitest.length) into.push('vitest');
-      if (r.node.length || !r.vitest.length) into.push('node');
-      for (const k of into) byRunner[k].picked.push(...mine);
-      found.push({ file: c.file, mine, r });
+      if (r.vitest.length) byRunner.vitest.picked.push(...mine);
+      /* The node run has no ignoreStatic, so a pick that runs only as its file loads is left out of it and read as static
+         from it (`runsOnlyAsItLoads`, #2013): instrumented, a flag registry's line fails a test that reads it as written. */
+      let node = false;
+      if (r.node.length || !r.vitest.length) {
+        const source = read(c.file);
+        const loads = mine.filter((p) => runsOnlyAsItLoads(source, p));
+        nodeStatic.push(...loads);
+        const tested = mine.filter((p) => !loads.includes(p));
+        byRunner.node.picked.push(...tested);
+        node = tested.length > 0;
+      }
+      found.push({ file: c.file, mine, r, node });
     }
     const chosenBy = {};
     for (const k of ['vitest', 'node']) {
-      const lists = found.filter((f) => f.r[k].length || (k === 'node' && !f.r.vitest.length)).map((f) => ({ file: f.file, tests: f.r[k] }));
+      const lists = found.filter((f) => (k === 'node' ? f.node : f.r.vitest.length)).map((f) => ({ file: f.file, tests: f.r[k] }));
       const got = budgetTests(lists, prTests, testBudget[k]);
       chosenBy[k] = new Map(got.map((g) => [g.file, g.tests]));
       for (const g of got) for (const t of g.tests) byRunner[k].tests.add(t);
     }
     for (const f of found) {
       const n = (k) => `${chosenBy[k].get(f.file)?.length ?? 0} of ${f.r[k].length}`;
-      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget`);
+      const loads = nodeStatic.filter((c) => c.file === f.file).length;
+      const left = loads ? `; ${loads} pick(s) that run only as the file loads left out of the node run` : '';
+      /* A file whose every node pick runs only as it loads asks the node run for no test: its node tests are not budgeted out. */
+      if (!f.node && loads) log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s) chosen within the budget, no node test file asked for${left}`);
+      else log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget${left}`);
     }
     for (const k of ['vitest', 'node']) {
-      const all = new Set(found.flatMap((f) => f.r[k]));
+      const all = new Set(found.filter((f) => (k === 'node' ? f.node : true)).flatMap((f) => f.r[k]));
       if (byRunner[k].tests.size < all.size) log(`budget: ${byRunner[k].tests.size} of ${all.size} ${k} test file(s) run (${k.toUpperCase()}_TEST_BUDGET)`);
     }
     /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
-    const groups = vitestGroups([...byRunner.vitest.tests], workers);
+    const vitestTests = [...byRunner.vitest.tests].sort();
+    const count = (t) => testCount(read(t));
+    /* Each file weighs its run time, timed here by one vitest run of the chosen files (#2087). A count leaves out how slow
+       a file's tests are: one that renders the whole Frame runs a hundred times as long a test as one that does not. A
+       table of times kept in the repository would drift, and the PR that makes a file slower is the one it would weigh
+       wrong, so the files are timed as they stand. No timing where each file has a group of its own. */
+    let weigh = count;
+    let timed = false;
+    if (vitestTests.length > Math.max(1, Number.isNaN(workers) ? 1 : Math.floor(workers))) {
+      const minutes = Math.min(TIMING_LIMIT_MINUTES, minutesLeft());
+      const out = path.join(scratch, 'vitest-times.json');
+      const t0 = Date.now();
+      /* vitest reads each file as a filter on paths, so `x.test.ts` also runs `x.test.tsx`: such a file costs its time here
+         and weighs nothing, since only the chosen files are weighed. A failed test still leaves its file's time. */
+      const r = minutes > 0 ? await run(process.execPath, [vitestTimer, 'run', '--reporter=json', `--outputFile=${out}`, ...vitestTests], root, VITEST_ENV, minutes * 60_000) : null;
+      let times = new Map();
+      try { times = fileTimes(JSON.parse(fs.readFileSync(out, 'utf8')), fs.realpathSync(root)); } catch { /* no report: weighed by count below */ }
+      const got = vitestTests.filter((t) => times.has(t)).length;
+      const took = ((Date.now() - t0) / 1000).toFixed(1);
+      if (got) {
+        weigh = timeWeights(vitestTests, times, count);
+        timed = true;
+        log(`timing: ${got} vitest test file(s) timed in ${took} s${got < vitestTests.length ? `; ${vitestTests.length - got} not timed weigh their test count times the mean time per test` : ''}`);
+      } else {
+        const why = !r ? 'no minutes left' : r.error ? r.error.message : `exit ${r.status ?? r.signal}, no times`;
+        log(`timing: no vitest test file timed in ${took} s (${why}); the groups are weighed by each file's test count`);
+      }
+    }
+    const groups = vitestGroups(vitestTests, workers, weigh);
+    const shown = (t) => (timed ? `${(weigh(t) / 1000).toFixed(1)} s` : `${count(t)} test(s)`);
+    groups.forEach((g, i) => log(`  vitest ${i + 1}/${groups.length}: ${g.map((t) => `${t} (${shown(t)})`).join(', ')}`));
     /* A node run, if there is one, takes a process of the pool and runs beside the groups: they share the rest. */
     const hasNode = byRunner.node.picked.length > 0;
     const share = Math.max(1, Math.floor((testProcesses(cores, memoryBytes) - (hasNode ? 1 : 0)) / Math.max(1, groups.length)));
@@ -886,6 +1086,12 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
         seen.get(id).push({ run: entries[i][1].label, loads, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
     });
+    /* The node run lists each pick it was not given as static, as a vitest run with ignoreStatic would. */
+    for (const c of nodeStatic) {
+      const id = pickId(c);
+      if (!seen.has(id)) seen.set(id, []);
+      seen.get(id).push({ run: 'node', loads: true, status: STATIC });
+    }
   } catch (e) {
     problems.push(e.message);
   } finally {
@@ -934,6 +1140,7 @@ export function parseArgs(argv) {
   let base = null;
   let answersFile = null;
   let limitMinutes = CHECK_LIMIT_MINUTES;
+  let limitGiven = false;
   let head = null;
   let survivorsOut = null;
   for (let i = 0; i < argv.length; i++) {
@@ -950,11 +1157,12 @@ export function parseArgs(argv) {
       const v = a === '--limit-minutes' ? argv[++i] : a.slice(16);
       if (typeof v !== 'string' || !/^\d+(?:\.\d+)?$/.test(v)) throw new Error(`--limit-minutes takes a number of minutes (got ${JSON.stringify(v ?? null)})`);
       limitMinutes = Number(v);
+      limitGiven = true;
     }
     else throw new Error(`unknown argument ${a}`);
   }
   if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>] [--head <sha>] [--survivors-out <file>]');
-  return { base, answersFile, limitMinutes, head, survivorsOut };
+  return { base, answersFile, limitMinutes, limitGiven, head, survivorsOut };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -970,6 +1178,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   process.on('SIGINT', () => leave(130));
   process.on('SIGTERM', () => leave(143));
   process.on('SIGHUP', () => leave(129));
-  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), limitMinutes: args.limitMinutes, ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
+  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), ...(args.limitGiven ? { limitMinutes: args.limitMinutes } : {}), ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
   process.exit(r.ok ? 0 : 1);
 }

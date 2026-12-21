@@ -6,6 +6,7 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { themePreviewPlugin } from './tools/theme-preview.mjs';
+import { pixelArtPlugin } from './tools/pixel-art.mjs';
 import RoundRobinSequencer from './tools/vitest-sequencer.ts';
 
 /**
@@ -22,7 +23,7 @@ const A11Y_SWEEP = 'web/a11y.test.tsx';
 const env = { TZ: 'America/Los_Angeles' };
 
 export default defineConfig({
-  plugins: [themePreviewPlugin(), react()],
+  plugins: [themePreviewPlugin(), pixelArtPlugin(), react()],
   test: {
     environment: 'jsdom',
     setupFiles: ['web/test-setup.ts'],

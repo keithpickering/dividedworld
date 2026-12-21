@@ -9044,11 +9044,27 @@ describe('a Mod posts its visit\'s outcomes', () => {
     const before = (await w.postsIn()).length;
     expect(await w.fake.intercept(w.anaFace, w.visit, 'b')).toMatchObject({ ok: true, value: { succeeded: false } });
     expect(await w.postsIn()).toHaveLength(before);
-    expect(await w.fake.intercept(w.anaHeel, w.visit, 'a')).toMatchObject({ ok: true, value: { succeeded: true } });
+    w.fake.signInAs(w.bo);
+    expect(await w.fake.intercept(w.boFace, w.visit, 'a')).toMatchObject({ ok: true, value: { succeeded: true } });
     expect(await w.postsIn()).toHaveLength(before);
     const story = await w.fake.visitStory(w.thread, w.visit, w.opener);
     expect(story.end?.outcome).toBe('intercepted');
     expect(story.outcomePosts).toEqual([]);
+  });
+
+  test('a quiz is one try for each player: another mask of the same account is refused, another account is not', async () => {
+    const w = setup({ kind: 'quiz', question: 'Q?', choices: ['a', 'b'], answer: 'a' });
+    expect(await w.fake.intercept(w.anaFace, w.visit, 'b')).toMatchObject({ ok: true, value: { succeeded: false } });
+    expect(await w.fake.intercept(w.anaFace, w.visit, 'a')).toEqual({ ok: false, error: 'this character has already tried this visit' });
+    expect(await w.fake.intercept(w.anaHeel, w.visit, 'a')).toEqual({ ok: false, error: 'you\'ve already answered this quiz with one of your characters' });
+    expect((await w.fake.visitStory(w.thread, w.visit, w.opener)).attempts).toHaveLength(1);
+  });
+
+  test('another account still gets its own try at a quiz the first account got wrong', async () => {
+    const w = setup({ kind: 'quiz', question: 'Q?', choices: ['a', 'b'], answer: 'a' });
+    expect(await w.fake.intercept(w.anaFace, w.visit, 'b')).toMatchObject({ ok: true, value: { succeeded: false } });
+    w.fake.signInAs(w.bo);
+    expect(await w.fake.intercept(w.boFace, w.visit, 'a')).toMatchObject({ ok: true, value: { succeeded: true } });
   });
 
   test('a filing posts its line once, quoting the visited post, and the story and the page name it', async () => {

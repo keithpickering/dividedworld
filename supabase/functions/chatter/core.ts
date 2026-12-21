@@ -528,10 +528,10 @@ function namesOf(faces: Record<string, { name: string; pronouns: PronounSet | nu
   return (id) => { const f = faces[id]; return f ? taggedName(clip(f.name, 60), pronounsOr(f.pronouns, instanceSet)) : 'a character'; };
 }
 
-/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. */
-function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts):
+/** An answer repaired under the validator rule: the answer and every trim made, or why it could not be repaired (the predicate and path that failed) with the trims made before it. `wordsMost` is the persona's own most characters of a reply (`Persona.length.most`), where it has one. */
+function repairAnswer(raw: unknown, settings: Instance['settings'], askedTitle: boolean, offered: readonly OfferedCard[], ruling?: RulingFacts, wordsMost?: number):
   { ok: true; answer: ChatterAnswer; trims: Trim[] } | { ok: false; why: string; trims: readonly Trim[] } {
-  const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}) });
+  const repaired = repairChatter(raw, { postMaxLength: settings.postMaxLength, titleMaxLength: settings.titleMaxLength, askedTitle, offered, ...(ruling ? { ruling } : {}), ...(wordsMost !== undefined ? { wordsMost } : {}) });
   if (!repaired.ok) return { ok: false, why: `the answer failed ${repaired.predicate} at ${repaired.path || 'the top'}`, trims: repaired.trims };
   return { ok: true, answer: repaired.answer, trims: [...repaired.trims] };
 }
@@ -799,7 +799,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
           premise: ruling ? STAFF_TURN_PREMISE : TURN_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title: pooled.title, read,
           trigger: 'answered', record: extra.record, points: extra.points, now,
           // A turn offers no card: the ceiling counts characters and nothing else.
-          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(ruling ? { ruling: ruling.words } : {}),
+          offeredCards: [], startThread: false, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}), ...(ruling ? { ruling: ruling.words } : {}),
         });
         const out = await sender.models.chat({
           duty: 'conversation', tier: DUTY_SPECS.conversation.tier, staff: planned.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
@@ -819,7 +819,7 @@ async function oneTurn(r: TurnRun): Promise<TurnRecord> {
       return fail('failed', sender.answered() > 0, said(e), answers, [], sender.answered());
     }
 
-    const repaired = repairAnswer(raw, settings, false, [], ruling?.facts);
+    const repaired = repairAnswer(raw, settings, false, [], ruling?.facts, persona.length?.most);
     if (!repaired.ok) return fail('rejected', true, repaired.why, answers, repaired.trims);
     const { answer, trims } = repaired;
 
@@ -952,7 +952,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
         const frame = chatterPrompt({
           premise: POOL_PREMISE, persona, callerKey: persona.key, office: r.office, offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds, takesACard: persona.takesACard, see: seeOf(tuned, now), title, read,
           record: extra?.record ?? null, points, now,
-          trigger: p.trigger, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet),
+          trigger: p.trigger, subject: p.subject && faces[p.subject] ? p.subject : null, offeredCards: offered, startThread: startsThread, spinning: spins, limits, names: namesOf(faces, instanceSet), ...(persona.length ? { length: persona.length } : {}),
         });
         const out = await sender.models.chat({
           duty: 'chatter', tier: DUTY_SPECS.chatter.tier, staff: p.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
@@ -965,7 +965,7 @@ async function onePick(r: PickRun): Promise<PickRecord> {
       return fail(e instanceof AnswerRejected ? 'rejected' : 'failed', said(e), []);
     }
 
-    const repaired = repairAnswer(raw, settings, startsThread, offered);
+    const repaired = repairAnswer(raw, settings, startsThread, offered, undefined, persona.length?.most);
     if (!repaired.ok) return fail('rejected', repaired.why, repaired.trims);
     const { answer, trims } = repaired;
 
@@ -1170,7 +1170,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     const frame = chatterPrompt({
       premise: POOL_PREMISE, persona, callerKey: persona.key, office: isPosting(office) ? office : 'member', offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds,
       takesACard: persona.takesACard, see: seeOf(tuned, now), title: null, read: null, record: null, points, now, trigger: 'named', subject: null, offeredCards: [], startThread: true, limits,
-      names: namesOf(faces, instanceSet), pitch: facts,
+      names: namesOf(faces, instanceSet), pitch: facts, ...(persona.length ? { length: persona.length } : {}),
     });
     let raw: unknown;
     try {

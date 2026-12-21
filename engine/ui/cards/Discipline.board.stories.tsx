@@ -96,7 +96,7 @@ function Opened({ scene }: { readonly scene: Scene }) {
     if (run.stage === 1) {
       if (!document.querySelector('.kb-lens')) return false;
       const tabs = [...document.querySelectorAll<HTMLElement>('.kb-lens [role="tab"]')];
-      const tab = tabs.find((t) => (t.getAttribute('aria-label') ?? t.textContent) === name);
+      const tab = tabs.find((t) => (t.getAttribute('aria-label') ?? t.querySelector('.kb-lens-tab-name')?.textContent) === name);
       if (tabs.length > 0 && !tab) return false;
       if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
       run.stage = 2;

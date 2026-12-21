@@ -37,6 +37,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund
+      # The film camera's headless shell (tools/hype/camera.mjs findHeadlessShell), and the shell alone: a test of the
+      # deck's score films a real page with it (tools/deck/score.acceptance.test.ts, Task 3 of
+      # docs/plans/2026-12-21-effects-deck-plan.md), and test:engine runs that test on the head. Without it the test fails
+      # naming the folders it searched; it is never skipped.
+      - run: npx playwright install --with-deps --only-shell chromium
       # A migration this PR adds is numbered above the newest its base has (tools/check-migration-order.mjs). The
       # base is fetched when the step runs, not when the PR was opened, so a base that moved since is compared as it
       # is now; head is the PR's merge ref as checked out. A merge made after main moved is the case this step cannot

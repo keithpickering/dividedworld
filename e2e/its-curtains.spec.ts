@@ -384,10 +384,17 @@ test("As it landed for a play under a curtain shows the curtain at row level, an
   expect(Math.abs(c.x - rect.x) <= 1 && Math.abs(c.width - rect.width) <= 1, "and spans the row's width, the postbit's column too").toBe(true);
   expect(await topAtMiddle(page)).toMatchObject({ curtain: true, inPost: false });
   expect(await grid.evaluate((el) => [...el.children].filter((k) => !k.classList.contains('kb-row-cover')).every((k) => k.hasAttribute('inert'))), "everything of the moment's row is inert").toBe(true);
-  /* Opening it is the moment's own: the moment's words show, with the tag and its Back to now. */
+  /* The plate stands above the row, outside the cover: its Back to now is reachable with the curtain shut (docs/plans/2026-12-19-moment-plate-design.md, 2.1), pressable at its own center and under no inert ancestor. */
+  const back = post.getByRole('button', { name: 'Back to now', exact: true });
+  await expect(back).toBeVisible();
+  expect(await back.evaluate((b) => {
+    const r = b.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return (hit === b || b.contains(hit)) && b.closest('[inert]') === null;
+  }), "Back to now is pressable with the curtain shut").toBe(true);
+  /* Opening the curtain is the moment's own: the moment's words show, and the plate is where it was. */
   await curtain(page).click({ position: { x: 40, y: 80 } });
   await expect(page.locator('.kb-row-cover')).toHaveCount(0, { timeout: 5000 });
-  const back = post.getByRole('button', { name: 'Back to now', exact: true });
   await expect(back).toBeVisible();
   await back.click();
   await expect(post.locator('.kb-moment')).toHaveCount(0);

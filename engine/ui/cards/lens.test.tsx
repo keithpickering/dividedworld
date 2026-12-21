@@ -7,7 +7,9 @@
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { WindowCtx } from '../frame/window.tsx';
+import type { WindowState } from '../frame/window-state.ts';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import { dayAndTime } from '../characters/format.ts';
@@ -22,10 +24,11 @@ import { PostMarks } from './Marks.tsx';
 import { endedWords, endsWords, openedWords, UNTAKEN_STATE } from './marks.ts';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine } from '../reactions/mine.ts';
-import { fadeOf, Lens, LensProvider, moreBelow, scrolledPast, useLensFor, useLensStore } from './Lens.tsx';
+import { fadeOf, showAll, Lens, LensProvider, moreBelow, scrolledPast, useLensFor, useLensStore } from './Lens.tsx';
 import lensCss from './lens.css?raw';
 import type { CardUi, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { usePlayer } from '../player.tsx';
 import { glassInk } from './ink.ts';
 
 /* These tests close a Lens and open another in the same step and look at the one page that results, as under Off: at full motion the closed one stays, inert, until its exit ends (glass/layer.test.tsx). */
@@ -119,6 +122,9 @@ const pageAll = async () => {
     await waitFor(() => expect(button()?.getAttribute('aria-busy') ?? null).toBeNull());
   }
 };
+/* A tile's children as the stack it holds: each element by its first class, and any text beside them as 'text'. */
+const stackOf = (tile: HTMLElement) =>
+  [...tile.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? 'text' : (n as Element).classList[0]));
 const rows = () => [...lens().querySelectorAll<HTMLElement>('[data-kb-play]')].map((r) => r.getAttribute('data-kb-play')!);
 /**
  * A post's Lens off the thread page, where Go to post leads somewhere (a spun thread's ORIGIN box, the board index): the strip with a `to`, over a store of
@@ -885,7 +891,7 @@ describe('the tablist', () => {
 });
 
 describe("the Lens draws its tabs, its All button, its fold and its tiles on the glass's faces", () => {
-  test('each tab keeps its tab role and wears the tab face and the lit state, and only the open one has the bar', async () => {
+  test('each tab keeps its tab role and wears a mark-like tile and the lit state, and only the open one has the bar', async () => {
     width(false);
     const w = world();
     w.play('k2');
@@ -894,7 +900,9 @@ describe("the Lens draws its tabs, its All button, its fold and its tiles on the
     const tabs = within(lens()).getAllByRole('tab');
     expect(tabs.length).toBeGreaterThan(0);
     for (const t of tabs) {
-      expect(t).toHaveClass('kb-glass-tab', 'kb-glass-lit', 'kb-glass-skew');
+      /* A tab is a mark-like tile on the lit state, never a mark (the strip and a takeback find marks by that class) and no longer the glass's tab face. */
+      expect(t).toHaveClass('kb-lens-tab', 'kb-meta-tile', 'kb-glass-lit');
+      expect(t).not.toHaveClass('kb-mark', 'kb-glass-tab');
       expect(t.querySelector('.kb-glass-tab-bar') !== null).toBe(t.getAttribute('aria-selected') === 'true');
     }
     expect(tab('Card 2').querySelector('.kb-glass-tab-bar')).toHaveAttribute('aria-hidden', 'true');
@@ -1048,6 +1056,25 @@ describe('the page\'s one Lens', () => {
     expect(grab.get()).toBeNull();
   });
 
+  test('the window going away closes it, and it stays shut when the window is back', () => {
+    let grab!: ReturnType<typeof useLensStore>;
+    let setWindow!: (s: WindowState) => void;
+    function Probe() { grab = useLensStore(); return null; }
+    function Host() {
+      const [state, set] = useState<WindowState>('open');
+      setWindow = set;
+      const value = useMemo(() => ({ state, send: () => {} }), [state]);
+      return <WindowCtx.Provider value={value}><LensProvider><Probe /></LensProvider></WindowCtx.Provider>;
+    }
+    render(<Host />);
+    grab.toggle({ owner: 'a', card: 'k1', opener: document.body });
+    expect(grab.get()?.card).toBe('k1');
+    act(() => setWindow('minimized'));
+    expect(grab.get()).toBeNull();
+    act(() => setWindow('open'));
+    expect(grab.get()).toBeNull();
+  });
+
   test('opening a Lens wakes the strip that owns it and no other', () => {
     const renders = { a: 0, b: 0 };
     let grab!: ReturnType<typeof useLensStore>;
@@ -1106,7 +1133,9 @@ describe('As it landed', () => {
     return { w, k1, k1b };
   }
   const landedButton = (play: Id) => within(lens().querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!).getByRole('button', { name: 'As it landed' });
+  /* The plate (a group) and the moment's own content, which the plate no longer wraps (docs/plans/2026-12-19-moment-plate-plan.md, Task 3). */
   const frame = async () => within(await article(2)).findByRole('group', { name: /^As it landed/u });
+  const content = async () => { await frame(); return (await article(2)).querySelector<HTMLElement>('.kb-moment')!; };
 
   test('draws the moment\'s version in place of the live body, still, inside the takeover\'s lift', async () => {
     const { k1b } = await landed();
@@ -1115,7 +1144,8 @@ describe('As it landed', () => {
     await userEvent.click(button);
     expect(button).toHaveAttribute('aria-pressed', 'true');
     const post = await article(2);
-    const box = await frame();
+    const plate = await frame();
+    const box = await content();
     expect(box.closest('[data-kb-lift]')).not.toBeNull();
     /* The words as they read then, and the wash as it was saved then: the first layer at 40%, the second as it landed. */
     expect(within(box).getByText('post 2')).toBeInTheDocument();
@@ -1125,7 +1155,9 @@ describe('As it landed', () => {
     expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-still', 'false');
     expect(post.querySelector('[data-kb-washy="live"]')).toBeNull();
     /* The tag, and the card's own words, which are the Lens's now (the moment's view reaches the strip). */
-    expect(within(box).getByText(/^As it landed/u)).toBeInTheDocument();
+    expect(within(plate).getByText(/^As it landed/u)).toBeInTheDocument();
+    expect(plate).toHaveClass('kb-moment-plate');
+    expect(box.querySelector('.kb-moment-tag, .kb-moment-list')).toBeNull();
     expect(await within(lens()).findByText('washed 0.4, 0')).toBeInTheDocument();
     /* Pressed again, it is gone. */
     await userEvent.click(button);
@@ -1190,11 +1222,12 @@ describe('As it landed', () => {
   test("after Reset the Lens still shows the moment's view and its control still works, the live view absent; Back to now brings the live view back", async () => {
     const { k1b } = await landed(undefined, voiced);
     await userEvent.click(landedButton(k1b));
-    const box = await frame();
+    const plate = await frame();
+    const box = await content();
     expect(await within(lens()).findByText('moment view')).toBeInTheDocument();
     pressed.moment.mockClear();
-    await userEvent.click(within(box).getByRole('button', { name: 'Reset' }));
-    await waitFor(() => expect(box.querySelector('[data-kb-voiced]')).toHaveAttribute('data-kb-voiced', 'moment'));
+    await userEvent.click(within(plate).getByRole('button', { name: 'Reset' }));
+    await waitFor(async () => expect((await content()).querySelector('[data-kb-voiced]')).toHaveAttribute('data-kb-voiced', 'moment'));
     expect(await within(lens()).findByText('moment view')).toBeInTheDocument();
     expect(within(lens()).queryByText('live view')).toBeNull();
     await userEvent.click(within(lens()).getByRole('button', { name: 'moment press' }));
@@ -1207,9 +1240,80 @@ describe('As it landed', () => {
   test('a moment taken before Card 2 names nothing of it, and one taken over Card 1 lists what else was there', async () => {
     const { k1 } = await landed();
     await userEvent.click(landedButton(k1));
-    const box = await frame();
-    expect(within(box).queryByText(/Also on the post then/u)).toBeNull();
+    const plate = await frame();
+    const box = await content();
+    expect(within(plate).queryByText(/Also on the post then/u)).toBeNull();
+    expect(lens().querySelector('.kb-lens-then')).toBeNull();
     await waitFor(() => expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0'));
+  });
+
+  /* The moment's own lines stand in the play's row under its pressed As it landed (docs/plans/2026-12-19-moment-plate-plan.md, Task 3), where the plate leaves them to the Lens. */
+  const thenLines = (play: Id) => [...lens().querySelectorAll(`[data-kb-play="${play}"] .kb-lens-then .kb-lens-note`)].map((p) => p.textContent);
+
+  test('under the pressed tile the row says what else was on the post then, and nothing before it is pressed', async () => {
+    const { k1b } = await landed((w) => { w.play('k3'); });
+    expect(thenLines(k1b)).toEqual([]);
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    expect(thenLines(k1b)).toEqual(['Also on the post then: Card 3']);
+    expect(lens().querySelectorAll('.kb-lens-then')).toHaveLength(1);
+    /* It spans the row's foot: the foot's last item, after the buttons, so Return to present, Take back and Go to post keep their line. */
+    const foot = lens().querySelector(`[data-kb-play="${k1b}"] .kb-lens-row-foot`)!;
+    expect(foot.lastElementChild).toBe(lens().querySelector('.kb-lens-then'));
+    expect(lens().textContent).not.toMatch(/Nothing you do to this post is saved/u);
+    await userEvent.click(landedButton(k1b));
+    expect(lens().querySelector('.kb-lens-then')).toBeNull();
+  });
+
+  test('a moment with nothing else to say draws no lines and no box', async () => {
+    const { k1 } = await landed();
+    await userEvent.click(landedButton(k1));
+    await frame();
+    expect(lens().querySelector('.kb-lens-then')).toBeNull();
+  });
+
+  test("a moment that was not recorded says that what else was on the post then wasn't", async () => {
+    const { w, k1b } = await landed((x) => { x.play('k3'); });
+    const real = w.fake.playMoment.bind(w.fake);
+    vi.spyOn(w.fake, 'playMoment').mockImplementation(async (id) => { const m = await real(id); return m === null ? m : { ...m, recorded: false }; });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    expect(thenLines(k1b)).toEqual(['Also on the post then: Card 3', "What else was on the post then wasn't recorded."]);
+  });
+
+  test('what became of the play itself is its own line, and ends with one full stop', async () => {
+    const { w, k1b } = await landed();
+    const real = w.fake.playMoment.bind(w.fake);
+    vi.spyOn(w.fake, 'playMoment').mockImplementation(async (id) => {
+      const m = await real(id);
+      if (m === null) return m;
+      const [first, ...rest] = m.layers;
+      const caught = { ...first!, act: { ...first!.act, payload: { ...first!.act.payload, caught: 'set-1' }, currentPayload: { ...first!.act.payload, caught: 'set-1' } } };
+      const spring = { act: { ...first!.act, id: 'spring-1', kind: 'spring' as const, payload: { card: 'k3', trigger: 'cast', outcome: { do: 'nullify' }, set: 'set-1', by: first!.act.id, caught: first!.act.id }, currentPayload: {} }, state: null };
+      return { ...m, layers: [caught, ...rest, spring] };
+    });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    const own = thenLines(k1b);
+    expect(own).toEqual(['Caught by Card 3.']);
+    expect(own[0]!.match(/\./gu)).toHaveLength(1);
+  });
+
+  test('two cards on the post then are named in one line, joined by a comma', async () => {
+    const { k1b } = await landed((w) => { w.play('k3'); w.fake.seed.set(w.spritey, w.second, 'k2', { at: w.fake.clock.now() }); });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    const lines = thenLines(k1b);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^Also on the post then: (Card 3, a card set face down|a card set face down, Card 3)$/u);
+  });
+
+  test('a card set face down is named as one, and nothing of its card is read', async () => {
+    const { k1b } = await landed((w) => { w.fake.seed.set(w.spritey, w.second, 'k2', { at: w.fake.clock.now() }); });
+    await userEvent.click(landedButton(k1b));
+    await frame();
+    expect(thenLines(k1b)).toEqual(['Also on the post then: a card set face down']);
+    expect(lens().querySelector('.kb-lens-then')!.textContent).not.toMatch(/Card 2/u);
   });
 
   test('Esc, the ×, another post\'s Lens and Back to now each bring the live body back', async () => {
@@ -1244,7 +1348,8 @@ describe('As it landed', () => {
   test('while a moment shows, the marks stay pressable and no stroke reaches the live effect', async () => {
     const { k1b } = await landed();
     await userEvent.click(landedButton(k1b));
-    const box = await frame();
+    await frame();
+    const box = await content();
     fireEvent.pointerDown(box.querySelector('[data-kb-washy]')!);
     fireEvent.pointerDown(within(box).getByText('post 2'));
     expect(strokes).not.toHaveBeenCalled();
@@ -1264,10 +1369,21 @@ describe('As it landed', () => {
     expect(within(await article(2)).queryByRole('group', { name: /^As it landed/u })).toBeNull();
     expect(screen.queryByText('Loading the moment…')).toBeNull();
     await act(async () => { release(); });
-    const box = await frame();
+    const plate = await frame();
+    const box = await content();
     expect(box.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(plate.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(box).queryByText(/Loading/u)).toBeNull();
     expect(landedButton(k1b)).not.toHaveAttribute('aria-busy');
+  });
+
+  test('As it landed holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
+    const { w, k1b } = await landed();
+    vi.spyOn(w.fake, 'playMoment').mockImplementationOnce(() => new Promise(() => {}));
+    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    await userEvent.click(landedButton(k1b));
+    expect(landedButton(k1b)).toHaveAttribute('aria-busy', 'true');
+    expect(stackOf(landedButton(k1b))).toEqual(['kb-kit-tile-label', 'kb-spinner']);
   });
 
   test('a moment that does not load shows nothing in the post and says so plainly under the button, which is pressed again to ask again', async () => {
@@ -1278,7 +1394,8 @@ describe('As it landed', () => {
     expect(within(await article(2)).queryByRole('group', { name: /^As it landed/u })).toBeNull();
     expect(landedButton(k1b)).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(landedButton(k1b));
-    expect(await within(await frame()).findByText('post 2')).toBeInTheDocument();
+    await frame();
+    expect(await within(await content()).findByText('post 2')).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(2);
     /* The note clears in its own state update, which can land after the frame shows. */
     await waitFor(() => expect(within(lens()).queryByText('That didn\u2019t load. Try again.')).toBeNull());
@@ -1303,7 +1420,8 @@ describe('As it landed', () => {
     await userEvent.click(landedButton(k1b));
     await userEvent.click(landedButton(k1b));
     await act(async () => { answer(await real(k1b)); });
-    expect(await within(await frame()).findByText('post 2')).toBeInTheDocument();
+    await frame();
+    expect(await within(await content()).findByText('post 2')).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(1);
   });
 
@@ -1707,6 +1825,49 @@ describe('a visit\'s tab', () => {
     await waitFor(() => expect(open).toHaveFocus());
   });
 
+  /** Lays the tab row out wider than its box (jsdom lays nothing out), so the bar offers All. */
+  const crowd = (l: HTMLElement) => {
+    const row = within(l).getByRole('tablist');
+    Object.defineProperty(row, 'clientWidth', { configurable: true, value: 330 });
+    Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 700 });
+    fireEvent.scroll(row);
+  };
+
+  /* #2123: a tab whose read is out does not read again on a press, but the press still closes the grid over the panel. */
+  test('pressing the visit\'s tab while its read is out and the grid is open hides the grid; the read then lands on the visit', async () => {
+    const w = visited();
+    const l = await onCardTab(w);
+    let release!: () => void;
+    const real = w.fake.visitStory.bind(w.fake);
+    const story = vi.spyOn(w.fake, 'visitStory').mockImplementationOnce((...args) => new Promise((resolve) => { release = () => resolve(real(...args)); }));
+    await userEvent.click(within(l).getByRole('tab', { name: 'On a visit' }));
+    expect(within(l).getByRole('tab', { name: 'On a visit' })).toHaveAttribute('aria-busy', 'true');
+    crowd(l);
+    await userEvent.click(await within(l).findByRole('button', { name: 'All 2' }));
+    expect(l.querySelector('.kb-lens-kinds')).not.toBeNull();
+    await userEvent.click(within(l).getByRole('tab', { name: 'On a visit' }));
+    expect(l.querySelector('.kb-lens-kinds')).toBeNull();
+    expect(within(l).getByRole('button', { name: 'All 2' })).toHaveAttribute('aria-expanded', 'false');
+    expect(story).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
+    await waitFor(() => expect(within(l).getByRole('tab', { name: 'On a visit' })).toHaveAttribute('aria-selected', 'true'));
+    expect(l.querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', within(l).getByRole('tab', { name: 'On a visit' }).id);
+  });
+
+  test('a tab pressed while the grid is open whose read fails hides the grid, says so, and leaves the open tab\'s panel', async () => {
+    const w = visited();
+    const l = await onCardTab(w);
+    vi.spyOn(w.fake, 'visitStory').mockRejectedValueOnce(new Error('offline'));
+    crowd(l);
+    await userEvent.click(await within(l).findByRole('button', { name: 'All 2' }));
+    await userEvent.click(within(l).getByRole('tab', { name: 'On a visit' }));
+    expect(await within(l).findByText('That didn\u2019t load. Try again.')).toBeInTheDocument();
+    expect(l.querySelector('.kb-lens-kinds')).toBeNull();
+    const open = within(l).getByRole('tab', { name: 'Card 1' });
+    expect(open).toHaveAttribute('aria-selected', 'true');
+    expect(l.querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', open.id);
+  });
+
   test('pressing another tab while the visit is read does not take the reader back when it lands', async () => {
     const w = visited();
     const l = await onCardTab(w);
@@ -1800,7 +1961,7 @@ describe('a visit\'s tab', () => {
       const choices = within(group).getAllByRole('button');
       expect(choices.map((c) => c.textContent)).toEqual(['Form 1-A', 'Form 0', 'Form 27-B/6']);
       for (const c of choices) expect(c).toHaveClass('kb-visit-choice', 'kb-kit-tile', 'kb-glass-lit');
-      expect(l).toHaveTextContent('One try for Pipewrench. An answer other than The Clerk\'s, and The Clerk visits Pipewrench\'s next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.');
+      expect(l).toHaveTextContent('One try, for whichever of your masks answers first. An answer other than The Clerk\'s, and The Clerk visits Pipewrench\'s next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.');
       expect(within(l).getByRole('status')).toBeEmptyDOMElement();
     });
 
@@ -1850,6 +2011,56 @@ describe('a visit\'s tab', () => {
       await userEvent.click(within(l).getByRole('button', { name: 'Form 0' }));
       expect((await w.fake.visitStory(w.thread, w.visit, w.second)).attempts).toHaveLength(1);
       expect(within(visitLens()).getByRole('tab', { name: 'On a visit' })).toBeInTheDocument();
+    });
+
+    test('a quiz is one try for the player: when another of their masks answered, the answers are shut and the status line says which', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      const other = w.fake.seed.character(w.me, 'Second Mask', 'face');
+      expect(await w.fake.intercept(other, w.visit, 'Form 1-A')).toMatchObject({ ok: true, value: { succeeded: false } });
+      openVisit(w);
+      const l = await press(w);
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(l).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      expect(within(l).getByRole('button', { name: 'Form 1-A' })).toHaveAttribute('aria-pressed', 'true');
+      expect(within(l).getByRole('status')).toHaveTextContent('You already answered this quiz with Second Mask.');
+      await userEvent.click(within(l).getByRole('button', { name: 'Form 0' }));
+      expect((await w.fake.visitStory(w.thread, w.visit, w.second)).attempts).toHaveLength(1);
+    });
+
+    test('a quiz is one try for the player: a wrong try sent from this panel keeps the answers shut for the player\'s other mask when the story cannot be read again', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      const otherMask = w.fake.seed.character(w.me, 'Second Mask', 'face');
+      const real = w.fake.visitStory.bind(w.fake);
+      let reads = 0;
+      w.fake.visitStory = async (...a) => { if (++reads > 1) throw new Error('offline'); return real(...a); };
+      let swap!: (id: Id) => void;
+      const Probe = () => { swap = usePlayer().setHudCharacter; return null; };
+      renderIn(w.fake, <><Probe /><LoadedThread thread={w.thread} /></>, { path: `/t/${w.thread}`, instance, cards, copy: { modRole: 'A Moderator' } });
+      const l = await press(w);
+      await tabTo(within(l).getByRole('button', { name: 'Form 1-A' }));
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(within(l).getByRole('status')).toHaveTextContent('That was not the answer'));
+      await waitFor(() => expect(within(l).getByRole('button', { name: 'Form 0' })).toHaveAttribute('aria-disabled', 'true'));
+      /* Only the panel's own record of the try says Pipewrench answered: the reread failed. The HUD turns to the other mask. */
+      expect(reads).toBeGreaterThan(1);
+      act(() => swap(otherMask));
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(l).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      expect(within(l).getByRole('button', { name: 'Form 1-A' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(within(l).getByRole('button', { name: 'Form 0' }));
+      expect((await real(w.thread, w.visit, w.second)).attempts).toHaveLength(1);
+    });
+
+    test('a quiz another player\'s mask answered is still open to this one', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      w.fake.signInAs(w.thirdAccount);
+      expect(await w.fake.intercept(w.gloomba, w.visit, 'Form 1-A')).toMatchObject({ ok: true });
+      w.fake.signInAs(w.me);
+      openVisit(w);
+      const l = await press(w);
+      expect(within(l).getByRole('button', { name: 'Form 0' })).not.toHaveAttribute('aria-disabled');
+      expect(within(l).getByRole('status')).toBeEmptyDOMElement();
     });
 
     test('a try the server took is spent here even when the story cannot be read again, and a right one ends the visit', async () => {
@@ -2086,7 +2297,7 @@ describe('a visit\'s tab', () => {
       await userEvent.keyboard('{Enter}');
       /* The post provides AppealCtx (Task 13): the same panel moves to the Appeal form, whose tab takes the focus. */
       const form = await screen.findByRole('dialog', { name: 'Appeal on this post' });
-      expect(within(form).getByRole('tab', { name: 'Appeal' })).toHaveFocus();
+      expect(within(form).getByRole('region', { name: 'Appeal' })).toHaveFocus();
       expect(within(form).getByRole('form', { name: 'Appeal' })).toBeInTheDocument();
       void inf;
     });
@@ -2368,12 +2579,13 @@ const ruleOf = (selector: string): string => {
 };
 
 describe('the tabs', () => {
-  test('the open tab is in the card\'s ink with the glass\'s bar, never a fill, and the others are the plain tab face', () => {
+  test('the open tab is filled with the soft step of its ink over the field (an open mark\'s is 22%), and the others are the mark\'s tile and its own border and fill', () => {
     const open = ruleOf('.kb-lens-tab[aria-selected="true"]');
-    expect(open).toMatch(/color:\s*var\(--kb-lens-ink-text\)/u);
-    expect(open).not.toMatch(/background|border/u);
-    const rest = ruleOf('.kb-glass-tab.kb-lens-tab');
+    expect(open).toMatch(/background:\s*color-mix\(in srgb, var\(--kb-mark-ink, var\(--kb-mark-line\)\) var\(--kb-glass-strength-soft\), var\(--kb-glass-field\)\)/u);
+    const rest = ruleOf('.kb-lens-tab.kb-meta-tile');
     expect(rest).not.toMatch(/background|border/u);
+    expect(rest).toMatch(/height:\s*44px/u);
+    expect(rest).toMatch(/min-width:\s*52px/u);
   });
 
   test('the open All button keeps the card\'s ink on the lit tint (the open tab\'s is held in the test above)', () => {
@@ -2428,6 +2640,15 @@ describe('the tabs', () => {
     row.scrollLeft = 150;
     fireEvent.scroll(row);
     expect(strip).toHaveAttribute('data-kb-fade', 'both');
+  });
+
+  test('showAll: the row overflows when its content is over the width it would have with All gone, so All holds no more than it frees', () => {
+    /* All is gone: the row's own width. */
+    expect(showAll({ clientWidth: 400, scrollWidth: 400 }, 0)).toBe(false);
+    expect(showAll({ clientWidth: 330, scrollWidth: 700 }, 0)).toBe(true);
+    /* All is drawn and has narrowed the row by 90: tabs that fit in 400 without it are not an overflow. */
+    expect(showAll({ clientWidth: 310, scrollWidth: 400 }, 90)).toBe(false);
+    expect(showAll({ clientWidth: 310, scrollWidth: 401 }, 90)).toBe(true);
   });
 });
 
@@ -2725,6 +2946,19 @@ describe('taking a back back', () => {
     await userEvent.click(take);
     expect(take).toHaveAttribute('aria-busy', 'true');
     await act(async () => { release(); });
+  });
+
+  test('Take back holds its label and its loader in one stack, at rest and busy alike, with no text beside the loader', async () => {
+    width(false);
+    const w = mine();
+    vi.spyOn(w.fake, 'takeBack').mockImplementation(() => new Promise(() => {}));
+    open(w);
+    await openBack(4);
+    const take = takeButton()!;
+    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
+    await userEvent.click(take);
+    expect(take).toHaveAttribute('aria-busy', 'true');
+    expect(stackOf(take)).toEqual(['kb-kit-tile-label', 'kb-spinner']);
   });
 
   test('says the refusal in plain words, and stays open', async () => {
@@ -3456,7 +3690,7 @@ describe('a spent kind', () => {
 /* A card's icon on its tab (docs/plans/2026-11-20-spent-marks-design.md, section 5): the mark's own picture, in color, spent or not; decoration, so the tab's name is its label alone. */
 describe('a card\'s icon on its tab', () => {
   const HOUR = 3_600_000;
-  const iconOf = (name: string | RegExp) => tab(name as string).querySelector<HTMLElement>('.kb-lens-tab-icon');
+  const iconOf = (name: string | RegExp) => tab(name as string).querySelector<HTMLElement>('.kb-mark-icon, .kb-mark-swatch');
   /** A post carrying the kinds' plays as the page would write them: a Use of k2 timed out, a back set face down and, where asked, sprung into k3. */
   function laid(o: { ui?: readonly CardUi[]; spring?: boolean; use?: boolean; visit?: boolean; lit?: boolean } = {}) {
     const w = world();
@@ -3504,20 +3738,23 @@ describe('a card\'s icon on its tab', () => {
     const top = within(lens()).getByRole('tab', { name: 'Card 2' });
     expect(top.closest('.kb-glass-dialog-bar')).not.toBeNull();
     expect(top).toHaveAttribute('aria-selected', 'true');
-    expect(top.querySelector('img.kb-lens-tab-icon')).toHaveAttribute('src', '/mark.svg');
+    expect(top.querySelector('img.kb-mark-icon')).toHaveAttribute('src', '/mark.svg');
   });
 
-  test('a sprung back\'s tab shows the card it became; a face-down back\'s shows none', async () => {
+  test('a sprung back\'s tab shows the card it became; a face-down back\'s shows the card back, no card\'s picture', async () => {
     width(false);
     laid({ spring: true });
     await openFirst();
     const sprung = within(lens()).getAllByRole('tab').find((t) => t.textContent === 'Card 3')!;
-    expect(sprung.querySelector('img.kb-lens-tab-icon')).toHaveAttribute('src', '/mark.svg');
+    expect(sprung.querySelector('img.kb-mark-icon')).toHaveAttribute('src', '/mark.svg');
     cleanup();
     laid({ spring: false });
     await openFirst();
     const back = within(lens()).getByRole('tab', { name: 'Card back' });
-    expect(back.querySelector('.kb-lens-tab-icon')).toBeNull();
+    /* The face-down back is the face-down card itself: no card's picture, and its cloud under the border. */
+    expect(back.querySelector('.kb-mark-icon, .kb-mark-swatch')).toBeNull();
+    expect(back.querySelector('.kb-card-back')).not.toBeNull();
+    expect(back.querySelector('.kb-mark-cloud')).not.toBeNull();
   });
 
   test('art with no mark gets the swatch in its color; a card with no art gets nothing', async () => {
@@ -3526,18 +3763,21 @@ describe('a card\'s icon on its tab', () => {
     await openFirst();
     const swatch = iconOf('Card 2')!;
     expect(swatch.tagName).toBe('SPAN');
-    expect(swatch).toHaveClass('kb-lens-tab-swatch');
-    expect(swatch.style.background).toBe('red');
+    expect(swatch).toHaveClass('kb-mark-swatch');
+    /* Its color is the tab's, as its mark's. */
+    expect(tab('Card 2').style.getPropertyValue('--kb-mark-color')).toBe('red');
     expect(tab('Card 2').querySelector('img')).toBeNull();
   });
 
-  test('the visit\'s tab shows none, and a card tab beside it does', async () => {
+  test('the visit\'s tab shows the stopwatch, and a card tab beside it its card\'s mark', async () => {
     width(false);
     laid({ visit: true });
     await userEvent.click(await screen.findByRole('button', { name: /Opens the visit\.$/u }));
     const l = screen.getByRole('dialog', { name: /^Visit/u });
-    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-lens-tab-icon')).toBeNull();
-    expect(within(l).getByRole('tab', { name: 'Card 2' }).querySelector('img.kb-lens-tab-icon')).not.toBeNull();
+    /* The visit's tab draws the stopwatch its mark draws, and no card's picture. */
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-mark-icon')).toBeNull();
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('svg.kb-visit-watch')).not.toBeNull();
+    expect(within(l).getByRole('tab', { name: 'Card 2' }).querySelector('img.kb-mark-icon')).not.toBeNull();
   });
 });
 
@@ -3877,10 +4117,48 @@ describe('the kinds grid', () => {
     expect(all.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
   });
 
+  test('a face-up card\'s tab counts its plays with no keyline, which only a live back\'s count has', async () => {
+    const row = await opened();
+    const two = within(row).getAllByRole('tab').find((t) => t.querySelector('.kb-lens-tab-name')!.textContent === 'Card 2')!;
+    const count = two.querySelector('.kb-lens-tab-count');
+    expect(count?.textContent).toBe('\u00d72');
+    expect(count).not.toHaveClass('kb-glass-keyline');
+  });
+
+  test('All\'s left margin is given back with its width: tabs that fit once it is gone drop it, and one that does not fit holds it', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    /* jsdom lays nothing out; the margin is read from the style. The row is 700 wide in a 330 box: a 400px margin freed makes 730, so the tabs fit without All. */
+    all.style.marginLeft = '400px';
+    fireEvent.scroll(row);
+    await waitFor(() => expect(allButton()).toBeNull());
+  });
+
+  test('the bar\'s column gap is given back with All: tabs that fit once All and its gap are gone drop it', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    /* The gap sits on the bar All is a child of; the row is 700 wide in a 330 box, so a 400px gap freed makes 730. */
+    all.parentElement!.style.columnGap = '400px';
+    fireEvent.scroll(row);
+    await waitFor(() => expect(allButton()).toBeNull());
+  });
+
+  test('All stays while its freed margin is too small to make the tabs fit', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    all.style.marginLeft = '100px';
+    fireEvent.scroll(row);
+    expect(allButton()).not.toBeNull();
+  });
+
   test('pressing it shows every kind in the tabs\' order, each with its count and an up-now sign where a play is in force', async () => {
     const row = await opened();
     overflow(row, true);
-    const tabsOrder = within(row).getAllByRole('tab').map((t) => t.textContent!);
+    const nameOfTab = (t: HTMLElement) => t.querySelector('.kb-lens-tab-name')!.textContent!;
+    const tabsOrder = within(row).getAllByRole('tab').map(nameOfTab);
     await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
     expect(within(lens()).getByRole('button', { name: 'All 12' })).toHaveAttribute('aria-expanded', 'true');
     expect(entries()).toHaveLength(12);
@@ -3905,7 +4183,7 @@ describe('the kinds grid', () => {
   test('each entry shows its card\'s icon, as its tab does, and its name stays its label', async () => {
     const row = await opened();
     overflow(row, true);
-    const iconOfTab = new Map(within(row).getAllByRole('tab').map((t) => [t.textContent!, t.querySelector('.kb-lens-tab-icon')?.getAttribute('src')]));
+    const iconOfTab = new Map(within(row).getAllByRole('tab').map((t) => [t.querySelector('.kb-lens-tab-name')!.textContent!, t.querySelector('.kb-mark-icon')?.getAttribute('src')]));
     await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
     for (const li of entries()) {
       const name = li.querySelector('.kb-lens-kind-name')!.textContent!;
@@ -3926,6 +4204,50 @@ describe('the kinds grid', () => {
     await waitFor(() => expect(tab('Card 7')).toHaveFocus());
     expect(within(lens()).getByRole('button', { name: 'All 12' })).toHaveAttribute('aria-expanded', 'false');
     expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', tab('Card 7').id);
+  });
+
+  /* #2123: a tab pressed while the grid is open shows that tab's panel, never the grid over it. */
+  test('pressing a tab in the row while the grid is open hides the grid and shows the tab\'s panel, with focus on the tab', async () => {
+    const row = await opened();
+    overflow(row, true);
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
+    expect(entries()).toHaveLength(12);
+    await userEvent.click(tab('Card 7'));
+    await waitFor(() => expect(tab('Card 7')).toHaveAttribute('aria-selected', 'true'));
+    expect(lens().querySelector('.kb-lens-kinds')).toBeNull();
+    expect(within(lens()).getByRole('button', { name: 'All 12' })).toHaveAttribute('aria-expanded', 'false');
+    expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', tab('Card 7').id);
+    expect(within(lens().querySelector<HTMLElement>('[role="tabpanel"]')!).getByRole('heading', { level: 2, name: 'Card 7' })).toBeInTheDocument();
+    expect(tab('Card 7')).toHaveFocus();
+  });
+
+  test('pressing the tab already open while the grid is open hides the grid and shows that tab\'s panel again', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const selected = within(row).getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')!;
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
+    expect(entries()).toHaveLength(12);
+    await userEvent.click(selected);
+    expect(lens().querySelector('.kb-lens-kinds')).toBeNull();
+    expect(selected).toHaveAttribute('aria-selected', 'true');
+    expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', selected.id);
+    expect(selected).toHaveFocus();
+  });
+
+  test('an arrow key on the tab row while the grid is open hides the grid and opens the next tab, with focus on it', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const tabsNow = within(row).getAllByRole('tab');
+    const at = tabsNow.findIndex((t) => t.getAttribute('aria-selected') === 'true');
+    const next = tabsNow[(at + 1) % tabsNow.length]!;
+    await userEvent.click(await within(lens()).findByRole('button', { name: 'All 12' }));
+    expect(entries()).toHaveLength(12);
+    tabsNow[at]!.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(next).toHaveAttribute('aria-selected', 'true'));
+    expect(lens().querySelector('.kb-lens-kinds')).toBeNull();
+    expect(lens().querySelector('[role="tabpanel"]')).toHaveAttribute('aria-labelledby', next.id);
+    expect(next).toHaveFocus();
   });
 
   test('Esc closes the grid and leaves the Lens open with focus on All; Esc again closes the Lens; All again closes the grid', async () => {
@@ -3962,13 +4284,27 @@ describe('the kinds grid', () => {
     expect(into).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'center' });
   });
 
+  test('the open tab is brought into view again when All arrives and narrows the row', async () => {
+    const row = await opened();
+    const selected = within(row).getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'true')!;
+    const into = vi.mocked(Element.prototype.scrollIntoView);
+    into.mockClear();
+    overflow(row, true);
+    await within(lens()).findByRole('button', { name: 'All 12' });
+    expect(into.mock.instances).toContain(selected);
+    expect(into).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'center' });
+  });
+
   test('a Lens on a form draws no All button', async () => {
     width(false);
     const w = world();
     open(w);
+    /* Every row would overflow before the form opens, so a strip drawn on it would offer All. */
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
     await userEvent.click(await within(await article(2)).findByRole('button', { name: 'Report' }));
     const panel = await screen.findByRole('dialog', { name: 'Report this post' });
-    overflow(within(panel).getByRole('tablist'), true);
+    expect(within(panel).queryByRole('tablist')).toBeNull();
     expect(within(panel).queryByRole('button', { name: /^All \d+$/u })).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * The bar's look (docs/plans/2026-12-19-window-toy-plan.md, Task 1), read on the demo world at `/b/general`: three touching caption buttons in
- * a group named Window, 18px tall at 1280 and 26px on a phone with 24 by 22 buttons, a finger's target reaching past the drawing, and a
+ * a group named Window, 18px tall at 1280 and 20px on a phone with 18 by 16 buttons, a finger's target reaching past the drawing, and a
  * Maximize that is drawn and `aria-disabled` where full screen is unsupported.
  */
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -50,18 +50,18 @@ test('1280 by 800: Minimize, Maximize and Close touch, the bar is 18px and each 
 test.describe('a phone', () => {
   test.use({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
 
-  test('the bar is 26px at the top, the toolbar under it, each button 24 by 22 and touching', async ({ page }) => {
+  test('the bar is 20px at the top, the toolbar under it, each button 18 by 16 and touching', async ({ page }) => {
     await open(page);
     const barBox = (await bar(page).boundingBox())!;
     near(barBox.y, 0, 'bar y');
-    near(barBox.height, 26, 'bar height');
+    near(barBox.height, 20, 'bar height');
     const tb = (await page.locator('.kb-tb').first().boundingBox())!;
-    near(tb.y, 26, 'toolbar top');
+    near(tb.y, 20, 'toolbar top');
     const list = await buttons(page);
     expect(list).toHaveLength(3);
     for (const b of list) {
-      near(b.box.width, 24, `${b.name} width`);
-      near(b.box.height, 22, `${b.name} height`);
+      near(b.box.width, 18, `${b.name} width`);
+      near(b.box.height, 16, `${b.name} height`);
     }
     expectTouching(list);
   });

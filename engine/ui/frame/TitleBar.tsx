@@ -10,7 +10,8 @@
  * The buttons are one `role="group"` named Window with one tab stop, moved by Left, Right, Home and End over the buttons
  * that are not disabled, as Toolbar.tsx's group is.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useFavicon } from './favicon.ts';
 import './titlebar.css';
 
 export type TitleBarProps = {
@@ -36,15 +37,6 @@ const GLYPH = {
 };
 
 const usable = (b: HTMLButtonElement) => b.getAttribute('aria-disabled') !== 'true' && !b.disabled;
-
-/* The site's icon as the document gives it: read once, on mount. */
-function useFavicon(): string | null {
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => {
-    setHref(document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.getAttribute('href') ?? null);
-  }, []);
-  return href;
-}
 
 export function TitleBar({ title, active, onMaximize, maximized = false, canMaximize = false, onClose, onMinimize }: TitleBarProps) {
   const icon = useFavicon();

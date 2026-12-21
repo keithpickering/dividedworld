@@ -25,3 +25,10 @@ chooses. Win98's own default, navy `#000080` to `#1084D0`, puts white words at a
 words fail on its navy end, so no ordinary text color held the forum's 4.5:1 across the bar.
 
 The owner's words. "Exempt it as decoration" (the owner, 2026-12-10, choosing among judging contrast only where the words sit, exempting the words as decoration, and allowing only pairs that hold 4.5:1 across the whole bar): the bar repeats the page's title, which the browser's tab and a screen reader already give.
+
+Incident. Extended in the toolbar icons review of 2026-12-20 (#2099): the toolbar's icons were redrawn in IE5's
+manner, and on a phone the title bar, at 26px with 24 by 22 caption buttons so that each met the 24 by 24 touch target,
+stood larger than the toolbar. IE5's title bar was smaller than its toolbar. The buttons touch, so slop could not widen
+them sideways, and the 18 by 16 drawing that keeps the bar smaller falls below the target.
+
+The owner's words. "I'll accept the smaller target. These are not necessary UI controls: minimize and close are a Toy, and maximize is a fullscreen control that devices have already" (the owner, 2026-12-20).

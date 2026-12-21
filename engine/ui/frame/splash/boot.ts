@@ -67,7 +67,7 @@ export function bootSplash(env: SplashEnv): void {
     const icon = doc.getElementById('kb-splash-titlebar-icon');
     const iconHref = doc.querySelector('link[rel~="icon"]')?.getAttribute('href');
     if (icon && iconHref) { icon.setAttribute('src', iconHref); icon.removeAttribute('hidden'); }
-    /* The zone pane says what the real toolbar's does: Working Offline while the browser is offline, Internet otherwise. */
+    /* The zone pane says what the real toolbar's does: Working Offline while the browser is offline, Internet zone otherwise. */
     const zone = doc.getElementById('kb-splash-tb-zone-text');
     if (zone && doc.defaultView?.navigator.onLine === false) zone.textContent = 'Working Offline';
     root.setAttribute('aria-busy', 'true');

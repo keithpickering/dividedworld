@@ -192,6 +192,20 @@ const fires = (markdown, pattern, o = {}) => {
   }
 }
 
+/* ---- an aside: a well-formed line is a block of its own; a malformed one is an unknown marker ---- */
+{
+  const aside = (name) => `## A\n\n<!-- kayfabb:aside ${name} -->\n`;
+  check('an aside line with a name of lowercase words and hyphens is clean (it is not a marker)', faultsOf(aside('gabe-beach')).length === 0, JSON.stringify(faultsOf(aside('gabe-beach'))));
+  check('an aside inside a passage is clean too', faultsOf('## A\n\n<!-- kayfabb:if system-on -->\n\n<!-- kayfabb:aside pic-2 -->\n\n<!-- kayfabb:end -->\n').length === 0);
+  for (const bad of ['Bad_Name', 'a b', 'Gabe-Beach', 'a--b']) {
+    const r = faultsOf(aside(bad));
+    check(`poison: a malformed aside line (name "${bad}") fires as a marker the engine does not know, naming its line`, r.length === 1 && /the marker "kayfabb:aside .*" is not one the engine knows/.test(r[0].why) && r[0].line === 3, JSON.stringify(r));
+  }
+  const bare = faultsOf('## A\n\n<!-- kayfabb:aside -->\n');
+  check('poison: an aside line with no name fires as the unknown marker "aside"', bare.length === 1 && /the marker "kayfabb:aside" is not one the engine knows/.test(bare[0].why) && bare[0].line === 3, JSON.stringify(bare));
+  check('poison: an aside that does not stand alone on its line fires', fires('## A\n\nSee <!-- kayfabb:aside pic --> here.\n', /does not stand alone/));
+}
+
 /* ---- a conditional passage: both branches are read, and a malformed one is named ---- */
 {
   const on = (body) => `## A\n\n<!-- kayfabb:if system-on -->\n\n${body}\n\n<!-- kayfabb:end -->\n`;

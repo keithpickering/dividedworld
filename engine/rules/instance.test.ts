@@ -10,6 +10,7 @@ import { DIGEST_MOST } from '../system/digest.ts';
 import { testGroups } from './test-system.ts';
 import { PRONOUN_PRESETS } from './pronouns.ts';
 import { JOBS } from './jobs.ts';
+import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
 
 const settings: Settings = {
   walletCap: 600,
@@ -2519,4 +2520,35 @@ test('doorOf and linkSignalsOf: the default where absent, the setting where give
   assert.deepEqual(doorOf({ ...bareSettings, door: tuned } as Settings), tuned);
   const tunedSignals = { ...goodSignals, votes: 3 };
   assert.deepEqual(linkSignalsOf({ ...bareSettings, linkSignals: tunedSignals } as Settings), tunedSignals);
+});
+
+test('system.pitchSourceLine: left out is no problem; one line of at most 80 characters with {url} once and no other token is', () => {
+  const only = (i: Instance) => instanceProblems(i).filter((p) => p.includes('system.pitchSourceLine'));
+  assert.deepEqual(only(withSystem({})), []);
+  for (const ok of ['Source: {url}', '{url}', 'x'.repeat(75) + '{url}']) assert.deepEqual(only(withSystem({ pitchSourceLine: ok })), [], ok);
+  for (const bad of [5, null, '', 'Source:', '{board}', '{url} and {url}', 'Source: {url} {board}', 'Source:\n{url}', 'x'.repeat(76) + '{url}']) {
+    assert.equal(only(withSystem({ pitchSourceLine: bad as never })).length, 1, String(bad));
+  }
+});
+
+test('a roster persona\'s length is checked: one line of at most 80 characters, and a most from 100 to the engine\'s bound', () => {
+  const withLength = (length: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, length } as never, bot] } }).filter((p) => p.includes(`"${boss.key}"`) && p.includes('length'));
+  for (const ok of [undefined, { usual: 'a line or two', most: 300 }, { usual: 'x'.repeat(80), most: 100 }, { usual: 'memo', most: CHATTER_WORDS_MOST }]) assert.deepEqual(withLength(ok), [], JSON.stringify(ok));
+  for (const usual of ['', '  ', 'x'.repeat(81), 'a\nb', 'a\rb', 5, null, undefined]) assert.ok(withLength({ usual, most: 300 }).length >= 1, JSON.stringify(usual));
+  for (const most of [99, 0, CHATTER_WORDS_MOST + 1, 300.5, '300', Number.NaN, null, undefined]) assert.ok(withLength({ usual: 'a line', most }).length >= 1, JSON.stringify(most));
+  for (const length of [null, 'x', 300, {}, ['a line or two', 300]]) assert.ok(withLength(length).length >= 1, JSON.stringify(length));
+  assert.ok(withLength({ usual: 'a line', most: -300 }).length >= 1);
+});
+
+test('only the persona whose length fails is named, and a good length leaves the instance whole', () => {
+  const withBoss = (length: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, length } as never, bot] } });
+  const problems = withBoss({ usual: '', most: 300 });
+  assert.equal(problems.length, 1);
+  assert.ok(problems[0]!.includes(`"${boss.key}"`) && !problems[0]!.includes(bot.key));
+  assert.deepEqual(withBoss({ usual: 'a line or two', most: 300 }), []);
+});
+
+test('a persona\'s length is held to the engine\'s bound, whatever the instance\'s postMaxLength', () => {
+  const problems = instanceProblems({ ...good, settings: { ...good.settings, postMaxLength: 150 }, system: { ...good.system, roster: [{ ...boss, length: { usual: 'a memo', most: 700 } } as never, bot] } });
+  assert.deepEqual(problems.filter((p) => p.includes('length')), []);
 });

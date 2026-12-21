@@ -34,6 +34,8 @@
  * A loop's slot may ask for a tone filter (`tone`: a lowpass between its source and voice, which its handle's `setTone` moves) and a ring (`resonance`: after its volume, its voice is also sent through a convolver holding a plate's
  * impulse, built once when the slot warms, into the bus through a wet gain). The ring's nodes are cut only once its tail has died after the loop ends. A context that cannot make a filter, a convolver or a buffer plays it plain.
  *
+ * A loop's slot may name a `loopFrom`: the source then plays the file from its beginning once and repeats from there to its end (its `loopStart` and `loopEnd` are set only then, and a `loopFrom` that is not a finite number above 0 and below the file's length loops the whole file). A one-shot play ignores it.
+ *
  * Engine code: it names no card and no instance.
  */
 import type { SoundBus, SoundSlot } from './types.ts';
@@ -50,7 +52,7 @@ export const LIMITER = { threshold: -1, knee: 0, ratio: 20, attack: 0.002, relea
 export interface AudioParamLike { value: number; cancelScheduledValues(t: number): unknown; setValueAtTime(v: number, t: number): unknown; linearRampToValueAtTime(v: number, t: number): unknown; setTargetAtTime(v: number, t: number, c: number): unknown }
 export interface GainNodeLike { gain: AudioParamLike; connect(to: unknown): unknown; disconnect(to?: unknown): unknown }
 export interface CompressorLike { threshold: { value: number }; knee: { value: number }; ratio: { value: number }; attack: { value: number }; release: { value: number }; connect(to: unknown): unknown; disconnect(): unknown }
-export interface SourceLike { /** Absent on a context that cannot change a source's rate, which then plays at 1. */ playbackRate?: AudioParamLike; buffer: unknown; loop: boolean; onended: (() => void) | null; connect(to: unknown): unknown; disconnect(): unknown; start(when?: number): unknown; stop(when?: number): unknown }
+export interface SourceLike { /** Absent on a context that cannot change a source's rate, which then plays at 1. */ playbackRate?: AudioParamLike; buffer: unknown; loop: boolean; /** Absent on a fake that has none; a real source has both. */ loopStart?: number; loopEnd?: number; onended: (() => void) | null; connect(to: unknown): unknown; disconnect(): unknown; start(when?: number): unknown; stop(when?: number): unknown }
 /** The slice of a media element (a video's, an audio's) the mixer touches: whether it sounds on its own. */
 export interface MediaElementLike { muted: boolean }
 /** `disconnect(to)` drops one connection and leaves the others (a bare `disconnect()` drops all). */
@@ -378,6 +380,10 @@ export function createMixer(deps: MixerDeps): Mixer {
     }
     source.buffer = buffer;
     source.loop = looped;
+    if (looped && typeof slot.loopFrom === 'number' && Number.isFinite(slot.loopFrom) && slot.loopFrom > 0 && slot.loopFrom < buffer.duration) {
+      source.loopStart = slot.loopFrom;
+      source.loopEnd = buffer.duration;
+    }
     const now = c.currentTime;
     const heard = source.playbackRate ? rate : 1;
     if (source.playbackRate && heard !== 1) source.playbackRate.setValueAtTime(heard, now);

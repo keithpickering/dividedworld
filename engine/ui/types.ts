@@ -869,15 +869,36 @@ export interface FrontDoorUi {
   readonly prompt: { readonly title: string; readonly line: string };
 }
 
+export interface GuideAside {
+  /**
+   * What is drawn. The engine hides it from a screen reader and names the figure with `alt`. It fills the width its box gives it, which on a
+   * phone narrower than `width.phone` is the prose's: the figure does not clip, so a drawing of fixed pixels would lean out of it.
+   */
+  readonly draw: ReactNode;
+  readonly alt: string;
+  /** Its width in CSS pixels on the desktop layout and on the phone's (at most the prose's width on the phone). */
+  readonly width: { readonly desktop: number; readonly phone: number };
+}
+
 /**
  * The Strategy Guide's words from an instance. `markdown` is the guide's prose: the Markdown engine/ui/guide/markdown.ts reads, with its
  * markers (the letter, the reaction grid, the classes, the cards) and `{{setting:<path>}}` for every number, so a retune keeps it true.
  * `hints` is one line for each of the instance's classes, in the persona's voice, shown with the class's own description; the keys are
- * exactly the instance's classes (tools/check-guide.mjs).
+ * exactly the instance's classes (tools/check-guide.mjs). `asides` are the pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`:
+ * an aside is a block the instance draws and the engine places (floated beside the prose on the desktop, centered on its own lines on a phone),
+ * named for a screen reader by its alt text; a name the guide uses and `asides` lacks fails the build (`instanceUiProblems`).
  */
 export interface GuideUi {
   readonly markdown: string;
   readonly hints: Readonly<Record<string, string>>;
+  /** The pictures the guide's Markdown names with `<!-- kayfabb:aside <name> -->`. */
+  readonly asides?: Readonly<Record<string, GuideAside>>;
+  /**
+   * What the guide's asides need fetched before the page's first render (a picture's own chunk, say), so they are drawn with it and the page
+   * does not fill in after. The guide's route awaits it beside the guide's own chunk (web/src/App.tsx); an aside's `draw` still works where
+   * nothing awaited it, drawing a placeholder until its piece lands.
+   */
+  readonly preload?: () => Promise<unknown>;
 }
 
 /**

@@ -1,0 +1,19 @@
+{
+  "plan": "docs/plans/2026-12-19-moment-plate-plan.md",
+  "boundary": {
+    "1": ["instances/divided-world/ui/whoops/Lens.board.stories.tsx", "engine/ui/cards/Lens.tsx"],
+    "2": ["engine/ui/cards/MomentPlate.tsx", "engine/ui/thread/lines.tsx"],
+    "3": ["instances/divided-world/ui/whoops/Lens.board.stories.tsx", "instances/divided-world/ui/its-curtains/ItsCurtains.board.stories.tsx", "instances/divided-world/ui/time-machine/TimeMachine.board.stories.tsx", "engine/ui/thread/Post.tsx", "engine/ui/cards/Moment.tsx"],
+    "4": ["instances/divided-world/ui/OriginEffects.board.stories.tsx", "engine/ui/spin/Origin.tsx"],
+    "5": ["engine/ui/cards/Moment.tsx", "engine/ui/cards/moment-slot.tsx", "engine/ui/test-world.tsx"]
+  },
+  "files": [
+    { "source": "files/e2e/lens-action-loader.acceptance.spec.ts", "target": "e2e/lens-action-loader.acceptance.spec.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/MomentPlate.tsx", "target": "engine/ui/cards/MomentPlate.tsx", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/cards/moment-slot.tsx", "target": "engine/ui/cards/moment-slot.tsx", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/cards/MomentPlate.acceptance.test.tsx", "target": "engine/ui/cards/MomentPlate.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/e2e/moment-plate.acceptance.spec.ts", "target": "e2e/moment-plate.acceptance.spec.ts", "task": "3", "kind": "test" },
+    { "source": "files/e2e/moment-plate-origin.acceptance.spec.ts", "target": "e2e/moment-plate-origin.acceptance.spec.ts", "task": "4", "kind": "test" },
+    { "source": "files/engine/ui/cards/moment-plate-lift.acceptance.test.tsx", "target": "engine/ui/cards/moment-plate-lift.acceptance.test.tsx", "task": "5", "kind": "test" }
+  ]
+}

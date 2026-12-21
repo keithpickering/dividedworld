@@ -119,7 +119,7 @@
     color: var(--kb-bright-ink);
     text-shadow: -1px -1px 0 var(--kb-bright-outline), 1px -1px 0 var(--kb-bright-outline), -1px 1px 0 var(--kb-bright-outline), 1px 1px 0 var(--kb-bright-outline), 0 0 3px var(--kb-bright-outline);
   }
-  [data-kb-content-area][data-dw-slog-room] :is(.kb-tally, .kb-origin, .kb-moment-list, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
+  [data-kb-content-area][data-dw-slog-room] :is(.kb-tally, .kb-origin, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
     --kb-fg: var(--kb-board-fg);
     --kb-link: var(--kb-board-link);
     --kb-link-visited: var(--kb-board-link-visited);

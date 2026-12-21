@@ -13,9 +13,21 @@
 }
 .dw-adflock-layer {
   position: absolute;
+  /* Its own stacking context: the windows' levels (their place in the list, however many a hydra has opened) stay inside it, under the air layer. */
+  z-index: 1;
   overflow: hidden;
   pointer-events: none;
 }
+
+/* The air layer (Effect.tsx): placed as the flock layer is and never clipped, so a toy that leaves its window (the Wiggler) flies out of the post. It takes no pointer. */
+.dw-adflock-air {
+  position: absolute;
+  /* Above every window (the flock layer is one level, 1) and under the row's own levels, which start at 100. */
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
+}
+.dw-adflock-flight { position: absolute; will-change: transform; }
 
 .dw-ad {
   position: absolute;
@@ -34,6 +46,8 @@
 }
 .dw-ad-loud { width: 240px; background: #ff0; border-color: #f0f; }
 .dw-ad-chat { width: 210px; background: #fff; border: 1px solid #ccc; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.dw-ad-keygen { width: 320px; background: #05050c; border: 2px solid; border-color: #6b6bff #20205a #20205a #6b6bff; color: #cfe; font: 11px/1.35 "Courier New", monospace; box-shadow: 0 0 0 1px #000, 3px 4px 0 rgba(0, 0, 0, 0.4); }
+.dw-ad[data-size="large"] { width: 320px; }
 .dw-ad-slick { width: 250px; background: #fff; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; }
 
 .dw-ad-tb {
@@ -51,7 +65,28 @@
 }
 .dw-ad-loud .dw-ad-tb { background: linear-gradient(90deg, #f0f, #0ff); color: #000; }
 .dw-ad-chat .dw-ad-tb { background: #1f6f4a; border-radius: 9px 9px 0 0; }
+.dw-ad-keygen .dw-ad-tb { background: linear-gradient(90deg, #1a0033, #3a0a6a); color: #f6f; }
 .dw-ad-slick .dw-ad-tb { background: #fff; color: #595959; font-weight: normal; border-bottom: 1px solid #eee; border-radius: 5px 5px 0 0; }
+/* The arrow keys' hint: a few words on the title bar, drawn only while the bar has keyboard focus (a pointer's press shows none). Each look gives it a chip in its own palette (classic's silver bevel, loud's yellow, chat's green on
+ * white, keygen's mint on black, slick's gray), a pair that holds 4.5:1, since a bar's gradient may not. */
+.dw-ad-hint {
+  display: none;
+  flex: none;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: normal;
+  line-height: 14px;
+  white-space: nowrap;
+  background: #c0c0c0;
+  color: #000;
+  border: 1px solid;
+  border-color: #fff #404040 #404040 #fff;
+}
+.dw-ad-tb:focus-visible .dw-ad-hint { display: inline-block; }
+.dw-ad-loud .dw-ad-hint { background: #ff0; color: #000; border-color: #000; }
+.dw-ad-chat .dw-ad-hint { background: #fff; color: #1f6f4a; border: 0; border-radius: 7px; }
+.dw-ad-keygen .dw-ad-hint { background: #05050c; color: #cfe; border-color: #6b6bff; }
+.dw-ad-slick .dw-ad-hint { background: #f2f2f2; color: #595959; border: 0; border-radius: 3px; }
 .dw-ad-title {
   flex: 1;
   min-width: 0;
@@ -77,6 +112,7 @@
 
 .dw-ad-bd { display: grid; gap: 6px; padding: 8px; min-height: 0; overflow-y: auto; }
 .dw-ad-art { display: grid; place-items: center; height: 64px; font-size: 34px; border: 1px inset #808080; }
+.dw-ad-stage { position: relative; height: 130px; box-sizing: border-box; border: 1px inset #808080; overflow: hidden; }
 .dw-ad-art img { max-width: 100%; max-height: 100%; }
 .dw-ad-cta {
   justify-self: center;
@@ -88,6 +124,7 @@
   border-color: #fff #404040 #404040 #fff;
   cursor: pointer;
 }
+.dw-ad-keygen .dw-ad-cta { background: #000; color: #0ff; border: 1px solid #0ff; font: bold 12px "Courier New", monospace; }
 .dw-ad-slick .dw-ad-cta { background: #4338ca; color: #fff; border: 0; border-radius: 20px; padding: 6px 16px; }
 .dw-ad-nt {
   justify-self: center;
@@ -107,3 +144,35 @@
   outline-offset: 1px;
   box-shadow: 0 0 0 4px #fff;
 }
+
+/* The keygen toy (toys/keygen/Toy.tsx): its stage grows to its pieces, and its scroller holds still where motion is reduced or the ad is drawn in a still (`is-still`). */
+.dw-ad-stage.dw-ad-kg { height: auto; display: grid; gap: 4px; padding: 2px 4px 4px; border: 0; overflow: hidden; }
+.dw-ad-kg-logo { font: bold 22px/1 "Courier New", monospace; letter-spacing: 2px; text-align: center; background: linear-gradient(#0ff, #f0f 60%, #ff0); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 6px 0 0; }
+.dw-ad-kg-sub { text-align: center; color: #8f8; font-size: 10px; }
+.dw-ad-kg-scroll { white-space: nowrap; overflow: hidden; color: #ff0; border-top: 1px dotted #335; border-bottom: 1px dotted #335; padding: 2px 0; }
+.dw-ad-kg-scroll > span { display: inline-block; padding-left: 100%; animation: dw-ad-kg-scroll 14s linear infinite; }
+.dw-ad-kg-scroll.is-still > span { animation: none; padding-left: 0; }
+@keyframes dw-ad-kg-scroll { to { transform: translateX(-100%); } }
+.dw-ad-kg-row { display: grid; grid-template-columns: 64px 1fr; gap: 6px; align-items: center; }
+.dw-ad-kg-row input { background: #000; color: #0f0; border: 1px solid #6b6bff; font: 11px "Courier New", monospace; padding: 2px 4px; min-width: 0; }
+.dw-ad-kg-bar { height: 10px; border: 1px solid #3a3a8a; background: #000; }
+.dw-ad-kg-bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #0f0 0 6px, #060 6px 8px); }
+.dw-ad-kg-log { color: #f55; font-size: 10px; min-height: 4.2em; }
+
+/* The catching toy (toys/catch/Toy.tsx) */
+.dw-ad-catch-root { position: relative; }
+/* A finger on the duck's sky is a press, not the start of a scroll that would count as a miss. */
+.dw-ad-catch-fly { touch-action: none; }
+.dw-ad-catch-hud { position: absolute; top: 2px; left: 4px; right: 4px; display: flex; justify-content: space-between; font: bold 11px Tahoma, sans-serif; pointer-events: none; }
+.dw-ad-catch-say { position: absolute; z-index: 1; top: 16px; left: 0; right: 0; text-align: center; font: bold 12px Tahoma, sans-serif; pointer-events: none; }
+.dw-ad-catch-said { clip: rect(0 0 0 0); clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+.dw-ad-catch-holes { position: absolute; left: 0; right: 0; bottom: 4px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 8px; }
+.dw-ad-catch-hole { height: 34px; font-size: 22px; line-height: 1; background: #3a2a1a; border: 2px inset #808080; border-radius: 50%; cursor: pointer; }
+.dw-ad-catch-target { position: absolute; left: 0; top: 0; width: 24px; height: 24px; font-size: 20px; line-height: 24px; text-align: center; cursor: crosshair; }
+.dw-ad-catch-cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: bold 18px monospace; color: #c00; pointer-events: none; }
+.dw-ad-catch-swing { position: absolute; right: 4px; bottom: 4px; font: bold 12px Tahoma, sans-serif; }
+.dw-ad-catch-over { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+.dw-ad-catch-win { font: bold 24px Impact, sans-serif; color: #c00; }
+.dw-ad-catch-blink { animation: dw-ad-catch-blink 0.5s steps(1) infinite; }
+.dw-ad-catch-line { font: bold 13px Tahoma, sans-serif; padding: 0 8px; }
+@keyframes dw-ad-catch-blink { 50% { visibility: hidden; } }
