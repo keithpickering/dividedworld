@@ -729,6 +729,13 @@ describe('the column\'s link tap', () => {
     } finally { release(); }
   });
 
+  test('the column that hears the tap is no tab stop: Tab goes past it to its link', async () => {
+    renderInWorld(<Page surface="characters" menu={false}><a href="/t/4">own</a></Page>, { path: '/characters', seed: signedIn });
+    const link = await screen.findByText('own');
+    await userEvent.tab();
+    expect(link).toHaveFocus();
+  });
+
   test('a link whose own handler prevents the default, as the router\'s does, still taps', async () => {
     expect(await pressed(<a href="/t/4" onClick={(e) => e.preventDefault()}>own</a>, 'own')).toEqual(['link']);
   });
