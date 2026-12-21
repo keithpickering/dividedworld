@@ -97,6 +97,15 @@ export class Cdp {
   }
 }
 
+/**
+ * Loads `url` on a page through `S` (a CDP sender bound to its session), with each of `init` (scripts' source) given to the page first,
+ * in order, so each runs in every new document before the page's own scripts.
+ */
+export async function loadPage(S, url, init = []) {
+  for (const source of init) await S('Page.addScriptToEvaluateOnNewDocument', { source });
+  await S('Page.navigate', { url });
+}
+
 /** Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). */
 export function chromiumArgs(profile) {
   return [
@@ -197,8 +206,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     if (!ok) throw new Error(`the page never came to: ${label}\n${errors.join('\n')}`);
   }
 
-  for (const source of init) await S('Page.addScriptToEvaluateOnNewDocument', { source });
-  await S('Page.navigate', { url });
+  await loadPage(S, url, init);
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,

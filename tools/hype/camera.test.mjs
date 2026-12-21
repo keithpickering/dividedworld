@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findHeadlessShell, browserRoots, chromiumArgs, openCamera, Cdp } from './camera.mjs';
+import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp } from './camera.mjs';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
@@ -78,22 +78,19 @@ test('Chromium is always started with --no-sandbox, root or not (CI is not root 
   assert.ok(chromiumArgs('/tmp/p').includes('--no-sandbox'));
 });
 
-test('init scripts run before the page\'s own scripts, in the order given, and a camera with none is unchanged', async () => {
-  const page = 'data:text/html,<script>document.title=[window.__a,window.__b].join()</script>';
-  const cam = await openCamera({ url: page, css: { width: 200, height: 100 }, scale: 1, init: ['window.__a = "one"', 'window.__b = "two"'] });
-  try {
-    await cam.until("document.readyState === 'complete'", { timeout: 20_000 });
-    assert.equal(await cam.evaluate('document.title'), 'one,two');
-  } finally { await cam.close(); }
-  const plain = await openCamera({ url: page, css: { width: 200, height: 100 }, scale: 1 });
-  try {
-    await plain.until("document.readyState === 'complete'", { timeout: 20_000 });
-    assert.equal(await plain.evaluate('document.title'), ',');
-  } finally { await plain.close(); }
+test('init scripts are given to the page before it is navigated, in the order given, and none means navigation alone', async () => {
+  const sent = [];
+  const S = async (method, params) => { sent.push([method, params]); };
+  await loadPage(S, 'https://example.test/story', ['window.__a = "one"', 'window.__b = "two"']);
+  assert.deepEqual(sent, [
+    ['Page.addScriptToEvaluateOnNewDocument', { source: 'window.__a = "one"' }],
+    ['Page.addScriptToEvaluateOnNewDocument', { source: 'window.__b = "two"' }],
+    ['Page.navigate', { url: 'https://example.test/story' }],
+  ]);
+  sent.length = 0;
+  await loadPage(S, 'https://example.test/story');
+  assert.deepEqual(sent, [['Page.navigate', { url: 'https://example.test/story' }]]);
 });
-
-/* A CDP call still waiting when the socket closes is refused, never left pending: Chromium may close the socket before it answers
- * Browser.close, and a camera's close() that waits on that answer would hang its caller with nothing left to wake it. */
 
 /** A socket that sends nowhere and closes when told. */
 const deadEnd = () => Object.assign(new EventTarget(), { send() {} });
