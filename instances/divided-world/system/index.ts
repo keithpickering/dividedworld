@@ -5,9 +5,9 @@
  * ("KayfaBB never knows which instance it runs"). The numbers are settings (../settings.ts).
  *
  * The roster holds FanGaME, the first Boss (the FanGaME design), then ONTOPIC 5.0 and QC-1000, the first staff, then
- * coolguy2003. Its order is the succession's: seed_instance keeps it as `bossRoster` (docs/plans/2026-11-13-launch-design.md, section 4).
- * The placeholder Bosses and the placeholder Mod Bot are test fixtures (`instances/divided-world/system/fixtures/`),
- * never in the roster.
+ * coolguy2003. Its order is the succession's: seed_instance keeps it as `bossRoster`
+ * (docs/plans/2026-11-13-launch-design.md, section 4). The placeholder Bosses and the placeholder Mod Bot are test
+ * fixtures (`instances/divided-world/system/fixtures/`), never in the roster.
  *
  * coolguy2003 is last, so last in the succession: the one core who is only a poster, seated as a member from the start
  * (`firstMembers`) with no beat to patrol until an office comes to him (the staff loop design, section 4).
