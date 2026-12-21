@@ -35,6 +35,7 @@ import { forceFogLevel } from '../hot-box/ladder.ts';
 import { allowSoftware } from '../steel-chair/solid.ts';
 import { seedDeck, type DeckWorld } from './deck-world.ts';
 import { Label } from './Label.tsx';
+import './end.css';
 import sample from './world.sample.json';
 
 interface Deck extends DeckWorld {
@@ -161,8 +162,9 @@ function Staged() {
     <div data-deck-world={READ} style={{ display: 'contents' }}>
       <HazeLoop />
       {!ready ? <Frame><div aria-busy="true" /></Frame> : view === 'end' ? (
-        /* The end card: the glass's air, moving, and the title lockup with its fact strip, as the glass draws them. No other words. */
-        <Page key={shown.epoch} surface="desktop" menu={false}><PageHead title="Divided World" eyebrow="dw.gripe" /></Page>
+        /* The end card: the glass's air, moving, and the title lockup with its fact strip, as the glass draws them, centered in the frame and standing
+           inset, so nothing runs off its edge (the owner, #2171; end.css). No other words. */
+        <Page key={shown.epoch} surface="desktop" menu={false}><div className="kb-deck-end"><PageHead title="Divided World" eyebrow="dw.gripe" inset /></div></Page>
       ) : (
         <Frame key={shown.epoch}><LoadedThread thread={thread} /></Frame>
       )}

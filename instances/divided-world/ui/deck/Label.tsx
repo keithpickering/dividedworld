@@ -16,7 +16,8 @@ import './label.css';
 const COLOR: Readonly<Record<string, { readonly a: string; readonly text: string }>> = {
   salty: { a: 'var(--kb-glass-salty)', text: 'var(--kb-glass-salty-text)' },
   sweet: { a: 'var(--kb-glass-sweet)', text: 'var(--kb-glass-sweet)' },
-  pepperoni: { a: 'var(--kb-pepperoni)', text: 'var(--kb-pepperoni)' },
+  /* The line's text is a lighter tint of the board's color, as the research page lightened its own, so it reads on the dark slab (the owner, #2172). */
+  pepperoni: { a: 'var(--kb-pepperoni)', text: 'color-mix(in oklab, var(--kb-pepperoni), #fff 50%)' },
 };
 
 /** The gap between the label's foot and the HUD's top edge, in px. */

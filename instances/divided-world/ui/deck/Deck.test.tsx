@@ -137,6 +137,10 @@ describe('the label and the end card (Task 8)', () => {
     window.__kbDeck!.show('end');
     await waitFor(() => expect(document.body.textContent).toContain('dw.gripe'), { timeout: 5000 });
     expect(document.querySelector('main h1')?.textContent).toBe('Divided World');
+    /* Centered in the frame, with nothing cut off at its edge (the owner, #2171): the head stands inset, in the end card's centering box. */
+    const head = document.querySelector('.kb-deck-end > .kb-page-head');
+    expect(head, 'the head in the end card\'s centering box').not.toBeNull();
+    expect(head!.hasAttribute('data-kb-inset')).toBe(true);
     /* Every word on the page that a viewer sees: the glass's spoken "screen loaded" status is drawn nowhere (kb-visually-hidden). */
     const seen = document.body.cloneNode(true) as HTMLElement;
     seen.querySelectorAll('.kb-visually-hidden, script, style').forEach((n) => { n.remove(); });

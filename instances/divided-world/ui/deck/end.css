@@ -1,0 +1,13 @@
+/*
+ * The deck's end card (Deck.board.stories.tsx, `view=end`; docs/plans/2026-12-21-effects-deck-plan.md, Task 8): the glass's title lockup and its fact strip,
+ * centered in the frame (the owner, #2171). The head stands inset (PageHead's `inset`), so its slab and strip stay inside their own box and nothing runs off
+ * the window's edge; this box is the window's height and centers it (in flow: a fixed box would be held to the page's shorter containing block).
+ */
+.kb-deck-end {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+.kb-deck-end > .kb-page-head {
+  margin: 0;
+}

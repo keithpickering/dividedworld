@@ -65,6 +65,15 @@ describe('the alignment\'s color', () => {
   }
 });
 
+test('Pepperoni\'s line is a lighter tint of its color, and its color mark stays --kb-pepperoni (the owner, #2172)', () => {
+  const rules = instance.cards.find((c) => c.alignment === 'pepperoni')!;
+  draw(rules.key);
+  const text = rootOf().style.getPropertyValue('--kb-deck-a-text');
+  expect(rootOf().style.getPropertyValue('--kb-deck-a')).toBe('var(--kb-pepperoni)');
+  expect(text).not.toBe('var(--kb-pepperoni)');
+  expect(text).toMatch(/^color-mix\(.*var\(--kb-pepperoni\).*#fff/);
+});
+
 describe('the card\'s mark', () => {
   test('it carries the mark the card\'s screens draw (its `mark.svg`), as an image with no words', () => {
     for (const key of ['whoops', 'autocorrect', 'feelin-fab']) {
