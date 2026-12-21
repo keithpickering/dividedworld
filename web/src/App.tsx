@@ -3,7 +3,7 @@
  * web/src/data/ are the only places the engine's screens and an instance meet.
  */
 import { AnimatePresence, useIsPresent } from 'motion/react';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { failureKind } from '../../engine/ui/data/api.ts';
 import type { AlertsPage, BoardPage, Boot, ContactLink, Estimate, IndexPage, KayfaApi, MyCharactersPage, MyInvite, ProfilePage, QueuePage, RecordPage, ScreenSettings, SeasonPage, Session, ThreadPage, UpdatesPage } from '../../engine/ui/data/api.ts';
 import { fallbackSettings } from './data/settings.ts';
@@ -41,7 +41,7 @@ import { effectCards } from '../../engine/ui/cards/plays.ts';
 import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, loadThread, recordKey, searchKey, threadKey, type LoadEnv, type ScreenDoc, type SearchDoc } from '../../engine/ui/screen-docs.ts';
 import { SearchScreen } from '../../engine/ui/search/SearchScreen.tsx';
 import { Routes, type DisplayFailure, type Failures, type Route } from '../../engine/ui/routes.tsx';
-import { ESTIMATE_WAIT_MS, lazyScreen } from '../../engine/ui/glass-docs.ts';
+import { ESTIMATE_WAIT_MS, lazyScreen, type LazyScreen } from '../../engine/ui/glass-docs.ts';
 import { glassRoutes, type GlassScreens } from '../../engine/ui/glass-routes.tsx';
 import { GlassCannotDisplay, GlassCannotFind } from '../../engine/ui/glass/Unavailable.tsx';
 import { ThreadScreen } from '../../engine/ui/thread/Thread.tsx';
@@ -55,6 +55,15 @@ import { GLASS, isGlass } from './glass-paths.ts';
  * beside its document (the glass-load plan, Task 11), so a route that has landed never draws a Suspense fallback. The fallback below is
  * only the net under that: an empty block marked aria-busy, inside the glass page's own `main`.
  */
+/**
+ * A screen whose route also waits for `more` (what the instance's words on it draw, the guide's pictures): the loader lands when the chunk and
+ * `more` have, so the screen opens whole. A `more` that fails does not fail the screen: its pieces draw their own placeholders.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as lazyScreen's own signature
+function withPreload<C extends ComponentType<any>>(screen: LazyScreen<C>, more: () => Promise<unknown> | undefined): LazyScreen<C> {
+  return { ...screen, preload: () => Promise.all([screen.preload(), Promise.resolve(more()).catch(() => undefined)]).then(([chunk]) => chunk) };
+}
+
 const screens: GlassScreens = {
   signIn: lazyScreen(() => import('../../engine/ui/account/SignIn.tsx').then((m) => ({ default: m.SignInScreen }))),
   characters: lazyScreen(() => import('../../engine/ui/characters/Characters.tsx').then((m) => ({ default: m.Characters }))),
@@ -66,7 +75,7 @@ const screens: GlassScreens = {
   trading: lazyScreen(() => import('../../engine/ui/trading/TradingPost.tsx').then((m) => ({ default: m.TradingScreen }))),
   alerts: lazyScreen(() => import('../../engine/ui/alerts/Alerts.tsx').then((m) => ({ default: m.AlertsScreen }))),
   updates: lazyScreen(() => import('../../engine/ui/updates/Updates.tsx').then((m) => ({ default: m.UpdatesScreen }))),
-  guide: lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))),
+  guide: withPreload(lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))), () => instanceUi.guide.preload?.()),
   cards: lazyScreen(() => import('../../engine/ui/guide/CardBrowser.tsx').then((m) => ({ default: m.CardBrowser }))),
   contact: lazyScreen(() => import('../../engine/ui/contact/Contact.tsx').then((m) => ({ default: m.ContactScreen }))),
   conduct: lazyScreen(() => import('../../engine/ui/conduct/Conduct.tsx').then((m) => ({ default: m.ConductScreen }))),

@@ -10,6 +10,13 @@
  * `polygon()` of percentages of the sheet. A denser shadow stands under that corner, and nothing clips what it or the tilt draw outside the box.
  */
 /* world: glass */
+
+/* On a phone the picture stands on its own lines under the section's heading, and the pin and the tilt reach above the box: a little more air above, so
+ * the pin does not crowd the heading. Padding, because the frame's margins would collapse into the figure's own. */
+:root[data-kb-layout='phone'] .dw-polaroid-frame {
+  padding-top: var(--kb-glass-space-m);
+}
+
 .dw-polaroid {
   --dw-polaroid-border: 4.1131cqw;
   container-type: inline-size;

@@ -6,17 +6,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import sprite from './gabe-beach@3x.png?pixel-art';
-import { guideAsides } from './asides.tsx';
+import { guideAsides, preloadGuide } from './asides.tsx';
 import { Polaroid } from './Polaroid.tsx';
 
 afterEach(cleanup);
 
 const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'polaroid.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
 /** The declarations of the first rule whose selector is exactly `selector`. */
-const rule = (selector: string): string => new RegExp(`(?:^|\\})\\s*${selector.replace(/[.]/gu, '\\.')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
+const rule = (selector: string): string => new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
 
 describe('the Polaroid', () => {
   test('its photo is a PixelArt of the sprite: the grid\'s viewBox and one path for each color', () => {
@@ -57,11 +57,21 @@ describe('the Polaroid', () => {
     expect(css.match(/\d*\.?\d+px/gu) ?? []).toEqual([]);
   });
 
-  test('the guide\'s aside is this Polaroid, with the plan\'s alt text and widths', () => {
+  test('the guide\'s aside is this Polaroid, with the plan\'s alt text and widths', async () => {
     const a = guideAsides['gabe-beach']!;
     expect(a.alt).toBe('Pixel art of Gabe lounging in an inner tube off a tropical beach, sweating and raising a pink cocktail.');
     expect(a.width).toEqual({ desktop: 389, phone: 259 });
     const { container } = render(<>{a.draw}</>);
-    expect(container.querySelector('.dw-polaroid svg[viewBox="0 0 119 119"]')).not.toBeNull();
+    await waitFor(() => expect(container.querySelector('.dw-polaroid svg[viewBox="0 0 119 119"]')).not.toBeNull());
+  });
+
+  test('after the guide\'s preload the aside is drawn at once, with no placeholder', async () => {
+    await preloadGuide();
+    const { container } = render(<>{guideAsides['gabe-beach']!.draw}</>);
+    expect(container.querySelector('.dw-polaroid svg[viewBox="0 0 119 119"]'), 'drawn on the first render').not.toBeNull();
+  });
+
+  test('on a phone the frame holds space above the pin, from a token', () => {
+    expect(rule(":root[data-kb-layout='phone'] .dw-polaroid-frame")).toMatch(/padding-top:\s*var\(--kb-glass-space-m\)/u);
   });
 });
