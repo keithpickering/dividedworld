@@ -693,7 +693,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
       ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),
       wordsLine(i),
       ...roomLine(i),
-      'You cannot know who is behind any character; do not guess aloud at who owns a mask.',
+      'You cannot know who is playing any character; do not guess aloud at who plays one.',
       ...(i.pitch ? [] : i.startThread
         ? [`You are ${i.spinning ? 'spinning a new thread off the post shown below' : 'starting a thread'}. Give it a title, one line of at most ${l.titleMaxLength} characters.`]
         : ['This is a reply; give no title.']),
