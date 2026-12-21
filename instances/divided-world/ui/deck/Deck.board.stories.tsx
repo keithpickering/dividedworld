@@ -1,0 +1,160 @@
+/**
+ * The deck's stage (docs/plans/2026-12-21-effects-deck-plan.md, Task 7; docs/plans/2026-12-21-effects-deck-design.md, section 2): the board the Effects
+ * Deck's takes are filmed on, built as the hype stage is (../hype/Stage.board.stories.tsx): a small world of its own on the fake (deck-world.ts), drawn
+ * as the app draws it, with the fake handed to the page as `window.__kbDeck`. Only the end-to-end build's story route and Storybook draw it; the app
+ * exposes nothing.
+ *
+ * The address dresses the stage: `look=<theme key>` is the forum's theme as the player's own preference (`default` when absent), and `mode=light|dark`
+ * its mode (for `house`, which holds both); `as=<a FILM_CAST key>` is the seat: that seat's player is signed in and its character is the one the HUD plays
+ * (no seat: a reader who holds no character); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded) and `view=end` the end card's
+ * ground (a screen of its own, Task 8); `world=snapshot` reads `world.json`, and the sample (`world.sample.json`) is read otherwise, and always when `world.json` is absent.
+ * The root says which it read in `data-deck-world` (`sample` or `snapshot`).
+ *
+ * Tips are off, motion is full (Smooth), smoke is full, game sound is on and the sound captions are hidden, always: the deck is filmed with its sound
+ * and without its captions. As the stage mounts it asks for the haze's loop to move on a software renderer too (`allowSoftwareMotion`), the solids to be
+ * drawn on one (`allowSoftware`) and every smoked post at its first rung (`forceFogLevel(0)`), and it asks for the loop itself (`HazeLoop`: the switch alone
+ * moves nothing, since only the app's shell asks); as it unmounts it turns the three back and lets the loop go.
+ */
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { stageSound } from '../../../../engine/ui/audio/sound.ts';
+import { applyAppearance } from '../../../../engine/ui/appearance.ts';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
+import type { Fake } from '../../../../engine/ui/data/fake.ts';
+import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
+import { allowSoftwareMotion } from '../../../../engine/ui/glass/haze-motion.ts';
+import { HazeLoop, useHazeMotion } from '../../../../engine/ui/glass/haze-motion-react.tsx';
+import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
+import { hudKey } from '../../../../engine/ui/player.tsx';
+import { storyWork } from '../../../../engine/ui/story-moves.ts';
+import type { World } from '../../../../engine/ui/story.tsx';
+import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
+import { forceFogLevel } from '../hot-box/ladder.ts';
+import { allowSoftware } from '../steel-chair/solid.ts';
+import { seedDeck, type DeckWorld } from './deck-world.ts';
+import sample from './world.sample.json';
+
+interface Deck extends DeckWorld {
+  readonly fake: Fake;
+  /** The snapshot the stage read: `sample` or `snapshot`. */
+  readonly read: 'sample' | 'snapshot';
+  /** The seat the page is signed in as (a `FILM_CAST` key), or null for the reader. */
+  readonly seat: string | null;
+  /** The reader's account: a player who holds no character. */
+  readonly reader: string;
+  /** Shows another screen in place (`thread:<id or index>`, `end`), drawn afresh from what the fake holds now. */
+  readonly show: (view: string) => void;
+  /** Puts another look on the page in place, as the player's own preference: a theme key, and for `house` its mode. */
+  readonly look: (key: string, mode?: 'light' | 'dark') => Promise<void>;
+}
+declare global { interface Window { __kbDeck?: Deck } }
+
+/** `world.json` where it exists (the owner commits it, O1); the build runs without it. */
+const FILES = import.meta.glob<DeckSnapshot>('./world.json', { eager: true, import: 'default' });
+
+const ASKED = new URLSearchParams(globalThis.location?.search ?? '');
+const LOOK = ASKED.get('look') ?? 'default';
+const MODE = ASKED.get('mode');
+const VIEW = ASKED.get('view') ?? 'thread:0';
+const SEAT = ASKED.get('as');
+const SNAPSHOT = ASKED.get('world') === 'snapshot' ? FILES['./world.json'] : undefined;
+const READ: 'sample' | 'snapshot' = SNAPSHOT === undefined ? 'sample' : 'snapshot';
+
+let made: (DeckWorld & { readonly reader: string }) | null = null;
+
+const world: World = (fake) => {
+  const seeded = seedDeck(fake, SNAPSHOT ?? (sample as unknown as DeckSnapshot));
+  if (SEAT !== null && seeded.seats[SEAT] === undefined) throw new Error(`the deck has no seat "${SEAT}": its seats are ${Object.keys(seeded.seats).join(', ')}`);
+  made = { ...seeded, reader: fake.seed.account('deck-reader', { seasoned: true }) };
+  const seat = SEAT === null ? null : seeded.seats[SEAT]!;
+  fake.signInAs(seat === null ? made.reader : seat.account);
+  if (seat !== null) { try { globalThis.localStorage?.setItem(hudKey(seat.account), seat.character); } catch { /* a private window keeps nothing; the HUD plays its first character */ } }
+};
+
+/** The stage's preferences, set as the signed-in player: the look, full motion and smoke, the sound on and its captions off, and no tip left to open. */
+async function dress(fake: Fake, key: string, mode: string | null) {
+  await fake.setPreferences({ theme: key, ...(mode === 'light' || mode === 'dark' ? { mode } : {}), motion: 'full', smoke: 'full', effects: 'bright', gameSound: 'on', captions: 'off' });
+  await fake.skipTips();
+}
+
+function Staged() {
+  const { api, ui, instance } = useKayfa();
+  const controller = useHazeMotion();
+  const [ready, setReady] = useState(false);
+  const [shown, setShown] = useState<{ readonly view: string; readonly epoch: number }>({ view: VIEW, epoch: 0 });
+
+  /*
+   * The three switches go on in a layout effect, which runs before any passive effect: HazeLoop's `request` (a passive effect of a child) must find the
+   * software switch already on, or the controller asks the renderer and keeps its no. The cleanup turns them off and then lets the loop go: the controller is the
+   * page's, and a request this stage made stands until another is made (`request(undefined, level)` is the loop's release).
+   */
+  useLayoutEffect(() => {
+    allowSoftwareMotion(true);
+    allowSoftware(true);
+    forceFogLevel(0);
+    return () => {
+      allowSoftwareMotion(false);
+      allowSoftware(false);
+      forceFogLevel(null);
+      controller.request(undefined, 'full');
+    };
+  }, [controller]);
+  useEffect(() => stageSound({ gameSound: 'on' }), []);
+
+  useEffect(() => {
+    let live = true;
+    void storyWork((async () => {
+      const as = SEAT === null ? made?.reader : made?.seats[SEAT]?.account;
+      if (as === undefined) return;
+      (api as Fake).signInAs(as);
+      await dress(api as Fake, LOOK, MODE);
+      for (const c of instance.cards) await api.closeCue(c.key);
+      if (live) setReady(true);
+    })()).catch((e: unknown) => { console.error('the deck could not be set', e); });
+    return () => { live = false; };
+  }, [api, instance]);
+
+  /* The look goes on the page as the app puts a player's on, and its sheet is moved to the end of the head (the hype stage says why). */
+  const [dressed, setDressed] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    void storyWork(api.preferences()).then((p) => {
+      applyAppearance(document, p, ui.themes, ui.glass);
+      const sheet = document.querySelector('link#kb-theme');
+      if (sheet) document.head.append(sheet);
+    });
+  }, [api, ui, ready, dressed]);
+
+  useEffect(() => {
+    if (!made || !ready) return;
+    const deck: Deck = {
+      ...made, fake: api as Fake, read: READ, seat: SEAT,
+      show: (view) => { setShown((s) => ({ view, epoch: s.epoch + 1 })); },
+      look: async (key, mode) => { await dress(api as Fake, key, mode ?? null); setDressed((n) => n + 1); },
+    };
+    window.__kbDeck = deck;
+    return () => { delete window.__kbDeck; };
+  }, [api, ready]);
+
+  if (!made) return <div data-deck-world={READ}><Frame><div aria-busy="true" /></Frame></div>;
+  const [view, of = ''] = shown.view.split(':');
+  const thread = made.threads[Number.isInteger(Number(of)) && of !== '' ? Number(of) : made.threads.indexOf(of)] ?? made.threads[0]!;
+  return (
+    <div data-deck-world={READ} style={{ display: 'contents' }}>
+      <HazeLoop />
+      {!ready ? <Frame><div aria-busy="true" /></Frame> : (
+        <Frame key={shown.epoch}>{view === 'end' ? <div aria-hidden="true" /> : <LoadedThread thread={thread} />}</Frame>
+      )}
+    </div>
+  );
+}
+
+const meta: Meta<typeof Staged> = {
+  /* Under Boards, as every story the end-to-end build's story route serves is (web/src/data/fixtures/stories.test.tsx holds their ids to it). */
+  title: 'Boards/Deck',
+  component: Staged,
+  parameters: { world, layout: 'fullscreen' },
+};
+export default meta;
+
+export const Stage: StoryObj<typeof Staged> = {};
