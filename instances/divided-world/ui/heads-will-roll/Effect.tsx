@@ -84,7 +84,8 @@ export function HeadsWillRollEffect({ post, plays, reactions: deck, still, momen
   /* The sky lies in the content area's `ground` band, under the words, and the heads in its `reach` band, in front of the post and of all the engine lifts (engine/ui/cards/effect-bands.ts). Both slots fill the area's padding box. */
   const first = plays[0];
   const slotKey = { play: first?.id ?? post.id, at: first?.playedAt ?? post.createdAt };
-  const groundSlot = useBand(host, 'ground', redrawn ? null : slotKey);
+  /* The sky is `beneath`: it is opaque and fills the post, so over another card's ground (Feelin' Fab's foil) it would hide it. The play order decides nothing between them (#2204). */
+  const groundSlot = useBand(host, 'ground', redrawn ? null : { ...slotKey, beneath: true });
   /* The heads are what a reader catches, so they are drawn in `reach`: over a spun thread's ORIGIN box when the post is its opening post, and under the tape (#1911). */
   const reachSlot = useBand(host, 'reach', slotKey);
   const nodes = useRef(new Map<string, HTMLElement>());
