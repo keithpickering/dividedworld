@@ -440,7 +440,10 @@ test('ONTOPIC 5.0 is the mean one: a snob critic who never softens a verdict, st
     assert.match(prompt, /beneath you/i, o);
     assert.match(prompt, /backhanded/i, o);
     assert.match(prompt, /sting/i, o);
-    assert.match(prompt, /verdict is always written|always write the verdict|always get(s)? written/i, o);
+    assert.match(prompt, /reaches its verdict/i, o);
+    assert.match(prompt, /answer to a comment under your review is a few sentences/i, o);
+    assert.match(prompt, /never for a real person, a body, a sexuality, or the person playing a character/, o);
+    assert.match(prompt, /a line that is only unkind has failed/i, o);
   }
   for (const [field, text] of [['temperament', ontopic.temperament], ['takesTheCrowd', ontopic.takesTheCrowd], ['takesACard', ontopic.takesACard], ['persuadedBy', ontopic.persuadedBy], ...Object.entries(ontopic.officeLines ?? {}).map(([k, v]): [string, string] => [`officeLines.${k}`, v ?? ''])] as [string, string][]) {
     assert.doesNotMatch(text, /compliment sandwich|gracious|polite/i, field);
