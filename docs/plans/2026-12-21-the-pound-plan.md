@@ -825,7 +825,7 @@ export function menuEntries(names: MenuNames, admin: boolean, pound?: boolean): 
 export function LoadedPound(): ReactNode;
 ```
 
-- With `pound` left out or false, `menuEntries` is as today `[holds]`. With `pound` true the entry whose key is
+- With `pound` left out or false, `menuEntries` is as today until Task 16, which the laid menu test holds. With `pound` true the entry whose key is
   `characters` has the label "Characters", `to` `/characters`, and the pages `{ key: 'characters', label: 'My characters',
   to: '/characters' }` and `{ key: 'pound', label: 'The Pound', to: '/pound' }`. Every other entry, and the order, is as
   without it.
