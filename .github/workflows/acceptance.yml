@@ -71,6 +71,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # The runner has no browser of its own; CI is the one place one is downloaded.
       - run: npx playwright install --with-deps chromium
+      # The camera's video clock (tools/hype/camera.mjs, videos: 'film') decodes its clips with ffmpeg and ffprobe, which the runner
+      # does not have. After the browser's install, whose package lists this reuses. tools/test-acceptance-red.mjs holds it before the
+      # camera's tests.
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Select the packs this PR brings
         env:
           BASE_REF: ${{ github.base_ref || 'main' }}

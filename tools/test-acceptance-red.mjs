@@ -68,6 +68,9 @@ function acceptanceWorkflowProblems(text) {
   const camera = steps.findIndex((s) => typeof s?.run === 'string' && /--test\b[^\n]*tools\/hype\/\*\.test\.ts/.test(s.run));
   if (camera < 0) out.push('no step runs the camera\'s tests (tools/hype/*.test.ts) on the head');
   else if (install < 0 || install > camera) out.push('the step running tools/hype/*.test.ts comes before Chromium is installed');
+  /* The camera's video clock decodes its clips with ffmpeg and ffprobe, which the runner does not have. */
+  const ffmpeg = steps.findIndex((s) => typeof s?.run === 'string' && /apt-get install\b[^\n]*\bffmpeg\b/.test(s.run));
+  if (camera >= 0 && (ffmpeg < 0 || ffmpeg > camera)) out.push('no step installs ffmpeg before the camera\'s tests run');
   const t = Object.values(doc?.jobs ?? {})[0]?.['timeout-minutes'];
   if (!(typeof t === 'number' && t >= 60)) out.push(`timeout-minutes is ${JSON.stringify(t)}, under 60`);
   return out;
@@ -79,6 +82,7 @@ check('poison: acceptance.yml without pipefail fails the check', acceptanceWorkf
 check('poison: acceptance.yml with a timeout under 60 fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('timeout-minutes: 60', 'timeout-minutes: 30')).some((p) => /timeout/.test(p)));
 check('poison: a shallow checkout in acceptance.yml fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('fetch-depth: 0', 'fetch-depth: 1')).some((p) => /fetch-depth/.test(p)));
 check('poison: acceptance.yml without the step running the camera\'s tests fails the check', acceptanceWorkflowProblems(acceptanceYml.replaceAll('tools/hype/*.test.ts', 'tools/hype/none')).some((p) => /camera/.test(p)));
+check('poison: acceptance.yml without ffmpeg installed before the camera\'s tests fails the check', acceptanceWorkflowProblems(acceptanceYml.replaceAll('ffmpeg', 'ffnothing')).some((p) => /ffmpeg/.test(p)));
 check('poison: no step failing on a removed test without an amendment fails the check', acceptanceWorkflowProblems(acceptanceYml.replaceAll('amendment', 'amend')).some((p) => /removed/.test(p)));
 
 /* The laid-packs step proves the amended tests red; the planned-packs step proves the pack as written. */
