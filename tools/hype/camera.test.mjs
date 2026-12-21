@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp, pageScripts } from './camera.mjs';
+import { findHeadlessShell, browserRoots, chromiumArgs, loadPage, Cdp, pageScripts, checkScore } from './camera.mjs';
 import { scoreScript } from '../deck/score.mjs';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -129,4 +129,12 @@ test('an event waited on when the socket closes is rejected, and so is one waite
 test('pageScripts: with the score on, its recorder comes first, so an init script that makes an AudioContext is recorded; off, init as given', () => {
   assert.deepEqual(pageScripts(['a', 'b'], true), [scoreScript(), 'a', 'b']);
   assert.deepEqual(pageScripts(['a', 'b'], false), ['a', 'b']);
+});
+
+test('checkScore: a score with no faults is returned as it is; one with faults throws, naming the first (relative to zero) and the count', () => {
+  const ok = { zero: 1, events: [], faults: [], buffers: {}, bytes: {}, media: {} };
+  assert.equal(checkScore(ok), ok);
+  const bad = { ...ok, zero: 1, faults: [{ t: 3.25, message: 'score: GainNode has no "pan"' }, { t: 4, message: 'other' }] };
+  assert.throws(() => checkScore(bad), (/** @type {Error} */ e) => /2 times/.test(e.message) && /2\.250 s/.test(e.message) && /GainNode has no "pan"/.test(e.message) && !/other/.test(e.message));
+  assert.throws(() => checkScore({ ...bad, faults: [bad.faults[0]] }), /1 time[^s]/);
 });

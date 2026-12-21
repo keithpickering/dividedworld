@@ -145,8 +145,19 @@ export async function launchBrowser() {
  * `window.__deckScore()`, and `markScore()`, which sets the score's zero to the page's `performance.now() / 1000` at the call. The page's
  * clock and the frame clock are aligned by `freeze()`, so a take calls `markScore()` after `freeze()`, on the frame the film starts on
  * (before it, the page's time is still the wall's and the zero would be off by however long the take waits). Without `score`, neither
- * method exists and nothing is added to the page.
+ * method exists and nothing is added to the page. `score()` throws for a take whose score has a fault (`checkScore`).
  */
+/**
+ * Returns the score, or throws when it has any fault. The recorder writes down every throw it makes and every rejection it returns,
+ * because the page's mixer catches them (a broken audio stack must never break a player's page) and a take would film in silence with
+ * no error. The Error names the first fault (its t relative to the score's zero, and its message) and how many there are.
+ */
+export function checkScore(score) {
+  const faults = (score && score.faults) || [];
+  if (!faults.length) return score;
+  const [first] = faults;
+  throw new Error(`score: the take's recorder faulted ${faults.length} time${faults.length === 1 ? '' : 's'}; the first, at ${(first.t - score.zero).toFixed(3)} s: ${first.message}`);
+}
 /** The scripts a camera's page is given before its own: `init`, with the score's recorder FIRST when `score` is on (an init script that makes an AudioContext is then recorded). */
 export function pageScripts(init, score) {
   return score ? [scoreScript(), ...init] : init;
@@ -230,8 +241,8 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
     ...(score ? {
-      /** The page's score so far (tools/deck/score.mjs): `{ zero, events, buffers, bytes, media }`. */
-      score: () => evaluate('window.__deckScore()'),
+      /** The page's score so far (tools/deck/score.mjs): `{ zero, events, faults, buffers, bytes, media }`. FAILS (throws) when the score has any fault: see `checkScore`. */
+      score: async () => checkScore(await evaluate('window.__deckScore()')),
       /** Sets the score's zero to the page's `performance.now() / 1000` now; call it after `freeze()`, on the film's first frame. */
       markScore: async () => { await evaluate('window.__deckScore.mark()'); },
     } : {}),
