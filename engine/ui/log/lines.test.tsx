@@ -2146,6 +2146,13 @@ describe('cards that left the game', () => {
       expect(text(backLine('trap-card', moved, {}, unlisted))).toContain('become another card in your hand');
     });
 
+    test('a card that later took over another card of the same seed is not named as what the copy became', () => {
+      /* At the seed the old card became Middle and another card became Heir; a later seed renamed Middle to Heir, which lists both. */
+      const heir = { ...base, key: 'heir', name: 'Heir', formerly: [{ key: 'trap-card', name: 'Trap Card' }, { key: 'middle', name: 'Middle' }] };
+      const row = backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('middle', 'renamedIn'), ev('heir', 'renamedIn')], {}, { ...w.instance, cards: [...testInstance.cards, heir] });
+      expect(text(row)).toContain('become another card in your hand');
+    });
+
     test('with the seed on an older page, it says only what is known, and never that it came back', () => {
       expect(text(backLine('trap-card', []))).toBe('Trap Card on your post #3 ended; nothing sprang it. Its copy had already become another card in your hand, when Trap Card was renamed.');
       expect(text(backLine('bluff', []))).toBe('Bluff on your post #3 ended; nothing sprang it. Its copy had already become another card or been refunded, when Bluff left the game.');

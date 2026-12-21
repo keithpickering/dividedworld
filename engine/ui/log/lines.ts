@@ -1508,11 +1508,11 @@ function unsprungCopy(e: FaceDownEnd, data: Pick<LogData, 'log'>, instance: Inst
   const moved = cards.find((c) => c.act === e.play && (c.kind === 'renamedOut' || c.kind === 'withdrawn'));
   if (moved?.kind === 'withdrawn') return `. Its copy had already been refunded, when ${name} was withdrawn from the game.`;
   if (!moved && cards.some((c) => c.kind === 'returned' && c.act === null && c.card === e.card && sameTime(c.at, e.endedAt))) return ', and it came back to your hand.';
-  const heir = instance.cards.find((c) => c.formerly?.some((f) => f.key === e.card))?.key;
+  const heir = instance.cards.find((c) => c.formerly?.some((f) => f.key === e.card));
   if (moved || heir !== undefined) {
-    /* The card it became at that seed, which a later seed may have renamed again: the one card that took copies then, or the one of them that lists the old key. */
+    /* The card it became at that seed, which a later seed may have renamed again: the one card that took copies then, or the one of them that lists the old key and none of the others (it may have taken the copy over from one of those later). */
     const took = moved ? [...new Set(cards.filter((c) => c.kind === 'renamedIn' && sameTime(c.at, moved.at)).map((c) => c.card))] : [];
-    const into = took.length === 1 ? took[0] : took.find((key) => key === heir);
+    const into = took.length === 1 ? took[0] : took.find((key) => key === heir?.key && !took.some((k) => heir.formerly?.some((f) => f.key === k)));
     const became = into === undefined ? undefined : cardNameOf(instance, into);
     return `. Its copy had already become ${became === undefined ? 'another card' : aOrAn(became)} in your hand, when ${name} was renamed.`;
   }
