@@ -278,8 +278,9 @@ test('onended fires on the page\'s clock at a stop\'s when, or a one-shot\'s nat
   const loop = make(); loop.s.loop = true; loop.s.start(); loop.s.stop(3);
   const forever = make(); forever.s.loop = true; forever.s.start();
   const offset = make(); offset.s.start(0, 1.5); // ends at 0.5
+  const moved = make(); moved.s.loop = true; moved.s.start(); moved.s.stop(1); moved.s.stop(2.5); // the later stop replaces the earlier, as Web Audio's does
   p.advance(4000);
-  assert.deepEqual([one.fired, cut.fired, loop.fired, forever.fired, offset.fired], [[2], [1], [3], [], [0.5]]);
+  assert.deepEqual([one.fired, cut.fired, loop.fired, forever.fired, offset.fired, moved.fired], [[2], [1], [3], [], [0.5], [2.5]]);
 });
 
 test('the real mixer plays a one-shot and a loop from a point through it, and the score plans', async () => {

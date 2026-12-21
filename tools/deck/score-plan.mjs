@@ -193,10 +193,10 @@ export function planScore(score, { length }) {
       n.fields.delete(ev.args[0]);
       n.fields.set(ev.args[0], ev.args[1]);
     } else if (op === 'start') {
-      if (n.kind === 'bufferSource' && !n.fields.has('buffer')) fail(index, op, `source ${node} has no buffer`);
+      if (n.kind === 'bufferSource' && (n.fields.get('buffer') ?? null) === null) fail(index, op, `source ${node} has no buffer`);
       n.src = { when: ev.args[0], offset: ev.args[1], stop: null };
     } else if (op === 'stop') {
-      if (n.src && n.src.stop === null) n.src.stop = ev.args[0];
+      if (n.src) n.src.stop = ev.args[0]; // a later stop replaces an earlier one, as Web Audio's does
     } else if (op === 'media') {
       const [action, value] = ev.args;
       const m = n.media ?? (n.media = { state: null, base: 0, since: 0, volume: undefined });

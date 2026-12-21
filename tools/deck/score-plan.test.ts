@@ -146,3 +146,25 @@ test('the page-side helpers: stateAt reads a timeline at a time, addAutomation k
   near(stateAt(tl as never, 9, 7).value, 0, 'the ramp is cancelled');
   assert.throws(() => addAutomation(tl as never, 'bend', [1], 0), /bend/);
 });
+
+test('a later stop replaces an earlier one, as Web Audio\'s does, before zero and after it', () => {
+  const src = (n: number): Ev[] => [
+    { t: 0, op: 'create', node: n, args: ['bufferSource'] },
+    { t: 0, op: 'set', node: n, args: ['buffer', 1] },
+    { t: 0, op: 'start', node: n, args: [0] },
+  ];
+  const out = plan(2, [
+    { t: 0, op: 'create', node: 1, args: ['buffer', { duration: 9 }] },
+    ...src(2), { t: 1, op: 'stop', node: 2, args: [1.5] }, { t: 1.2, op: 'stop', node: 2, args: [6] },
+  ]);
+  const stops = out.filter((s) => s.op === 'stop');
+  assert.deepEqual(stops.map((s) => [s.at, s.args[0]]), [[0, 4]], 'carried, with the later stop');
+});
+
+test('a source whose buffer was set to null has no buffer: its start throws', () => {
+  assert.throws(() => plan(0, [
+    { t: 0, op: 'create', node: 2, args: ['bufferSource'] },
+    { t: 0, op: 'set', node: 2, args: ['buffer', null] },
+    { t: 1, op: 'start', node: 2, args: [1] },
+  ]), (e: Error) => /\b2\b/.test(e.message) && /start/.test(e.message));
+});

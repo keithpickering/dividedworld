@@ -209,7 +209,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
         impl.stop = (when) => {
           const w = when === undefined ? now() : finite(when, 'stop when');
           emit('stop', id, [w]);
-          if (begun !== null) { stopAt = stopAt === null ? w : Math.min(stopAt, w); schedule(); }
+          if (begun !== null) { stopAt = w; /* a later stop replaces an earlier one, as Web Audio's does */ schedule(); }
         };
       }),
       createMediaElementSource(el) {
