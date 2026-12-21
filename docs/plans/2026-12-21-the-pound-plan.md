@@ -462,6 +462,9 @@ Spec:
 The settings row `pound` is `{letterPrice, fileHours, staleHours, lettersMost, rulingsPerDay}`; with no row the values are
 50, 24, 48, 8 and 20.
 
+A file's closing time is the stored column `adoption_files.closes_at`, and everything that asks whether a file has closed
+reads it.
+
 `write_letter(of_character uuid, as_class text, body text) returns jsonb`, for the signed-in caller. The first letter on a
 stay opens its file, closing `fileHours` after; later ones join it. It takes `letterPrice` from the caller's wallet, as a
 `letter` event whose `ref` is the letter. It writes no Act. It answers `{"letter", "closes_at", "balance"}`. The player who
@@ -490,15 +493,16 @@ barred, ordered by `letter`. It names no account and no class.
 transaction. A letter whose writer has no free slot, or is barred, is *set aside*.
 
 - **`placed`**, with `chosen` one of the file's letters that is not set aside. Writes the `placement` Act through
-  `write_staff_act` by `by_staff`, payload `{"verdict": "placed", "line": line}`, in the Pound thread, targeting the
+  `write_staff_act` by `by_staff`, payload `{"verdict": "placed", "line": line}`, in the open season's Pound thread, targeting the
   `give_up` Act; moves the mask to the letter's writer (`move_mask`); starts the letter's class at that instant, so the
   Turn's cooldown runs from it; closes the stay as `adoption`; deletes the mask's `presence_hidden` and both players'
-  saved estimates; drops a waiting reclaim (`why` `chosen`). The Act names no player and no letter.
+  saved estimates; where the letter is that of the player who gave the mask up, writes no ownership row and does the rest; drops a waiting reclaim (`why` `chosen`). The Act names no player and no letter.
 - **`nobody`**, `chosen` null. Writes the Act with `"verdict": "nobody"`. The mask still waits. A waiting reclaim lands, as
   `reclaim` lands one, when its player has a free slot, and is dropped otherwise (`why` `full`).
 - **`failed`** and **`off`**. No Act. Every letter's price comes back. A waiting reclaim lands or drops, as for `nobody`.
 - For `placed` and `nobody` each letter set aside has its price back (`setAside`); every other price is kept.
 - `chosen` set aside: nothing is written, and the answer is `{"closed": false, "why": "seat"}`.
+- `thread` in the answer is the Pound thread's projection when this call made it (a season's first), else null.
 - A file with a ruling: nothing is written, and the answer is `{"closed": false, "why": "ruled"}`. So a second run, or a
   retry, moves no money twice.
 - Otherwise the answer is `{"closed": true, "act": <projection or null>, "thread": <projection or null>, "reclaim":
@@ -519,7 +523,8 @@ may write again.
 After an adoption a trap the old player set through the mask springs again. A refund is a `refund` event whose `ref` is
 the letter. Alerts, each of kind `ruling`: `letterChosen`, `letterNotChosen`, `letterRefunded` to a letter's writer;
 `reclaimLanded`, `reclaimDropped` and `adopted` to the player who gave the mask up. The writer who is also that player is
-not told `adopted`. None of these functions can be run by `anon` or `authenticated`.
+not told `adopted`. A letter set aside is told `letterRefunded` and not `letterNotChosen`; a player whose waiting reclaim
+is dropped is told `reclaimDropped` and not `adopted` as well. None of these functions can be run by `anon` or `authenticated`.
 
 Acceptance: `supabase/tests/0510-letters.acceptance.sql`, `supabase/tests/0510-close-file.acceptance.sql`
 
@@ -540,7 +545,7 @@ Boundary: supabase/migrations/0511_pound_reads.sql, supabase/migrations/0510_ado
 Spec:
 
 `pound_page(before_at timestamptz default null, before_id uuid default null) returns jsonb`: `{"masks", "next"}`. `masks`
-is the waiting masks, newest `since` first, 25 a page; `next` is `{"at", "id"}` for the page after, or null. Each mask is
+is the waiting masks, newest `since` first, 25 a page; `next` is `{"at", "id"}` for the page after, or null where none is left. Each mask is
 `{"id", "name", "pronouns", "tagline", "standing", "since", "file"}` and no other key, `standing` being its standing in
 the open season as Rankings shows it (0 with none), and `file` null, or `{"closes_at", "full"}` while the mask has a file
 with no ruling. The answer is the same for every caller. It holds no account, no class, no count of
@@ -554,13 +559,13 @@ letters, and does not differ between a file with one letter and a file with one 
 it) and `reclaim_waits` (a boolean).
 
 `my_letters (letter, character, name, class, body, price, at, closes_at, ruled_at, outcome, refunded)`: the caller's own.
-`outcome` is `waiting`, `chosen`, `notChosen`, `setAside` or `unruled`.
+`outcome` is `waiting` (until its file is ruled, closed or not), `chosen`, `notChosen`, `setAside` or `unruled`.
 
 `my_pound (act, kind, character, name, at, why)`: what happened to masks the caller gave up, in their own stretch: kinds
 `gaveUp`, `tookBack`, `reclaimWaits`, `reclaimDropped` (`why` `chosen` or `full`) and `adopted`. The adopter reads none of
 it for the mask they adopted.
 
-`log_page(null)` holds `letters` and `pound`, with those rows. None of these reads can be run or read by `anon` or
+`log_page(null)` holds `letters` and `pound`, with those rows, where it holds its other lists. None of these reads can be run or read by `anon` or
 `authenticated` yet, except the columns added to what they already read.
 
 Acceptance: `supabase/tests/0511-pound-reads.acceptance.sql`
@@ -669,9 +674,12 @@ record}` and `close_file {of_file, verdict, chosen, line, by_staff}`.
 - One file's database error leaves that file `waits` and the rest go on.
 - The prompt sent holds no letter's id.
 - `adoption_names(of_file)` is a jsonb list of the public names of characters, other than the file's own, that some letter
-  of the file holds as whole words in any case; empty where there is none. The service alone can run it.
+  of the file holds as whole words in any case, staff and retired ones among them; empty where there is none. The service alone can run it.
 - `adoption_judge()` is the agency's key where `characters` holds an `agency` staff character, else the season's Boss.
-- `seed_instance` with an `agency` in its payload makes that staff character once, debuted, and a second seed with
+- `adoption_calls_today()` counts the day's rows of `model_calls` whose duty is `adoption`, the day being UTC's, as
+  `filing_calls_today` does.
+- `seed_instance` with an `agency` under its payload's `system` (`{key, name, tagline}`, never its prompt)
+  makes that staff character once, debuted, and a second seed with
   another name renames it. A payload without one makes none `[holds]`. `write_staff_act` by the agency takes a `placement`
   and refuses a `post`.
 
