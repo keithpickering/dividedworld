@@ -38,6 +38,12 @@ type Refusal = { readonly text: string; readonly field: Field | null };
 
 const NO_ANSWER = 'No answer came back; ask again in a moment.';
 
+/** A refusal on the address field that continues "The address" ("is not an email address") takes it as its prefix; any other is a sentence of its own, first letter capitalized. */
+function sentence(field: string | null | undefined, error: string): string {
+  if (field !== 'email') return error;
+  return error.startsWith('is ') ? `The address ${error}` : error.charAt(0).toUpperCase() + error.slice(1);
+}
+
 export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }) {
   const { api, settings, ui } = useKayfa();
   const session = useSession();
@@ -115,7 +121,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
       const kept = next === '/' ? null : next;
       const door = { shownFor: Math.max(0, Math.floor(Date.now() - shownAt.current!)), website };
       const r = await (registering ? api.requestCode(email.trim(), who, kept, ui.conduct.version, door) : api.requestCode(email.trim(), who, kept, null, door));
-      if (!r.ok) { setRefusal({ text: `${r.field === 'email' ? 'The address ' : ''}${r.error}`, field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
+      if (!r.ok) { setRefusal({ text: sentence(r.field, r.error), field: r.field === 'email' || r.field === 'invite' ? r.field : null }); return; }
       setSent(r.value);
       setCode('');
       if (again) setAsked((n) => n + 1);

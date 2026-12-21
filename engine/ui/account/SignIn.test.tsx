@@ -347,7 +347,15 @@ describe('Sign in', () => {
   test('asking for a code with a malformed address shows the server\'s refusal', async () => {
     open(world(), 'sign-in');
     await ask('nonsense');
-    expect(await screen.findByRole('alert')).toHaveTextContent('is not an email address');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^The address is not an email address\.$/);
+  });
+
+  test('a refusal that is a sentence of its own is shown as one, never run on from "The address"', async () => {
+    const w = world();
+    open(w, 'sign-in');
+    w.fake.requestCode = async () => ({ ok: false, error: 'use an address you keep: this site does not take throwaway addresses', field: 'email' });
+    await ask('tmp@throwaway.example');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Use an address you keep: this site does not take throwaway addresses\.$/);
   });
 });
 
