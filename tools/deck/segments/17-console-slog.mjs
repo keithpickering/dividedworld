@@ -22,9 +22,10 @@ export async function take(deck) {
   await cam.evaluate(`(() => { document.scrollingElement.scrollTop += document.getElementById('post-${at.seq}').getBoundingClientRect().top - 150; })()`);
   let p = { x: 1180, y: 560 };
   await cam.move(p.x, p.y);
-  /* The page's sound opens at a player's first gesture, and nothing is pressed before the card lands: the page is told of one. */
-  await cam.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))`);
   await deck.start();
+  /* The page's sound opens at a player's first gesture, and nothing is pressed before the card lands: a press of the empty key, which types and closes nothing. */
+  cam.key('');
+  await cam.evaluate('void 0');
 
   const WORDS = 'Please stop humming at the machine.';
   const post = `document.getElementById('post-${at.seq}')`;
@@ -41,17 +42,15 @@ export async function take(deck) {
   await deck.check('the post is an empty prompt: nothing of it is typed', `Boolean(${post}.querySelector('[data-kb-slog-term]')) && ${OUT} === ''`);
   deck.still('the terminal: an empty prompt');
 
-  /* The reader's pointer goes to the screen and clicks it, which focuses the prompt (and types the first character). */
-  const spot = await cam.evaluate(`(() => { const r = ${post}.querySelector('[data-kb-slog-term]').getBoundingClientRect(); return { x: r.left + Math.min(360, r.width * 0.4), y: r.top + r.height * 0.55 }; })()`);
+  /* The reader's pointer goes to the prompt and presses it, which focuses it (and types the first character). */
+  const spot = await cam.evaluate(`(() => { const r = ${post}.querySelector('.dw-slog-bar').getBoundingClientRect(); return { x: r.left + Math.min(150, r.width / 2), y: r.top + r.height / 2 }; })()`);
   const path = glide(p, spot, 0.55, { seed: 17 });
   await deck.run(0.55, async (t) => { p = path.at(t + 1 / F); await cam.move(p.x, p.y); });
-  /*
-   * The click and the keys are the page's own events, at the drawn pointer and on the prompt: the browser's own input (cam.press, cam.key) on this
-   * terminal can leave the camera waiting for good on a frame that is never drawn.
-   */
-  const bar = `${post}.querySelector('.dw-slog-bar')`;
-  await cam.evaluate(`(() => { const b = ${bar}; b.focus({ preventScroll: true }); b.click(); })()`);
+  await cam.press();
+  await deck.run(0.1);
+  await cam.release();
   await deck.run(0.3);
+  await deck.check('the press is on the prompt, which holds the keyboard', `document.activeElement === ${post}.querySelector('.dw-slog-bar')`);
 
   let presses = 0, half = false;
   for (let i = 0; i < 90; i++) {
@@ -62,8 +61,7 @@ export async function take(deck) {
       deck.assert(`the keys type the post out: "${out}" so far`, WORDS.startsWith(out));
       deck.still('keys mashed: half typed');
     }
-    const key = JSON.stringify(KEYS[i % KEYS.length]);
-    await cam.evaluate(`(() => { const b = ${bar}; if (!b) return; for (const type of ['keydown', 'keyup']) b.dispatchEvent(new KeyboardEvent(type, { key: ${key}, bubbles: true, cancelable: true })); })()`);
+    cam.key(KEYS[i % KEYS.length]);
     presses++;
     const gap = GAPS[i % GAPS.length];
     for (let f = 0; f < gap; f++) await deck.frame();
