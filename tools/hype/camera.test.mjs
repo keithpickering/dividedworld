@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findHeadlessShell, browserRoots } from './camera.mjs';
+import { findHeadlessShell, browserRoots, chromiumArgs, openCamera, Cdp } from './camera.mjs';
+
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 const make = (...parts) => {
   const dir = mkdtempSync(join(tmpdir(), 'kb-camera-test-'));
@@ -71,7 +73,6 @@ test('the roots, in order: PLAYWRIGHT_BROWSERS_PATH, /opt/pw-browsers, LOCALAPPD
 });
 
 /* The camera's launch flags and init scripts. */
-import { chromiumArgs, openCamera } from './camera.mjs';
 
 test('Chromium is always started with --no-sandbox, root or not (CI is not root and has no usable sandbox)', () => {
   assert.ok(chromiumArgs('/tmp/p').includes('--no-sandbox'));
@@ -93,25 +94,33 @@ test('init scripts run before the page\'s own scripts, in the order given, and a
 
 /* A CDP call still waiting when the socket closes is refused, never left pending: Chromium may close the socket before it answers
  * Browser.close, and a camera's close() that waits on that answer would hang its caller with nothing left to wake it. */
-import { Cdp } from './camera.mjs';
 
-const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+/** A socket that sends nowhere and closes when told. */
+const deadEnd = () => Object.assign(new EventTarget(), { send() {} });
+/** How `p` settled within 200 ms: 'resolved', 'rejected: <message>' or 'pending'. */
+const settled = (p) => Promise.race([p.then(() => 'resolved', (e) => `rejected: ${e.message}`), sleep(200).then(() => 'pending')]);
 
 test('a call waiting when the socket closes is rejected, not left pending', async () => {
-  const ws = new EventTarget();
-  ws.send = () => {};
+  const ws = deadEnd();
   const cdp = new Cdp(ws);
   const call = cdp.send('Browser.close');
   ws.dispatchEvent(new Event('close'));
-  const settled = await Promise.race([call.then(() => 'resolved', (e) => `rejected: ${e.message}`), sleep(200).then(() => 'pending')]);
-  assert.match(settled, /^rejected: Browser\.close: /u);
+  assert.match(await settled(call), /^rejected: Browser\.close: /u);
   assert.equal(cdp.waiting.size, 0);
 });
 
 test('a call made after the socket closed is rejected at once', async () => {
-  const ws = new EventTarget();
-  ws.send = () => {};
+  const ws = deadEnd();
   const cdp = new Cdp(ws);
   ws.dispatchEvent(new Event('close'));
-  await assert.rejects(cdp.send('Page.navigate'), /Page\.navigate: /u);
+  assert.match(await settled(cdp.send('Page.navigate')), /^rejected: Page\.navigate: /u);
+});
+
+test('an event waited on when the socket closes is rejected, and so is one waited on after', async () => {
+  const ws = deadEnd();
+  const cdp = new Cdp(ws);
+  const event = cdp.once('Emulation.virtualTimeBudgetExpired');
+  ws.dispatchEvent(new Event('close'));
+  assert.match(await settled(event), /^rejected: Emulation\.virtualTimeBudgetExpired: /u);
+  assert.match(await settled(cdp.once('Page.loadEventFired')), /^rejected: Page\.loadEventFired: /u);
 });

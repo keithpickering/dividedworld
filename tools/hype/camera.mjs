@@ -53,17 +53,17 @@ export function findHeadlessShell(roots, platform = process.platform) {
 const headlessShell = () => findHeadlessShell(browserRoots());
 
 /**
- * A CDP connection over one WebSocket, with flat sessions. A call still waiting when the socket closes is rejected, and so is a call
- * made after: Chromium may close the socket before it answers Browser.close, and a call left pending holds nothing open, so its caller
- * would stop with the event loop empty and no error.
+ * A CDP connection over one WebSocket, with flat sessions. A call or an event still waited on when the socket closes is rejected, and
+ * so is one asked for after: Chromium may close the socket before it answers Browser.close, and a wait left pending holds nothing open,
+ * so its caller would stop with the event loop empty and no error.
  */
 export class Cdp {
   constructor(ws) {
-    this.ws = ws; this.next = 1; this.waiting = new Map(); this.listeners = new Set(); this.closed = false;
+    this.ws = ws; this.next = 1; this.waiting = new Map(); this.listeners = new Set(); this.awaited = new Set(); this.closed = false;
     ws.addEventListener('close', () => {
       this.closed = true;
-      for (const w of this.waiting.values()) w.reject(new Error(`${w.method}: the browser's socket closed before it answered`));
-      this.waiting.clear();
+      for (const w of [...this.waiting.values(), ...this.awaited]) w.reject(new Error(`${w.method}: the browser's socket closed before it answered`));
+      this.waiting.clear(); this.awaited.clear();
     });
     ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);
@@ -81,11 +81,19 @@ export class Cdp {
       this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   }
+  /**
+   * The next event `method` (on `sessionId`, if given). A caller takes it after a call it sends first, and that call's rejection is the
+   * one it sees when the socket closes, so this one is marked handled here: it still rejects for whoever awaits it.
+   */
   once(method, sessionId) {
-    return new Promise((resolve) => {
-      const l = (msg) => { if (msg.method === method && (!sessionId || msg.sessionId === sessionId)) { this.listeners.delete(l); resolve(msg.params); } };
-      this.listeners.add(l);
+    const p = new Promise((resolve, reject) => {
+      if (this.closed) { reject(new Error(`${method}: the browser's socket is closed`)); return; }
+      const w = { reject, method };
+      const l = (msg) => { if (msg.method === method && (!sessionId || msg.sessionId === sessionId)) { this.listeners.delete(l); this.awaited.delete(w); resolve(msg.params); } };
+      this.listeners.add(l); this.awaited.add(w);
     });
+    p.catch(() => {});
+    return p;
   }
 }
 
