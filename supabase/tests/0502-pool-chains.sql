@@ -249,6 +249,48 @@ begin
   reset random_page_cost; reset plan_cache_mode;
 end $$;
 
+-- ---- Tens of thousands of Acts that are no posts after the staff post: the re-aim reads posts only ----
+-- Cards (a kind that takes a seq and is no post), 30,000 of them after the staff post, each at a later created_at. (a) No player post follows: the re-aim is null. (b) A player's post follows the staff post at once and the
+-- cards come after it: the re-aim is that post. Either way the read fetches a small constant of acts, not the cards.
+do $$
+declare
+  t uuid; p1 uuid; s2 uuid; q uuid; ann uuid := pg_temp.char('Pb Ann'); n integer;
+begin
+  for n in 1..2 loop
+    t := tests.thread('Pb cards ' || n); p1 := pg_temp.post('Pb Ann', t); s2 := pg_temp.post('pb-ontopic', t, p1);
+    if n = 2 then q := pg_temp.post('Pb Bob', t); end if;
+    alter table acts disable trigger user;
+    insert into acts (character, kind, thread, target_act_id, payload, seq, created_at)
+    select ann, 'card', t, s2, '{}'::jsonb, (select next_seq from threads where id = t) + g - 1, now() + g * interval '1 millisecond' from generate_series(1, 30000) g;
+    alter table acts enable trigger user;
+    update threads set next_seq = next_seq + 30000 where id = t;
+  end loop;
+  analyze acts;
+end $$;
+
+do $$
+declare
+  s_null uuid := (select a.id from acts a join threads t on t.id = a.thread where t.title = 'Pb cards 1' and a.character = pg_temp.char('pb-ontopic'));
+  s_hit uuid := (select a.id from acts a join threads t on t.id = a.thread where t.title = 'Pb cards 2' and a.character = pg_temp.char('pb-ontopic'));
+  q uuid := (select a.id from acts a join threads t on t.id = a.thread where t.title = 'Pb cards 2' and a.character = pg_temp.char('Pb Bob'));
+  r record; state text;
+begin
+  foreach state in array array['default', 'dear random reads', 'generic plans', 'empty statistics'] loop
+    if state = 'dear random reads' then set local random_page_cost = 100; end if;
+    if state = 'generic plans' then set local plan_cache_mode = force_generic_plan; end if;
+    if state = 'empty statistics' then update pg_class set reltuples = 0, relpages = 0 where oid = 'acts'::regclass; end if;
+    select * into r from pg_temp.reads(s_null);
+    raise notice 'cards, no qualifying post, %: % rows of acts fetched, % scans', state, r.acts_fetched, r.acts_scans;
+    perform pg_temp.expect((r.got -> 0 ->> 'depth') = '1' and jsonb_typeof(r.got -> 0 -> 'reaim') = 'null', state || ': a re-aim was found where only cards follow');
+    perform pg_temp.expect(r.acts_scans = 0 and r.acts_fetched <= 60, state || ': no qualifying post, the answer fetched ' || r.acts_fetched || ' rows of acts in ' || r.acts_scans || ' scans');
+    select * into r from pg_temp.reads(s_hit);
+    raise notice 'cards, a post right after, %: % rows of acts fetched, % scans', state, r.acts_fetched, r.acts_scans;
+    perform pg_temp.expect((r.got -> 0 ->> 'reaim') = q::text, state || ': the post right after the staff post is not the re-aim: ' || coalesce(r.got -> 0 ->> 'reaim', 'null'));
+    perform pg_temp.expect(r.acts_scans = 0 and r.acts_fetched <= 60, state || ': a post under the cards, the answer fetched ' || r.acts_fetched || ' rows of acts in ' || r.acts_scans || ' scans');
+  end loop;
+  reset random_page_cost; reset plan_cache_mode;
+end $$;
+
 -- ---- setting_pool and the spend: the words ----
 do $$
 declare

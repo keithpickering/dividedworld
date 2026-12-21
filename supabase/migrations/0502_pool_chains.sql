@@ -4,7 +4,7 @@
 --   pool_chains(acts)    for each distinct id among the first 200 of `acts` that names a post (an Act of kind post, or a thread's first Act, a spin's included): {act, thread, depth, authors, reaim}. A staff post is a post of a character with a staff
 --                        key whose staff_kind is 'persona', not under a live author veil (tested as pool_waiting_rows tests one, 0420). depth is 0 for a post that is not a staff post, else 1 plus one for each further staff post met by following
 --                        target_act_id inside the same thread, stopping at a post that is not a staff post, at no target, at a target in another thread, or at 12; authors are those posts' staff keys, each once, in the order met.
---                        reaim is null at depth 0, else the newest post of the thread written after the post (a higher seq) by a character with no staff key, not under a live author veil, and that no staff post answers; null where none.
+--                        reaim is null at depth 0, else the newest post of the thread written after the post (later by (created_at, id), the order the pool's other reads use) by a character with no staff key, not under a live author veil, and that no staff post answers; null where none.
 --                        An id that names no post is left out; an empty or null list returns []. Stable, security definer, search_path public, pg_temp as the pool's other reads set it; execute is the service role's alone, as pool_waiting's is.
 --   setting_pool         (0495's text) also accepts `backoff`, an object of exactly `keep`, a number above 0 and at most 1 (a refusal names backoff), and `strengths.chain`, a whole number of at least 1. A row without either is still accepted,
 --                        and a strengths key that is no trigger is still refused.
@@ -14,10 +14,12 @@
 -- Masks: nothing here reads who owns a character, a class or who reacted. A staff persona's key and the thread are public; a post under a live author veil is judged by the post alone (post_veil_cover joined to post_veils_live), never by who wrote it, so a
 --   veiled post gets the same answer from every author, and it is treated as no one's: it ends a chain and is never a re-aim. The answer is computed from public Acts only and is one object for each post asked, whoever the asker is.
 -- Ways out: no state is added that a player, a character or a post can be put in. A function that reads, a setting check that accepts two more things and a spend trigger that may now say 'chain'.
--- A busy instance: the walk is at most 12 rows of acts by primary key for each asked post, and at most 200 posts are asked, so at most 2,400 probes of acts_pkey and as many of characters_pkey however long the thread. The re-aim reads the thread's posts
---   newest first through acts_thread_seq_key (the unique (thread, seq) index; no index is added), from the end of the thread down to the post, and stops at the first row that qualifies. Each row it passes is one that does not (a staff persona's post,
---   a veiled one, or one a staff post answers: probed through acts_target), and those are the staff's few posts and the veils' few, never the thread's thousands of players' posts; the first player's post that is unanswered ends it. A veil is one probe
---   of post_veil_cover's key for each post looked at.
+-- A busy instance: the walk is at most 12 rows of acts by primary key for each asked post, and at most 200 posts are asked, so at most 2,400 probes of acts_pkey and as many of characters_pkey however long the thread. The re-aim reads the
+--   thread's posts and spins newest first, ordered (created_at, id), through acts_patrol_posts (thread, created_at desc, id desc) where kind in ('post', 'spin') (0110); no index is added. Its lower bound is the asked post's own (created_at, id), so it
+--   reads no row from before the post, and the index holds no card, ballot, visit or other non-post Act, so those are never read however many follow the post. It stops at the first row that qualifies. The rows it passes are later posts that do not
+--   qualify: a staff persona's post, a post under a live author veil, or a post a staff post answers (one probe of acts_target each). What no constant bounds: a run of later posts that are all of those, which is as long as the staff's
+--   posts, the veils and the answered posts are in that thread after the asked post, and when none qualifies the scan reads that whole run; a thread's many players' posts never lengthen it, because the newest unanswered one ends it. A veil is one probe of
+--   post_veil_cover's key for each post looked at.
 -- The tests that drive it red are supabase/tests/0502-pool-chains.acceptance.sql and supabase/tests/0502-pool-chains.sql.
 
 create function pool_chains(acts uuid[]) returns jsonb
@@ -27,7 +29,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
   ),
   -- The asked ids that name a post.
   asked as (
-    select a.id, a.thread, a.seq from ids join acts a on a.id = ids.id where a.kind = 'post' or a.seq = 1
+    select a.id, a.thread, a.created_at from ids join acts a on a.id = ids.id where a.kind = 'post' or a.seq = 1
   ),
   -- The walk: the staff post asked, then the staff post it answers, and so on inside the thread, 12 posts at most.
   walk(root, n, thread, staff, target) as (
@@ -52,15 +54,15 @@ language sql stable security definer set search_path = public, pg_temp as $$
   from asked s
   left join chains h on h.root = s.id
   left join lateral (
-    -- The newest later post of a player (no staff key), not veiled, that no staff post answers. Newest first by (thread, seq), the first row that qualifies ends the read.
+    -- The newest later post of a player (no staff key), not veiled, that no staff post answers. Newest first by (created_at, id) through acts_patrol_posts (posts and spins only), the first row that qualifies ends the read.
     select x.id from acts x join characters xc on xc.id = x.character and xc.staff is null
-    where h.depth > 0 and x.thread = s.thread and x.seq > s.seq and x.kind = 'post'
+    where h.depth > 0 and x.thread = s.thread and x.kind in ('post', 'spin') and x.kind = 'post' and (x.created_at, x.id) > (s.created_at, s.id)
       and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = x.id)
       and not exists (
         select 1 from acts y join characters yc on yc.id = y.character
         where y.target_act_id = x.id and (y.kind = 'post' or y.seq = 1) and yc.staff is not null and yc.staff_kind = 'persona'
           and not exists (select 1 from post_veil_cover cv join post_veils_live vl on vl.play = cv.play and vl.veil = 'author' where cv.act = y.id))
-    order by x.seq desc limit 1
+    order by x.created_at desc, x.id desc limit 1
   ) r on true
 $$;
 revoke execute on function pool_chains(uuid[]) from public, anon, authenticated;
