@@ -2163,6 +2163,8 @@ describe('cards that left the game', () => {
 
     test('another row of the card at the instant the back ended does not say this copy came back', () => {
       expect(text(backLine('bluff', [ev('bluff', 'pulled', { at: ended })]))).toContain('Its copy had already become another card or been refunded');
+      expect(text(backLine('bluff', [{ card: 'trap-card', kind: 'returned', act: null, price: 0, at: ended }]))).toContain('Its copy had already become another card or been refunded');
+      expect(text(backLine('bluff', [{ card: 'bluff', kind: 'returned', act: 'other', price: 0, at: ended }]))).toContain('Its copy had already become another card or been refunded');
       /* Where a row names this back's own move, it is the one believed. */
       expect(text(backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('collector', 'renamedIn'), { card: 'trap-card', kind: 'returned', act: null, price: 0, at: ended }]))).toContain('become a Card Collector in your hand');
     });
