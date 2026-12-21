@@ -99,3 +99,29 @@ describe('the address', () => {
     expect(deck.threads).toHaveLength(2);
   });
 });
+
+describe('the label and the end card (Task 8)', () => {
+  const rootOf = () => document.querySelector<HTMLElement>('[data-phase]');
+
+  test('label(key) shows the label in phase "in" over the stage, and unlabel() turns it to "out" and then takes it away', async () => {
+    draw();
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    window.__kbDeck!.label('whoops');
+    await waitFor(() => expect(rootOf()?.getAttribute('data-phase')).toBe('in'));
+    expect(rootOf()!.textContent).toContain(instance.cards.find((c) => c.key === 'whoops')!.name);
+    window.__kbDeck!.unlabel();
+    await waitFor(() => expect(rootOf()?.getAttribute('data-phase')).toBe('out'));
+    await waitFor(() => expect(rootOf()).toBeNull(), { timeout: 3000 });
+  });
+
+  test('view=end is the end card: "Divided World" and "dw.gripe", and no other words', async () => {
+    draw();
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    window.__kbDeck!.show('end');
+    await waitFor(() => expect(document.body.textContent).toContain('dw.gripe'), { timeout: 5000 });
+    const text = document.querySelector('main')?.textContent ?? '';
+    expect(document.querySelector('main h1')?.textContent).toBe('Divided World');
+    expect(text.replace('Divided World', '').replace('dw.gripe', '').trim()).toBe('');
+  });
+});
+
