@@ -90,3 +90,28 @@ test('init scripts run before the page\'s own scripts, in the order given, and a
     assert.equal(await plain.evaluate('document.title'), ',');
   } finally { await plain.close(); }
 });
+
+/* A CDP call still waiting when the socket closes is refused, never left pending: Chromium may close the socket before it answers
+ * Browser.close, and a camera's close() that waits on that answer would hang its caller with nothing left to wake it. */
+import { Cdp } from './camera.mjs';
+
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+test('a call waiting when the socket closes is rejected, not left pending', async () => {
+  const ws = new EventTarget();
+  ws.send = () => {};
+  const cdp = new Cdp(ws);
+  const call = cdp.send('Browser.close');
+  ws.dispatchEvent(new Event('close'));
+  const settled = await Promise.race([call.then(() => 'resolved', (e) => `rejected: ${e.message}`), sleep(200).then(() => 'pending')]);
+  assert.match(settled, /^rejected: Browser\.close: /u);
+  assert.equal(cdp.waiting.size, 0);
+});
+
+test('a call made after the socket closed is rejected at once', async () => {
+  const ws = new EventTarget();
+  ws.send = () => {};
+  const cdp = new Cdp(ws);
+  ws.dispatchEvent(new Event('close'));
+  await assert.rejects(cdp.send('Page.navigate'), /Page\.navigate: /u);
+});

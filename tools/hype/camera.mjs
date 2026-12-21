@@ -52,10 +52,19 @@ export function findHeadlessShell(roots, platform = process.platform) {
 
 const headlessShell = () => findHeadlessShell(browserRoots());
 
-/** A CDP connection over one WebSocket, with flat sessions. */
-class Cdp {
+/**
+ * A CDP connection over one WebSocket, with flat sessions. A call still waiting when the socket closes is rejected, and so is a call
+ * made after: Chromium may close the socket before it answers Browser.close, and a call left pending holds nothing open, so its caller
+ * would stop with the event loop empty and no error.
+ */
+export class Cdp {
   constructor(ws) {
-    this.ws = ws; this.next = 1; this.waiting = new Map(); this.listeners = new Set();
+    this.ws = ws; this.next = 1; this.waiting = new Map(); this.listeners = new Set(); this.closed = false;
+    ws.addEventListener('close', () => {
+      this.closed = true;
+      for (const w of this.waiting.values()) w.reject(new Error(`${w.method}: the browser's socket closed before it answered`));
+      this.waiting.clear();
+    });
     ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);
       if (msg.id !== undefined) {
@@ -67,6 +76,7 @@ class Cdp {
   send(method, params = {}, sessionId) {
     const id = this.next++;
     return new Promise((resolve, reject) => {
+      if (this.closed) { reject(new Error(`${method}: the browser's socket is closed`)); return; }
       this.waiting.set(id, { resolve, reject, method });
       this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
