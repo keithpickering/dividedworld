@@ -1,6 +1,7 @@
 /**
  * The run sheet's own checks (docs/plans/2026-12-21-effects-deck-plan.md, Task 9): what the acceptance test beside it does not hold. Segment ids are unique,
- * every segment says what happens, a real post is one the sample world has (visible, with a character), and the three author beats sit on a seat's own post.
+ * every segment says what happens, a real post is one the sample world has (visible, with a character), the three author beats sit on a seat's own post, and Glitter Bomb's
+ * drag has a second post of one author to run past.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -55,5 +56,14 @@ describe('the run sheet, beyond the acceptance test', () => {
       expect(s, `there is a ${card} segment`).toBeDefined();
       expect(s.posts.some((p: any) => p.real === false && p.author === s.seat), `${card}: no seat-authored post`).toBe(true);
     }
+  });
+
+  test('Glitter Bomb\'s drag has the bombed character\'s other posts to run past: one author holds two or more of its posts', () => {
+    const s = segments.find((x) => x.card === 'glitter-bomb');
+    expect(s, 'there is a glitter-bomb segment').toBeDefined();
+    const authorOf = (p: any) => (p.real ? `real:${acts.get(p.post)?.character}` : `seat:${p.author}`);
+    const counts = new Map<string, number>();
+    for (const p of s.posts) counts.set(authorOf(p), (counts.get(authorOf(p)) ?? 0) + 1);
+    expect(Math.max(0, ...counts.values()) >= 2, `glitter-bomb: no author holds two of its posts`).toBe(true);
   });
 });

@@ -274,15 +274,25 @@
     ],
     "posts": [
       {
+        "post": "glitter-own-1",
+        "real": false,
+        "author": "tweener"
+      },
+      {
         "post": "00000000-0000-4000-8000-00000000000b",
         "real": true
+      },
+      {
+        "post": "glitter-own-2",
+        "real": false,
+        "author": "tweener"
       },
       {
         "post": "00000000-0000-4000-8000-00000000000d",
         "real": true
       }
     ],
-    "beats": "The burst; the pointer drags glitter down the page past the character's other posts"
+    "beats": "The burst; the pointer drags glitter down the page past the character's other posts; the seat's two posts, written for the deck, are the character's posts it runs past."
   },
   {
     "id": "14-this",
