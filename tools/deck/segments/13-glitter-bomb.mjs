@@ -33,11 +33,6 @@ export async function take(deck) {
   const dressed = `(document.querySelector('link#kb-theme')?.href.includes('hot-rod') || [...document.styleSheets].some((x) => (x.href ?? '').includes('hot-rod'))) && document.fonts.status === 'loaded'`;
   for (let i = 0; i < 100 && !(await ev(dressed)); i++) await sleep(100);
   await sleep(500);
-  await ev(`(() => {
-    /* A real pointer event is stamped with the wall's time, and glitter is picked up by the distance moved between two stamps less than 100 ms
-       apart; a filmed frame takes longer than that. The stamp is read on the film's clock instead, as every other time on the page is. */
-    Object.defineProperty(PointerEvent.prototype, 'timeStamp', { configurable: true, get() { return performance.now(); } });
-  })()`);
   const topOf = (at, y) => ev(`document.scrollingElement.scrollTop + ${post(at)}.getBoundingClientRect().top - ${y}`);
   const scroll = (y) => ev(`(() => { document.scrollingElement.scrollTop = ${y}; })()`);
   const above = await topOf(d, 120), first = await topOf(one, 150), second = await topOf(two, 110);
