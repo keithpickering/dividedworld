@@ -240,12 +240,14 @@ try {
     const c = run(dir);
     check('  and the command exits 0', c.status === 0, `${c.status} ${c.stderr}`);
   }
-  {
-    const dir = beside('second-card', null);
+  // A key may open with a digit (4d-chess), as the catalog's own check allows.
+  for (const name of ['second-card', '4d-card']) {
+    const dir = beside(name, null);
     const faults = cardArtFaults(dir);
-    check('an empty folder named as a card key could be is still read, and fails', faults.some((f) => /second-card.*missing a canvas/.test(f)), JSON.stringify(faults));
+    const want = new RegExp(`${name}.*missing a canvas`);
+    check(`an empty folder named as a card key could be (${name}) is still read, and fails`, faults.some((f) => want.test(f)), JSON.stringify(faults));
     const c = run(dir);
-    check('  and the command exits 1 naming it', c.status === 1 && /second-card.*missing a canvas/.test(c.stderr), `${c.status} ${c.stderr}`);
+    check('  and the command exits 1 naming it', c.status === 1 && want.test(c.stderr), `${c.status} ${c.stderr}`);
   }
 
   /* ---- a back folder (docs/plans/2026-11-11-rendered-card-back-design.md section 3) ---- */
