@@ -17,6 +17,9 @@ enable_signup = true
 [auth.rate_limit]
 # Auth's own limits, under the account function's door (the one-account design, section 3). Each
 # is Supabase's documented default, written down so a push keeps it rather than resetting it.
+# Before any `supabase config push`, these four must match the live project's values (Dashboard,
+# Authentication, Rate Limits): a project with custom SMTP likely sends 30 emails an hour, and pushing
+# 2 would lower it. The check is on the issue for the one-account migrations' pre-apply checks.
 # Emails Auth sends an hour, across the project.
 email_sent = 2
 # Sign-in and sign-up requests per 5 minutes, per IP.
