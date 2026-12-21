@@ -29,7 +29,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import mannequin  # noqa: E402
-from rig import CAMERA, SIZE0, YAWS, item_size  # noqa: E402
+from rig import CAMERA, PITCH, SIZE0, YAWS, item_size  # noqa: E402
 
 TILE, GAP, ACROSS = 380, 15, 3
 WIDTH = ACROSS * TILE + (ACROSS + 1) * GAP
@@ -124,15 +124,19 @@ def portrait(side):
     heights = [top + (bottom - top) * i / 80 for i in range(81)]
     d.polygon([at(mannequin.half_width(z), z) for z in heights]
               + [at(-mannequin.half_width(z), z) for z in reversed(heights)], fill=skin)
+    # The rig looks a little down, so what is on the face, nearer to it than the axis, sits a little lower in a
+    # render than on the axis; the features are drawn lower by as much, and a pair of glasses lands on the eyes.
+    def face(y, z):
+        return y, z - mannequin.front_of_face(z)[0] * math.tan(math.radians(PITCH))
+
     for y in (-0.37, 0.37):
-        oval(y, mannequin.BRIDGE_Z, 0.17, 0.095, (250, 246, 240, 255))
-        oval(y, mannequin.BRIDGE_Z, 0.085, 0.085, (50, 96, 64, 255))
-        oval(y, mannequin.BRIDGE_Z, 0.04, 0.04, dark)
-        oval(y, mannequin.BROW_Z + 0.03, 0.22, 0.04, dark)
-    d.line([at(-0.03, -0.05), at(-0.1, mannequin.NOSE_Z), at(0.08, mannequin.NOSE_Z - 0.02)], fill=shade,
-           width=max(3, int(0.045 * u)), joint='curve')
-    d.line([at(-0.27, -0.69), at(-0.1, -0.74), at(0.1, -0.74), at(0.27, -0.69)], fill=(166, 82, 82, 255),
-           width=max(3, int(0.07 * u)), joint='curve')
+        for z, ry, rz, fill in ((mannequin.BRIDGE_Z, 0.17, 0.095, (250, 246, 240, 255)),
+                                (mannequin.BRIDGE_Z, 0.085, 0.085, (50, 96, 64, 255)),
+                                (mannequin.BRIDGE_Z, 0.04, 0.04, dark), (mannequin.BROW_Z + 0.03, 0.22, 0.04, dark)):
+            oval(*face(y, z), ry, rz, fill)
+    for points, fill, thick in ((((-0.03, -0.05), (-0.1, mannequin.NOSE_Z), (0.08, mannequin.NOSE_Z - 0.02)), shade, 0.045),
+                                (((-0.27, -0.69), (-0.1, -0.74), (0.1, -0.74), (0.27, -0.69)), (166, 82, 82, 255), 0.07)):
+        d.line([at(*face(y, z)) for y, z in points], fill=fill, width=max(3, int(thick * u)), joint='curve')
     return im.resize((side, side), Image.LANCZOS)
 
 
