@@ -127,6 +127,12 @@ test('feedItems: an attribute is read only where it is an attribute, never out o
   // An href with no value is still the element's href: the element is in the Atom form and holds no address, so its
   // text is not read in its place.
   assert.equal(one(`<item><title>T</title><link href>${A}/t</link></item>`), null);
+  // A stray `=` starts no attribute and takes no value, a name with no value takes none from the next attribute,
+  // spaces may stand around the `=`, and a bare value may end the tag.
+  assert.equal(one(`<entry><title>T</title><link = href="${A}/e"/></entry>`), `${A}/e`);
+  assert.equal(one(`<entry><title>T</title><link download href="${A}/v"/></entry>`), `${A}/v`);
+  assert.equal(one(`<entry><title>T</title><link href = "${A}/s"/></entry>`), `${A}/s`);
+  assert.equal(one(`<entry><title>T</title><link href=${A}/b></entry>`), `${A}/b`);
 });
 
 test('feedItems: a huge tag is read in linear time', () => {
