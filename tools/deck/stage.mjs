@@ -46,9 +46,9 @@ const PARTS = `(() => {
     /**
      * A card landed live on post \`seq\` of \`thread\` (an index of the world's threads, 0 by default) by the seat \`seat\` (a FILM_CAST key), through the backend's own
      * play: the session is the seat's player's while the call is made, and the page's own player's again at once. The seat's hand is given one of the card and a wallet
-     * that covers the play, since a take is not about the economy. Returns the play's id; throws with the server's words when the play is refused.
+     * that covers the play, since a take is not about the economy. \`first\` is a surface card's first draw (Graffiti's tag), which the composer sends with the play. Returns the play's id; throws with the server's words when the play is refused.
      */
-    async play({ seat, card, seq, thread = 0, config = {}, message = '' }) {
+    async play({ seat, card, seq, thread = 0, config = {}, message = '', first }) {
       const s = d.seats[seat];
       if (!s) throw new Error('there is no seat "' + seat + '": the seats are ' + Object.keys(d.seats).join(', '));
       const act = await postOf(seq, thread);
@@ -58,7 +58,7 @@ const PARTS = `(() => {
         const hand = await fake.myCards();
         if (!hand.some((h) => h.card === card && h.held > 0)) fake.seed.cards(s.account, { ...Object.fromEntries(hand.map((h) => [h.card, h.held])), [card]: 1 });
         fake.seed.wallet(s.account, 500);
-        const done = await fake.playCard(card, s.character, act.id, config, message);
+        const done = await fake.playCard(card, s.character, act.id, config, message, 'post', undefined, first);
         if (!done.ok) throw new Error(seat + "'s " + card + ' on post ' + seq + ' was refused: ' + done.error);
         return done.value.id;
       } finally { fake.signInAs(back); }
