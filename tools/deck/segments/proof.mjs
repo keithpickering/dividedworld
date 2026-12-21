@@ -5,10 +5,10 @@
  * `house` dark, a reader's seat (no `as`: a player who holds no character, so the HUD's own pane shows "Make a character"). Then:
  *   1. 0 to 4 s   the pointer glides across the first event's pane and along the HUD while the haze moves behind them. Asserted: the haze's loop is `ready` (its
  *                 canvases are drawn, each saying the frame it last drew) at 0 s, 2 s and 4 s, and the three frames differ; the glass's light is written on the
- *                 pane under the pointer,. Stills at 0 s, 2 s and 4 s.
+ *                 pane under the pointer. Stills at 0 s, 2 s and 4 s.
  *   2. a Steel Chair lands, live, on post 2, played by Snuckles. Asserted: it draws as a solid (the renderer is a software one, so the page's `softwareAllowed()`
  *                 must be on for the layer to say `solid`, and the solid's tile canvas is on the post).
- *   3. a Hot Box smokes the same post, played by D-Guy. Asserted: the fog's rung is 0 (`forceFogLevel(0)`).
+ *   3. a Hot Box smokes the same post, played by D-Guy (seat `tweener`). Asserted: the fog's rung is 0 (`forceFogLevel(0)`).
  *   4. Tune It Out lands on post 3 (Serious Deer); a reader turns both dials onto a false channel's place, where a clip's picture plays (and its sound, which the
  *                 video clock places), and then onto the station, and the set locks. Asserted on the page: the clip's video is playing at film time. Asserted in
  *                 `after`: the score logs the element's play (and pause) at the stepped time of the frame the page showed it, and the rendered WAV is louder
