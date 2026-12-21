@@ -3,7 +3,7 @@
  * on a post of the snapshot and is the reader who meets the flock (the card is the same for every reader, its caster included).
  *
  * The post is one short line, so a load deals one window; it is the Wiggler's (the screen's chance is the story's seeded one, the same every take). The
- * flock grows from there as a reader makes it grow: the Wiggler's call to action opens another ad each press. Then a dodging × leaps twice and closes on the
+ * flock grows from there as a reader makes it grow: the Wiggler's call to action opens another ad. Then a dodging × leaps twice and closes on the
  * third press, a hydra's × closes its window and opens another, the Wiggler's window is dragged down by its title bar, and his four segments are pressed
  * pink until he turns red, charges and breaks out of the post.
  */
@@ -20,9 +20,10 @@ export async function take(deck) {
   await cam.evaluate(`(() => { document.scrollingElement.scrollTop += document.getElementById('post-${at.seq}').getBoundingClientRect().top - 150; })()`);
   let p = { x: 1240, y: 520 };
   await cam.move(p.x, p.y);
-  /* The page's sound opens at a player's first gesture, and nothing is pressed before the card lands: the page is told of one. */
-  await cam.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))`);
   await deck.start();
+  /* The page's sound opens at a player's first gesture, and nothing is pressed before the card lands: a press of the empty key, which types and closes nothing. */
+  cam.key('');
+  await cam.evaluate('void 0');
 
   /** Every open window: its title, its box, and its decoy (read from what its × says is not possible, so from the ad's own title). */
   const ADS = `[...document.querySelectorAll('.dw-ad')].map((e) => { const r = e.getBoundingClientRect(); return { title: document.getElementById(e.getAttribute('aria-labelledby')).textContent, x: r.x, y: r.y, w: r.width, h: r.height }; })`;
@@ -40,36 +41,11 @@ export async function take(deck) {
       const u = i / frames, now = await read(), q = path.at(i / F);
       p = { x: q.x + (now.x - first.x) * u, y: q.y + (now.y - first.y) * u };
       await cam.move(p.x, p.y);
-      if (held) await dispatch('move');
       await deck.frame();
     }
   };
   const wait = (s) => deck.run(s);
-  /*
-   * The button is pressed and let go by the page's own events, at the drawn pointer: the browser's own input (cam.press) over one of these windows leaves
-   * the camera waiting on a frame that is never drawn, so no press here goes through it. The pointer's moves are the camera's, so hover is as a mouse's.
-   */
-  let held = null;
-  const dispatch = (kind) => cam.evaluate(`(() => {
-    const at = { bubbles: true, cancelable: true, composed: true, clientX: ${p.x}, clientY: ${p.y}, button: 0, buttons: ${kind === 'up' ? 0 : 1}, pointerId: 1, pointerType: 'mouse', isPrimary: true };
-    const under = document.elementFromPoint(${p.x}, ${p.y});
-    if (${JSON.stringify(kind)} === 'down') {
-      window.__deckHeld = under;
-      under.dispatchEvent(new PointerEvent('pointerdown', at));
-      under.dispatchEvent(new MouseEvent('mousedown', at));
-    } else if (${JSON.stringify(kind)} === 'move') {
-      window.__deckHeld.dispatchEvent(new PointerEvent('pointermove', at));
-    } else {
-      const was = window.__deckHeld, to = was.isConnected ? was : under;
-      to.dispatchEvent(new PointerEvent('pointerup', at));
-      to.dispatchEvent(new MouseEvent('mouseup', at));
-      if (under === was || was.contains(under)) under.dispatchEvent(new MouseEvent('click', at));
-      window.__deckHeld = null;
-    }
-  })()`);
-  const press = async () => { held = true; await dispatch('down'); };
-  const release = async () => { held = null; await dispatch('up'); };
-  const click = async (hold = 5) => { await press(); for (let i = 0; i < hold; i++) await deck.frame(); await release(); for (let i = 0; i < 3; i++) await deck.frame(); };
+  const click = async (hold = 5) => { await cam.press(); for (let i = 0; i < hold; i++) await deck.frame(); await cam.release(); for (let i = 0; i < 3; i++) await deck.frame(); };
   /** The middle of the element `sel` finds in the window titled `title`. */
   const inAd = (title, sel) => cam.evaluate(`(() => { const e = [...document.querySelectorAll('.dw-ad')].reverse().find((a) => document.getElementById(a.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(title)})?.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   /** Whether the point is on the window titled `title` (nothing over it). */
@@ -90,10 +66,16 @@ export async function take(deck) {
   /* --- more arrive: each press of a call to action opens another ----------------------------------------------------------------------------------- */
   const cta = await inAd(WIG, '.dw-ad-cta');
   await go(cta, 0.45);
-  for (let k = 0; k < 4; k++) {
+  /*
+   * A press on a button of a window that is not the top one only brings it to the front (raising it moves its element under the pointer, and the browser
+   * then makes no click of it), so a reader presses again. Each press here is one a reader makes, and the hand goes on until the ads have come.
+   */
+  let asked = 0;
+  for (; asked < 9 && (await cam.evaluate(count)) < 5; asked++) {
     await click(4);
-    await wait([0.22, 0.16, 0.2, 0.3][k]);
+    await wait([0.22, 0.14, 0.2, 0.14, 0.26, 0.14, 0.2, 0.14, 0.2][asked]);
   }
+  deck.note.ctaPresses = asked;
   await deck.check('four more ads popped up (five windows)', `${count} === 5`);
   deck.still('popup: the flock over the post');
   deck.note.dealt = (await ads()).map((a) => a.title);
@@ -123,11 +105,16 @@ export async function take(deck) {
   const hx = await inAd(HYDRA, '.dw-ad-x');
   deck.assert('the hydra ad\'s × is in reach', hx !== null && await onTop(HYDRA, hx, 'button'));
   await go(hx, 0.42);
-  const had = (await ads()).filter((a) => a.title === HYDRA).length;
+  /* The pressed window is marked, so a press that only raised it is told from one that closed it. */
+  await cam.evaluate(`document.elementFromPoint(${hx.x}, ${hx.y}).closest('.dw-ad').setAttribute('data-deck-pressed', '')`);
+  const stillThere = `document.querySelector('[data-deck-pressed]') !== null`;
   await click(4);
+  await wait(0.12);
+  deck.note.hydraRaisedFirst = await cam.evaluate(stillThere);
+  if (deck.note.hydraRaisedFirst) await click(4);
   await wait(0.35);
   await deck.check('closing it spawned another: still four windows', `${count} === 4`);
-  deck.assert('the closed hydra window is gone', (await ads()).filter((a) => a.title === HYDRA).length < had + 1);
+  await deck.check('the closed hydra window is gone', `!(${stillThere})`);
   deck.note.afterHydra = (await ads()).map((a) => a.title);
   deck.still('spawn: the closed ad left another behind');
 
@@ -151,10 +138,10 @@ export async function take(deck) {
   deck.assert('the Wiggler\'s title bar is in reach', grab !== null);
   const wigAt = (await ads()).find((a) => a.title === WIG);
   await go(grab, 0.45);
-  await press();
+  await cam.press();
   await wait(0.12);
   await go({ x: grab.x - 250, y: grab.y + 260 }, 0.75);
-  await release();
+  await cam.release();
   await wait(0.2);
   const wigNow = (await ads()).find((a) => a.title === WIG);
   deck.assert(`the Wiggler's window was dragged by its title bar (${Math.round(wigNow.x - wigAt.x)}, ${Math.round(wigNow.y - wigAt.y)} px)`, wigNow.y - wigAt.y > 120 && wigAt.x - wigNow.x > 150);
@@ -187,9 +174,9 @@ export async function take(deck) {
     p = await read();
     await cam.move(p.x, p.y);
     /* He walks while the button is down: the hand stays on the segment, or it would walk out from under it. */
-    await press();
+    await cam.press();
     for (let h = 0; h < 7; h++) { p = await read(); await cam.move(p.x, p.y); await deck.frame(); }
-    await release();
+    await cam.release();
     await deck.frame();
     if (i < 3) {
       await deck.check(`${i + 1} of his segments ${i === 0 ? 'is' : 'are'} pink`, `${PRESSED} === ${i + 1}`);
@@ -200,7 +187,6 @@ export async function take(deck) {
   const MAD = `[...document.querySelectorAll('.dw-ad-stage .dw-wig-part')].some((e) => e.style.backgroundPosition.endsWith('-442px'))`;
   let mad = false;
   for (let i = 0; i < 2 * F && !mad; i++) { await deck.frame(); mad = await cam.evaluate(MAD); }
-  if (!mad) console.log('DBG', await cam.evaluate(`JSON.stringify([...document.querySelectorAll('.dw-ad-stage .dw-wig-part, .dw-wig-stage button')].map((e) => [e.getAttribute('aria-label'), e.getAttribute('aria-pressed'), e.style.backgroundPosition]))`));
   deck.assert('all four pressed: he gets mad, his head turns red', mad);
   await wait(0.4);
   deck.still('wiggler: mad, turning red');
