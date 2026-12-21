@@ -181,3 +181,103 @@ describe('landings, the caster\'s own play', () => {
     assert.ok(!l.state('q').withheld.has('y'), 'its turn has come on p, so q no longer waits for it');
   });
 });
+
+/* A veil's play changes the byline of the post it lands on, so the ids its host is reached by change while its own landing runs (issue #2225). */
+describe('a host that rejoins its post with new homes', () => {
+  const run = (l: ReturnType<typeof createLandings>, post: string) => ({ ...l.state(post).run });
+
+  test('keeps the landing that is running, the plays waiting behind it and the state object, and tells nobody', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['author', 't']));
+    l.framed('p', true);
+    l.arrive({ play: 'veil', home: 'p', beyond: false });
+    l.arrive({ play: 'b', home: 'p', beyond: false });
+    l.arrive({ play: 'c', home: 't', beyond: true });
+    l.shut('p');
+    const before = l.state('p');
+    let calls = 0;
+    l.subscribe('p', () => { calls += 1; });
+    l.rejoin('p', host(1, ['stand-in', 't']));
+    assert.equal(l.state('p'), before);
+    assert.equal(calls, 0);
+    assert.deepEqual(run(l, 'p'), { play: 'veil', index: 0, lead: true, phase: 'covered' });
+    l.done('p');
+    assert.equal(l.state('p').run?.play, 'b');
+    l.done('p');
+    assert.equal(l.state('p').run?.play, 'c');
+  });
+
+  test('keeps whether it is framed and the keys that hold it', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['author']));
+    l.framed('p', true);
+    l.hold('p', 'k', true);
+    l.rejoin('p', host(1, ['stand-in']));
+    l.arrive({ play: 'a', home: 'p', beyond: false });
+    assert.equal(l.state('p').run, null);
+    l.hold('p', 'k', false);
+    assert.equal(l.state('p').run?.play, 'a');
+  });
+
+  test('is reached by its new homes and no longer by the old, at its new rank', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['author', 't']));
+    l.join('q', host(2, ['t']));
+    l.framed('p', true);
+    l.framed('q', true);
+    l.rejoin('p', host(3, ['stand-in', 't']));
+    l.arrive({ play: 'old', home: 'author', beyond: true });
+    assert.equal(l.state('p').run, null);
+    assert.equal(l.state('p').withheld.size, 0);
+    l.arrive({ play: 'both', home: 't', beyond: true });
+    assert.deepEqual([l.state('q').run?.index, l.state('p').run?.index], [0, 1]);
+    l.done('p');
+    l.arrive({ play: 'new', home: 'stand-in', beyond: true });
+    assert.equal(l.state('p').run?.play, 'new');
+  });
+
+  test('lets go of a waiting play whose home it no longer has, which goes on waiting on its other hosts, and tells its listeners', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['author', 't']));
+    l.join('q', host(2, ['author']));
+    l.arrive({ play: 'on-author', home: 'author', beyond: true });
+    l.arrive({ play: 'on-thread', home: 't', beyond: true });
+    l.arrive({ play: 'on-post', home: 'p', beyond: false });
+    let calls = 0;
+    l.subscribe('p', () => { calls += 1; });
+    l.rejoin('p', host(1, ['stand-in', 't']));
+    assert.deepEqual([...l.state('p').withheld], ['on-thread', 'on-post']);
+    assert.equal(calls, 1);
+    l.framed('p', true);
+    assert.equal(l.state('p').run?.play, 'on-thread');
+    assert.deepEqual([...l.state('q').withheld], ['on-author']);
+    l.framed('q', true);
+    assert.equal(l.state('q').run?.play, 'on-author');
+  });
+
+  test('a landing already running runs on, though its play was on a home the host no longer has', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['author']));
+    l.framed('p', true);
+    l.arrive({ play: 'a', home: 'author', beyond: true });
+    l.rejoin('p', host(1, ['stand-in']));
+    assert.equal(l.state('p').run?.play, 'a');
+  });
+
+  test('still leaves for good by the way out its join gave, and a post with no host has nothing to rejoin', () => {
+    const l = createLandings();
+    const leave = l.join('p', host(1, ['author']));
+    l.framed('p', true);
+    l.arrive({ play: 'a', home: 'p', beyond: false });
+    l.rejoin('p', host(1, ['stand-in']));
+    leave();
+    assert.equal(l.state('p').run, null);
+    l.rejoin('p', host(1, ['author']));
+    l.arrive({ play: 'b', home: 'p', beyond: false });
+    assert.equal(l.state('p').withheld.size, 0);
+    l.join('p', host(1, ['author']));
+    l.framed('p', true);
+    l.arrive({ play: 'a', home: 'p', beyond: false });
+    assert.equal(l.state('p').run, null);
+  });
+});
