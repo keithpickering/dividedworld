@@ -80,36 +80,46 @@ export const PITCH_INTEREST_MOST = 120;
 /** A pitch the meeting made for a persona to start a thread, repaired. */
 export interface PlannedPitch { readonly staff: string; readonly board: string; readonly subject: string; readonly interest: string; readonly source: string | null }
 
+const PLACE_OF_A_MOVE = 'Each move lands as a post. Say where in "place": the id of a thread you were given, when the move answers something said in that thread, or "staff" for a thread of its own on the staff board, when it reaches beyond one thread. ';
+const PLACE_OF_A_BUNDLE = 'Your bundle lands in one place, which you name in "bundle_place" with your staff. ';
+const PLACE_OF_A_REQUEST = 'For a request you fulfill, "here" lands its move in the request\'s thread and "staff" on the staff board.';
+
 /** The words that tell the meeting where a move lands (the move places design). */
-export const MOVE_PLACE_WORDS =
-  'Each move lands as a post. Say where in "place": the id of a thread you were given, when the move answers something said in that thread, or "staff" for a thread of its own on the staff board, when it reaches beyond one thread. '
-  + 'Your bundle lands in one place, which you name in "bundle_place" with your staff. For a request you fulfill, "here" lands its move in the request\'s thread and "staff" on the staff board.';
+export const MOVE_PLACE_WORDS = PLACE_OF_A_MOVE + PLACE_OF_A_BUNDLE + PLACE_OF_A_REQUEST;
+
+/** MOVE_PLACE_WORDS without its bundle sentence, for a meeting that offers no bundle. */
+export const MOVE_PLACE_WORDS_NO_BUNDLE = PLACE_OF_A_MOVE + PLACE_OF_A_REQUEST;
 
 /** A bundle is at least this many moves: one move alone is the moves turn's (the bundle turn design). */
-export const BUNDLE_LEAST = 0;
+export const BUNDLE_LEAST = 2;
+
+/** The words that tell the Boss when a bundle's turn comes (said only where a bundle is offered). */
+export const BUNDLE_TURN_WORDS = 'A bundle is at least two moves. Its turn comes only if your moves leave at least two in your bank: each move you make now is one fewer for a bundle, and if your moves leave fewer than two, there is no bundle this meeting.';
 
 /** Whether this meeting offers the Boss a bundle at all. */
-export function bundleOffered(_o: { readonly bank: number; readonly bundleMostParts: number }): boolean { throw new Error('not built'); }
+export function bundleOffered(o: { readonly bank: number; readonly bundleMostParts: number }): boolean {
+  return Number.isFinite(o.bank) && Number.isFinite(o.bundleMostParts) && Math.floor(o.bank) >= BUNDLE_LEAST && o.bundleMostParts >= BUNDLE_LEAST;
+}
 
 /** How many moves the moves turn answered: the length of its value's `moves` list; 0 for anything else. */
-export function movesAnswered(_movesPart: unknown): number { throw new Error('not built'); }
+export function movesAnswered(movesPart: unknown): number {
+  const moves = (movesPart as { readonly moves?: unknown } | null | undefined)?.moves;
+  return Array.isArray(moves) ? moves.length : 0;
+}
 
-/** The whole moves the bank holds for a bundle after the moves answered: never below 0. */
-export function bundleLeft(_o: { readonly bank: number; readonly movesAnswered: number }): number { throw new Error('not built'); }
+/**
+ * The whole moves the bank holds for a bundle after the moves answered: never below 0. The count is the cautious one: a move the repair later drops still counts here.
+ */
+export function bundleLeft(o: { readonly bank: number; readonly movesAnswered: number }): number {
+  return Number.isFinite(o.bank) ? Math.max(0, Math.floor(o.bank) - o.movesAnswered) : 0;
+}
 
 /** What the turn after the moves is. */
 export type BundleTurn = 'bundle' | 'successor' | 'none';
-export function bundleTurn(_o: { readonly offered: boolean; readonly bank: number; readonly movesAnswered: number; readonly successor: boolean }): BundleTurn { throw new Error('not built'); }
-
-/** The schema and the rule of a turn that asks for the successor alone. */
-export function successorSchema(): Record<string, unknown> { throw new Error('not built'); }
-export const SUCCESSOR_RULE: Rule = { type: 'object', fields: {} };
-
-/** The words that tell the Boss when a bundle's turn comes (said only where a bundle is offered). */
-export const BUNDLE_TURN_WORDS = '<not built>';
-
-/** MOVE_PLACE_WORDS without its bundle sentence, for a meeting that offers no bundle. */
-export const MOVE_PLACE_WORDS_NO_BUNDLE = '<not built>';
+export function bundleTurn(o: { readonly offered: boolean; readonly bank: number; readonly movesAnswered: number; readonly successor: boolean }): BundleTurn {
+  if (o.offered && bundleLeft(o) >= BUNDLE_LEAST) return 'bundle';
+  return o.successor ? 'successor' : 'none';
+}
 
 /* --------------------------------------------------------------------------------- the rule ---- */
 
@@ -325,25 +335,30 @@ function fieldRules(asked: boolean): Record<string, Rule> {
   };
 }
 
+/** What the staff turn and the self turn ask, whether or not there was a bundle. */
+const STAFF_ASK = 'This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, requests if any wait for your ruling';
+const SELF_ASK = 'This last turn is yourself: answer the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.';
+
 /**
  * The meeting is a few structured calls (provider schemas design, section 4), because the whole answer cannot compile as one schema: the moves
  * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line and place, is 39 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own minutes,
  * with the beats it plays, its farewell and its handoff. Each part names the fields it answers and the user message
- * that asks for it; the first's ends the first message, and the others say which part is next and that the earlier answers stand. `MEETING_RULE`
+ * that asks for it; the first's ends the first message, and the others say which part is next and that the earlier answers stand. The bundle turn runs only where the bank can
+ * pay for a bundle after the moves (`bundleTurn`): else it asks for the successor alone, or is no turn at all (the bundle turn design). `MEETING_RULE`
  * is built from this list, so a field in no part or in two is red in meeting.test.ts ("Two lists that must agree are one list").
  */
 export const MEETING_PARTS = [
   { key: 'moves', fields: ['moves', 'inherited'], ask: 'Hold your meeting. This first turn is your moves: answer moves and inherited.' },
   { key: 'bundle', fields: ['bundle', 'successor'], ask: 'Your moves stand as you answered them. This turn is your bundle and your successor: answer bundle if you compose one and successor if you name one, and leave out whichever you do not.' },
-  { key: 'staff', fields: ['bundle_place', 'orders', 'patrols', 'points', 'requests', 'pitch'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, requests if any wait for your ruling, pitch if a persona has a thread worth pitching, and bundle_place if you composed a bundle: the id of a thread you were given, or "staff".' },
-  { key: 'self', fields: ['minutes', 'beats', 'farewell', 'handoff', 'recap'], ask: 'Your moves, bundle and staff stand as you answered them. This last turn is yourself: answer the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.' },
+  { key: 'staff', fields: ['bundle_place', 'orders', 'patrols', 'points', 'requests', 'pitch'], ask: `Your moves and your bundle stand as you answered them. ${STAFF_ASK}, pitch if a persona has a thread worth pitching, and bundle_place if you composed a bundle: the id of a thread you were given, or "staff".` },
+  { key: 'self', fields: ['minutes', 'beats', 'farewell', 'handoff', 'recap'], ask: `Your moves, bundle and staff stand as you answered them. ${SELF_ASK}` },
 ] as const satisfies readonly { readonly key: string; readonly fields: readonly string[]; readonly ask: string }[];
 
 /**
  * The first turn's ask, which ends the first message: it names only what the meeting offers. `MEETING_PARTS[0].ask` names both fields and stays as the
  * record of the part. A field the ask names is a field the model fills, so a meeting with no inherited moves is not asked for `inherited`. It is built from
- * the part's own fields, `moves` always. The meeting's facts are known before its first call and do not change within it, so the message it ends is the same in all four calls.
- * The successor is asked for in the bundle turn (`partAsk`): the moves part has no room for it beside each move's line.
+ * the part's own fields, `moves` always. The meeting's facts are known before its first call and do not change within it, so the message it ends is the same in every call.
+ * The successor is asked for in the bundle turn, or alone where that turn has no bundle (`partAsk`): the moves part has no room for it beside each move's line.
  */
 export function movesAsk(o: { readonly inherited: boolean }): string {
   const offered = MEETING_PARTS[0].fields.filter((f) => f === 'moves' || (f === 'inherited' && o.inherited));
@@ -353,10 +368,20 @@ export function movesAsk(o: { readonly inherited: boolean }): string {
 
 /**
  * The ask that opens a later turn. The bundle turn names `successor` only where one may be named now (the rehearsal patch design, section 5), as `movesAsk` names
- * `inherited` only where moves were inherited; every other turn's ask is its part's own.
+ * `inherited` only where moves were inherited. Where the meeting has no bundle (`bundle: false`, the bundle turn design), the bundle turn asks for the successor alone,
+ * and throws without one, since there is no turn to ask; the staff and self turns say there is no bundle. Every other turn's ask is its part's own.
  */
 export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonly successor: boolean; readonly bundle?: boolean }): string {
   const part = MEETING_PARTS.find((p) => p.key === key)!;
+  if (key === 'moves') return part.ask;
+  if (o.bundle === false) {
+    if (key === 'bundle') {
+      if (!o.successor) throw new Error('partAsk: there is no bundle turn without a bundle or a successor');
+      return 'Your moves stand as you answered them. They leave fewer than two moves in your bank, so there is no bundle this meeting. This turn is your successor: answer successor if you name one, and leave it out if you do not.';
+    }
+    const stands = 'What you answered stands, and there is no bundle this meeting.';
+    return key === 'staff' ? `${stands} ${STAFF_ASK}, and pitch if a persona has a thread worth pitching.` : `${stands} ${SELF_ASK}`;
+  }
   if (key !== 'bundle' || o.successor) return part.ask;
   return 'Your moves stand as you answered them. This turn is your bundle: answer bundle if you compose one, and leave it out if you do not.';
 }
@@ -406,6 +431,10 @@ export function ruleSchema(rule: Rule, path = ''): Record<string, unknown> {
  * params and demand are one loose object each with every field required (empty text and 0 mean "not given"), and the staff and self parts keep their shapes.
  */
 export const partSchema = (key: MeetingPartKey): Record<string, unknown> => ruleSchema({ type: 'object', fields: partFields(key, fieldRules(true)) });
+
+/** The schema and the rule of a turn that asks for the successor alone: the bundle part's successor field and nothing else. */
+export const successorSchema = (): Record<string, unknown> => ruleSchema({ type: 'object', fields: { successor: fieldRules(true)['successor']! } });
+export const SUCCESSOR_RULE: Rule = { type: 'object', fields: { successor: MEETING_FIELDS['successor']! } };
 
 /* ------------------------------------------------------------------------------- the prompt ---- */
 
@@ -540,6 +569,33 @@ export interface ConferredGroup {
 }
 
 /**
+ * The prompt's last paragraph: the turns of this meeting in order, each with the fields it has anything to answer. Where no bundle is offered, the bundle turn is the
+ * successor alone, or is left out; where one is offered and no successor is, the turn may not come, so the count is "up to" (the bundle turn design).
+ */
+function howYouAnswer(f: PromptFacts, offered: boolean): string {
+  const asked = (field: string): boolean => {
+    if (field === 'bundle_place') return offered;
+    if (field === 'farewell' || field === 'handoff' || field === 'recap') return f.farewell !== undefined;
+    if (field === 'beats') return (f.beats ?? []).length > 0;
+    if (field === 'requests') return (f.requestsWaiting ?? 0) > 0;
+    return field !== 'pitch' || canPitch(f);
+  };
+  const turns = MEETING_PARTS.flatMap((p) => {
+    const named = `the "${p.key}" part (${p.fields.filter(asked).join(', ')})`;
+    if (p.key !== 'bundle') return [named];
+    if (!offered) return f.successorAllowed ? ['the "successor" part (successor)'] : [];
+    return [f.successorAllowed
+      ? `the "${p.key}" part (${p.fields.join(', ')}; successor alone if your moves leave fewer than two in your bank)`
+      : `${named}, only if your moves leave at least two in your bank`];
+  });
+  const count = `${offered && !f.successorAllowed ? 'up to ' : ''}${TURNS[turns.length]}`;
+  return [
+    `How you answer. The meeting is answered in ${count} turns, and in each turn you answer one part and nothing else: ${turns.map((t, i) => `${i === 0 ? 'first' : 'then'} ${t}`).join(', ')}. What you answered in an earlier turn stands.`,
+    'Answer only in the structure you are asked for.',
+  ].join(' ');
+}
+
+/**
  * The system prompt: the Boss's persona (set in the boss office's frame by `personaPrompt`), then what this meeting allows. The
  * numbers are the engine's, the words about them too; a persona that wants a different voice for them has the persona.
  */
@@ -572,6 +628,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
   };
   const career = careerText(f.career);
   const { see } = f;
+  const offered = bundleOffered({ bank: f.bank, bundleMostParts: s.bundleMostParts });
   return [
     personaPrompt(f.system, f.boss, 'boss'),
     selfPronounLine(f.bossPronouns),
@@ -589,8 +646,8 @@ export function meetingSystemPrompt(f: PromptFacts): string {
       ...kinds,
       'In a move\'s params and demand, every field is written; a field the move\'s kind does not use is written blank (empty text, or 0) and is ignored.',
       `A move's go_live_at is a time (ISO 8601) from now to a day from now; a structural move is held at least ${s.structuralHoldHours} hours whatever you ask. Its expires_in_hours is from ${s.moveExpiryLeastHours} hours to ${Math.min(phase.numbers.moveExpiryMostDays, s.moveExpiryMostDays) * 24} hours. Its why is one line, at most ${WHY_MOST} characters, in your own words; the admins read it.`,
-      MOVE_PLACE_WORDS,
-      `${BUNDLE_WORDS} Answer one in "bundle" as {name, parts: [{role, kind, params, demand, go_live_at, expires_in_hours, why}]}, every field of a part written (blank where unused: empty text, or 0, and a demand of an empty kind): at most ${s.bundleMostParts} parts, each a move of a kind above with its own reason (a part takes a demand, a go_live_at and expires_in_hours as any move does, where its kind needs them). A bundle costs one move for each of its parts. A part that makes a board may have a role, a short key of your own; a later part's board, into or fallback may be the text "role:" and that key (role:<key>) to mean the board the earlier part makes; otherwise it is a board's id, or blank.`,
+      offered ? MOVE_PLACE_WORDS : MOVE_PLACE_WORDS_NO_BUNDLE,
+      ...(offered ? [`${BUNDLE_WORDS} Answer one in "bundle" as {name, parts: [{role, kind, params, demand, go_live_at, expires_in_hours, why}]}, every field of a part written (blank where unused: empty text, or 0, and a demand of an empty kind): at most ${s.bundleMostParts} parts, each a move of a kind above with its own reason (a part takes a demand, a go_live_at and expires_in_hours as any move does, where its kind needs them). A bundle costs one move for each of its parts. A part that makes a board may have a role, a short key of your own; a later part's board, into or fallback may be the text "role:" and that key (role:<key>) to mean the board the earlier part makes; otherwise it is a board's id, or blank.`, BUNDLE_TURN_WORDS] : []),
     ].join('\n'),
     ...beatsText(f.beats ?? [], s.titleMaxLength),
     ...leadInText(f.boss, f.leadIns, f.aftermathFiles),
@@ -626,10 +683,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
         ? `You named ${f.nomination.name} on ${new Date(f.nomination.since).toISOString().slice(0, 10)}. That stands unless you name someone else; naming ${f.nomination.name} again changes nothing. To name someone else:`
         : 'If you want, name your successor:'} successor {boss, why}, where boss is one of these keys and not your own: ${f.roster.map((r) => `${r.key} (${r.name}, ${pronounLabel(r.pronouns)})`).join('; ')}. An admin can hold or replace it.`]
       : ['Do not answer with a successor.']),
-    [
-      `How you answer. The meeting is answered in ${TURNS[MEETING_PARTS.length]} turns, and in each turn you answer one part and nothing else: ${MEETING_PARTS.map((p, i) => `${i === 0 ? 'first' : 'then'} the "${p.key}" part (${p.fields.filter((x) => (x !== 'farewell' && x !== 'handoff' && x !== 'recap' ? true : f.farewell !== undefined) && (x !== 'beats' || (f.beats ?? []).length > 0) && (x !== 'requests' || (f.requestsWaiting ?? 0) > 0) && (x !== 'pitch' || canPitch(f))).join(', ')})`).join(', ')}. What you answered in an earlier turn stands.`,
-      'Answer only in the structure you are asked for.',
-    ].join(' '),
+    howYouAnswer(f, offered),
   ].join('\n\n');
 }
 
