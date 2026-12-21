@@ -41,3 +41,34 @@ begin
   end;
   if said !~ 'firstMembers names mb-nobody, which no persona in the seed''s roster is' then raise exception 'wrong words: %', said; end if;
 end $$;
+
+-- Case: the current Boss is never a row (0445: "the Boss's own office is the season's and is never a row"). A fresh seed whose firstMembers names its own firstBoss
+-- seats nobody: no row for it, and staff_office_now still gives boss.
+do $$
+declare before_rows text; first_rows text;
+begin
+  perform seed_instance(pg_temp.payload(jsonb_build_object('firstMembers', jsonb_build_array('mb-boss'))));
+  if pg_temp.rows('mb-boss') is distinct from '' then raise exception 'the Boss was seated as a member: %', pg_temp.rows('mb-boss'); end if;
+  if pg_temp.office('mb-boss') is distinct from 'boss' then raise exception 'the Boss is not boss now: %', pg_temp.office('mb-boss'); end if;
+  -- A reseed with the Boss named again (the season's boss now set) still writes nothing for it.
+  perform seed_instance(pg_temp.payload(jsonb_build_object('firstMembers', jsonb_build_array('mb-boss'))));
+  if pg_temp.rows('mb-boss') is distinct from '' or pg_temp.office('mb-boss') is distinct from 'boss' then raise exception 'a reseed moved the Boss: % / %', pg_temp.rows('mb-boss'), pg_temp.office('mb-boss'); end if;
+end $$;
+
+-- Case: a second run of the same payload writes no second row; a persona benched before and then named stays benched with no new row.
+do $$
+declare p jsonb := pg_temp.payload(jsonb_build_object('firstMembers', jsonb_build_array('mb-one', 'mb-two'))); r1 text; r2 text;
+begin
+  perform seed_instance(p);
+  r1 := pg_temp.rows('mb-one') || '|' || pg_temp.rows('mb-two');
+  perform seed_instance(p);
+  r2 := pg_temp.rows('mb-one') || '|' || pg_temp.rows('mb-two');
+  if r1 is distinct from r2 then raise exception 'a second run wrote rows: % -> %', r1, r2; end if;
+  -- mb-two is benched by a handover (not by the seed: a persona the seed itself benched comes back when the roster lists it, which is the roster block's rule, not firstMembers'), then named again: it stays benched.
+  insert into staff_offices (staff, office, cause) values ('mb-two', 'benched', 'handover');
+  r1 := pg_temp.rows('mb-two');
+  perform seed_instance(p);
+  if pg_temp.rows('mb-two') is distinct from r1 or pg_temp.office('mb-two') is distinct from 'benched' then
+    raise exception 'a benched persona was moved: % / %', pg_temp.rows('mb-two'), pg_temp.office('mb-two');
+  end if;
+end $$;

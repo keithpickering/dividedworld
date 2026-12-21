@@ -340,12 +340,15 @@ begin
   where c.debuted_at is null and c.staff_kind = 'persona'
     and c.staff in (select k from jsonb_array_elements_text(coalesce(payload -> 'system' -> 'firstStaff', '[]')) k)
     and exists (select 1 from staff_offices x where x.staff = c.staff and x.cause = 'seed' and x.office = 'mod');
-  -- A persona firstMembers names with no office row of any kind is seated as a member, cause `seed`, and debuts. One with a row (seated, benched, Boss, or hired just above by firstStaff) is left as that row says,
-  -- so a reseed never moves anyone and a second run writes no row.
+  -- A persona firstMembers names with no office row of any kind is seated as a member, cause `seed`, and debuts. One with a row (seated or benched, or hired just above by firstStaff) is left as that row says,
+  -- so a reseed never moves anyone and a second run writes no row. The Boss is the exception that has no row: its office is the season's (seasons.boss) and is never a row (0445), so the
+  -- current Boss, and the payload's firstBoss that the season gets just below, are left out by name. A persona that was Boss always has a row, the one hand_over wrote when it left the chair.
   with seated as (
     insert into staff_offices (staff, office, cause)
     select distinct k, 'member', 'seed' from jsonb_array_elements_text(coalesce(payload -> 'system' -> 'firstMembers', '[]')) k
     where not exists (select 1 from staff_offices x where x.staff = k)
+      and k is distinct from nullif(payload -> 'system' ->> 'firstBoss', '')
+      and not exists (select 1 from seasons b where b.ends_at is null and b.boss = k)
     returning staff
   )
   update characters c set debuted_at = now()
