@@ -62,7 +62,7 @@ const altered = (buf, edit) => {
   return c;
 };
 
-const { encode } = await initWebp({ decode: false });
+const { encode, decode } = await initWebp();
 /** A WebP from the tools' own encoder, `pixel(x, y)` giving each pixel's [r, g, b]; a flat gray unless said. */
 const encoded = async (width, height, pixel = (/** @type {number} */ _x, /** @type {number} */ _y) => [128, 128, 128]) => {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -361,7 +361,7 @@ try {
   green('a relief.webp in a card folder is not read', (f) => { f['relief.webp'] = PNG; });
 
   /* ---- a raster art's copies and their record (docs/plans/2026-12-19-art-copies-plan.md, Task 1) ---- */
-  // A repository with a raster card, a raster card back, an SVG pack and a card folder with no canvas at all. `edit(ui)`
+  // A repository with a raster card, a raster card back, and an SVG pack. `edit(ui)`
   // runs before the record is made and `later(ui)` after it.
   /** @param {{ edit?: (ui: string) => void, later?: (ui: string) => void }} [hooks] */
   const copiesRepo = ({ edit, later = () => {} } = {}) => {
@@ -460,13 +460,35 @@ try {
     const left = [`${CARD}/art-324.webp`, `${CARD}/art-648.webp`, 'art-copies.json'].filter((f) => exists(dir, f));
     check('a card gone from art.webp to art.svg loses its copies and the record, and the guard passes again', left.length === 0 && cardArtFaults(dir).length === 0, JSON.stringify([left, cardArtFaults(dir)]));
   });
-  for (const [what, art, want] of /** @type {[string, Buffer, RegExp][]} */ ([['not a WebP', PNG, /demo-card\/art\.webp: is not a WebP image/], ['540 by 840', WEBP_SMALL, /demo-card\/art\.webp: is 540 by 840/]])) {
+  for (const [what, art, want] of /** @type {[string, Buffer, RegExp][]} */ ([['not a WebP', PNG, /demo-card\/art\.webp: is not a WebP image/], ['540 by 840', WEBP_SMALL, /demo-card\/art\.webp: is 540 by 840/], ['animated', webpAt(1080, 1680, 2), /demo-card\/art\.webp: is animated/], ['a right header over no picture', webpAt(1080, 1680), /demo-card\/art\.webp: cannot be decoded/]])) {
     await made(`the tool refuses a source that is ${what}`, async () => {
       const dir = sourced(art);
       const said = await refusal(makeArtCopies(dir));
       check(`the tool refuses a source that is ${what}, naming it and writing nothing`, want.test(said) && !exists(dir, `${CARD}/art-324.webp`) && !exists(dir, 'art-copies.json'), said);
     });
   }
+  await made('the tool keeps the light and the alpha of its source', async () => {
+    // Three bands: white against clear black, whose edge falls inside a copy's pixel; an alpha that fades from clear to
+    // solid; and black and white columns a pixel wide, whose average in linear light is 188 and in sRGB values 128.
+    const data = new Uint8ClampedArray(1080 * 1680 * 4);
+    for (let y = 0; y < 1680; y++) {
+      for (let x = 0; x < 1080; x++) {
+        const v = (x % 2) * 255;
+        data.set(y < 560 ? (x < 541 ? [255, 255, 255, 255] : [0, 0, 0, 0]) : y < 1120 ? [128, 128, 128, (x * 255) / 1079] : [v, v, v, 255], (y * 1080 + x) * 4);
+      }
+    }
+    const dir = sourced(Buffer.from(await encode({ data, width: 1080, height: 1680 }, { lossless: 1, exact: 1 })));
+    await makeArtCopies(dir);
+    const copy = await decode(fs.readFileSync(path.join(dir, 'instances/demo/ui', CARD, 'art-324.webp')));
+    const row = (y) => Array.from({ length: 324 }, (_, x) => [...copy.data.subarray((y * 324 + x) * 4, (y * 324 + x) * 4 + 4)]);
+    const [edge, fade, columns] = [row(84), row(252), row(420)];
+    const partly = edge.filter(([, , , a]) => a > 40 && a < 215);
+    check('a white edge on a clear ground is white in the copy, not darkened', partly.length > 0 && partly.every(([r]) => r > 215), JSON.stringify(partly));
+    check('  and the ground beside it is clear', edge.slice(200).every(([, , , a]) => a === 0), JSON.stringify(edge[250]));
+    const levels = new Set(fade.map(([, , , a]) => a)).size;
+    check('an alpha that fades keeps its steps in the copy', levels > 200, `${levels} levels`);
+    check('fine light and dark columns average as light does', columns.slice(20, 300).every(([r]) => r > 170 && r < 205), JSON.stringify(columns[150]));
+  });
   await made('the tool refuses a copy over its cap', async () => {
     // Noise in blocks about a copy's pixel across, which lossy coding cannot make small.
     const noise = [];

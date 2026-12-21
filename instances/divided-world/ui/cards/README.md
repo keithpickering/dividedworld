@@ -5,7 +5,7 @@ it, with every number, is `specs/card-art.md`.
 
 ## What you make
 
-Each card has a folder, `instances/divided-world/ui/cards/<key>/`, holding three files:
+Each card has a folder, `instances/divided-world/ui/cards/<key>/`, holding the three files you make:
 
 - the card's picture, its canvas: `art.svg` if you draw it as vector art, or `art.webp` if you paint or render it. One
   or the other, never both.
@@ -92,7 +92,7 @@ blender -b scene.blend --python-expr "import bpy; bpy.ops.render.render(write_st
 ```
 
 That writes `art.webp` beside the file, the output path saved in it. To change the scene, open `scene.blend`, save it,
-render again and commit both.
+render again, make its smaller copies (`node tools/make-art-copies.mjs`) and commit all of them.
 
 Each scene's defaults are the settings its shipped picture was rendered at (the samples, Whoops!'s mesh, Heat Magnet's
 simulation), so a scene run as above makes its picture again as it shipped.

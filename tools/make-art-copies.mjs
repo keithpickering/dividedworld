@@ -13,7 +13,7 @@
  * redrawn as SVG), and the record of an instance with no raster art left. The guard refuses both, and nothing else
  * would take them away.
  *
- * Everything is made in memory first: a source that is not a still WebP of 1080 by 1680, or a copy over its cap,
+ * Everything is made in memory first: a source that is not a whole, still WebP of 1080 by 1680, or a copy over its cap,
  * throws naming the file, and nothing is written or removed.
  */
 import fs from 'node:fs';
@@ -59,7 +59,9 @@ export async function makeArtCopies(root) {
   /** @type {Map<string, Record<string, Record<string, string>>>} instance -> its record */
   const records = new Map();
   for (const { instance, folder, bytes } of sources) {
-    const image = await decode(bytes);
+    const image = await decode(bytes).catch((e) => {
+      throw new Error(`${at(instance, folder, 'art.webp')}: cannot be decoded (${e.message})`);
+    });
     const entry = { source: sha256(bytes) };
     for (const width of COPY_WIDTHS) {
       const [, height] = copySize(width);

@@ -56,8 +56,8 @@
  * An instance's card back is one folder, `ui/card-back/` (docs/plans/2026-11-11-rendered-card-back-design.md,
  * section 3), read where it exists: `art.svg` or `art.webp`, exactly one (the back of every card, with no separate back
  * for a hit pull), and `art.json`, as a card's. It has no `mark.svg`. Its picture is held to what a card's canvas is
- * (rules 2, 5, 6 and 7), and `art.json` to rule 4. Any other file in a back folder, as in a card's, is not read. A
- * repository with no such folder passes.
+ * (rules 2, 5, 6 and 7), and `art.json` to rule 4. But for a raster art's copies (above), any other file
+ * in a back folder, as in a card's, is not read. A repository with no such folder passes.
  *
  * A pack's art is one folder too, `ui/packs/<key>/` (docs/plans/2026-11-12-booster-pack-render-design.md, section 5),
  * read where it exists, with the same key pattern. It is held to all a card's folder is (rules 1 to 7, with its own
