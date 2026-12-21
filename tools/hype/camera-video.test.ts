@@ -205,7 +205,7 @@ const shotPixel = (cam: Cam, jpeg: Buffer, x: number, y: number) => cam.evaluate
   return s;
 })()`) as Promise<number[]>;
 
-test('the overlay: on a visible video it sits on the content box and draws the frame; it hides when the video is not shown', { timeout: 90_000 }, async () => {
+test('the canvas: on a visible video it sits on the box of the video (borders transparent) and draws the frame in the content box; it hides when the video is not shown', { timeout: 90_000 }, async () => {
   /* A box of 160 × 120 at (40, 30), a 4 px border and 6 px of padding, so the content box is 140 × 100 at (50, 40) and the frame (taller than it is wide) is contained in it. The page behind is magenta. */
   const page = `<!doctype html><body style="margin:0;background:#f0f"><div style="position:absolute;left:40px;top:30px">
     <video id="v" muted loop src="${CLIP_URL}" style="display:block;box-sizing:border-box;width:160px;height:120px;border:4px solid #0a0;padding:6px"></video></div>
@@ -214,7 +214,7 @@ test('the overlay: on a visible video it sits on the content box and draws the f
     for (let i = 0; i < 5; i++) await cam.frame(true);
     const box = (await cam.evaluate(`(() => { const o = document.querySelector('canvas[data-kb-film-overlay]'); if (!o) return null; const r = o.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, getComputedStyle(o).display]; })()`)) as [number, number, number, number, string] | null;
     assert.ok(box, 'the video has an overlay');
-    assert.deepEqual(box.slice(0, 4).map((n) => Math.round(n * 10) / 10), [50, 40, 140, 100], 'on the content box');
+    assert.deepEqual(box.slice(0, 4).map((n) => Math.round(n * 10) / 10), [40, 30, 160, 120], 'on the video\'s border box');
     /* The contained frame is 90.8 × 100, centered in the box: the middle of the video is the middle of the frame. */
     const shot = await cam.frame(true);
     const frame = (await cam.evaluate(`(() => { const x = c.getContext('2d'); x.drawImage(v, 0, 0); const d = x.getImageData(${W / 2 - 6}, ${H / 2 - 6}, 13, 13).data, s = [0, 0, 0]; for (let i = 0; i < 169; i++) for (let k = 0; k < 3; k++) s[k] += d[i * 4 + k] / 169; return s; })()`)) as number[];
@@ -230,6 +230,72 @@ test('the overlay: on a visible video it sits on the content box and draws the f
     assert.equal(await cam.evaluate("getComputedStyle(document.querySelector('canvas[data-kb-film-overlay]')).display"), 'none');
     const behind = await shotPixel(cam, gone, 120, 90);
     assert.ok(Math.abs(behind[0] - 255) < 16 && behind[1] < 16 && Math.abs(behind[2] - 255) < 16, `with the video not shown the page shows: ${behind.map(Math.round)}`);
+  });
+});
+
+/** The film's canvas of the first held video, if any: its rect and display, and whether it is the video's next sibling. */
+const filmCanvas = (cam: Cam) => cam.evaluate(`(() => { const o = document.querySelector('canvas[data-kb-film-overlay]'); if (!o) return null; const r = o.getBoundingClientRect(), q = v.getBoundingClientRect(); return { c: [r.left, r.top, r.width, r.height], v: [q.left, q.top, q.width, q.height], display: getComputedStyle(o).display, sibling: v.nextElementSibling === o, inRoot: o.parentElement === document.documentElement }; })()`) as Promise<{ c: number[]; v: number[]; display: string; sibling: boolean; inRoot: boolean } | null>;
+const assertWithin = (a: number[], b: number[], what: string) => { for (let i = 0; i < 4; i++) assert.ok(Math.abs(a[i] - b[i]) <= 1, `${what}: ${a.map((n) => n.toFixed(1))} is not ${b.map((n) => n.toFixed(1))}`); };
+
+test('the canvas in the video\'s place: under a skewed ancestor it lies on the video, as the video\'s next sibling, not on the root', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body style="margin:0"><div style="transform:skewX(15deg);transform-origin:0 0;position:absolute;left:20px;top:10px;width:200px;height:150px">
+    <div style="position:relative;width:200px;height:150px"><video id="v" muted loop src="${CLIP_URL}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video></div></div><script>v.play();</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    const f = await filmCanvas(cam);
+    assert.ok(f, 'the video has a canvas');
+    assert.equal(f.inRoot, false, 'it is not a child of the root element');
+    assert.equal(f.sibling, true, 'it is the video\'s next sibling');
+    assertWithin(f.c, f.v, 'the canvas rect against the video rect');
+  });
+});
+
+test('the canvas in the video\'s place: what the page draws over the clip stays over it', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body style="margin:0;background:#f0f"><div style="position:absolute;left:0;top:0;width:200px;height:150px">
+    <video id="v" muted loop src="${CLIP_URL}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
+    <div style="position:absolute;left:20px;top:20px;width:60px;height:60px;background:#f00"></div></div><script>v.play();</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    assert.ok(await filmCanvas(cam), 'the video has a canvas');
+    const shot = await cam.frame(true);
+    const over = await shotPixel(cam, shot, 50, 50);
+    assert.ok(over[0] > 200 && over[1] < 60 && over[2] < 60, `inside the red div the page shows red: ${over.map(Math.round)}`);
+    const clear = await shotPixel(cam, shot, 150, 110);
+    assert.ok(!(clear[0] > 200 && clear[1] < 60 && clear[2] < 60), `outside it the clip shows: ${clear.map(Math.round)}`);
+    assert.ok(Math.abs(clear[0] - 255) + Math.abs(clear[1]) + Math.abs(clear[2] - 255) > 60, `and it is not the page behind: ${clear.map(Math.round)}`);
+  });
+});
+
+test('the canvas in the video\'s place: an in-flow video after a paragraph has the canvas on its rect', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body style="margin:8px"><p>Some text before the clip, which pushes it down the page.</p><video id="v" muted loop src="${CLIP_URL}" style="width:160px;height:90px"></video><script>v.play();</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    const f = await filmCanvas(cam);
+    assert.ok(f, 'the video has a canvas');
+    assertWithin(f.c, f.v, 'the canvas rect against the video rect');
+  });
+});
+
+test('the canvas in the video\'s place: a hidden video has no canvas shown', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body style="margin:0"><video id="v" muted loop src="${CLIP_URL}" style="width:160px;height:90px"></video><script>v.play();</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    assert.ok(await filmCanvas(cam), 'shown, it has a canvas');
+    await cam.evaluate('v.hidden = true');
+    for (let i = 0; i < 3; i++) await cam.frame(true);
+    const f = await filmCanvas(cam);
+    assert.ok(f === null || f.display === 'none' || (f.c[2] === 0 && f.c[3] === 0), `hidden, the canvas is not displayed: ${JSON.stringify(f)}`);
+  });
+});
+
+test('the canvas in the video\'s place: a video the page removes loses its canvas', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body style="margin:0"><video id="v" muted loop src="${CLIP_URL}" style="width:160px;height:90px"></video><script>window.vv = v; v.play();</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    assert.equal(await cam.evaluate("document.querySelectorAll('canvas[data-kb-film-overlay]').length"), 1);
+    await cam.evaluate('vv.remove()');
+    for (let i = 0; i < 3; i++) await cam.frame(true);
+    assert.equal(await cam.evaluate("document.querySelectorAll('canvas[data-kb-film-overlay]').length"), 0, 'the canvas is gone from the document');
   });
 });
 

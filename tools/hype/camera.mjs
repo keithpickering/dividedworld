@@ -14,8 +14,8 @@
  *  - A video is held (`videos: 'film'`): its play(), pause() and currentTime are kept as the page's asks and moved by the film's clock, the
  *    native element is never played or seeked (under the paused clock a seek never finishes), and each frame the camera decodes the clip
  *    once with ffmpeg and hands the page the picture for the media time, in the page's own canvas. So `currentTime`,
- *    `requestVideoFrameCallback` (called on every filmed frame) and every place the page draws the video (2D, WebGL, an overlay on
- *    the element itself) agree with the film, whatever the decoder would do in real time.
+ *    `requestVideoFrameCallback` (called on every filmed frame) and every place the page draws the video (2D, WebGL, a canvas in the video's place
+ *    after it) agree with the film, whatever the decoder would do in real time.
  *
  * A proof (the owner asked for one shot end to end). It uses the Chromium Playwright already installed and downloads nothing.
  *
@@ -170,14 +170,18 @@ export function steppedTime({ start, askedAt, now, rate, loop, duration }) {
  *    the video is. Wherever the page draws a held video (2D drawImage, createPattern, createImageBitmap, WebGL texImage2D and
  *    texSubImage2D) it draws that canvas instead, once the element has one: a canvas honors UNPACK_FLIP_Y_WEBGL and the pixel-store
  *    flags as a video does, and an ImageBitmap does not.
- *  - A held video that is on the page and visible also gets an overlay, a canvas on top of the page that shows the same picture where
- *    the video is. A native element that is never played shows its first frame and nothing else; the overlay is what shows the film.
+ *  - A held video that is on the page and visible also gets a canvas in its own place, right after it in the document, that shows the same
+ *    picture where the video is (`data-kb-film-overlay`). A native element that is never played shows its first frame and nothing else; the
+ *    canvas is what shows the film. It is laid on the video's untransformed border box and takes the video's transform, opacity, filter,
+ *    clip-path, blend mode, z-index and border radius, so it follows the clip's transforms and is clipped by the same ancestors; it is never
+ *    on a layer above the page.
  *    NOT HOOKED: texImage3D and texSubImage3D, `new VideoFrame(video)`, WebGPU's importExternalTexture and `captureStream` read the
  *    element's native picture, which is never stepped (its first frame, or none), not the film's.
- *    LIMITS: it paints above everything, whatever is stacked over the video; a transform other than a translation on the video or an
- *    ancestor is not followed (its box is the bounding box and its picture is not turned); a border radius, a filter, a blend mode and the
- *    video's own clip-path or mask are not applied; a clip by an ancestor is a rectangle (overflow), and an ancestor that does not contain
- *    the video (a fixed-position one) still clips it.
+ *    LIMITS: it is a positioned sibling right after the video, so it paints just above the video and below any later positioned sibling (the
+ *    subtitles and snow Tune It Out lays over its clip); in-flow content after the video that overlaps it, which is rare, paints under it.
+ *    A video that is not absolutely or fixed positioned is followed by measuring the canvas against it, which needs both to have the same
+ *    offset parent; where they do not, the canvas is not shown. A mask on the video, `translate`, `rotate` and `scale` properties and the
+ *    video's own `object-view-box` are not copied.
  */
 function installFilm(stepped) {
   /* `all` is the elements held now, `byId` the same by id; a record outlives its element's place there (see `release`). */
@@ -290,52 +294,69 @@ function installFilm(stepped) {
   for (const G of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (G) { hook(G.prototype, 'texImage2D'); hook(G.prototype, 'texSubImage2D'); }
   define(window, 'createImageBitmap', { writable: true, value(...args) { return origBitmap(...swap(args)); } });
 
-  /* The overlay's box: a video's content box (its border box less borders and padding), the picture laid in it by object-fit and object-position. */
+  /*
+   * The film's canvas, in the video's own place: the next sibling of the video, laid on its untransformed border box, so it keeps the clip's
+   * transforms, opacity, filter and clip-path (copied from the video's computed style) and every ancestor clips and transforms it as it does
+   * the video. Its borders are transparent and its padding the video's, so its content box is the video's content box, where the picture is
+   * laid by the video's object-fit and object-position at the device's pixel ratio.
+   */
   const place = (spec, freeX, freeY) => {
     const t = spec.trim().split(/\s+/);
     const one = (s, free) => (s.endsWith('%') ? (parseFloat(s) / 100) * free : parseFloat(s) || 0);
     return [one(t[0] ?? '50%', freeX), one(t[1] ?? '50%', freeY)];
   };
   const hide = (r) => { if (r.overlay && r.overlay.style.display !== 'none') r.overlay.style.display = 'none'; };
+  const drop = (r) => { if (r.overlay) { r.overlay.remove(); r.overlay = null; } r.overlayKey = ''; };
+  const COPIED = ['transform', 'transformOrigin', 'zIndex', 'opacity', 'filter', 'clipPath', 'mixBlendMode', 'visibility', 'borderRadius'];
   const paint = (v, r) => {
-    if (!r.hasFrame || !v.isConnected || !v.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return hide(r);
-    const box = v.getBoundingClientRect();
-    if (!(box.width > 0 && box.height > 0)) return hide(r);
+    if (!r.hasFrame) return hide(r);
+    /* Out of the document there is no place to be in: the canvas is removed, and made again where the video is put back. */
+    if (!v.isConnected) return drop(r);
+    if (!v.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return hide(r);
+    const ow = v.offsetWidth, oh = v.offsetHeight;
+    if (!(ow > 0 && oh > 0)) return hide(r);
     const cs = getComputedStyle(v), px = (k) => parseFloat(cs[k]) || 0;
-    const x = box.left + px('borderLeftWidth') + px('paddingLeft'), y = box.top + px('borderTopWidth') + px('paddingTop');
-    const w = box.width - px('borderLeftWidth') - px('borderRightWidth') - px('paddingLeft') - px('paddingRight');
-    const h = box.height - px('borderTopWidth') - px('borderBottomWidth') - px('paddingTop') - px('paddingBottom');
+    const w = ow - px('borderLeftWidth') - px('borderRightWidth') - px('paddingLeft') - px('paddingRight');
+    const h = oh - px('borderTopWidth') - px('borderBottomWidth') - px('paddingTop') - px('paddingBottom');
     if (!(w > 0 && h > 0)) return hide(r);
-    /* Clipped to what every ancestor that clips its overflow lets through. */
-    let L = x, T = y, R = x + w, B = y + h;
-    for (let a = v.parentElement || (v.getRootNode().host ?? null); a; a = a.parentElement || (a.getRootNode().host ?? null)) {
-      if (a === document.documentElement || a === document.body) continue;
-      const s = getComputedStyle(a);
-      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
-      const q = a.getBoundingClientRect(), b = (k) => parseFloat(s[k]) || 0;
-      L = Math.max(L, q.left + b('borderLeftWidth')); R = Math.min(R, q.right - b('borderRightWidth'));
-      T = Math.max(T, q.top + b('borderTopWidth')); B = Math.min(B, q.bottom - b('borderBottomWidth'));
-    }
-    if (!(R > L && B > T)) return hide(r);
-    if (!r.overlay) {
-      const c = document.createElement('canvas');
+    let c = r.overlay, moved = false;
+    if (!c) {
+      c = document.createElement('canvas');
       c.setAttribute('data-kb-film-overlay', '');
-      Object.assign(c.style, { position: 'fixed', left: '0', top: '0', margin: '0', padding: '0', border: '0', pointerEvents: 'none', zIndex: '2147483645' });
-      document.documentElement.append(c);
-      r.overlay = c;
+      r.overlay = c; moved = true;
     }
-    const c = r.overlay, dpr = window.devicePixelRatio || 1;
-    c.style.display = 'block';
-    c.style.transform = `translate(${x}px, ${y}px)`;
-    c.style.width = `${w}px`; c.style.height = `${h}px`;
-    c.style.clipPath = L > x || T > y || R < x + w || B < y + h ? `inset(${Math.max(0, T - y)}px ${Math.max(0, x + w - R)}px ${Math.max(0, y + h - B)}px ${Math.max(0, L - x)}px)` : '';
-    const key = [w, h, dpr, r.drawn, r.canvas.width, r.canvas.height, cs.objectFit, cs.objectPosition].join('|');
-    if (key === r.overlayKey) return;
+    /* Kept right after the video, wherever the page moves either. */
+    if (c.previousSibling !== v || c.parentNode !== v.parentNode) { v.after(c); moved = true; }
+    const dpr = window.devicePixelRatio || 1, positioned = cs.position === 'absolute' || cs.position === 'fixed';
+    const key = [ow, oh, w, h, dpr, r.drawn, r.canvas.width, r.canvas.height, cs.objectFit, cs.objectPosition, cs.position, positioned ? '' : `${v.offsetLeft},${v.offsetTop}`,
+      cs.top, cs.left, cs.right, cs.bottom, cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft,
+      cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth, cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft, ...COPIED.map((k) => cs[k])].join('|');
+    if (key === r.overlayKey && !moved && c.style.display !== 'none') return;
     r.overlayKey = key;
+    const st = c.style;
+    st.display = 'block'; st.boxSizing = 'border-box'; st.pointerEvents = 'none';
+    st.width = `${ow}px`; st.height = `${oh}px`;
+    st.borderStyle = 'solid'; st.borderColor = 'transparent';
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) { st[`border${side}Width`] = cs[`border${side}Width`]; st[`padding${side}`] = cs[`padding${side}`]; }
+    for (const k of COPIED) st[k] = cs[k];
+    if (positioned) {
+      st.position = cs.position;
+      for (const k of ['top', 'left', 'right', 'bottom', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft']) st[k] = cs[k];
+    } else {
+      /*
+       * A static, relative or sticky video is laid in the flow, which the canvas is not: it is absolute at zero, measured, and then moved by
+       * the difference between where the video is and where that put it. That is the same place only when both have the same offset parent
+       * (the nearest positioned ancestor); where they do not, the canvas is not shown, as a picture in the wrong place is worse than the
+       * native element's own first frame.
+       */
+      st.position = 'absolute'; st.margin = '0'; st.left = '0'; st.top = '0'; st.right = 'auto'; st.bottom = 'auto';
+      if (c.offsetParent !== v.offsetParent) { st.display = 'none'; r.overlayKey = ''; return; }
+      st.left = `${v.offsetLeft - c.offsetLeft}px`; st.top = `${v.offsetTop - c.offsetTop}px`;
+    }
     c.width = Math.max(1, Math.round(w * dpr)); c.height = Math.max(1, Math.round(h * dpr));
     const iw = r.canvas.width, ih = r.canvas.height, fit = cs.objectFit;
-    const s = fit === 'fill' ? null : fit === 'cover' ? Math.max(w / iw, h / ih) : fit === 'none' ? 1 : fit === 'scale-down' ? Math.min(1, w / iw, h / ih) : Math.min(w / iw, h / ih);
-    const dw = s === null ? w : iw * s, dh = s === null ? h : ih * s;
+    const sc = fit === 'fill' ? null : fit === 'cover' ? Math.max(w / iw, h / ih) : fit === 'none' ? 1 : fit === 'scale-down' ? Math.min(1, w / iw, h / ih) : Math.min(w / iw, h / ih);
+    const dw = sc === null ? w : iw * sc, dh = sc === null ? h : ih * sc;
     const [ox, oy] = place(cs.objectPosition, w - dw, h - dh);
     c.getContext('2d').drawImage(r.canvas, ox * dpr, oy * dpr, dw * dpr, dh * dpr);
   };
