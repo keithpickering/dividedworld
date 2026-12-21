@@ -741,6 +741,7 @@ test('the pool\'s backoff is an object of exactly keep, above 0 and at most 1 (t
   const run = (backoff: unknown) => settingsProblems({ ...settings, pool: { ...settings.pool, backoff } } as unknown as Settings).join('\n');
   for (const keep of [0.001, 0.5, 1]) assert.equal(run({ keep }), '', `keep ${keep}`);
   for (const v of [undefined, null, 0.5, [], {}, { keep: 0 }, { keep: -0.1 }, { keep: 1.5 }, { keep: '0.5' }, { keep: 0.5, more: 1 }]) assert.match(run(v), /"backoff" is not/, JSON.stringify(v) ?? 'absent');
+  assert.match(run({ keep: 0 }), /sessions \(perDay, a whole number from 0 to 8; .* and backoff \(an object of exactly keep, a number above 0 and at most 1\); "backoff" is not$/, 'the shape words name backoff');
 });
 
 test('the pool\'s sessions and turns are checked at each edge (chattier staff design, Task 1)', () => {
