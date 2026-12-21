@@ -268,6 +268,26 @@ test('a video taken out of the page and paused lets go of its overlay; put back 
     await cam.evaluate('vv.currentTime = 3;');
     for (let i = 0; i < 3; i++) await cam.frame(true);
     assert.equal(await cam.evaluate('vv.currentTime'), 3);
+    const drawn = (await cam.evaluate("(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); x.drawImage(vv, 0, 0, 64, 64); return x.getImageData(0, 0, 64, 64).data.reduce((a, b) => a + b, 0); })()")) as number;
+    assert.ok(drawn > 64 * 64 * 255, `and the page draws its picture (sum ${drawn})`);
+  });
+});
+
+/* A video out of the document that the page still draws (a texture's source, a thumbnail) keeps the picture it was stepped to, paused or not. */
+test('a detached, paused video the page draws on every frame keeps its stepped picture', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><canvas id="c" width="64" height="64"></canvas><script>
+    const w = document.createElement('video'); w.muted = true; w.src = ${JSON.stringify(CLIP_URL)}; window.w = w;
+    window.sum = () => { const x = c.getContext('2d'); x.clearRect(0, 0, 64, 64); x.drawImage(w, 0, 0, 64, 64); return x.getImageData(0, 0, 64, 64).data.reduce((a, b) => a + b, 0); };
+  </script>`;
+  await held(page, 'w.readyState >= 3', async (cam) => {
+    await cam.evaluate('w.currentTime = 2; w.pause();');
+    for (let i = 0; i < 3; i++) await cam.frame(true);
+    const first = (await cam.evaluate('sum()')) as number;
+    assert.ok(first > 64 * 64 * 255, `the stepped picture is drawn (sum ${first})`);
+    for (let i = 0; i < 10; i++) {
+      await cam.frame(true);
+      assert.equal(await cam.evaluate('sum()'), first, `on frame ${i + 1} after, the page draws the same picture`);
+    }
   });
 });
 

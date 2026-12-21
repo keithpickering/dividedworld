@@ -209,14 +209,16 @@ function installFilm(stepped) {
     return n;
   };
   /*
-   * An element the page has let go of (out of the document, not asked to play, nothing to show or call back) is released: its overlay and
-   * picture canvases are dropped and it leaves the page's lists, so a page that mounts and drops videos does not keep a canvas for each
-   * for good. Its record stays with the element (its time, its asks), and a use by the page holds it again (`record`). One that is
-   * playing is never released, whether or not it is in the document: the haze's video never is, and a browser plays it all the same.
+   * An element the page has let go of (out of the document, not asked to play, nothing to show or call back) is released: its overlay is
+   * removed and it leaves the page's lists, so a page that mounts and drops videos does not keep an overlay, a step or a list entry for
+   * each for good. Its record stays with the element (its time, its asks, and its picture, which a page that still draws a detached
+   * paused video, a texture's source or a thumbnail, must go on getting), held only by the element, so it goes when the page drops the
+   * element. A use by the page holds it again (`record`). One that is playing is never released, whether or not it is in the document:
+   * the haze's video never is, and a browser plays it all the same.
    */
   const release = (v, r) => {
     if (r.overlay) { r.overlay.remove(); r.overlay = null; }
-    r.overlayKey = ''; r.canvas = null; r.hasFrame = false; r.drawn = -1;
+    r.overlayKey = '';
     all.delete(v); byId.delete(r.id);
   };
   /* The element knows its source (`currentSrc` covers <source> children): the camera is asked to decode the clip, and autoplay is an asked play. */
