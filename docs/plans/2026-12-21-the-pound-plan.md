@@ -9,7 +9,13 @@ lays its own task's tests as its first commit
 
 Flags: the-pound
 
-**The order.** PRs 1, 2 and 5 can start at once. The longest chain is 2, 3, 4, 6, 7, 8, 9, 12, 13, 14, 16.
+**The order.** The longest chain is 2, 3, 4, 6, 7, 8, 9, 12, 13, 14, 16.
+
+Loser Leaves Town (`docs/plans/2026-12-21-loser-leaves-town-plan.md`, on its design PR #2243) builds its SQL first, its
+PRs 2 to 8. Every PR here that holds a migration follows them: 1, 2, 3, 4, 6, 7, 8, 9, 11 and 16.
+
+- **PRs 5 and 10 touch no SQL and follow nothing**, so they can be built at once, before Loser Leaves Town finishes.
+- PRs 12, 13, 14 and 15 touch no SQL either, but each follows PR 9, so they come after it all the same.
 
 | PR | What | After |
 |---|---|---|
@@ -22,7 +28,7 @@ Flags: the-pound
 | 7 | Giving up, waiting, taking back | 1, 6 |
 | 8 | Letters, files, rulings, refunds | 7 |
 | 9 | What the screens read | 8 |
-| 10 | The agency's prompt and its repair | 1 |
+| 10 | The agency's prompt and its repair | none |
 | 11 | The staff run and the seed | 8, 10 |
 | 12 | The data layer and the fake | 9 |
 | 13 | The glass: My characters, the letter, the log | 12 |
@@ -35,10 +41,15 @@ tests for the changed code; the SQL suite runs against Postgres on localhost. Af
 `npm run build` once, with the tails in the PR. No deployed database, bucket or connector is touched, and no build
 session calls a model.
 
-**Migrations.** The pack names them `0504` to `0513`. Each is numbered above main's newest when its build begins. A
+**Migrations.** The pack names them `0514` to `0523`: 0504 to 0513 belong to #1978, #2239 and Loser Leaves Town, which
+merge first. Each is numbered above main's newest when its build begins. A
 renumbered migration replaces the pack's stub file (delete the stub in the same commit); its acceptance test keeps its
 own name, so a renumbering needs no amendment. Every function or view a task changes is copied from the newest migration
-that defines it and changed only as the task says. A migration's header lists what it re-declares.
+that defines it **on main when the build begins**, and changed only as the task says. Loser Leaves Town re-declares many of
+the same ones: `apply_settlement`, `place_cast`, `spring_facts`, `infract`, `reverse_card`, `seed_instance`,
+`card_kinds_problem`, `log_page`, `my_bans`, `my_infractions` and the constraints on `acts`. #2239 re-declares `my_reports`
+and `log_page`, and #1978 `settings_held`. A build that starts from an older text undoes their work. A migration's header
+lists what it re-declares and the migration each came from.
 
 **Dark on the server.** Until PR 16 no new function has a grant to `anon` or `authenticated`, no new table has a policy,
 and nothing is scheduled. `service_role` gets what the staff run and the `act` function call. PRs 2, 3, 4 and 6 change
@@ -71,7 +82,7 @@ PR: 1
 `tradingRule`, `SETTING_FIELDS`, `SETTINGS`, `systemProblems`), `engine/system/duties.ts`, the `duties` and settings of
 every test world (`engine/rules/test-instance.ts`, `engine/rules/test-system.ts` and whatever the type check names),
 `instances/divided-world/settings.ts`, `instances/divided-world/system/index.ts`,
-`instances/divided-world/system/agency.ts` (new), `supabase/migrations/0504_pound_setting.sql` (the `pound` branch of
+`instances/divided-world/system/agency.ts` (new), `supabase/migrations/0514_pound_setting.sql` (the `pound` branch of
 `settings_held`, as 0483 added `trading`).
 
 The test worlds hold Divided World's values.
@@ -80,7 +91,7 @@ Divided World: `letterPrice` 50, `fileHours` 24, `staleHours` 48, `lettersMost` 
 the key `agency` and the name "The Pound". Its self-prompt speaks as the board itself, protective of its characters, and
 keeps the adoption talk light. The PR shows both to the owner, who approves the name and the words in PR 16.
 
-Boundary: engine/rules/instance.ts, engine/system/duties.ts, engine/rules/test-instance.ts, instances/divided-world/index.ts, supabase/migrations/0504_pound_setting.sql
+Boundary: engine/rules/instance.ts, engine/system/duties.ts, engine/rules/test-instance.ts, instances/divided-world/index.ts, supabase/migrations/0514_pound_setting.sql
 
 Spec:
 
@@ -118,20 +129,20 @@ interface SystemContent {
   `adoptionLines`.
 - Divided World has an `agency`, assigns it `adoption`, and holds a `pound` inside the bounds.
 
-Acceptance: `engine/rules/pound-content.acceptance.test.ts`, `instances/divided-world/pound-instance.acceptance.test.ts`, `supabase/tests/0504-pound-setting.acceptance.sql`
+Acceptance: `engine/rules/pound-content.acceptance.test.ts`, `instances/divided-world/pound-instance.acceptance.test.ts`, `supabase/tests/0514-pound-setting.acceptance.sql`
 
 ## Task 2. Ownership over time
 
 Model: sonnet
 PR: 2, after none
 
-**Files:** `supabase/migrations/0505_character_owners.sql`, its SQL test, `supabase/tests/e2e/0003-export.ts` (the new
+**Files:** `supabase/migrations/0515_character_owners.sql`, its SQL test, `supabase/tests/e2e/0003-export.ts` (the new
 tables), `supabase/tests/0005-default-deny.sql` if it lists tables.
 
 Nothing calls `move_mask` until Task 8. The trigger on `characters` is complete alone: it records who each new mask
 belongs to.
 
-Boundary: supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -168,14 +179,14 @@ Spec:
 | the same | `stretches_of(A)` for M | `-infinity` to T |
 | the same | `stretches_of(B)` for M | T to `infinity` |
 
-Acceptance: `supabase/tests/0505-character-owners.acceptance.sql`
+Acceptance: `supabase/tests/0515-character-owners.acceptance.sql`
 
 ## Task 3. A player's own reads keep to their stretch
 
 Model: sonnet
 PR: 3, after 2
 
-**Files:** `supabase/migrations/0506_reads_by_stretch.sql`, its SQL test, `tools/check-owner-reads.mjs`,
+**Files:** `supabase/migrations/0516_reads_by_stretch.sql`, its SQL test, `tools/check-owner-reads.mjs`,
 `tools/test-owner-reads.mjs`, `tools/build.mjs` (`STEPS`).
 
 Each of these takes `stretches_of(auth.uid())` in place of `c.owner = auth.uid()`, at the moment named:
@@ -190,6 +201,7 @@ Each of these takes `stretches_of(auth.uid())` in place of `c.owner = auth.uid()
 | `my_threads_moved`, `my_group_moves` | the move's `created_at` |
 | `my_appeals`, `my_reports`, `my_apologies`, the count in `my_reports_left` | the Act's `created_at` |
 | `my_infractions`, `my_bans`, `my_falls_taken` | the Act's `created_at` |
+| `my_duels` (Loser Leaves Town's) | its settlement's `applied_at` |
 | `my_cards_ended`, `my_poll_closes` | the play's; the close's `created_at` |
 | `my_scored_as` | the play's `created_at` |
 | `my_hidden_version`, `my_conduct_log` | the version's `created_at` |
@@ -198,7 +210,8 @@ Each of these takes `stretches_of(auth.uid())` in place of `c.owner = auth.uid()
 
 `my_characters`, `my_wardrobe`, `pending_turns` and `characters`' `own` policy stay on the owner now. `log_page` reads
 these views, and also adds the names of masks its caller once held to `people`. An infraction or a ban still in force on
-a mask is public, and the adopter's screens read it as every reader does. `my_reports_left` lists the masks
+a mask is public, and the adopter's screens read it as every reader does. A duel's row is read by the settlement's
+`applied_at`, the time its ban is written, so `my_duels` and `my_bans` always show one duel to the same player. `my_reports_left` lists the masks
 the caller holds now, and counts only the reports made in the caller's own stretch: a count that included the old
 player's would tell the adopter how many they made that day. `open_report` (Task 4) counts the same way, so they agree.
 
@@ -208,7 +221,7 @@ with its reason. One that is in no list, or a listed name no definition matches,
 reading `c.owner = auth.uid()`; a listed name that is gone; a view in `then` whose text calls neither `held_by` nor
 `stretches_of`.
 
-Boundary: supabase/migrations/0506_reads_by_stretch.sql, supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql, tools/check-owner-reads.mjs
+Boundary: supabase/migrations/0516_reads_by_stretch.sql, supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql, tools/check-owner-reads.mjs
 
 Spec:
 
@@ -218,6 +231,8 @@ seen by A alone, and one at or after T by B alone, whether it was written before
 - `class_history`: B, reading as `authenticated`, sees none of A's rows, and A sees none of B's.
 - `my_characters`: B sees M, with the class of its latest row; A does not.
 - `my_infractions`, `my_ballots` and `my_appeals` are read as above.
+- `my_duels`, where the database has it: a decided duel is a row for whoever held the caller's side at its settlement's
+  `applied_at`, and for nobody else on that side.
 - A mask that has never moved reads the same for its player as before `[holds]`.
 - `log_page(null)` as A still names M in its `people`, though M is B's now.
 - `ownerReadProblems(files, lists)` from `tools/check-owner-reads.mjs`, where `files` is `[{ path, text }]` in migration
@@ -226,14 +241,14 @@ seen by A alone, and one at or after T by B alone, whether it was written before
   a listed name no definition has; one naming the view for a name in `then` whose newest definition calls neither
   `held_by` nor `stretches_of`. Only the newest definition of a name counts.
 
-Acceptance: `supabase/tests/0506-reads-by-stretch.acceptance.sql`, `tools/owner-reads.acceptance.test.ts`
+Acceptance: `supabase/tests/0516-reads-by-stretch.acceptance.sql`, `tools/owner-reads.acceptance.test.ts`
 
 ## Task 4. An old Act answers to the player who made it
 
 Model: sonnet
 PR: 4, after 3
 
-**Files:** `supabase/migrations/0507_who_answers.sql`, its SQL test, `tools/check-owner-reads.mjs`'s lists.
+**Files:** `supabase/migrations/0517_who_answers.sql`, its SQL test, `tools/check-owner-reads.mjs`'s lists.
 
 - `conduct_author`, `conduct_decisions_well_formed`: who held the mask when the version was written.
 - `totals_withheld`: the veiled author is whoever held the mask when the post was made.
@@ -255,7 +270,7 @@ PR: 4, after 3
 These stay on the owner now, by design: `donate` (question 3), `write_alert` for a quote, a mention, a card, a gift, a
 trophy, a group, a ban or a warning, and every act through a mask.
 
-Boundary: supabase/migrations/0507_who_answers.sql, supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0517_who_answers.sql, supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -270,7 +285,7 @@ A mask M is A's until T and B's from T. P is a post of M's made before T, and Q 
 - A trap A set through M before T that springs after T writes its `trapSprang` alert to A, and none to B.
 - A gift given to a drive on P after T pays B `[holds]`.
 
-Acceptance: `supabase/tests/0507-who-answers.acceptance.sql`
+Acceptance: `supabase/tests/0517-who-answers.acceptance.sql`
 
 ## Task 5. The settlement's rules: earlier holders and time away
 
@@ -343,15 +358,15 @@ Acceptance: `engine/rules/settle-holders.acceptance.test.ts`
 Model: sonnet
 PR: 6, after 4, 5
 
-**Files:** `supabase/migrations/0508_settle_by_holder.sql` (`settlement_input`, `estimate_input`, `apply_settlement`,
+**Files:** `supabase/migrations/0518_settle_by_holder.sql` (`settlement_input`, `estimate_input`, `apply_settlement`,
 `react`), its SQL test, `supabase/functions/settle/` and the estimate's function where they map the input.
 
 `settlement_input` compares owners in its debates (`pc.owner <> sc.owner`, `oc.owner = s.owner`, `c.owner <> s.owner`);
 each asks who held the mask at that Act's time. In `estimate_input` an earlier holder is a salted key, as any other
-player is, or the caller. If another PR (Loser Leaves Town's) has re-declared `apply_settlement` or `settlement_input`
-since, the build starts from that text.
+player is, or the caller. `apply_settlement` starts from Loser Leaves Town's text, which also decides its duels: that part
+stays as it is, since both sums are the character's, whoever held it.
 
-Boundary: supabase/migrations/0508_settle_by_holder.sql, supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0518_settle_by_holder.sql, supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -369,14 +384,14 @@ Spec:
 - A mask B reacted to before it was B's keeps that reaction in `settlement_input`, with B as its `player`.
 - `estimate_input` names no account id but the caller's, in `before` too.
 
-Acceptance: `supabase/tests/0508-settle-by-holder.acceptance.sql`
+Acceptance: `supabase/tests/0518-settle-by-holder.acceptance.sql`
 
 ## Task 7. Giving up, waiting, and taking back
 
 Model: sonnet
 PR: 7, after 1, 6
 
-**Files:** `supabase/migrations/0509_the_pound.sql`, its SQL test, `engine/ui/data/api.ts` (`ActKind`),
+**Files:** `supabase/migrations/0519_the_pound.sql`, its SQL test, `engine/ui/data/api.ts` (`ActKind`),
 `engine/ui/thread/Post.tsx`, `engine/ui/spin/Origin.tsx`, `engine/ui/cards/plays.ts`, `engine/ui/data/fake.ts` (a
 plain case for each new kind, where the type check asks for one), `instances/divided-world` and the test worlds' `copy`
 (`poundThreadTitle`, "Season {season}: The Pound"), `supabase/tests/e2e/0003-export.ts`.
@@ -393,9 +408,10 @@ plain case for each new kind, where the type check asks for one), `instances/div
   `suggest_characters`, `open_gift` (whose public `why` keeps neutral words), `set_avatar`, `mark_read`'s mask count. It is
   not read as retired by `wash_surface` and the other wash paths.
 - `retire_character` on a waiting mask writes the leave `retired`.
-- The boundary with Loser Leaves Town: both plans re-declare the constraints on `acts`; the later one lists both sets.
+- Loser Leaves Town: `place_cast` starts from its text and gains the refusal in the Spec, after its row "`B` is `A`"; the
+  constraints on `acts` list both plans' kinds and payloads. Nothing else of a duel reads waiting.
 
-Boundary: supabase/migrations/0509_the_pound.sql, supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0519_the_pound.sql, supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -429,20 +445,26 @@ While a mask waits:
 - its player can make a new character in its slot;
 - a trap it set springs nothing, and springs again once it is taken back, if it has not ended;
 - it is listed in no presence box, and suggested by no mention;
+- a card whose kind has a `duel` (Loser Leaves Town), played on it, is refused with `22023`, the hint `kayfabb.refusal` and
+  the words "<name> is waiting in the Pound and earns no Aura, so it cannot be in <card>", `<name>` being the mask's and
+  `<card>` the card's; nothing is written and the card stays in the hand. The answer is the same for every caster. Any
+  other card is played on it as before `[holds]`;
+- a duel it was already in when it was given up is still decided at its settlement, and any ban is the mask's: it runs on
+  while the mask waits, and goes with it to whoever adopts it;
 - `retire_character` by an admin closes the stay as `retired`; after that a reclaim is refused, and `restore_character`
   asks for a slot as today.
 
 A give-up, a reclaim and another account's attempt at the same mask at once leave one open stay at most. None of the two
 functions can be run by `anon` or `authenticated` yet.
 
-Acceptance: `supabase/tests/0509-the-pound.acceptance.sql`
+Acceptance: `supabase/tests/0519-the-pound.acceptance.sql`
 
 ## Task 8. Letters, the file, the ruling and the refund
 
 Model: sonnet
 PR: 8, after 7
 
-**Files:** `supabase/migrations/0510_adoption_files.sql`, its SQL test, `supabase/tests/e2e/0003-export.ts`,
+**Files:** `supabase/migrations/0520_adoption_files.sql`, its SQL test, `supabase/tests/e2e/0003-export.ts`,
 `engine/ui/data/api.ts` (the kind `placement`, the ruling alerts' subjects).
 
 Tables, all append-only and readable by `service_role` alone: `adoption_files (id, stay, opened_at, closes_at)`;
@@ -455,7 +477,7 @@ stay; `pound_reclaim_ends (stay, how, why, at)`. A partial index finds open file
 `close_file` locks the writers' `accounts` rows in id order, then the stay, so a creation, a letter and a close cannot
 fill a roster together.
 
-Boundary: supabase/migrations/0510_adoption_files.sql, supabase/migrations/0509_the_pound.sql, supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0520_adoption_files.sql, supabase/migrations/0519_the_pound.sql, supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -526,14 +548,14 @@ the letter. Alerts, each of kind `ruling`: `letterChosen`, `letterNotChosen`, `l
 not told `adopted`. A letter set aside is told `letterRefunded` and not `letterNotChosen`; a player whose waiting reclaim
 is dropped is told `reclaimDropped` and not `adopted` as well. None of these functions can be run by `anon` or `authenticated`.
 
-Acceptance: `supabase/tests/0510-letters.acceptance.sql`, `supabase/tests/0510-close-file.acceptance.sql`
+Acceptance: `supabase/tests/0520-letters.acceptance.sql`, `supabase/tests/0520-close-file.acceptance.sql`
 
 ## Task 9. What the screens read
 
 Model: sonnet
 PR: 9, after 8
 
-**Files:** `supabase/migrations/0511_pound_reads.sql`, its SQL test, `supabase/tests/0305-veil-sweep.sql`,
+**Files:** `supabase/migrations/0521_pound_reads.sql`, its SQL test, `supabase/tests/0305-veil-sweep.sql`,
 `supabase/tests/0320…` and `supabase/tests/e2e/0028-cold-read-budget.ts` where they list page functions.
 
 `my_letters` and `my_pound` are views on the caller's own rows. `log_page` gains `letters` and `pound`, each at most 200
@@ -542,7 +564,7 @@ hands it the placements of the same characters beside it, as `placements`, a lis
 first. On `thread_page` that is a ninth key of each of `people`, and the laid `supabase/tests/0489-entrances.acceptance.sql`
 holds them to exactly eight: this PR carries an amendment in `docs/plans/2026-12-15-debut-band-acceptance/amendments/` adding `placements` to its list, so it waits on the owner.
 
-Boundary: supabase/migrations/0511_pound_reads.sql, supabase/migrations/0510_adoption_files.sql, supabase/migrations/0509_the_pound.sql, supabase/migrations/0505_character_owners.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/migrations/0521_pound_reads.sql, supabase/migrations/0520_adoption_files.sql, supabase/migrations/0519_the_pound.sql, supabase/migrations/0515_character_owners.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -570,12 +592,12 @@ it for the mask they adopted.
 `log_page(null)` holds `letters` and `pound`, with those rows, where it holds its other lists. None of these reads can be run or read by `anon` or
 `authenticated` yet, except the columns added to what they already read.
 
-Acceptance: `supabase/tests/0511-pound-reads.acceptance.sql`
+Acceptance: `supabase/tests/0521-pound-reads.acceptance.sql`
 
 ## Task 10. The agency's prompt, and the repair of its answer
 
 Model: sonnet
-PR: 10, after 1
+PR: 10, after none
 
 **Files:** `engine/system/adoption.ts` (new), its test.
 
@@ -635,7 +657,7 @@ Acceptance: `engine/system/adoption.acceptance.test.ts`
 Model: sonnet
 PR: 11, after 8, 10
 
-**Files:** `supabase/migrations/0512_agency.sql` (`characters_staff_kind_check` and its one-of index gain `agency`;
+**Files:** `supabase/migrations/0522_agency.sql` (`characters_staff_kind_check` and its one-of index gain `agency`;
 `seed_instance`; `adoption_judge`, `adoption_calls_today`, `adoption_character`, `adoption_names`; `staff_call_records_duty_check` gains
 `adoption`; `write_staff_act` lets the agency write a `placement` and nothing else; the agency in `characters_public`'s
 office, the presence views and `group_now` as the developer is), its SQL test, `supabase/functions/_shared/seed.ts` (the
@@ -643,7 +665,7 @@ payload's `agency`, only where the flag is lit), `supabase/functions/staff/adopt
 `supabase/functions/staff/handler.ts` (the job after the ban entries; `close_file` is answered twice alike, so a lost
 answer is asked again).
 
-Boundary: supabase/functions/staff/adoption.ts, supabase/functions/_shared/instance.ts, supabase/functions/_shared/rpc.ts, supabase/functions/_shared/models/index.ts, engine/system/model.ts, supabase/migrations/0512_agency.sql, supabase/tests/setup/fixtures.sql
+Boundary: supabase/functions/staff/adoption.ts, supabase/functions/_shared/instance.ts, supabase/functions/_shared/rpc.ts, supabase/functions/_shared/models/index.ts, engine/system/model.ts, supabase/migrations/0522_agency.sql, supabase/tests/setup/fixtures.sql
 
 Spec:
 
@@ -685,7 +707,7 @@ record}` and `close_file {of_file, verdict, chosen, line, by_staff}`.
   another name renames it. A payload without one makes none `[holds]`. `write_staff_act` by the agency takes a `placement`
   and refuses a `post`.
 
-Acceptance: `supabase/functions/staff/adoption-run.acceptance.test.ts`, `supabase/tests/0512-agency.acceptance.sql`
+Acceptance: `supabase/functions/staff/adoption-run.acceptance.test.ts`, `supabase/tests/0522-agency.acceptance.sql`
 
 ## Task 12. The data layer and the fake
 
@@ -892,7 +914,7 @@ Model: sonnet
 PR: 16, after 11, 14, 15
 Lifts: the-pound
 
-**Files:** `engine/flags.ts` (the entry goes; the type check finds every read), `supabase/migrations/0513_pound_opens.sql`
+**Files:** `engine/flags.ts` (the entry goes; the type check finds every read), `supabase/migrations/0523_pound_opens.sql`
 (the grants), `supabase/functions/staff/adoption.ts` (`where` and `dark` go), `supabase/functions/_shared/seed.ts`,
 `tools/check-web-reads.mjs`, `supabase/tests/0001-core.sql`'s list, `engine/ui/characters/Characters.tsx` and
 `NewCharacter.tsx` (the old full-roster words go), `engine/ui/glass/menu.ts` (the third argument goes, with an amendment to
@@ -903,7 +925,7 @@ read from the settings), the rehearsal's world, an e2e walk (give up, write as a
 Before it merges every by-eye check of this plan is answered. The owner approves in the PR the agency's name, its
 self-prompt, its stock lines, the Guide's section and the amendment.
 
-Boundary: supabase/migrations/0513_pound_opens.sql, supabase/migrations/0511_pound_reads.sql, engine/ui/loaded.tsx, engine/ui/glass/menu.ts, engine/ui/test-world.tsx
+Boundary: supabase/migrations/0523_pound_opens.sql, supabase/migrations/0521_pound_reads.sql, engine/ui/loaded.tsx, engine/ui/glass/menu.ts, engine/ui/test-world.tsx
 
 Spec:
 
@@ -919,7 +941,7 @@ Spec:
   case, and nowhere "There is no way to free a slot yet".
 - `menuEntries(names, false)`, with two arguments, has the tab "Characters" with its two pages (Task 14).
 
-Acceptance: `supabase/tests/0513-pound-opens.acceptance.sql`, `supabase/tests/0513-pound-closed.holds.acceptance.sql`, `engine/ui/characters/pound-lift.acceptance.test.tsx`
+Acceptance: `supabase/tests/0523-pound-opens.acceptance.sql`, `supabase/tests/0523-pound-closed.holds.acceptance.sql`, `engine/ui/characters/pound-lift.acceptance.test.tsx`
 
 ## Review focus
 
@@ -939,7 +961,7 @@ Acceptance: `supabase/tests/0513-pound-opens.acceptance.sql`, `supabase/tests/05
 - **A public line made from private words.** What a letter can make the agency say that five words and a name do not catch.
 - **A trap across an adoption.** Set by one player, sprung for another: the alert, the log line, the reversal's share and
   the card's return.
-- **A mask given up while something waits on it**: an open visit, an unread quiz, a poll, a gift box, a bond of Loser
+- **A mask given up while something waits on it**: an open visit, an unread quiz, a poll, a gift box, a duel of Loser
   Leaves Town, a trade.
 - **Giving up and taking back again and again.** Each posts an Act. Whether that needs a limit is the owner's question, if
   the thread shows it.

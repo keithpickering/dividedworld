@@ -6,21 +6,21 @@
       "engine/system/duties.ts",
       "engine/rules/test-instance.ts",
       "instances/divided-world/index.ts",
-      "supabase/migrations/0504_pound_setting.sql"
+      "supabase/migrations/0514_pound_setting.sql"
     ],
     "2": [
-      "supabase/migrations/0505_character_owners.sql",
+      "supabase/migrations/0515_character_owners.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "3": [
-      "supabase/migrations/0506_reads_by_stretch.sql",
-      "supabase/migrations/0505_character_owners.sql",
+      "supabase/migrations/0516_reads_by_stretch.sql",
+      "supabase/migrations/0515_character_owners.sql",
       "supabase/tests/setup/fixtures.sql",
       "tools/check-owner-reads.mjs"
     ],
     "4": [
-      "supabase/migrations/0507_who_answers.sql",
-      "supabase/migrations/0505_character_owners.sql",
+      "supabase/migrations/0517_who_answers.sql",
+      "supabase/migrations/0515_character_owners.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "5": [
@@ -29,26 +29,26 @@
       "engine/rules/types.ts"
     ],
     "6": [
-      "supabase/migrations/0508_settle_by_holder.sql",
-      "supabase/migrations/0505_character_owners.sql",
+      "supabase/migrations/0518_settle_by_holder.sql",
+      "supabase/migrations/0515_character_owners.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "7": [
-      "supabase/migrations/0509_the_pound.sql",
-      "supabase/migrations/0505_character_owners.sql",
+      "supabase/migrations/0519_the_pound.sql",
+      "supabase/migrations/0515_character_owners.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "8": [
-      "supabase/migrations/0510_adoption_files.sql",
-      "supabase/migrations/0509_the_pound.sql",
-      "supabase/migrations/0505_character_owners.sql",
+      "supabase/migrations/0520_adoption_files.sql",
+      "supabase/migrations/0519_the_pound.sql",
+      "supabase/migrations/0515_character_owners.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "9": [
-      "supabase/migrations/0511_pound_reads.sql",
-      "supabase/migrations/0510_adoption_files.sql",
-      "supabase/migrations/0509_the_pound.sql",
-      "supabase/migrations/0505_character_owners.sql",
+      "supabase/migrations/0521_pound_reads.sql",
+      "supabase/migrations/0520_adoption_files.sql",
+      "supabase/migrations/0519_the_pound.sql",
+      "supabase/migrations/0515_character_owners.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "10": [
@@ -60,7 +60,7 @@
       "supabase/functions/_shared/rpc.ts",
       "supabase/functions/_shared/models/index.ts",
       "engine/system/model.ts",
-      "supabase/migrations/0512_agency.sql",
+      "supabase/migrations/0522_agency.sql",
       "supabase/tests/setup/fixtures.sql"
     ],
     "12": [
@@ -95,8 +95,8 @@
       "engine/ui/test-world.tsx"
     ],
     "16": [
-      "supabase/migrations/0513_pound_opens.sql",
-      "supabase/migrations/0511_pound_reads.sql",
+      "supabase/migrations/0523_pound_opens.sql",
+      "supabase/migrations/0521_pound_reads.sql",
       "engine/ui/loaded.tsx",
       "engine/ui/glass/menu.ts",
       "engine/ui/test-world.tsx"
@@ -104,14 +104,14 @@
   },
   "files": [
     {
-      "source": "files/supabase/migrations/0504_pound_setting.sql",
-      "target": "supabase/migrations/0504_pound_setting.sql",
+      "source": "files/supabase/migrations/0514_pound_setting.sql",
+      "target": "supabase/migrations/0514_pound_setting.sql",
       "task": "1",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0504-pound-setting.acceptance.sql",
-      "target": "supabase/tests/0504-pound-setting.acceptance.sql",
+      "source": "files/supabase/tests/0514-pound-setting.acceptance.sql",
+      "target": "supabase/tests/0514-pound-setting.acceptance.sql",
       "task": "1",
       "kind": "test"
     },
@@ -128,20 +128,20 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0505_character_owners.sql",
-      "target": "supabase/migrations/0505_character_owners.sql",
+      "source": "files/supabase/migrations/0515_character_owners.sql",
+      "target": "supabase/migrations/0515_character_owners.sql",
       "task": "2",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0505-character-owners.acceptance.sql",
-      "target": "supabase/tests/0505-character-owners.acceptance.sql",
+      "source": "files/supabase/tests/0515-character-owners.acceptance.sql",
+      "target": "supabase/tests/0515-character-owners.acceptance.sql",
       "task": "2",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0506_reads_by_stretch.sql",
-      "target": "supabase/migrations/0506_reads_by_stretch.sql",
+      "source": "files/supabase/migrations/0516_reads_by_stretch.sql",
+      "target": "supabase/migrations/0516_reads_by_stretch.sql",
       "task": "3",
       "kind": "stub"
     },
@@ -152,8 +152,8 @@
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0506-reads-by-stretch.acceptance.sql",
-      "target": "supabase/tests/0506-reads-by-stretch.acceptance.sql",
+      "source": "files/supabase/tests/0516-reads-by-stretch.acceptance.sql",
+      "target": "supabase/tests/0516-reads-by-stretch.acceptance.sql",
       "task": "3",
       "kind": "test"
     },
@@ -164,14 +164,14 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0507_who_answers.sql",
-      "target": "supabase/migrations/0507_who_answers.sql",
+      "source": "files/supabase/migrations/0517_who_answers.sql",
+      "target": "supabase/migrations/0517_who_answers.sql",
       "task": "4",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0507-who-answers.acceptance.sql",
-      "target": "supabase/tests/0507-who-answers.acceptance.sql",
+      "source": "files/supabase/tests/0517-who-answers.acceptance.sql",
+      "target": "supabase/tests/0517-who-answers.acceptance.sql",
       "task": "4",
       "kind": "test"
     },
@@ -182,56 +182,56 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0508_settle_by_holder.sql",
-      "target": "supabase/migrations/0508_settle_by_holder.sql",
+      "source": "files/supabase/migrations/0518_settle_by_holder.sql",
+      "target": "supabase/migrations/0518_settle_by_holder.sql",
       "task": "6",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0508-settle-by-holder.acceptance.sql",
-      "target": "supabase/tests/0508-settle-by-holder.acceptance.sql",
+      "source": "files/supabase/tests/0518-settle-by-holder.acceptance.sql",
+      "target": "supabase/tests/0518-settle-by-holder.acceptance.sql",
       "task": "6",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0509_the_pound.sql",
-      "target": "supabase/migrations/0509_the_pound.sql",
+      "source": "files/supabase/migrations/0519_the_pound.sql",
+      "target": "supabase/migrations/0519_the_pound.sql",
       "task": "7",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0509-the-pound.acceptance.sql",
-      "target": "supabase/tests/0509-the-pound.acceptance.sql",
+      "source": "files/supabase/tests/0519-the-pound.acceptance.sql",
+      "target": "supabase/tests/0519-the-pound.acceptance.sql",
       "task": "7",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0510_adoption_files.sql",
-      "target": "supabase/migrations/0510_adoption_files.sql",
+      "source": "files/supabase/migrations/0520_adoption_files.sql",
+      "target": "supabase/migrations/0520_adoption_files.sql",
       "task": "8",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0510-letters.acceptance.sql",
-      "target": "supabase/tests/0510-letters.acceptance.sql",
+      "source": "files/supabase/tests/0520-letters.acceptance.sql",
+      "target": "supabase/tests/0520-letters.acceptance.sql",
       "task": "8",
       "kind": "test"
     },
     {
-      "source": "files/supabase/tests/0510-close-file.acceptance.sql",
-      "target": "supabase/tests/0510-close-file.acceptance.sql",
+      "source": "files/supabase/tests/0520-close-file.acceptance.sql",
+      "target": "supabase/tests/0520-close-file.acceptance.sql",
       "task": "8",
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0511_pound_reads.sql",
-      "target": "supabase/migrations/0511_pound_reads.sql",
+      "source": "files/supabase/migrations/0521_pound_reads.sql",
+      "target": "supabase/migrations/0521_pound_reads.sql",
       "task": "9",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0511-pound-reads.acceptance.sql",
-      "target": "supabase/tests/0511-pound-reads.acceptance.sql",
+      "source": "files/supabase/tests/0521-pound-reads.acceptance.sql",
+      "target": "supabase/tests/0521-pound-reads.acceptance.sql",
       "task": "9",
       "kind": "test"
     },
@@ -248,8 +248,8 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0512_agency.sql",
-      "target": "supabase/migrations/0512_agency.sql",
+      "source": "files/supabase/migrations/0522_agency.sql",
+      "target": "supabase/migrations/0522_agency.sql",
       "task": "11",
       "kind": "stub"
     },
@@ -260,8 +260,8 @@
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0512-agency.acceptance.sql",
-      "target": "supabase/tests/0512-agency.acceptance.sql",
+      "source": "files/supabase/tests/0522-agency.acceptance.sql",
+      "target": "supabase/tests/0522-agency.acceptance.sql",
       "task": "11",
       "kind": "test"
     },
@@ -374,20 +374,20 @@
       "kind": "test"
     },
     {
-      "source": "files/supabase/migrations/0513_pound_opens.sql",
-      "target": "supabase/migrations/0513_pound_opens.sql",
+      "source": "files/supabase/migrations/0523_pound_opens.sql",
+      "target": "supabase/migrations/0523_pound_opens.sql",
       "task": "16",
       "kind": "stub"
     },
     {
-      "source": "files/supabase/tests/0513-pound-opens.acceptance.sql",
-      "target": "supabase/tests/0513-pound-opens.acceptance.sql",
+      "source": "files/supabase/tests/0523-pound-opens.acceptance.sql",
+      "target": "supabase/tests/0523-pound-opens.acceptance.sql",
       "task": "16",
       "kind": "test"
     },
     {
-      "source": "files/supabase/tests/0513-pound-closed.holds.acceptance.sql",
-      "target": "supabase/tests/0513-pound-closed.holds.acceptance.sql",
+      "source": "files/supabase/tests/0523-pound-closed.holds.acceptance.sql",
+      "target": "supabase/tests/0523-pound-closed.holds.acceptance.sql",
       "task": "16",
       "kind": "test"
     },
