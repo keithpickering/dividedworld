@@ -22,6 +22,9 @@
  * hides itself: no visible canvas holds a frozen frame. A modal hold holds the page's layer alone; a full hold holds every layer. When the hold is let go it is told so
  * and then the frame the video stands at, and fades in. The video plays only while the document is shown, no full hold stands, and a subscriber that is not held is
  * mounted; it pauses otherwise and carries on from where it stood.
+ *
+ * A story's switch (docs/plans/2026-12-21-effects-deck-design.md, 2, "The haze's switch"). `allowSoftwareMotion` lets a software renderer play the loop, as Steel
+ * Chair's `allowSoftware` does for its solids; nothing in the app calls it, only the Effects Deck's story and this module's own tests.
  */
 import type { FieldMotion, FieldMotionSource } from '../types.ts';
 import { NARROW_QUERY } from './field.ts';
@@ -74,6 +77,16 @@ export function isSoftwareRenderer(name: string | null): boolean {
   return name !== null && SOFTWARE.test(name);
 }
 
+let softwareMotion = false;
+/**
+ * A story's switch: a software renderer may play the haze, and the first source the decoder calls `supported` is taken, whatever it says of `smooth` and
+ * `powerEfficient`. No WebGL, no MediaCapabilities and reduced motion still end still. Nothing in the app calls this: only the Effects Deck's story and the
+ * engine's own tests. A controller that holds a loop asks again when the switch has changed, as it does when the loop changes.
+ */
+export function allowSoftwareMotion(on: boolean): void { softwareMotion = on; }
+/** Whether a story has let a software renderer play the haze now. */
+export function softwareMotionAllowed(): boolean { return softwareMotion; }
+
 /** The frame a video's time stands at, in a loop of `frames`. */
 export const frameAt = (time: number, motion: FieldMotion): number => {
   const frames = Math.max(1, Math.round(motion.seconds * motion.fps));
@@ -104,7 +117,7 @@ export interface HazeMotion {
 export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
   let status: HazeMotionStatus = 'still';
   let chosen: FieldMotion | null = null;
-  /** What `chosen` was asked for: the loop and whether motion was reduced, so a change of the loop or of reduced motion starts the check again (a change of level alone does not). */
+  /** What `chosen` was asked for: the loop, whether motion was reduced and a story's software switch, so a change of the loop, of reduced motion or of the switch starts the check again (a change of level alone does not). */
   let chosenKey: string | null = null;
   let video: VideoLike | null = null;
   let token = 0;
@@ -127,12 +140,12 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
     return env.matches('(prefers-reduced-motion: reduce)');
   };
 
-  /** The first of the loop's sources the device decodes well, or null: reduced motion, no capable WebGL, no MediaCapabilities, or no source that is supported, smooth and power efficient. */
+  /** The first of the loop's sources the device decodes well, or null: reduced motion, no capable WebGL, no MediaCapabilities, or no source that is supported, smooth and power efficient (a story's switch lets a software renderer through and asks only `supported`). */
   async function chooseSource(m: FieldMotion, stale: () => boolean): Promise<FieldMotionSource | null> {
     if (reduced()) return null;
     let gl: { renderer: string | null } | null;
     try { gl = env.webgl(); } catch { return null; }
-    if (!gl || isSoftwareRenderer(gl.renderer)) return null;
+    if (!gl || (!softwareMotion && isSoftwareRenderer(gl.renderer))) return null;
     const ask = env.decodingInfo;
     if (!ask) return null;
     for (const source of m.sources) {
@@ -142,7 +155,7 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
           type: 'file',
           video: { contentType: `video/webm; codecs="${source.codec}"`, width: m.width, height: m.height, framerate: m.fps, bitrate: source.bitrate },
         });
-        if (info.supported && info.smooth && info.powerEfficient) return source;
+        if (info.supported && (softwareMotion || (info.smooth && info.powerEfficient))) return source;
       } catch { /* a question that is not answered is a no for this source */ }
     }
     return null;
@@ -258,10 +271,10 @@ export function createHazeMotion(env: HazeMotionEnv): HazeMotion {
         return;
       }
       /* The keys read the first source's `src`; an empty list is outside the type ("at least one") and resolves to still whatever key it gets. */
-      const key = `${m.sources[0]?.src}|${level}|${reduced() ? 'reduced' : 'moving'}`;
+      const key = `${m.sources[0]?.src}|${level}|${reduced() ? 'reduced' : 'moving'}|${softwareMotion ? 'soft' : 'hard'}`;
       if (stillFor === key) return;
       stillFor = null;
-      const playKey = `${m.sources[0]?.src}|${reduced() ? 'reduced' : 'moving'}`;
+      const playKey = `${m.sources[0]?.src}|${reduced() ? 'reduced' : 'moving'}|${softwareMotion ? 'soft' : 'hard'}`;
       if (chosen && chosenKey === playKey) return;
       if (chosen || video) { teardown(); set('still'); }
       chosen = m;
@@ -319,7 +332,3 @@ let page: HazeMotion | null = null;
 export function hazeMotion(): HazeMotion {
   return (page ??= createHazeMotion(browserEnv()));
 }
-
-/** Stub (acceptance pack): the switch for a software renderer, with no behavior yet. */
-export function allowSoftwareMotion(on: boolean): void { void on; }
-export function softwareMotionAllowed(): boolean { return false; }
