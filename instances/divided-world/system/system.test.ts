@@ -448,6 +448,7 @@ test('QC-1000 writes a short review form', () => {
 });
 
 test('QC-1000 is blunt and three reviews from retirement, not exhausted and fair', () => {
+  assert.doesNotMatch(qualityControl.selfPrompt ?? '', /you soften/);
   const self = qualityControl.selfPrompt ?? '';
   assert.doesNotMatch(self, /exhausted and fair/);
   assert.match(self, /three reviews from retirement/);
