@@ -491,6 +491,28 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     }
   });
 
+  /* A quadrant is said by its name (Hype, Heat, Calm, Groan; specs/player-copy.md, "Card words"), never spelled out as "excited, positive", and the
+     six classes' words are of a length: an opening of a few words, then how it earns, in at most 150 characters, and what hurts it in at most 75
+     (the Lurker's states a number and a span, so it is held to 120). */
+  test('each class\'s words name the quadrants and are of a length', () => {
+    const { economy: e, settlementLength: span } = instance.settings;
+    for (const c of instance.classes) {
+      const look = instanceUi.classLooks[c.key]!;
+      const [earns, hurts] = [look.description(e, span), look.hurtsBy(e, span)];
+      for (const text of [earns, hurts]) {
+        expect(text, c.key).not.toMatch(/\b(excited|positive|negative|bored|hype|heat|groan|calm|shrugs?)\b/u);
+      }
+      expect(earns, c.key).toMatch(/^[^.]{8,30}\. Earns /u);
+      expect(earns.length, `${c.key}: "${earns}"`).toBeLessThanOrEqual(150);
+      expect(hurts.length, `${c.key}: "${hurts}"`).toBeLessThanOrEqual(c.key === 'lurker' ? 120 : 75);
+    }
+    expect(look('face')).toMatch(/Earns from Hype\b/u);
+    expect(look('heel')).toMatch(/Earns from Heat votes, each paid double\b[\s\S]*Hurt by Calm\b/u);
+    expect(look('jabroni')).toMatch(/Earns from Groan votes, each paid double\b[\s\S]*Hurt by Hype\b/u);
+    expect(look('technician')).toMatch(/Earns from Calm\b[\s\S]*Hurt by Heat\b/u);
+    expect(look('tweener')).toMatch(/Earns from Hype and Heat in equal measure\b[\s\S]*Hurt by Calm and Groan\b/u);
+  });
+  const look = (key: string) => `${instanceUi.classLooks[key]!.description(instance.settings.economy, instance.settings.settlementLength)} ${instanceUi.classLooks[key]!.hurtsBy(instance.settings.economy, instance.settings.settlementLength)}`;
   /* A class's words state the numbers in force (the core loop design, section 6, #57): each description and each reason names the
      economy keys it states (`wordsRead`), and says the number an admin has tuned, never the default. */
   const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
@@ -569,7 +591,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(instanceUi.reasonWords('tweener.litTheFuse', economy)).toMatch(/^Lit the fuse: within three days .* three or more other players .* two of them more than once/u);
     expect(instanceUi.reasonWords('tweener.outvoted', {})).toBe(
       'Outvoted: the players arguing under the character\'s post cancel its calm and bored reactions, a player for each vote, less the share a cushion card has covered. Taken back where a reaction moved away');
-    expect(said('tweener', economy)).toContain('Also earns when its post sets others debating and it stays out, and the debate cancels that post\'s shrugs.');
+    expect(said('tweener', economy)).toContain('from starting a debate it stays out of.');
   });
   test('a setting a reason states beside the economy is said as tuned: shifted by 17, the shifted number is said and the default is not', () => {
     expect(Object.keys(settingsRead).length).toBeGreaterThan(0);
@@ -888,7 +910,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   });
   test('the Face\'s stolen thunder says when it is not charged: a booed post, or a card that answered a Salty play', () => {
     expect(instanceUi.reasonWords('face.stoleThunder', instance.settings.economy)).toBe('Stole the thunder: a card the character played on another\'s post drew more votes than the post this window. Not charged where the post\'s reactions are mostly negative, or where the card answered a Salty play');
-    expect(instanceUi.classLooks.face!.hurtsBy(instance.settings.economy, instance.settings.settlementLength)).toBe('Hurt by bored reactions, and by stealing a non-Salty post\'s thunder.');
+    expect(instanceUi.classLooks.face!.hurtsBy(instance.settings.economy, instance.settings.settlementLength)).toBe('Hurt by Groan, and by stealing a non-Salty post\'s thunder.');
   });
   test('every pip style has images', () => {
     for (const p of instance.pipStyles) expect(instanceUi.pips[p.key], p.key).toBeDefined();
