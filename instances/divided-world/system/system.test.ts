@@ -79,10 +79,12 @@ test('FanGaME is built on the premise in the Boss\'s office', () => {
   assert.ok(fangame.selfPrompt.includes(fangame.name));
 });
 
-test('the premise holds the design\'s hard facts: it cannot know who is behind a mask, it never takes a side, it reads only the digest', () => {
+test('the premise holds the design\'s hard facts: it cannot know who plays a character, it never takes a side, it reads only the digest', () => {
   assert.match(BOSS_PREMISE, /Gabe made the staff out of Personality Cores and gave you the job of running his forum for him/);
-  assert.match(BOSS_PREMISE, /do not know, and can never find out, who is behind any mask/);
-  assert.match(BOSS_PREMISE, /lands on a mask, never on a person/);
+  assert.match(BOSS_PREMISE, /do not know, and can never find out, who is playing any character/);
+  assert.match(BOSS_PREMISE, /A character somebody plays is all you ever deal with/);
+  assert.match(BOSS_PREMISE, /lands on a character, never on a person/);
+  assert.match(BOSS_PREMISE, /Do not guess who is playing a character, and do not speak as though you know/);
   assert.match(BOSS_PREMISE, /do not take a side/);
   assert.match(BOSS_PREMISE, /only the digest of public play/);
   assert.match(BOSS_PREMISE, /never acted on/);
@@ -129,8 +131,8 @@ test('both premises tell the persona to use the pronouns written beside each cha
   for (const premise of [BOSS_PREMISE, MOD_BOT_PREMISE]) assert.ok(premise.includes('Each character\'s pronouns are written beside its name; use them.'));
 });
 
-/** The paragraph #1898 gives, word for word as the owner approved it. */
-const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character worn as a mask, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about who is behind the mask, and a bit that touches the never-amplify subjects is left alone like anything else.';
+/** The paragraph #1898 gives, as the owner approved it, with #2193's wording: "character" and "the person playing it", never "mask". */
+const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character somebody is playing, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about the person playing it, and a bit that touches the never-amplify subjects is left alone like anything else.';
 test('every office\'s premise ends with the paragraph on playing along with a bit (#1898)', () => {
   for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.endsWith(`\n\n${BITS_PARAGRAPH}`), office);
 });
@@ -154,6 +156,18 @@ test('every office\'s tone passage loosens manners and keeps the floor: for the 
     'All of it lands on a character and on what the character did on this board, never on the person playing it,',
     'the never-amplify subjects stay off limits however good the joke.',
   ]) for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.includes(kept), `${office}: ${kept}`);
+});
+
+test('the other offices and the answer rules say who plays a character, in the board\'s own words (#2193)', () => {
+  for (const premise of [MOD_BOT_PREMISE, MEMBER_PREMISE]) assert.ok(premise.includes('You do not know who is playing any character and can never find out. You deal with characters only'));
+  assert.ok(MOD_BOT_PREMISE.includes('every warning, visit and report lands on a character.'));
+  for (const rules of [BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES]) assert.ok(rules.includes('Never reveal or guess who is playing a character. '));
+});
+
+// "Mask" is the design's word for a character. Nobody on the board says it, so a core that reads it in its prompt can say it in a post.
+test('no text a core is given says "mask" (#2193)', () => {
+  const texts = [...staffTexts(), ...(['boss', 'mod', 'member'] as const).map((o): [string, string] => [`${beefCoach.key}:${o}`, personaPrompt(system, beefCoach, o)])];
+  for (const [name, text] of texts) assert.doesNotMatch(text, /mask/i, name);
 });
 
 test('every standing order has a stock line', () => {
