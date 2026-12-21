@@ -91,7 +91,7 @@ declare
   says uuid := tests.character(bob, 'Says It All', 'alpha', now() - interval '200 days');
   t uuid := tests.thread('Where it was said');
   next_start timestamptz := coalesce((select max(ends_at) from settlements), (select min(starts_at) from seasons));
-  season_start timestamptz := next_start + interval '1 day' - interval '3 months';
+  season_start timestamptz := next_start + interval '1 day' - interval '90 days';
   told_at timestamptz := next_start - interval '2 days';
   settled jsonb;
   sid bigint;
@@ -102,9 +102,14 @@ declare
   cast_size integer;
   standings_in_order boolean;
 begin
-  -- The open season's three months run out at the next window's end; a silent Turn in it ten days before.
-  update settings set value = '{"unit": "month", "count": 3}' where key = 'seasonLength';
+  -- The open season's 90 days run out at the next window's end; a silent Turn in it ten days before.
+  -- In days, not months: month arithmetic clamps at a month's end, so `- 3 months` then `+ 3 months` can land days early (#2147).
+  update settings set value = '{"unit": "day", "count": 90}' where key = 'seasonLength';
   update seasons set starts_at = season_start where ends_at is null;
+  -- The case's premise: the season's own end, its start plus its length, is the next window's end, not a day or more before it (#2147).
+  if season_start + span_interval(setting('seasonLength')) is distinct from next_start + interval '1 day' then
+    raise exception 'the season''s length runs out at %, not at the next window''s end %', season_start + span_interval(setting('seasonLength')), next_start + interval '1 day';
+  end if;
   insert into class_history (character, class_key, started_at) values (a, 'beta', next_start - interval '10 days');
   -- Bob's character reveals itself in the season, then Turns, announced naming both classes, which
   -- is announced, as its own Act, with the class it Turned to.
