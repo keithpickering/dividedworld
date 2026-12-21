@@ -13,11 +13,11 @@ import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import './label.css';
 
-const COLOR = {
+const COLOR: Readonly<Record<string, { readonly a: string; readonly text: string }>> = {
   salty: { a: 'var(--kb-glass-salty)', text: 'var(--kb-glass-salty-text)' },
   sweet: { a: 'var(--kb-glass-sweet)', text: 'var(--kb-glass-sweet)' },
   pepperoni: { a: 'var(--kb-pepperoni)', text: 'var(--kb-pepperoni)' },
-} as const;
+};
 
 /** The gap between the label's foot and the HUD's top edge, in px. */
 const GAP = 16;
@@ -32,8 +32,9 @@ export function Label({ card, phase }: { card: string; phase: 'in' | 'out' }) {
     const hud = document.querySelector('section[aria-label="Game HUD"]');
     if (hud) setFoot(Math.round(window.innerHeight - hud.getBoundingClientRect().top) + GAP);
   }, []);
-  const color = COLOR[rules.alignment as keyof typeof COLOR];
-  const style = { pointerEvents: 'none', bottom: `${foot}px`, '--a': color.a, '--kb-deck-a': color.a, '--kb-deck-a-text': color.text } as CSSProperties;
+  const color = COLOR[rules.alignment];
+  if (color === undefined) throw new Error(`the label has no color for "${card}"'s alignment "${rules.alignment}"`);
+  const style = { pointerEvents: 'none', bottom: `${foot}px`, '--kb-deck-a': color.a, '--kb-deck-a-text': color.text } as CSSProperties;
   return (
     <div className="kb-deck-label" aria-hidden="true" data-phase={phase} style={style}>
       <div className="kb-deck-slab kb-deck-back" />

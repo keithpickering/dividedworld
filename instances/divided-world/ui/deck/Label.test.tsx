@@ -36,7 +36,7 @@ describe('where it sits', () => {
 });
 
 describe('the alignment\'s color', () => {
-  const colorOf = () => rootOf().style.getPropertyValue('--a');
+  const colorOf = () => rootOf().style.getPropertyValue('--kb-deck-a');
   for (const [alignment, token] of [['salty', '--kb-glass-salty'], ['sweet', '--kb-glass-sweet'], ['pepperoni', '--kb-pepperoni']] as const) {
     test(`${alignment} is ${token}`, () => {
       const rules = instance.cards.find((c) => c.alignment === alignment);
@@ -65,4 +65,13 @@ describe('the card\'s mark', () => {
     draw('whoops');
     expect(rootOf().querySelector('img')).toBeNull();
   });
+});
+
+test('a card whose alignment has no color throws, naming the alignment', () => {
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const odd = { ...instance, cards: [...instance.cards, { ...instance.cards.find((c) => c.key === 'whoops')!, key: 'odd-one', alignment: 'umami' }] } as typeof instance;
+    expect(() => renderIn(buildWorld(undefined, odd), <Label card="odd-one" phase="in" />, { instance: odd })).toThrow(/umami/);
+  } finally { console.error = quiet; }
 });

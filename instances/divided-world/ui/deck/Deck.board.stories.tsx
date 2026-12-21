@@ -28,7 +28,7 @@ import { allowSoftwareMotion } from '../../../../engine/ui/glass/haze-motion.ts'
 import { HazeLoop, useHazeMotion } from '../../../../engine/ui/glass/haze-motion-react.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { hudKey } from '../../../../engine/ui/player.tsx';
-import { storyWork } from '../../../../engine/ui/story-moves.ts';
+import { storyLater, storyWork } from '../../../../engine/ui/story-moves.ts';
 import type { World } from '../../../../engine/ui/story.tsx';
 import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
 import { forceFogLevel } from '../hot-box/ladder.ts';
@@ -91,11 +91,10 @@ function Staged() {
   const { api, ui, instance } = useKayfa();
   const controller = useHazeMotion();
   const [ready, setReady] = useState(false);
-  const [labeled, setLabeled] = useState<{ readonly card: string; readonly phase: 'in' | 'out' } | null>(null);
+  const [labeled, setLabeled] = useState<{ readonly card: string; readonly phase: 'in' | 'out'; readonly take: number } | null>(null);
   useEffect(() => {
     if (labeled?.phase !== 'out') return;
-    const gone = setTimeout(() => { setLabeled(null); }, OUT_MS);
-    return () => { clearTimeout(gone); };
+    return storyLater(() => { setLabeled(null); }, OUT_MS);
   }, [labeled]);
   const [shown, setShown] = useState<{ readonly view: string; readonly epoch: number }>({ view: VIEW, epoch: 0 });
 
@@ -147,7 +146,8 @@ function Staged() {
       ...made, fake: api as Fake, read: READ, seat: SEAT,
       show: (view) => { setShown((s) => ({ view, epoch: s.epoch + 1 })); },
       look: async (key, mode) => { await dress(api as Fake, key, mode ?? null); setDressed((n) => n + 1); },
-      label: (card) => { setLabeled({ card, phase: 'in' }); },
+      /* Each call is a fresh label (its own `take`), so its in plays from the start and its foot is read from the HUD as it is now. */
+      label: (card) => { setLabeled((l) => ({ card, phase: 'in', take: (l?.take ?? 0) + 1 })); },
       unlabel: () => { setLabeled((l) => (l === null ? l : { ...l, phase: 'out' })); },
     };
     window.__kbDeck = deck;
@@ -166,7 +166,7 @@ function Staged() {
       ) : (
         <Frame key={shown.epoch}><LoadedThread thread={thread} /></Frame>
       )}
-      {labeled && <Label card={labeled.card} phase={labeled.phase} />}
+      {labeled && <Label key={labeled.take} card={labeled.card} phase={labeled.phase} />}
     </div>
   );
 }

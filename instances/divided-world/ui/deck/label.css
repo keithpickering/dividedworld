@@ -11,11 +11,7 @@
   position: fixed;
   left: calc(3.4 * var(--kb-deck-u));
   z-index: 40;
-  pointer-events: none;
-  animation-fill-mode: both;
 }
-.kb-deck-label * { animation-fill-mode: both; }
-.kb-deck-label{padding:0}
 .kb-deck-label .kb-deck-slab{position:absolute;inset:0;transform-origin:left;transform:skewX(-10deg)}
 .kb-deck-label .kb-deck-back{background:var(--kb-deck-a);inset:calc(-.5 * var(--kb-deck-u)) calc(-.9 * var(--kb-deck-u)) calc(.5 * var(--kb-deck-u)) calc(.9 * var(--kb-deck-u))}
 .kb-deck-label .kb-deck-front{background:rgba(8,6,16,.9);box-shadow:0 calc(.4 * var(--kb-deck-u)) calc(1.2 * var(--kb-deck-u)) rgba(0,0,0,.45)}

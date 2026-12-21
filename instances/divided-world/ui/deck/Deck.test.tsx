@@ -114,14 +114,32 @@ describe('the label and the end card (Task 8)', () => {
     await waitFor(() => expect(rootOf()).toBeNull(), { timeout: 3000 });
   });
 
+  test('each label() draws a fresh label, so its in plays from the start, even over one going out', async () => {
+    draw();
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    window.__kbDeck!.label('whoops');
+    await waitFor(() => expect(rootOf()?.getAttribute('data-phase')).toBe('in'));
+    const first = rootOf();
+    window.__kbDeck!.unlabel();
+    await waitFor(() => expect(rootOf()?.getAttribute('data-phase')).toBe('out'));
+    window.__kbDeck!.label('autocorrect');
+    await waitFor(() => expect(rootOf()?.getAttribute('data-phase')).toBe('in'));
+    expect(rootOf()).not.toBe(first);
+    const second = rootOf();
+    window.__kbDeck!.label('autocorrect');
+    await waitFor(() => expect(rootOf()).not.toBe(second));
+    expect(rootOf()?.getAttribute('data-phase')).toBe('in');
+  });
+
   test('view=end is the end card: "Divided World" and "dw.gripe", and no other words', async () => {
     draw();
     await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
     window.__kbDeck!.show('end');
     await waitFor(() => expect(document.body.textContent).toContain('dw.gripe'), { timeout: 5000 });
-    const text = document.querySelector('main')?.textContent ?? '';
     expect(document.querySelector('main h1')?.textContent).toBe('Divided World');
-    expect(text.replace('Divided World', '').replace('dw.gripe', '').trim()).toBe('');
+    /* Every word on the page that a viewer sees: the glass's spoken "screen loaded" status is drawn nowhere (kb-visually-hidden). */
+    const seen = document.body.cloneNode(true) as HTMLElement;
+    seen.querySelectorAll('.kb-visually-hidden, script, style').forEach((n) => { n.remove(); });
+    expect((seen.textContent ?? '').replace('Divided World', '').replace('dw.gripe', '').trim()).toBe('');
   });
 });
-
