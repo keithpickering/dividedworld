@@ -39,8 +39,42 @@ const PARTS = `(() => {
     if (!a) throw new Error('the thread has no post ' + seq);
     return a;
   };
+  /** The posts a take wrote (deck.write), by the run sheet's name for each: where each stands. */
+  const written = {};
   window.__deckTake = {
     postOf,
+    /**
+     * Where a run-sheet post stands: \`{ thread, seq }\` (thread an index of the world's threads). \`post\` is a snapshot's Act id (as the sheet names a real post)
+     * or the name of a post this take wrote (\`write\`). Throws naming it when the world holds no such post.
+     */
+    async find(post) {
+      if (written[post]) return written[post];
+      const id = d.ids.acts[post] ?? post;
+      for (let i = 0; i < d.threads.length; i++) {
+        const acts = await fake.acts(d.threads[i], 1, 10000);
+        const a = acts.find((x) => x.id === id);
+        if (a) return { thread: i, seq: a.seq };
+      }
+      throw new Error('the world holds no post "' + post + '"');
+    },
+    /**
+     * Writes a post for the deck (a run-sheet post marked \`real: false\`) as the seat \`seat\` (a FILM_CAST key), at the end of \`thread\` (an index, 0 by
+     * default), through the backend's own post, so it arrives as a reader sees one arrive. \`name\` is the sheet's name for it, which \`find\` then answers.
+     * Returns \`{ thread, seq, id }\`; throws with the server's words when the post is refused.
+     */
+    async write({ seat, name, body, thread = 0 }) {
+      const s = d.seats[seat];
+      if (!s) throw new Error('there is no seat "' + seat + '": the seats are ' + Object.keys(d.seats).join(', '));
+      const back = me();
+      fake.signInAs(s.account);
+      try {
+        const done = await fake.post(threadAt(thread), s.character, body, null);
+        if (!done.ok) throw new Error(seat + "'s post " + name + ' was refused: ' + done.error);
+        const at = { thread: typeof thread === 'number' ? thread : d.threads.indexOf(thread), seq: done.value.seq, id: done.value.id };
+        written[name] = at;
+        return at;
+      } finally { fake.signInAs(back); }
+    },
     /** Spends n of the backend's ids (a spare account each): the next play's id, from which a Steel Chair's object is rolled, is then another. */
     spare(n = 1) { for (let i = 0; i < n; i++) fake.seed.account('deck-spare-' + Math.random().toString(36).slice(2)); },
     /**

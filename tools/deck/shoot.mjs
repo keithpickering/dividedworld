@@ -23,6 +23,9 @@
  *   deck.frame()          One filmed frame (the page's time moves 1/60 s, the picture is written); returns the frame's JPEG.
  *   deck.run(s, each?)    Films `s` seconds; `each(t, i)` is called before each frame, t seconds from the start of the run, to move a pointer or press a key.
  *   deck.play({ seat, card, seq, thread?, config?, message? })   Lands a card LIVE, through the backend's own play path, as the seat; resolves the play's id.
+ *   deck.find(post)       Where a run-sheet post stands, `{ thread, seq }`: a snapshot's Act id, or the name of a post the take wrote.
+ *   deck.write({ seat, name, body, thread? })   Writes a run-sheet post marked `real: false` as the seat, live, at the end of the thread; resolves `{ thread, seq, id }`.
+ *   deck.label(card), deck.unlabel()   The card's label in, and out (instances/divided-world/ui/deck/Label.tsx).
  *   deck.spare(n)         Spends `n` of the backend's ids, so the next play's id is another (a Steel Chair's object is rolled from its id: tools/deck/thrown.mjs).
  *   deck.check(label, expr)   Evaluates `expr` in the page and asserts it (tools/hype/shot-commentary-2.mjs's `assert`): throws "the page does not show:
  *                             <label>" and records the result in the note. `deck.assert(label, ok)` is the same for a value the take already holds.
@@ -144,6 +147,10 @@ export async function shoot(id, { still = false, port = Number(flag('port', 4319
     },
     spare: (n = 1) => cam.evaluate(`window.__deckTake.spare(${n})`),
     play: (spec) => cam.evaluate(`window.__deckTake.play(${JSON.stringify(spec)})`),
+    find: (post) => cam.evaluate(`window.__deckTake.find(${JSON.stringify(post)})`),
+    write: (spec) => cam.evaluate(`window.__deckTake.write(${JSON.stringify(spec)})`),
+    label: (card) => cam.evaluate(`window.__kbDeck.label(${JSON.stringify(card)})`),
+    unlabel: () => cam.evaluate('window.__kbDeck.unlabel()'),
     assert(label, ok) {
       asserts.push({ label, ok: Boolean(ok), t: Number(deck.t.toFixed(3)) });
       console.log(`  ${ok ? 'ok' : 'FAILED'} @${deck.t.toFixed(2)}s (${wall().toFixed(0)}s wall): ${label}`);
