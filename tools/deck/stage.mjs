@@ -55,11 +55,12 @@ export const PARTS = `(() => {
      * \`config.seed\` (Whoops!'s ink) and \`drawn\` the key the server drew (Feelin' Fab's finish), as the next layer of its card on that post. An id an Act
      * already has is refused, naming it.
      */
-    async play({ seat, card, seq, thread = 0, config = {}, message = '', id, seed, caster, post, drawn }) {
+    async play({ seat, card, seq, thread = 0, config = {}, message = '', id, seed, caster, post, drawn, first }) {
       const s = seat === undefined ? undefined : d.seats[seat];
       if (seat !== undefined && !s) throw new Error('there is no seat "' + seat + '": the seats are ' + Object.keys(d.seats).join(', '));
       const target = post ?? (await postOf(seq, thread)).id;
-      if (id !== undefined) {
+      /* A play with an id (a real play replayed) or a drawn key (the fake's play path draws none) is written as the server wrote it; a fresh one takes the backend's own id. */
+      if (id !== undefined || (drawn !== undefined && drawn !== null)) {
         const character = s ? s.character : caster;
         if (!character) throw new Error('a replay names its caster: give caster or seat');
         /* The layer counts every play of the card that landed on the post: the count of its kind, or the newest layer read where that is more. */
@@ -76,7 +77,7 @@ export const PARTS = `(() => {
         const hand = await fake.myCards();
         if (!hand.some((h) => h.card === card && h.held > 0)) fake.seed.cards(s.account, { ...Object.fromEntries(hand.map((h) => [h.card, h.held])), [card]: 1 });
         fake.seed.wallet(s.account, 500);
-        const done = await fake.playCard(card, s.character, target, config, message);
+        const done = first === undefined ? await fake.playCard(card, s.character, target, config, message) : await fake.playCard(card, s.character, target, config, message, 'post', undefined, first);
         if (!done.ok) throw new Error(seat + "'s " + card + ' on post ' + (seq ?? target) + ' was refused: ' + done.error);
         return done.value.id;
       } finally { fake.signInAs(back); }

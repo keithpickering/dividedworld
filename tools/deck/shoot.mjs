@@ -22,10 +22,12 @@
  *   deck.start()          The order of a take: it marks the score and starts the film on its FIRST frame (`freeze` then `markScore`). Call it once, first.
  *   deck.frame()          One filmed frame (the page's time moves 1/60 s, the picture is written); returns the frame's JPEG.
  *   deck.run(s, each?)    Films `s` seconds; `each(t, i)` is called before each frame, t seconds from the start of the run, to move a pointer or press a key.
- *   deck.play({ seat, card, seq, thread?, config?, message? })   Lands a card LIVE, through the backend's own play path, as the seat; resolves the play's id.
+ *   deck.play({ seat, card, seq, thread?, config?, message?, first? })   Lands a card LIVE, through the backend's own play path, as the seat; resolves the play's id.
+ *                                       `first` is the play's first draw (a surface card's, Graffiti's tag), passed on to that path.
  *   deck.play({ id, card, config?, seed?, message?, drawn?, caster | seat, post | seq, thread? })   With `id`, a real play replayed, live, under that id: by the
  *                                       character `caster` (or the seat's) on the Act `post` (or post `seq`), `seed` as its `config.seed`, `drawn` the key the
- *                                       server drew. An id an Act already has is refused.
+ *                                       server drew. An id an Act already has is refused. A seat's play given `drawn` and no id is written the same way under the backend's
+ *                                       own id, since the backend's play path draws no key.
  *   deck.replay(id)       Lands the snapshot's play `id` again with its own caster, post, card, config, seed, drawn key and id; resolves the id.
  *   deck.spare(n)         Spends `n` of the backend's ids, so the next play's id is another (a Steel Chair's object is rolled from its id: tools/deck/thrown.mjs).
  *   deck.check(label, expr)   Evaluates `expr` in the page and asserts it (tools/hype/shot-commentary-2.mjs's `assert`): throws "the page does not show:

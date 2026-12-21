@@ -88,6 +88,26 @@ describe('a real play replayed', () => {
     expect(id).toMatch(/^00000000-0000-4000-8000-/);
   });
 
+  test('a seat\'s fresh play given a drawn key is written live with it, under the backend\'s own id', async () => {
+    const seat = Object.keys(world.seats)[0]!;
+    const id = await take.play({ seat, card: 'whoops', seq: 1, config: { color: '#00ffaa' }, drawn: 'plate-3' });
+    expect(id).toMatch(/^00000000-0000-4000-8000-/);
+    const [first] = await fake.acts(world.threads[0]!, 1, 1);
+    const act = (await onPost(first!.id, id))!;
+    expect(act.character).toBe(world.seats[seat]!.character);
+    expect(act.payload).toMatchObject({ drawn: 'plate-3' });
+  });
+
+  test('a seat\'s play passes its first draw on to the backend\'s play', async () => {
+    const seen: unknown[][] = [];
+    const real = fake.playCard.bind(fake);
+    (fake as { playCard: Fake['playCard'] }).playCard = (...a: Parameters<Fake['playCard']>) => { seen.push(a); return real(...a); };
+    const seat = Object.keys(world.seats)[0]!;
+    await take.play({ seat, card: 'whoops', seq: 1, config: { color: '#00ffaa' }, first: { strokes: [] } });
+    expect(seen[0]![5]).toBe('post');
+    expect(seen[0]![7]).toEqual({ strokes: [] });
+  });
+
   test('seedDeck keeps the key the server drew, and null where there was none', () => {
     expect(world.plays[0]!.drawn).toBeNull();
     const t = sample.threads[0]!;
