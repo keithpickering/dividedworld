@@ -406,6 +406,7 @@ try {
   copyRed('an art-324.webp padded past 60 KB', { edit: put(`${CARD}/art-324.webp`, Buffer.concat([COPY_324, Buffer.alloc(61 * 1024)])) }, /art-324\.webp: is \d+ bytes; it may be at most 60 KB/);
   copyRed('an art-648.webp padded past 160 KB', { edit: put(`${CARD}/art-648.webp`, Buffer.concat([COPY_648, Buffer.alloc(161 * 1024)])) }, /art-648\.webp: is \d+ bytes; it may be at most 160 KB/);
   copyRed('an art-324.webp that is a PNG', { edit: put(`${CARD}/art-324.webp`, PNG) }, /art-324\.webp: is not a WebP image$/m);
+  copyRed('an animated art-324.webp', { edit: put(`${CARD}/art-324.webp`, webpAt(324, 504, 2)) }, /art-324\.webp: is animated/);
   copyRed('a copy beside an art.svg', { later: put('packs/demo-pack/art-324.webp', COPY_324) }, /demo-pack\/art-324\.webp: is a copy of an art\.webp, and this folder has none/);
   copyRed('a copy in a folder with no canvas', { later: (ui) => { fs.mkdirSync(at(ui, 'cards/bare')); put('cards/bare/art-648.webp', COPY_648)(ui); } }, /bare\/art-648\.webp: is a copy of an art\.webp, and this folder has none/);
   copyRed('the record removed', { later: drop('art-copies.json') }, /art-copies\.json: missing; run node tools\/make-art-copies\.mjs/);
