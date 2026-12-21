@@ -117,6 +117,8 @@ export interface Candidate {
   readonly subject: string | null;
   /** The thread is on The System's board, which takes no reply: this post is a spin off `act`, or it is not posted. */
   readonly mustSpin: boolean;
+  /** STUB: the candidate was re-aimed by the back-off. */
+  readonly reaimed?: boolean;
 }
 
 /** The season and the window `successorStumbles` reads, with the two staff it turns on. */
@@ -314,6 +316,8 @@ export interface PoolPick {
   readonly cardSlot: boolean;
   /** The pick's thread is on The System's board and it is the day's thread start: it spins off `act`. */
   readonly mustSpin: boolean;
+  /** STUB: the pick's candidate was re-aimed by the back-off (the build makes it required, `boolean`). */
+  readonly reaimed?: boolean;
 }
 
 /** What the pick reads of the pool's settings. */
@@ -378,6 +382,7 @@ export function pick(
     startThread: i === 0 && threadsLeft > 0,
     cardSlot: i < cardSlots,
     mustSpin: s.c.mustSpin,
+    reaimed: false,
   }));
   return { picks, cardSlots };
 }
@@ -408,4 +413,12 @@ export function placePick(
   if (pick.thread === null) return { kind: 'skip', why: at.threadsLeft > 0 ? 'no board on its beats to start a thread on' : 'no thread to reply in, and the week has no thread left' };
   if (at.system) return { kind: 'skip', why: "a thread on The System's board takes no reply, and this pick does not spin off it" };
   return { kind: 'reply' };
+}
+
+/* Stub for the acceptance pack: does nothing useful. */
+export interface Chain { readonly act: string; readonly thread: string; readonly depth: number; readonly authors: readonly string[]; readonly reaim: string | null }
+export function keepOdds(_depth: number, _keep: number): number { return -1; }
+export interface BackedOff { readonly staff: string; readonly thread: string; readonly depth: number; readonly outcome: 'reaimed' | 'dropped' }
+export function backOff(_cands: readonly Candidate[], _chains: readonly Chain[], _keep: number, _day: string): { readonly kept: Candidate[]; readonly backedOff: BackedOff[] } {
+  return { kept: [], backedOff: [] };
 }
