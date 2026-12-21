@@ -1,13 +1,16 @@
 /**
- * Item titles out of a feed (system design, section 4): plain code reads outside material, no model searches the web.
- * An RSS 2.0 `<item><title>` or an Atom `<entry><title>` is read with a few patterns, not a parser, because a feed is
- * somebody else's markup and the meeting wants nothing from it but a title: no link is followed, no description kept,
- * no markup passed on. CDATA is unwrapped, the five XML entities and numeric references are decoded, tags inside a
- * title are dropped, whitespace is collapsed, and each title is cut to `most` characters. At most `limit` titles come
- * back; an empty title is skipped.
+ * Item titles, each with its link, out of a feed (system design, section 4): plain code reads outside material, no
+ * model searches the web. An RSS 2.0 `<item><title>` or an Atom `<entry><title>` is read with a few patterns, not a
+ * parser, because a feed is somebody else's markup and the meeting wants nothing from it but a title and where it came
+ * from: a link is kept now (an RSS `<link>`'s text or an Atom `<link>`'s `href`, the first one `feedLink` accepts), but
+ * it is never followed or fetched, no description is kept, and no markup is passed on. CDATA is unwrapped, the five XML
+ * entities and numeric references are decoded, tags inside a title are dropped, whitespace is collapsed, and each title
+ * is cut to `most` characters. At most `limit` items come back; an empty title is skipped, whatever its link.
  *
  * Pure: it reads its arguments and nothing else.
  */
+
+import { parse } from '../bbcode/parse.ts';
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -55,8 +58,76 @@ function innerTitle(low: string, xml: string, from: number, to: number): string 
   return close ? xml.slice(from + end + 1, from + close[0]) : null;
 }
 
-export function feedTitles(xml: string, limit: number, most = 200): string[] {
-  const out: string[] = [];
+/** The most characters a kept link may have. */
+export const FEED_LINK_MOST = 400;
+
+/**
+ * `raw`, trimmed, when it is an address a post may carry as it stands, else null: at most `FEED_LINK_MOST` characters,
+ * `http://` or `https://` with a host, no whitespace, control character or `[ ] < > " \` or backtick, and written after
+ * "Source: " the board's parser links all of it and nothing but it (so an address it would link only a part of is none).
+ */
+export function feedLink(raw: string): string | null {
+  const link = raw.trim();
+  if (link.length > FEED_LINK_MOST || !/^https?:\/\//.test(link)) return null;
+  if (/[\s\u0000-\u001f\u007f[\]<>"\\`]/.test(link)) return null;
+  try {
+    if (new URL(link).host === '') return null;
+  } catch {
+    return null;
+  }
+  const links = parse(`Source: ${link}`).filter((n) => n.type === 'autolink');
+  const only = links[0];
+  return links.length === 1 && only?.type === 'autolink' && only.text === link ? link : null;
+}
+
+/** The value of attribute `name` in the tag text `tag`, or null. */
+function attr(tag: string, name: string): string | null {
+  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag);
+  return m ? (m[1] ?? m[2] ?? '') : null;
+}
+
+/**
+ * The first `<link>` between `from` and `to` whose address `feedLink` accepts, or null. Like `innerTitle` it searches the
+ * item's own slice only, and each tag is passed once: the next search starts after the tag just read, and a `<link>` with
+ * no close ends the search for text, so unclosed tags cost no more than the slice's length.
+ */
+function innerLink(low: string, xml: string, from: number, to: number): string | null {
+  const seg = low.slice(from, to);
+  let pos = 0;
+  let closes = true;
+  for (;;) {
+    const open = nextOpen(seg, 'link', pos);
+    if (open === -1) return null;
+    const end = seg.indexOf('>', open);
+    if (end === -1) return null;
+    const tag = xml.slice(from + open, from + end);
+    pos = end + 1;
+    let candidate: string | null = null;
+    const href = attr(tag, 'href');
+    if (href !== null) {
+      const rel = attr(tag, 'rel');
+      if (rel === null || rel.trim().toLowerCase() === 'alternate') candidate = decode(href);
+    } else if (!tag.endsWith('/') && closes) {
+      const close = nextClose(seg, 'link', pos);
+      if (!close) closes = false;
+      else {
+        const text = xml.slice(from + pos, from + close[0]).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_w, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+        candidate = decode(text);
+        pos = close[1];
+      }
+    }
+    const link = candidate === null ? null : feedLink(candidate);
+    if (link !== null) return link;
+  }
+}
+
+export interface FeedItem {
+  readonly title: string;
+  readonly link: string | null;
+}
+
+export function feedItems(xml: string, limit: number, most = 200): FeedItem[] {
+  const out: FeedItem[] = [];
   // A linear scan, not a pattern: a feed of unclosed tags must not cost more than its length. Names are matched on an
   // ASCII-lowered copy, which keeps every index the same.
   const low = xml.replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -85,17 +156,11 @@ export function feedTitles(xml: string, limit: number, most = 200): string[] {
     if (t === null) continue;
     const inner = t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_w, c: string) => c.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
     const title = decode(inner.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
-    if (title !== '') out.push(title.length > most ? title.slice(0, most) : title);
+    if (title !== '') out.push({ title: title.length > most ? title.slice(0, most) : title, link: innerLink(low, xml, tagEnd + 1, close[0]) });
   }
   return out;
 }
 
-/* Stub for the acceptance pack (docs/plans/2026-12-21-pitch-source-links-acceptance, Task 1): the names and shapes, with no link kept. */
-export const FEED_LINK_MOST = 0;
-export interface FeedItem { readonly title: string; readonly link: string | null }
-export function feedLink(_raw: string): string | null {
-  return null;
-}
-export function feedItems(xml: string, limit: number, most = 200): FeedItem[] {
-  return feedTitles(xml, limit, most).map((title) => ({ title, link: null }));
+export function feedTitles(xml: string, limit: number, most = 200): string[] {
+  return feedItems(xml, limit, most).map((i) => i.title);
 }
