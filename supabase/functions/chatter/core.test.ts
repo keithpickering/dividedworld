@@ -2773,3 +2773,97 @@ test('a transport failure asking on_system_board about a pick\'s thread stops th
   await assert.rejects(() => run(d, fakeModels(normal)), TransportError);
   assert.equal(d.count('write_staff_act'), 0);
 });
+
+// ---- Task 2 of the staff voices plan: the pool's calls carry the persona's size ----
+const SIZE = { usual: 'a line or two', most: 300 };
+/** The instance with the placeholder Clerk given a `length` (or left without one). */
+const clerkSized = (length: { usual: string; most: number } | undefined): Instance => ({
+  ...dividedWorld,
+  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === CLERK ? ({ ...p, ...(length ? { length } : {}) } as typeof p) : p)) },
+});
+const LONG = 'Aaaa bbbb cccc. '.repeat(57).slice(0, 900).trim();
+const U_REPLY = 'You usually write a line or two, and a reply of yours is never more than 300 characters.';
+const U_OPENING = 'You usually write a line or two; an opening post may run longer';
+const longWords = () => fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'A title', words: LONG, reason: '' } : (r.schema as any).required.includes('title') ? { words: LONG, title: 'A title' } : { words: LONG }));
+const mineOf = (m: { chats: ChatRequest[] }) => m.chats.filter((c) => c.staff === CLERK);
+
+const sizedTurn = () => fakeDb({ sessions: [CLERK_NOW], waiting: [{ staff: CLERK, thread: T1, replies: [reply(R1)] }] });
+const sizedReplyPick = () => fakeDb({ sessions: [CLERK_NOW], kept: [keptPick(CLERK, T1, Q1)] });
+
+test('a turn\'s prompt carries the persona\'s size and the room\'s line for the reply', async () => {
+  const m = longWords();
+  await run(sizedTurn(), m, clerkSized(SIZE));
+  const system = mineOf(m)[0]!.system;
+  assert.ok(system.includes(U_REPLY), system);
+  assert.ok(system.includes('A short post gets a short answer.'));
+  assert.ok(!system.includes(U_OPENING));
+});
+
+test('a turn\'s long answer is cut at a sentence to the persona\'s most', async () => {
+  const d = sizedTurn();
+  await run(d, longWords(), clerkSized(SIZE));
+  const body = String(d.of('write_staff_turn')[0]!.body);
+  assert.ok(body.length <= 300 && body.length >= 60, String(body.length));
+  assert.ok(body.endsWith('.'));
+  assert.ok(LONG.startsWith(body));
+});
+
+test('a turn whose answer is within the persona\'s most is written whole', async () => {
+  const d = sizedTurn();
+  await run(d, longWords(), clerkSized({ usual: 'a line or two', most: 2_000 }));
+  assert.equal(d.of('write_staff_turn')[0]!.body, LONG);
+});
+
+test('a pick that replies: the prompt carries the persona\'s size and the room\'s line', async () => {
+  const m = longWords();
+  await run(sizedReplyPick(), m, clerkSized(SIZE));
+  const system = mineOf(m)[0]!.system;
+  assert.ok(system.includes(U_REPLY), system);
+  assert.ok(system.includes('A short post gets a short answer.'));
+});
+
+test('a pick that replies: a long answer is cut at a sentence to the persona\'s most', async () => {
+  const d = sizedReplyPick();
+  await run(d, longWords(), clerkSized(SIZE));
+  const body = String((d.of('write_staff_act')[0]!.payload as any).body);
+  assert.ok(body.length <= 300 && body.length >= 60, String(body.length));
+  assert.ok(body.endsWith('.'));
+  assert.ok(LONG.startsWith(body));
+});
+
+for (const [what, kept, write] of [
+  ['a pick that spins a thread off a post', () => keptPick(CLERK, T1, Q1, { startThread: true }), 'write_staff_spin'],
+  ['a pick that starts a thread on a board', () => keptPick(CLERK, null as any, null as any, { startThread: true, act: null }), 'write_staff_thread'],
+] as const) {
+  test(`${what}: the prompt tells the size as an opening post's and the answer is written whole`, async () => {
+    const d = fakeDb({ sessions: [CLERK_NOW], kept: [kept()] });
+    const m = longWords();
+    await run(d, m, clerkSized(SIZE));
+    const system = mineOf(m)[0]!.system;
+    assert.ok(system.includes(U_OPENING), system);
+    assert.ok(!system.includes('never more than 300 characters'));
+    assert.equal(d.of(write)[0]!.body, LONG);
+  });
+}
+
+test('a pitch: the prompt tells the size as an opening post\'s and the pitch is written whole', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const m = longWords();
+  await run(d, m, clerkSized(SIZE));
+  const pitchCall = mineOf(m).find((c) => (c.schema as any).required.includes('decision'))!;
+  assert.ok(pitchCall.system.includes(U_OPENING), pitchCall.system);
+  assert.ok(!pitchCall.system.includes('never more than 300 characters'));
+  assert.equal(d.of('write_pitch_thread')[0]!.body, LONG);
+});
+
+test('a persona with no length keeps the engine\'s line and writes a long reply whole, in a turn and in a pick', async () => {
+  const t = sizedTurn();
+  const mt = longWords();
+  await run(t, mt, clerkSized(undefined));
+  assert.ok(mineOf(mt)[0]!.system.includes('at most'), 'the engine\'s own line');
+  assert.ok(!mineOf(mt)[0]!.system.includes('You usually write'));
+  assert.equal(t.of('write_staff_turn')[0]!.body, LONG);
+  const p = sizedReplyPick();
+  await run(p, longWords(), clerkSized(undefined));
+  assert.equal((p.of('write_staff_act')[0]!.payload as any).body, LONG);
+});
