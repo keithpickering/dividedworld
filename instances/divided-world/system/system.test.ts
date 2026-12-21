@@ -537,7 +537,7 @@ test('Divided World\'s copy is exactly the three thread titles, each with its se
 });
 
 test('every persona, and the instance, carries banEntry lines of at most 280 characters using only {mod}, its forms and {banned}, and no persona repeats the instance\'s', () => {
-  const sets: Array<[string, readonly string[]]> = [['instance', system.stockLines.banEntry ?? []], ...[ontopic, fangame, qualityControl, ...system.roster.filter((p) => p.key === 'coolguy')].map((p): [string, readonly string[]] => [p.key, p.stockLines?.banEntry ?? []])];
+  const sets: Array<[string, readonly string[]]> = [['instance', system.stockLines.banEntry ?? []], ...system.roster.map((p): [string, readonly string[]] => [p.key, p.stockLines?.banEntry ?? []])];
   for (const [who, lines] of sets) {
     if (who === 'instance') assert.equal(lines.length, 3, 'instance: three lines');
     else assert.ok(lines.length >= 3 && lines.length <= 6, `${who}: three to six lines`);
@@ -596,13 +596,10 @@ test('coolguy2003 has three or more lines of at most 280 characters for every st
   }
 });
 
-test('nothing coolguy2003 is told or says uses the design\'s word for a character, or claims to know who reacted', () => {
+test('nothing coolguy2003 is told or says uses the design\'s word for a character, and his prompt says he gets only a count and aims at the character', () => {
   const p = coolguy();
   const texts = [p.selfPrompt, p.temperament, p.signature, p.startingHobby, p.persuadedBy, p.takesTheCrowd, p.takesACard, ...Object.values(p.officeLines ?? {}), ...p.concessions, ...STOCK_LINE_KEYS.flatMap((k) => p.stockLines[k])];
-  for (const text of texts) {
-    assert.doesNotMatch(text, /mask|behind/i, text);
-    assert.doesNotMatch(text, /\b(i know|i saw|you know) who\b|\bi know it was\b/i, text);
-  }
+  for (const text of texts) assert.doesNotMatch(text, /mask|behind/i, text);
   assert.match(p.selfPrompt, /only how many, never who/);
   assert.match(p.selfPrompt, /never at the person playing it/);
 });

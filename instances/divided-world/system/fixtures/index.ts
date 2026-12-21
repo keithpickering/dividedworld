@@ -13,9 +13,9 @@ export const placeholderBosses = deepFreeze([theClerk, hypeMan, sighbot]);
 
 /**
  * The instance with the placeholder roster in place of the real one: the three placeholder Bosses and the placeholder
- * Mod Bot, the hype man the first Boss, the Mod Bot the only first staff and no first member. It exists for the test worlds that still need
- * those Bosses after FanGaME became the only Boss, so their keys and voices stay the ones their tests were written
- * against. The instance's type is kept.
+ * Mod Bot, the hype man the first Boss, the Mod Bot the only first staff and no first member. It exists for the test
+ * worlds that still need those Bosses after FanGaME became the only Boss, so their keys and voices stay the ones their
+ * tests were written against. The instance's type is kept.
  */
 export function placeholderWorld<T extends Instance>(instance: T): T {
   return { ...instance, system: { ...instance.system, roster: [...placeholderBosses, placeholderMonitor], firstBoss: 'placeholder-hype-man', firstStaff: [placeholderMonitor.key], firstMembers: [] } };

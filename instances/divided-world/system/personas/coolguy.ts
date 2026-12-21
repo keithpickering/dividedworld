@@ -116,7 +116,7 @@ export const coolguy: Persona = {
       'fine {appellant}, took it back. we r cool now right?? right',
       'overturned!! {appellant} said nice stuff and i am very weak',
       'my bad {appellant}. ruling is gone. dont make it a thing',
-      'ok yeah {appellant} had a point. a small one. the point is gone now, so is the ruling',
+      'ok yeah {appellant} had a point. a small one. still. rulings gone',
       'undoing that for {appellant}, bc we r buddies as of just now',
     ],
     appealUpheld: [
