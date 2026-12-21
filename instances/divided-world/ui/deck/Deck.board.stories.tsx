@@ -103,14 +103,14 @@ function Staged() {
 
   useEffect(() => {
     let live = true;
-    void (async () => {
+    void storyWork((async () => {
       const as = SEAT === null ? made?.reader : made?.seats[SEAT]?.account;
       if (as === undefined) return;
       (api as Fake).signInAs(as);
       await dress(api as Fake, LOOK, MODE);
       for (const c of instance.cards) await api.closeCue(c.key);
       if (live) setReady(true);
-    })().catch((e: unknown) => { console.error('the deck could not be set', e); });
+    })()).catch((e: unknown) => { console.error('the deck could not be set', e); });
     return () => { live = false; };
   }, [api, instance]);
 
