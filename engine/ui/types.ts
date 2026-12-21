@@ -870,10 +870,13 @@ export interface FrontDoorUi {
 }
 
 export interface GuideAside {
-  /** What is drawn. The engine hides it from a screen reader and names the figure with `alt`. */
+  /**
+   * What is drawn. The engine hides it from a screen reader and names the figure with `alt`. It fills the width its box gives it, which on a
+   * phone narrower than `width.phone` is the prose's: the figure does not clip, so a drawing of fixed pixels would lean out of it.
+   */
   readonly draw: ReactNode;
   readonly alt: string;
-  /** Its width in CSS pixels on the desktop layout and on the phone's. */
+  /** Its width in CSS pixels on the desktop layout and on the phone's (at most the prose's width on the phone). */
   readonly width: { readonly desktop: number; readonly phone: number };
 }
 
