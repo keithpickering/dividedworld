@@ -10,6 +10,7 @@
  * cases assert that the picture is nearer its own frame than those.
  */
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { openCamera } from './camera.mjs';
@@ -229,5 +230,115 @@ test('the overlay: on a visible video it sits on the content box and draws the f
     assert.equal(await cam.evaluate("getComputedStyle(document.querySelector('canvas[data-kb-film-overlay]')).display"), 'none');
     const behind = await shotPixel(cam, gone, 120, 90);
     assert.ok(Math.abs(behind[0] - 255) < 16 && behind[1] < 16 && Math.abs(behind[2] - 255) < 16, `with the video not shown the page shows: ${behind.map(Math.round)}`);
+  });
+});
+
+test('close(): the camera\'s own browser profile folder is removed once the browser has exited', { timeout: 60_000 }, async () => {
+  const cam = await openCamera({ url: dataUrl('<!doctype html><body>x'), css: { width: 100, height: 100 }, scale: 1 });
+  const { profile } = cam;
+  assert.ok(existsSync(profile), 'the profile folder is there while the camera is open');
+  await cam.close();
+  assert.equal(existsSync(profile), false, 'and gone after close()');
+});
+
+test('a video taken out of the page and paused lets go of its overlay; put back and played, it is on the film\'s clock again', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body style="margin:0"><video id="v" muted loop src="${CLIP_URL}" style="width:160px;height:120px"></video><script>window.vv = v; v.play();</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    const overlays = () => cam.evaluate("document.querySelectorAll('canvas[data-kb-film-overlay]').length") as Promise<number>;
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+    assert.equal(await overlays(), 1, 'a playing video in the page has an overlay');
+    await cam.evaluate('vv.pause(); vv.remove();');
+    for (let i = 0; i < 4; i++) await cam.frame(true);
+    assert.equal(await overlays(), 0, 'detached and paused, its overlay is released');
+    await cam.evaluate('document.body.append(vv); vv.play();');
+    const t0 = (await cam.evaluate('vv.currentTime')) as number;
+    for (let i = 0; i < 30; i++) await cam.frame(true);
+    const t1 = (await cam.evaluate('vv.currentTime')) as number;
+    assert.ok(Math.abs(((t1 - t0 + 10) % 10) - 0.5) <= 1 / 12, `back in the page it moved ${t1 - t0} s in 30 frames, not 0.5`);
+    assert.equal(await overlays(), 1, 'and it has an overlay again');
+    /* A detached video that plays is never let go: the haze's video is never in the document. */
+    await cam.evaluate('vv.remove();');
+    const a = (await cam.evaluate('vv.currentTime')) as number;
+    for (let i = 0; i < 12; i++) await cam.frame(true);
+    const b = (await cam.evaluate('vv.currentTime')) as number;
+    assert.ok(Math.abs(((b - a + 10) % 10) - 0.2) <= 1 / 12, `detached and playing it still moves: ${b - a} s in 12 frames`);
+    /* Released and brought back by a seek alone, it has its picture again. */
+    await cam.evaluate('vv.pause();');
+    for (let i = 0; i < 3; i++) await cam.frame(true);
+    await cam.evaluate('vv.currentTime = 3;');
+    for (let i = 0; i < 3; i++) await cam.frame(true);
+    assert.equal(await cam.evaluate('vv.currentTime'), 3);
+  });
+});
+
+test('a video played backward (rate -1) from 0.2 s that reaches 0 stops there: paused, a pause event, ended false', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><video id="v" muted src="${CLIP_URL}"></video><script>
+    window.ev = [];
+    for (const t of ['pause', 'ended']) v.addEventListener(t, () => ev.push(t));
+  </script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    /* Chromium refuses a negative playbackRate, so the element's own property is given the value a browser that takes it would answer. */
+    await cam.evaluate("Object.defineProperty(v, 'playbackRate', { get: () => -1 }); v.currentTime = 0.2; v.play();");
+    for (let i = 0; i < 24; i++) await cam.frame(true);
+    const state = (await cam.evaluate('({ paused: v.paused, ended: v.ended, t: v.currentTime, ev: ev.slice() })')) as { paused: boolean; ended: boolean; t: number; ev: string[] };
+    assert.deepEqual(state, { paused: true, ended: false, t: 0, ev: ['pause'] });
+    for (let i = 0; i < 10; i++) await cam.frame(true);
+    assert.deepEqual(await cam.evaluate('ev.slice()'), ['pause'], 'and nothing more');
+  });
+});
+
+test('createImageBitmap(v) and createPattern(v) give the stepped frame, as drawImage(v) does', { timeout: 90_000 }, async () => {
+  await held(PLAYING, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 7; i++) await cam.frame(true);
+    const r = (await cam.evaluate(`(async () => {
+      const draw = c.getContext('2d'); draw.drawImage(v, 0, 0); const viaDraw = read(c);
+      const bmp = await createImageBitmap(v);
+      draw.clearRect(0, 0, ${W}, ${H}); draw.drawImage(bmp, 0, 0); const viaBitmap = read(c);
+      draw.clearRect(0, 0, ${W}, ${H}); draw.fillStyle = draw.createPattern(v, 'no-repeat'); draw.fillRect(0, 0, ${W}, ${H}); const viaPattern = read(c);
+      return { viaDraw, viaBitmap, viaPattern, t: v.currentTime };
+    })()`)) as { viaDraw: number[]; viaBitmap: number[]; viaPattern: number[] };
+    assertSame(r.viaBitmap, r.viaDraw, 'createImageBitmap(v)');
+    assertSame(r.viaPattern, r.viaDraw, 'createPattern(v)');
+  });
+});
+
+test('cancelVideoFrameCallback stops a callback; one not cancelled goes on', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><video id="v" muted loop src="${CLIP_URL}"></video><script>v.play(); window.a = 0; window.b = 0;</script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    await cam.evaluate(`(() => {
+      const ida = v.requestVideoFrameCallback(() => { a++; });
+      v.requestVideoFrameCallback(() => { b++; });
+      v.cancelVideoFrameCallback(ida);
+    })()`);
+    for (let i = 0; i < 3; i++) await cam.frame(true);
+    assert.deepEqual(await cam.evaluate('[a, b]'), [0, 1], 'the cancelled callback never ran, the other ran once');
+  });
+});
+
+test('the frame callback\'s metadata: presentedFrames goes up by 1 a frame and mediaTime is the video\'s currentTime at that frame', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><video id="v" muted loop src="${CLIP_URL}"></video><script>
+    v.play(); window.seen = [];
+    const again = (now, m) => { seen.push({ p: m.presentedFrames, m: m.mediaTime, t: v.currentTime }); v.requestVideoFrameCallback(again); }; v.requestVideoFrameCallback(again);
+  </script>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    for (let i = 0; i < 12; i++) await cam.frame(true);
+    const seen = (await cam.evaluate('seen')) as { p: number; m: number; t: number }[];
+    assert.ok(seen.length >= 12);
+    for (let i = 1; i < seen.length; i++) assert.equal(seen[i].p, seen[i - 1].p + 1);
+    for (const x of seen) assert.equal(x.m, x.t, 'mediaTime is currentTime at that frame');
+  });
+});
+
+test('the autoplay attribute: <video autoplay muted loop> with no play() call plays on the film\'s clock', { timeout: 90_000 }, async () => {
+  const page = `<!doctype html><body><video id="v" autoplay muted loop src="${CLIP_URL}"></video>`;
+  await held(page, 'v.readyState >= 3', async (cam) => {
+    let n = 0;
+    for (; n < 600 && !(await cam.evaluate('v.currentTime > 0')); n++) await cam.frame(true);
+    assert.ok(n < 600, 'it never played');
+    const t0 = (await cam.evaluate('v.currentTime')) as number;
+    for (let i = 0; i < 30; i++) await cam.frame(true);
+    const t1 = (await cam.evaluate('v.currentTime')) as number;
+    assert.ok(Math.abs(t1 - t0 - 0.5) <= 1 / 24, `it moved ${t1 - t0} s in 30 frames, not 0.5`);
+    assert.equal(await cam.evaluate('v.paused'), false);
   });
 });

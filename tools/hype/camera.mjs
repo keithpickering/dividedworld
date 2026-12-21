@@ -155,7 +155,8 @@ export function steppedTime({ start, askedAt, now, rate, loop, duration }) {
 }
 
 /**
- * The script that holds the page's videos on the film's clock (see the header), run in every document before the page's own scripts. It
+ * The script that holds the page's videos on the film's clock (see the header), run in every document before the page's own scripts (an
+ * iframe's too, but the camera steps only the top frame's videos, so a video inside an iframe is held but never moved or handed a picture: it does not play). It
  * replaces what a page can ask of an HTMLVideoElement on its prototype, which is every way one is made (createElement, the parser, `new`,
  * cloneNode); an audio element is left alone. The native element is never played, and never seeked either: under the film's paused clock
  * a seek never finishes. The page is told what it asked (play, pause, seek) and is shown the picture the camera hands it:
@@ -170,13 +171,17 @@ export function steppedTime({ start, askedAt, now, rate, loop, duration }) {
  *    flags as a video does, and an ImageBitmap does not.
  *  - A held video that is on the page and visible also gets an overlay, a canvas on top of the page that shows the same picture where
  *    the video is. A native element that is never played shows its first frame and nothing else; the overlay is what shows the film.
+ *    NOT HOOKED: texImage3D and texSubImage3D, `new VideoFrame(video)`, WebGPU's importExternalTexture and `captureStream` read the
+ *    element's native picture, which is never stepped (its first frame, or none), not the film's.
  *    LIMITS: it paints above everything, whatever is stacked over the video; a transform other than a translation on the video or an
  *    ancestor is not followed (its box is the bounding box and its picture is not turned); a border radius, a filter, a blend mode and the
  *    video's own clip-path or mask are not applied; a clip by an ancestor is a rectangle (overflow), and an ancestor that does not contain
  *    the video (a fixed-position one) still clips it.
  */
 function installFilm(stepped) {
-  const held = new WeakMap(), all = new Set(), videos = [];
+  /* `all` is the elements held now, `byId` the same by id; a record outlives its element's place there (see `release`). */
+  const held = new WeakMap(), all = new Set(), byId = new Map(), clipOf = new Map();
+  let nextId = 0;
   const raf = window.requestAnimationFrame.bind(window);
   const mediaProto = HTMLMediaElement.prototype, proto = HTMLVideoElement.prototype;
   const nativePause = mediaProto.pause;
@@ -191,22 +196,34 @@ function installFilm(stepped) {
   /* Under the film's paused clock the page's tasks wait for the next frame's time, so what a step fires is fired at once, before the frame it belongs to. */
   const emit = (v, ...types) => { for (const type of types) v.dispatchEvent(new Event(type)); };
 
+  /* Every way the page reaches an element (play, pause, a seek, a frame callback, its source) comes through here, so a released element that the page uses again is held again. */
+  const track = (v, r) => { all.add(v); byId.set(r.id, v); if (!r.clip && r.src) r.clip = clipOf.get(r.src) ?? null; };
   const record = (v) => {
-    let r = held.get(v);
-    if (!r) {
-      r = { id: videos.length, asked: false, start: 0, at: 0, shown: null, dirty: false, clip: null, src: '', canvas: null, hasFrame: false, drawn: -1, cbs: new Map(), cbId: 0, presented: 0, overlay: null, overlayKey: '', autoplayed: false };
-      videos.push(v); held.set(v, r); all.add(v);
-      v.addEventListener('loadedmetadata', () => known(v), true);
-      if (v.readyState >= 1) known(v);
-    }
-    return r;
+    const r = held.get(v);
+    if (r) { if (!all.has(v)) track(v, r); return r; }
+    const n = { id: nextId++, asked: false, start: 0, at: 0, shown: null, dirty: false, clip: null, src: '', canvas: null, hasFrame: false, drawn: -1, cbs: new Map(), cbId: 0, presented: 0, overlay: null, overlayKey: '', autoplayed: false };
+    held.set(v, n); track(v, n);
+    v.addEventListener('loadedmetadata', () => { record(v); known(v); }, true);
+    if (v.readyState >= 1) known(v);
+    return n;
+  };
+  /*
+   * An element the page has let go of (out of the document, not asked to play, nothing to show or call back) is released: its overlay and
+   * picture canvases are dropped and it leaves the page's lists, so a page that mounts and drops videos does not keep a canvas for each
+   * for good. Its record stays with the element (its time, its asks), and a use by the page holds it again (`record`). One that is
+   * playing is never released, whether or not it is in the document: the haze's video never is, and a browser plays it all the same.
+   */
+  const release = (v, r) => {
+    if (r.overlay) { r.overlay.remove(); r.overlay = null; }
+    r.overlayKey = ''; r.canvas = null; r.hasFrame = false; r.drawn = -1;
+    all.delete(v); byId.delete(r.id);
   };
   /* The element knows its source (`currentSrc` covers <source> children): the camera is asked to decode the clip, and autoplay is an asked play. */
   const known = (v) => {
     const r = held.get(v), url = v.currentSrc;
     if (url && r.src !== url) {
       if (r.src) { r.start = 0; r.shown = null; }
-      r.src = url; r.clip = null; r.hasFrame = false; r.drawn = -1;
+      r.src = url; r.clip = clipOf.get(url) ?? null; r.hasFrame = false; r.drawn = -1;
       const bound = /** @type {any} */ (window).kbFilmDecode;
       if (typeof bound === 'function') bound(JSON.stringify({ url, id: r.id }));
     }
@@ -238,6 +255,11 @@ function installFilm(stepped) {
       const r = record(this);
       x = Number(x);
       if (!Number.isFinite(x)) throw new TypeError("Failed to set the 'currentTime' property on 'HTMLMediaElement': The provided double value is non-finite.");
+      /*
+       * GAP: the picture changes only at the camera's next `step`, which is before the next frame is drawn. A page that sets `currentTime`
+       * and draws the video in the same task gets the picture of the previous media time until then (a native seek is as late, but not
+       * by a frame of the film).
+       */
       r.start = r.shown = Math.min(Math.max(x, 0), Number.isFinite(this.duration) ? this.duration : Infinity);
       r.at = performance.now(); r.dirty = true;
       fire(this, 'seeking', 'seeked', 'timeupdate');
@@ -316,13 +338,13 @@ function installFilm(stepped) {
   };
 
   /** @type {any} */ (window).__kbFilm = {
-    clip(url, fps, frames) { for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = { fps, frames }; } },
+    clip(url, fps, frames) { clipOf.set(url, { fps, frames }); for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = clipOf.get(url); } },
     step(virtual) {
       const now = performance.now();
       const live = [], waiting = [];
       for (const v of all) {
         const r = held.get(v);
-        if (!(r.asked || r.dirty)) continue;
+        if (!(r.asked || r.dirty)) { if (!v.isConnected && r.cbs.size === 0) release(v, r); continue; }
         if (r.clip && v.readyState >= 1 && v.duration > 0) live.push(v);
         /*
          * After the freeze, a video whose clip the camera is decoding is waited for, on the wall clock, since the film must not run ahead of
@@ -342,6 +364,8 @@ function installFilm(stepped) {
         r.shown = t; r.dirty = false;
         if (playing) emit(v, 'timeupdate');
         if (playing && !v.loop && rate > 0 && t >= duration) { r.asked = false; r.start = duration; emit(v, 'pause', 'ended'); }
+        /* Played backward to 0 it stops there, paused, and has not ended. */
+        if (playing && !v.loop && rate < 0 && t <= 0) { r.asked = false; r.start = 0; emit(v, 'pause'); }
         const index = Math.max(0, Math.min(Math.floor(t * r.clip.fps + 1e-6), r.clip.frames - 1));
         if (index !== r.drawn || !r.hasFrame) need.push({ id: r.id, url: r.src, index });
         if (r.cbs.size > 0) {
@@ -354,7 +378,9 @@ function installFilm(stepped) {
       return { waiting, need };
     },
     async put(id, index, base64) {
-      const v = videos[id], r = held.get(v);
+      const v = byId.get(id);
+      if (!v) return;
+      const r = held.get(v);
       const bin = atob(base64), bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const bitmap = await origBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -374,7 +400,16 @@ const filmScript = `(${installFilm})(${steppedTime})`;
 /* The clips the camera has decoded, kept for the life of the process: a file's key is its path, size and time, a fetched address's its address. */
 const clips = new Map();
 const scratch = [];
-process.once('exit', () => { for (const d of scratch) rmSync(d, { recursive: true, force: true }); });
+const sweep = () => { for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true }); };
+process.once('exit', sweep);
+/*
+ * A signal skips 'exit', so the folders are removed on SIGINT and SIGTERM too. Once this listener has run it is gone, and the signal is
+ * raised again only when no other listener of the process is left for it: the default action (ending by that signal) is then what the
+ * process does, as without this file; a process that handles the signal itself keeps doing so.
+ */
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => { sweep(); if (process.listenerCount(signal) === 0) process.kill(process.pid, signal); });
+}
 const tempDir = (what) => { const d = mkdtempSync(join(tmpdir(), `kb-hype-${what}-`)); scratch.push(d); return d; };
 const run = (cmd, args) => new Promise((resolve, reject) => {
   const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -384,18 +419,29 @@ const run = (cmd, args) => new Promise((resolve, reject) => {
   p.on('exit', (c) => (c === 0 ? resolve(out) : reject(new Error(`${cmd} left with ${c}: ${err.trim()}`))));
 });
 
+/* The matrix and range are said to ffmpeg because the clips say nothing (an unspecified matrix, limited range): Chromium reads such a picture as BT.709, and so does this. */
+const FILM_CONVERT = 'scale=out_range=pc,format=rgb24';
+
 /**
  * Every frame of the clip at `url` as a PNG in a temp folder (000000.png, 000001.png, …), once for each clip: `{ dir, fps, frames }`. The
  * bytes are a `serve` entry's file, a `file:` URL's file, or else what Node's fetch gets, kept in a temp file.
  *
- * The matrix and range are said to ffmpeg because the clips say nothing (an unspecified matrix, limited range): Chromium reads such a
- * picture as BT.709, and so does this, so a frame is the one the browser itself would draw.
+ * The matrix and range are said to ffmpeg (FILM_CONVERT), so a frame is the one the browser itself would draw.
+ *
+ * FOOTPRINT: every frame is a full-size PNG on disk, about 296 MB for one of the game's clips, plus the clip itself when it was fetched.
+ * Both live in `kb-hype-*` folders of the temp dir, are kept for the life of the process, and are removed when it exits or is stopped by
+ * SIGINT or SIGTERM (not by SIGKILL, which no process can answer).
+ *
+ * LIMITS: a variable-frame-rate clip is indexed at its nominal rate (`r_frame_rate`), so its frames are not at the times it shows them;
+ * alpha is dropped (the frames are rgb24; the game's clips have none). Only an address Node can read is decoded: a `serve` entry, a
+ * `file:` URL, or http(s); a `blob:` or `data:` address is refused. A decode that fails is not kept: the next call tries again.
  */
 export function decodeClip(url, serve = {}) {
+  if (!serve[url] && !/^(file|https?):/i.test(url)) throw new Error(`the camera decodes only a served, file:, http or https address, not ${url.slice(0, 60)}`);
   const local = serve[url] ? serve[url].file : url.startsWith('file:') ? fileURLToPath(url) : null;
   const key = local ? `file:${local}:${statSync(local).size}:${statSync(local).mtimeMs}` : `url:${url}`;
   if (!clips.has(key)) {
-    clips.set(key, (async () => {
+    const decoded = (async () => {
       let file = local;
       if (!file) {
         const res = await fetch(url);
@@ -404,17 +450,19 @@ export function decodeClip(url, serve = {}) {
         writeFileSync(file, Buffer.from(await res.arrayBuffer()));
       }
       const probe = JSON.parse(await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'json', file])).streams[0];
+      if (!probe) throw new Error(`${url} has no video stream`);
       const [n, d] = probe.r_frame_rate.split('/').map(Number);
       const dir = tempDir('frames');
       await run('ffmpeg', ['-v', 'error', '-i', file, '-fps_mode', 'passthrough', '-vf', FILM_CONVERT, '-compression_level', '1', '-start_number', '0', join(dir, '%06d.png')]);
       const frames = readdirSync(dir).length;
       if (frames === 0) throw new Error(`ffmpeg decoded no frames of ${url}`);
       return { dir, fps: n / (d || 1), frames };
-    })());
+    })();
+    clips.set(key, decoded);
+    decoded.catch(() => { if (clips.get(key) === decoded) clips.delete(key); });
   }
   return clips.get(key);
 }
-const FILM_CONVERT = 'scale=out_range=pc,format=rgb24';
 
 /**
  * Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). With `pointer: 'mouse'` the device
@@ -498,7 +546,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
         return;
       }
       ready.set(src, null);
-      decodeClip(src, serve).then(async (clip) => {
+      Promise.resolve().then(() => decodeClip(src, serve)).then(async (clip) => {
         ready.set(src, clip);
         await evaluate(`window.__kbFilm.clip(${JSON.stringify(src)}, ${clip.fps}, ${clip.frames})`);
       }).catch((e) => { failed.set(src, new Error(`the video ${src} could not be decoded: ${e.message}`)); errors.push(String(failed.get(src))); });
@@ -583,6 +631,8 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
 
   return {
     fps, dt, css, scale, errors, evaluate, until, frame,
+    /** The browser's own profile folder, removed by `close()`. */
+    get profile() { return profile; },
     /** From here the page's time is the film's: it moves only when a frame is asked for. */
     async freeze() {
       await S('Emulation.setVirtualTimePolicy', { policy: 'pause' });
@@ -673,7 +723,14 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
       pointer.down = false;
       sent(S('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pointer.x, y: pointer.y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse' }));
     },
-    async close() { try { await cdp.send('Browser.close'); } catch { /* gone */ } chrome.kill(); },
+    /** Closes the browser, waits for it to be gone and removes its profile folder. */
+    async close() {
+      const gone = new Promise((resolve) => { if (chrome.exitCode !== null || chrome.signalCode !== null) resolve(); else chrome.once('exit', resolve); });
+      try { await cdp.send('Browser.close'); } catch { /* gone */ }
+      chrome.kill();
+      await gone;
+      rmSync(profile, { recursive: true, force: true });
+    },
   };
 }
 
