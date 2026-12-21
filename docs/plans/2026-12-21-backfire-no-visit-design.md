@@ -46,7 +46,7 @@ Weighed for 1: carrying the visit's id instead of a boolean. No screen would use
 
 ## 3. The words
 
-These are recommendations, sent to the owner with the PR. The owner's answer is written here before the build.
+The owner agreed to all three on 2026-12-21, as this session recommended them, relayed by the coordinating session.
 
 | Place and case | Today | Becomes |
 |---|---|---|
@@ -72,8 +72,8 @@ bluff.
 
 **A clue that exists already, which this neither adds to nor closes.** Anyone can see in the public verdict that a
 backfire opened no visit. If the reporter has posts on show and none was visited for a backfire, a reader can infer that
-their latest post is hidden, and look for it among the posts shown under the stand-in. Whether that is a clue the game
-likes or one to close is the owner's choice and a separate matter.
+their latest post is hidden, and look for it among the posts shown under the stand-in. The owner keeps it as a clue
+(2026-12-21, relayed the same way): it stays as it is.
 
 ## 5. Found here: the log's "Spin thread" button
 
