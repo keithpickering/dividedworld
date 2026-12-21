@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import sprite from './gabe-beach@3x.png?pixel-art';
 import { guideAsides } from './asides.tsx';
@@ -57,11 +57,13 @@ describe('the Polaroid', () => {
     expect(css.match(/\d*\.?\d+px/gu) ?? []).toEqual([]);
   });
 
-  test('the guide\'s aside is this Polaroid, with the plan\'s alt text and widths', () => {
+  test('the guide\'s aside is this Polaroid, with the plan\'s alt text and widths', async () => {
     const a = guideAsides['gabe-beach']!;
     expect(a.alt).toBe('Pixel art of Gabe lounging in an inner tube off a tropical beach, sweating and raising a pink cocktail.');
     expect(a.width).toEqual({ desktop: 389, phone: 259 });
     const { container } = render(<>{a.draw}</>);
-    expect(container.querySelector('.dw-polaroid svg[viewBox="0 0 119 119"]')).not.toBeNull();
+    expect(container.querySelector('.dw-polaroid'), 'a box holds its place until the picture loads').toBeNull();
+    expect((container.firstElementChild as HTMLElement).style.aspectRatio.replace(/\s/gu, '')).toBe('389/435');
+    await waitFor(() => expect(container.querySelector('.dw-polaroid svg[viewBox="0 0 119 119"]')).not.toBeNull());
   });
 });
