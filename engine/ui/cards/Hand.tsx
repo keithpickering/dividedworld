@@ -133,11 +133,16 @@ interface Search {
   readonly onBlur: (e: FocusEvent<HTMLInputElement>) => void;
 }
 
+/** The status's words: how many of the hand's cards are drawn, and the sealed packs set aside. */
+const statusWords = (shown: number, total: number, sealed: number): string =>
+  `${shown} of ${total} shown${sealed > 0 ? ` · ${sealed} sealed pack${sealed === 1 ? '' : 's'} hidden` : ''}`;
+
 /**
  * The strip: on the Main board a glass pane floating above the whole hand's arc, on the Phone board a calm row
  * of the sheet. Its status is on the page before it has anything to say, so that a screen reader hears it change.
+ * On the Phone board it carries the longest words it can say (`data-kb-longest`), so the stylesheet keeps their room before it says any.
  */
-function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, onPress, keepFocus, arcTop, shown, total, hidden, search }: {
+function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, onPress, keepFocus, arcTop, shown, total, sealed, search }: {
   readonly main: boolean;
   readonly open: boolean;
   readonly stripRef: RefObject<HTMLDivElement | null>;
@@ -152,8 +157,8 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, on
   /** The cards drawn while the filter narrows; null while it does not. */
   readonly shown: number | null;
   readonly total: number;
-  /** The sealed packs set aside. */
-  readonly hidden: number;
+  /** The sealed packs in the hand, which step aside while the filter narrows. */
+  readonly sealed: number;
   readonly search: Search;
 }) {
   /* A list stays in the chips' own order (the canonical one), whatever order they are pressed in. */
@@ -161,19 +166,21 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, on
     all.map((c) => c.value).filter((v) => (v === value ? !on.includes(v) : on.includes(v)));
   const parts = (
     <>
-      <p className="kb-hand-shown kb-num" role="status">
-        {shown !== null && <>{shown} of {total} shown{hidden > 0 && ` · ${hidden} sealed pack${hidden === 1 ? '' : 's'} hidden`}</>}
+      <p className="kb-hand-shown kb-num" role="status" data-kb-longest={main ? undefined : statusWords(total, total, sealed)}>
+        {shown !== null && statusWords(shown, total, sealed)}
       </p>
-      {chips.plays.length > 0 && (
-        <Group className="kb-hand-group" name="Type">
-          {chips.plays.map((c) => <Chip key={c.value} on={filter.plays.includes(c.value)} onPress={() => onFilter({ ...filter, plays: toggled(chips.plays, filter.plays, c.value) })}>{c.name}</Chip>)}
-        </Group>
-      )}
-      {chips.flavors.length > 0 && (
-        <Group className="kb-hand-group" name="Flavor">
-          {chips.flavors.map((c) => <Chip key={c.value} on={filter.flavors.includes(c.value)} onPress={() => onFilter({ ...filter, flavors: toggled(chips.flavors, filter.flavors, c.value) })}>{c.name}</Chip>)}
-        </Group>
-      )}
+      <div className="kb-hand-groups">
+        {chips.plays.length > 0 && (
+          <Group className="kb-hand-group" name="Type">
+            {chips.plays.map((c) => <Chip key={c.value} on={filter.plays.includes(c.value)} onPress={() => onFilter({ ...filter, plays: toggled(chips.plays, filter.plays, c.value) })}>{c.name}</Chip>)}
+          </Group>
+        )}
+        {chips.flavors.length > 0 && (
+          <Group className="kb-hand-group" name="Flavor">
+            {chips.flavors.map((c) => <Chip key={c.value} on={filter.flavors.includes(c.value)} onPress={() => onFilter({ ...filter, flavors: toggled(chips.flavors, filter.flavors, c.value) })}>{c.name}</Chip>)}
+          </Group>
+        )}
+      </div>
       {main && search.searching && (
         <input
           ref={search.boxRef}
@@ -693,7 +700,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       </div>
       {stripped && <FilterStrip
         main={main} open={open} stripRef={strip} chips={chips} filter={pruned} onFilter={pickChips} onKeys={onStripKeys} keepFocus={keepFocus}
-        arcTop={wholeTop} shown={narrowed ? drawn.length : null} total={arc.length} hidden={narrowed ? sealed.length : 0} onPress={onStripPress}
+        arcTop={wholeTop} shown={narrowed ? drawn.length : null} total={arc.length} sealed={sealed.length} onPress={onStripPress}
         search={{ boxRef, searching, onText: (q) => setFilter((was) => ({ ...was, q })), onFind: () => openSearch(), onKeys: onBoxKeys, onBlur: onBoxBlur }}
       />}
       {arc.length === 0 && sealed.length === 0 ? (

@@ -1960,6 +1960,11 @@ button.kb-hud-secret:hover {
   stroke-linecap: round;
 }
 
+/* The chips' groups. On the Main board they are the strip's own parts; on the phone they are one part of it, so the status can be set beside them all or under them all. */
+.kb-hand-groups {
+  display: contents;
+}
+
 .kb-hand-group {
   display: flex;
   align-items: center;
@@ -1991,16 +1996,49 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-layout='phone']) .kb-hand-finder {
   position: relative;
   z-index: 2;
+  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
+}
+
+:where(:root[data-kb-layout='phone']) :is(.kb-hand-finder, .kb-hand-groups) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
-  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-shown {
   order: 1;
   flex-basis: 100%;
   min-height: 1.5em;
+}
+
+/*
+ * A phone held sideways has little height and a wide line: where the chips stand on one line and leave it room, the status stands on it beside them. The
+ * groups' width is what they take on one line, and the status's is what its longest words take (Hand.tsx writes them on it; drawn unseen, and with no
+ * height), so the wrap itself decides, for any hand and any text size, and decides the same before the status speaks and after.
+ */
+@media (orientation: landscape) {
+  /* A pressed chip's border is the frame's weight and an unpressed one's the edge's (parts.css): the difference is the unpressed chip's padding here, so a press never widens the line past what it holds. */
+  :where(:root[data-kb-layout='phone']) .kb-hand-groups .kb-glass-button[data-kb-kind='secondary'] {
+    padding-inline: calc(var(--kb-control-pad) + var(--kb-glass-line-frame) - var(--kb-glass-line-edge));
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-finder {
+    align-items: center;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-shown {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-shown::after {
+    content: attr(data-kb-longest);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-finder + .kb-hand-cards {
@@ -2015,10 +2053,10 @@ button.kb-hud-secret:hover {
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
 }
 
-/* How many of a kind the hand holds, over the last face drawn of it. */
+/* How many of a kind the hand holds, over the last face drawn of it: under the corner's gem, whose lowest tip is 29px down a 150px card, and clear of the name's plate, which starts 133px down. */
 .kb-hand-times {
   position: absolute;
-  top: 8px;
+  top: 34px;
   right: 8px;
   padding: 0 var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-read-size);
