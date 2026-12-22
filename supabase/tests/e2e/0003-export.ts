@@ -710,6 +710,11 @@ test('an instance exported and imported into a fresh database is the same instan
       -- One more ban, laid last so that no play after it meets the ban: its entry is still owed, so the open set holds it (0451).
       perform infract(a, 'severe', tests.post(a, t, 'A post that fills the bar, its entry still owed.'), 'exp-bot');
       perform infract(a, 'severe', tests.post(a, t, 'A second post that fills the bar.'), 'exp-bot');
+      -- A ban a duel card laid (0507): it names the play and holds the match, and no infraction.
+      declare duel_post uuid := tests.post(a, t, 'A post a duel was played from.');
+      begin
+        perform play_ban(a, tests.act(b, 'card', t, jsonb_build_object('card', 'expduel', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', a, 'targetName', 'Exported A', 'ends', now() + interval '1 day'), duel_post), 3, 250, 100);
+      end;
       -- The Trading Post (0483, 0484): an open offer (a card given, a group asked for); a taken one (a card and a sealed pack given, a card and a pack taken, so a pack moves each way, and
       -- the escrow and the picks are written); and an expired one, which the sweep ends. post_offer and take_offer write the first two. An offer cannot be posted already past its end (its
       -- ends_at is posted_at plus offerHours), so the expired one is written as 0484's test writes it, and expire_trade_offers is what ends it.
