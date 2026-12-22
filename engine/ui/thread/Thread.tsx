@@ -628,6 +628,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   feedRef.current = feed;
   feedDispatch.current = dispatch;
   const stamp = useStamp(dispatch);
+  /* The number of the reader's own reply whose page is not shown yet: the page that holds it takes its stamp, and no other the reader opens first. */
+  const awaited = useRef<number | null>(null);
   /* The first page shown, from the document: a form that made this thread is answered with its stamp here. */
   useEffect(() => { stamp.opened(thread); }, [stamp.opened, thread]);
 
@@ -782,8 +784,11 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       /* The pages shown are replaced, and with them what was waiting to come in. */
       stamp.cancel();
       dispatch(loadedFrom(page, P, null));
-      /* A reply made on a page that was not loaded lands on this one, within the screen already mounted. */
-      stamp.opened(thread);
+      /* A reply whose page was not loaded lands here, within the screen already mounted. */
+      if (awaited.current !== null && page.acts.some((a) => a.seq === awaited.current)) {
+        awaited.current = null;
+        stamp.opened(thread);
+      }
       /* The pages shown are replaced, so are the board cards drawn among them: a line of a page no longer shown goes with it (a read that adds a page merges, in readPage). */
       setBoardCards(new Map(page.boardCards.map((c): [Id, Act] => [c.id, c])));
       settle(page, false);
@@ -1292,6 +1297,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     /* The feed does not hold this Act yet: the release is judged against the one that will. */
     if (feedRef.current.tailLoaded) stamp.release(feedReducer(feedRef.current, { type: 'live', act: a }), true);
     else if (a.seq !== null) {
+      awaited.current = a.seq;
       postLandings.expect(thread, performance.now());
       navigate(threadHref(thread, pageOf(a.seq, P), a.seq), { clicked: pressed });
     }

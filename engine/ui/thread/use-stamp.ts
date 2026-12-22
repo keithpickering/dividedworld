@@ -7,10 +7,10 @@
  * makes it. A release that would show nothing (a gap before what is held, nothing held, the tail not loaded) plays and waits for nothing.
  * Where no stamp would be heard (the instance names no `land`, or the interface bus is off) a release is made at once.
  *
- * `opened` is told each time a page the screen read is shown, and plays the still render if a form expected this thread
- * (`postLandings`), which is taken once whether or not it can be heard. `cancel` drops a waiting release, for a caller that shows the Acts
- * itself; unmounting drops it too, and the next page read shows them. `coming` says a release is waiting, so the bar does not offer what is
- * about to appear by itself.
+ * `opened` is told when the thread's first page is shown, and when the page of the reader's own reply is, and plays the still render if a
+ * form expected this thread (`postLandings`), which is taken once whether or not it can be heard. `cancel` drops a waiting release, for a
+ * caller that shows the Acts itself; unmounting drops it too, and the next page read shows them. `coming` says a release is waiting, so the
+ * bar does not offer what is about to appear by itself.
  *
  * The clock is `performance.now()` throughout, which a device clock set back cannot turn back.
  */

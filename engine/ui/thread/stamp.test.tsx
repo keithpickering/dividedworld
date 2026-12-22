@@ -351,6 +351,24 @@ describe('a reply of the reader\'s own', () => {
     expect(w.heard).toEqual(['board.navigate', 'board.land-still']);
   });
 
+  test('on a page not loaded, with another page opened first: that page plays nothing, and the reply\'s own page plays the still stamp', async () => {
+    const w = await setup({ posts: 45 });
+    /* The read of the reply's page does not answer before the reader has moved on. */
+    const read = w.fake.threadPage.bind(w.fake);
+    const held = vi.spyOn(w.fake, 'threadPage').mockImplementationOnce(() => new Promise(() => { /* never */ }));
+    await write('mine');
+    expect(held).toHaveBeenCalledTimes(1);
+    held.mockImplementation(read);
+    fireEvent.click(screen.getAllByRole('link', { name: 'Page 2' })[0]!);
+    await at(LEAD);
+    expect(post(21)).not.toBeNull();
+    expect(w.heard).not.toContain('board.land-still');
+    fireEvent.click(screen.getAllByRole('link', { name: 'Page 3' })[0]!);
+    await at(LEAD);
+    expect(post(46)).not.toBeNull();
+    expect(w.heard.filter((k) => k !== 'board.navigate')).toEqual(['board.land-still']);
+  });
+
   test('on a page not loaded, sent by Ctrl+Enter: the move clicks once', async () => {
     const w = await setup({ posts: 45 });
     slow(w.fake, 'post');
