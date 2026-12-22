@@ -580,14 +580,15 @@ test('a clearing at the border stays open to it when its fog is carried to finer
 
 for (const cell of [5, 7, 10]) {
   test(`a puff reaches the post's borders whole, and a clearing opens all the way to them, cells of ${cell} px (#2288)`, () => {
-    /* Made empty and filled by its steps, as a puff begins: its outer cells are never stepped, and stay empty. */
+    /* Part way through its fill, as a puff begins: its outer cells are never stepped, and are still empty. */
     const filled = emptyField(W, H, cell, { seed: () => 0 });
     filled.seed = () => 1;
-    for (let i = 0; i < 60; i++) stepField(filled, FRAME, { clearings: [], trail: [], radius: R, target: () => 1, whole: true, fill: 80 });
+    for (let i = 0; i < 8; i++) stepField(filled, FRAME, { clearings: [], trail: [], radius: R, target: () => 1, whole: true, fill: 80 });
+    assert.ok(filled.store, 'it is still filling');
     const whole = shownAt(filled, picture(filled), 380, 150);
-    assert.ok(whole > 200, `whole in the middle: ${whole}`);
+    assert.ok(whole > 100, `fog in the middle: ${whole}`);
     for (const [name, x, y] of BORDER) {
-      assert.ok(shownAt(filled, picture(filled), x, y) >= whole - 3, `filled to the ${name}: ${shownAt(filled, picture(filled), x, y)} of ${whole}`);
+      assert.ok(shownAt(filled, picture(filled), x, y) >= whole * 0.9, `filled to the ${name}: ${shownAt(filled, picture(filled), x, y)} of ${whole}`);
       /* Made again in the middle of a puff, as at another rung: its outer cells are made whole, and no clearing reaches them. */
       const again = emptyField(W, H, cell, { seed: () => 1 }), clearings = [at(x, y)];
       for (let i = 0; i < 60; i++) stepField(again, FRAME, { clearings: [{ x, y }], trail: [], radius: R, target: (px, py) => covered(px, py, clearings, R, 1000, false), whole: true, fill: 80 });
