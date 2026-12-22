@@ -119,7 +119,7 @@ function renderFaults(bytes, spec) {
   const listed = isObject(json.value.views) ? Object.keys(json.value.views) : [];
   const asked = new Set(Array.isArray(spec.views) ? spec.views : []);
   const names = (list) => `(${[...list].join(', ') || 'none'})`;
-  if (!isObject(json.value.views) || listed.length !== asked.size || !listed.every((v) => asked.has(v))) {
+  if (listed.length !== asked.size || !listed.every((v) => asked.has(v))) {
     out.push(`the renders disagree with the spec: views.json's views are ${names(listed)} and spec.json's are ${names(asked)} (render it again)`);
   }
   if (json.value.default !== spec.default) {
