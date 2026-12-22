@@ -128,7 +128,8 @@ const mountRow = (o: { views?: (CardView | null)[]; covered?: boolean; settings?
 const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?: { at: number } | null; followed?: () => void; settings?: Record<string, number> } = {}) =>
   renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, followed: o.followed })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: seeded('t'), seed: () => 0 } });
 
-const windows = () => screen.queryAllByRole('dialog');
+/* The windows as they are stacked, the top one last. Their order in the page is the order they were made in, whatever is raised (issue #2247). */
+const windows = () => screen.queryAllByRole('dialog').sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex));
 /* A flock arrives one window at a time (Task 5): a test that wants all of it takes fake timers before it mounts and lets them run. */
 const settle = (): void => { act(() => { vi.advanceTimersByTime(60_000); }); };
 const closeOf = (w: HTMLElement) => within(w).getAllByRole('button')[0]!;
@@ -481,7 +482,30 @@ describe('AdFlock: moving a window', () => {
     expect(Math.min(...windows().map(z)), 'the lowest window stands at level 1, over the layer\'s own content').toBe(1);
   });
 
-  test('a drag that raises its window keeps the pointer: the raise moves the pressed window in the page, and the browser\'s capture is taken again (issue #2127)', () => {
+  test('a raise changes the windows\' levels and never moves one in the page, so the button pressed is still there for its click, and Tab and a reader meet the windows in the order they came (issue #2247)', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountRow({ settings: { 'adFlock.most': 3 } });
+    settle();
+    const inPage = () => screen.getAllByRole('dialog');
+    const z = (el: HTMLElement) => Number(el.style.zIndex);
+    const [a, b, c] = inPage() as [HTMLElement, HTMLElement, HTMLElement];
+    const moved: Node[] = [];
+    const insert = Node.prototype.insertBefore, append = Node.prototype.appendChild;
+    const note = (node: Node): void => { if (node.isConnected) moved.push(node); };
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, node: T, child: Node | null): T { note(node); return insert.call(this, node, child) as T; });
+    vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(this: Node, node: T): T { note(node); return append.call(this, node) as T; });
+    /* By a press, then by an arrow key: both raise. */
+    fireEvent.pointerDown(closeOf(a), { pointerId: 1, button: 0 });
+    expect([z(b), z(c), z(a)], 'the pressed window is on top, the rest as they stood').toEqual([1, 2, 3]);
+    expect(inPage(), 'and every window keeps its place in the page').toEqual([a, b, c]);
+    fireEvent.keyDown(within(b).getByRole('group'), { key: 'ArrowLeft' });
+    expect([z(c), z(a), z(b)]).toEqual([1, 2, 3]);
+    expect(inPage()).toEqual([a, b, c]);
+    expect(moved, 'no window left the page and came back').toEqual([]);
+  });
+
+  test('a drag that raises its window keeps the pointer, in a browser that drops the capture of an element moved in the page (issue #2127)', () => {
     vi.useFakeTimers();
     pool.ads = [ad('a', null), ad('b', null)];
     mountRow({ settings: { 'adFlock.most': 2 } });
@@ -522,10 +546,10 @@ describe('AdFlock: moving a window', () => {
       fireEvent.pointerDown(other, { pointerId: 8, clientX: 10, clientY: 10, button: 0 });
       expect(windows().at(-1)!.textContent, 'the press raised the other window').toBe(other.textContent);
       expect(held, 'no bar took the pointer of a press that is no drag').toBeNull();
-      /* A lower window's drag takes the pointer again once, at its own raise, and never after: its release missed, an arrow key's move later takes nothing. */
+      /* A lower window's drag holds the pointer through its own raise, and takes it at no time after: its release missed, an arrow key's move later takes nothing. */
       const again = windows()[0]!;
       fireEvent.pointerDown(within(again).getByRole('group'), { pointerId: 9, clientX: 100, clientY: 100, button: 0 });
-      expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(9), 'the raise took it again').toBe(true);
+      expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(9), 'the bar holds it through the raise').toBe(true);
       held = null;
       fireEvent.keyDown(within(windows().at(-1)!).getByRole('group'), { key: 'ArrowLeft' });
       expect(held, 'an arrow key after a raised window\'s missed release takes no pointer').toBeNull();
