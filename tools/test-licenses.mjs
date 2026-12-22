@@ -44,6 +44,8 @@ function clean() {
   return {
     'instances/i/ui/cards/a-card/art.json': json({ credit: 'Me', license: 'CC0' }),
     'instances/i/ui/cards/a-card/art.webp': '',
+    'instances/i/ui/cards/a-card/art-324.webp': '',
+    'instances/i/ui/cards/a-card/art-648.webp': '',
     'instances/i/ui/cards/a-card/mark.svg': '',
     'instances/i/ui/cards/a-card/scene.py': '',
     'instances/i/ui/sounds/sounds.json': json([{ file: 'boo.mp3', source: 'S', license: 'L', maker: 'M' }]),
@@ -74,6 +76,11 @@ check('clean fixture passes', licenseFaults(clean()).length === 0, licenseFaults
 function refused(name, files, at, predicate) {
   const faults = licenseFaults(files);
   check(name, faults.some((f) => f.includes(at) && predicate.test(f)), faults.length ? faults.join(' | ') : 'no fault at all');
+}
+
+// A raster art's smaller copies are declared by its folder's art.json, and by nothing where there is none.
+for (const copy of ['art-324.webp', 'art-648.webp']) {
+  refused(`${copy} with no art.json beside it`, poisoned((f) => { delete f['instances/i/ui/cards/a-card/art.json']; }), `ui/cards/a-card/${copy}`, /declared nowhere/u);
 }
 
 // The five poisons the plan names.

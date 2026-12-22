@@ -7,7 +7,7 @@
 export interface LogTrim { readonly where: string; readonly path: string; readonly predicate: string; readonly before: number; readonly after: number }
 export interface LogMeetingPart {
   readonly part: string;
-  /** ok, rejected or failed, as the meeting's record has it for this part; "unknown" where an old record has no parts. */
+  /** ok, rejected, failed or skipped, as the meeting's record has it for this part; "unknown" where an old record has no parts. A skipped turn was not asked. */
   readonly outcome: string;
   readonly error: string | null;
   /** What the Boss was sent for this part: the system prompt and the messages. Null when no call was kept for this part. */
@@ -24,7 +24,7 @@ export interface LogMeeting {
   readonly error: string | null;
   readonly bankBefore: number | null;
   readonly bankAfter: number | null;
-  /** One per part the meeting's record holds, in order (moves, bundle, staff, self), each with its outcome and the call kept for it, if any. An old record with no parts has one "unknown" entry per kept call. */
+  /** One per part the meeting's record holds, in order (moves, bundle or successor, staff, self), each with its outcome and the call kept for it, if any. An old record with no parts has one "unknown" entry per kept call. */
   readonly parts: readonly LogMeetingPart[];
   readonly memoryBefore: unknown;
   readonly memoryAfter: unknown;
@@ -124,15 +124,17 @@ function table(head: readonly string[], rows: readonly (readonly unknown[])[], e
 }
 
 function partHtml(p: LogMeetingPart): string {
-  const error = p.outcome === 'ok' ? '' : ` Error: ${esc(p.error ?? 'none recorded')}`;
+  const skipped = p.outcome === 'skipped';
+  const error = p.outcome === 'ok' || skipped ? '' : ` Error: ${esc(p.error ?? 'none recorded')}`;
+  const uncalled = skipped ? 'Skipped: no bundle could be offered, so the turn was not asked.' : 'No call was kept for this part.';
   return `<div class="part"><h4>Part ${esc(p.part)}: ${esc(p.outcome)}${p.replayed ? ' (replayed)' : ''}${error}</h4>
-${p.sent === null ? '<p class="none">No call was kept for this part.</p>' : `<details><summary>What the Boss was sent</summary>${pre(p.sent.system)}${p.sent.messages.map((x) => `<p class="role">${esc(x.role)}</p>${pre(x.content)}`).join('')}</details>
+${p.sent === null ? `<p class="none">${uncalled}</p>` : `<details><summary>What the Boss was sent</summary>${pre(p.sent.system)}${p.sent.messages.map((x) => `<p class="role">${esc(x.role)}</p>${pre(x.content)}`).join('')}</details>
 <details open><summary>The answer</summary>${pre(p.answer)}</details>`}</div>`;
 }
 
 function meetingHtml(m: LogMeeting): string {
   const withCall = m.parts.filter((p) => p.replayed !== null);
-  const missing = m.parts.length - withCall.length;
+  const missing = m.parts.filter((p) => p.replayed === null && p.outcome !== 'skipped').length;
   const label = withCall.length === 0 ? '' : withCall.every((p) => p.replayed) ? 'replayed' : 'live or stub';
   const note = missing > 0 && withCall.length > 0 ? `no call was kept for ${missing} part${missing === 1 ? '' : 's'}` : '';
   const replayed = label || note ? ` (${[label, note].filter(Boolean).join('; ')})` : '';
