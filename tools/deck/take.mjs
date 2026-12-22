@@ -135,6 +135,18 @@ export async function writePost(deck, { seat, key, body, thread = 0 }) {
     if (await deck.cam.evaluate(`document.getElementById(${seqSelector(written.seq)}) === null && document.querySelector('.kb-thread[data-kb-thread="' + window.__kbDeck.threads[${thread}] + '"]') !== null`)) {
       throw new Error(`the post "${key}" (post ${written.seq}) was written and never drawn on the thread shown: it may wait behind the "new posts" bar`);
     }
+    /* A seat's first post has its debut band just before it, which plays only once its whole pane has been in view. With the thread's end in view its
+       top can be above the view, and it would wait unrevealed and be filmed blank, so its pane is brought into view until it has played and rests. */
+    const BAND = `(() => {
+      const before = document.getElementById(${seqSelector(written.seq)})?.previousElementSibling;
+      const band = before && (before.matches('.kb-glass') ? before : before.querySelector('.kb-glass'));
+      const phase = band?.getAttribute('data-kb-phase');
+      if (phase !== 'waiting' && phase !== 'play') return false;
+      const r = band.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight) document.scrollingElement.scrollTop += r.top - 40;
+      return true;
+    })()`;
+    for (let i = 0; i < 8 * FPS && (await deck.cam.evaluate(BAND)); i++) await tick();
     for (let i = 0; i < 0.5 * FPS; i++) await tick();
     await deck.cam.evaluate(`(() => { document.scrollingElement.scrollTop = ${was}; })()`);
   });
