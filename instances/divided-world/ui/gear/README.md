@@ -140,7 +140,7 @@ keyed by kind, for a model on another scale than the families':
 { "dress": { "hat": "twill" }, "opts": { "twill": { "size": 0.012, "bump": 0.15 } } }
 ```
 
-Each value is a number of at least 0, and a `size` is above it.
+Each value is a number from 0 to 10000, and a `size` at least 0.0001.
 
 Then, from the repository:
 

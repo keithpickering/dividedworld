@@ -469,9 +469,12 @@ def opts():
            ('with a negative value', {'twill': {'bump': -0.1}}, 'bump'),
            ('with a value that is not a number', {'twill': {'bump': float('nan')}}, 'bump'),
            ('with an infinite value', {'twill': {'bump': float('inf')}}, 'bump'),
-           ('with a size of 0', {'twill': {'size': 0}}, 'size')]
+           ('with a size of 0', {'twill': {'size': 0}}, 'size'),
+           ('with a size too small to divide by', {'twill': {'size': 5e-324}}, 'size'),
+           ('with a value too large for a float', {'twill': {'size': 10 ** 400}}, 'size'),
+           ('for a kind the library lacks', {**spec, 'dress': {'slab': 'tweed'}, 'opts': {'tweed': {'color': 1}}}, 'tweed')]
     for what, value, word in bad:
-        body = value if value is family else {**spec, 'opts': value}
+        body = value if isinstance(value, dict) and 'opts' in value else {**spec, 'opts': value}
         put('tuned', 'spec.json', json.dumps(body).encode())
         code, out = run('tuned')
         now = held('tuned')
