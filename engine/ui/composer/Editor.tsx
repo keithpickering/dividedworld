@@ -279,8 +279,8 @@ export function Editor({ label, value, onChange, max, onQuote, onSubmit, describ
         {offer && (
           <>
             <span>{offer.kind === 'video' ? 'Embed this video?' : 'Show this image?'}</span>
-            <BoardButton glyph="embed" type="button" onClick={embed}>Embed</BoardButton>
-            <BoardButton glyph="go" type="button" onClick={keep}>Keep as link</BoardButton>
+            <BoardButton glyph="embed" type="button" press="quiet" onClick={embed}>Embed</BoardButton>
+            <BoardButton glyph="go" type="button" press="quiet" onClick={keep}>Keep as link</BoardButton>
           </>
         )}
       </div>

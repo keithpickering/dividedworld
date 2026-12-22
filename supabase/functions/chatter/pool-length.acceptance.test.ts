@@ -22,10 +22,14 @@ type Runner = Parameters<typeof runChatter>;
 /** `start` is a plain thread start on a board of the persona's beats; `spin` a thread spun off the Act it quotes. */
 type Mode = 'turn' | 'reply' | 'start' | 'spin' | 'pitch';
 
-/** The instance as a copy whose FanGaME has the given length (the instance as it stands has none). */
+/** The instance as a copy whose FanGaME has the given length, or none: his own, where the instance gives him one, is taken off first. */
 const withLength = (length: { usual: string; most: number } | undefined, voice?: 'oldVoice'): typeof dividedWorld => ({
   ...dividedWorld,
-  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === FANGAME ? ({ ...p, ...(length ? { length } : {}), ...(voice ? { voice } : {}) } as typeof p) : p)) },
+  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => {
+    if (p.key !== FANGAME) return p;
+    const { length: _own, ...rest } = p;
+    return { ...rest, ...(length ? { length } : {}), ...(voice ? { voice } : {}) } as typeof p;
+  }) },
 });
 const SIZE = { usual: 'a line or two', most: 300 };
 const sized = withLength(SIZE);
@@ -158,7 +162,7 @@ for (const mode of ['turn', 'reply'] as const) {
   });
 
   test(`[holds] ${what} by a persona with no length is written whole`, async () => {
-    const { d, system } = await round(mode, dividedWorld);
+    const { d, system } = await round(mode, withLength(undefined));
     assert.equal(wroteReply(d, mode), nine);
     assert.ok(!system.includes('You usually write'));
   });
@@ -190,7 +194,7 @@ for (const mode of ['start', 'spin'] as const) {
   });
 
   test(`[holds] ${what}, by a persona with no length, is written whole`, async () => {
-    const { d, system } = await round(mode, dividedWorld);
+    const { d, system } = await round(mode, withLength(undefined));
     assert.equal(d.of(write)[0]!.body, nine);
     assert.ok(!system.includes('You usually write'));
   });
@@ -207,7 +211,7 @@ test('a pitch: the prompt holds the persona\'s size as an opening post\'s, and a
 });
 
 test('[holds] a pitch by a persona with no length is written whole', async () => {
-  const { d, system } = await round('pitch', dividedWorld);
+  const { d, system } = await round('pitch', withLength(undefined));
   assert.equal(d.of('write_pitch_thread')[0]!.body, nine);
   assert.ok(!system.includes('You usually write'));
 });
