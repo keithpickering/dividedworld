@@ -100,6 +100,8 @@ begin
       ('a null amount', jsonb_set(good, '{duel,caster_amount}', 'null'), 'acts_ban_payload'),
       ('an amount in words', jsonb_set(good, '{duel,target_amount}', '"100"'), 'acts_ban_payload'),
       ('an amount with a part', jsonb_set(good, '{duel,caster_amount}', '1.5'), 'acts_ban_payload'),
+      ('an amount above integer, which my_bans could not read', jsonb_set(good, '{duel,caster_amount}', '2147483648'), 'acts_ban_payload'),
+      ('an amount below integer', jsonb_set(good, '{duel,target_amount}', '-2147483649'), 'acts_ban_payload'),
       ('no days', good - 'days', 'acts_ban_payload'),
       ('0 days', jsonb_set(good, '{days}', '0'), 'acts_ban_payload'),
       ('no season', good - 'season', 'acts_ban_payload'),

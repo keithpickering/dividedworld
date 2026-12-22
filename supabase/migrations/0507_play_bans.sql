@@ -37,8 +37,8 @@ alter table acts add constraint acts_ban_payload check (kind <> 'ban' or (
     and jsonb_typeof(payload #> '{duel,card}') = 'string' and payload #>> '{duel,card}' <> ''
     and jsonb_typeof(payload #> '{duel,caster}') = 'string' and payload #>> '{duel,caster}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
     and jsonb_typeof(payload #> '{duel,target}') = 'string' and payload #>> '{duel,target}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    and jsonb_typeof(payload #> '{duel,caster_amount}') = 'number' and payload #>> '{duel,caster_amount}' ~ '^-?[0-9]{1,10}$'
-    and jsonb_typeof(payload #> '{duel,target_amount}') = 'number' and payload #>> '{duel,target_amount}' ~ '^-?[0-9]{1,10}$'
+    and case when jsonb_typeof(payload #> '{duel,caster_amount}') = 'number' and payload #>> '{duel,caster_amount}' ~ '^-?[0-9]{1,10}$' then (payload #>> '{duel,caster_amount}')::bigint between -2147483648 and 2147483647 else false end
+    and case when jsonb_typeof(payload #> '{duel,target_amount}') = 'number' and payload #>> '{duel,target_amount}' ~ '^-?[0-9]{1,10}$' then (payload #>> '{duel,target_amount}')::bigint between -2147483648 and 2147483647 else false end
   end) is true);
 
 CREATE OR REPLACE FUNCTION public.acts_warn_guard()
