@@ -21,7 +21,7 @@
  * Every rule of an item is checked, so one run says all that is wrong. The one exception is a spec.json that cannot be
  * read at all (not JSON, not an object, or over 4096 bytes): every other rule would be read against it, so it is that
  * item's one fault. Folders are items by the same reading as tools/check-gear-art.mjs (`KEY`); what a picture and
- * views.json must be in themselves is that guard's to say, and this one reads only which views views.json lists.
+ * views.json must be in themselves is that guard's to say, and this one reads only views.json's view names and default.
  *
  * `gearBuildFaults` is exported and reads only the root it is handed, so tools/test-gear-builds.mjs drives it red over
  * scratch folders. No instance is named here.
@@ -114,12 +114,17 @@ function readRecord(bytes) {
 /** How views.json disagrees with a readable spec. */
 function renderFaults(bytes, spec) {
   const json = jsonObject(bytes);
-  if ('fault' in json) return [`the renders disagree with the spec: views.json ${json.fault}`];
+  if ('fault' in json) return [`the renders disagree with the spec: views.json ${json.fault} (render it again)`];
   const out = [];
-  const listed = isObject(json.value.views) ? Object.keys(json.value.views) : null;
+  const listed = isObject(json.value.views) ? Object.keys(json.value.views) : [];
   const asked = new Set(Array.isArray(spec.views) ? spec.views : []);
-  if (listed === null || listed.length !== asked.size || !listed.every((v) => asked.has(v))) out.push("the renders disagree with the spec: views.json's views are not spec.json's views");
-  if (json.value.default !== spec.default) out.push("the renders disagree with the spec: views.json's default is not spec.json's default");
+  const names = (list) => `(${[...list].join(', ') || 'none'})`;
+  if (!isObject(json.value.views) || listed.length !== asked.size || !listed.every((v) => asked.has(v))) {
+    out.push(`the renders disagree with the spec: views.json's views are ${names(listed)} and spec.json's are ${names(asked)} (render it again)`);
+  }
+  if (json.value.default !== spec.default) {
+    out.push(`the renders disagree with the spec: views.json's default is ${JSON.stringify(json.value.default)} and spec.json's is ${JSON.stringify(spec.default)} (render it again)`);
+  }
   return out;
 }
 
@@ -142,17 +147,17 @@ function readItem(dir, instance, families) {
 
   const model = read(path.join(dir, 'model.blend'));
   let tweaked = false;
-  if (builtBytes === null) faults.push('is not built: it has a spec.json and no built.json');
+  if (builtBytes === null) faults.push('is not built: it has a spec.json and no built.json (build it)');
   else {
     const record = readRecord(builtBytes);
     faults.push(...record.faults);
     if (specBytes !== null && record.spec && record.spec !== sha256(lf(specBytes))) faults.push('spec.json changed since it was built (build and render it again)');
     tweaked = record.faults.length === 0 && model !== null && sha256(model) !== record.model;
   }
-  if (model === null) faults.push('has no model: model.blend is missing');
+  if (model === null) faults.push('has no model: model.blend is missing (build it)');
 
   const views = read(path.join(dir, 'views.json'));
-  if (views === null) faults.push('is not rendered: it has no views.json');
+  if (views === null) faults.push('is not rendered: it has no views.json (render it)');
   else if (spec !== null) faults.push(...renderFaults(views, spec));
   return { faults, tweaked };
 }
@@ -189,7 +194,7 @@ function main() {
     process.exit(1);
   }
   for (const t of tweaked) console.log(`  gear builds: note: ${t}: its model.blend was changed by hand since its build; this is not a fault`);
-  console.log("  gear builds: every built item's record matches its spec, its model and its renders");
+  console.log("  gear builds: every built item's spec, record and renders agree");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

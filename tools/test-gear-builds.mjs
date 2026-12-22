@@ -228,8 +228,11 @@ try {
   red('no views.json', { views: null }, /not rendered.*no views\.json/);
   red('a views.json with one view fewer than the spec', { views: VIEWS_JSON(['front']) }, /renders disagree.*views\.json's views/);
   red('a views.json with one view more', { views: VIEWS_JSON(['front', 'side-left', 'side-right']) }, /renders disagree.*views\.json's views/);
-  red('a views.json with another default', { views: VIEWS_JSON(undefined, 'side-left') }, /renders disagree.*views\.json's default/);
+  red('a views.json with another default', { views: VIEWS_JSON(undefined, 'side-left') }, /renders disagree.*views\.json's default is "side-left".*"front".*render it again/);
   red('a views.json that is not JSON', { views: '{' }, /renders disagree.*views\.json is not JSON/);
+  red('a views.json with no views', { views: { default: 'front' } }, /renders disagree.*\(none\).*\(front, side-left\).*render it again/);
+  red('a views.json with views: null', { views: { default: 'front', views: null } }, /renders disagree.*views\.json's views/);
+  red('views that is a number is read as no views, and does not throw', { spec: spec({ views: 5 }) }, /spec\.json's views must be/, { count: 3 });
   red('a views.json whose views is an array', { views: { default: 'front', views: ['front', 'side-left'] } }, /renders disagree.*views\.json's views/);
 
   /* ---- tweaked beside faults ---- */
