@@ -15,6 +15,8 @@ Each item has a folder, `instances/divided-world/ui/gear/<key>/`, holding:
 - **`views.json`**, which names the item's default view and gives each view's width, height and pivot in pixels. For a
   rendered item the rig writes it; for a drawn one you write it by hand.
 - **`model.blend`**, for an item that is rendered: the Blender model the pictures came from.
+- **`spec.json`** and **`built.json`**, for an item a script makes (see A scripted item, below): what to build, and
+  what was built.
 - **`rig.json`**, optional: an item's own camera pitch (see Seen from higher, below), a studio for a glossy item to
   reflect (see A studio to reflect, below), and for a color variant of another item, which model it uses (see Color
   variants below), since a variant has no model of its own.
@@ -23,13 +25,31 @@ The **pivot** is the one point of the item a player sets on a head: for a cap, t
 position places the pivot on the portrait, and turning the piece turns it about the pivot, so switching views keeps the
 cap where the player put it.
 
+## Setting up
+
+Everything here runs on Blender 5.3. To model or tweak by hand, install Blender 5.3; a model saved by it does not open in
+an older one. To build and render without the application, `../gear-kit/setup.sh` makes a Python environment with
+Blender as a module (`bpy==5.3.0`, with pillow and numpy) in a directory outside the repository, and prints its python.
+`bpy` 5.3.0 needs Python 3.13: the script uses `python3` where that is 3.13, else `python3.13`, and stops where neither
+is:
+
+```
+py=$(sh instances/divided-world/ui/gear-kit/setup.sh <directory> | tail -n 1)
+```
+
+Headless Eevee needs Mesa's EGL, which the script installs when it is missing and the shell is root (`libegl1
+libegl-mesa0 libgl1-mesa-dri libgbm1`); without it Blender stops at "Couldn't open libEGL.so.1". The `EGL_BAD_MATCH`
+lines it prints after that are harmless. Run every script with `-I`.
+
 ## A rendered item
 
-1. **Model it in Blender 4.5**, with its front toward +X. Real-world proportions do not matter: the rig measures the
-   model and lights it in proportion. Only the mesh and its materials are read; anything else in the file is ignored by
-   the rig, so delete the camera, the light, helper meshes and any object that is hidden in render before you save.
+1. **Model it in Blender 5.3**, with its front toward +X. Real-world proportions do not matter: the rig measures the
+   model and lights it in proportion. Only meshes, curves and text, with their materials, are read; anything else in the
+   file is ignored by the rig, so delete the camera, the light, helper meshes and any object that is hidden in render
+   before you save. An object named `wearer` is not part of the item (see The mannequin, below).
 2. **Add an empty named `pivot`** where the item sits on a head: on the item's vertical axis (a cap's dome axis), at
-   the height of its band. The rig turns the item about the vertical axis through this point.
+   the height of its band. The rig turns the item about the vertical axis through this point. An object may be parented
+   to the pivot or not: it turns the same.
 3. **Save it as `model.blend`** in the item's folder. The repository ignores `.blend` files except
    `ui/gear/<key>/model.blend`.
 4. **Run the rig**, from `instances/divided-world/ui/gear/`:
@@ -38,9 +58,12 @@ cap where the player put it.
    blender -b -P rig.py -- baseball-cap --views front,three-quarter-right,three-quarter-left,side-right,side-left --default three-quarter-right
    ```
 
-   `--views` and `--default` are needed only the first time: afterward the rig reads them from the item's `views.json`.
-   It needs Blender 4.5 and nothing else (it uses Blender's own Python and numpy). Eevee renders on the CPU in about a
-   minute per view when there is no GPU.
+   `--views` and `--default` are needed only the first time: afterward the rig reads them from the item's `spec.json`
+   if it has one, else from its `views.json`. It needs Blender 5.3 and nothing else (it uses Blender's own Python and
+   numpy). With the environment above, it is `"$py" -I rig.py -- <key>` in place of `blender -b -P rig.py -- <key>`.
+   Eevee renders on the CPU in about a minute per view when there is no GPU, so render several items at once, in
+   separate processes. While working on a model, add `--preview <scratch folder>`: it renders at 768 pixels into that
+   folder and leaves the item's own as it was.
 5. **Look at the pictures**, then commit the model, the `.webp` files and `views.json` together.
 
 The rig builds its scene from nothing each time, so every item is lit alike: Eevee with the AgX view, a flat gray
@@ -88,6 +111,124 @@ has the details.
 with its pictures, because a render needs Blender and minutes of CPU, and two renders of one model are not the same
 bytes. So a change to a model is finished only when the item is rendered again and both are committed together. The
 guard, `tools/check-gear-art.mjs`, reads the pictures and `views.json` and never the model.
+
+## A scripted item
+
+A script can make an item's model. A **family** is one script, `../gear-kit/families/<family>.py`, that builds a set of
+items from parameters, and an item's `spec.json` says which and how:
+
+```json
+{
+  "family": "<family>",
+  "params": { "shape": "bucket-hat" },
+  "views": ["front", "three-quarter-left", "three-quarter-right", "side-left", "side-right"],
+  "default": "three-quarter-right",
+  "worn": "head"
+}
+```
+
+`params` is the family's own, and `worn` is `"head"`, `"neck"` or absent. A `dress` build keeps a `wearer` already in
+the model, whatever `worn` says now: it adds one only where `worn` is given and the model has none, so delete or change
+it by hand in Blender. A model made by hand can take the library's
+materials instead, with `dress` in place of `family`: `{ "dress": { "<object name>": "<material kind>" }, ... }`. A
+dressed object keeps its geometry and its present color. Dressed objects that shared a material and take one kind go on
+sharing one, so a color variant's `recolor` of one still turns the other; name every object that shares it. The kinds, and what each takes, are in
+`../gear-kit/materials.py`.
+
+Then, from the repository:
+
+```
+"$py" -I instances/divided-world/ui/gear-kit/build.py <key>          # writes model.blend and built.json
+"$py" -I instances/divided-world/ui/gear/rig.py -- <key>             # renders the views
+"$py" -I instances/divided-world/ui/gear-kit/sheet.py <out.png> <key>...   # a contact sheet, to judge by eye
+```
+
+The sheet shows each item on gray, on white, worn on a portrait, and in all its views. It is never committed. Commit
+`spec.json`, `model.blend`, `built.json`, the pictures and `views.json` together: a spec changed since its build is a
+stale item, which the record's guard (Task 1 of `docs/plans/2026-12-19-scripted-gear-plan.md`) fails the build for.
+
+### A family's contract
+
+A family is a module with `build(params, kit)`. It works in an empty file, makes its objects, adds an empty named
+`pivot`, and returns the objects that are the item. `kit` gives it `materials`, `mannequin` and `place`.
+
+- **The front is +X**, +Z is up, and +Y is the wearer's left.
+- **The pivot** is on the head's vertical axis, at the height the item is worn: a hat at `band`, glasses at `bridge`,
+  neckwear at `neck-front`. The sheet places a worn item by it.
+- **Sizes** fit the mannequin, whose head is about 1 scene unit round.
+- **Colors come from `materials`**, so the rig's `recolor` can turn them. A color variant names objects, so name them
+  for what they are.
+- **Small parts** are placed with `place.on` (below), never by arithmetic on the surface's shape.
+- **Keep it editable**: live modifiers are saved as they are. Curves and text are turned into meshes as the model is
+  saved, hidden ones too, with their own modifiers applied; one that would make no faces, or that another part's
+  modifier or constraint leans on, stops the build. Whatever an object leans on (a parent, a modifier's target, a
+  collection's objects, what a Geometry Nodes modifier reads) must be returned too: a part whose shape would change when
+  the model is saved stops the build.
+- **Return only what the rig reads**: meshes, curves, text and empties. A metaball, a NURBS surface, a light or any
+  other object stops the build, so turn one into a mesh first.
+- **A pom-pom** is `fuzz` on a roundish object with its origin at its middle. A family that wants a ragged outline adds
+  a Displace modifier with a fine Clouds texture (noise scale and strength each about a fifth of the radius).
+
+### The mannequin and `wearer`
+
+`kit.mannequin.build()` makes the one head every family fits its items to, with its neck, and an empty at each named
+place: `crown`, `band`, `brow`, `bridge`, `ear-left`, `ear-right` and `neck-front`. The dimensions are a table at the top
+of `../gear-kit/mannequin.py`. The mannequin is not part of the item.
+
+With `worn`, the builder saves a copy of it in the model as `wearer`: the head, or the head and neck. The rig draws
+`wearer` as a holdout, so wherever it is nearer than the item the picture is transparent. That is what cuts the far arm
+of a pair of glasses out from behind the lens, and the back of a hat out from under its brim. It is never counted in the
+item's size. Move or delete it by hand if a picture needs it.
+
+### Placing small parts
+
+`kit.place.on(part, surface, around, up, offset=0.0, wrap=False)` sets a part on a built surface: `around` degrees from
+the front toward +Y, and `up`, a fraction of the way from the surface's lowest point to its highest. It casts a ray from
+outside, puts the part's origin where it hits (plus `offset` along the normal), turns the part's +Z to the normal and its
++Y upward, and keeps its scale. So model a part about its own origin with +Z as its outward side. `wrap=True` bends a
+flat detail (a label, a patch) onto the surface with a Shrinkwrap; give it enough vertices to bend. The surface must
+be one the family returns, so `wrap` onto the mannequin's head or neck is refused. A mirrored part (a negative scale)
+stays mirrored, with its +Z still outward.
+
+A wrapped part stands `offset` off the surface (at least 0.3% of the surface's height), in scene units. That holds at
+any even scale, mirrored or not. A Shrinkwrap's offset is in the part's own units, so on a part scaled unevenly the lift
+may come out wrong: scale such a part's mesh instead. The guard below judges the lift where the Shrinkwrap lays the
+part's vertices, so a wrong one stops the build.
+
+The builder runs `place.check` before it writes: a part more than 0.5% of the item's size from its surface, or more than
+5 degrees off its normal, stops the build, which names the part. Where flat faces meet, the normal of any of them will
+do. It reads the surface as it renders, with all its modifiers at their render settings, whatever the viewport shows, so
+a surface moved or changed after a part was placed on it is caught. (The one thing it can't reach is a Geometry Nodes
+"Is Viewport" switch.)
+
+The builder runs that guard over what it is about to save, so a part placed on an object the family did not return stops
+the build. The exception is the mannequin's own head and neck (an earpiece on an ear): such a part is checked against
+the mannequin as built, and its record says `mannequin:head`, since the model holds only the `wearer`.
+
+### Testing a change to the kit or the rig
+
+Nothing in the build runs Blender, so run these by hand, from `../gear-kit/`, after a change to the kit or to `rig.py`:
+
+```
+"$py" -I test_place.py     # the placement guard
+"$py" -I test_build.py     # the builder
+"$py" -I test_rig.py       # the rig: what it measures, what a preview writes, the wearer and the pivot
+```
+
+Each prints PASS or FAIL for each case and exits 1 on a failure. They write nothing into `ui/gear`.
+
+## Handing a model to the owner
+
+`built.json` records the sha256 of the spec and of the model the builder wrote. A model whose bytes differ from that
+record was changed by hand: nothing else marks it. The builder refuses to overwrite it, naming it, unless given
+`--force`; the rig renders it as any other; and the record's guard lists it without failing. From then it is the owner's,
+and takes no later change of its family.
+
+To tweak an item: open its `model.blend` in Blender 5.3 from the pull request's branch, change it, save, and push it to
+the same branch (or hand it to the session to commit). Then render it again, with the rig, and commit the pictures with
+it. To throw a tweak away and build from the spec again: for a family item, run the builder with `--force`. A `dress`
+item is built from its own `model.blend`, so `--force` keeps a change to its geometry; restore the earlier `model.blend`
+from git first (`git checkout <commit> -- <item folder>/model.blend`), then build.
 
 ## Color variants
 

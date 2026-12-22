@@ -38,6 +38,8 @@ import fanSite from './themes/fan-site.css?url';
 import fanSitePreview from './themes/fan-site.css?preview';
 import coinUrl from './icon/coin.svg?url';
 import cardBackCanvas from './card-back/art.webp?url';
+import cardBackCanvas324 from './card-back/art-324.webp?url';
+import cardBackCanvas648 from './card-back/art-648.webp?url';
 import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
@@ -365,7 +367,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   trophies: trophiesUi,
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */
   /* The back's picture holds the coin, raised and glowing; the mark is still given, for a back drawn without it. */
-  cardBack: { mark: coinUrl, canvas: cardBackCanvas },
+  cardBack: { mark: coinUrl, canvas: cardBackCanvas, canvasSet: [{ src: cardBackCanvas324, width: 324 }, { src: cardBackCanvas648, width: 648 }] },
   throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,

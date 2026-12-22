@@ -2,6 +2,8 @@
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import stickAroundCanvas from './art.webp?url';
+import stickAroundCanvas324 from './art-324.webp?url';
+import stickAroundCanvas648 from './art-648.webp?url';
 import stickAroundMark from './mark.svg?url';
 import stickAroundArt from './art.json';
 
@@ -15,7 +17,7 @@ export const ui: CardUi = {
   key: 'stick-around',
   Effect: StickAroundEffect,
   takeover: true,
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: stickAroundCanvas, mark: stickAroundMark, credit: stickAroundArt.credit, tagline: 'Hold a reader on a post.' },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: stickAroundCanvas, canvasSet: [{ src: stickAroundCanvas324, width: 324 }, { src: stickAroundCanvas648, width: 648 }], mark: stickAroundMark, credit: stickAroundArt.credit, tagline: 'Hold a reader on a post.' },
   summary: 'Holds a reader on a post until they check off a sentence, or break free.',
   status: 'Holding you on this post',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

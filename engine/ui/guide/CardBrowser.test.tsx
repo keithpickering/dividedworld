@@ -98,6 +98,17 @@ describe('the query is written in place of the address', () => {
     expect(window.history.length).toBe(before);
   });
 
+  test.each(['Type', 'Rarity'])('a %s chip pressed after a search keeps the search, and a second press lets the chip go', async (group) => {
+    open('?q=card');
+    const chip = within(await screen.findByRole('group', { name: group })).getAllByRole('button')[0]!;
+    await userEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect([...new URLSearchParams(window.location.search).keys()]).toHaveLength(2));
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('card');
+    await userEvent.click(chip);
+    await waitFor(() => expect(window.location.search).toBe('?q=card'));
+  });
+
   test('a query that names a flavor the cards do not have is dropped, and the page shows every card', async () => {
     open('?flavor=nonsense&kind=nope');
     await screen.findByRole('list', { name: 'The cards' });

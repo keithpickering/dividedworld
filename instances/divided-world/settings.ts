@@ -167,6 +167,9 @@ export const defaults: Settings = deepFreeze<Settings>({
     // (`seed_setting`, 0355), so the fifteen-minute rounds reach a tuned instance only when an admin sets this there.
     // A once-a-day cron still loses no pick: one kept past its day is written in the next round.
     chatterCron: '*/15 * * * *',
+    // The staff loop's design (docs/plans/2026-12-21-staff-loop-design.md, section 1): a reply to a post that sits on one staff post is kept half the time,
+    // on two a quarter, and so on. A first guess, tuned from play.
+    backoff: { keep: 0.5 },
   },
   /**
    * The Mod Bots (the Mod Bots design): a Mod holds at most three moves the Boss hands it and sets a rule for at most a week; a visit lasts two to twelve

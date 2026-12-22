@@ -50,7 +50,7 @@ const mine = (id: string, name: string): MyCharacter => ({
 let heldCards: readonly { card: string; held: number }[] = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }];
 afterEach(() => { heldCards = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }]; });
 
-function setup(page = <p>page</p>) {
+function setup(page = <p>page</p>, moreCards: readonly unknown[] = []) {
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
@@ -76,6 +76,7 @@ function setup(page = <p>page</p>) {
       cards: [
         { key: 'whoops', name: 'Whoops!', alignment: 'salty', rarity: 'common', playPrice: () => 0 },
         { key: 'stick-around', name: 'Stick Around', alignment: 'sweet', rarity: 'common', playPrice: () => 0 },
+        ...moreCards,
       ],
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
@@ -889,5 +890,78 @@ describe('the hand on the Phone board', () => {
     expect(playing).toHaveTextContent('Playing · Stick Around');
     await userEvent.click(playing);
     expect(await handButton()).toBeInTheDocument();
+  });
+});
+
+/* A third card used another way, so the strip has a Type group as well as a Flavor one, and Sweet with that type matches nothing. */
+describe('the hand\'s chips and the HUD\'s focus', () => {
+  const holding = async (moreCards: readonly unknown[] = [{ key: 'keeper', name: 'Keeper', alignment: 'salty', rarity: 'common', play: 'use', playPrice: () => 0 }]) => {
+    heldCards = [{ card: 'whoops', held: 1 }, { card: 'stick-around', held: 1 }, { card: 'keeper', held: 1 }];
+    setup(<p>page</p>, moreCards);
+    return screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+  };
+  const chip = (name: string) => within(screen.getByRole('group', { name: 'Filter your hand' })).getByRole('button', { name });
+  const keys = () => [...document.querySelectorAll('li.kb-hand-card')].map((li) => li.getAttribute('data-kb-card'));
+
+  test.each(['Main', 'phone'])('on the %s layout a hand that opens matching nothing gives Show every card the focus', async (layout) => {
+    if (layout === 'phone') phone();
+    const button = await holding();
+    await userEvent.click(button);
+    await userEvent.click(chip('Sweet'));
+    const types = within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button');
+    await userEvent.click(types.at(-1)!);
+    expect(keys()).toEqual([]);
+    await userEvent.keyboard('{Escape}');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await userEvent.click(screen.getByRole('button', { name: /^Hand, 3 postcards/u }));
+    const show = screen.getByRole('button', { name: 'Show every card' });
+    expect(show).toHaveFocus();
+    /* The page behind the hand is not scrolled for it. */
+    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === show)).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
+  });
+
+  test('the armed card put back while a chip leaves it out takes the focus to the first card drawn', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    await userEvent.click(card(/^Whoops!/u));
+    await userEvent.click(screen.getByRole('button', { name: /^Hand, 3 postcards/u }));
+    await userEvent.click(chip('Sweet'));
+    expect(keys()).toContain('whoops');
+    card(/^Whoops!/u).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(keys()).toEqual(['stick-around']);
+    expect(card(STICK)).toHaveFocus();
+  });
+
+  test('on the Main layout Shift+Tab from a chip goes to the chip before it', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    const chips = within(screen.getByRole('group', { name: 'Filter your hand' })).getAllByRole('button');
+    chips[1]!.focus();
+    await userEvent.tab({ shift: true });
+    expect(chips[0]).toHaveFocus();
+  });
+
+  /* A press on the strip's words or the pane's lands on nothing that takes focus, so the browser gives it to the drawer. */
+  test('on the Main layout Shift+Tab from the drawer itself goes to the last card, or to Show every card, and not to the page', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    const drawer = screen.getByRole('dialog', { name: 'Your hand' });
+    await userEvent.click(within(drawer).getByText('Type'));
+    expect(drawer).toHaveFocus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await userEvent.tab({ shift: true });
+    const last = [...document.querySelectorAll('li.kb-hand-card > button')].at(-1);
+    expect(last).toHaveFocus();
+    /* The page behind the hand is not scrolled for it. */
+    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === last)).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
+    await userEvent.click(chip('Sweet'));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button').at(-1)!);
+    await userEvent.click(screen.getByText('No card in your hand matches.'));
+    expect(drawer).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus();
   });
 });
