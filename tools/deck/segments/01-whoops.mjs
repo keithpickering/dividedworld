@@ -215,8 +215,8 @@ export async function take(deck) {
   await until('the reader has scrubbed until no ink lies on any word', READ, 1);
   /* The hand drifts off the words, which stand clear. */
   await point(deck, { x: box.x + box.w + 60, y: words.y + 190 }, 0.9, 26);
-  /* The foam over them pops. */
-  await deck.run(1.0);
+  /* The foam over them pops: the last of it is gone about 2.5 s after the hand leaves (by eye, on the film of 1263a62). */
+  await deck.run(2.8);
   deck.still('the words come back');
   await endTake(deck, 1.8);
 }
