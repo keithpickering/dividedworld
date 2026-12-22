@@ -407,11 +407,14 @@ export const middleOf = (deck, seq, selector) => deck.cam.evaluate(`(() => { con
 /** The radius of the landing's flood, in px: 0 until the hit, null where no landing is drawn. */
 const FLOOD = `(() => { const f = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); if (!f) return null; return parseFloat(/circle\\(([\\d.]+)px/.exec(getComputedStyle(f).clipPath)?.[1] ?? '0'); })()`;
 
+/** Whether the landing's cover has shut: the flood's opening has run to its end (Landing.tsx shuts the cover as its circle reaches the row's farthest corner), or there is no flood. */
+const SHUT = `(() => { const f = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); return !f || f.getAnimations().every((a) => (a.effect?.getComputedTiming().progress ?? 1) >= 1); })()`;
+
 /**
  * Films a landing that floods the post: to the hit, where the label `label` goes in and the flood is asserted to be opening; a quarter second, stilled
  * as `still`; then on, at most 3 s, until the landing has gone, which is asserted.
  *
- * `asWas` is the post as it was: an expression that holds on every frame from the throw until the cover has shut, the frame the flood stops growing,
+ * `asWas` is the post as it was: an expression that holds on every frame from the throw until the cover has shut, the frame the flood's opening ends,
  * since a landing's cover shuts on the post as it was and opens on it as it is (docs/plans/2026-12-16-play-landing-design.md, section 2).
  * @param {any} deck @param {string} key @param {{ label: string, still: string, asWas?: { what: string, js: string } }} options
  */
@@ -428,13 +431,10 @@ export async function floodLanded(deck, key, { label, still, asWas }) {
   deck.assert(`the card hits the post: the landing's flood is opening (radius ${radius}px)`, radius > 0);
   if (asWas) {
     await holds();
-    let was = radius;
     for (;;) {
-      if (deck.t - hit > 1) throw new Error(`the landing's cover never shut on post "${key}": its flood was still growing 1 s after the hit (radius ${was}px)`);
+      if (deck.t - hit > 1) throw new Error(`the landing's cover never shut on post "${key}": its flood was still opening 1 s after the hit`);
       await deck.frame();
-      const now = await deck.cam.evaluate(FLOOD);
-      if (now === null || now <= was) break;
-      was = now;
+      if (await deck.cam.evaluate(SHUT)) break;
       await holds();
     }
     deck.assert(`${asWas.what} until the cover shut (${frames} frames, to ${deck.t.toFixed(3)} s)`, true);

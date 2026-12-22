@@ -128,28 +128,30 @@ test('floodLanded fails where no flood opens at the hit', async () => {
   await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat' }), /flood is opening/);
 });
 
-test("floodLanded's `asWas` holds on every frame until the cover has shut (the flood stops growing), and the beat is stilled 0.25 s after the hit as before", async () => {
+/** A page whose flood's opening animation is finished (the cover shut) on the answers `shut` gives, one a frame. */
+const shutAnswers = (shut, asWas = () => true) => (js) => (js.includes('kb-landing-flood') && js.includes('getComputedTiming') ? shut.shift() ?? true : js === 'ASWAS' ? asWas() : undefined);
+
+test("floodLanded's `asWas` holds on every frame until the cover has shut (the flood's opening has finished), and the beat is stilled 0.25 s after the hit as before", async () => {
   const checked = [];
-  const { deck, log } = pageDeck({ floods: [120, 400, 900, 900, 900], seen: (js, t) => { if (js === 'ASWAS') checked.push(t); } });
+  const { deck, log } = pageDeck({ floods: [120, 900, 900], answer: shutAnswers([false, false, true]), seen: (js, t) => { if (js === 'ASWAS') checked.push(t); } });
   await floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'the byline is the author\'s', js: 'ASWAS' } });
-  /* At the hit (120), and on the two frames the flood still grew (400, 900); not on the frame it held (900 again), when the cover is shut. */
+  /* At the hit, and on the two frames the flood was still opening; not on the frame it had shut, when the post may show the play. */
   assert.equal(checked.length, 3);
   const held = log.find((l) => l[0] === 'assert' && /until the cover shut/.test(l[1]));
   assert.ok(held && held[2] === true, 'the hold is asserted');
   assert.match(held[1], /the byline is the author's/);
   assert.deepEqual(log.filter((l) => l[0] === 'still').map((l) => l[1]), ['the beat']);
-  const stillAt = log.findIndex((l) => l[0] === 'still');
-  assert.ok(stillAt > log.indexOf(held), 'the still comes after the cover has shut');
+  assert.ok(log.findIndex((l) => l[0] === 'still') > log.indexOf(held), 'the still comes after the cover has shut');
 });
 
 test("floodLanded fails, naming `asWas`, where the change is on the page before the cover shuts", async () => {
   let n = 0;
-  const { deck } = pageDeck({ floods: [120, 400, 900, 900], answer: (js) => (js === 'ASWAS' ? ++n < 2 : undefined) });
+  const { deck } = pageDeck({ floods: [120, 900, 900], answer: shutAnswers([false, false, true], () => ++n < 2) });
   await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'the byline is the author\'s', js: 'ASWAS' } }), /the byline is the author's/);
 });
 
-test("floodLanded fails where the cover never shuts (the flood grows for more than 1 s)", async () => {
-  const { deck } = pageDeck({ floods: Array.from({ length: 80 }, (_, i) => 100 + i) });
+test("floodLanded fails where the cover never shuts (the flood still opening 1 s after the hit)", async () => {
+  const { deck } = pageDeck({ floods: [120], answer: shutAnswers(Array.from({ length: 200 }, () => false)) });
   await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'x', js: 'ASWAS' } }), /cover never shut/);
 });
 
