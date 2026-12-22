@@ -326,3 +326,31 @@ test('after the freeze, pointer events one frame apart are one frame apart on th
     }
   } finally { await cam.close(); }
 });
+
+/* A frame drawn before the film starts that nobody films asks for no display update: with the haze's WebGL canvases on a software renderer, such a frame's display update was never
+ * acknowledged in the Hot Debate look (#2218), and nothing is read from it. Every filmed frame, and every frame once the film's time is frozen, asks for one. */
+test('a frame nobody films, before the film starts, asks for no display update; every other frame does', async () => {
+  const asked = [];
+  let onMessage;
+  const emit = (msg) => queueMicrotask(() => onMessage({ data: JSON.stringify(msg) }));
+  const ws = {
+    addEventListener: (type, l) => { if (type === 'message') onMessage = l; },
+    send(text) {
+      const { id, method, params, sessionId } = JSON.parse(text);
+      if (method === 'HeadlessExperimental.beginFrame') asked.push(params.noDisplayUpdates);
+      const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
+      emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
+      if (params.policy === 'advance') emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+    },
+  };
+  const cam = await openCamera({ url: 'about:blank', launch: async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile: mkdtempSync(join(tmpdir(), 'kb-ndu-')) }) });
+  await cam.frame(false);
+  await cam.frame(true);
+  assert.deepEqual(asked.splice(0), [true, false]);
+  await cam.freeze();
+  asked.length = 0;
+  await cam.frame(false);
+  await cam.frame(true);
+  assert.deepEqual(asked, [false, false]);
+  await cam.close();
+});
