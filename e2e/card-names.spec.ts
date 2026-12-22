@@ -34,7 +34,8 @@ const names = (page: Page) => page.locator('[data-drawn]').evaluateAll((cards): 
     const style = getComputedStyle(name);
     const box = name.getBoundingClientRect();
     ctx.font = `1000px ${style.fontFamily}`;
-    const scale = parseFloat(style.fontSize) / 1000;
+    /* A zoomed face's boxes are read as drawn and its type size as laid out. */
+    const scale = (parseFloat(style.fontSize) / 1000) * name.currentCSSZoom;
     const wrapped = [...name.querySelectorAll<HTMLElement>('.kb-postcard-name-line')];
     const ink = (wrapped.length > 0 ? wrapped : [name]).map((line) => {
       const said = ctx.measureText(line.textContent!.trim().toUpperCase());
@@ -71,18 +72,12 @@ for (const [board, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
 
     test('every card\'s name shows whole, on its plate, at every size', async ({ page }) => {
       const all = await names(page);
-      for (const size of ['slot, 86px', 'phone, 104px']) expect(all.filter((n) => n.lines === 2 && n.id.endsWith(size)).length, `names on two lines at the ${size}`).toBeGreaterThan(0);
+      for (const size of ['slot, 86px', 'slot, 86px at 0.58', 'slot, 86px at 0.8', 'phone, 104px']) expect(all.filter((n) => n.lines === 2 && n.id.endsWith(size)).length, `names on two lines at the ${size}`).toBeGreaterThan(0);
       const faults = all.flatMap((n) => [
         ...(Math.max(...n.clipped) > 0 ? [`${n.id}: clipped by ${Math.max(...n.clipped).toFixed(2)}px`] : []),
         ...(Math.max(...n.past) > (PAST_PLATE[n.width] ?? 0) ? [`${n.id}: past its plate by ${Math.max(...n.past).toFixed(2)}px`] : []),
       ]);
       expect(faults).toEqual([]);
-    });
-
-    test('a name on two lines sits in the middle of its plate at the slot and the phone', async ({ page }) => {
-      const two = (await names(page)).filter((n) => n.lines === 2 && (n.width === 86 || n.width === 104));
-      expect(two.length).toBeGreaterThan(0);
-      for (const n of two) expect(Math.abs(n.past[0] - n.past[1]), `${n.id}: the room above and below`).toBeLessThan(1);
     });
 
     test('the room past the line moves no name: a name on one line stands where it would without it', async ({ page }) => {

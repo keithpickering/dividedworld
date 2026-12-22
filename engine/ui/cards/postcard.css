@@ -262,9 +262,9 @@ button.kb-postcard {
 .kb-postcard[data-size='slot'][data-lines='2'] .kb-postcard-name { font-size: max(7px, min(13cqw, calc(165cqw / var(--kb-name-chars, 8)))); }
 .kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-plate { height: 22cqw; }
 .kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-name { font-size: max(7px, min(11cqw, calc(165cqw / var(--kb-name-chars, 8)))); }
-/* Two lines nearly fill their plate, and their capitals sit high in it, so they are let down to its middle: by a fifth of what the type stands over its
-   7px floor, 0.9px at the phone, and by nothing at the floor, where a face drawn that small has no room under its lines. */
-.kb-postcard[data-lines='2'] .kb-postcard-name { position: relative; top: calc((1em - 7px) * 0.2); }
+/* At the phone the first line's capitals would stand on the plate's top edge, with the room all under the second: both are let down half a pixel, and no more,
+   since a baseline is rounded to a whole pixel and a zoomed card's falls lower. The slot's stand clear without it. */
+.kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-name { position: relative; top: 0.04em; }
 .kb-postcard-name-line { display: block; white-space: nowrap; }
 
 /* The text plate, chamfered at two corners by the glass's cut. */

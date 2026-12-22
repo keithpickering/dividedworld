@@ -12,10 +12,14 @@ import { ART_WIDTH } from '../engine/ui/trading/names.tsx';
 /** The width Present For You's gift picker draws a slot's face at (3rem, instances/divided-world/ui/present-for-you/present.css). */
 const GIFT_TILE = 48;
 
-/** The four sizes at their own widths, and the slot's face at the smaller ones it is drawn at: the Trading Post's and the gift picker's. */
-const DRAWN: readonly { readonly size: PostcardSize; readonly width: number }[] = [
+/** What the Vending Machine zooms a slot's face by, on the Main board and on the Phone board (`--kb-slot-scale`, engine/ui/vending/vending.css). */
+const MACHINE = [0.58, 0.8];
+
+/** The four sizes at their own widths, and the slot's face as it is also drawn: at the Trading Post's and the gift picker's smaller widths, and zoomed in the machine. */
+const DRAWN: readonly { readonly size: PostcardSize; readonly width: number; readonly zoom?: number }[] = [
   ...(Object.keys(SIZES) as PostcardSize[]).map((size) => ({ size, width: SIZES[size] })),
   ...[...Object.values(ART_WIDTH), GIFT_TILE].map((width) => ({ size: 'slot' as const, width })),
+  ...MACHINE.map((zoom) => ({ size: 'slot' as const, width: SIZES.slot, zoom })),
 ];
 
 function Names() {
@@ -24,7 +28,7 @@ function Names() {
     <div style={{ display: 'grid', gap: 'var(--kb-glass-space-m)', padding: 'var(--kb-glass-space-m)' }}>
       {facesOf(instance.cards, ui.cards, instance.settings, ui.copy.cardKinds).map((face) => (
         <div key={face.key} style={{ display: 'flex', alignItems: 'flex-end', flexWrap: 'wrap', gap: 'var(--kb-glass-space-m)' }}>
-          {DRAWN.map(({ size, width }) => <Postcard key={`${size}-${width}`} face={face} size={size} width={width} role="img" aria-label={`${face.name}, ${size}, ${width}px`} data-drawn={`${size} ${width}`} />)}
+          {DRAWN.map(({ size, width, zoom = 1 }) => <Postcard key={`${size}-${width}-${zoom}`} face={face} size={size} width={width} style={{ zoom }} role="img" aria-label={`${face.name}, ${size}, ${width}px${zoom === 1 ? '' : ` at ${zoom}`}`} data-drawn={`${size} ${width}`} />)}
         </div>
       ))}
     </div>
