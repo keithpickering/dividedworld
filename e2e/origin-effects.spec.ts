@@ -6,6 +6,7 @@ import { inflateSync } from 'node:zlib';
 import { violations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
 import { withSeeds } from './seeds.ts';
+import { frameArea } from './framed.ts';
 import { borderBox, centerOf, padBox, SIDES, sampleHeads, slogTyped, type Rect } from './boxes.ts';
 import { settled, settledPost, smokeDrawn } from './settled.ts';
 import { throttle } from './throttle.ts';
@@ -1528,6 +1529,9 @@ test('33. curtains-over-chair: the box is as tall a second after the curtain ope
  */
 test("33b. fold-landed: the plate says it is the moment, and the bar is drawn from the moment's play", async ({ page }) => {
   await openBox(page, 'fold-landed');
+  /* The box is brought up the screen, as a reader who looks at it has it. The moment's play lands, and its row then shuts, only once the post is framed (engine/ui/cards/framed.ts), and where the story
+   * opens, the row at its full height runs under the HUD: it was framed only if it was first measured in the opening frames of its swing, a few px tall, and otherwise it waited for a scroll (#2142). */
+  await frameArea(box(page));
   if (POISON === 'origin-row') await page.addStyleTag({ content: '.kb-origin .kb-fold-bar { display: none !important; }' });
   await expect(box(page).getByRole('group', { name: /^As it landed/u }), 'the plate says it is the moment').toBeVisible();
   await expect(band(page)).not.toContainText(/as it landed/iu);

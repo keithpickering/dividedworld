@@ -1,1 +1,3 @@
 # Amendments
+01 supabase/tests/0505-report-visit-opened.acceptance.sql (Task 2): renumbered from 0506 because main's newest migration is 0504 (0504_list_faces.sql) and this PR no longer waits for #1978, which held 0504 and 0505; only the number in the file's name changes, and the test's text, which names no number, is unchanged.
+02 supabase/tests/0505-report-visit-opened.holds.acceptance.sql (Task 2): renumbered from 0506 because main's newest migration is 0504 (0504_list_faces.sql) and this PR no longer waits for #1978, which held 0504 and 0505; only the number in the file's name changes, and the test's text, which names no number, is unchanged.
