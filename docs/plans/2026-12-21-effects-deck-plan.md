@@ -390,7 +390,9 @@ Spec:
 - **The seats.** Every `seat` is a `FILM_CAST` key, and every post marked `real: false` has an `author` that is a
   `FILM_CAST` key.
 - **The pile-up.** Its `cards` are exactly `graffiti`, `whoops`, `steel-chair`, `feelin-fab`, `autocorrect`,
-  `hot-box`, `its-curtains` and `tune-it-out`: eight, no more than `instance.settings.postEffects`. Its `alternates` are
+  `its-curtains` and `tune-it-out`: seven, no more than `instance.settings.postEffects`. (Owner's answer to #2301,
+  2026-12-22: Hot Box leaves the pile-up, which it had been the eighth card of, since its smoke rolls back over the
+  later clears; it has its own segment. Amendment 01 of the pack.) Its `alternates` are
   `{ card: 'below-the-fold', replaces: 'its-curtains' }` and `{ card: 'adflock', replaces: 'tune-it-out' }`.
 - **AdFlock.** The `adflock` segment's `examples` include `wiggler`.
 - The last two entries are the pile-up and `{ id: 'end' }`, and they hold no fields beyond those named.
@@ -476,12 +478,16 @@ Acceptance: by eye: the owner looks at each take's three stills and watches the 
 Model: sonnet
 PR: 15, after 10
 
-- `tools/deck/segments/pile-up.mjs`: lands the eight cards on one post, one after another, each with its landing, and
+- `tools/deck/segments/pile-up.mjs`: lands the seven cards on one post, one after another, each with its landing, and
   asserts each layer as it lands in the order the effect bands draw it. The reader clears them: the covers from the
-  outermost in `rowOrder`'s order (Tune It Out's dials, It's Curtains' press, Hot Box's wave), then Whoops!'s scrub,
-  then Autocorrect's peek. The look changes in place (`look(key, mode)`) on the frame each layer clears, through all
-  seven in the sheet's order of first appearance. No label. If the engine refuses one of the eight, the alternate that
-  replaces it is used, and the take's JSON says which.
+  outermost in `rowOrder`'s order (Tune It Out's dials, It's Curtains' press), then Whoops!'s scrub, then Graffiti's
+  scrub, then Autocorrect's peek. The look changes in place (`look(key, mode)`) as the last card lands and on the frame
+  each layer clears, through all seven in the sheet's order of first appearance. The scrubs are kept short, by a
+  faster, wider hand or a cut inside each, so the take runs about 45 to 50 s. No label. If the engine refuses one of
+  the seven, the alternate that replaces it is used, and the take's JSON says which.
+- Owner's answers (2026-12-22, PR #2216): to #2301, Hot Box leaves the pile-up, whose smoke rolled back over the later
+  clears and hid them; to #2300, Graffiti's scrub is a clear, the engine's own way out for a reader; the look changing
+  as the last card lands makes the seventh look. The end card is approved as filmed.
 - `tools/deck/segments/end.mjs`: `view=end`, held 4 s, the haze moving.
 
 Acceptance: by eye: the owner watches the pile-up and the end card
