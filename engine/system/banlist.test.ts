@@ -140,6 +140,9 @@ test('a play\'s ban prompt says who, how many days, the card, the other side and
   assert.match(p.system, /do not repeat/);
   assert.match(p.system, /\{banned\}/);
   assert.ok(!p.system.includes(READ_WORDS));
+  assert.match(p.system, /A match between two characters, started by a card played on a post, is over/);
+  assert.ok(p.system.endsWith('as you would on the boards.\n\nAnswer only in the structure you are asked for.'), 'nothing stands where the words about the posts would');
+  assert.deepEqual(p.message.split('\n\n').map((x) => x.split(' ').slice(0, 2).join(' ')), ['The board:', 'Bob (they/them)', 'Write your'], 'the board, the ban and the ask, and nothing where the thread would be');
   // A read handed in beside a duel is not shown either.
   assert.doesNotMatch(banEntryPrompt(played({ read })).message, /Odyssey/);
 });
@@ -164,4 +167,6 @@ test('a ban with no duel and no rule is a programmer\'s error, and nothing is pr
 test('the old voice\'s document of a play\'s ban with no post is the heading, the note and the poster\'s name', () => {
   const c = banEntryCompletion({ name: 'Mod One', board: 'Games', title: null, read: null, limits: input().limits, fit: ROOMY, banned: 'Bob', days: 1, duel });
   assert.deepEqual(c, { prompt: 'Welcome to the Message Boards - Thread View\nBoard: Games\n[Moderator action: Bob banned for 1 day by the card "Face Off", against Birch]\nMod One:', stop: ['\n'] });
+  const titled = banEntryCompletion({ name: 'Mod One', board: 'Games', title: 'Best Mario game?', read: null, limits: input().limits, fit: ROOMY, banned: 'Bob', days: 1, duel });
+  assert.match(titled.prompt, /\nBoard: Games\nThread: "Best Mario game\?"\n\[Moderator action/);
 });

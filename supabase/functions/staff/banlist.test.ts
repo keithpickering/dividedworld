@@ -7,6 +7,7 @@ import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
 import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -184,6 +185,7 @@ test('a failed read pays the stock with the reason; a post the read does not hol
   assert.equal(m.chats.length, 0);
   assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: null, source: 'stock' }]);
   assert.match(out.status === 'ok' ? out.entries[0]!.why! : '', /^the read failed: /);
+  assert.deepEqual(out.status === 'ok' && out.entries[0]!.trims, []);
   // The read answers, but without the post that tipped the bar: the stock too, and no call is billed for a post the model did not see.
   const e = fakeDb({ omitsJudged: true });
   const n = fakeModels();
@@ -319,4 +321,50 @@ test('a ladder ban whose Mod is now the Boss still gets stock', async () => {
   await run(d, m);
   assert.equal(m.chats.length, 0);
   assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: null, source: 'stock' }]);
+});
+
+/** The fake database with some functions answered otherwise. */
+const answering = (d: ReturnType<typeof fakeDb>, by: Record<string, () => unknown>): ReturnType<typeof fakeDb> => ({
+  ...d, db: { rpc: async <T>(fn: string, args: Record<string, unknown>) => (by[fn] ? by[fn]!() as T : d.db.rpc<T>(fn, args)) },
+});
+
+test('a read that fails in transport stops the run, and is not paid from stock', async () => {
+  const d = answering(fakeDb(), { pool_read: () => { throw new TransportError('no answer'); } });
+  await assert.rejects(run(d, fakeModels()), TransportError);
+  assert.equal(d.count('post_ban_entry'), 0);
+});
+
+test('two bans on one board look its rules up once', async () => {
+  const d = fakeDb({ pending: [pend(B1, P1), pend(B2, P2)] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.equal(m.chats.length, 2);
+  assert.equal(d.count('rules_in_force'), 1);
+});
+
+test('a board with no premise is named alone', async () => {
+  const d = fakeDb({ pending: [{ ...pend(B1, P1), board_premise: null } as unknown as ReturnType<typeof pend>] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.match(m.chats[0]!.messages[0]!.content, /^The board: Games\. ?\n/);
+});
+
+test('a character the Mod remembers and no face is found for is "a character"', async () => {
+  const d = answering(fakeDb(), {
+    staff_memory_latest: () => ({ hobby: { name: 'Chess', since: '2026-10-01T00:00:00Z', from: 'a book' }, opinions: [{ character: WALUIGI, score: -3, note: 'Loud.' }], grudges: [], realWorld: [], marks: [] }),
+    character_faces: () => ({}),
+  });
+  const m = fakeModels();
+  await run(d, m);
+  assert.match(m.chats[0]!.system, /a character[^\n]*Loud\./);
+});
+
+test('an old voice\'s document leaves room in the window for its line', async () => {
+  const world: Instance = { ...oldVoice, settings: { ...oldVoice.settings, oldVoiceWindow: 400, oldVoicePromptFloor: 100 } };
+  const m = fakeModels(() => ' Gone.');
+  const post = (seq: number, act: string) => ({ act, seq, at: '2026-11-04T09:00:00.000Z', author: `bob-${seq}`, name: `Bob ${seq}`, pronouns: null, body: 'Odyssey is the best one there is. '.repeat(4), replyTo: null, quotes: [] });
+  const posts = [...Array.from({ length: 12 }, (_, n) => post(n + 1, `ffffffff-ffff-4fff-8fff-ffffffffff${String(n + 10)}`)), post(13, P1)];
+  await run(answering(fakeDb(), { pool_read: () => ({ title: 'Best Mario game?', self: null, posts }) }), m, world);
+  const req = m.completes[0]!;
+  assert.ok(tokenCounter(world.settings.oldVoiceTokenizer)(req.prompt) + req.maxTokens! <= 400, req.prompt);
 });
