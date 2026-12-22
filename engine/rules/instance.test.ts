@@ -2077,7 +2077,8 @@ test('a duel is a cast card that reaches a character alone, with its two day cou
   assert.deepEqual(bad({ play: 'use' }), ['card "splat" has a duel, and only a cast card does']);
   for (const reaches of [undefined, ['post'], ['post', 'character']]) assert.deepEqual(bad({ reaches }), ['card "splat" has a duel, and a duel reaches a character alone'], String(reaches));
   assert.deepEqual(bad({ stack: 2 }), ['card "splat" has a duel and a stack of 2; a duel has a stack of 1']);
-  assert.deepEqual(bad({ stack: 0 }), [], 'a stack that is no whole number of at least 1 has its own problem');
+  assert.deepEqual(bad({ stack: 2.5 }), ['card "splat" has a duel and a stack of 2.5; a duel has a stack of 1'], 'any stack above 1');
+  assert.deepEqual(bad({ stack: 0 }), [], 'a stack below 1 has its own problem');
   const held: [string, Record<string, unknown>][] = [
     ['scoresAs', { scoresAs: true }], ['a skim', { skim: { share: 0.1 } }], ['a gimmick', { gimmick: { kind: 'earn', by: 1.2 } }], ['a discipline', { discipline: { kind: 'unban' } }],
     ['cuts', { cuts: { upTo: 'common' } }], ['writes', { writes: true }], ['replies', { replies: true }], ['keeps', { keeps: true }], ['needsMessage', { needsMessage: 'say why' }],

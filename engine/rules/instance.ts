@@ -1109,8 +1109,8 @@ function duelProblems(c: CardRules, who: string, play: string): string[] {
     const days = (d as Record<string, unknown>)[field];
     if (!(isWhole(days, 1) && (days as number) <= 365)) out.push(`${who} has a duel with ${field} of ${JSON.stringify(days) ?? 'none'}; ${field} is a whole number from 1 to 365`);
   }
-  // A stack that is no whole number of at least 1 has its own problem.
-  if (isWhole(c.stack, 2)) out.push(`${who} has a duel and a stack of ${JSON.stringify(c.stack)}; a duel has a stack of 1`);
+  // A stack below 1 has its own problem.
+  if (c.stack !== undefined && c.stack > 1) out.push(`${who} has a duel and a stack of ${JSON.stringify(c.stack)}; a duel has a stack of 1`);
   for (const [field, said] of NOT_WITH_DUEL) if (c[field] !== undefined) out.push(`${who} has a duel and ${said}; a duel has no other effect`);
   return out;
 }
