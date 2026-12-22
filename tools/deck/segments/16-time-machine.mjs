@@ -54,8 +54,9 @@ export async function take(deck) {
 
   /* --- the landing, the rewind, the frame ---------------------------------------------------------------------------------------------------------------- */
   const thrown = deck.t;
-  await point(deck, { x: 1400, y: 220 }, 0.3, 7);
+  /* `landed` is called at once: it waits for this play's hit, and takes a card already hit when it looks as an earlier landing's. The pointer leaves after. */
   await landed(deck, POST, { label: CARD });
+  await point(deck, { x: 1400, y: 220 }, 0.3, 7);
   const STREAK = `document.querySelector('#post-${at.seq} [data-tm-streak]') !== null`;
   let streaks = false;
   while (deck.t - thrown < 1.1) { await deck.frame(); streaks ||= await ev(STREAK); }
