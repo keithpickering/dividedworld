@@ -19,6 +19,7 @@ import { Page } from '../glass/Page.tsx';
 import { LoadedSeason } from '../loaded.tsx';
 import { useNavigate } from '../router.tsx';
 import { seasonAt } from '../season/address.ts';
+import { STORY_FACES } from '../story-faces.ts';
 import type { World } from '../story.tsx';
 import { storyWork } from '../story-moves.ts';
 
@@ -38,7 +39,10 @@ const season: World = (fake, instance) => {
   const spritey = seed.character(player, 'Spritey', cls(3), { at: utc(3) });
   const gloomba = seed.character(rival, 'Gloomba', cls(1), { at: utc(4) });
   const thwompson = seed.character(reader, 'Thwompson', cls(2), { at: utc(5) });
-  for (let n = 1; n <= 4; n++) seed.character(seed.account(`ringside-${n}`), `Ringside ${n}`, cls(2), { at: utc(6, 12, n) });
+  const ringside: string[] = [];
+  for (let n = 1; n <= 4; n++) ringside.push(seed.character(seed.account(`ringside-${n}`), `Ringside ${n}`, cls(2), { at: utc(6, 12, n) }));
+  /* Faces for most: the player's own Pipewrench, Thwompson and the last two of the crowd have none, so each list shows a letter too. */
+  for (const [c, square] of [[spritey, STORY_FACES.green], [hooligan, STORY_FACES.red], [gloomba, STORY_FACES.violet], [ringside[0]!, STORY_FACES.blue], [ringside[1]!, STORY_FACES.gold]] as const) seed.avatar(c, { square });
 
   const board = instance.boards.find((b) => !b.system) ?? instance.boards[0]!;
   const system = instance.boards.find((b) => b.system) ?? board;
@@ -83,6 +87,8 @@ const finished: World = (fake, instance) => {
   const thwompson = seed.character(seed.account('reader'), 'Thwompson', cls(2), { at: utc(5) });
   const rows = [spritey, hooligan, pipewrench, gloomba, thwompson];
   for (let n = 1; n <= 4; n++) rows.push(seed.character(seed.account(`ringside-${n}`), `Ringside ${n}`, cls(2), { at: utc(6, 12, n) }));
+  /* The same faces as the live season's. */
+  for (const [c, square] of [[spritey, STORY_FACES.green], [hooligan, STORY_FACES.red], [gloomba, STORY_FACES.violet], [rows[5]!, STORY_FACES.blue], [rows[6]!, STORY_FACES.gold]] as const) seed.avatar(c, { square });
   const said = seed.thread(board.slug, gloomba, 'cards on the table', 'Fine. You want to know? Here it is.', { at: utc(12, 19, 4) });
   const revealed = seed.reveal(gloomba, said.thread, { at: utc(12, 19, 5) });
   const turned = seed.announce(thwompson, 'turn', { at: utc(20, 8, 17), was: cls(2), class: cls(0) });

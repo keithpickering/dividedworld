@@ -40,3 +40,10 @@ What a build would need, and what each leaves open:
   scale the page asks for them all at once, so a build should load them lazily.
 - **The letter.** Many characters may have no picture. In A and B a column of letters reads as a second column of
   initials. A could draw nothing for a faceless character instead, at the cost of names no longer lining up.
+
+## Built
+
+Photographs of the built faces, from the board stories with the same kind of drawn stand-ins (`engine/ui/story-faces.ts`), in `built/`, taken at
+`deviceScaleFactor: 2`, 1440 wide or the phone's 390 (`-phone`): `rankings-standings.png`, `rankings-standings-phone.png`, `rankings-results.png`,
+`rankings-results-phone.png`, `season-news.png`, `season-news-phone.png`, `alerts.png`,
+`alerts-phone.png`, `alerts-rulings.png`, `admin-trophies.png`, `admin-trophies-phone.png`.
