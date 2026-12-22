@@ -63,6 +63,10 @@ describe('the edges of the reduced-motion window and the motion join', () => {
     assert.deepEqual(land({ stampAt: 1000 }, 1223, 224, false), { play: null, showAt: 1223, state: { stampAt: 1000 } });
   });
 
+  test('under reduced motion the first post sounds even when the clock has run for less than the lead', () => {
+    assert.deepEqual(land(NO_LANDING, 100, 224, false), { play: 'still', showAt: 100, state: { stampAt: 100 } });
+  });
+
   test('with motion one millisecond before a stamp ahead, the post joins it', () => {
     assert.deepEqual(land({ stampAt: 1224 }, 1223, 224, true), { play: null, showAt: 1224, state: { stampAt: 1224 } });
   });
