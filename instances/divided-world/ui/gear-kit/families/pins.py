@@ -12,7 +12,8 @@ params:
   scallops   seal only: the number of scallops (18)
   depth      seal only: how far a scallop goes in and out, as a part of the radius (0.045)
   color      the face's enamel color, "#rrggbb"
-  glow       how much of its own color the face gives off, from 0 (0): a bright yellow or white needs it under AgX
+  glow       how much of its own color the face gives off, from 0 (0): white needs it under AgX, and a yellow
+             only a little, since more washes it out
   dome       how far the middle of the face stands above its edge (0.12); it is flat in the middle and rolls off at the
              edge, so the glaze's highlight stays clear of the lettering
   layers     what lies on the face, each a part of its own, in a list. Every layer has:
