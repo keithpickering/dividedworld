@@ -186,6 +186,22 @@
   color: var(--kb-glass-text-2);
 }
 
+/* The character's face at the tag's start. The tag's edge frames it, so it has none of its own, and it leans with the tag; a letter in it stands upright, as the tag's words do. */
+.kb-alerts-who:has(> .kb-list-face) {
+  gap: var(--kb-glass-space-xs);
+  padding-inline-start: var(--kb-glass-space-3xs);
+}
+
+.kb-alerts-who > .kb-list-face {
+  width: 1.35rem;
+  height: 1.35rem;
+  border: 0;
+}
+
+.kb-alerts-who > .kb-list-face .kb-avatar-none {
+  transform: skewX(calc(var(--kb-glass-skew-tag) * -1));
+}
+
 .kb-alerts-row time {
   justify-self: end;
   font-size: var(--kb-glass-type-label-size);
