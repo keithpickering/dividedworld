@@ -29,7 +29,9 @@
  * kept the first time the buffer is used (a source starts on it, or a convolver takes it), as they stand then. An element is also
  * written down as it stood when given (its volume, and playing if it was), since no event fires for that.
  * `media[id].src` is the element's `currentSrc` at the moment it was given to `createMediaElementSource`, or, when it had none yet (the
- * browser had not settled which of its sources it takes), the first it has on a later `loadstart`, `play`, `pause`, `seeked` or `volumechange`.
+ * browser had not settled which of its sources it takes), the first it has on a later `loadstart`, `play`, `pause`, `seeked` or `volumechange`, or when the score is read. One that never takes a source
+ * stays `''`, and the render refuses it. An element whose source changes after it has one keeps the first (a `<source>` that fails and falls through
+ * to the next is not followed).
  * A node connected to a node or destination of another context throws (enforced, by the context that made each).
  * Browser errors it copies: `start` twice, or `stop` before `start`, throws `InvalidStateError`; a `start` duration argument is not
  * recorded, so it throws; `decodeAudioData` without `crypto.subtle` (a page that is not a secure context) rejects, named.
@@ -175,6 +177,8 @@ function install(addAutomation, stateAt, DEFAULTS) {
     if (id === undefined || !metas.has(x) && !decoded.has(x)) throw fault(new Error('score: buffer is not one the recorder made'));
     return x;
   }
+  /* Each element given with no source yet is named again whenever the score is read, so one that settled with no event since is not lost. */
+  const unnamed = new Set();
   function makeContext() {
     const destination = strict('AudioDestinationNode', {});
     idOf.set(destination, 'destination');
@@ -263,6 +267,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
         score.media[id] = { src: el.currentSrc };
         /* An element can be given before the browser has settled which of its sources it takes; it is named by the first it takes. */
         const named = () => { if (!score.media[id].src && el.currentSrc) score.media[id].src = el.currentSrc; };
+        if (!el.currentSrc) unnamed.add(named);
         emit('media', id, ['volume', heard(el)]);
         if (!el.paused) emit('media', id, ['play', el.currentTime]);
         el.addEventListener('loadstart', named);
@@ -319,7 +324,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
   function AudioContext() { return makeContext(); }
   root.AudioContext = AudioContext;
   root.webkitAudioContext = AudioContext;
-  const read = () => score;
+  const read = () => { for (const named of unnamed) named(); return score; };
   read.mark = () => { score.zero = now(); };
   root.__deckScore = read;
 }

@@ -268,6 +268,30 @@ test('an element given before it has settled its source is named by the source i
   assert.deepEqual(p.score().media[id2], { src: 'http://x/v2.mp4' });
 });
 
+test('an unsettled element is named by pause, seeked or volumechange too, or when the score is read; one that never takes a source stays unnamed', () => {
+  for (const kind of ['pause', 'seeked', 'volumechange']) {
+    const p = page();
+    const el: any = new EventTarget();
+    Object.assign(el, { currentSrc: '', currentTime: 0, volume: 1, paused: true });
+    p.ctx().createMediaElementSource(el);
+    const id = events(p.score(), 'create')[0]!.node!;
+    el.currentSrc = `http://x/${kind}.mp4`; el.dispatchEvent(new Event(kind));
+    el.currentSrc = 'http://x/later.mp4';
+    assert.deepEqual(p.score().media[id], { src: `http://x/${kind}.mp4` }, kind);
+  }
+  const p = page();
+  const quiet: any = new EventTarget();
+  Object.assign(quiet, { currentSrc: '', currentTime: 0, volume: 1, paused: true });
+  const never: any = new EventTarget();
+  Object.assign(never, { currentSrc: '', currentTime: 0, volume: 1, paused: true });
+  p.ctx().createMediaElementSource(quiet);
+  p.ctx().createMediaElementSource(never);
+  const [a, b] = events(p.score(), 'create').map((e) => e.node!);
+  quiet.currentSrc = 'http://x/quiet.mp4';
+  assert.deepEqual(p.score().media[a!], { src: 'http://x/quiet.mp4' });
+  assert.deepEqual(p.score().media[b!], { src: '' });
+});
+
 test('a muted element sounds nothing: its volume is written as 0 while muted, and an unmute writes its own volume', () => {
   const p = page();
   const el: any = new EventTarget();

@@ -504,7 +504,10 @@ export async function take(deck) {
   await deck.run(1.0);
 
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
-  deck.assert('every clip in the score has its source', await ev(`Object.values(window.__deckScore().media).every((m) => Boolean(m.src))`));
+  const clips = await ev(`Object.values(window.__deckScore().media).map((m) => m.src)`);
+  /* Tune It Out's set plays its channel through the mixer; AdFlock, standing in for it, has no clip of its own. */
+  if (!flocked) deck.assert('the set\'s clip is in the score', clips.length > 0);
+  deck.assert('every clip in the score has its source', clips.every(Boolean));
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
   deck.assert('the chair and the foil, which a reader cannot clear, are still on the post', await ev(`${POST}.querySelector('.dw-chair-layer') !== null && ${POST}.querySelector('.dw-fab-foil') !== null`));
   deck.assert(`all seven looks were worn (${deck.note.looks.map((l) => l.look).join(', ')})`, LOOKS.length === 7 && look === LOOKS.length - 1);

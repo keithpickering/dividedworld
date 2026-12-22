@@ -483,7 +483,9 @@ PR: 15, after 10
   outermost in `rowOrder`'s order (Tune It Out's dials, It's Curtains' press), then Whoops!'s scrub, then Graffiti's
   scrub, then Autocorrect's peek. The look changes in place (`look(key, mode)`) as the last card lands and on the frame
   each layer clears, through all seven in the sheet's order of first appearance. The scrubs are kept short, by a
-  faster, wider hand or a cut inside each, so the take runs about 45 to 50 s. No label. If the engine refuses one of
+  faster, wider hand rather than a cut (a cut skips the page's time while the score keeps its own, so the sound after
+  it would drift): the owner asked for them shortened, the coordinating session aimed at a take of about 45 to 50 s,
+  and the take filmed runs about 55 s, its two scrubs about 26 s where they were about 52 s. No label. If the engine refuses one of
   the seven, the alternate that replaces it is used, and the take's JSON says which.
 - Owner's answers (2026-12-22, PR #2216): to #2301, Hot Box leaves the pile-up, whose smoke rolled back over the later
   clears and hid them; to #2300, Graffiti's scrub is a clear, the engine's own way out for a reader; the look changing
