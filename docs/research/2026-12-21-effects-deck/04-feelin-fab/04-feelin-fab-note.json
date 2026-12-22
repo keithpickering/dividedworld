@@ -4,8 +4,8 @@
  "frames": 650,
  "fps": 60,
  "length": 10.833333333333334,
- "peak": 0.5935,
- "wall": 161.9,
+ "peak": 0.595,
+ "wall": 202.2,
  "stills": [
   {
    "n": 1,
@@ -44,7 +44,7 @@
    "t": 1.9
   },
   {
-   "label": "the pearl foil's light followed the pointer across (x moved by 0.92)",
+   "label": "the pearl foil's light followed the pointer across (x moved by 0.96)",
    "ok": true,
    "t": 3.8
   },
@@ -54,7 +54,7 @@
    "t": 4.967
   },
   {
-   "label": "the holo foil's light followed the pointer across (x moved by 0.81)",
+   "label": "the holo foil's light followed the pointer across (x moved by 0.92)",
    "ok": true,
    "t": 6.867
   },
@@ -64,7 +64,7 @@
    "t": 8.033
   },
   {
-   "label": "the prism foil's light followed the pointer across (x moved by 0.85)",
+   "label": "the prism foil's light followed the pointer across (x moved by 0.83)",
    "ok": true,
    "t": 9.933
   }

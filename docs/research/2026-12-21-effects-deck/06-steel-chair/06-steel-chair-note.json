@@ -36,8 +36,8 @@
  "frames": 1494,
  "fps": 60,
  "length": 24.9,
- "peak": 0.7566,
- "wall": 451.8,
+ "peak": 0.7739,
+ "wall": 480.5,
  "stills": [
   {
    "n": 1,
@@ -78,7 +78,7 @@
  ],
  "asserts": [
   {
-   "label": "the page wears the hot-rod look",
+   "label": "the page wears the blue-steel look",
    "ok": true,
    "t": 0
   },
