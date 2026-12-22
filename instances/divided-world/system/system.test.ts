@@ -8,6 +8,7 @@ import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
 import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, TONE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
+import { sourceLine } from '../../../engine/system/chatter.ts';
 import { habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
 import { defaults } from '../settings.ts';
@@ -574,4 +575,10 @@ test('every persona, and the instance, carries banEntry lines of at most 280 cha
   const own = new Set(sets[0]![1]);
   for (const [who, lines] of sets.slice(1)) for (const line of lines) assert.ok(!own.has(line), `${who} repeats the instance's line`);
   assert.deepEqual(instanceProblems(instance), []);
+});
+
+test('a pitched thread\'s source line is "Source: " and the headline\'s link, and passes the instance check', () => {
+  assert.equal(system.pitchSourceLine, 'Source: {url}');
+  assert.equal(sourceLine(system.pitchSourceLine, 'https://a.example/1'), 'Source: https://a.example/1');
+  assert.deepEqual(instanceProblems(instance).filter((p) => p.includes('pitchSourceLine')), []);
 });

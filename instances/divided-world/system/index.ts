@@ -44,6 +44,9 @@ export const system: SystemContent = Object.freeze({
   feeds,
   realWorld,
   scrubWords,
+  // The line code ends a pitched thread's opening post with when its headline came from a feed item that has a link, the way
+  // somebody on a forum shares an article (docs/plans/2026-12-21-pitch-source-links-design.md, section 1).
+  pitchSourceLine: 'Source: {url}',
   wheelhouse,
   nameStyle,
   nameStyleBrief,
