@@ -46,6 +46,9 @@ Each instance keeps one record of them, `instances/<name>/ui/art-copies.json`: f
 with it. The copies are under their folder's `art.json`, on the same terms as their source. An SVG art has no copies,
 since it is sharp at every size.
 
+The instance hands the copies to the engine beside the original, as `{ src, width }` pairs: `canvasSet` in a card's `ui.ts`
+and in `InstanceUi.cardBack`, and `pictureSet` for a pack. The browser then picks the one that fits the width it draws.
+
 ## The template's numbers
 
 `engine/ui/cards/template.ts` holds `TEMPLATE`. Lengths are in card units on a card of `card` 600 by 900 (2:3); the

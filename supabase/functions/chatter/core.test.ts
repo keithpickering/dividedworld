@@ -113,6 +113,10 @@ interface World {
   moveRefused?: string;
   /** The ruling written with the turn (`write_staff_turn`'s `in_ruling`) loses its connection (a transport failure): nothing of the turn is committed. */
   ruleTransport?: boolean;
+  /** What `pool_chains` lists for the posts it is asked about; none by default, so nothing is backed off. */
+  chains?: { act: string; thread: string; depth: number; authors: string[]; reaim: string | null }[];
+  /** `pool_chains` fails with a database error. */
+  chainsFail?: boolean;
   /** The threads `on_system_board` lists as on The System's board; none by default. */
   systemThreads?: string[];
   /** `on_system_board` fails when asked about one thread (a pick's own), with a database error or a transport failure. */
@@ -261,6 +265,9 @@ function fakeDb(w: World = {}) {
           const named = w.namedFrom && Date.parse(String(args.until)) >= Date.parse(w.namedFrom.until) ? w.namedFrom.named : (w.named ?? [SIGH, CLERK, MON]);
           return { named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         }
+        case 'pool_chains':
+          if (w.chainsFail) throw new DatabaseError('pool_chains: failed', '22000', 400);
+          return (w.chains ?? []).filter((c) => (args.acts as string[]).includes(c.act)) as T;
         case 'on_system_board':
           if (w.systemThreadsFail && (args.ids as unknown[]).length === 1) {
             if (w.systemThreadsFail === 'transport') throw new TransportError('the connection dropped');
@@ -458,6 +465,57 @@ test('a day with three picks writes three posts, one card, the notes and three s
   assert.ok(m.chats.some((c) => c.messages[0]!.content.includes('Ann (she/her) [post #1] (answering)\nHello there.')), 'the thread\'s author is written with the pronouns pool_read gave, and the post the pick replies to is marked');
   const order = d.calls.map((c) => c.fn).filter((f) => ['write_staff_spin', 'write_staff_act', 'staff_set_card', 'staff_play_card', 'write_staff_note', 'record_pool_spend'].includes(f));
   assert.deepEqual(order.slice(0, 4), ['write_staff_spin', 'staff_play_card', 'write_staff_note', 'record_pool_spend']);
+});
+
+// A chain so deep that a keep of 0.000001 backs off every reason to quote it, whatever the draw.
+const DEEP = [[Q1, T1], [Q2, T2], [Q3, T3]].map(([act, thread]) => ({ act: act!, thread: thread!, depth: 12, authors: [SIGH], reaim: null }));
+const keepLeast = { pool: { threadsWeekly: 0, backoff: { keep: 0.000001 } } };
+
+test('the first round asks pool_chains once for the quoted posts, backs off before the pick, and lists what was backed off', async () => {
+  const d = fakeDb({ ...keepLeast, chains: DEEP });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('pool_chains'), 1);
+  assert.deepEqual([...(d.of('pool_chains')[0]!.acts as string[])].sort(), [Q1, Q2, Q3]);
+  assert.equal(d.count('keep_pick'), 0);
+  assert.deepEqual(out.backedOff.map((b) => [b.staff, b.outcome]).sort(), [[CLERK, 'dropped'], [MON, 'dropped'], [SIGH, 'dropped']].sort());
+
+  const none = await run(fakeDb(), fakeModels(normal));
+  assert.ok(none.status === 'ok');
+  assert.deepEqual(none.backedOff, [], 'empty when nothing was');
+});
+
+test('no candidate quoting a post asks no chains', async () => {
+  const d = fakeDb({ noThread: [SIGH, CLERK, MON] });
+  await run(d, fakeModels(normal));
+  assert.equal(d.count('pool_chains'), 0);
+});
+
+test('a pool_chains error is thrown and keeps no pick', async () => {
+  const d = fakeDb({ chainsFail: true });
+  await assert.rejects(run(d, fakeModels(normal)), /pool_chains/);
+  assert.equal(d.count('keep_pick'), 0);
+});
+
+test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting the re-aim', async () => {
+  const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const m = fakeModels(normal);
+  await run(d, m);
+  assert.equal(d.state.kept[0]!.pick.reaimed, true);
+  assert.ok(m.chats[0]!.system.includes('someone spoke up in a thread'));
+  assert.equal(d.of('write_staff_act')[0]!.target, R);
+});
+
+test('with the week\'s thread start left, a re-aimed pick is still written as a reply quoting the player\'s post', async () => {
+  const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('write_staff_spin'), 0, 'never spun off the player\'s post');
+  assert.equal(d.count('write_staff_thread'), 0);
+  assert.deepEqual(d.of('write_staff_act').map((a) => [a.thread, a.target]), [[T1, R]]);
+  assert.equal(d.state.kept[0]!.pick.startThread, false);
 });
 
 test('with no thread left in the week, the top scorer replies and its Cast lands on the post it replies to', async () => {

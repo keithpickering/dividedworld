@@ -28,7 +28,7 @@ import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
 import { gearOf, gearUi } from './cosmetics.ts';
 import { webpInfo } from '../../../tools/art-files.mjs';
-import { ADFLOCK_LEVEL, BOARD_LEVEL, gainOf } from './sounds.ts';
+import { ADFLOCK_LEVEL, BOARD_LEVEL, LAND_LEVEL, gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
 import { objectOf } from './steel-chair/objects.ts';
 import { frontDoorId, frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
@@ -439,7 +439,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
 
   test('the card back has its picture from its folder, one for every card', () => {
     expect(instanceUi.cardBack?.canvas, 'the back').toMatch(CANVAS_URL);
-    expect(Object.keys(instanceUi.cardBack ?? {}).sort()).toEqual(['canvas', 'mark']);
+    expect(Object.keys(instanceUi.cardBack ?? {}).sort()).toEqual(['canvas', 'canvasSet', 'mark']);
   });
 
   /* A card's name is laid out at no more than 165cqw over its longest line (engine/ui/cards/postcard.css), and a name of more than 14
@@ -1809,6 +1809,8 @@ describe('Divided World\'s sounds', () => {
     { key: 'adflock.fanfare', file: 'adflock/adflock-fanfare.wav', caption: 'Winner fanfare', ink: 'var(--kb-salty)' },
     { key: 'adflock.wahwah', file: 'adflock/adflock-wahwah.wav', caption: 'Wah-wah', ink: 'var(--kb-salty)' },
     { key: 'board.navigate', file: 'board/board-navigate.wav', caption: 'Page click', ink: '' },
+    { key: 'board.land', file: 'board/board-land.wav', caption: 'Post lands', ink: '' },
+    { key: 'board.land-still', file: 'board/board-land-still.wav', caption: 'Post lands', ink: '' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
@@ -1827,7 +1829,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and ninety-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the two hundred and one slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1837,7 +1839,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(199);
+    expect(slots).toHaveLength(201);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
@@ -1864,13 +1866,13 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL); so are AdFlock's sounds' (ADFLOCK_LEVEL), whose files hold the bench's mix, but not its music, which is measured; so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
-      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('adflock.') && !row.file.startsWith('music/') ? ADFLOCK_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL), and its stamp's (LAND_LEVEL); so are AdFlock's sounds' (ADFLOCK_LEVEL), whose files hold the bench's mix, but not its music, which is measured; so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
+      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('board.land') ? LAND_LEVEL : row.key.startsWith('adflock.') && !row.file.startsWith('music/') ? ADFLOCK_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });
-  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s and the board\'s click, which are on the interface bus (the owner, 2026-12-07 and 2026-12-16)', () => {
-    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') || slot.key.startsWith('glass.') || slot.key === 'board.navigate' ? 'interface' : 'game');
+  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s and the board\'s click and stamp, which are on the interface bus (the owner, 2026-12-07, 2026-12-16 and 2026-12-20)', () => {
+    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') || slot.key.startsWith('glass.') || slot.key.startsWith('board.') ? 'interface' : 'game');
   });
   test('every slot\'s file is in the folder\'s manifest, and is the file the design names', () => {
     for (const row of TABLE) {

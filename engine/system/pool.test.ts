@@ -512,3 +512,18 @@ test('pick: reaimed is copied from the candidate, true or false', () => {
   assert.equal(pick([bcand('a', 'T', 'P', { reaimed: true })], {}, 1, 0, seededRng('d'), s).picks[0]!.reaimed, true);
   assert.equal(pick([bcand('a', 'T', 'P')], {}, 1, 0, seededRng('d'), s).picks[0]!.reaimed, false);
 });
+
+test('pick: a re-aimed pick always replies: the thread start goes to the next pick that can take it, or stays unspent', () => {
+  const s: PoolPickSettings = { strengths: DEFAULT_STRENGTHS, holdback: 0 };
+  // a outscores b, and b outscores c, so a is the day's top scorer.
+  const pr = { a: { value: 3, isNew: false }, b: { value: 2, isNew: false }, c: { value: 1, isNew: false } };
+  const starts = (cs: Candidate[], slots: number) => pick(cs, pr, slots, 1, seededRng('d'), s).picks.map((p) => [p.staff, p.startThread]);
+  const top = bcand('a', 'T', 'P', { reaimed: true });
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q'), bcand('c', 'V', 'R')], 3), [['a', false], ['b', true], ['c', false]]);
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q', { reaimed: true })], 2), [['a', false], ['b', false]]);
+  assert.deepEqual(starts([top], 1), [['a', false]]);
+  // A must-spin pick posts only as the day's thread start, so it takes the one a re-aim above it cannot.
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q', { mustSpin: true })], 2), [['a', false], ['b', true]]);
+  // And it is still dropped where a pick above it takes the start.
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q'), bcand('c', 'V', 'R', { mustSpin: true })], 3), [['a', false], ['b', true]]);
+});

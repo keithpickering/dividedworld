@@ -1,7 +1,7 @@
 /**
  * The poll's editor, under a post's own (docs/plans/2026-11-20-polls-design.md, sections 4 and 6; plan Task 6): "Add a poll" opens a fieldset with the question, the options (two to start,
  * "Add option" up to `pollOptionsMax`, a Remove on each past two), how many a voter may pick, whether ballots are secret, and how long it stays open. "Remove poll" closes it again. It is
- * controlled: the reply box, the new-thread form and the edit form each hold the draft (`PollDraft`) and send it with the post.
+ * controlled: the reply box, the new-thread form and the edit form each hold the draft (`PollDraft`) and send it with the post. Its buttons only build the form, so none clicks.
  *
  * `problem` is the first predicate `pollDraftProblems` found, in the database's own words; the editor says it under the field it names (`fieldOf`), as an alert, and the parent clears it when the draft changes.
  */
@@ -81,7 +81,7 @@ const noEnter = (e: KeyboardEvent<HTMLFieldSetElement>) => {
 export function PollEditor({ value, onChange, settings, problem = null, disabled = false }: PollDraftProps) {
   const id = useId();
   if (value === null) {
-    return <p className="kb-poll-add"><BoardButton glyph="start" type="button" disabled={disabled} onClick={() => onChange(emptyPoll(settings))}>Add a poll</BoardButton></p>;
+    return <p className="kb-poll-add"><BoardButton glyph="start" type="button" press="quiet" disabled={disabled} onClick={() => onChange(emptyPoll(settings))}>Add a poll</BoardButton></p>;
   }
   const field = problem === null ? null : fieldOf(problem);
   const say = (f: PollField) => (field === f ? <RefusalLine className="kb-notice" data-kb-tone="refusal" id={`${id}-${f}-problem`}>{problem}</RefusalLine> : null);
@@ -109,11 +109,11 @@ export function PollEditor({ value, onChange, settings, problem = null, disabled
           {options.map((o, i) => (
             <li key={i}>
               <input className="kb-input" aria-label={`Option ${i + 1}`} value={o} autoComplete="off" onChange={(e) => setOption(i, e.target.value)} {...desc('options')} />
-              {options.length > 2 && <BoardButton glyph="cancel" type="button" size="small" aria-label={`Remove option ${i + 1}`} onClick={() => remove(i)}>Remove</BoardButton>}
+              {options.length > 2 && <BoardButton glyph="cancel" type="button" press="quiet" size="small" aria-label={`Remove option ${i + 1}`} onClick={() => remove(i)}>Remove</BoardButton>}
             </li>
           ))}
         </ol>
-        {options.length < settings.pollOptionsMax && <BoardButton glyph="start" type="button" size="small" onClick={() => set({ options: [...options, ''] })}>Add option</BoardButton>}
+        {options.length < settings.pollOptionsMax && <BoardButton glyph="start" type="button" press="quiet" size="small" onClick={() => set({ options: [...options, ''] })}>Add option</BoardButton>}
         {say('options')}
       </div>
       <div className="kb-field">
@@ -134,7 +134,7 @@ export function PollEditor({ value, onChange, settings, problem = null, disabled
         </select>
         {say('lasts')}
       </div>
-      <p><BoardButton glyph="cancel" type="button" onClick={() => onChange(null)}>Remove poll</BoardButton></p>
+      <p><BoardButton glyph="cancel" type="button" press="quiet" onClick={() => onChange(null)}>Remove poll</BoardButton></p>
     </fieldset>
   );
 }

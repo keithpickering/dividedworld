@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * The hand arc on the Main board's moment (docs/plans/2026-11-12-hand-arc-design.md, sections 2 to 4), at 1440 by 900: the hand opens as a modal dialog
- * that holds Tab to its cards and gives focus back to the hand button on Esc; a press on the board outside the cards closes it and acts on nothing under
+ * that holds Tab to its cards and its strip of chips (the hand-finder design, docs/plans/2026-12-18-hand-finder-design.md) and gives focus back to the hand button on Esc;
+ * a chip narrows the arc by a real press, and a filter that leaves nothing says so and focuses its way back, at once and at the next opening; a press on the board outside the cards closes it and acts on nothing under
  * it; a hovered card is the topmost thing at its own center; armed and closed, a press on the peek's part above the seam puts the card back, and a double click on the arc's rightmost card leaves it armed; under reduced motion the
  * lift is at once. The last test holds the arc's x to the hand button at a narrower window (a card measured from the fifth column, not from 944px).
  */
@@ -28,26 +29,84 @@ async function arm(page: Page) {
   return button;
 }
 
-test('the hand opens as a dialog, Tab cycles through its cards only, and Esc closes it and focuses the hand button', async ({ page }) => {
+test('the hand opens as a dialog, Tab goes through its cards and its chips and stays inside, and Esc closes it and focuses the hand button', async ({ page }) => {
   const button = await open(page);
   const hand = page.getByRole('dialog', { name: 'Your hand' });
   const cards = await hand.locator('li.kb-hand-card > button').count();
+  const chips = await hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button').count();
   expect(cards).toBeGreaterThan(1);
-  const seen = new Set<string>();
-  for (let i = 0; i < cards * 3 + 2; i++) {
+  expect(chips).toBeGreaterThan(1);
+  const seen: string[] = [];
+  for (let i = 0; i < (cards + chips) * 3 + 2; i++) {
     const where = await page.evaluate(() => {
       const a = document.activeElement as HTMLElement | null;
       const drawer = document.querySelector('.kb-hand-drawer');
-      return { inside: !!a && !!drawer?.contains(a), card: a?.closest('li.kb-hand-card')?.getAttribute('data-kb-card') ?? null };
+      const card = a?.closest('li.kb-hand-card')?.getAttribute('data-kb-card');
+      return { inside: !!a && !!drawer?.contains(a), stop: card ? `card ${card}` : a?.closest('.kb-hand-finder') ? `chip ${a.textContent}` : 'elsewhere' };
     });
     expect(where.inside, `focus after ${i} Tab presses is inside the hand`).toBe(true);
-    if (where.card) seen.add(where.card);
+    seen.push(where.stop);
     await page.keyboard.press('Tab');
   }
-  expect(seen.size, 'Tab reaches every card').toBe(cards);
+  expect(new Set(seen).size, 'Tab reaches every card and every chip').toBe(cards + chips);
+  /* The order: the cards, then on past the last to the first chip, and on past the last chip to the first card. */
+  const drawn = await hand.locator('li.kb-hand-card').evaluateAll((all) => all.map((li) => `card ${li.getAttribute('data-kb-card')}`));
+  const names = await hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button').allTextContents();
+  const cycle = [...drawn, ...names.map((n) => `chip ${n}`)];
+  const from = cycle.indexOf(seen[0]!);
+  expect(seen).toEqual(seen.map((_, i) => cycle[(from + i) % cycle.length]));
   await page.keyboard.press('Escape');
   await expect(hand).toBeHidden();
   await expect(button).toBeFocused();
+});
+
+test('a real press on a chip narrows the arc, and pressing it again widens it', async ({ page }) => {
+  await open(page);
+  const hand = page.getByRole('dialog', { name: 'Your hand' });
+  const cards = hand.locator('li.kb-hand-card');
+  const before = await cards.count();
+  const salty = hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button', { name: 'Salty' });
+  /* No force: the press must land on the chip, above the cards, and not on the backdrop. */
+  await salty.click();
+  await expect(salty).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards).toHaveCount(before - 1);
+  await expect(hand.getByRole('status')).toHaveText(`${before - 1} of ${before} shown`);
+  await salty.click();
+  await expect(cards).toHaveCount(before);
+  await expect(hand).toBeVisible();
+});
+
+test('a filter that leaves nothing says so, Show every card can be pressed, and a hand that opens that way focuses it', async ({ page }) => {
+  /* The boards' own hand holds one type, so no pair of chips leaves it empty: the demo world's player is dealt a Sweet Move, a Salty Move and a Salty Gimmick. */
+  await page.addInitScript(() => {
+    let demo: unknown;
+    Object.defineProperty(globalThis, '__kbDemo', {
+      configurable: true,
+      get: () => demo,
+      set(v: { me: unknown }) {
+        demo = v;
+        (globalThis as unknown as { __kbFake: { seed: { cards: (me: unknown, c: Record<string, number>) => void } } }).__kbFake.seed.cards(v.me, { 'stick-around': 1, whoops: 1, 'heat-magnet': 1 });
+      },
+    });
+  });
+  await page.goto('/b/general');
+  const button = page.getByRole('button', { name: BUTTON });
+  await expect(button).toBeVisible({ timeout: 10_000 });
+  await button.click();
+  const hand = page.getByRole('dialog', { name: 'Your hand' });
+  await hand.getByRole('button', { name: 'Sweet', exact: true }).click();
+  await hand.getByRole('button', { name: 'Gimmick', exact: true }).click();
+  const none = hand.getByText('No card in your hand matches.');
+  await expect(none).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(hand).toBeHidden();
+  await button.click();
+  const show = hand.getByRole('button', { name: 'Show every card' });
+  await expect(show).toBeFocused();
+  /* A real press, above the backdrop. */
+  await show.click();
+  await expect(none).toHaveCount(0);
+  await expect(hand.locator('li.kb-hand-card > button').first()).toBeFocused();
 });
 
 test('a press on the board outside the cards closes the hand and does not follow a link under it', async ({ page }) => {

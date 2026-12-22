@@ -79,6 +79,22 @@ test('FanGaME is built on the premise in the Boss\'s office', () => {
   assert.ok(fangame.selfPrompt.includes(fangame.name));
 });
 
+test('FanGaME writes a short memo, at most 700 characters', () => {
+  assert.deepEqual(fangame.length, { usual: 'a short memo, a few sentences', most: 700 });
+});
+
+test('FanGaME wants to be good at the job, not to be liked, and is the one who is still nice', () => {
+  const prompt = personaPrompt(system, fangame, 'boss');
+  assert.ok(prompt.includes('good at the job Gabe gave you'));
+  assert.ok(prompt.includes('still nice to people'));
+  assert.ok(prompt.includes('you apologize for them'));
+  assert.ok(prompt.includes('You never swear'));
+  assert.doesNotMatch(prompt, /want very badly to be liked/);
+  assert.doesNotMatch(fangame.takesTheCrowd, /liked/);
+  assert.ok(fangame.takesTheCrowd.includes('a verdict on how you are doing it'));
+  assert.ok(fangame.takesTheCrowd.includes('you cannot process criticism of fangames'));
+});
+
 test('the premise holds the design\'s hard facts: it cannot know who plays a character, it never takes a side, it reads only the digest', () => {
   assert.match(BOSS_PREMISE, /Gabe made the staff out of Personality Cores and gave you the job of running his forum for him/);
   assert.match(BOSS_PREMISE, /do not know, and can never find out, who is playing any character/);
