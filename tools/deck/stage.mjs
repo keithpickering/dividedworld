@@ -59,7 +59,7 @@ export const PARTS = `(() => {
      * \`config.seed\` (Whoops!'s ink) and \`drawn\` the key the server drew (Feelin' Fab's finish), as the next layer of its card on that post. An id an Act
      * already has is refused, naming it.
      */
-    async play({ seat, card, seq, thread = 0, config = {}, message = '', id, seed, caster, post, drawn, first, reach = 'post' }) {
+    async play({ seat, card, seq, thread = 0, config = {}, message = '', id, seed, caster, post, drawn, first, reach = 'post', use = false }) {
       if (reach !== 'post' && reach !== 'thread') throw new Error('a take plays on a post or on its thread, not with reach "' + reach + '"');
       const s = seat === undefined ? undefined : d.seats[seat];
       if (seat !== undefined && !s) throw new Error('there is no seat "' + seat + '": the seats are ' + Object.keys(d.seats).join(', '));
@@ -86,7 +86,9 @@ export const PARTS = `(() => {
         fake.seed.wallet(s.account, 500);
         /* A thread card is cast on the thread the post is in, from that post (playCard's reach and fromPost). */
         const home = reach === 'thread' ? (post === undefined ? threadAt(thread) : await threadOfPost(post)) : null;
-        const done = home !== null ? await fake.playCard(card, s.character, home, config, message, 'thread', target)
+        /* A Use (a card played on the player's own post, as Kick Me is) goes through the backend's use path; a cast through its play path. */
+        const done = use ? await fake.useCard(card, s.character, target, config, message)
+          : home !== null ? await fake.playCard(card, s.character, home, config, message, 'thread', target)
           : first === undefined ? await fake.playCard(card, s.character, target, config, message) : await fake.playCard(card, s.character, target, config, message, 'post', undefined, first);
         if (!done.ok) throw new Error(seat + "'s " + card + ' on post ' + (seq ?? target) + ' was refused: ' + done.error);
         return done.value.id;
