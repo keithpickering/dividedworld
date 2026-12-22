@@ -7045,24 +7045,24 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
       w.fake.seed.wallet(w.ana, 500);
       w.fake.seed.judging({ report: 'backfire' });
       const file = async () => { const a = await w.fake.fileReport(w.anaFace, w.post, 'rude'); if (!a.ok) throw new Error(a.error); return a.value; };
+      /* The post a report's visit is on, null where it opened none. */
+      const visited = async () => { const { visit } = await file(); return visit === null ? null : (await w.fake.act(visit))!.targetActId; };
       /* The Mod's moves log has a row for every visit, where a thread page shows one for each post. */
       const visitActs = async () => (await w.fake.movesLog('s-mod')).rows.filter((r) => r.kind === 'visit');
-      return { ...w, mod, file, visitActs };
+      return { ...w, mod, file, visited, visitActs };
     };
     test('visits the reporter\'s latest post by its date, not the one written last', async () => {
       const w = backfireWorld();
       const latest = w.fake.seed.post(w.thread, w.anaFace, 'Dated now');
       w.fake.seed.post(w.thread, w.anaFace, 'Written after, dated before', { at: w.fake.clock.now() - DAY });
-      const a = await w.file();
-      expect((await w.fake.act(a.visit!))!.targetActId).toBe(latest);
+      expect(await w.visited()).toBe(latest);
     });
     test('of two posts of one instant, visits the one written second', async () => {
       const w = backfireWorld();
       const at = w.fake.clock.now();
       w.fake.seed.post(w.thread, w.anaFace, 'First', { at });
       const second = w.fake.seed.post(w.thread, w.anaFace, 'Second', { at });
-      const a = await w.file();
-      expect((await w.fake.act(a.visit!))!.targetActId).toBe(second);
+      expect(await w.visited()).toBe(second);
     });
     test('an ended visit charged for a backfire under any rule is a repeat; a reversed one is not', async () => {
       for (const [outcome, opens] of [['filed', false], ['reversed', true]] as const) {
