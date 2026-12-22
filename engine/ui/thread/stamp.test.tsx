@@ -333,6 +333,34 @@ describe('a reply of the reader\'s own', () => {
     expect(w.heard).toEqual(['board.navigate', 'board.land']);
   });
 
+  test('while another post waits, with a number missing between them: the reply comes in at the same stamp', async () => {
+    const w = await setup();
+    w.fake.broadcast.hold();
+    const ids = [w.fake.seed.post(w.thread, w.spritey, 'post 4'), w.fake.seed.post(w.thread, w.spritey, 'post 5')];
+    const [fourth] = await w.fake.actsById(ids);
+    await act(async () => { w.tapped().onAct?.(fourth!); });
+    await at(0);
+    expect(w.heard).toEqual(['board.land']);
+    await write('mine');
+    expect(post(6)).toBeNull();
+    await at(LEAD);
+    expect(post(4)).not.toBeNull();
+    expect(post(6)).toHaveFocus();
+    expect(w.heard).toEqual(['board.land', 'board.navigate']);
+  });
+
+  test('answered after the reader has left the thread: no stamp, and no timer', async () => {
+    const w = await setup();
+    slow(w.fake, 'post');
+    w.fake.broadcast.hold();
+    await write('mine');
+    w.view.unmount();
+    await at(SERVER_MS);
+    await at(LEAD * 2);
+    expect(w.heard).toEqual(['board.navigate']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   test('refused: no stamp', async () => {
     const w = await setup({ before: (x) => { vi.spyOn(x.fake, 'post').mockResolvedValue({ ok: false, error: 'not today' }); } });
     await write('mine');

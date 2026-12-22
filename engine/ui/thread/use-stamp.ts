@@ -9,8 +9,9 @@
  *
  * `opened` is told when the thread's first page is shown, and when the page of the reader's own reply is, and plays the still render if a
  * form expected this thread (`postLandings`), which is taken once whether or not it can be heard. `cancel` drops a waiting release, for a
- * caller that shows the Acts itself; unmounting drops it too, and the next page read shows them. `coming` says a release is waiting, so the
- * bar does not offer what is about to appear by itself.
+ * caller that replaces the pages shown; unmounting drops it too, and the next page read shows them. A caller that shows the Acts itself
+ * cancels nothing: the waiting release then finds nothing to show. `coming` says a release is waiting, so the bar does not offer what is
+ * about to appear by itself.
  *
  * The clock is `performance.now()` throughout, which a device clock set back cannot turn back.
  */
@@ -51,7 +52,12 @@ export function useStamp(dispatch: Dispatch<FeedAction>): Stamp {
     return was;
   }, []);
   const cancel = useCallback(() => { drop(); }, [drop]);
-  useEffect(() => cancel, [cancel]);
+  /* A reply may be answered after the reader has left the thread: nothing plays or waits then. */
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; cancel(); };
+  }, [cancel]);
 
   /* The stamp for something landing now, played if it is to have a sound of its own; when it is to show. */
   const stamp = useCallback((now: number, motion: boolean): number => {
@@ -64,6 +70,7 @@ export function useStamp(dispatch: Dispatch<FeedAction>): Stamp {
   }, []);
 
   const release = useCallback((feed: Feed, force: boolean) => {
+    if (gone.current) return;
     const slide = !motionReduced();
     if (feedReducer(feed, { type: 'release', slide: false, force }) === feed) return;
     const now = performance.now();

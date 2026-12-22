@@ -628,7 +628,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   feedRef.current = feed;
   feedDispatch.current = dispatch;
   const stamp = useStamp(dispatch);
-  /* The number of the reader's own reply whose page is not shown yet: the page that holds it takes its stamp, and no other the reader opens first. */
+  /* The number of the reader's own reply whose page is not shown yet: while this screen is up, the page that holds it takes its stamp, and no other the reader opens first. */
   const awaited = useRef<number | null>(null);
   /* The first page shown, from the document: a form that made this thread is answered with its stamp here. */
   useEffect(() => { stamp.opened(thread); }, [stamp.opened, thread]);
@@ -1323,7 +1323,6 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     if (gapStart !== null) {
       try { await readGap(gapStart); first = gapStart; } catch { /* shown as they are; a reload reads the rest */ }
     }
-    stamp.cancel();
     dispatch({ type: 'release', slide: false, force: true });
     if (first !== null) scrollTo.current = { seq: first, scroll: true, focus: false };
   };
@@ -1364,7 +1363,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         : p === feed.firstPage && feed.lastPage === feed.firstPage
           ? <span key={p} className="kb-pager-here" aria-current="page">{p}</span>
           : <Link key={p} to={threadHref(thread, p)} aria-label={`Page ${p}`}>{p}</Link>)}
-      <Link to={threadHref(thread, pageOf(newest, P), newest)} onClick={() => { stamp.cancel(); dispatch({ type: 'release', slide: false, force: true }); }}>Jump to latest</Link>
+      <Link to={threadHref(thread, pageOf(newest, P), newest)} onClick={() => dispatch({ type: 'release', slide: false, force: true })}>Jump to latest</Link>
     </nav>
   );
 
