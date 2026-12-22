@@ -11,6 +11,7 @@ import { NavClick } from '../frame/NavClick.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { buildWorld, renderIn, tapThread } from '../test-world.tsx';
 import type { Act, Id } from '../data/api.ts';
+import { GAP_FILL_MS } from './Thread.tsx';
 
 const LEAD = TEST_LEAD_MS;
 
@@ -230,6 +231,24 @@ describe('a release that waits', () => {
     fireEvent.click(bar()!);
     await at(LEAD * 2);
     expect(post(4)).not.toBeNull();
+    expect(w.heard).toEqual(['board.navigate']);
+  });
+
+  test('the bar pressed at the foot, over a gap it reads first: the posts come in with no stamp', async () => {
+    const w = await setup();
+    const ids = [w.fake.seed.post(w.thread, w.spritey, 'post 4'), w.fake.seed.post(w.thread, w.spritey, 'post 5')];
+    const [, fifth] = await w.fake.actsById(ids);
+    /* The gap's own read fails until the bar is pressed, so the bar offers the post after it. */
+    const read = vi.spyOn(w.fake, 'threadPage').mockRejectedValue(new Error('no answer'));
+    await act(async () => { w.tapped().onAct?.(fifth!); });
+    await at(GAP_FILL_MS);
+    expect(bar()).not.toBeNull();
+    read.mockRestore();
+    fireEvent.click(bar()!);
+    await at(0);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
+    await at(LEAD * 2);
     expect(w.heard).toEqual(['board.navigate']);
   });
 
