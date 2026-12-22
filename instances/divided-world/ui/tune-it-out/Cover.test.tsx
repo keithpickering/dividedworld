@@ -144,6 +144,24 @@ describe('a set under another card\'s shut cover (#2396)', () => {
     act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
     expect(c.open).toHaveBeenCalled();
   });
+
+  test('a channel its dials were left on keeps its station: the segment does not run out under a cover', () => {
+    vi.useFakeTimers();
+    dice = () => 0.9;
+    const AT = { x: 0.2, y: 0.8 };
+    keep({ station: STATION, dials: AT, channels: [AT], deal: ['d'] });
+    const set = (covered: boolean) => <CoveredCtx.Provider value={covered}><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></CoveredCtx.Provider>;
+    let uncover = (): void => {};
+    function Under() { const [covered, setCovered] = useState(true); uncover = () => setCovered(false); return set(covered); }
+    renderInWorld(<Under />, { settings: { cardSettings: { 'tuneItOut.channels': 1, 'tuneItOut.segmentMs': 5000 } } as never });
+    act(() => { vi.advanceTimersByTime(5100); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.channels[0]).toEqual(AT);
+    act(() => uncover());
+    act(() => { vi.advanceTimersByTime(5100); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(kept()!.channels[0], 'and it runs out once the set is the one the reader is at').not.toEqual(AT);
+  });
 });
 
 describe('the dials', () => {

@@ -304,7 +304,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
     setSurge(true);
     later(SURGE_MS, () => setSurge(false));
   };
-  const listening = tuning && typeof sig.on === 'number' && sig.snow < WATCHING && on?.clip === undefined ? sig.on : null;
+  const listening = tuning && !covered && typeof sig.on === 'number' && sig.snow < WATCHING && on?.clip === undefined ? sig.on : null;
   useEffect(() => {
     if (listening === null || through) return;
     const t = setTimeout(() => slipStation(listening), cfg.segmentMs);
