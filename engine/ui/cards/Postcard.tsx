@@ -13,9 +13,11 @@
  * reduced.
  */
 import type { CSSProperties, ElementType, HTMLAttributes, Ref } from 'react';
+import { artSources } from './art-sources.ts';
 import { FACE_LINE_ROOMY, gemOf, priceOf, rarityName, type CardFace } from './faces.ts';
 import { nameLines } from './nameLines.ts';
-import { templateVars, type PostcardSize } from './template.ts';
+import { SIZES, templateVars, type PostcardSize } from './template.ts';
+import type { ArtCopy } from './types.ts';
 import './postcard.css';
 
 /** Where the card is drawn: its size and which parts of the face it holds. */
@@ -24,6 +26,8 @@ export type { PostcardSize };
 export interface PostcardProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
   readonly face: CardFace;
   readonly size: PostcardSize;
+  /** The card's width in CSS px where the caller draws it at other than its size's own: it sets `--kb-pc-w`, and which copy of the art is asked for. */
+  readonly width?: number;
   /** The card's price at the machine, in hundredths, from its on-sale slot (`saleOf`); a sheet draws it in its foot. A face has none: without one the foot has no price. */
   readonly price?: number | null;
   /** The element: a button where it acts, an article on a sheet. */
@@ -52,12 +56,12 @@ export function cardLabel(face: CardFace, size: PostcardSize): string {
   return `${shown}, ${face.rarity} postcard`;
 }
 
-export function Postcard({ face, size, price = null, as: As = 'span', armed = false, lazy = false, className, style, ...rest }: PostcardProps) {
+export function Postcard({ face, size, width = SIZES[size], price = null, as: As = 'span', armed = false, lazy = false, className, style, ...rest }: PostcardProps) {
   /* A long name breaks onto two lines at the two sizes whose plate is narrow; the other sizes draw it on one. */
   const wrapped = size === 'slot' || size === 'phone' ? nameLines(face.name) : null;
   const twoLines = wrapped !== null && wrapped.lines.length === 2;
-  const vars = { ...templateVars(size), '--kb-card-color': face.art.color, '--kb-card-ink': face.art.ink, '--kb-name-chars': wrapped ? wrapped.longest : face.name.length, ...style } as CSSProperties;
-  const { canvas, credit } = face.art;
+  const vars = { ...templateVars(size), '--kb-pc-w': `${width}px`, '--kb-card-color': face.art.color, '--kb-card-ink': face.art.ink, '--kb-name-chars': wrapped ? wrapped.longest : face.name.length, ...style } as CSSProperties;
+  const { canvas, canvasSet, credit } = face.art;
   return (
     <As
       {...rest}
@@ -77,7 +81,7 @@ export function Postcard({ face, size, price = null, as: As = 'span', armed = fa
       {!face.unknown && face.play === 'set' && <span className="kb-postcard-fold" aria-hidden="true" />}
       {/* The canvas: the card's ground, a glow in its color and its art, clipped to the canvas's corners. Nothing in it is a word. */}
       <span className="kb-postcard-canvas" aria-hidden="true">
-        {canvas ? <img className="kb-postcard-art" src={canvas} alt="" aria-hidden="true" draggable={false} decoding="async" loading={lazy ? 'lazy' : undefined} /> : null}
+        {canvas ? <img className="kb-postcard-art" {...artSources(canvas, canvasSet, width)} alt="" aria-hidden="true" draggable={false} decoding="async" loading={lazy ? 'lazy' : undefined} /> : null}
         {/* A card the instance no longer has is its card back: with no picture, the instance's mark is its emblem, as on every back. */}
         {face.unknown && !canvas && face.art.mark ? <span className="kb-postcard-emblem"><img src={face.art.mark} alt="" aria-hidden="true" draggable={false} /></span> : null}
       </span>
@@ -120,10 +124,14 @@ export function Postcard({ face, size, price = null, as: As = 'span', armed = fa
 
 export interface PostcardBackProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
   readonly size: PostcardSize;
+  /** As a face's `width`. */
+  readonly width?: number;
   /** The instance's mark (`InstanceUi.cardBack`), drawn at the back's center; without it the back is the glass's bands alone. */
   readonly mark?: string;
   /** The instance's picture for the back (`InstanceUi.cardBack`). It holds the emblem, so the mark is not drawn over it. */
   readonly canvas?: string;
+  /** The picture's smaller copies (`InstanceUi.cardBack`). */
+  readonly canvasSet?: readonly ArtCopy[];
   readonly as?: ElementType;
   readonly ref?: Ref<HTMLElement>;
 }
@@ -136,18 +144,18 @@ export interface PostcardBackProps extends Omit<HTMLAttributes<HTMLElement>, 'ch
  * every card, so the back still says nothing. Every back is the same back: a pack's hit pull has none of its own, since a back
  * seen only while a pack opens would suggest that a card set face down could look different (the owner, 2026-11-11).
  */
-export function PostcardBack({ size, mark, canvas, as: As = 'span', className, style, ...rest }: PostcardBackProps) {
+export function PostcardBack({ size, width = SIZES[size], mark, canvas, canvasSet, as: As = 'span', className, style, ...rest }: PostcardBackProps) {
   return (
     <As
       {...rest}
       className={`kb-postcard kb-postcard-back${className ? ` ${className}` : ''}`}
-      style={{ ...templateVars(size), ...style } as CSSProperties}
+      style={{ ...templateVars(size), '--kb-pc-w': `${width}px`, ...style } as CSSProperties}
       data-size={size}
       data-kb-pictured={canvas ? '' : undefined}
     >
       <span className="kb-postcard-canvas" aria-hidden="true">
         {canvas
-          ? <img className="kb-postcard-art" src={canvas} alt="" aria-hidden="true" draggable={false} decoding="async" />
+          ? <img className="kb-postcard-art" {...artSources(canvas, canvasSet, width)} alt="" aria-hidden="true" draggable={false} decoding="async" />
           : mark ? <span className="kb-postcard-emblem"><img src={mark} alt="" aria-hidden="true" draggable={false} /></span> : null}
       </span>
     </As>

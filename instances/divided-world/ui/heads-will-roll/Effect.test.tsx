@@ -14,6 +14,7 @@ import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts
 import type { Chip, ReactionDeck } from '../../../../engine/ui/reactions/deck.ts';
 import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
+import { bandSlot } from '../../../../engine/ui/cards/effect-bands.ts';
 import { useGround, type GroundNow } from '../../../../engine/ui/cards/ground.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { liftedOver } from '../../../../engine/ui/cards/body.ts';
@@ -546,6 +547,14 @@ describe('Heads Will Roll: where it fills', () => {
     expect(reach.querySelectorAll('button.dw-hwr-head')).toHaveLength(heads().length);
     expect(area.querySelectorAll('[data-kb-band]')).toHaveLength(2);
     expect(document.querySelector('[data-kb-hwr]')!.querySelector('.dw-hwr-ground, .dw-hwr-heads'), 'nothing of either is left in the host').toBeNull();
+  });
+
+  test('the sky is lowest in the ground band whatever the play order, so another card\'s ground (Feelin\' Fab\'s foil) is over it (#2204)', () => {
+    places('kb-act-main');
+    renderInWorld(<div className="kb-act-main" data-kb-content-area><HeadsWillRollEffect {...propsOf(deckOf().deck, [])} /></div>);
+    const earlier = bandSlot(document.querySelector<HTMLElement>('.kb-act-main')!, 'ground', { play: 'foil', at: '2000-01-01T00:00:00Z' });
+    const sky = document.querySelector('.dw-hwr-ground')!.closest('[data-kb-band-slot]')!;
+    expect([...earlier.parentElement!.children]).toEqual([sky, earlier]);
   });
 
   test('a head takes presses itself: the layer and the slots around it take none, so a head is the pressed element at its own place', () => {
