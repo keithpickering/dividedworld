@@ -10,7 +10,10 @@ import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
-import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
+import { readRewinds, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
+import { act, renderHook } from '@testing-library/react';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { testInstance } from '../test-world.tsx';
 import type { KayfaApi, Rewind } from '../data/api.ts';
 import { endable } from './Lens.tsx';
 import { landingsOf } from './landings.ts';
@@ -1419,6 +1422,20 @@ describe('a rewind in the store', () => {
     plays.add([lesser, greater]);
     plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
     expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set())!.rewind.play).toBe(greater.id);
+  });
+
+  test('a rewind whose time passed since the post was drawn is never drawn, not for one render, when its view comes late', () => {
+    const plays = createPlays();
+    let clock = NOW;
+    const api = { now: () => clock } as unknown as KayfaApi;
+    const seen: unknown[] = [];
+    const { unmount } = renderHook(() => { seen.push(useRewound(plays, POST)); }, { wrapper: ({ children }) => <KayfaProvider value={{ api, instance: testInstance, ui: {} } as unknown as Kayfa}>{children}</KayfaProvider> });
+    clock = Date.parse('2026-11-18T00:00:00.000Z');
+    const r = rewindPlay();
+    act(() => { plays.add([r]); plays.setRewinds([viewOf(r)]); });
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.every((s) => s === null)).toBe(true);
+    unmount();
   });
 
   test('a rewind still landing is not live: none is drawn, or the lesser one already up is', () => {
