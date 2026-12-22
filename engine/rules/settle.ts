@@ -94,7 +94,8 @@
  *   without the reactions that landed while it was away (what it received, its standings and debates, its crowd floor and flat earns, and what is
  *   stored as paid). Another character's card on the Act reads it without what landed while that character was away. A class is scored for none of the
  *   time away, though an away does not cut its stretch, so a give-up and reclaim never starts a per-call halving or cap again. A player who
- *   first reacted to an Act in that time has arrived there: a held vote never counts them as arriving later.
+ *   first reacted to an Act in that time has arrived there: a held vote never counts them as arriving later, and counts them as there already
+ *   where they came before its own player's first reaction.
  * - A card's payout is a contribution with no class, so it is in no class's season total (`byClass`).
  * - A play an admin reversed before the window's end is not in the input, nor are the votes on it
  *   (settlement_input and estimate_input leave it out), so there is no filter for it here.
@@ -413,10 +414,11 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const missed = reached.length < reactions.length;
   /* What earlier windows paid, which knows a vote only as its Act's character has it. Read whole, a vote with a reaction that missed the character
      was paid on its reactions before the window instead. Only shares are read from such a row, and its weight where another player's card counts
-     the players it drew, so where none was stored it weighs a whole vote. With the shared vote off nothing was paid. */
+     the players it drew, so where none was stored it weighs a whole vote. With the shared vote off nothing was paid, and a vote is one reaction:
+     a row made here is then of a vote before the window that missed the character, which nothing reads. */
   const stored: readonly PaidVote[] = sharedVote ? input.paid ?? [] : [];
   const repriced = (prior: readonly PaidVote[], lost: readonly Reaction[], kept: readonly Reaction[]): readonly PaidVote[] => {
-    if (!sharedVote || !lost.length) return prior;
+    if (!lost.length) return prior;
     const pairs = new Set(lost.map(pairKey));
     const weights = new Map(prior.map((p) => [pairKey(p), p.weight]));
     const earlier = group(kept.filter((r) => r.at < window.from && pairs.has(pairKey(r))), pairKey);
@@ -427,8 +429,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   };
   const reachedPairs = missed ? new Set(reached) : undefined;
   const whole = repriced(stored, reachedPairs ? reactions.filter((r) => !reachedPairs.has(r)) : [], reactions);
-  const own = payVotes(reached, window, stored, actOf, halving);
-  const all = missed ? payVotes(reactions, window, whole, actOf, halving) : own;
+  const onMask = payVotes(reached, window, stored, actOf, halving);
+  const all = missed ? payVotes(reactions, window, whole, actOf, halving) : onMask;
   /* A staff post's votes are its own author's alone to halve across: each post stands for an author of its own. It is no character's to be away from. */
   const unscoredOf = (id: string) => ({ character: `\u0000staff\u0000${id}`, at: unscored.get(id)!.at });
   const staff = payVotes(unscoredReactions, window, stored, unscoredOf, halving);
@@ -447,7 +449,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     votes: group([...votes, ...staff.votes], (v) => v.act), prior: group(prior, (p) => p.act), paid: group([...paid, ...staff.paid], (p) => p.act),
   });
   const wholeBy = indexed(all.votes, whole, all.paid);
-  const ownBy = missed ? indexed(own.votes, stored, own.paid) : wholeBy;
+  const ownBy = missed ? indexed(onMask.votes, stored, onMask.paid) : wholeBy;
   const viewIn = (by: typeof wholeBy, act: string, without?: InputCharacter): View =>
     ({ act, ...(without ? { without } : {}), votes: by.votes.get(act) ?? [], prior: by.prior.get(act) ?? [], paid: by.paid.get(act) ?? [] });
   /* Every reaction on each Act, a staff post's included, in time order: built only where a view reads it. */
@@ -569,22 +571,27 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
         const mask = characterOf(character);
         // A vote said through a mask the voter no longer holds gives that mask nothing.
         if (mask.player !== a.owner.get(player)) continue;
-        /* Others who arrived after this player while the mask was away never reached it: counted out of each stay by search, never a scan. */
-        let lost = 0, lostBefore = 0;
+        /* Others who arrived while the mask was away are no arrival to it. One after this player never reached it, and is in neither count; one
+           no later than this player, in this window, was there already, and is counted before it. Counted by search over each stay, never a scan. */
+        let lost = 0, lostBefore = 0, there = 0;
         for (const stay of mask.away ?? []) {
-          const lo = Math.max(from(stay.from), past(firstAt));
+          const lo = from(stay.from);
           const hi = stay.to === null ? total : from(stay.to);
-          lost += Math.max(0, hi - lo);
-          lostBefore += Math.max(0, Math.min(hi, beforeAll) - lo);
+          const after = Math.max(lo, past(firstAt));
+          lost += Math.max(0, hi - after);
+          lostBefore += Math.max(0, Math.min(hi, beforeAll) - after);
+          const start = Math.max(lo, beforeAll), end = Math.min(hi, past(firstAt));
+          // This player's own arrival is no other's, though it may be in the stay, through another mask.
+          if (start < end) there += end - start - (i >= start && i < end ? 1 : 0);
         }
         const othersNow = total - 1 - lost;
-        const othersBefore = beforeAll - (mine ? 0 : 1) - lostBefore;
+        const othersBefore = beforeAll - (mine ? 0 : 1) - lostBefore + there;
         if (othersNow === othersBefore) continue;
-        // The latest other arrival that reached the mask, stepping back over this player's own and each stay whole (there is one, since one arrived).
+        // The latest other arrival the mask was there for, stepping back over this player's own and each stay whole (there is one, since one arrived).
         let last = total - 1;
         for (;;) {
-          const stay = order[last]![1] > firstAt ? awayAt(mask, order[last]![1]) : undefined;
-          if (stay) last = Math.max(from(stay.from), past(firstAt)) - 1;
+          const stay = awayAt(mask, order[last]![1]);
+          if (stay) last = from(stay.from) - 1;
           else if (last === i) last -= 1;
           else break;
         }
@@ -622,7 +629,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const received = new Map<string, ReceivedReaction[]>();
   /* Who a received line is, and the share of the vote it moves, kept beside it for the crowd floor's books alone; a class is never handed either. */
   const voterOf = new WeakMap<ReceivedReaction, { readonly player: string; readonly share: number }>();
-  for (const v of own.votes) {
+  for (const v of onMask.votes) {
     const target = actOf(v.act);
     const list = received.get(target.character) ?? [];
     const line: ReceivedReaction = { act: v.act, actKind: target.kind, quadrant: v.quadrant, at: v.at, actAt: target.at, kind: v.kind, votes: v.votes };
@@ -662,7 +669,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     standingsSeen.set(view, maps);
     return maps;
   };
-  for (const [act, vs] of group(own.votes, (v) => v.act)) {
+  for (const [act, vs] of group(onMask.votes, (v) => v.act)) {
     const target = actOf(act);
     const { before, now } = standingMaps(viewOf(target.character, act));
     const list = standings.get(target.character) ?? [];
@@ -677,8 +684,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
      alignment, and holds nothing. Built once; the acts are already in time order. */
   /* The alignment each play reads as this window (the Autocorrect design, section 8): a Pepperoni card's by the lean of the
      votes on it here, each a share of one vote, positive quadrants against negative, tidied as every sum is; a tie stays
-     Pepperoni. They are the votes `drawOf` counts as the card's draw: other players' and staff's. A player's votes on their own
-     Acts are never paid (payVotes), and the owner check below says so again, as `targetAfter`'s does. The room that decides is
+     Pepperoni. They are the votes `drawOf` counts as the card's draw: other players' and staff's. A player's reactions to their own
+     Acts are no vote (dropped as they are read in), so none of the caster's hand is among them. The room that decides is
      everyone but the two players the card is between (the core loop design, section 2, #170): the caster's player and the target
      post's author's player, so neither tips it with a second mask. A staff post (`unscored`) has no author player, and only the
      caster's is left out. In the live estimate the only owner this can recognize is the caller (estimate_input keys every other
@@ -699,7 +706,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     const scored = scoredOn(a);
     const target = scored === undefined || unscored.has(scored) ? undefined : acts.get(scored);
     let lean = 0;
-    for (const v of view.votes) if (!ownAct(a, v.owner, v.at) && !(target && ownAct(target, v.owner, v.at))) lean += (v.quadrant === 'excitedPositive' || v.quadrant === 'calmPositive' ? 1 : -1) * v.share;
+    for (const v of view.votes) if (!(target && ownAct(target, v.owner, v.at))) lean += (v.quadrant === 'excitedPositive' || v.quadrant === 'calmPositive' ? 1 : -1) * v.share;
     known = tidy(lean) > 0 ? 'sweet' : tidy(lean) < 0 ? 'salty' : 'pepperoni';
     readsAsOf.set(view, known);
     return known;
@@ -838,20 +845,20 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const above = new Map<string, ReadonlySet<string>>();
   /** The characters above each post, by the same quotes, that changed hands: whoever holds one when a post is made is its player too. */
   const movedAbove = new Map<string, ReadonlySet<InputCharacter>>();
+  /* The quoted posts' sets and what each quoted post adds: one quoted post's own set where it adds nothing, so a chain shares one. */
+  const joined = <T>(sets: readonly (ReadonlySet<T> | undefined)[], added: readonly T[]): ReadonlySet<T> => {
+    const [only] = sets;
+    if (sets.length === 1 && only && added.every((x) => only.has(x))) return only;
+    const out = new Set(added);
+    for (const set of sets) for (const x of set ?? []) out.add(x);
+    return out;
+  };
   for (const a of acts.values()) {
     const parents = quoting.get(a.id);
     if (!parents) continue;
-    const players = new Set<string>();
-    const moved = new Set<InputCharacter>();
-    for (const q of parents) {
-      const quoted = actOf(q);
-      const c = characterOf(quoted.character);
-      players.add(holderOf(quoted));
-      if (c.before) moved.add(c);
-      for (const x of above.get(q) ?? []) players.add(x);
-      for (const x of movedAbove.get(q) ?? []) moved.add(x);
-    }
-    above.set(a.id, players);
+    const quoted = parents.map(actOf);
+    above.set(a.id, joined(parents.map((q) => above.get(q)), quoted.map(holderOf)));
+    const moved = joined(parents.map((q) => movedAbove.get(q)), quoted.map((q) => characterOf(q.character)).filter((c) => c.before));
     if (moved.size) movedAbove.set(a.id, moved);
   }
   /** Whether a post is in the debate of an earlier post by its own player: by a quote, or by a thread another player spun from it. */
@@ -1088,7 +1095,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
      changes, so every play applying at a take-back applied at the pay, and the character's flat boosts never sum below zero, though a smaller play
      still up can take back more than it paid after a larger one has ended. */
   if (flatsOn.size) {
-    for (const v of own.votes) {
+    for (const v of onMask.votes) {
       const t = actOf(v.act);
       const on = arrivalsOf(t.character, v.act)!;
       const first = on.first.get(v.player)!;
@@ -1161,7 +1168,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     details,
     standings: [...standing].sort((a, b) => cmp(a[0], b[0])).map(([character, amount]) => ({ character, amount })),
     byClass,
-    paid: [...own.paid, ...staff.paid].map((p) => {
+    paid: [...onMask.paid, ...staff.paid].map((p) => {
       const book = floorBooks.get(`${p.player}\u0000${p.act}`);
       const floored = Object.fromEntries(Object.entries(book?.floored ?? priorPaid.get(`${p.player}\u0000${p.act}`)?.floored ?? {}).filter(([, v]) => v !== 0));
       return Object.keys(floored).length ? { ...p, floored } : p;

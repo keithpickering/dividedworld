@@ -3301,3 +3301,154 @@ test('row order does not matter with earlier holders and time away', () => {
   const reversed: SettlementInput = { ...input, characters: [...input.characters].reverse(), acts: [...input.acts].reverse(), reactions: [...input.reactions].reverse() };
   assert.deepEqual(settle(reversed, pound), settle(input, pound));
 });
+
+test('others who reached a held Act while the voter\'s mask was away, before the voter did, are already there and never arrive', () => {
+  const acts = [made('p', 'c2', FROM - 48 * H)];
+  const characters = hands(spyMask('m', 'a', AWAY), spyMask('a3', 'a'));
+  const held = (...reactions: InputReaction[]) => (run(dayOf(characters, acts, reactions)).of('m')?.held ?? []).map((h) => [h.othersBefore, h.othersNow, h.at, h.rank]);
+  /* The voter first reacted through another mask during the stay, which straddles that moment: their own arrival is no other's. */
+  const first = says('a', 'p', NOON, 'fire', 'a3');
+  const through = says('a', 'p', NOON + 2 * H, 'heart', 'm');
+  assert.deepEqual(held(says('x', 'p', NOON - H / 2), first, says('z', 'p', NOON + H / 2), through, says('y', 'p', NOON + 3 * H)), [[1, 2, NOON + 3 * H, 2]]);
+  const after = says('a', 'p', NOON + 2 * H, 'fire', 'm');
+  assert.deepEqual(held(says('x', 'p', NOON), after), [], 'no arrival the mask was there for');
+  assert.deepEqual(held(says('y', 'p', FROM + 2 * H), says('x', 'p', NOON), after), [[1, 2, FROM + 2 * H, 3]], 'the latest one it was there for places it');
+  assert.deepEqual(held(says('x', 'p', NOON), after, says('y', 'p', NOON + 3 * H)), [[1, 2, NOON + 3 * H, 2]]);
+});
+
+/* "lifter" pays a card's lift as a line on the votes it values; "debtor" pays for every debate it is handed, placed or not. */
+const lifterClass: ClassRules = {
+  key: 'lifter',
+  name: 'Lifter',
+  earn: (input) => {
+    spied.push(input);
+    return input.cardsPlayed.map((c): Earning => ({ reason: 'lifter.lift', amount: 10 * c.targetAfter.excitedPositive, act: c.act, quadrant: 'excitedPositive', valuing: { act: c.target, from: c.at } }));
+  },
+};
+const debtClass: ClassRules = { key: 'debtor', name: 'Debtor', earn: (input) => input.debates.map((d): Earning => ({ reason: 'debtor.debate', amount: 1, act: d.act })) };
+const lifting: Instance = { ...pound, classes: [...pound.classes, lifterClass, debtClass], cards: [...pound.cards, { ...plays, key: 'pep', alignment: 'pepperoni' }] };
+
+test('a vote moved after a reaction its Act\'s mask missed is moved for other players\' cards and the reactor\'s own class', () => {
+  const characters = hands(spyMask('m', 'a', { away: [{ from: FROM - H, to: TO }] }));
+  const acts = [made('p', 'm', FROM - 48 * H)];
+  const landed = says('x', 'p', FROM + H);
+  const first = run(dayOf(characters, acts, [landed])).result;
+  const later = made('c', 'b2', TO + H, { kind: 'card', card: 'splat', target: 'p' });
+  const { of } = run(dayOf(characters, [...acts, later], [landed, says('x', 'p', TO + 2 * H, 'zzz')], { window: { id: 'w2', from: TO, to: TO + 24 * H }, paid: first.paid }));
+  const after = of('b2').cardsPlayed[0]!.targetAfter;
+  assert.deepEqual([after.excitedPositive, after.boredNegative], [-0.5, 0.5]);
+  assert.deepEqual(of('x2').given.map((g) => [g.quadrant, g.share]).sort(), [['boredNegative', 0.5], ['excitedPositive', -0.5]]);
+});
+
+test('the live estimate hangs a lift only on votes the settlement counts for it', () => {
+  const m: Mask = { id: 'm', player: 'b', before: [{ player: 'a', until: NOON }], away: [{ from: FROM + 3 * H, to: FROM + 4 * H }], classes: [{ class: 'lifter', from: 0 }] };
+  const acts = [made('p', 'z2', FROM - H), made('c', 'm', FROM + H, { kind: 'card', card: 'splat', target: 'p' })];
+  const reactions = [
+    says('x', 'p', FROM + 2 * H),
+    says('y', 'p', FROM + 3.5 * H), /* while the card's mask was away */
+    says('a', 'p', NOON + H), /* held the mask when the card was made */
+    says('b', 'p', NOON + 2 * H), /* holds it as it reacts */
+    says('z', 'p', NOON + 3 * H), /* the post's own */
+  ];
+  const lines = estimateForOwner(dayOf(hands(m), acts, reactions), lifting, 'b').lines.filter((l) => l.character === 'm');
+  assert.deepEqual(lines.map((l) => [l.at, l.amount]), [[FROM + 2 * H, 10]]);
+});
+
+test('a skim and a flat earn read a voter\'s first reaction as their mask saw it: one missed while away is no first', () => {
+  const characters = hands(spyMask('m', 'a', { away: [{ from: FROM + H, to: FROM + 2 * H }] }));
+  const acts = [
+    made('w', 'c2', FROM - H), made('p', 'm', FROM - H),
+    made('skimming', 'm', FROM + 3 * H, { kind: 'card', card: 'skim', target: 'w', quadrant: 'excitedPositive', ends: TO }),
+    made('flatting', 'm', FROM + 3 * H, { kind: 'card', card: 'flat', reach: 'character', on: 'm', ends: TO }),
+  ];
+  const twice = (act: string) => [says('x', act, FROM + 1.5 * H), says('x', act, FROM + 4 * H, 'heart')];
+  const { result } = run(dayOf(characters, acts, [...twice('w'), ...twice('p')]));
+  assert.equal(paidTo(result, 'm', 'card.skim'), 5);
+  assert.equal(paidTo(result, 'm', 'card.boost'), 5);
+});
+
+test('a caster reads and counts their play without what landed while its mask was away, and others are handed it whole', () => {
+  const characters = hands(spyMask('m', 'a', AWAY));
+  const acts = [made('p', 'z2', FROM - H), made('c', 'm', FROM + H, { kind: 'card', card: 'pep', target: 'p' })];
+  spied.length = 0;
+  settle(dayOf(characters, acts, [says('x', 'c', NOON), says('y', 'c', NOON + 1), says('b', 'c', NOON + 2 * H, 'zzz')]), lifting);
+  const of = (id: string) => spied.find((i) => i.character === id)!;
+  const card = of('m').cardsPlayed[0]!;
+  assert.deepEqual([card.votes, card.readsAs], [1, 'salty']);
+  assert.equal(of('z2').cardsLanded[0]!.readsAs, 'sweet');
+});
+
+test('a Pepperoni play is not read by its target\'s hand, which includes whoever holds the target\'s mask as they react', () => {
+  const characters = hands(spyMask('m', 'b', HANDED));
+  const acts = [made('p', 'm', FROM - H), made('c', 'x2', FROM + H, { kind: 'card', card: 'pep', target: 'p' })];
+  spied.length = 0;
+  settle(dayOf(characters, acts, [says('b', 'c', NOON + H), says('y', 'c', NOON + 2 * H, 'zzz')]), lifting);
+  assert.equal(spied.find((i) => i.character === 'x2')!.cardsPlayed[0]!.readsAs, 'salty');
+});
+
+test('repliers and voices whose own masks changed hands are whoever held them when they posted', () => {
+  /* One mask, `r`: C's until noon and Y's since, so its two posts are two players'. */
+  const r = spyMask('r', 'y', { before: [{ player: 'c', until: NOON }] });
+  const acts = [
+    made('s', 'm', FROM + H, { kind: 'spin', thread: 'spun' }),
+    made('r1', 'r', FROM + 2 * H, { thread: 'spun' }), made('r2', 'r', NOON + H, { thread: 'spun' }),
+    made('p', 'm', FROM - H), made('q1', 'r', FROM + 2 * H), made('q2', 'r', NOON + H),
+  ];
+  const quotes = [{ act: 'q1', quoted: 'p' }, { act: 'q2', quoted: 'p' }];
+  const { of } = run(dayOf(hands(spyMask('m', 'a'), r), acts, [], { quotes }));
+  assert.equal(of('m').threadsSpun[0]!.repliersNow, 2);
+  assert.deepEqual(of('m').debates.find((d) => d.act === 'p')!.posts.map((p) => p.voice), [1, 2]);
+});
+
+test('a post in a thread spun from a mask\'s old post is in its new holder\'s own debate', () => {
+  const acts = [
+    made('src', 'm', FROM - H),
+    made('s', 'x2', FROM + H, { kind: 'spin', thread: 'spun', target: 'src' }),
+    made('mine', 'b2', NOON + H, { thread: 'spun' }), made('q', 'y2', NOON + 2 * H),
+  ];
+  const { of } = run(dayOf(hands(spyMask('m', 'b', HANDED)), acts, [], { quotes: [{ act: 'q', quoted: 'mine' }] }));
+  assert.equal(of('b2').debates.find((d) => d.act === 'mine')!.inOwnDebate, true);
+});
+
+test('others who arrived while a held vote\'s mask was away are left out of the count before the window too', () => {
+  const characters = hands(spyMask('m', 'a', { away: [{ from: FROM - 8 * H, to: FROM - 6 * H }] }));
+  const { of } = run(dayOf(characters, [made('p', 'c2', FROM - 48 * H)], [says('a', 'p', FROM - 10 * H, 'fire', 'm'), says('x', 'p', FROM - 7 * H), says('y', 'p', FROM + H)]));
+  assert.deepEqual((of('m')?.held ?? []).map((h) => [h.othersBefore, h.othersNow]), [[0, 1]]);
+});
+
+test('the estimate\'s standing at the window\'s start leaves out what landed while the mask was away', () => {
+  const characters = hands(spyMask('m', 'a', { away: [{ from: FROM - 3 * H, to: FROM - H }] }));
+  spied.length = 0;
+  settle(dayOf(characters, [made('p', 'm', FROM - 48 * H)], [says('x', 'p', FROM - 2 * H), says('y', 'p', FROM + 2 * H)]), pound, { sharedVote: false, halving: false });
+  const [s] = spied.find((i) => i.character === 'm')!.standings;
+  assert.deepEqual([s!.before.length, s!.now.length], [0, 1]);
+});
+
+test('a class held only while the mask was away is handed nothing, a debate that moved after it included', () => {
+  const turned: Mask = { id: 'm', player: 'a', away: [{ from: FROM - H, to: NOON }], classes: [{ class: 'debtor', from: 0 }, { class: 'quiet', from: NOON }] };
+  const acts = [made('p', 'm', FROM - 2 * H), made('q', 'x2', NOON + H)];
+  const r = settle(dayOf(hands(turned), acts, [], { quotes: [{ act: 'q', quoted: 'p' }] }), lifting);
+  assert.equal(amountOf(r, 'm', 'debtor.debate'), 0);
+});
+
+test('a reaction at the window\'s first instant moves a vote read whole, though its player has one the mask missed', () => {
+  const characters = hands(spyMask('m', 'a', { away: [{ from: FROM - 3 * H, to: FROM - H }] }));
+  const { of } = run(dayOf(characters, [made('p', 'm', FROM - 48 * H)], [says('x', 'p', FROM - 2 * H, 'tea'), says('x', 'p', FROM)]));
+  assert.deepEqual((of('x2')?.given ?? []).map((g) => [g.quadrant, g.share]).sort(), [['calmPositive', -0.5], ['excitedPositive', 0.5]]);
+});
+
+test('a debate lists its posts and numbers its voices in time order, whatever order the quotes are walked in', () => {
+  const acts = [
+    made('p', 'm', FROM - H),
+    made('sp', 'z2', FROM + H, { kind: 'spin', thread: 'spun', target: 'p' }),
+    made('q1', 'x2', FROM + 2 * H), made('q2', 'y2', FROM + 3 * H), made('q3', 'b2', FROM + 4 * H), made('q4', 'c2', FROM + 5 * H),
+  ];
+  const quotes = [{ act: 'q1', quoted: 'p' }, { act: 'q2', quoted: 'p' }, { act: 'q3', quoted: 'q1' }, { act: 'q4', quoted: 'q2' }];
+  const { of } = run(dayOf(hands(spyMask('m', 'a')), acts, [], { quotes }));
+  assert.deepEqual(of('m').debates[0]!.posts.map((post) => [post.at, post.voice]), [1, 2, 3, 4, 5].map((n) => [FROM + n * H, n]));
+});
+
+test('a skim on a post nobody reacted to settles and pays nothing', () => {
+  const acts = [made('w', 'c2', FROM - H), made('s', 'm', FROM + H, { kind: 'card', card: 'skim', target: 'w', quadrant: 'excitedPositive', ends: TO })];
+  assert.equal(paidTo(run(dayOf(hands(spyMask('m', 'a')), acts, [])).result, 'm', 'card.skim'), 0);
+});
