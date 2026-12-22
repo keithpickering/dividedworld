@@ -557,7 +557,7 @@ export function pageScripts(init, score, film = false) {
  * (see the header and `installFilm`); its script runs before every other of `init`, after the score's.
  * `launch` is a test's seam: what opens the browser, `launchBrowser` unless a test passes a stand-in of the same shape.
  */
-export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined, launch = launchBrowser }) {
+export async function openCamera({ url, css = { width: 1440, height: 810 }, scale = 2, fps = 60, dark = false, serve = {}, init = [], score = false, pointer: device = undefined, videos = undefined, frameTimeout = 30_000, launch = launchBrowser }) {
   const { chrome, cdp, profile } = await launch({ pointer: device });
   const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank', width: css.width, height: css.height, enableBeginFrameControl: true });
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
@@ -639,6 +639,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   const base = uptime() * 1000 + 5_000, wall = Date.now();
   let ticks = base;
   let virtual = false;
+  let number = 0;          // the frames asked for since the page's time became the film's
   let last = null;         // the last picture, kept for a frame with no damage
   let pointer = { x: -100, y: -100, down: false };
 
@@ -665,9 +666,17 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     }
   }
 
+  /** `expired`, or a throw after `frameTimeout` ms on the wall: under the frame's time policy a fetch that never answers stops the page's time for good. */
+  async function budget(expired) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`frame ${number}: the page's time did not move on in ${frameTimeout / 1000} s of wall clock: a network fetch may be pending`)), frameTimeout); });
+    try { await Promise.race([expired, late]); } finally { clearTimeout(timer); }
+  }
+
   /** One frame: a frame's worth of the page's time, then the draw; with `shoot`, the picture too. */
   async function frame(shoot) {
     if (virtual) {
+      number++;
       const done = cdp.once('Emulation.virtualTimeBudgetExpired', sessionId);
       /*
        * Not 'advance': under it, a frame in which the page starts a load (a fetch, a picture) runs up to 10 ms past its budget, and the overshoots
@@ -675,7 +684,7 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
        * by exactly dt.
        */
       await S('Emulation.setVirtualTimePolicy', { policy: 'pauseIfNetworkFetchesPending', budget: dt });
-      await done;
+      await budget(done);
       if (pageNow !== null) pageNow += dt;
     }
     /* Before the film starts the frame clock keeps the wall clock's pace, so it is never behind a frame time the browser has taken. */
