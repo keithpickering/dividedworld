@@ -39,6 +39,7 @@ import { LensProvider } from '../cards/Lens.tsx';
 import { takeInOrigin } from '../spin/Origin.tsx';
 import { barMoves } from '../cards/discipline.ts';
 import { createPlays, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
+import { landingsOf } from '../cards/landings.ts';
 import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Composer.tsx';
 import { useKayfa } from '../context.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
@@ -1189,9 +1190,9 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const a = feedRef.current.shown.get(id) ?? feedRef.current.held.get(id) ?? nestedBy(id)?.under.act;
     return a && a.seq !== null ? { thread: a.thread, seq: a.seq } : undefined;
   }, [nestedBy]);
-  /* The words a post shows now: its rewound version's while a rewind is live (Time Machine design, 4.4: a quote is of what the reader sees), else its own. */
+  /* The words a post shows now: its rewound version's while a rewind is live and has landed (Time Machine design, 4.4: a quote is of what the reader sees), else its own. */
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
+  const quote = useCallback((a: Act) => composer.current?.quote(a.id, text((rewoundOf(plays.get(a.id), api.now(), keeps, landingsOf(plays).state(a.id).withheld)?.rewind.version ?? a).currentPayload.body)), [plays, api, keeps]);
   /* Highlight-to-quote: a selection's words go in as typed, and the post is found by the number its article carries. */
   const quoteSelected = useCallback((a: Act, words: string) => composer.current?.quote(a.id, words, true), []);
   /* The page holding a post, read again and taken in as any read is (`absorb` nests what a play in force drew under its posts): the play form's, after a play found landed on a lost answer. */

@@ -18,6 +18,8 @@ const SteelChairEffect = lazy(() => import('../../steel-chair/Effect.tsx').then(
 export const ui: CardUi = {
   key: 'steel-chair',
   Effect: SteelChairEffect,
+  /* The object is thrown once the landing has ended, so its hit is seen (issue #2376). */
+  entrance: true,
   sounds: [
     'steel-chair.hit', 'steel-chair.settle-1', 'steel-chair.settle-2', 'steel-chair.settle-3', 'steel-chair.settle-4',
     'steel-chair.can-settle-1', 'steel-chair.can-settle-2',
