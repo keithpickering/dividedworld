@@ -2110,6 +2110,7 @@ describe('cards that left the game', () => {
     const found = (item: string) => logRows(data({ log: { ...empty, cosmetics: [{ id: 'e1', character: 'p', at, kind: 'found', outcome: 'card', item } as unknown as Log['cosmetics'][number]] }, mine: [char('p', 'Pipewrench', 'heel')] }), w, 600, null).find((r) => r.kind === 'found')!;
     expect(text(found('bluff'))).toBe('Something happened to Pipewrench: you found a Bluff.');
     expect(text(found('trap-card'))).toBe('Something happened to Pipewrench: you found a Trap Card.');
+    expect(text(found('never-a-card'))).toBe('Something happened to Pipewrench: you found a card.');
   });
 
   describe('a face-down card that ends after its card left the game', () => {

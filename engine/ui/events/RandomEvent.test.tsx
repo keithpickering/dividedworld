@@ -75,6 +75,14 @@ describe('the Random Event dialog', () => {
     expect(within(dialog).getByText('Orange Beanie').tagName).toBe('STRONG');
   });
 
+  test('a found item whose line the instance does not have is still named, plainly', async () => {
+    const { fake } = world();
+    fake.seed.nextEvent({ outcome: 'gear', item: 'band' });
+    open(fake);
+    const dialog = await screen.findByRole('dialog', { name: 'SOMETHING HAPPENED!' });
+    expect(dialog.querySelector('.kb-event-line')).toHaveTextContent('You found Headband.');
+  });
+
   test('the found item\'s name stands out in the line, wherever the line puts it', async () => {
     const { fake } = world();
     fake.seed.nextEvent({ outcome: 'gear', item: 'band', line: 'bench' });
