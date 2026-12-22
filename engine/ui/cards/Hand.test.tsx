@@ -838,3 +838,168 @@ describe('a postcard button\'s name (Label in Name)', () => {
     expect(button.getAttribute('aria-label')!.replace(/[^\w ]/g, ' ').replace(/\s+/g, ' ')).toContain(shown.replace(/[^\w ]/g, ' ').replace(/\s+/g, ' '));
   });
 });
+
+describe('the closed hand decodes its art ahead', () => {
+  const pic = (key: string, canvas: string): CardFace => { const f = face(key, `Card ${key}`, 'sweet'); return { ...f, art: { ...f.art, canvas } }; };
+  const faces = [pic('a', 'a.webp'), pic('b', 'b.webp'), pic('c', 'c.webp')];
+  const two = [{ card: 'a', held: 1 }, { card: 'b', held: 1 }];
+  const three = [...two, { card: 'c', held: 1 }];
+  const closed = (props: Partial<Parameters<typeof Hand>[0]> = {}) => <Hand held={two} faces={faces} vendingHref="/vending" onClose={() => {}} open={false} {...props} />;
+  const imgs = () => [...document.querySelectorAll<HTMLImageElement>('img.kb-postcard-art')];
+  const imgOf = (key: string) => document.querySelector<HTMLImageElement>(`li[data-kb-card="${key}"] img.kb-postcard-art`)!;
+
+  /* Every address a decode was asked for, and the idle callbacks asked for and not yet run or canceled (jsdom has neither API). */
+  let decodes: string[] = [];
+  let idle = new Map<number, () => void>();
+  let nextId = 0;
+  const requestIdle = vi.fn((cb: () => void) => { idle.set(++nextId, cb); return nextId; });
+  const cancelIdle = vi.fn((id: number) => { idle.delete(id); });
+  const settle = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+  const runIdle = async () => {
+    const waiting = [...idle.values()];
+    idle.clear();
+    await act(async () => { for (const cb of waiting) cb(); });
+    await settle();
+  };
+  const proto = HTMLImageElement.prototype as unknown as { decode?: unknown };
+  let saved: PropertyDescriptor | undefined;
+  beforeEach(() => {
+    decodes = [];
+    idle = new Map();
+    requestIdle.mockClear();
+    cancelIdle.mockClear();
+    saved = Object.getOwnPropertyDescriptor(proto, 'decode');
+    Object.defineProperty(proto, 'decode', { configurable: true, writable: true, value(this: HTMLImageElement) { decodes.push(this.currentSrc || this.src); return Promise.resolve(); } });
+    vi.stubGlobal('requestIdleCallback', requestIdle);
+    vi.stubGlobal('cancelIdleCallback', cancelIdle);
+  });
+  afterEach(() => {
+    if (saved) Object.defineProperty(proto, 'decode', saved); else delete proto.decode;
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** A closed hand whose `open` and `held` the test can set. */
+  const host = (first = false) => {
+    let setOpen: (open: boolean) => void = () => {};
+    let setHeld: (held: typeof three) => void = () => {};
+    const Host = () => {
+      const [open, set] = useState(first);
+      const [held, hold] = useState(two);
+      setOpen = set;
+      setHeld = hold;
+      return closed({ open, held });
+    };
+    const view = renderIn(buildWorld(), <Host />);
+    const open = async (v: boolean) => { await act(async () => { setOpen(v); }); await settle(); };
+    const hold = async (h: typeof three) => { await act(async () => { setHeld(h); }); await settle(); };
+    return { ...view, open, hold };
+  };
+  const switchBoard = async (to: 'phone' | 'main') => {
+    await act(async () => { if (to === 'phone') phone(); else document.documentElement.removeAttribute('data-kb-text-size'); });
+    await settle();
+  };
+
+  test('opening before the callback runs cancels it, and nothing is decoded', async () => {
+    const view = host();
+    await settle();
+    await view.open(true);
+    expect(cancelIdle).toHaveBeenCalledWith(requestIdle.mock.results.at(-1)?.value);
+    await runIdle();
+    expect(decodes).toEqual([]);
+  });
+
+  test.each(['unmount', 'open'] as const)('the timer that stands in for the idle callback is cleared on %s', async (how) => {
+    vi.stubGlobal('requestIdleCallback', undefined);
+    vi.stubGlobal('cancelIdleCallback', undefined);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    const view = host();
+    const ids = set.mock.calls.flatMap((c, i) => (c[1] === 200 ? [set.mock.results[i]!.value as unknown] : []));
+    expect(ids).toHaveLength(1);
+    if (how === 'unmount') view.unmount(); else await view.open(true);
+    expect(clear).toHaveBeenCalledWith(ids[0]);
+    await act(async () => { vi.advanceTimersByTime(1000); });
+    expect(decodes).toEqual([]);
+  });
+
+  test('two images with the same address are decoded once', async () => {
+    renderIn(buildWorld(), closed({ faces: [pic('a', 'same.webp'), pic('b', 'same.webp')] }));
+    await runIdle();
+    expect(imgs()).toHaveLength(2);
+    expect(decodes).toEqual([imgs()[0]!.src]);
+  });
+
+  test('closing a hand that mounted open schedules the callback, which decodes', async () => {
+    const view = host(true);
+    await settle();
+    expect(requestIdle).not.toHaveBeenCalled();
+    await view.open(false);
+    expect(requestIdle).toHaveBeenCalledTimes(1);
+    await runIdle();
+    expect(decodes).toHaveLength(2);
+  });
+
+  test('a switch between the boards while closed schedules again, each way', async () => {
+    renderIn(buildWorld(), closed());
+    await runIdle();
+    const before = requestIdle.mock.calls.length;
+    await switchBoard('phone');
+    expect(requestIdle.mock.calls.length).toBe(before + 1);
+    await switchBoard('main');
+    expect(requestIdle.mock.calls.length).toBe(before + 2);
+  });
+
+  test('an image with no decode method is passed over, and the callback throws nothing', () => {
+    delete proto.decode;
+    renderIn(buildWorld(), closed());
+    expect(requestIdle).toHaveBeenCalledTimes(1);
+    expect(() => requestIdle.mock.calls[0]![0]()).not.toThrow();
+  });
+
+  test('the address is currentSrc where there is one: a copy the browser newly chose is decoded, though src is the same', async () => {
+    renderIn(buildWorld(), closed());
+    const a = imgOf('a');
+    let chosen = 'a-200.webp';
+    Object.defineProperty(a, 'currentSrc', { configurable: true, get: () => chosen });
+    await runIdle();
+    expect(decodes).toEqual(['a-200.webp', imgOf('b').src]);
+    chosen = 'a-400.webp';
+    await switchBoard('phone');
+    expect(imgOf('a')).toBe(a);
+    await runIdle();
+    expect(decodes).toEqual(['a-200.webp', imgOf('b').src, 'a-400.webp']);
+  });
+
+  /** An image still loading at the callback: `currentSrc` is '' until its decode resolves, and then 'x-324'. */
+  const loading = (img: HTMLImageElement) => {
+    const state = { chosen: '', calls: 0 };
+    Object.defineProperty(img, 'currentSrc', { configurable: true, get: () => state.chosen });
+    Object.defineProperty(img, 'decode', { configurable: true, value: () => { state.calls++; state.chosen = 'x-324'; return Promise.resolve(); } });
+    return state;
+  };
+
+  test('an image that was loading is remembered by the copy it chose, so a change of the cards does not decode it again', async () => {
+    const view = host();
+    await settle();
+    const a = loading(imgOf('a'));
+    await runIdle();
+    expect(a.calls).toBe(1);
+    await view.hold(three);
+    await runIdle();
+    expect(decodes).toContain(imgOf('c').src);
+    expect(a.calls).toBe(1);
+  });
+
+  test('its stand-in address is not remembered: loading again after a board switch, it is decoded again', async () => {
+    renderIn(buildWorld(), closed());
+    const a = loading(imgOf('a'));
+    await runIdle();
+    a.chosen = '';
+    await switchBoard('phone');
+    await runIdle();
+    expect(a.calls).toBe(2);
+  });
+});

@@ -36,6 +36,10 @@
  * layout, so the row is measured, the opening card (`opening`, the armed one, else the first) put in the middle at once and the pose
  * written each time `open` becomes true, in a layout effect of the commit that takes `hidden` off; while it is closed nothing is measured.
  *
+ * While it is closed the Hand also decodes its cards' art and its packs' pictures once the page is idle, and again for what a new card
+ * or a switch between the boards brings, so the art is ready when the drawer first opens. It decodes the images themselves, not copies
+ * made off the page, so the browser decodes the file it chose from `srcset`.
+ *
  * A pack the account holds and has not opened (`api.sealedPacks`; the starter pack design, sections 6 and 7) stands first, before every
  * card group, as a button with the pack's art at a card's size, named "Starter Pack, sealed: open it". It is a place like a card's: on the arc
  * (`placesOf`), in the phone's row where it can reach the middle, and in the list's keys; it cannot be armed and the sheet's count leaves it out.
@@ -288,6 +292,35 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   };
   settleNow.current = settle;
   const cardsSignature = order.join('|');
+  /* The addresses of the art already decoded ahead; and, while the drawer is hidden, the decode of what is new once the page is idle. */
+  const decoded = useRef(new Set<string>());
+  useEffect(() => {
+    if (open) return;
+    const run = () => {
+      for (const img of list.current?.querySelectorAll<HTMLImageElement>('img.kb-postcard-art, img.kb-pack-picture') ?? []) {
+        const address = img.currentSrc || img.src;
+        if (!address || decoded.current.has(address)) continue;
+        decoded.current.add(address);
+        if (typeof img.decode !== 'function') continue;
+        /* `currentSrc` is '' while the chosen copy is still loading (at first load, and again just after `sizes` changes), so `src`, the
+           original, stood in for it. Once that decode resolves the copy is known and is what is kept: with the original left in the set, the
+           next time the image was caught loading (a board switch) it would be passed over. A rejected decode changes nothing. */
+        const stoodIn = !img.currentSrc;
+        img.decode().then(() => {
+          if (!stoodIn || !img.currentSrc || img.currentSrc === address) return;
+          decoded.current.delete(address);
+          decoded.current.add(img.currentSrc);
+        }, () => {});
+      }
+    };
+    if (typeof globalThis.requestIdleCallback === 'function') {
+      const cancel = globalThis.cancelIdleCallback.bind(globalThis);
+      const id = globalThis.requestIdleCallback(run, { timeout: 2000 });
+      return () => cancel(id);
+    }
+    const timer = setTimeout(run, 200);
+    return () => clearTimeout(timer);
+  }, [open, cardsSignature, board]);
   /* Measure and pose when the cards change while the sheet is open (closed, it has no layout; the opening below does it). */
   useLayoutEffect(() => {
     if (main || !open || shown === 0) return;
