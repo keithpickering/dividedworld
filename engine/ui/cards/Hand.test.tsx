@@ -1237,16 +1237,22 @@ describe('typing to find a card', () => {
     expect(box()).not.toBeNull();
   });
 
-  test('a press on a chip while the box is blank keeps the box until the press has ended, then closes it', async () => {
+  test('a press on a chip or on Find leaves the focus in the box, so a blank box stays and nothing in the strip moves under the press', async () => {
     host();
     await userEvent.click(find());
-    fireEvent.pointerDown(chip('Salty'), { button: 0 });
-    act(() => chip('Salty').focus());
-    expect(box()).not.toBeNull();
-    fireEvent.pointerUp(chip('Salty'));
-    fireEvent.click(chip('Salty'));
-    await waitFor(() => expect(box()).toBeNull());
+    for (const pressed of [chip('Salty'), find()]) {
+      expect(fireEvent.mouseDown(pressed)).toBe(false);
+      await userEvent.click(pressed);
+      expect(box()).toHaveFocus();
+    }
     expect(chip('Salty')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a press on a chip with no box open takes the focus as any button does', async () => {
+    host();
+    expect(fireEvent.mouseDown(chip('Salty'))).toBe(true);
+    await userEvent.click(chip('Salty'));
+    expect(chip('Salty')).toHaveFocus();
   });
 
   test('Find with text in the box keeps the text', async () => {

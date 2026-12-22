@@ -1451,7 +1451,7 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-aura-line {
-  max-width: 27rem;
+  max-width: 27.5rem;
   margin: var(--kb-glass-space-s) 0 0;
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-regular);

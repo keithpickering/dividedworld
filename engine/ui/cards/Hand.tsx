@@ -23,7 +23,7 @@
  * hand draws only the cards that match, as the chips do and together with them; Find opens the same box with the text as
  * it is. In the box, Escape lets the text go, closes it and focuses the first card (the next Escape is the hand's); Down
  * and Enter go to the first card whose name matches, else the first drawn, and Enter on the only card that matches presses
- * it. A blank box closes as the focus leaves it. The text goes when the hand opens again, and when the layout becomes the
+ * it. A press on a chip leaves the focus in the box, and a blank box closes as the focus leaves it. The text goes when the hand opens again, and when the layout becomes the
  * Phone board's, which has no box; the chips stay.
  *
  * On the Main board one card stands for each kind held, however many copies, in the order `handOrder`
@@ -71,7 +71,7 @@
  * Press it to play Whoops! there". With neither, pressing a card shows its rules
  * in the sheet's line.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent, type RefObject, type TouchEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { HeldCard, SealedPack, Unsealed } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
@@ -146,7 +146,7 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, on
   readonly filter: HandFilter;
   readonly onFilter: (filter: HandFilter) => void;
   readonly onKeys: (e: KeyboardEvent) => void;
-  readonly onPress: (e: PointerEvent) => void;
+  readonly onPress: (e: MouseEvent) => void;
   readonly keepFocus: { readonly onFocus: (e: FocusEvent) => void; readonly onBlur: (e: FocusEvent) => void };
   readonly arcTop: number;
   /** The cards drawn while the filter narrows; null while it does not. */
@@ -195,7 +195,7 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, on
       )}
     </>
   );
-  const shared = { ref: stripRef, className: 'kb-hand-finder', role: 'group', 'aria-label': 'Filter your hand', onKeyDown: onKeys, onPointerDown: onPress, ...keepFocus };
+  const shared = { ref: stripRef, className: 'kb-hand-finder', role: 'group', 'aria-label': 'Filter your hand', onKeyDown: onKeys, onMouseDown: onPress, ...keepFocus };
   return main
     ? <Pane {...shared} solid cut="none" live={open} style={{ '--kb-hand-arc-top': `${arcTop}px` } as CSSProperties}>{parts}</Pane>
     : <CalmRegion {...shared}>{parts}</CalmRegion>;
@@ -626,32 +626,15 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     const card = cardsOf().find((li) => li.dataset.kbCard === key)?.querySelector<HTMLElement>(':scope > button');
     if (card) card.focus(); else focusFirstCard();
   };
-  /* A chip's press blurs a blank box before its click: closing the box then would move the chips, which the strip holds from its right, out from under the
-     pointer, so it waits for the press to end. */
-  const chipPress = useRef<(() => void) | null>(null);
-  useEffect(() => () => chipPress.current?.(), []);
-  const onStripPress = (e: PointerEvent) => {
-    if (!(e.target as Element).closest('.kb-hand-group button') || document.activeElement !== boxRef.current) return;
-    chipPress.current?.();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ends = ['pointerup', 'pointercancel', 'contextmenu'] as const;
-    const unlisten = () => { for (const t of ends) window.removeEventListener(t, end, true); };
-    /* The click comes after the pointer lifts, in the same task, so the box is judged in the next. */
-    const end = () => {
-      unlisten();
-      timer = setTimeout(() => {
-        chipPress.current = null;
-        const box = boxRef.current;
-        if (box && box !== document.activeElement && box.value.trim() === '') closeSearch();
-      });
-    };
-    for (const t of ends) window.addEventListener(t, end, true);
-    chipPress.current = () => { unlisten(); clearTimeout(timer); chipPress.current = null; };
+  /* A press on a chip or Find leaves the focus in the box. Were a blank box blurred and closed by the press, the chips, which the strip holds from its right, would
+     move out from under the pointer before the click. The mousedown is what moves the focus, for a mouse and for a touch alike. */
+  const onStripPress = (e: MouseEvent) => {
+    if (boxRef.current && document.activeElement === boxRef.current && (e.target as Element).closest('button')) e.preventDefault();
   };
   const onBoxBlur = (e: FocusEvent<HTMLInputElement>) => {
     /* A window that alone loses the focus leaves the box the active element. */
     if (!e.relatedTarget && document.activeElement === e.target) return;
-    if (chipPress.current === null && e.target.value.trim() === '') closeSearch();
+    if (e.target.value.trim() === '') closeSearch();
   };
   const strip = useRef<HTMLDivElement>(null);
   /* The strip's controls in order: the chips, the box, Find. */

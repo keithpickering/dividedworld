@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * The hand arc on the Main board's moment (docs/plans/2026-11-12-hand-arc-design.md, sections 2 to 4), at 1440 by 900: the hand opens as a modal dialog
  * that holds Tab to its cards and its strip of chips and Find (the hand-finder design, docs/plans/2026-12-18-hand-finder-design.md) and gives focus back to the hand button on Esc;
- * typing on a card opens the strip's search box, which takes the next letters and whose own Esc leaves the hand open; a real press on a chip lands while the blank box is open;
+ * typing on a card opens the strip's search box, which takes the next letters and whose own Esc leaves the hand open; a real press on a chip, by mouse or by touch, lands while the blank box is open;
  * a chip narrows the arc by a real press, and a filter that leaves nothing says so and focuses its way back, at once and at the next opening; a press on the board outside the cards closes it and acts on nothing under
  * it; a hovered card is the topmost thing at its own center; armed and closed, a press on the peek's part above the seam puts the card back, and a double click on the arc's rightmost card leaves it armed; under reduced motion the
  * lift is at once. The last test holds the arc's x to the hand button at a narrower window (a card measured from the fifth column, not from 944px).
@@ -104,18 +104,23 @@ test('typing on a card opens the search, which takes the next letters; its Esc l
   await expect(button).toBeFocused();
 });
 
-test('a real press on a chip presses it while the blank search box is open, and the box closes after', async ({ page }) => {
-  await open(page);
-  const hand = page.getByRole('dialog', { name: 'Your hand' });
-  await hand.getByRole('button', { name: 'Find a card' }).click();
-  const box = hand.getByRole('searchbox', { name: 'Find a card in your hand' });
-  await expect(box).toBeFocused();
-  const salty = hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button', { name: 'Salty' });
-  /* A held press, so the box's blur is well behind the click that ends it. */
-  await salty.click({ delay: 100 });
-  await expect(salty).toHaveAttribute('aria-pressed', 'true');
-  await expect(box).toHaveCount(0);
-});
+for (const by of ['mouse', 'touch'] as const) {
+  test.describe(`a real press by ${by}`, () => {
+    test.use({ hasTouch: by === 'touch' });
+    test('on a chip presses it while the blank search box is open, and the box keeps the focus', async ({ page }) => {
+      await open(page);
+      const hand = page.getByRole('dialog', { name: 'Your hand' });
+      await hand.getByRole('button', { name: 'Find a card' }).click();
+      const box = hand.getByRole('searchbox', { name: 'Find a card in your hand' });
+      await expect(box).toBeFocused();
+      const salty = hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button', { name: 'Salty' });
+      /* Held for a mouse, so the press is well before the click that ends it. A touch lifts before its mousedown comes. */
+      if (by === 'touch') await salty.tap(); else await salty.click({ delay: 100 });
+      await expect(salty).toHaveAttribute('aria-pressed', 'true');
+      await expect(box).toBeFocused();
+    });
+  });
+}
 
 test('Enter on the only card that matches arms it and closes the hand, which stays closed', async ({ page }) => {
   const button = await open(page);
