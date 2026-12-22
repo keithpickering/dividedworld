@@ -592,3 +592,82 @@ test('fog at rest is drawn exactly as it was before its border was: the same byt
     assert.equal(createHash('sha256').update(picture(field, { alpha: 0.94, t: 12345, phase: { x: 1301, y: 77 } })).digest('hex').slice(0, 16), was, `cells of ${cell} px`);
   }
 });
+
+/** What a hand-made field holds at a point of the box: each a plane, which blending between cells gives back exactly, so a carried value is known to the last digit. */
+const PLANE = {
+  D: (x: number, y: number) => 0.1 + x / 2000 + y / 1500, U: (x: number, y: number) => 3 + x / 10 - y / 20, V: (x: number, y: number) => 7 - x / 40 + y / 5,
+  OX: (x: number, y: number) => x / 30 - y / 25, OY: (x: number, y: number) => 2 + x / 50 + y / 15,
+};
+/** The center of the stepped cell nearest a point's cell, on one axis: an outer cell holds what the one beside it does. */
+const stepped = (px: number, cell: number, size: number): number => Math.min((size - 2.5) * cell, Math.max(cell / 2, px));
+
+/** A field with every cell disturbed, and the planes in the ones that are stepped; its outer cells hold what no reader should ever see. */
+function planes(cell: number, w = W, h = H): FogField {
+  const field = emptyField(w, h, cell), s = field.store!;
+  for (let y = 0; y < s.rows; y++) for (let x = 0; x < field.gw; x++) {
+    const i = y * field.gw + x, gy = y + s.y0, outer = x < 1 || x > field.gw - 2 || gy < 1 || gy > field.gh - 2, px = (x - 0.5) * cell, py = (gy - 0.5) * cell;
+    s.D[i] = outer ? 99 : PLANE.D(px, py); s.OX[i] = outer ? 99 : PLANE.OX(px, py); s.OY[i] = outer ? 99 : PLANE.OY(px, py);
+    /* The store keeps the flow in cells a second. */
+    s.U[i] = outer ? 99 : PLANE.U(px, py) / cell; s.V[i] = outer ? 99 : PLANE.V(px, py) / cell;
+  }
+  return field;
+}
+
+for (const [from, to] of [[5, 7], [5, 10], [10, 5]] as const) {
+  test(`every cell carried from ${from} px to ${to} holds what the old field held at its center, to the border (#2271, #2285)`, () => {
+    const old = planes(from), next = makeField(W, H, to);
+    carryFog(old, next);
+    assert.deepEqual(next.box, { x0: 1, x1: next.gw - 1, y0: 1, y1: next.gh - 1 });
+    const close = (a: number, b: number, what: string): void => assert.ok(Math.abs(a - b) < 1e-3, `${what}: ${a}, not ${b}`);
+    for (let y = 1; y < next.gh - 1; y++) for (let x = 1; x < next.gw - 1; x++) {
+      const px = (x - 0.5) * to, py = (y - 0.5) * to, sx = stepped(px, from, old.gw), sy = stepped(py, from, old.gh), f = fogAt(next, px, py);
+      close(f.d, PLANE.D(sx, sy), `thinning at ${px}, ${py}`);
+      close(f.u, PLANE.U(sx, sy), `flow across at ${px}, ${py}`);
+      close(f.v, PLANE.V(sx, sy), `flow down at ${px}, ${py}`);
+      close(f.ox, PLANE.OX(sx, sy), `texture across at ${px}, ${py}`);
+      close(f.oy, PLANE.OY(sx, sy), `texture down at ${px}, ${py}`);
+    }
+  });
+}
+
+test('only the disturbed box is carried, and to a post too short to hold it nothing is (#2271)', () => {
+  const deep = makeField(W, 1500, 5), tall = makeField(W, 1500, 10), short = makeField(W, 200, 10), clearings = [at(380, 1400)];
+  for (let i = 0; i < 5; i++) stepField(deep, FRAME, { clearings: [{ x: 380, y: 1400 }], trail: [], radius: R, target: (px, py) => covered(px, py, clearings, R, 1000, false) });
+  carryFog(deep, tall);
+  const top = (deep.box!.y0 - 1) * 5;
+  assert.ok(Math.abs((tall.box!.y0 - 1) * 10 - top) <= 20, `the box starts where the old one did: ${(tall.box!.y0 - 1) * 10}, not ${top}`);
+  carryFog(deep, short);
+  assert.deepEqual([short.box, short.store], [null, null]);
+});
+
+test('rows the old field does not store are carried as fog at rest (#2271)', () => {
+  /* A box may grow until its field stores one row past it, and coarser cells read farther than that. */
+  const old = makeField(W, 1500, 5), whole = makeField(W, 1500, 10), next = makeField(W, 1500, 10), clearings = [at(380, 700)];
+  for (let i = 0; i < 5; i++) stepField(old, FRAME, { clearings: [{ x: 380, y: 700 }], trail: [], radius: R, target: (px, py) => covered(px, py, clearings, R, 1000, false) });
+  carryFog(old, whole);
+  const s = old.store!, box = old.box!, y0 = box.y0 - 1, rows = box.y1 + 1 - y0, from = (y0 - s.y0) * old.gw, to = from + rows * old.gw;
+  old.store = { ...s, y0, rows, D: s.D.slice(from, to), U: s.U.slice(from, to), V: s.V.slice(from, to), OX: s.OX.slice(from, to), OY: s.OY.slice(from, to) };
+  carryFog(old, next);
+  for (const k of ['D', 'U', 'V', 'OX', 'OY'] as const) assert.deepEqual(next.store![k], whole.store![k], k);
+});
+
+test('fog opened from the model opens nothing for a clearing with no size', () => {
+  const field = makeField(W, H, 5);
+  openFog(field, [{ x: 300, y: 150 }], 0, () => 0);
+  assert.deepEqual([field.box, field.store], [null, null]);
+});
+
+/** A picture's hash. */
+const hashOf = (px: Uint8ClampedArray): string => createHash('sha256').update(px).digest('hex').slice(0, 16);
+/** Some thinning, walls and carried texture, worked out with plain arithmetic so that every machine gives the same bytes. */
+const bumps = (x: number, y: number): number => ((Math.floor(x / 9) * 7 + Math.floor(y / 11) * 13) % 17) / 17;
+
+test('thinned fog away from the border, and a made fog to its border, are drawn exactly as they were before the border was (#2285)', () => {
+  /* Hashes from before that change, as for fog at rest. The post is tall, so its stored rows start well below its first. */
+  const field = makeField(W, 1500, 5);
+  openFog(field, [{ x: 380, y: 900 }], R, bumps);
+  assert.ok(field.store!.y0 > 0);
+  assert.equal(hashOf(picture(field, { alpha: 0.94, t: 12345 })), '2708f0e0b8379b1f', 'a Hot Box fog');
+  const made = emptyField(W, H, 10, { seed: bumps });
+  assert.equal(hashOf(picture(made, { alpha: 0.94, t: 12345 })), '2cee62563e449080', 'a puff');
+});

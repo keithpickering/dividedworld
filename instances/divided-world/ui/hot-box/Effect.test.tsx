@@ -913,6 +913,22 @@ describe('what the field is given', () => {
     expect(alphaAt(s, 340, 150)!).toBeLessThanOrEqual(before + 30);
   });
 
+  test('a clearing half shut, drawn from the model, is half shut when the fog comes back up from rung 4 to rung 0', () => {
+    forceFogLevel(4);
+    const s = setup();
+    move(s, 300, 250);
+    settle(600);
+    leave(s);
+    /* The drawn fog is clear for the first second of the closing, then thickens. */
+    pass(SMOKE.roll * 0.64, 50);
+    const before = alphaAt(s, 300, 150)!;
+    expect(before, 'shutting').toBeGreaterThan(60);
+    expect(before, 'and not shut').toBeLessThan(whole() - 60);
+    forceFogLevel(0);
+    pass(16, 16);
+    expect(Math.abs(alphaAt(s, 300, 150)! - before)).toBeLessThanOrEqual(20);
+  });
+
   test.each([['width', 780, 600], ['height', 800, 580]])('a clearing the reader holds stays open when the post\'s %s changes, in a field of the new size', (_name, width, height) => {
     const s = setup();
     move(s, 300, 250);
