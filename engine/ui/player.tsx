@@ -175,12 +175,19 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   const current = useRef<Id | null>(null);
   current.current = account;
 
-  /* The faces learned since boot, held for the account like the rows; let go with it, so signing in again starts from the boot read then. */
+  /*
+   * The faces learned since boot, held for the account like the rows. They go when it signs out or another signs in, so the next sign-in starts
+   * from the boot read then; signed in with no account for a moment (a token refresh, a whoami that failed) keeps them, since boot is not read again after it.
+   */
   const [faces, setFaces] = useState<{ readonly for: Id | null; readonly kept: ReadonlyMap<Id, Character> }>({ for: null, kept: NO_FACES });
   const keptFaces = faces.for === account ? faces.kept : NO_FACES;
-  useEffect(() => () => setFaces({ for: null, kept: NO_FACES }), [account]);
+  const { signedIn } = session;
+  useEffect(() => {
+    if (!signedIn || account !== null) setFaces((was) => (was.for === null || (signedIn && was.for === account) ? was : { for: null, kept: NO_FACES }));
+  }, [signedIn, account]);
   const holdFaces = useCallback((next: readonly Character[], saved: boolean) => {
-    if (!account || current.current !== account) return;
+    /* An answer for the account before the one signed in now is dropped; with none for the moment it is held for its own. */
+    if (!account || (current.current !== null && current.current !== account)) return;
     setFaces((was) => {
       const held = was.for === account ? was.kept : NO_FACES;
       return { for: account, kept: new Map([...held, ...next.filter((f) => saved || !held.has(f.id)).map((f) => [f.id, f] as const)]) };

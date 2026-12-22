@@ -5,7 +5,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Character, Id } from './data/api.ts';
+import type { Character, Id, Session } from './data/api.ts';
 import { Frame } from './frame/Frame.tsx';
 import { LoadedCharactersAndAlerts } from './loaded.tsx';
 import { useOwnFaces } from './own-faces.ts';
@@ -152,5 +152,25 @@ describe('which face stands', () => {
     act(() => w.fake.signInAs(w.me));
     await waitFor(() => expect(hands.session.account).toBe(w.me));
     await waitFor(() => expect(drawn()).toBe(OLD));
+  });
+
+  test('a session with no account for a moment (a token refresh) keeps them, a save that lands in it included, since boot is not read again', async () => {
+    const w = world();
+    let emit: (s: Session) => void = () => {};
+    vi.spyOn(w.fake, 'onSession').mockImplementation((listener) => { emit = listener; return () => {}; });
+    const boot = await w.fake.boot();
+    renderIn(w.fake, <Probe id={w.pipe} />, { boot });
+    const face = boot.faces.find((f) => f.id === w.pipe)!;
+    const { keepFace } = hands;
+    act(() => keepFace({ ...face, avatarSquare: 'https://avatars.test/new.webp' }));
+    const session: Session = { signedIn: true, account: w.me, bar: null, conductAccepted: true };
+    act(() => emit({ ...session, account: null }));
+    expect(hands.keptFaces.size).toBe(0);
+    act(() => emit(session));
+    expect(drawn()).toBe('https://avatars.test/new.webp');
+    act(() => emit({ ...session, account: null }));
+    act(() => keepFace({ ...face, avatarSquare: 'https://avatars.test/newer.webp' }));
+    act(() => emit(session));
+    expect(drawn()).toBe('https://avatars.test/newer.webp');
   });
 });
