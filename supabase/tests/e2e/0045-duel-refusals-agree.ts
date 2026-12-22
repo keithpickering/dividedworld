@@ -87,8 +87,11 @@ test('the database refuses in a card with a duel what the engine refuses, in the
   assert.deepEqual(wrong, [], wrong.join('\n'));
 });
 
-test('a null duel is the one difference: the engine refuses it, and the database takes it as none (the plan\'s Spec for seed_instance)', () => {
-  const c = card({ duel: null });
-  assert.deepEqual(engine(c), [`card "${KEY}" has a duel of null; a duel is an object of banDays and restDays`]);
-  assert.deepEqual(database(c), []);
+test('a JSON null reads as left out in the database, for the duel (the plan\'s Spec for seed_instance) and for an effect beside it, where the engine, whose types have no null, refuses it', () => {
+  const none = card({ duel: null });
+  assert.deepEqual(engine(none), [`card "${KEY}" has a duel of null; a duel is an object of banDays and restDays`]);
+  assert.deepEqual(database(none), []);
+  const beside = card({ skim: null });
+  assert.deepEqual(engine(beside), [`card "${KEY}" has a duel and a skim; a duel has no other effect`]);
+  assert.deepEqual(database(beside), []);
 });
