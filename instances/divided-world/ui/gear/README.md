@@ -132,8 +132,15 @@ the model, whatever `worn` says now: it adds one only where `worn` is given and 
 it by hand in Blender. A model made by hand can take the library's
 materials instead, with `dress` in place of `family`: `{ "dress": { "<object name>": "<material kind>" }, ... }`. A
 dressed object keeps its geometry and its present color. Dressed objects that shared a material and take one kind go on
-sharing one, so a color variant's `recolor` of one still turns the other; name every object that shares it. The kinds, and what each takes, are in
-`../gear-kit/materials.py`.
+sharing one, so a color variant's `recolor` of one still turns the other; name every object that shares it. The kinds,
+and what each takes, are in `../gear-kit/materials.py`. A `dress` spec may also change what a kind takes, with `opts`
+keyed by kind, for a model on another scale than the families':
+
+```json
+{ "dress": { "hat": "twill" }, "opts": { "twill": { "size": 0.012, "bump": 0.15 } } }
+```
+
+Each value is a number from 0 to 10000, and a `size` at least 0.0001.
 
 Then, from the repository:
 
@@ -173,7 +180,8 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 
 `kit.mannequin.build()` makes the one head every family fits its items to, with its neck, and an empty at each named
 place: `crown`, `band`, `brow`, `bridge`, `ear-left`, `ear-right` and `neck-front`. The dimensions are a table at the top
-of `../gear-kit/mannequin.py`. The mannequin is not part of the item.
+of `../gear-kit/mannequin.py`, and `kit.mannequin.skin(z, angle)` gives a point of the head's outline, for an item shaped
+to it. The mannequin is not part of the item.
 
 With `worn`, the builder saves a copy of it in the model as `wearer`: the head, or the head and neck. The rig draws
 `wearer` as a holdout, so wherever it is nearer than the item the picture is transparent. That is what cuts the far arm
@@ -271,8 +279,15 @@ sit. An SVG is held to the card art's safety reading: nothing in it runs or reac
 
 ## The items here
 
-`baseball-cap` and `plumbers-cap` are the owner's models, each beside its pictures, and each has four color variants:
-green, blue, yellow and purple. `nostalgic-hat` (a top hat with a sprig of mistletoe) was modeled in a session from the
-owner's sprite and finished by the owner, who placed the sprig and redrew the berries; it ships all five views with
-`three-quarter-left` as its default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both three-quarters, with `front` as its default, since a button seen in profile is a line, and
-it is the first item with a studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The eyewear (`round-glasses`, `aviators`, `3d-glasses`, `nerd-glasses` and `monocle`) is made by the `eyewear` family (`../gear-kit/families/eyewear.py`), worn on the head at the bridge of the nose, and ships `front` and both three-quarters with `front` as its default, since glasses in profile are a line and the front sits on a portrait's eyes; all but the 3D glasses have color variants, which recolor the lenses (the frame, on the taped glasses). The other items are drawings until their models exist.
+`baseball-cap` and `plumbers-cap` are the owner's models, re-textured from the gear kit's materials (each has a `dress`
+`spec.json`), each beside its pictures, and each has four color variants: green, blue, yellow and purple.
+`nostalgic-hat` (a top hat with a sprig of mistletoe) was modeled in a session from the owner's sprite and finished by
+the owner, who placed the sprig and redrew the berries; it ships all five views with `three-quarter-left` as its
+default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right
+Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both
+three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
+studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. `beanie`,
+`pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
+variants. `round-glasses`, `aviators`, `3d-glasses`, `nerd-glasses` and `monocle` are scripted from the `eyewear` family.
+They ship `front` and both three-quarters, with `front` as their default, the view that sits on a portrait's eyes. All
+but the 3D glasses have color variants, which recolor the lenses, or the frame on the taped glasses. The other items are drawings until their models exist.

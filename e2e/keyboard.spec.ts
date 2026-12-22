@@ -77,9 +77,9 @@ test('plays a card by keyboard: the HUD\'s Hand, a card armed, the glass tile on
   const handButton = page.getByRole('button', { name: /^Hand, \d+ postcards?$/ });
   await tabTo(page, handButton);
   await page.keyboard.press('Enter');
-  /* On the Main board the hand is a modal dialog (the hand-arc design, section 3), and focus goes to its first card. */
+  /* On the Main board the hand is a modal dialog (the hand-arc design, section 3), and focus goes to its first card, past the strip of chips that stands before the cards (the hand finder, docs/plans/2026-12-18-hand-finder-design.md, section 2). */
   const hand = page.getByRole('dialog', { name: 'Your hand' });
-  await expect(hand.getByRole('button').first()).toBeFocused();
+  await expect(hand.getByRole('listitem').getByRole('button').first()).toBeFocused();
   const card = hand.getByRole('button', { name: /^Whoops!, Salty\b/ }).first();
   await tabTo(page, card);
   await page.keyboard.press('Enter');
