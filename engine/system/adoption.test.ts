@@ -218,6 +218,7 @@ test('a character that is not seen hides neither a quote nor a name', () => {
   stocked('noQuote(5)', 'They will water the tomatoes every day.', [], one(`I will wa${soft}ter the toma${zero}toes every morning.`));
   stocked('noNaming', `Grub${zero}ba wins.`, ['Grubba']);
   stocked('noNaming', 'Grubba wins.', ['Grubba'], one(`Ask Grub${soft}ba.`));
+  for (const filler of ['\u034f', '\ufe0f', '\u3164']) stocked('noNaming', `Grub${filler}ba wins.`, ['Grubba']);
 });
 
 test('a line that quotes and names is replaced once', () => {

@@ -111,7 +111,7 @@ export interface RepairedAdoption {
 }
 
 /** Without the characters a reader never sees (a soft hyphen, a zero-width space), which would hide a word from a check. */
-const seen = (s: string): string => s.replace(/\p{Cf}/gu, '');
+const seen = (s: string): string => s.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
 
 /** A text's words for the quoting check: lower case, letters and digits only. An apostrophe inside a word does not split it, nor a point or comma inside a number; a hyphen or a dash does. */
 const wordsOf = (s: string): string[] =>
