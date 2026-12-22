@@ -9,32 +9,32 @@
   {
    "look": "fan-site",
    "cleared": "tune-it-out",
-   "t": 23.3
+   "t": 23.4
   },
   {
    "look": "midnight",
    "cleared": "its-curtains",
-   "t": 26.667
+   "t": 26.767
   },
   {
    "look": "blue-steel",
    "cleared": "hot-box",
-   "t": 30.75
+   "t": 30.833
   },
   {
    "look": "house dark",
    "cleared": "whoops",
-   "t": 53.933
+   "t": 66.083
   },
   {
    "look": "hot-rod",
    "cleared": "graffiti",
-   "t": 70.783
+   "t": 82.983
   },
   {
    "look": "minimal-green",
    "cleared": "autocorrect",
-   "t": 73.233
+   "t": 85.433
   }
  ],
  "order": {
@@ -60,15 +60,19 @@
  "chair": "00000000-0000-4000-8000-000000000020",
  "smoke": {
   "before": 240,
-  "after": 58
+  "after": 59
  },
- "wall": 1323.8,
+ "paint": {
+  "before": 2904,
+  "after": 54
+ },
  "id": "pile-up",
  "seed": "pile-up",
- "frames": 4764,
+ "frames": 5496,
  "fps": 60,
- "length": 79.4,
- "peak": 0.7687,
+ "length": 91.6,
+ "peak": 0.7476,
+ "wall": 2012.7,
  "stills": [
   {
    "n": 1,
@@ -85,31 +89,31 @@
   {
    "n": 3,
    "label": "the curtain open: the pile under the smoke",
-   "t": 29.067,
+   "t": 29.167,
    "file": ".runs/deck/stills/pile-up-3.png"
   },
   {
    "n": 4,
    "label": "the smoke parted over the words",
-   "t": 30.75,
+   "t": 30.833,
    "file": ".runs/deck/stills/pile-up-4.png"
   },
   {
    "n": 5,
    "label": "the ink scrubbed off: the wall under it",
-   "t": 54.933,
+   "t": 67.083,
    "file": ".runs/deck/stills/pile-up-5.png"
   },
   {
    "n": 6,
    "label": "the tape peeked: the words under it",
-   "t": 75.3,
+   "t": 87.5,
    "file": ".runs/deck/stills/pile-up-6.png"
   },
   {
    "n": 7,
    "label": "the end: what a reader cannot clear",
-   "t": 79.4,
+   "t": 91.6,
    "file": ".runs/deck/stills/pile-up-7.png"
   }
  ],
@@ -307,97 +311,107 @@
   {
    "label": "the set has tuned in and gone",
    "ok": true,
-   "t": 23.283
+   "t": 23.383
   },
   {
    "label": "tune-it-out has cleared, and the look is fan-site within 1 frame(s) of it",
    "ok": true,
-   "t": 23.3
+   "t": 23.4
   },
   {
    "label": "the curtain is what hides the post now",
    "ok": true,
-   "t": 23.3
+   "t": 23.4
   },
   {
    "label": "the curtain has opened",
    "ok": true,
-   "t": 26.65
+   "t": 26.75
   },
   {
    "label": "its-curtains has cleared, and the look is midnight within 1 frame(s) of it",
    "ok": true,
-   "t": 26.667
+   "t": 26.767
   },
   {
    "label": "the smoke lies over the words (mean alpha 240 of 255)",
    "ok": true,
-   "t": 29.067
+   "t": 29.167
   },
   {
-   "label": "the smoke is parted over the words (mean alpha 58, from 240)",
+   "label": "the smoke is parted over the words (mean alpha 59, from 240)",
    "ok": true,
-   "t": 30.733
+   "t": 30.817
   },
   {
    "label": "hot-box has cleared, and the look is blue-steel within 1 frame(s) of it",
    "ok": true,
-   "t": 30.75
+   "t": 30.833
   },
   {
    "label": "the ink is on the post (5984 samples)",
    "ok": true,
-   "t": 31.35
+   "t": 31.433
   },
   {
    "label": "Whoops!'s ink is scrubbed away",
    "ok": true,
-   "t": 53.917
+   "t": 66.067
   },
   {
    "label": "whoops has cleared, and the look is house dark within 1 frame(s) of it",
    "ok": true,
-   "t": 53.933
+   "t": 66.083
   },
   {
    "label": "the wall's paint is still there (2904 samples)",
    "ok": true,
-   "t": 54.933
+   "t": 67.083
   },
   {
    "label": "Graffiti's paint is scrubbed away",
    "ok": true,
-   "t": 70.767
+   "t": 82.967
   },
   {
    "label": "graffiti has cleared, and the look is hot-rod within 1 frame(s) of it",
    "ok": true,
-   "t": 70.783
+   "t": 82.983
   },
   {
    "label": "autocorrect has cleared, and the look is minimal-green within 1 frame(s) of it",
    "ok": true,
-   "t": 73.233
+   "t": 85.433
   },
   {
    "label": "the tape is peeked: 100% of the piece is lifted",
    "ok": true,
-   "t": 73.8
+   "t": 86
+  },
+  {
+   "label": "the smoke has rolled back over the words (mean alpha 137)",
+   "ok": true,
+   "t": 88.6
+  },
+  {
+   "label": "the last wave parts the smoke over the words again (mean alpha down to 0, from 137)",
+   "ok": true,
+   "t": 91.6
   },
   {
    "label": "the covers are still gone, the ink and the wall still clean",
    "ok": true,
-   "t": 79.4
+   "t": 91.6
   },
   {
    "label": "the chair and the foil, which a reader cannot clear, are still on the post",
    "ok": true,
-   "t": 79.4
+   "t": 91.6
   },
   {
    "label": "all seven looks were worn (house light, fan-site, midnight, blue-steel, house dark, hot-rod, minimal-green)",
    "ok": true,
-   "t": 79.4
+   "t": 91.6
   }
  ],
  "errors": []
