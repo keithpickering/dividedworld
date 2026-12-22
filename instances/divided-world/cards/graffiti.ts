@@ -75,7 +75,7 @@ const within = (v: unknown, least: number, most: number): v is number => finite(
 const whole = (v: unknown, most: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= most;
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** What a stencil is, to sit in a sentence (graffiti/words.ts says the same to a player; it imports this file, so the staff's words are kept here). */
-const STENCIL_NOUNS: Record<StencilKey, string> = { mustache: 'a mustache', horns: 'a pair of horns', crown: 'a crown', kilroy: 'Kilroy was here', x: 'a big X', smiley: 'a smiley face' };
+const STENCIL_NOUNS: Record<StencilKey, string> = { mustache: 'a mustache', horns: 'a pair of horns', crown: 'a crown', kilroy: 'Kilroy was here', x: 'a big X', smiley: 'a smiley face', sunshine: 'the Sunshine M' };
 const CAN_WORDS = `the cans are ${Object.keys(CANS).join(', ')}`;
 
 type Points = [number, number][];
