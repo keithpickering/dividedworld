@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loadFaces } from './fonts.ts';
+import { settled } from './settled.ts';
 
 /**
  * Entering the glass from a board that was scrolled down: the glass page starts at its top (engine/ui/glass/Page.tsx), as a move between
@@ -15,6 +17,12 @@ test('a glass page entered from a scrolled board starts at its top', async ({ pa
   await expect(page.locator('.kb-roster-card').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
+
+/** Waits until the page's height is its own: a face that arrives after the scroll sets the words again (the Guide goes from 13,811 px to 12,188), and the page moves under the place just read (#2062). */
+async function heightAtRest(page: Page): Promise<void> {
+  await loadFaces(page);
+  await settled(page, { loops: true });
+}
 
 /*
  * The world a crossing leaves stays where it was read while the other opens over it or closes off it (#1836): it is lifted out of the layout and
@@ -50,6 +58,7 @@ async function leavesInPlace(page: Page, world: 'board' | 'glass', part: string,
 test('a board left for a short glass page stays where it was scrolled while the glass opens over it', async ({ page }) => {
   await page.goto('/b/general');
   await expect(page.locator('.kb-thread-list')).toBeVisible();
+  await heightAtRest(page);
   await page.evaluate(() => window.scrollTo(0, Math.floor(document.documentElement.scrollHeight / 2)));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   /* Alerts is a short page, shorter than the board was scrolled. */
@@ -61,6 +70,7 @@ test('a long glass page left for a board stays where it was scrolled while it cl
   await page.goto('/guide');
   const screen = page.locator('.kb-glass-screen');
   await expect(screen).toBeVisible();
+  await heightAtRest(page);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(2000);
   /* The Strategy Guide is far longer than the board it closes back to; Escape is the glass's Back. */
