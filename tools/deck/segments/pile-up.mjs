@@ -352,9 +352,10 @@ export async function take(deck) {
   const hit = await ev(`(() => { const r = ${POST}.querySelector('.dw-ac-piece .dw-ac-hit').getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
   /* How far the tape is lifted from its end, as a share of the piece: its body's mask is clear that far (e2e/autocorrect.spec.ts reads the same). */
   const LIFT = `(() => { const piece = ${POST}.querySelector('.dw-ac-piece'), body = piece.querySelector('.dw-ac-body'); const m = /linear-gradient\\(90deg, transparent 0px, transparent ([\\d.]+)px/.exec(body.style.cssText); return m ? Number(m[1]) / body.offsetWidth : 0; })()`;
-  await reach({ x: hit.x + 4, y: hit.y }, 0.8);
+  /* The tape is taken by its right end and pulled back over itself, so the hand (and the smoke it holds off, which closes behind it) finishes over the words. */
+  await reach({ x: hit.x + hit.w - 4, y: hit.y }, 0.8);
   await cam.press();
-  const pull = glide(p, { x: hit.x + hit.w + 60, y: hit.y + 6 }, 1.4, { seed: 51, settle: false });
+  const pull = glide(p, { x: hit.x - 12, y: hit.y + 4 }, 1.4, { seed: 51, settle: false });
   let lifted = 0, looked = false;
   for (let i = 0; i < 1.4 * F; i++) {
     p = pull.at((i + 1) / F);
@@ -367,7 +368,18 @@ export async function take(deck) {
   await deck.run(1.5);
   deck.still('the tape peeked: the words under it');
   await cam.release();
-  await deck.run(1.2);
+  await deck.run(0.6);
+
+  /* One last wide wave over the whole post, to see what is under the smoke and stays there. */
+  const area = await ev(`(() => { const r = ${POST}.querySelector('.kb-act-main').getBoundingClientRect(); return { x: r.left + 60, y: r.top + 60, w: r.width - 120, h: r.height - 100 }; })()`);
+  await reach({ x: area.x, y: area.y + area.h / 2 }, 0.5);
+  const sweep = buzz({ box: area, seed: 61, from: p, energy: 1 });
+  for (let i = 0; i < 3 * F; i++) {
+    sweep.seek({ x: area.x + area.w * Math.min(1, i / (2.6 * F)), y: area.y + area.h * (0.5 + 0.35 * Math.sin((i / F) * 7)) });
+    p = sweep.step(1 / F);
+    await cam.move(p.x, p.y);
+    await deck.frame();
+  }
 
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
