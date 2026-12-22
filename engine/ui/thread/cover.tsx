@@ -135,7 +135,7 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
   /* A cover the reader was at when another landed over it leaves as it always did, with its sounds and an opening it had begun, and a fresh one stands under: the count is of the times a card's has, and is in its key. */
   const [at, setAt] = useState<{ readonly card: string | undefined; readonly left: ReadonlyMap<string, number> }>({ card: undefined, left: NONE_LEFT });
   const atCard = drawn ? shown!.key : undefined;
-  if (at.card !== atCard) setAt({ card: atCard, left: at.card !== undefined && at.card === under?.card.key ? new Map(at.left).set(at.card, (at.left.get(at.card) ?? 0) + 1) : at.left });
+  if (at.card !== atCard) setAt({ card: atCard, left: at.card === undefined ? at.left : new Map(at.left).set(at.card, (at.left.get(at.card) ?? 0) + 1) });
   const underCover = useMemo<RowCover>(() => ({ shut: shut - same.length, total, open: nothing, encore: nothing }), [shut, same.length, total]);
   /* What its covers say about still taking their place (CoverProps.settling): the content area the grid holds is marked while any is busy, as a post's effects mark it (cards/settling.ts). */
   const settles = useMemo(createSettling, []);

@@ -21,6 +21,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
 import { TuneItOutCover, TvSet } from './Cover.tsx';
+import { MOST_PX } from './row-picture.ts';
 import { useDialTurned } from './status.ts';
 import { CATCH_MS, DEGAUSS_MS, REVEAL_MS, STILL_MS } from './Cover.tsx';
 
@@ -836,6 +837,33 @@ describe('the frame loop', () => {
       expect(container.querySelector('.dw-tune')).toHaveAttribute('data-phase', 'fade');
       expect(queue, 'the row itself is what the fade shows, so nothing is copied').toHaveLength(0);
       expect(container.querySelector<HTMLElement>('.dw-tune-roll')!.scrollTop, 'and the picture is not left rolled').toBe(0);
+    });
+
+    test('is given the row\'s own size, and lets go of the row and of what measures it when the post is far', () => {
+      const letGo = vi.fn();
+      vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() { letGo(); } });
+      const { container, twins } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      const set = container.querySelector<HTMLElement>('.dw-tune')!;
+      expect([set.style.getPropertyValue('--dw-tune-w'), set.style.getPropertyValue('--dw-tune-h')]).toEqual(['600px', '300px']);
+      expect(twins()).toHaveLength(2);
+      const before = letGo.mock.calls.length;
+      near(false);
+      expect(twins()).toHaveLength(0);
+      expect(letGo.mock.calls.length - before, 'the row\'s and the screen\'s').toBeGreaterThanOrEqual(2);
+    });
+
+    test('under reduced motion every effect is in the still picture at once, however many there are', () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      const side = Math.ceil(Math.sqrt(MOST_PX));
+      const { ink, container } = inked({ x: 0.58, y: 0.1 });
+      ink.width = side; ink.height = side;
+      const second = document.createElement('canvas');
+      second.setAttribute('data-second', '');
+      ink.after(second);
+      near(true);
+      const twin = container.querySelector('[data-dw-pic] [data-second]')!;
+      expect((draws.get(twin)?.mock.calls ?? []).some((c) => c[0] === second)).toBe(true);
     });
 
     test('under reduced motion the still picture has the effect too, with no frame loop, and catches up with an effect that draws late', () => {

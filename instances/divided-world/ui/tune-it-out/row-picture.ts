@@ -153,11 +153,11 @@ export function pictureOf(row: HTMLElement, holder: HTMLElement): RowPicture {
     paint(whole = false) {
       catchUp();
       let room = whole ? Infinity : MOST_PX;
-      const shut = kidsOf(row).filter((k): k is Element => k instanceof Element && k.matches(SHUT_UNDER));
+      const shut = kidsOf(row).find((k) => k instanceof Element && k.matches(SHUT_UNDER));
       for (const c of [...canvases]) {
         if (!row.contains(c)) { canvases.delete(c); continue; }
         /* Behind a cover that is shut under the set nothing shows, so only the cover's own are drawn. */
-        if (shut.length > 0 && !shut.some((k) => k.contains(c))) continue;
+        if (shut && !shut.contains(c)) continue;
         const px = c.width * c.height;
         if (px > room && room < MOST_PX) break;
         room -= px;

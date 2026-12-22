@@ -3383,6 +3383,49 @@ describe('what the smoke covers, said to the engine', () => {
     }
   });
 
+  test('in a row the rest is kept by the parts that are the post\'s: another card\'s cover leaving the row and a label beside the words changing lose nothing', () => {
+    const lineTop: Record<string, number> = { 1: 170, 2: 350, 3: 530 };
+    const real = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = function (this: Range) {
+      const ids = new Set<string>();
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+        if (this.collapsed || !this.intersectsNode(n) || (n === this.endContainer && this.endOffset === 0) || (n === this.startContainer && this.startOffset >= n.data.length)) continue;
+        const id = n.parentElement?.closest('[data-line]')?.getAttribute('data-line');
+        if (id) ids.add(id);
+      }
+      return [...ids].map((id) => ({ left: 10, top: lineTop[id]!, width: 780, height: 20, right: 790, bottom: lineTop[id]! + 20, x: 10, y: lineTop[id]! })) as unknown as DOMRectList;
+    } as typeof real;
+    try {
+      const s = setup({ children: <div><span data-line="1">First line of the post.</span> <span data-line="2">Second line.</span> <span data-line="3">Third line.</span></div> }, false, false, false, false, true);
+      const under = document.createElement('div');
+      under.className = 'kb-row-under';
+      under.textContent = 'Open the curtain';
+      s.container.querySelector('.kb-row-layer')!.before(under);
+      const label = document.createElement('small');
+      label.textContent = '9 replies';
+      area(s).prepend(label);
+      press(s);
+      pass(2 * LINE_MS + 500, 50);
+      release(s);
+      pass(SMOKE.roll * 4);
+      const open = (x: number) => Array.from({ length: 69 }, (_, i) => 10 * (i + 1)).filter((y) => !reading(s, x, y));
+      expect(open(700), 'the read-out line and the stopped line are open').toEqual([250, 260, 270, 430, 440, 450]);
+      under.remove();
+      label.textContent = '10 replies and counting';
+      lineTop[2] = 520;
+      lineTop[3] = 640;
+      sizes = { ...BOX, height: 700 };
+      act(() => { for (const cb of sizeWatchers) cb(); });
+      pass(100);
+      expect(open(700), 'and are open where their words stand now').toEqual([420, 430, 440, 540, 550, 560]);
+      expect(open(200), 'as is the clearing where it stopped').toContain(500);
+      expect(open(200)).not.toContain(350);
+    } finally {
+      Range.prototype.getClientRects = real;
+    }
+  });
+
   /*
    * A hold the post's laying out again ends (the words reflow mid-sweep, so the hold is let go) rests on the words it was on before the reflow: each line's words and the clearing's word are taken
    * as the sweep reaches them, against the layout it read its lines in, and never by mapping the old layout's px onto the new one. Mapped so, the stopped line's band (420 to 480 of the box) would

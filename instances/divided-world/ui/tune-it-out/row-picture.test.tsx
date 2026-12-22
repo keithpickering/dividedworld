@@ -139,6 +139,23 @@ test('while nothing is painted, what came, changed and left is not held on to', 
   expect(both((c) => c.querySelector('i'))).toEqual([null, null]);
 });
 
+test('what was brought up to date is let go of, and a canvas that left with it', async () => {
+  const held = vi.spyOn(Set.prototype, 'add');
+  const ink = canvas(10, 10);
+  row.append(ink);
+  const picture = pictureOf(row, holder);
+  const said = document.getElementById('words')!.firstChild!;
+  said.nodeValue = 'said again';
+  await Promise.resolve();
+  const holding = (n: Node) => (held.mock.contexts as Set<unknown>[]).some((x) => x.has(n));
+  expect([holding(said), holding(ink)]).toEqual([true, true]);
+  picture.paint();
+  expect([holding(said), holding(ink)], 'the words are up to date, and the canvas is still drawn').toEqual([false, true]);
+  ink.remove();
+  picture.paint();
+  expect(holding(ink)).toBe(false);
+});
+
 describe('the canvases', () => {
   test('are drawn into both copies, at the size the row\'s has now, and a copy is cleared before it is drawn over', () => {
     const ink = canvas(30, 20);
@@ -153,6 +170,20 @@ describe('the canvases', () => {
     picture.paint();
     expect(twins.map((t) => [t.width, t.height])).toEqual([[60, 50], [60, 50]]);
     expect(twins.map((t) => drawnInto(t).length)).toEqual([2, 2]);
+  });
+
+  test('that change in one side alone are the row\'s size still', () => {
+    const ink = canvas(30, 20);
+    row.append(ink);
+    const picture = pictureOf(row, holder);
+    const sizes = () => both((c) => { const t = c.querySelector('canvas')!; return [t.width, t.height]; });
+    picture.paint();
+    ink.height = 25;
+    picture.paint();
+    expect(sizes()).toEqual([[30, 25], [30, 25]]);
+    ink.width = 35;
+    picture.paint();
+    expect(sizes()).toEqual([[35, 25], [35, 25]]);
   });
 
   test('that were let go (0 by 0) are drawn as nothing, and one that cannot be read stops none of the others', () => {
