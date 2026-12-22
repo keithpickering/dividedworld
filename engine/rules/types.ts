@@ -638,7 +638,12 @@ export interface InputReaction {
 /** A character, its player (private), and the classes it has held, oldest first. */
 export interface InputCharacter {
   readonly id: string;
+  /** Who holds it at the window's end, who is paid what it earns; while it waits in the Pound, the player who gave it up. */
   readonly player: string;
+  /** Earlier holders, oldest first, each until the instant the next one's hold began. Absent: none. */
+  readonly before?: readonly { readonly player: string; readonly until: number }[];
+  /** When it was in the Pound, oldest first, each from the instant it went until the instant it came out; `to` null while it still is. Absent: never. */
+  readonly away?: readonly { readonly from: number; readonly to: number | null }[];
   readonly classes: readonly { readonly class: string; readonly from: number }[];
   /** The times of the character's reveals (its `unmask` Acts) before the window's end, oldest first. */
   readonly reveals?: readonly number[];
