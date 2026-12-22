@@ -142,6 +142,8 @@ export interface SearchPage<T> {
 
 /** One post that matched. `snippet` carries `<<` and `>>` around the matched words (`snippetParts`). */
 export interface PostHit {
+  /** STUB (the list faces plan, Task 2): the character's current square avatar, or null. */
+  readonly face?: string | null;
   readonly act: Id;
   readonly thread: Id;
   readonly title: string;
@@ -161,6 +163,8 @@ export interface PostHit {
 
 /** One thread that matched, once, with its best snippet. `matches` counts its matching posts to `SEARCH_MATCHES_CAP`; `matchesMore` says there were others. */
 export interface ThreadHit {
+  /** STUB (the list faces plan, Task 2): the character's current square avatar, or null. */
+  readonly face?: string | null;
   readonly act: Id;
   readonly thread: Id;
   readonly title: string;
@@ -989,6 +993,8 @@ export interface AdminKind {
 
 /** One award as the admin page lists it: to which character, in what words it was given, and whether it was taken back (a taken-back award stays listed, marked). Never which admin. */
 export interface AdminAward {
+  /** STUB (the list faces plan, Task 2): the character's current square avatar, or null. */
+  readonly face?: string | null;
   readonly award: Id;
   readonly trophy: string;
   readonly name: string;
@@ -1023,6 +1029,8 @@ export interface AdminAwardsCursor {
 
 /** A character's season standing and its place, as a page of the standings lists it (standings_page). */
 export interface Standing {
+  /** STUB (the list faces plan, Task 2): the character's current square avatar, or null. */
+  readonly face?: string | null;
   readonly character: Id;
   readonly name: string;
   /** Hundredths. */
@@ -1988,6 +1996,8 @@ export interface SeasonShown {
 }
 /** One of the season's top three (the reveal's Acts), with its final place and standing. Public; the server marks no one's own. */
 export interface SeasonResult {
+  /** STUB (the list faces plan, Task 2): the character's current square avatar, or null. */
+  readonly face?: string | null;
   readonly character: Id;
   readonly name: string;
   readonly place: number;
@@ -2004,6 +2014,8 @@ export interface SeasonFinished {
 }
 /** One row of a finished season's final table (`results_page`, 0099): the name as it was then, the place, the standing and what the player made public. */
 export interface SeasonResultRow {
+  /** STUB (the list faces plan, Task 2): the character's current square avatar, or null. */
+  readonly face?: string | null;
   readonly character: Id;
   readonly name: string;
   /**
@@ -2024,6 +2036,8 @@ export interface SeasonRecordRow {
 }
 /** A name a tally Act holds: a debut, or a Turn (with the class it left where its player announced that, and the class it took where announced). */
 export interface TallyName {
+  /** STUB (the list faces plan, Task 2): the character's current square avatar, or null. */
+  readonly face?: string | null;
   readonly character: Id;
   readonly name: string;
   readonly class: string | null;
