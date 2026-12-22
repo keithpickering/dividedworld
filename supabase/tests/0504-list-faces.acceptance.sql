@@ -25,7 +25,7 @@ begin
   for e in select x from jsonb_array_elements(arr) x loop
     if not (e ? 'avatar_square') then raise exception '%: a row has no avatar_square key: %', what, e; end if;
     select p.avatar_square into want from character_profiles p where p.character = (e ->> key)::uuid;
-    if e -> 'avatar_square' is distinct from to_jsonb(want) then
+    if e -> 'avatar_square' is distinct from coalesce(to_jsonb(want), 'null'::jsonb) then
       raise exception '%: avatar_square is % but the character''s is % (row %)', what, e -> 'avatar_square', to_jsonb(want), e;
     end if;
     if (e ->> key)::uuid in (select v from pg_temp.lf where k in ('with', 'none', 'bare')) then seen := seen + 1; end if;

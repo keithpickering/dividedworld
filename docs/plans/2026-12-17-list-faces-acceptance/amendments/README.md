@@ -1,3 +1,4 @@
 # Amendments
 01 supabase/tests/0504-list-faces.acceptance.sql (Task 1): renumbered from 0492 because main took 0492 (0492_sprite_trophies.sql) first and has since reached 0503; the test's text is unchanged.
 02 supabase/tests/0504-list-faces.holds.acceptance.sql (Task 1): renumbered from 0492 for the same reason; the only change to the text is the other test's file name in its header comment.
+03 supabase/tests/0504-list-faces.acceptance.sql (Task 1): the helper `pg_temp.faces` compared a row's `avatar_square` with `to_jsonb(want)`, which is SQL null and not JSON null where the character has no avatar, so a correct row with `null` always failed and no build could pass. It now compares with `coalesce(to_jsonb(want), 'null'::jsonb)`. The case still requires the key, and a JSON null in it, for a character with none.
