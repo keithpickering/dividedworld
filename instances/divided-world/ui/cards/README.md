@@ -51,6 +51,7 @@ Wherever the picture comes from, two things about the card's face decide how it 
 
    It writes `art-324.webp` and `art-648.webp` beside the picture and updates
    `instances/divided-world/ui/art-copies.json`. Commit all of them with the picture; never edit a copy by hand.
+   A new card's `ui.ts` lists both copies in `canvasSet`, beside `canvas`, as every card's here does.
 
 ## The cards' own pictures are 3D scenes
 
