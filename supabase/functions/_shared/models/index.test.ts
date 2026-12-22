@@ -96,6 +96,17 @@ test('a model missing from the shipped table throws naming it, as does a priorit
   await assert.rejects(models(env, noRecord, { fetch: fake([message('{}', { service_tier: 'priority' })]).fetch, sleep: async () => {} }).chat(chat), /priority/);
 });
 
+test('an answer the provider stopped for not matching its schema is rejected by name, even where it parses, and its cost is recorded', async () => {
+  for (const text of ['{"line":"hi"}', '{"line":"h']) {
+    const rows: { outcome: string; predicate: string | null; costMicrodollars: number }[] = [];
+    const f = fake([message(text, {}, { stop_reason: 'schema_enforcement_failed' })]);
+    await assert.rejects(models(env, async (row) => { rows.push(row); }, { fetch: f.fetch, sleep: async () => {} }).chat(chat),
+      (e: unknown) => e instanceof AnswerRejected && e.predicate === 'schemaEnforced');
+    assert.equal(f.calls.length, 1, 'an answered call is never sent twice');
+    assert.deepEqual(rows.map((r) => [r.outcome, r.predicate, r.costMicrodollars]), [['rejected', 'schemaEnforced', 350]]);
+  }
+});
+
 test('a completion asked for many lines comes back with its lines; one asked for nothing is cut at the first', async () => {
   const body = { choices: [{ text: ' and then\nit kept going\nPosted: later' }], usage: { prompt_tokens: 12, completion_tokens: 7 } };
   const ask = { duty: 'standingOrderLine', prompt: 'Line:', temperature: 0.9, topP: 0.95, stop: ['\nPosted:'], maxTokens: 40 } as const;
