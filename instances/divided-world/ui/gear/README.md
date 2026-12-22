@@ -220,6 +220,7 @@ Nothing in the build runs Blender, so run these by hand, from `../gear-kit/`, af
 "$py" -I test_place.py     # the placement guard
 "$py" -I test_build.py     # the builder
 "$py" -I test_rig.py       # the rig: what it measures, what a preview writes, the wearer and the pivot
+"$py" -I test_pins.py      # the pin family: what a spec may say, and lettering kept clear of the rim
 ```
 
 Each prints PASS or FAIL for each case and exits 1 on a failure. They write nothing into `ui/gear`.
@@ -285,5 +286,11 @@ the owner, who placed the sprig and redrew the berries; it ships all five views 
 default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right
 Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
-studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The other items
-are drawings until their models exist.
+studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`.
+
+The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
+`first-pin`, each with its color variants, and worn on nothing. Everything on a pin's face is in its `spec.json`, so a new
+slogan is a new folder with a spec and a `rig.json`, and no new code. Keep a slogan to a few short words: worn at the
+Button's usual size, a pin is about 40 pixels wide in a postbit.
+
+`mustache` and `shades` are drawings until their models exist.

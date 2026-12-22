@@ -331,6 +331,7 @@ def stroke(layer, grow=0.0):
         at, t = min(i // per, len(widths) - 2), (i % per) / per
         if i == len(curve) - 1:
             at, t = len(widths) - 2, 1.0
+        t = t * t * (3 - 2 * t)             # eased, or the line has a corner at each point
         half.append((widths[at] * (1 - t) + widths[at + 1] * t) / 2 + grow)
     sides = []
     for i, p in enumerate(curve):

@@ -1,6 +1,6 @@
 /**
- * Divided World's starting gear (`Instance.gear`): fourteen pieces a character can wear over its portrait: the baseball cap and the plumber's cap, each in five colors, and four more. The names and lines are
- * placeholders the owner replaces with the Minus World gear. Each piece's art is `ui/gear/` (`InstanceUi.gear`): the caps are rendered, and the other four are placeholders.
+ * Divided World's starting gear (`Instance.gear`): twenty-eight pieces a character can wear over its portrait: the baseball cap and the plumber's cap, each in five colors, four more, and fourteen pins. The names and lines are
+ * placeholders the owner replaces with the Minus World gear. Each piece's art is `ui/gear/` (`InstanceUi.gear`): the mustache and the shades are drawn placeholders, and the rest are rendered.
  * The Nostalgic Hat is event-only: it is found only in the attic (`events.ts`).
  */
 import type { GearRules } from '../../engine/rules/cosmetics.ts';
@@ -21,4 +21,18 @@ export const gear: readonly GearRules[] = deepFreeze<readonly GearRules[]>([
   { key: 'shades', name: 'Shades', line: 'Indoors, at night, for no reason.', rarity: 'common' },
   { key: 'button', name: '"I Really Wish I Weren\'t Here Right Now!" Button', line: 'A pin for a long meeting.', rarity: 'rare' },
   { key: 'nostalgic-hat', name: 'Nostalgic Hat', line: 'It smells like a summer that never ended.', rarity: 'rare', eventOnly: true },
+  { key: 'name-tag', name: 'Name Tag', line: 'Somebody filled it in. Somebody else thought better of it.', rarity: 'uncommon' },
+  { key: 'name-tag-blue', name: 'Blue Name Tag', line: 'From a convention nobody remembers attending.', rarity: 'uncommon' },
+  { key: 'name-tag-green', name: 'Green Name Tag', line: 'The marker was permanent. The name was not.', rarity: 'uncommon' },
+  { key: 'name-tag-purple', name: 'Purple Name Tag', line: 'Yes, that is how it\'s spelled.', rarity: 'uncommon' },
+  { key: 'smiley-pin', name: 'Smiley Pin', line: 'It knows something you don\'t.', rarity: 'uncommon' },
+  { key: 'smiley-pin-pink', name: 'Pink Smiley Pin', line: 'Smiling about something else entirely.', rarity: 'uncommon' },
+  { key: 'smiley-pin-blue', name: 'Blue Smiley Pin', line: 'Feeling down. Hiding it well.', rarity: 'uncommon' },
+  { key: 'smiley-pin-green', name: 'Green Smiley Pin', line: 'Jealous, but being very nice about it.', rarity: 'uncommon' },
+  { key: 'not-my-main-pin', name: '"Not My Main" Pin', line: 'What everybody says about the one they\'re losing with.', rarity: 'rare' },
+  { key: 'not-my-main-pin-orange', name: 'Orange "Not My Main" Pin', line: 'Please judge the other one instead.', rarity: 'rare' },
+  { key: 'not-my-main-pin-purple', name: 'Purple "Not My Main" Pin', line: 'The controller was broken, and the sun was in your eyes.', rarity: 'rare' },
+  { key: 'first-pin', name: '"FIRST!" Pin', line: 'Pinned on one second after somebody else\'s.', rarity: 'rare' },
+  { key: 'first-pin-red', name: 'Red "FIRST!" Pin', line: 'Red is for second place. Nobody tell them.', rarity: 'rare' },
+  { key: 'first-pin-green', name: 'Green "FIRST!" Pin', line: 'For being first to show up, once, in 2003.', rarity: 'rare' },
 ]);
