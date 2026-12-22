@@ -20,6 +20,12 @@ interface Name {
   readonly baseline: number;
 }
 
+/**
+ * The faces whose plate is shorter than two lines of the name's 7px floor (#2257): how far past its plate a name may stand there, in px, which is
+ * where it stood when that issue was filed. At every other width a name stays on its plate.
+ */
+const PAST_PLATE: Readonly<Record<number, number>> = { 28: 3.1, 34: 2.3, 48: 0.4 };
+
 const names = (page: Page) => page.locator('[data-drawn]').evaluateAll((cards): Name[] => {
   const ctx = document.createElement('canvas').getContext('2d')!;
   return cards.map((card) => {
@@ -68,8 +74,7 @@ for (const [board, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
       for (const size of ['slot, 86px', 'phone, 104px']) expect(all.filter((n) => n.lines === 2 && n.id.endsWith(size)).length, `names on two lines at the ${size}`).toBeGreaterThan(0);
       const faults = all.flatMap((n) => [
         ...(Math.max(...n.clipped) > 0 ? [`${n.id}: clipped by ${Math.max(...n.clipped).toFixed(2)}px`] : []),
-        /* The Trading Post's two smallest faces hold the name's 7px floor on a plate shorter than the type (#2257). */
-        ...(n.width >= 52 && Math.max(...n.past) > 0 ? [`${n.id}: past its plate by ${Math.max(...n.past).toFixed(2)}px`] : []),
+        ...(Math.max(...n.past) > (PAST_PLATE[n.width] ?? 0) ? [`${n.id}: past its plate by ${Math.max(...n.past).toFixed(2)}px`] : []),
       ]);
       expect(faults).toEqual([]);
     });

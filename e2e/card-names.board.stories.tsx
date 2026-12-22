@@ -9,10 +9,13 @@ import { SIZES, type PostcardSize } from '../engine/ui/cards/template.ts';
 import { useKayfa } from '../engine/ui/context.tsx';
 import { ART_WIDTH } from '../engine/ui/trading/names.tsx';
 
-/** The four sizes at their own widths, and the slot's face at the Trading Post's smaller ones. */
+/** The width Present For You's gift picker draws a slot's face at (3rem, instances/divided-world/ui/present-for-you/present.css). */
+const GIFT_TILE = 48;
+
+/** The four sizes at their own widths, and the slot's face at the smaller ones it is drawn at: the Trading Post's and the gift picker's. */
 const DRAWN: readonly { readonly size: PostcardSize; readonly width: number }[] = [
   ...(Object.keys(SIZES) as PostcardSize[]).map((size) => ({ size, width: SIZES[size] })),
-  ...Object.values(ART_WIDTH).map((width) => ({ size: 'slot' as const, width })),
+  ...[...Object.values(ART_WIDTH), GIFT_TILE].map((width) => ({ size: 'slot' as const, width })),
 ];
 
 function Names() {
