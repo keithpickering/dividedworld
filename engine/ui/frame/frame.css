@@ -1987,7 +1987,7 @@ button.kb-hud-secret:hover {
   position: absolute;
 }
 
-/* The phone's row, under the sheet's heading: the groups wrap, and the status has its line kept below them, so the sheet does not grow when it speaks. */
+/* The phone's row, under the sheet's heading: the groups wrap, and upright the status has its line kept below them, so the sheet does not grow when it speaks. */
 :where(:root[data-kb-layout='phone']) .kb-hand-finder {
   position: relative;
   z-index: 2;
@@ -2003,6 +2003,36 @@ button.kb-hud-secret:hover {
   min-height: 1.5em;
 }
 
+/*
+ * A phone held sideways has little height and a wide line: where the last group of chips leaves its line room, the status stands on it beside them. The
+ * status is as wide as its longest words (Hand.tsx writes them on it; drawn unseen, and with no height), so the wrap itself decides, and decides the
+ * same before the status speaks and after. A group too wide for one line wraps inside itself and takes the whole width, so the status goes below it.
+ */
+@media (orientation: landscape) {
+  /* A pressed chip's border is the frame's weight and an unpressed one's the edge's (parts.css), 1px more a side: it is taken from the gaps beside the chip, so a press never widens the line past what it holds. */
+  :where(:root[data-kb-layout='phone']) .kb-hand-group .kb-glass-button[data-kb-kind='primary'] {
+    margin-inline: -1px;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-finder {
+    align-items: center;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-shown {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-shown::after {
+    content: attr(data-kb-longest);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+}
+
 :where(:root[data-kb-layout='phone']) .kb-hand-finder + .kb-hand-cards {
   padding-top: var(--kb-glass-space-xl);
 }
@@ -2015,10 +2045,10 @@ button.kb-hud-secret:hover {
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
 }
 
-/* How many of a kind the hand holds, over the last face drawn of it. */
+/* How many of a kind the hand holds, over the last face drawn of it: under the corner's gem, whose lowest tip is 29px down a 150px card, and clear of the name's plate, which starts 133px down. */
 .kb-hand-times {
   position: absolute;
-  top: 8px;
+  top: 34px;
   right: 8px;
   padding: 0 var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-read-size);
