@@ -144,13 +144,14 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
   const glass = sounds.slots.filter((s) => s.key.startsWith('glass.'));
   /* The menu's opening is the event band's file (issue #1731): a glass slot with no file of the glass's own. */
   assert.deepEqual(glass.map((s) => s.key).sort(), [...files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`), 'glass.menu-open'].sort());
-  assert.equal(glass.length, 92);
+  assert.equal(glass.length, 93);
   assert.deepEqual(Object.keys(GLASS_URLS).sort(), files.map((f) => f.slice(0, -'.wav'.length)), 'glass-urls.ts imports exactly the folder\'s WAVs');
   const captionOf = (key: string): string => {
     if (key.startsWith('glass.land-')) return 'Reaction lands';
     if (key.startsWith('glass.tick-')) return 'Countdown ticks';
     if (key === 'glass.toast') return 'Alert chimes';
     if (key === 'glass.refusal') return 'Refused';
+    if (key === 'glass.link') return 'Link tap';
     if (key === 'glass.menu-open') return 'Menu opens';
     if (key === 'glass.menu-back') return 'Menu closes';
     if (key.startsWith('glass.screen-') || key.startsWith('glass.strip-')) return 'Screen slides in';

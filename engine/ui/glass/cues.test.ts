@@ -13,13 +13,14 @@ import {
 } from './cues.ts';
 
 test('every cue has a voice, and the event voice is the four captioned cues', () => {
-  assert.equal(GLASS_CUES.length, 28);
-  assert.deepEqual(GLASS_CUES.slice(-5), ['refusal', 'pane.open', 'pane.close', 'card.arm', 'card.disarm']);
+  assert.equal(GLASS_CUES.length, 29);
+  assert.deepEqual(GLASS_CUES.slice(-5), ['pane.open', 'pane.close', 'card.arm', 'card.disarm', 'link']);
   const events = GLASS_CUES.filter((c) => voiceOf(c) === 'event');
   assert.deepEqual(events, ['react.tick', 'react.land', 'toast', 'refusal']);
   assert.deepEqual(GLASS_CUES.filter((c) => voiceOf(c) === 'pane'), ['menu.back', 'pane.screen', 'pane.strip', 'dialog.close', 'pane.close']);
   assert.equal(voiceOf('menu.open'), 'hand');
   assert.equal(voiceOf('dialog.open'), 'hand');
+  assert.equal(voiceOf('link'), 'hand');
 });
 
 test('the card cues play in the hand voice and card.arm reads a flavor, nothing else', () => {

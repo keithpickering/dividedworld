@@ -155,6 +155,8 @@ export function models(env: Env, record: RecordModelCall, options: ModelOptions)
         call.usage = raw.usage;
         priced(call, 'anthropic');
         if (raw.stopReason === 'refusal') throw new AnswerRejected('the model refused', 'refusal');
+        // The 5.6 models end an answer that never matched its schema with this reason on a 200; it can still parse, so it is read before the text is.
+        if (raw.stopReason === 'schema_enforcement_failed') throw new AnswerRejected('the provider stopped the answer: it did not match its schema', 'schemaEnforced');
         let parsed: unknown;
         try { parsed = JSON.parse(raw.text); } catch { throw new AnswerRejected(raw.stopReason === 'max_tokens' ? 'the answer was cut off by its token cap' : 'the answer is not JSON', 'validJson'); }
         if (request.rules) {

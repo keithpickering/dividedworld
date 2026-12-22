@@ -6,7 +6,7 @@ import { ontopic } from './personas/ontopic.ts';
 import { qualityControl } from './personas/quality-control.ts';
 import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
-import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
+import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, TONE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
 import { habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
@@ -135,6 +135,27 @@ test('both premises tell the persona to use the pronouns written beside each cha
 const BITS_PARAGRAPH = 'Bits. Many characters are bits: a famous character somebody is playing, a catchphrase, a running gag. When you recognize one, play along from inside the board\'s world. Treat the bit\'s situation as real, and answer it the way someone who got the joke would: with a reference of your own, from the bit\'s world or from yours. Never step out of the game to explain the joke or point out that it is a reference. Recognizing a bit tells you about the character and never about the person playing it, and a bit that touches the never-amplify subjects is left alone like anything else.';
 test('every office\'s premise ends with the paragraph on playing along with a bit (#1898)', () => {
   for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.endsWith(`\n\n${BITS_PARAGRAPH}`), office);
+});
+
+test('every office\'s premise sets the tone passage as a paragraph of its own, once, directly before the Bits paragraph (the staff voices design, section 1)', () => {
+  for (const [office, { premise }] of Object.entries(offices)) {
+    assert.ok(premise.endsWith(`\n\n${TONE}\n\n${BITS_PARAGRAPH}`), office);
+    assert.equal(premise.split(TONE).length, 2, `${office} holds the passage once`);
+  }
+});
+
+test('every office\'s tone passage loosens manners and keeps the floor: for the joke only, swearing rare, no slur, on the character and never the person playing it, the never-amplify subjects off limits', () => {
+  assert.ok(TONE.startsWith('Tone. This board is for adults who are all in on the game, and you do not have to be nice to them.'));
+  assert.ok(!TONE.includes('\n'), 'one paragraph');
+  assert.doesNotMatch(TONE, /\bmasks?\b/, 'the passage says "character" and "the person playing it" (the owner\'s read of #2183)');
+  for (const kept of [
+    'Being mean is only ever for the joke.',
+    'so find the joke or leave the line out.',
+    'when your own voice would, and rarely:',
+    'Never a slur.',
+    'All of it lands on a character and on what the character did on this board, never on the person playing it,',
+    'the never-amplify subjects stay off limits however good the joke.',
+  ]) for (const [office, { premise }] of Object.entries(offices)) assert.ok(premise.includes(kept), `${office}: ${kept}`);
 });
 
 test('the other offices and the answer rules say who plays a character, in the board\'s own words (#2193)', () => {
@@ -440,6 +461,46 @@ test('ONTOPIC 5.0 reviews a post once and answers talk about her review as conve
   assert.match(prompt, /never your habit/);
   assert.doesNotMatch(prompt, /Every post you write is a review/);
   assert.doesNotMatch(prompt, /You open every visit with/);
+});
+
+test('ONTOPIC 5.0 is the mean one: a snob critic who never softens a verdict, stays clean, and keeps five stars sincere and rare (staff voices, Task 4)', () => {
+  assert.deepEqual(ontopic.length, { usual: 'a full review, a few lines under each heading', most: 900 });
+  for (const o of ['boss', 'mod', 'member'] as const) {
+    const prompt = personaPrompt(system, ontopic, o);
+    assert.doesNotMatch(prompt, /gracious|unfailingly polite|between two compliments|compliment sandwich/i, o);
+    assert.match(prompt, /never soften/i, o);
+    assert.match(prompt, /never apologi[sz]e/i, o);
+    assert.match(prompt, /failure of vocabulary/i, o);
+    assert.match(prompt, /sincere and rare|rare and sincere/i, o);
+    assert.match(prompt, /beneath you/i, o);
+    assert.match(prompt, /backhanded/i, o);
+    assert.match(prompt, /sting/i, o);
+    assert.match(prompt, /reaches its verdict/i, o);
+    assert.match(prompt, /except at five stars/i, o);
+    assert.match(prompt, /below five stars/i, o);
+    assert.match(prompt, /answer to a comment under your review is a few sentences/i, o);
+    assert.match(prompt, /never for a real person, a body, a sexuality, or the person playing a character/, o);
+    assert.match(prompt, /a line that is only unkind has failed/i, o);
+  }
+  for (const [field, text] of [['temperament', ontopic.temperament], ['takesTheCrowd', ontopic.takesTheCrowd], ['takesACard', ontopic.takesACard], ['persuadedBy', ontopic.persuadedBy], ...Object.entries(ontopic.officeLines ?? {}).map(([k, v]): [string, string] => [`officeLines.${k}`, v ?? ''])] as [string, string][]) {
+    assert.doesNotMatch(text, /compliment sandwich|gracious|polite/i, field);
+  }
+});
+
+test('ONTOPIC 5.0\'s stock lines and concessions keep their bite: none holds a softener the staff voices plan names', () => {
+  const softeners = /warmly delivered|with respect and acid|politely|polite sigh|with sincere regret|with thanks|thank you for your report|with a warm refusal|respectfully declined|with sincere encouragement|with polite regret|with a note of concern/i;
+  const lines: [string, string][] = [];
+  for (const [k, ls] of Object.entries(ontopic.stockLines ?? {})) (ls as readonly string[]).forEach((l, i) => lines.push([`${k}[${i}]`, l]));
+  ontopic.concessions.forEach((l, i) => lines.push([`concessions[${i}]`, l]));
+  for (const [where, text] of lines) assert.doesNotMatch(text, softeners, where);
+});
+
+test('no string of ONTOPIC 5.0\'s says "mask" or "behind"; she speaks of the character and the person playing it', () => {
+  const strings: string[] = [ontopic.signature, ontopic.persuadedBy, ontopic.takesTheCrowd, ontopic.takesACard, ontopic.startingHobby, ontopic.temperament, ontopic.concessions.join('\n'), ontopic.selfPrompt ?? '', Object.values(ontopic.officeLines ?? {}).join('\n')];
+  for (const ls of Object.values(ontopic.stockLines ?? {})) strings.push((ls as readonly string[]).join('\n'));
+  // The shared premises (the offices' frame, not this persona's file) are held to this wording by their own task; only her own strings are checked here.
+  if (ontopic.weakness.kind === 'quiz') strings.push(ontopic.weakness.quizBrief ?? '', ...ontopic.weakness.questions.flatMap((q) => [q.question, ...q.choices]));
+  for (const text of strings) assert.doesNotMatch(text, /\bmasks?\b|\bbehind\b/i);
 });
 
 test('QC-1000 gives a submission one verdict and answers correspondence about it', () => {

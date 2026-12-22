@@ -11,7 +11,7 @@ export const GLASS_CUES = [
   'menu.open', 'menu.back', 'tab.major', 'tab.minor', 'pane.screen', 'pane.strip',
   'dialog.open', 'dialog.close', 'dialog.confirm', 'btn.primary', 'btn.secondary', 'btn.quiet',
   'dead', 'toggle.on', 'toggle.off', 'step', 'toast', 'refusal', 'pane.open', 'pane.close',
-  'card.arm', 'card.disarm',
+  'card.arm', 'card.disarm', 'link',
 ] as const;
 export type GlassCue = (typeof GLASS_CUES)[number];
 export type CueVoice = 'hand' | 'pane' | 'event';

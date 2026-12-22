@@ -1763,6 +1763,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.primary', file: 'glass/primary.wav', caption: 'Click', ink: '' },
     { key: 'glass.secondary', file: 'glass/secondary.wav', caption: 'Click', ink: '' },
     { key: 'glass.quiet', file: 'glass/quiet.wav', caption: 'Click', ink: '' },
+    { key: 'glass.link', file: 'glass/link.wav', caption: 'Link tap', ink: '' },
     { key: 'glass.dead', file: 'glass/dead.wav', caption: 'Click', ink: '' },
     /* The fill's ticks (docs/plans/2026-12-15-glass-entrances-plan.md, Task 6). */
     { key: 'glass.fill-text-0', file: 'glass/fill-text-0.wav', caption: 'Click', ink: '' },
@@ -1823,7 +1824,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and ninety-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and ninety-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1833,7 +1834,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(198);
+    expect(slots).toHaveLength(199);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
