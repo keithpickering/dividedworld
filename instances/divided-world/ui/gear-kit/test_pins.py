@@ -1,0 +1,91 @@
+"""The pin family's test: `python -I test_pins.py`, with the venv's python that has bpy. Prints PASS or FAIL for each
+case and exits 1 on a failure. It builds pins in memory and writes nothing.
+
+A slogan is meant to be a new spec.json and no new code, so what a spec can get wrong must stop the build and say so:
+a misspelled shape or layer would else come out as some other pin, and lettering too big for its face would run under
+the rim.
+"""
+import copy
+import json
+import os
+import sys
+from types import SimpleNamespace
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+GEAR = os.path.join(os.path.dirname(HERE), 'gear')
+sys.path[:0] = [HERE, os.path.join(HERE, 'families'), GEAR]
+
+import bpy  # noqa: E402
+
+import mannequin  # noqa: E402
+import materials  # noqa: E402
+import pins  # noqa: E402
+import place  # noqa: E402
+
+KIT = SimpleNamespace(materials=materials, mannequin=mannequin, place=place)
+WORD = {'name': 'word', 'type': 'text', 'text': 'BAN ME', 'font': 'Anton-Regular', 'box': [0, 0, 1.2, 0.5], 'color': '#ffffff'}
+PIN = {'shape': 'round', 'size': [1, 1], 'color': '#cc0000', 'layers': [WORD]}
+failed = 0
+
+
+def case(name, ok, detail=''):
+    global failed
+    failed += not ok
+    print(f'{"PASS" if ok else "FAIL"}  {name}{"" if ok else f"  [{detail}]"}')
+
+
+def built(params):
+    """(objects by name, None), or (None, what stopped the build)."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    try:
+        return {o.name: o for o in pins.build(copy.deepcopy(params), KIT)}, None
+    except ValueError as e:
+        return None, str(e)
+    except Exception as e:              # not a plain message: a case that wants one fails
+        return {}, f'{type(e).__name__}: {e}'
+
+
+def refused(name, params, *words):
+    made, why = built(params)
+    case(f'{name} stops the build, naming it', made is None and all(w in why for w in words), why or 'it was built')
+
+
+def word(**changes):
+    return {**PIN, 'layers': [{**WORD, **changes}]}
+
+
+def main():
+    made, why = built(PIN)
+    case('a new slogan needs only its params', {'face', 'rim', 'word', 'pivot'} <= set(made or {}), why)
+
+    refused('a shape the family lacks', {**PIN, 'shape': 'star'}, 'star')
+    refused('a layer type it lacks', word(type='txt'), 'word', 'txt')
+    refused('a font it lacks', word(font='Comic-Sans'), 'word', 'Comic-Sans')
+    refused('a misspelled param', {**PIN, 'colour': '#000000'}, 'colour')
+    refused('a misspelled option of a layer', word(boxx=[0, 0, 1, 1]), 'word', 'boxx')
+    refused('two layers of one name', {**PIN, 'layers': [WORD, WORD]}, 'word')
+    refused('lettering wider than the face', word(box=[0, 0, 2.4, 0.9], stretch=2), 'word', 'rim')
+    refused('lettering set too near one edge', word(box=[0.5, 0, 1.2, 0.5]), 'word', 'rim')
+
+    # The pins that ship: a color variant turns the face and nothing printed on it.
+    for key in sorted(os.listdir(GEAR)):
+        path = os.path.join(GEAR, key, 'spec.json')
+        if not os.path.isfile(path):
+            continue
+        with open(path) as f:
+            spec = json.load(f)
+        if spec.get('family') != 'pins':
+            continue
+        made, why = built(spec['params'])
+        case(f'{key} builds', bool(made), why)
+        if made:
+            skin = made['face'].data.materials[0]
+            shared = [n for n, o in made.items() if n != 'face' and o.type == 'MESH' and skin in o.data.materials[:]]
+            case(f'{key}: nothing shares the face\'s material', not shared, shared)
+    print(f'{failed} failed' if failed else 'all passed')
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
