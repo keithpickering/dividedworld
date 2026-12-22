@@ -16,7 +16,7 @@
  * a call to action and a no-thanks line play the click; a dead no-thanks × plays the error; a dodge plays the error at `DODGE_RATE`. Every timer is cleared when the effect goes.
  *
  * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
- * window comes to the front (its level is its place in the list, far under the row's own levels). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
+ * window comes to the front (its level is its place in the stack, far under the row's own levels; the page keeps the windows in the order they were made). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
  * decoys: a dodging × leaps to another place twice and closes on the third press (under reduced motion it jumps, where it would slide); a hydra's × closes its window and opens another
  * until the load's `adFlock.spawns` are spent (the only thing they limit), then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action (and a toy's spawn) always opens another window and spends no spawn; once a post holds `SOFT_MOST` windows the earliest-made one that is no toy's, not focused, not the one pressed and already arrived is quietly dropped, and a spawn draws only from the ads that are no toy's. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
  *
@@ -335,6 +335,8 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
   }, [arrives]);
 
   const open = covered ? [] : (wins ?? []).filter((w) => !waiting.includes(w.id));
+  /* `open` is the stack, the last on top, and says each window's level. The page holds the windows in the order they were made, which no raise changes: a raise that moved the pressed window's element would take it out of the page between a press and its release, and the browser sends no click to a button that left (issue #2247). Tab and a reader meet the windows in that same order. */
+  const inPage = open.map((win, i) => ({ win, level: i + 1 })).sort((a, b) => a.win.id - b.win.id);
 
   /* The sounds a flock uses are fetched ahead, so none is late: every ad of the pool, since a spawn may draw any of them. */
   const warm = useMemo<readonly string[] | undefined>(() => (music ? [...new Set([...ALERTS.map((a) => `adflock.${a}`), 'adflock.click', 'adflock.error'])] : undefined), [ads, music]);
@@ -353,9 +355,9 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const was = refocus.current;
     if (was === null) return;
     refocus.current = null;
-    /* By identity, not by place: the same update may take an older window out from below the closed one's index (`recycled`), which would shift an index by one. The next window is the first of those that stood after it that is still open; then one made since (the hydra's spawn, when none stood after); then the last. */
+    /* By identity, not by place: the same update may take an older window out from below the closed one's index (`recycled`), which would shift an index by one. The next window is the first of those that stood after it in the page that is still open; then one made since (the hydra's spawn, when none stood after); then the last. */
     const after = was.order.slice(was.order.indexOf(was.closed) + 1);
-    const target = after.map((id) => open.find((w) => w.id === id)).find((w) => w !== undefined) ?? open.find((w) => !was.order.includes(w.id)) ?? open[open.length - 1];
+    const target = after.map((id) => open.find((w) => w.id === id)).find((w) => w !== undefined) ?? open.find((w) => !was.order.includes(w.id)) ?? inPage[inPage.length - 1]?.win;
     const bar = target ? bars.current.get(target.id) : undefined;
     if (bar) { bar.focus(); return; }
     const el = root.current;
@@ -401,7 +403,7 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const w = was.find((x) => x.id === id);
     return w ? [...was.filter((x) => x.id !== id), w] : was;
   });
-  /* A press on a window that is not the top one raises it, and the raise moves its element to the layer's end: a move takes the element out of the page and puts it back, and the browser drops the capture its title bar has just taken. Without it a drag's moves reach the bar only while the pointer is over it, and a fast drag outruns the window and leaves it behind (issue #2127). So the press that starts a drag on a lower window (`regrab`, set by `startDrag`) takes the pointer again once the windows are laid out, before any move is dispatched: once, at its own raise's layout, and only for the window that layout put on top, so a drag whose release was missed never takes a later press's pointer. */
+  /* A guard for a drag that raises its window. The raise once moved the window's element to the layer's end, out of the page and back, and the browser dropped the capture its title bar had just taken; a raise moves no element now (`inPage`), so the bar should hold the pointer still and this finds nothing to do. Where the capture is lost, a drag's moves reach the bar only while the pointer is over it, and a fast drag outruns the window and leaves it behind (issue #2127). So the press that starts a drag on a lower window (`regrab`, set by `startDrag`) takes the pointer again once the windows are laid out, before any move is dispatched: once, at its own raise's layout, and only for the window that layout put on top, so a drag whose release was missed never takes a later press's pointer. */
   const regrab = useRef(false);
   useLayoutEffect(() => {
     if (!regrab.current) return;
@@ -413,12 +415,12 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     /* The pointer was released in between (no longer active): there is nothing to hold, and the release ends the drag. */
     try { el.setPointerCapture(d.pointer); } catch { /* not active */ }
   }, [wins]);
-  /** Where focus goes when the window that holds it closes: the window that closed and the windows open then, in order, so the next one is found by identity after the list changes (`useLayoutEffect` above). */
+  /** Where focus goes when the window that holds it closes: the window that closed and the windows open then, in the page's order (Tab's), so the next one is found by identity after the list changes (`useLayoutEffect` above). */
   const refocus = useRef<{ closed: number; order: readonly number[] } | null>(null);
   const keepFocus = (id: number): void => {
     const el = bars.current.get(id)?.parentElement;
     const at = open.findIndex((w) => w.id === id);
-    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? { closed: id, order: open.map((w) => w.id) } : null;
+    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? { closed: id, order: inPage.map((w) => w.win.id) } : null;
   };
   const close = (id: number): void => { follow(); keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
   /**
@@ -517,8 +519,8 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
       {children}
       {/* `data-dw-arriving` while some dealt window has yet to land: what a test waits on to see the whole hand, since the windows come one at a time. */}
       <div ref={layer} className="dw-adflock-layer" data-dw-arriving={arriving ? '' : undefined} {...(open.length > 0 ? { role: 'group', 'aria-label': 'Pop-up ads' } : {})}>
-        {open.map((w, i) => (
-          <AdWindow key={w.id} win={w} level={i + 1} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still || moment !== null} music={music} random={stableRandom} spawn={stableSpawn} launch={stableLaunch}
+        {inPage.map(({ win: w, level }) => (
+          <AdWindow key={w.id} win={w} level={level} maxH={geo.current?.layer.height} bar={(el) => { if (el) bars.current.set(w.id, el); else bars.current.delete(w.id); }} reduced={reduced} still={still || moment !== null} music={music} random={stableRandom} spawn={stableSpawn} launch={stableLaunch}
             onPress={() => press(w)} onCta={() => { say('adflock.click', { caption: null }); spawn(false, w.id); }} onNoThanks={() => { say('adflock.click', { caption: null }); close(w.id); }} onRaise={() => raise(w.id)}
             onBarDown={(e) => startDrag(w, e)} onBarMove={(e) => moveDrag(w, e)} onBarUp={() => { drag.current = null; }} onBarKey={(e) => keyMove(w, e)} />
         ))}
@@ -537,7 +539,7 @@ interface WindowProps {
   readonly onBarKey: (e: ReactKeyboardEvent<HTMLElement>) => void;
 }
 
-/** One pop-up window. Its level is its place among the windows, a small number: the layer is its own context, far under the row's levels. */
+/** One pop-up window. Its level is its place in the stack of windows, a small number: the layer is its own context, far under the row's levels. */
 function AdWindow({ win, level, maxH, reduced, still, music, random, spawn, launch, bar, onPress, onCta, onNoThanks, onRaise, onBarDown, onBarMove, onBarUp, onBarKey }: WindowProps) {
   const { ad } = win;
   const title = useId();

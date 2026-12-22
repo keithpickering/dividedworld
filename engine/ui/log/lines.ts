@@ -31,7 +31,7 @@ import { paramsOf } from '../economy.ts';
 import type { InstanceUi } from '../types.ts';
 import type { WantLine } from '../../rules/trades.ts';
 import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
-import { shareWords, upperFirst } from '../copy-words.ts';
+import { shareWords, upperFirst, withArticle } from '../copy-words.ts';
 import { CARD_GONE_WHY } from '../cards/marks.ts';
 import { quotedWords, shortQuote, springConditions, surfaceShare, surfaceWords, whoWords } from '../cards/lens-words.ts';
 
@@ -184,7 +184,6 @@ export function scoredAs(lines: readonly LogLine[], instance: Instance): string 
 const className = (instance: Instance, key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
 /** "a, b and c": a list of names in a sentence. */
 const andList = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''));
-const withArticle = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
 
 /** A link to an Act: a post by its number in its thread; a card play by the post it landed on. */
 export function actLink(act: Act | undefined, data: Pick<LogData, 'acts' | 'names' | 'mine'> & Partial<Pick<LogData, 'titles'>>, words: Words, own?: string): Segment | null {
@@ -533,7 +532,6 @@ function giveFold(act: Id | null, data: LogData, instance: Words['instance']) {
   return { open, boxPlay, folded };
 }
 
-const aOrAn = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
 /** A name's plural as a sentence needs it: "Headbands", "Mustaches", and a name already in the plural ("Shades") as it is. */
 const pluralName = (name: string) => (/s$/iu.test(name) ? name : /(x|z|ch|sh)$/iu.test(name) ? `${name}es` : `${name}s`);
 /** A trophy's name inside a sentence: "The Hardcore Belt" is "the Hardcore Belt". */
@@ -564,17 +562,17 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
       let found: string;
       if (e.outcome === 'gear') {
         const g = instance.gear.find((x) => x.key === e.item);
-        found = g ? `you found ${aOrAn(g.name)} (${g.rarity} gear)` : 'you found a piece of gear';
+        found = g ? `you found ${withArticle(g.name)} (${g.rarity} gear)` : 'you found a piece of gear';
       } else if (e.outcome === 'card') {
         const c = instance.cards.find((x) => x.key === e.item);
         const gone = c ? undefined : cardNameOf(instance, String(e.item));
-        found = c ? `you found ${aOrAn(c.name)} (${c.rarity} card)` : gone ? `you found ${aOrAn(gone)}` : 'you found a card';
+        found = c ? `you found ${withArticle(c.name)} (${c.rarity} card)` : gone ? `you found ${withArticle(gone)}` : 'you found a card';
       } else found = (e.text ?? 'something odd').replace(/[.!?]$/u, '');
       rows.push(row(`found:${e.id}`, 'found', `Something happened to ${who}`, `Something happened to ${who}: ${found}.`, mine));
     } else if (e.kind === 'granted') {
       const name = gearName(e.item);
       const copies = e.copies ?? 1;
-      const what = name === null ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? aOrAn(name) : `${copies} ${pluralName(name)}`;
+      const what = name === null ? (copies === 1 ? 'a piece of gear' : `${copies} pieces of gear`) : copies === 1 ? withArticle(name) : `${copies} ${pluralName(name)}`;
       rows.push(row(`gearGranted:${e.id}`, 'gearGranted', 'An admin gave you gear', `An admin gave you ${what}${e.character === null ? '' : `, through ${who}`}.`, []));
     } else if (e.kind === 'given' || e.kind === 'unwrapped') {
       /* A gear a present gave the player, or one an admin's end of their own present gave back (0463). Plain and true: the gear and the post, never who the other player was. */
@@ -814,6 +812,7 @@ function modRows(data: LogData, words: Words): LogRow[] {
       ? (r.refund !== null ? ` ${r.mod ?? 'The Mod'} could not hear it, so your Aura came back${gone > 0 ? ` (${plain(gone)})` : ''}, and you can make it again.` : ' It has not been answered yet. If it cannot be, your Aura comes back by itself.')
       : r.verdict === 'visit' && (r.refund === 'veiled' || r.refund === 'visited')
         ? ` ${r.mod ?? 'The Mod'} judged it a visit, but no visit opened: ${r.refund === 'veiled' ? 'the post\'s author was hidden when it was judged' : 'the post had already been visited after a report on that charge, and a post is not charged twice for one breach'}. Your Aura came back${gone > 0 ? ` (${plain(gone)})` : ''}. It still counts as one of ${nameOf(r.character)}'s reports for that day.`
+      : r.verdict !== 'dismissed' && r.visitOpened === false ? ` ${r.mod ?? 'The Mod'} judged it a ${r.verdict}, but no visit opened.${spent}`
       : r.verdict === 'visit' ? ` ${r.mod ?? 'The Mod'} judged it and sent a visit.`
       : r.verdict === 'dismissed' ? ` ${r.mod ?? 'The Mod'} dismissed it.${spent}`
       : ` ${r.mod ?? 'The Mod'} judged it a backfire: a visit went to ${nameOf(r.character)}'s latest post.${spent}`;
@@ -921,7 +920,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       return renamed === undefined || over ? [] : [` ${cardName(card)} has been renamed ${renamed.name} since, so the box will give ${renamed.name}.`];
     }
     const became = left.kind === 'renamedOut' ? becameOf(left, data, instance)?.name ?? 'another card' : null;
-    return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${aOrAn(became)} in your hand`}, and it will not come back from the box.`];
+    return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${withArticle(became)} in your hand`}, and it will not come back from the box.`];
   };
   /* A cutting card's player says what it ended; the Gimmick's player says what ended it, and when. Both from the Act's public `cut` alone. */
   const cutSaid = (play: Act | undefined): string[] => { const cut = cutOf(play); return cut ? [` It ended the ${cardName(cut.card)} there.`] : []; };
@@ -993,7 +992,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const n = group.length;
       rows.push({
         key: `renamed:${e.card}:${e.at}`, kind: 'retired', at: e.at, what: `${cardName(e.card)} is now ${now}`,
-        details: [n === 1 ? `Your copy is ${aOrAn(now)} now.` : `Your ${n} copies are ${pluralName(now)} now.`], aura: 0, wallet: null, characters: [],
+        details: [n === 1 ? `Your copy is ${withArticle(now)} now.` : `Your ${n} copies are ${pluralName(now)} now.`], aura: 0, wallet: null, characters: [],
       });
       return;
     }
@@ -1514,7 +1513,7 @@ function unsprungCopy(e: FaceDownEnd, data: Pick<LogData, 'log'>, instance: Inst
     const took = moved ? [...new Set(cards.filter((c) => c.kind === 'renamedIn' && sameTime(c.at, moved.at)).map((c) => c.card))] : [];
     const into = took.length === 1 ? took[0] : took.find((key) => key === heir?.key && !took.some((k) => heir.formerly?.some((f) => f.key === k)));
     const became = into === undefined ? undefined : cardNameOf(instance, into);
-    return `. Its copy had already become ${became === undefined ? 'another card' : aOrAn(became)} in your hand, when ${name} was renamed.`;
+    return `. Its copy had already become ${became === undefined ? 'another card' : withArticle(became)} in your hand, when ${name} was renamed.`;
   }
   return instance.withdrawn.some((w) => w.key === e.card) ? `. Its copy had already become another card or been refunded, when ${name} left the game.` : '.';
 }

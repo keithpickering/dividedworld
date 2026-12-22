@@ -4,7 +4,7 @@
  */
 import { QUADRANTS, type Settings } from '../../../../engine/rules/types.ts';
 import type { GimmickEffect } from '../../../../engine/rules/cards.ts';
-import { fractionWords, shareWords } from '../../../../engine/ui/copy-words.ts';
+import { fractionWords, shareWords, withArticle } from '../../../../engine/ui/copy-words.ts';
 import { classes } from '../../classes/index.ts';
 import { quadrantLabels } from '../quadrant-labels.ts';
 import { mooch } from '../../cards/mooch.ts';
@@ -96,7 +96,7 @@ export const quadrantNames = () => {
 /** The class a play named, with its article ("a Heel", "an Aura Farmer"); undefined where it names none the instance has. */
 export const classWords = (config: Readonly<Record<string, unknown>> | undefined): string | undefined => {
   const name = classes.find((c) => c.key === config?.class)?.name;
-  return name === undefined ? undefined : `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
+  return name === undefined ? undefined : withArticle(name);
 };
 
 /** A price of a whole number of hundredths, as the shop says it: "1.00". */
