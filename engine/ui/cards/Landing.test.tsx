@@ -144,6 +144,19 @@ describe('joining and leaving', () => {
     expect(landings.state('p1').withheld.has('x2')).toBe(false);
   });
 
+  test('a host given another post leaves the first, whose landing ends, and takes the second\'s plays', () => {
+    const { store, settles, landings, rerender } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(phase(landings)).toBe('flying');
+    rerender(<KayfaProvider value={kayfa()}><Stage key="p1" plays={store} post={post('p2')} settles={settles} /></KayfaProvider>);
+    expect(landings.state('p1').run).toBeNull();
+    expect(layers()).toBe(0);
+    frame('p2');
+    arrive(store, [play('x2', 'fab', 'p2')]);
+    expect(phase(landings, 'p2')).toBe('flying');
+  });
+
   test('a post that is scrolled away breaks the wait, and a play arriving then waits', () => {
     const { store, landings } = mount([post('p1')]);
     const w = watched.areas[0]!;
@@ -378,19 +391,73 @@ describe('a run', () => {
   });
 
   test('a run the store drops mid-flight stops drawing at once: layers, timers and sounds are gone', () => {
-    const { store, landings, rerender } = mount([post('p1')]);
+    const { store, landings } = mount([post('p1')]);
     frame('p1');
     arrive(store, [play('x1')]);
     tick(100);
     expect(layers()).toBeGreaterThan(0);
     const before = sound.play.mock.calls.length;
-    /* The post's rank changes, so the host leaves and rejoins and the store drops its run. */
-    rerender(<KayfaProvider value={kayfa()}><Stage key="p1" plays={store} post={post('p1', '2026-10-29T12:30:00.000Z')} settles={createSettling()} /></KayfaProvider>);
+    act(() => { landings.done('p1'); });
     expect(landings.state('p1').run).toBeNull();
     expect(layers()).toBe(0);
     for (const a of animations) expect(a.cancel).toHaveBeenCalled();
     tick(BEATS.endsAt + 500);
     expect(sound.play.mock.calls.length).toBe(before);
+  });
+
+  /* A veil's own play changes the byline of the post it lands on (issue #2225). */
+  describe('the post is drawn again under another character while its landing runs', () => {
+    const under = (character: string, store: ReturnType<typeof createPlays>, settles: Settling) => <KayfaProvider value={kayfa()}><Stage key="p1" plays={store} post={{ ...post('p1'), character }} settles={settles} /></KayfaProvider>;
+
+    test('the landing plays to its end on the layers it began with, cancels nothing on the way, and sounds its one sting', () => {
+      const { store, settles, landings, rerender } = mount([post('p1')]);
+      frame('p1');
+      arrive(store, [play('x1')]);
+      const drawn = [...document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')];
+      expect(drawn).toHaveLength(2);
+      rerender(under('stand-in', store, settles));
+      expect(phase(landings)).toBe('flying');
+      expect([...document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')]).toEqual(drawn);
+      for (const a of animations) expect(a.cancel).not.toHaveBeenCalled();
+      tick(BEATS.shutAt);
+      expect(phase(landings)).toBe('covered');
+      tick(BEATS.endsAt - BEATS.shutAt);
+      tick(32);
+      expect(landings.state('p1').run).toBeNull();
+      expect(layers()).toBe(0);
+      expect(sound.play.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['throw-sweet', 'hit-sweet']);
+    });
+
+    test('a play waiting behind it lands next, with no new wait for the post to be framed', () => {
+      const { store, settles, landings, rerender } = mount([post('p1')]);
+      frame('p1');
+      arrive(store, [play('x1'), play('x2')]);
+      rerender(under('stand-in', store, settles));
+      expect(landings.state('p1').withheld.has('x2')).toBe(true);
+      act(() => { landings.done('p1'); });
+      expect(landings.state('p1').run?.play).toBe('x2');
+    });
+
+    test('a post whose place on the page changes takes its new turn in a cascade', () => {
+      const at = (minute: number) => `2026-10-29T12:0${minute}:00.000Z`;
+      const { store, settles, landings, rerender } = mount([post('p1', at(1)), post('p2', at(2))]);
+      frame('p1');
+      frame('p2');
+      rerender(<KayfaProvider value={kayfa()}>{[post('p1', at(3)), post('p2', at(2))].map((p) => <Stage key={p.id} plays={store} post={p} settles={settles} />)}</KayfaProvider>);
+      arrive(store, [threadPlay('x1')]);
+      expect([landings.state('p2').run?.index, landings.state('p1').run?.index]).toEqual([0, 1]);
+    });
+
+    test('a play on the character the post is now drawn under reaches it', () => {
+      const { store, settles, landings, rerender } = mount([post('p1')]);
+      frame('p1');
+      rerender(under('c2', store, settles));
+      const on = (id: string, character: string): Act => { const a = threadPlay(id); return { ...a, payload: { ...a.payload, reach: 'character', character, thread: undefined } } as Act; };
+      arrive(store, [on('x1', 'c1')]);
+      expect(landings.state('p1').run).toBeNull();
+      arrive(store, [on('x2', 'c2')]);
+      expect(landings.state('p1').run?.play).toBe('x2');
+    });
   });
 
   test('done comes on a timer where no frame ever does (a hidden tab), and only once', () => {
