@@ -68,6 +68,8 @@ export const PARTS = `(() => {
       const written = id !== undefined || (drawn !== undefined && drawn !== null);
       if (!written && seed !== undefined && seed !== null) throw new Error('a seed is carried only by a play written as the server wrote it: give its id (or drawn) with it, since the play path of the backend keeps none');
       if (written) {
+        const unused = [use && 'use', reach === 'thread' && "reach: 'thread'", first !== undefined && 'first'].filter(Boolean);
+        if (unused.length > 0) throw new Error('a play written as the server wrote it (with an id or a drawn key) takes no ' + unused.join(', ') + ': only the play path of the backend does');
         const character = s ? s.character : caster;
         if (!character) throw new Error('a replay names its caster: give caster or seat');
         /* The layer counts every play of the card that landed on the post: the count of its kind, or the newest layer read where that is more. */

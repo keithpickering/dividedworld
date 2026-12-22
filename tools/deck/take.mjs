@@ -99,8 +99,9 @@ export async function postOf(deck, key) {
 /**
  * Writes a post live on thread `thread` as the seat's character, through the fake's own post path signed in as the seat's account (and signed back at
  * once), registers it under `key` (so `postOf` finds it) and returns `{ id, seq, thread }`. All of it is cut from the film: a thread shows a live post
- * at once only to a reader at its foot (otherwise it waits behind the "new posts" bar), so the page is taken to its foot, the post is written and drawn,
- * and the scroll is put back where it was.
+ * at once only to a reader at its foot (otherwise it waits behind the "new posts" bar), so the thread's end is brought into view, the post is written and
+ * drawn, and the scroll is put back where it was. Not the document's foot: that can lie so far under the thread's end that the end is above the view, and the
+ * thread's own watch of it reaches only downward. Throws naming the key when the post never appears on the thread shown.
  * @param {any} deck @param {{ seat: string, key: string, body: string, thread?: number }} spec
  * @returns {Promise<{ id: string, seq: number, thread: number }>}
  */
@@ -108,7 +109,11 @@ export async function writePost(deck, { seat, key, body, thread = 0 }) {
   /** @type {{ id: string, seq: number, thread: number }} */
   let written = { id: '', seq: 0, thread };
   await unfilmed(deck, async (tick) => {
-    const was = await deck.cam.evaluate('(() => { const y = document.scrollingElement.scrollTop; document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight; return y; })()');
+    const was = await deck.cam.evaluate(`(() => {
+      const y = document.scrollingElement.scrollTop, end = document.querySelector('.kb-thread-end');
+      if (end) document.scrollingElement.scrollTop += end.getBoundingClientRect().top - (innerHeight - 40);
+      return y;
+    })()`);
     for (let i = 0; i < 0.5 * FPS; i++) await tick();
     written = await deck.cam.evaluate(`(async () => {
       const d = window.__kbDeck, fake = d.fake;
@@ -127,6 +132,9 @@ export async function writePost(deck, { seat, key, body, thread = 0 }) {
     })()`);
     /* A thread that is not the one shown never draws it: it is read with the thread when that is shown. */
     for (let i = 0; i < 2 * FPS && !(await deck.cam.evaluate(`document.getElementById(${seqSelector(written.seq)}) !== null`)); i++) await tick();
+    if (await deck.cam.evaluate(`document.getElementById(${seqSelector(written.seq)}) === null && document.querySelector('.kb-thread[data-kb-thread="' + window.__kbDeck.threads[${thread}] + '"]') !== null`)) {
+      throw new Error(`the post "${key}" (post ${written.seq}) was written and never drawn on the thread shown: it may wait behind the "new posts" bar`);
+    }
     for (let i = 0; i < 0.5 * FPS; i++) await tick();
     await deck.cam.evaluate(`(() => { document.scrollingElement.scrollTop = ${was}; })()`);
   });
@@ -181,34 +189,44 @@ export async function scrollToPost(deck, key, top = 90) {
 /**
  * What the landing on post `seq` shows now: whether a thrown card is on its row, and whether that throw has run to its end, which is the hit
  * (engine/ui/cards/Landing.tsx: the card's first animation is the throw, ending at the beats' `hitAt`).
+ *
+ * A card already hit on the `first` look is an earlier landing's, still falling, and is never counted. It is known by its animations and not its element,
+ * which a next run may draw on again: each animation seen beside a known one is known too, since the browser drops a finished throw that the fall replaced.
  */
-const LANDING = (seq) => `(() => {
+const LANDING = (seq, first) => `(() => {
   const post = document.getElementById(${seqSelector(seq)});
   const card = post?.querySelector('.kb-landing-card');
   if (!card) return { card: false, hit: false };
-  const thrown = card.getAnimations()[0];
+  const runs = card.getAnimations();
+  const thrown = runs[0];
   if (!thrown) return { card: true, hit: false };
   const { delay, duration } = thrown.effect.getComputedTiming();
+  const earlier = (window.__deckEarlier ??= new WeakSet());
+  if (runs.some((a) => earlier.has(a)) || (${first} && thrown.currentTime >= delay + duration - 1)) {
+    for (const a of runs) earlier.add(a);
+    return { card: true, hit: false, earlier: true };
+  }
   return { card: true, hit: thrown.currentTime >= delay + duration - 1, at: thrown.currentTime, of: delay + duration };
 })()`;
 
 const LABEL_IN = `document.querySelector('.kb-deck-label[data-phase="in"]') !== null`;
 
 /**
- * Films until the landing on the post reaches its hit, at most `max` s; returns `deck.t` there. With `label` (a card key) and no label in, the label
+ * Films until a landing on the post reaches its hit, at most `max` s; returns `deck.t` there. Call it right after the play: a card already hit when it is
+ * called is an earlier landing's and is waited past. With `label` (a card key) and no label in, the label
  * goes in there and a frame or so more is filmed until it is on the page. Throws naming what it saw when no hit comes.
  * @param {any} deck @param {string} key @param {{ label?: string, max?: number }} [options]
  */
 export async function landed(deck, key, { label, max = 4 } = {}) {
   const { seq } = await postOf(deck, key);
   await gesture(deck);
-  let saw = null, thrown = false, state = await deck.cam.evaluate(LANDING(seq));
+  let saw = null, thrown = false, state = await deck.cam.evaluate(LANDING(seq, true));
   for (let i = 0; !state.hit; i++) {
     saw = state;
     thrown ||= state.card;
     if (i >= max * FPS) throw new Error(`no landing hit post "${key}" (post ${seq}) in ${max} s: ${thrown ? `a card was thrown and last seen ${JSON.stringify(saw)}` : 'no card was thrown at it (a landing waits until its post is framed: scroll to it first, with scrollToPost)'}`);
     await deck.frame();
-    state = await deck.cam.evaluate(LANDING(seq));
+    state = await deck.cam.evaluate(LANDING(seq, false));
   }
   const hit = deck.t;
   if (label !== undefined && !(await deck.cam.evaluate(LABEL_IN))) {

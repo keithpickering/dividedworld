@@ -100,7 +100,6 @@ export async function take(deck) {
   await until('the boos and groans are counted on the post', `['tomato', 'thumbs-down', 'yawn', 'red-flag', 'facepalm'].every((k) => ${post}.querySelector('.kb-reaction[data-kb-reaction="' + k + '"]') !== null)`);
   await until('their splotches are on the sign', `${DIRT}.then((n) => n > ${2.5 * one} && ${RESTS(0)})`, 6);
   deck.note.splotched = { one, all: await cam.evaluate(DIRT) };
-  console.log('DBG', JSON.stringify(deck.note.splotched));
   await deck.run(1);
   deck.still('booed and groaned: the sign splotched');
 

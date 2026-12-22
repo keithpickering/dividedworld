@@ -298,6 +298,27 @@ test('a move is sent at once, and one made after a held press stays after it', a
   await cam.close();
 });
 
+/* Under `pauseIfNetworkFetchesPending` a fetch that never answers stops the page's time, and the budget never expires: the frame says so instead of waiting for ever. */
+test('a frame whose budget never expires throws after its wall-clock timeout, naming the frame and a pending fetch', async () => {
+  let onMessage, stalled = false;
+  const emit = (msg) => queueMicrotask(() => onMessage({ data: JSON.stringify(msg) }));
+  const ws = {
+    addEventListener: (type, l) => { if (type === 'message') onMessage = l; },
+    send(text) {
+      const { id, params, sessionId } = JSON.parse(text);
+      const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
+      emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
+      if (params.budget !== undefined && !stalled) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+    },
+  };
+  const cam = await openCamera({ url: 'about:blank', frameTimeout: 50, launch: /** @type {any} */ (async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile: mkdtempSync(join(tmpdir(), 'kb-stall-')) })) });
+  await cam.freeze();
+  await cam.frame(false);
+  stalled = true;
+  await assert.rejects(answered(cam.frame(true), 'the stalled frame'), /frame \d+.*network fetch may be pending/);
+  await cam.close();
+});
+
 /*
  * The pointer's clock (openCamera, a real browser). Once the page's time is the film's, an input event's timeStamp is on the page's clock: code
  * that measures a gesture by its events' times (glitter's pickup, engine/ui/shine/flakes.ts, ages a move by STALE_MS) sees moves one frame apart
