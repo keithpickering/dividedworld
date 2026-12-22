@@ -16,8 +16,8 @@
  "frames": 554,
  "fps": 60,
  "length": 9.233333333333333,
- "peak": 0.5947,
- "wall": 108.7,
+ "peak": 0.5935,
+ "wall": 115.2,
  "stills": [
   {
    "n": 1,
@@ -82,7 +82,7 @@
    "t": 8.033
   },
   {
-   "label": "the film has sound (WAV peak 0.595)",
+   "label": "the film has sound (WAV peak 0.594)",
    "ok": true,
    "t": 9.233
   }

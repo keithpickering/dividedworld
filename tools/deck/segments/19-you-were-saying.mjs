@@ -8,7 +8,7 @@
  * The old voice's words are written by the take through the fake's `seed.text`, which stands where the server's generation does.
  */
 import { glide } from '../../hype/pointer.mjs';
-import { endTake, gesture, landed, postOf, scrollToPost, writePost } from '../take.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost, unfilmed, writePost } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
 const OWN = 'saying-own-1';
@@ -58,6 +58,16 @@ export async function take(deck) {
   /* A real play of the card on one of the posts is landed in the place of the take's first play on that post. */
   const real = await realPlays(deck, CARD, posts);
   const realOn = (key) => real.find((p) => p.key === key)?.id;
+
+  /* The written post is D-Guy's first on the thread, so their debut's band stands over it. A band stays blank until its whole pane has been in view, and at
+   * the take's opening its top is out of it: it is shown and brought to rest under a cut, so the film opens on it drawn. */
+  const band = `[...document.querySelectorAll('.kb-event-window')].filter((w) => w.compareDocumentPosition(${article(own.seq)}) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1)`;
+  await unfilmed(deck, async (tick) => {
+    await cam.evaluate(`void (document.scrollingElement.scrollTop += ${band}.getBoundingClientRect().top - 90)`);
+    const rest = `${band}.getAttribute('data-kb-phase') === 'rest'`;
+    for (let i = 0; i < 10 * deck.fps && !(await cam.evaluate(rest)); i++) await tick();
+    await deck.check("the debut's band over the written post is drawn, at rest", rest);
+  });
 
   const typed = (seq, i) => `([...(${article(seq)}?.querySelectorAll('[data-kb-tail] [data-play]') ?? [])].map((s) => s.textContent)[${i}] ?? null)`;
   /* A card played live on the post, its hit, and its words arriving `wait` seconds after it: the cursor types nothing until they do. */

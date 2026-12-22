@@ -59,9 +59,6 @@ export async function take(deck) {
     for (let i = 0; !ok && i < max * deck.fps; i++) { await frame(); ok = await cam.evaluate(expr); }
     deck.assert(label, ok);
   };
-  /* A landing's hit not yet counted: the thrown card's own animation has run out (as take.mjs's `landed` reads it), told once for each card. */
-  const NEW_HIT = `(() => { const c = ${post}.querySelector('.kb-landing-card'); if (!c || c.dataset.kbCounted) return false; const a = c.getAnimations()[0]; if (!a) return false;
-    const t = a.effect.getComputedTiming(); if (a.currentTime < t.delay + t.duration - 1) return false; c.dataset.kbCounted = '1'; return true; })()`;
 
   await scrollToPost(deck, POST);
   await cam.move(1180, 330);
@@ -83,7 +80,6 @@ export async function take(deck) {
   });
   say('thrown');
   labelAt = await landed(deck, POST, { label: CARD });
-  await cam.evaluate(NEW_HIT);
   say(`first hit at ${labelAt.toFixed(2)}`);
   deck.still('the first curtain lands');
   /* The hand leaves the foot of the screen, where the form's button left it over the HUD. */
@@ -94,9 +90,14 @@ export async function take(deck) {
   if (real) await deck.replay(real.id);
   else await deck.play({ seat: 'tweener', card: CARD, seq, thread, config: { fabric: middle } });
   await deck.play({ seat: 'accountant', card: CARD, seq, thread, config: { fabric: 'red' } });
-  await until('the second curtain lands after the first', NEW_HIT, 8);
+  /* Each landing waits its turn: one `landed` for each, on frames that also turn the label out. */
+  const held = Object.create(deck, { frame: { value: frame } });
+  const firstHit = labelAt;
+  const second = await landed(held, POST, { max: 8 });
+  deck.assert('the second curtain lands after the first', second > firstHit);
   say('second hit');
-  await until('the third curtain lands after the second', NEW_HIT, 8);
+  const third = await landed(held, POST, { max: 8 });
+  deck.assert('the third curtain lands after the second', third > second);
   say('third hit');
   await until('the landings are over', `${post}.querySelector('.kb-landing-card') === null`, 6);
   await until('three curtains deep, Red outermost', `${FRONT} === 'red' && ${WORDS} === 'Open the curtain, 1 of 3' && Boolean(document.querySelector('[data-dw-curtain] [data-dw-under][data-dw-fabric="${middle}"]'))`, 4);

@@ -11,13 +11,6 @@ export const stage = { view: 'thread:1' };
 export const posts = ['00000000-0000-4000-8000-00000000000f'];
 const POST = posts[0];
 
-/*
- * take.mjs's `landed` waits for one landing's hit, and here three queue on one post: the second and third hits are counted by their floods. True once for
- * each landing, the first time it is asked after its flood has opened (the flood is mounted as the card is thrown, clipped to a circle of no radius).
- */
-const NEW_HIT = `(() => { const el = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); if (!el || el.dataset.kbHit) return false;
-  const m = /circle\\(([\\d.]+)px/.exec(getComputedStyle(el).clipPath); if (!m || !(Number(m[1]) > 0)) return false; el.dataset.kbHit = '1'; return true; })()`;
-
 /* --- the take --------------------------------------------------------------------------------------------------------------------------------------------- */
 
 /* The seat, its appeal, and the plate drawn for it (instances/divided-world/ui/jimmy-wails/plates.ts's keys). */
@@ -57,27 +50,32 @@ export async function take(deck) {
   const more = rest.map(([seat, message, drawn]) => [seat, message, real && drawn === real.drawn ? first[2] : drawn]);
   const plays = [real ? await deck.replay(real.id) : await deck.play({ seat: first[0], card: 'jimmy-wails', seq, thread, message: first[1], drawn: first[2] })];
   const labeledAt = await landed(deck, POST, { label: 'jimmy-wails' });
-  /* The first flood is marked as counted, so the count below starts at the second. */
-  for (let i = 0; !(await cam.evaluate(NEW_HIT)); i++) { if (i > deck.fps) throw new Error('the first landing opened no flood'); await deck.frame(); }
   say('first hit');
   await deck.run(0.35);
   for (const [seat, message, drawn] of more) { plays.push(await deck.play({ seat, card: 'jimmy-wails', seq, thread, message, drawn })); await deck.run(0.15); }
   deck.note.plays = plays;
   const SLIDES = `${post}.querySelectorAll('.dw-jw-slide').length`;
   const IDLE = `!document.querySelector('.kb-landing-card') && !document.querySelector('.kb-landing-flood')`;
-  let quiet = 0, hits = 1;
-  for (let i = 0; i < 8 * deck.fps && quiet < 20; i++) {
+  const unlabel = async () => { await cam.evaluate('window.__kbDeck.unlabel()'); deck.note.unlabeledAt = Number(deck.t.toFixed(3)); };
+  const frame = async () => {
     await deck.frame();
-    if (await cam.evaluate(NEW_HIT)) hits++;
+    if (deck.t - labeledAt > 3 && deck.note.unlabeledAt === undefined) await unlabel();
+  };
+  /* The second and third landings queue behind the first: one `landed` for each, on frames that also turn the label out when its hold is over. */
+  const held = Object.create(deck, { frame: { value: frame } });
+  const hits = [labeledAt];
+  for (let i = 0; i < more.length; i++) hits.push(await landed(held, POST, { max: 8 }));
+  let quiet = 0;
+  for (let i = 0; i < 8 * deck.fps && quiet < 20; i++) {
+    await frame();
     quiet = (await cam.evaluate(`${IDLE} && ${SLIDES} === 3`)) ? quiet + 1 : 0;
-    if (deck.t - labeledAt > 3 && deck.note.unlabeledAt === undefined) { await cam.evaluate('window.__kbDeck.unlabel()'); deck.note.unlabeledAt = Number(deck.t.toFixed(3)); }
   }
-  say(`landings done, ${hits} hits`);
-  deck.assert(`all three landings hit and ended (${hits} hits seen)`, hits === 3 && quiet >= 20);
+  say(`landings done, hits at ${hits.map((t) => t.toFixed(2)).join(', ')}`);
+  deck.assert(`all three landings hit and ended (${hits.length} hits seen)`, hits.length === 3 && hits.every((t, i) => i === 0 || t > hits[i - 1]) && quiet >= 20);
   await deck.check('one drive carries three banners', `${post}.querySelectorAll('.dw-jw-drive').length === 1 && ${SLIDES} === 3 && ${post}.querySelector('.dw-jw-count').textContent === '1 of 3'`);
   const photos = await cam.evaluate(`[...${post}.querySelectorAll('.dw-jw-slide')].map((s) => s.querySelector('img')?.getAttribute('src') ?? null)`);
   deck.assert(`the three banners are three photographs (${new Set(photos).size} of ${photos.length})`, photos.length === 3 && photos.every(Boolean) && new Set(photos).size === 3);
-  if (deck.note.unlabeledAt === undefined) { await cam.evaluate('window.__kbDeck.unlabel()'); deck.note.unlabeledAt = Number(deck.t.toFixed(3)); }
+  if (deck.note.unlabeledAt === undefined) await unlabel();
 
   /* --- the carousel turns --------------------------------------------------------------------------------------------------------------------------------- */
   /* The page comes up so the banner, its controls and the drive's amounts are all in the window. */

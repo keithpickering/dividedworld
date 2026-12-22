@@ -5,7 +5,7 @@
  "fps": 60,
  "length": 17.033333333333335,
  "peak": 0.673,
- "wall": 267.4,
+ "wall": 269.5,
  "stills": [
   {
    "n": 1,
@@ -45,6 +45,11 @@
   }
  ],
  "asserts": [
+  {
+   "label": "the debut's band over the written post is drawn, at rest",
+   "ok": true,
+   "t": 0
+  },
   {
    "label": "no landing is left before the next card (saying-own-1)",
    "ok": true,
