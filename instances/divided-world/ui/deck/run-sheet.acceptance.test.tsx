@@ -51,12 +51,12 @@ describe('the run sheet', () => {
     }
   });
 
-  test('the pile-up: its seven cards, within postEffects, its two alternates, and no other fields', () => {
+  test('the pile-up: its seven cards, within postEffects, its one alternate, and no other fields', () => {
     const pile = sheet.find((e) => e?.id === 'pile-up');
     expect(pile, 'the sheet has a pile-up').toBeDefined();
-    expect([...pile.cards].sort()).toEqual(['autocorrect', 'feelin-fab', 'graffiti', 'its-curtains', 'steel-chair', 'tune-it-out', 'whoops']);
+    expect([...pile.cards].sort()).toEqual(['autocorrect', 'below-the-fold', 'feelin-fab', 'graffiti', 'its-curtains', 'tune-it-out', 'whoops']);
     expect(pile.cards.length).toBeLessThanOrEqual(instance.settings.postEffects);
-    expect(pile.alternates).toEqual([{ card: 'below-the-fold', replaces: 'its-curtains' }, { card: 'adflock', replaces: 'tune-it-out' }]);
+    expect(pile.alternates).toEqual([{ card: 'adflock', replaces: 'tune-it-out' }]);
     expect(Object.keys(pile).sort()).toEqual(['alternates', 'cards', 'id']);
   });
 

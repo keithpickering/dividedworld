@@ -34,9 +34,9 @@ for (const id of SEGMENTS) {
 
 test('pile-up: a refused card is replaced by the sheet\'s alternate for it, and any other failure is not', () => {
   const entry = sheet.find((e) => e.id === 'pile-up');
-  const refused = new Error("wholesome's its-curtains on post 2 was refused: not now");
-  assert.deepEqual(alternateFor(entry, 'its-curtains', refused), { card: 'below-the-fold', replaces: 'its-curtains', reason: refused.message });
-  assert.equal(alternateFor(entry, 'tune-it-out', refused)?.card, 'adflock');
+  const refused = new Error("accountant's tune-it-out on post 2 was refused: not now");
+  assert.deepEqual(alternateFor(entry, 'tune-it-out', refused), { card: 'adflock', replaces: 'tune-it-out', reason: refused.message });
+  assert.equal(alternateFor(entry, 'its-curtains', refused), null);
   assert.equal(alternateFor(entry, 'whoops', refused), null);
-  assert.equal(alternateFor(entry, 'its-curtains', new Error('the thread has no post 2')), null);
+  assert.equal(alternateFor(entry, 'tune-it-out', new Error('the thread has no post 2')), null);
 });

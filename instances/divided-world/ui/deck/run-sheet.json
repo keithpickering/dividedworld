@@ -522,17 +522,13 @@
     "cards": [
       "graffiti",
       "whoops",
-      "steel-chair",
       "feelin-fab",
       "autocorrect",
       "its-curtains",
-      "tune-it-out"
+      "tune-it-out",
+      "below-the-fold"
     ],
     "alternates": [
-      {
-        "card": "below-the-fold",
-        "replaces": "its-curtains"
-      },
       {
         "card": "adflock",
         "replaces": "tune-it-out"
