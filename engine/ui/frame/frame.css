@@ -1451,7 +1451,7 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-aura-line {
-  max-width: 27.5rem;
+  max-width: 27rem;
   margin: var(--kb-glass-space-s) 0 0;
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-regular);
@@ -1838,6 +1838,7 @@ button.kb-hud-secret:hover {
  */
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane {
   --kb-hand-finder-room: 4.5rem;
+  --kb-hand-finder-gap: var(--kb-glass-space-xl);
   --kb-hand-finder-arc: var(--kb-hud-row-top);
   position: absolute;
   right: var(--kb-hud-pad-right);
@@ -1846,7 +1847,7 @@ button.kb-hud-secret:hover {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--kb-glass-space-s);
+  gap: var(--kb-hand-finder-gap);
   margin: 0;
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-m);
   white-space: nowrap;
@@ -1873,6 +1874,20 @@ button.kb-hud-secret:hover {
   transition: opacity var(--kb-hand-lift-ms, 0ms) var(--kb-hand-lift-ease, ease);
 }
 
+/* While the search box is open the strip closes up, to make room for it and for the status. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane:has(.kb-hand-search) {
+  --kb-hand-finder-gap: var(--kb-glass-space-s);
+}
+
+/* At 125% text the strip and its open box would pass the window's left edge with the groups' names, so they are not drawn there, as in a short window (below). */
+:where(:root[data-kb-text-size='125']:not([data-kb-layout='phone'])) .kb-hand-finder:has(.kb-hand-search) .kb-hand-group-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 /* On the Main board a group is as wide as its chips and the status is one line: where the strip has too little room for all it holds, only the search box gives. */
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder :is(.kb-hand-group, .kb-hand-shown) {
   flex: none;
@@ -1893,6 +1908,8 @@ button.kb-hud-secret:hover {
   margin: 0;
   padding: 0 var(--kb-glass-space-xs);
   border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
+  /* The glass is dark over either theme, so the browser's own clear mark is drawn for a dark field. */
+  color-scheme: dark;
   background: var(--kb-glass-field);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-body-size);
@@ -1910,7 +1927,7 @@ button.kb-hud-secret:hover {
 
 /* The box stands close to Find, the two one control, and not a group's width from it. */
 .kb-hand-finder .kb-hand-search + .kb-hand-find {
-  margin-left: calc(var(--kb-glass-space-xs) - var(--kb-glass-space-s));
+  margin-left: calc(var(--kb-glass-space-xs) - var(--kb-hand-finder-gap));
 }
 
 /*
@@ -1918,6 +1935,10 @@ button.kb-hud-secret:hover {
  * which the chips say without them and a reader still hears from each group, are not drawn, and the box is narrower.
  */
 @media (max-height: 599px) {
+  :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane {
+    --kb-hand-finder-gap: var(--kb-glass-space-s);
+  }
+
   :where(:root:not([data-kb-layout='phone'])) .kb-hand-group-name {
     position: absolute;
     width: 1px;
@@ -1927,8 +1948,8 @@ button.kb-hud-secret:hover {
   }
 
   :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder .kb-hand-search {
-    flex-basis: 7.5rem;
-    width: 7.5rem;
+    flex-basis: 7rem;
+    width: 7rem;
   }
 }
 
