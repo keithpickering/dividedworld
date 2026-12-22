@@ -5,14 +5,20 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { Character, Id, Session } from './data/api.ts';
+import type { AlertsPage, Character, Id, KayfaApi, MyCharactersPage, Session } from './data/api.ts';
+import { AlertsScreen } from './alerts/Alerts.tsx';
+import { Characters } from './characters/Characters.tsx';
+import { NewCharacter } from './characters/NewCharacter.tsx';
 import { Frame } from './frame/Frame.tsx';
-import { LoadedCharactersAndAlerts } from './loaded.tsx';
+import { alertsKey, charactersKey, loadAlerts, loadMyCharacters, type GlassEnv } from './glass-docs.ts';
 import { useOwnFaces } from './own-faces.ts';
 import { usePlayer } from './player.tsx';
 import type { PictureIo } from './profile-edit/crops.ts';
 import { webpBlob } from './profile-edit/fixtures.ts';
+import { ProfileEdit } from './profile-edit/ProfileEdit.tsx';
 import { useNavigate } from './router.tsx';
+import { Routes, type Route } from './routes.tsx';
+import type { ScreenDoc } from './screen-docs.ts';
 import { buildWorld, renderIn } from './test-world.tsx';
 
 beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); localStorage.clear(); sessionStorage.clear(); });
@@ -42,13 +48,26 @@ function world() {
   return { fake, me, other, pipe, opener };
 }
 
+/** My characters' three addresses and Alerts in one table, each with the document the app's own route loads (glass-routes.tsx). */
+function routesOf(api: KayfaApi): readonly Route[] {
+  const env: GlassEnv = { api, signedIn: async () => (await api.session()).signedIn };
+  const ready = () => Promise.resolve();
+  const characters = { load: () => loadMyCharacters(env, ready), key: charactersKey };
+  return [
+    { path: '/characters', ...characters, render: (_, doc) => <Characters doc={doc as ScreenDoc<MyCharactersPage>} /> },
+    { path: '/characters/new', render: () => <NewCharacter /> },
+    { path: '/characters/edit', ...characters, render: (_, doc) => <ProfileEdit doc={doc as ScreenDoc<MyCharactersPage>} io={io} /> },
+    { path: '/alerts', load: () => loadAlerts(env, ready), key: alertsKey, render: (_, doc) => <AlertsScreen doc={doc as ScreenDoc<AlertsPage>} /> },
+  ];
+}
+
 /** The pages, and a way to Alerts that is a move and never a load. */
-function Pages() {
+function Pages({ routes }: { readonly routes: readonly Route[] }) {
   const navigate = useNavigate();
   return (
     <>
       <button type="button" onClick={() => navigate('/alerts')}>go to alerts</button>
-      <LoadedCharactersAndAlerts io={io} />
+      <Routes routes={routes} />
     </>
   );
 }
@@ -67,7 +86,7 @@ const pictureIn = (el: HTMLElement) => el.querySelector('img')?.getAttribute('sr
 describe('a picture saved since the page loaded', () => {
   test('is the face on Alerts\' tag and on the HUD\'s plate, with no reload', async () => {
     const w = world();
-    renderIn(w.fake, <Frame><Pages /></Frame>, { path: '/characters/edit', boot: await w.fake.boot() });
+    renderIn(w.fake, <Frame><Pages routes={routesOf(w.fake)} /></Frame>, { path: '/characters/edit', boot: await w.fake.boot() });
     await waitFor(() => expect(pictureIn(plate())).toBe(OLD));
     await userEvent.upload(await screen.findByLabelText('Choose a picture'), new File([Uint8Array.from([1])], 'me.png', { type: 'image/png' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Save the avatar' }));
@@ -83,7 +102,7 @@ describe('a picture saved since the page loaded', () => {
 describe('a character made since the page loaded', () => {
   test('has its face on Alerts\' tag, its first letter while it has no picture', async () => {
     const w = world();
-    renderIn(w.fake, <Frame><Pages /></Frame>, { path: '/characters/new', boot: await w.fake.boot() });
+    renderIn(w.fake, <Frame><Pages routes={routesOf(w.fake)} /></Frame>, { path: '/characters/new', boot: await w.fake.boot() });
     const form = await screen.findByRole('form', { name: 'New character' });
     await userEvent.type(within(form).getByLabelText('Name'), 'Spritey');
     await userEvent.click(within(form).getByRole('radio', { name: /^Heel/u }));
