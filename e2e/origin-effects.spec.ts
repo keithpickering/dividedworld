@@ -777,7 +777,9 @@ test('11b. Heads Will Roll on the opening post: a head over the box is on top of
   /* The reader is Kooper, not the spinner whose post the opening post is, so every head is a button to catch: one for each kind (thumbs-up, fire) and the React head. */
   await expect(heads).toHaveCount(3);
   expect(await heads.evaluateAll((all) => all.every((h) => h.tagName === 'BUTTON')), 'every head is a button').toBe(true);
-  /* A head whose center is inside the box, a few px in from its edges, and what is on top at that center. */
+  /* A head whose center is inside the box, a few px in from its edges, and what is on top at that center. A head is ranked by its depth (heads-will-roll/orbit.ts), so a nearer one passing in front of
+     it there is the orbit as designed and says nothing about the box: that moment is passed over, and the clock runs on to one with no other head at the point (#2010). Anything else on top, the box
+     first of all, is returned and fails. */
   const overBox = (want?: string) => page.evaluate((only) => {
     const b = document.querySelector('.kb-origin')!.getBoundingClientRect();
     for (const h of document.querySelectorAll<HTMLElement>('article:has(.kb-origin) .dw-hwr-head')) {
@@ -785,8 +787,9 @@ test('11b. Heads Will Roll on the opening post: a head over the box is on top of
       if (h.closest('.kb-origin') || (only !== undefined && name !== only)) continue;
       const r = h.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
       if (x < b.left + 4 || x > b.right - 4 || y < b.top + 4 || y > b.bottom - 4) continue;
-      const hit = document.elementFromPoint(x, y);
-      return { head: name, x, y, top: hit?.closest('.dw-hwr-head')?.getAttribute('data-head') ?? (hit?.closest('.kb-origin') ? 'the box' : hit?.tagName ?? 'nothing') };
+      const hit = document.elementFromPoint(x, y), on = hit?.closest('.dw-hwr-head');
+      if (on && on !== h && !on.closest('.kb-origin')) continue;
+      return { head: name, x, y, top: on?.getAttribute('data-head') ?? (hit?.closest('.kb-origin') ? 'the box' : hit?.tagName ?? 'nothing') };
     }
     return null;
   }, want);
@@ -1284,14 +1287,16 @@ test("26. Tune It Out: the set fills the box's row, border to border, and nothin
   }
   /* The set needs room for the plate and the grille under it: the row is at least 19rem, and the plate and the grille (pictures of a fixed size) stand wholly inside the panel, on the desktop page and at 360px wide, where the panel is the strip under the screen and holds the plate alone. */
   expect(a.bottom - a.top, 'the row is at least 19rem tall while the set is up').toBeGreaterThanOrEqual(19 * 16 - 1);
+  /* The panel and what it holds are read in one turn of the page, once the page has settled at its new width: read one at a time after a resize, the panel was where one frame had it and the plate where a later one did (#1876, #2167). */
   const insidePanel = async (where: string, parts: number) => {
-    const p = await borderBox(rowEl(page).locator('.dw-tune-panel'));
-    const shown = [];
-    for (const part of await rowEl(page).locator('.dw-tune-plate, .dw-tune-grille').all()) if (await part.isVisible()) shown.push(part);
+    await settled(page, { loops: true });
+    const { p, shown } = await rowEl(page).evaluate((row) => {
+      const at = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+      return { p: at(row.querySelector('.dw-tune-panel')!), shown: [...row.querySelectorAll('.dw-tune-plate, .dw-tune-grille')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().height > 0).map((e) => ({ name: e.getAttribute('class'), r: at(e) })) };
+    });
     expect(shown, `${where}: the plate${parts > 1 ? ' and the grille are' : ' is'} drawn`).toHaveLength(parts);
-    for (const part of shown) {
-      const r = await borderBox(part);
-      expect(r.left >= p.left - 1 && r.top >= p.top - 1 && r.right <= p.right + 1 && r.bottom <= p.bottom + 1, `${where}: the ${await part.getAttribute('class')} stands inside the panel`).toBe(true);
+    for (const { name, r } of shown) {
+      expect(r.left >= p.left - 1 && r.top >= p.top - 1 && r.right <= p.right + 1 && r.bottom <= p.bottom + 1, `${where}: the ${name} stands inside the panel (${JSON.stringify({ r, p })})`).toBe(true);
     }
   };
   await insidePanel('desktop', 2);

@@ -157,6 +157,17 @@ const wordPoint = (page: Page, word: string) => wordsBox(page).evaluate((root, w
   throw new Error(`"${word}" is not in the post's words`);
 }, word);
 
+/**
+ * Whether the piece that holds the first `word` is left out of a selection. The piece is found by its word and not by a point on the screen: once a selection stands, the Quote button is offered beside it, and it can
+ * lie over the word asked about (#2093).
+ */
+const leftOut = (page: Page, word: string) => wordsBox(page).evaluate((root, word) => {
+  const piece = [...root.querySelectorAll('[data-kb-at]')].filter((el) => (el.textContent ?? '').includes(word)).at(-1);
+  if (!piece) throw new Error(`no piece of words holds "${word}"`);
+  const style = getComputedStyle(piece);
+  return (style.userSelect || style.webkitUserSelect) === 'none';
+}, word);
+
 /** The piece of words at a point as the browser has it: whether a selection leaves it out (its computed `user-select`) and whether a screen reader is kept from it (`aria-hidden`). */
 const pieceAt = (page: Page, p: { x: number; y: number }) => page.evaluate((p) => {
   const piece = document.caretRangeFromPoint(p.x, p.y)?.startContainer.parentElement?.closest('[data-kb-at]');
@@ -189,8 +200,7 @@ test('Hot Box: a drag that starts in the mouse\'s clearing selects the words it 
   const selected = await page.evaluate(() => getSelection()?.toString() ?? '');
   expect(selected, 'a drag in the clearing selects the words it shows').toContain('contest');
   expect(await pieceAt(page, p), 'the clearing\'s words are selectable and still not read out').toEqual({ unselectable: false, unread: true });
-  const far = await wordPoint(page, 'slopes');
-  expect((await pieceAt(page, far)).unselectable, 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
+  expect(await leftOut(page, 'slopes'), 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
 });
 
 /**
@@ -329,8 +339,7 @@ test.describe('Hot Box on a phone, selecting', () => {
     const landed = await pieceAt(page, p);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect(landed, 'the long-press lands on words that can be selected, still not read out').toEqual({ unselectable: false, unread: true });
-    const far = await wordPoint(page, 'slopes');
-    expect((await pieceAt(page, far)).unselectable, 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
+    expect(await leftOut(page, 'slopes'), 'a word under the smoke, far from the clearing, stays out of a selection').toBe(true);
   });
 
   /*
