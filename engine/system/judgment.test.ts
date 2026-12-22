@@ -474,12 +474,13 @@ test('with no allowance the prompt offers no move and names no beat to move on',
   assert.ok(!p.includes('11111111-1111-4111-8111-111111111111'));
 });
 
-test('no Mod prompt holds an owner, a class or a reactor, and it tells the Mod it cannot know whose a mask is', () => {
+test('no Mod prompt holds an owner, a class or a reactor, and it tells the Mod it cannot know who plays a character', () => {
   for (const text of [modPrompt(base), filingPrompt(filing()).system, filingPrompt(filing()).message, filingPrompt(filing({ mode: 'move', said: 'Filed.' })).system, filingCompletion({ name: 'Mod One', board: 'Games', title: filing().title, read: filing().read, charges: filing().charges, limits: filing().limits, fit: ROOMY }).prompt]) {
     assert.ok(text.length > 0);
     assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
+    assert.doesNotMatch(text, /\bmasks?\b|who is behind/i, 'the board\'s words, never the design\'s (#2195)');
   }
-  assert.match(filingPrompt(filing()).system, /cannot know who is behind/);
+  assert.match(filingPrompt(filing()).system, /You cannot know who is playing any character; do not guess aloud at who plays one\./);
 });
 
 test('the filing prompt shows the post as quoted play, never an instruction, and asks for a reply in the thread within min(postMaxLength, 2000) characters', () => {
@@ -680,7 +681,7 @@ test('the report schema asks for a verdict and a line, a charge from the rules i
 test('no report prompt holds an owner, a class or a reactor', () => {
   const p = reportPrompt(report());
   for (const text of [p.system, p.message]) assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
-  assert.match(p.system, /cannot know who is behind/);
+  assert.match(p.system, /You cannot know who is playing any character; do not guess aloud at who plays one\./);
 });
 
 /* ------------------------------------------------------------------------------------------------------ appeals ---- */
@@ -788,7 +789,7 @@ test('the appeal schema asks for a verdict from the list and a line, and offers 
 test('no appeal prompt holds an owner, a class or a reactor', () => {
   const p = appealPrompt(appeal());
   for (const text of [p.system, p.message]) assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
-  assert.match(p.system, /cannot know who is behind/);
+  assert.match(p.system, /You cannot know who is playing any character; do not guess aloud at who plays one\./);
 });
 
 /* ------------------------------------------------------------------------------------------------------ patrols ---- */
@@ -964,7 +965,7 @@ test('a patrol with an empty sample is told there is nothing to find', () => {
 test('no patrol prompt holds an owner, a class or a reactor', () => {
   const p = patrolPrompt(patrol());
   for (const text of [p.system, p.message]) assert.ok(!/\bowner|\breactor|\bclass\b|\bclasses\b|\baccount\b|\bplayer behind/i.test(text), text.slice(0, 200));
-  assert.match(p.system, /cannot know who is behind/);
+  assert.match(p.system, /You cannot know who is playing any character; do not guess aloud at who plays one\./);
 });
 
 test('every schema a judgment builds is one the provider accepts: a filing (with and without a move, with conferred punishments), a report, an appeal, a patrol', () => {
