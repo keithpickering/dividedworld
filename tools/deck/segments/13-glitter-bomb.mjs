@@ -10,12 +10,6 @@ import { endTake, gesture, landed, postOf, writePost } from '../take.mjs';
 
 export const posts = ['glitter-own-1', 'glitter-own-2', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000d'];
 
-/*
- * The stage is opened in `house` and turned to the segment's own look (`hot-rod`) before the first filmed frame: on `hot-rod` the shooter's
- * unfrozen settling frames are never answered by the headless browser (the take hangs before it starts). Frames under the film's clock are.
- */
-export const stage = { look: 'house', mode: 'dark' };
-
 export async function take(deck) {
   const { cam } = deck;
   const F = deck.fps;
@@ -26,13 +20,6 @@ export async function take(deck) {
   const [one, two, b, d] = [await postOf(deck, 'glitter-own-1'), await postOf(deck, 'glitter-own-2'), await postOf(deck, '00000000-0000-4000-8000-00000000000b'), await postOf(deck, '00000000-0000-4000-8000-00000000000d')];
   const post = (at) => `document.getElementById('post-${at.seq}')`;
   await cam.until(`Boolean(${post(one)} && ${post(two)}) && [...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "D-Guy's two posts on the page" });
-  /* The segment's look, waited for without asking for a frame (see `stage`). */
-  await ev(`window.__kbDeck.look('hot-rod')`);
-  const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
-  const dressed = `(document.querySelector('link#kb-theme')?.href.includes('hot-rod') || [...document.styleSheets].some((x) => (x.href ?? '').includes('hot-rod'))) && document.fonts.status === 'loaded'`;
-  for (let i = 0; i < 100 && !(await ev(dressed)); i++) await sleep(100);
-  deck.assert('the page is dressed in the hot-rod look, its stylesheet and fonts loaded', await ev(dressed));
-  await sleep(500);
   const topOf = (at, y) => ev(`document.scrollingElement.scrollTop + ${post(at)}.getBoundingClientRect().top - ${y}`);
   const scroll = (y) => ev(`(() => { document.scrollingElement.scrollTop = ${y}; })()`);
   const above = await topOf(d, 120), first = await topOf(one, 150), second = await topOf(two, 110);
