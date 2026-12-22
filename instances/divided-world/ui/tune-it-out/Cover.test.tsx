@@ -21,7 +21,7 @@ import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
 import { TuneItOutCover, TvSet } from './Cover.tsx';
 import { useDialTurned } from './status.ts';
-import { REVEAL_MS } from './Cover.tsx';
+import { CATCH_MS, DEGAUSS_MS, REVEAL_MS, STILL_MS } from './Cover.tsx';
 
 /* The cover draws from the context's chance. By default a seeded one; a test that wants the dice to land somewhere sets `dice`. */
 let dice: () => number = seededChance('tune-it-out-test').random;
@@ -713,6 +713,102 @@ describe('the frame loop', () => {
       const calls = drawn(container)!.mock.calls.filter((c) => c[0] === v);
       expect(calls.length).toBeGreaterThan(0);
       expect(calls[0]).toHaveLength(9);
+    });
+  });
+
+  describe('the post on its station, as it is (#2396)', () => {
+    /* What each canvas was drawn with: a stand-in context for each element, since jsdom draws nothing. */
+    const draws = new Map<Element, ReturnType<typeof vi.fn>>();
+    beforeEach(() => {
+      draws.clear();
+      HTMLCanvasElement.prototype.getContext = vi.fn(function (this: HTMLCanvasElement) {
+        const drawImage = draws.get(this) ?? vi.fn();
+        draws.set(this, drawImage);
+        return { drawImage, clearRect() {}, createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), putImageData() {}, fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, ellipse() {}, fillStyle: '' };
+      }) as never;
+    });
+    /** A post whose effect is drawn on a canvas, under a set with a drawn channel's station at (0.2, 0.8). */
+    const inked = (dials: { x: number; y: number }) => {
+      keep({ station: STATION, dials, channels: [{ x: 0.2, y: 0.8 }], deal: ['d'] });
+      const view = renderInWorld(
+        <div className="kb-act-grid" data-kb-post-row=""><canvas data-ink="" width={300} height={200} /><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></div></div>,
+        { settings: { cardSettings: { 'tuneItOut.channels': 1 } } as never },
+      );
+      const ink = view.container.querySelector<HTMLCanvasElement>('[data-kb-post-row] > [data-ink]')!;
+      const twins = () => [...view.container.querySelectorAll<HTMLCanvasElement>('[data-dw-pic] [data-ink]')];
+      const copied = () => twins().map((t) => (draws.get(t)?.mock.calls ?? []).filter((c) => c[0] === ink).length);
+      return { ...view, ink, twins, copied };
+    };
+
+    test('an effect drawn on a canvas is in both of the picture\'s copies, and is copied again at each frame', () => {
+      const { copied } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      frame(1000);
+      const once = copied();
+      expect(once, 'the canvas is drawn in each copy').toHaveLength(2);
+      expect(Math.min(...once)).toBeGreaterThan(0);
+      frame(1016);
+      expect(copied()[0]!).toBeGreaterThan(once[0]!);
+    });
+
+    test('is copied only while the station shows: not under full snow, nor while another channel is on', () => {
+      const snowed = inked({ x: 1, y: 0.1 });
+      near(true);
+      frame(1000);
+      frame(1016);
+      expect(snowed.twins()).toHaveLength(2);
+      expect(snowed.copied()).toEqual([0, 0]);
+      cleanup();
+      observers.length = 0;
+      queue.length = 0;
+      const other = inked({ x: 0.2, y: 0.8 });
+      near(true);
+      frame(1000);
+      frame(1016);
+      expect(other.twins()).toHaveLength(2);
+      expect(other.copied()).toEqual([0, 0]);
+    });
+
+    test('what the row gains after the set came up is in the picture', () => {
+      const { container } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      frame(1000);
+      const late = document.createElement('p');
+      late.textContent = 'an effect that loaded late';
+      container.querySelector('[data-kb-post-row]')!.append(late);
+      frame(1016);
+      expect(within(container.querySelector<HTMLElement>('[data-dw-pic]')!).getAllByText('an effect that loaded late')).toHaveLength(2);
+    });
+
+    test('goes on through the lock\'s wobble, so what moves under the set is not a stale picture when it fades, and stops at the fade', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { container, copied } = inked({ x: 0.6, y: 0.4 });
+      near(true);
+      act(() => { vi.advanceTimersByTime(CATCH_MS + 10); });
+      expect(container.querySelector('.dw-tune')).toHaveAttribute('data-phase', 'degauss');
+      const at = copied()[0]!;
+      frame(2000);
+      expect(copied()[0]!).toBeGreaterThan(at);
+      act(() => { vi.advanceTimersByTime(DEGAUSS_MS); });
+      expect(container.querySelector('.dw-tune')).toHaveAttribute('data-phase', 'fade');
+      expect(queue, 'the row itself is what the fade shows, so nothing is copied').toHaveLength(0);
+      expect(container.querySelector<HTMLElement>('.dw-tune-roll')!.scrollTop, 'and the picture is not left rolled').toBe(0);
+    });
+
+    test('under reduced motion the still picture has the effect too, with no frame loop, and catches up with an effect that draws late', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      const { copied } = inked({ x: 0.58, y: 0.1 });
+      near(true);
+      expect(queue).toHaveLength(0);
+      const once = copied();
+      expect(once).toHaveLength(2);
+      expect(Math.min(...once)).toBeGreaterThan(0);
+      act(() => { vi.advanceTimersByTime(STILL_MS + 1); });
+      expect(copied()[0]!).toBeGreaterThan(once[0]!);
+      near(false);
+      act(() => { vi.advanceTimersByTime(STILL_MS * 4); });
+      expect(vi.getTimerCount(), 'a post that is far copies nothing').toBe(0);
     });
   });
 

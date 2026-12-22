@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
+import { CoveredCtx } from '../../../../engine/ui/thread/cover.tsx';
 import { __stopConfetti, throwConfetti } from '../confetti/canvas.ts';
 import { colorsOf, confettiThrow, seedOf, type From } from '../confetti/paper.ts';
 import { FABRICS } from '../../cards/its-curtains.ts';
@@ -770,5 +771,26 @@ describe('a stack', () => {
     renderInWorld(<Stack />);
     fireEvent.click(label('Open the curtain, 1 of 3'), { detail: 1 });
     expect(label('Open the curtain, 2 of 3')).not.toHaveFocus();
+  });
+});
+
+describe('a curtain under another card\'s shut cover (#2396)', () => {
+  test('on a touch screen it plays no drumroll while it is covered, on the reader\'s line or not, and starts as it is uncovered', () => {
+    touchPage();
+    vi.stubGlobal('innerHeight', 800);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(BOX(0, 800) as DOMRect);
+    let uncover = (): void => {};
+    function Under() {
+      const [covered, setCovered] = useState(true);
+      uncover = () => setCovered(false);
+      return <CoveredCtx.Provider value={covered}><Curtain fabric="red" seed="play-1" n={1} total={1} onOpened={() => {}} /></CoveredCtx.Provider>;
+    }
+    renderInWorld(<Under />);
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(hub.loop).not.toHaveBeenCalled();
+    const button = label();
+    act(() => uncover());
+    expect(hub.loop).toHaveBeenCalledTimes(1);
+    expect(label(), 'and it is the same curtain, not one drawn anew').toBe(button);
   });
 });
