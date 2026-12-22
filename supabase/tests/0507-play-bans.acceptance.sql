@@ -1,4 +1,4 @@
--- Loser leaves town, Task 3: a ban that names a play, off the warn ladder (supabase/migrations/0508_play_bans.sql).
+-- Loser leaves town, Task 3: a ban that names a play, off the warn ladder (supabase/migrations/0507_play_bans.sql).
 -- play_ban writes one `ban` Act naming the duel play, alerts the banned player and refuses anything but a side of a duel play; a ban names exactly one of infraction_act and play_act;
 -- a play's ban neither empties the warn bar nor counts toward the ladder, but banned_until, unban and the player's own reads hold it.
 --
