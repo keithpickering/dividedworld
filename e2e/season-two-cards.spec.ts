@@ -799,15 +799,16 @@ for (const [name, size] of [['desktop', DESK], ['phone', PHONE]] as const) {
     await turnDialTo(page, set(page).getByRole('slider', { name: 'Fine tuning' }), (await keptSet(page, PLAY.tune))!.station.x);
     /** The painted share of the row's own ink and of the picture's first copy of it, and where the words' box is in each, from its row's corner. */
     const seen = () => grid(page).evaluate((g) => {
+      /* The set and its picture are in the row too, and come first in it: each row is read by its own cells. */
       const read = (row: Element) => {
-        const ink = row.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink'), probe = document.createElement('canvas');
+        const main = row.querySelector(':scope > .kb-act-main')!, ink = main.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink'), probe = document.createElement('canvas');
         probe.width = 60; probe.height = 60;
         const c = probe.getContext('2d')!;
         if (ink) c.drawImage(ink, 0, 0, 60, 60);
         const d = c.getImageData(0, 0, 60, 60).data;
         let n = 0;
         for (let i = 3; i < d.length; i += 4) if (d[i]! > 40) n++;
-        const at = row.getBoundingClientRect(), box = row.querySelector(':scope > .kb-act-main')!.getBoundingClientRect(), style = getComputedStyle(row.querySelector('.kb-bb')!);
+        const at = row.getBoundingClientRect(), box = main.getBoundingClientRect(), style = getComputedStyle(main.querySelector('.kb-bb')!);
         return { ink: n / 3600, box: [box.left - at.left, box.top - at.top, box.width, box.height].map(Math.round), type: `${style.color} ${style.fontSize} ${style.fontFamily}` };
       };
       return { own: read(g), copy: read(g.querySelector('[data-dw-pic] [data-kb-post-row]')!) };
