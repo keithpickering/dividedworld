@@ -5,15 +5,20 @@
  * one chair with motion reduced (`Reduced`, `data-kb-motion="reduce"`, where the chair is at rest and the dent drawn at once), and Steel Chair with Feelin' Fab on the same three paragraphs (`WithFab`, where the shading lies over a foil, issue #768), and the same two played the other way round (`FabAfter`).
  * Each throw is drawn on the reader's own screen when the post's middle has been in view for 300 ms, and differs every time; e2e/steel-chair.spec.ts
  * waits for it to rest. Open them at 1440 by 1120.
+ *
+ * `ExtinguisherLands` (issue #2376) is a fire extinguisher played live on the framed post: the card is thrown, its flood opens on the post not yet hit, and only then is the
+ * extinguisher thrown, dents the post and puffs. `ExtinguisherLandsOnChair` is the same on a post that already wears a chair, which lies where it fell until
+ * the extinguisher is thrown.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useLayoutEffect } from 'react';
+import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
-import { objectOf } from './objects.ts';
+import { objectOf, type ThrownObject } from './objects.ts';
 import { allowSoftware, forcePieces } from './solid.ts';
-import { storyWork } from '../../../../engine/ui/story-moves.ts';
+import { storyWait, storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 /** The thread the world seeded: a story's world is made before it renders. */
 let thread = '';
@@ -136,3 +141,54 @@ export const SolidExtinguisherInFlight: Story = { args: { mode: 'light', drawing
 export const SolidExtinguisherAtRest: Story = { args: { mode: 'light', reduced: true, drawing: 'solid' }, parameters: { world: worldOf(WORDS, 1, false, [ID.extinguisher]) } };
 export const Pieces: Story = { args: { mode: 'light', drawing: 'pieces' } };
 export const PiecesAtRest: Story = { args: { mode: 'light', reduced: true, drawing: 'pieces' } };
+
+/** What a landing story's world made: the post the play is made on, the character that makes it, and the way to spend the fake's ids until the next play rolls the object the story names. */
+let lands: { readonly post: string; readonly mask: string; /** How long the post is framed before the play, ms: long enough for a landing to start at once, and for a chair it already wears to lie still. */ readonly wait: number; readonly roll: () => void } | null = null;
+
+/** A post by another character, wearing `under` chairs already, and a reader whose hand holds a Steel Chair; the play made next throws `object`. */
+const landsOf = (object: ThrownObject, under = 0): World => (fake, instance) => {
+  const key = cardOf(instance.cards, 'steel-chair').key;
+  const board = instance.boards.find((b) => !b.system)!.slug;
+  const first = instance.classes[0]!.key;
+  const reader = fake.seed.account('story-reader', { seasoned: true });
+  const mask = fake.seed.character(reader, 'Pipewrench', first);
+  const kooper = fake.seed.character(fake.seed.account('kooper', { seasoned: true }), 'Kooper Trooper', first);
+  const other = fake.seed.character(fake.seed.account('thrower', { seasoned: true }), 'Gloomba', first);
+  const made = fake.seed.thread(board, kooper, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best. Number one is Double Dash.');
+  const post = fake.seed.post(made.thread, kooper, WORDS);
+  for (let i = 0; i < under; i++) fake.seed.card(other, post, key, { layer: 1, live: true, config: {}, message: 'Steel Chair', id: chairId(i) });
+  fake.seed.cards(reader, { [key]: 1 });
+  fake.seed.wallet(reader, 100_000);
+  fake.signInAs(reader);
+  thread = made.thread;
+  /* The fake's ids count up, so the id after a spare character's is the play's: spares are made until that one rolls the object. */
+  const next = (id: string): string => id.slice(0, 24) + (parseInt(id.slice(24), 16) + 1).toString(16).padStart(12, '0');
+  const spares = fake.seed.account('story-spares');
+  lands = { post, mask, wait: under > 0 ? 4000 : 1000, roll: () => { for (let i = 0; i < 2000; i++) if (objectOf(next(fake.seed.character(spares, `Spare ${i}`, first))) === object) return; } };
+};
+
+/** The story's play, made once the post has been framed for the world's `wait`; the document is busy until the landing is over and the object is thrown. */
+function Landed({ mode }: Args) {
+  const { api, instance } = useKayfa();
+  useStoryMove(() => {
+    const rows = document.querySelectorAll('[data-kb-post-row]');
+    const m = lands;
+    if (m === null || rows.length < 2) return false;
+    rows[1]!.scrollIntoView?.({ block: 'center' });
+    void storyWork((async () => {
+      for (const c of instance.cards) await api.closeCue(c.key);
+      /* The card's code is on the page before the play, as it is once any post there has worn a chair: a landing is drawn against an effect that is ready. */
+      await import('./Effect.tsx');
+      await storyWait(m.wait);
+      m.roll();
+      const answer = await api.playCard(cardOf(instance.cards, 'steel-chair').key, m.mask, m.post, {}, '', 'post');
+      if (!answer.ok) throw new Error(`the play was refused: ${answer.error}`);
+      await storyWait(3000);
+    })());
+    return true;
+  }, [api, instance]);
+  return <Chaired mode={mode} drawing="solid" />;
+}
+
+export const ExtinguisherLands: Story = { args: { mode: 'light' }, parameters: { world: landsOf('extinguisher') }, render: (args) => <Landed {...args} /> };
+export const ExtinguisherLandsOnChair: Story = { args: { mode: 'light' }, parameters: { world: landsOf('extinguisher', 1) }, render: (args) => <Landed {...args} /> };

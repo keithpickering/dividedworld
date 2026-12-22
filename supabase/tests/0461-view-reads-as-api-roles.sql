@@ -5,7 +5,8 @@
 -- postgres, which may execute everything, so none of them could see it.
 --
 -- 1. moves_log, with a staff request waiting (its lapses_at reads staff_request_days), a ruled one, a move and a visit, read as authenticated and as anon: each row as postgres reads it.
--- 2. The class, by the catalog: every function each view granted to anon or authenticated calls, directly or through the views it reads, is one that role may execute. This holds with no rows at all.
+-- 2. The class, by the catalog: every function each view granted to anon, authenticated or service_role calls, directly or through the views it reads, is one that role may execute. This holds with no rows at all. my_cosmetic_log is
+--    left out for service_role until #2383 settles its grant.
 -- 3. The class, by reading: every view granted to anon or authenticated is read whole, every column of every row, as that role, over this file's world and the fixtures', and none is refused.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -114,8 +115,9 @@ declare
 begin
   with recursive granted as (
     select r.role, c.oid as view
-    from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join (values ('anon'), ('authenticated')) r(role)
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join (values ('anon'), ('authenticated'), ('service_role')) r(role)
     where n.nspname = 'public' and c.relkind = 'v' and has_table_privilege(r.role, c.oid, 'select')
+      and not (r.role = 'service_role' and c.relname = 'my_cosmetic_log')
   ), reads(role, view, rel) as (
     select g.role, g.view, g.view from granted g
     union
