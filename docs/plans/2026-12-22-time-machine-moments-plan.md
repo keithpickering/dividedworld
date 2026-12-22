@@ -19,8 +19,13 @@ cards back as they stood then. PR 4 adds the wall and the drive, which PR 3 leav
 two veils. PR 6 offers the card landings. PR 7 tells the models what the board shows. No cut puts a state in one PR and
 its way out in another: the only state is the rewind, whose ends are unchanged.
 
-**Release order.** No setting changes shape. Migrations `0525` to `0527` are additive to what a client reads
+**Release order.** No setting changes shape. Migrations `0510` to `0512` are additive to what a client reads
 (`rewind_view` gains keys, the functions keep their arguments), so a client from before each one goes on working.
+
+**Migration numbers.** `0510` to `0512` were the next free when this was written (#2388 holds `0509`), and other
+plans are landing migrations too. `tools/check-migration-order.mjs` refuses a number at or below main's newest, so a PR whose number is
+taken or passed renumbers its migration and its laid test to the next above main's newest, by an amendment that changes
+only the number (CLAUDE.md, "Merging": that kind does not wait on the owner).
 
 **The layers.** All engine, except Time Machine's own words and Jimmy Wails's `still` reading, which are Divided World's
 (`instances/divided-world/ui/cards/time-machine/ui.ts`, `instances/divided-world/cards/jimmy-wails/Effect.tsx`). The
@@ -50,7 +55,7 @@ PR: 1, after none
 
 **Files:**
 
-- `supabase/migrations/0525_rewind_moments.sql` (new):
+- `supabase/migrations/0510_rewind_moments.sql` (new):
   - `edit_states (edit uuid, layer uuid, state jsonb not null, saved_at timestamptz not null, primary key (edit, layer))`,
     both ids referencing `acts`, with an index on `layer`, and an `after insert on acts` trigger for `kind = 'edit'`
     (`take_edit_states`, security definer) that copies, for each card, set or spring on the edited post's own reach
@@ -64,11 +69,11 @@ PR: 1, after none
   - `rewind_points(post)`, `rewind_point_at`, `rewind_point_problem`, `rewind_view`, replaced or created as the Spec says.
   - The picture is taken by an `after insert on acts` trigger for a `card` Act whose payload has `rewind_at`, so
     `place_cast` is not copied again; the cast already holds the post's row.
-- `supabase/tests/0525-rewind-moments.sql`: the builder's own, with the plans of the two reads (each by index, no scan
+- `supabase/tests/0510-rewind-moments.sql`: the builder's own, with the plans of the two reads (each by index, no scan
   of `acts`) on a post with 300 past plays.
 - `supabase/tests/0413-rewind.sql`: changed only where it asserts that a play's id is no point.
 
-Boundary: supabase/migrations/0525_rewind_moments.sql
+Boundary: supabase/migrations/0510_rewind_moments.sql
 
 Spec:
 
@@ -107,7 +112,7 @@ rewind_view(play uuid) returns jsonb                               -- 0413's key
 - `effect_state` is never written by a rewind.
 - `edit_states`, `rewind_layers` and `rewind_pictures` refuse an update, a delete and a truncate with errcode `55000`.
 
-Acceptance: supabase/tests/0525-rewind-moments.acceptance.sql
+Acceptance: supabase/tests/0510-rewind-moments.acceptance.sql
 
 ## Task 2. The client reads the moments and the picture, and the fake answers the same
 
@@ -218,7 +223,7 @@ PR: 4, after 3
 
 **Files:**
 
-- `supabase/migrations/0526_rewind_walls.sql` (new): `rewind_layers.past jsonb`, `take_rewind_picture` filling it, and
+- `supabase/migrations/0511_rewind_walls.sql` (new): `rewind_layers.past jsonb`, `take_rewind_picture` filling it, and
   `rewind_view` answering it; `rewind_points` and `rewind_point_problem` with test 5 below. A wall's `past` is worked
   out by `surface_replay`'s rules over the Acts at or before the point; `surface_replay` gains an `until timestamptz
   default null`, and `surface_places_now` a sibling that takes the version.
@@ -231,7 +236,7 @@ PR: 4, after 3
 - `instances/divided-world/cards/graffiti/Effect.tsx`: in a moment, a scrub stays on the screen for everyone and there is
   no Draw tile.
 
-Boundary: supabase/migrations/0526_rewind_walls.sql, engine/ui/thread/Thread.tsx, engine/ui/data/fake.ts, engine/ui/test-world.tsx, instances/divided-world/cards/jimmy-wails/Effect.tsx, instances/divided-world/cards/graffiti/Effect.tsx
+Boundary: supabase/migrations/0511_rewind_walls.sql, engine/ui/thread/Thread.tsx, engine/ui/data/fake.ts, engine/ui/test-world.tsx, instances/divided-world/cards/jimmy-wails/Effect.tsx, instances/divided-world/cards/graffiti/Effect.tsx
 
 Spec:
 
@@ -249,7 +254,7 @@ Spec:
 - Given a `moment`, Jimmy Wails's effect shows the banner, the total and the donors and no give button, and Graffiti's
   shows no Draw tile and no Wash control, for the post's author too.
 
-Acceptance: supabase/tests/0526-rewind-walls.acceptance.sql, engine/ui/thread/rewind-walls.acceptance.test.tsx, instances/divided-world/cards/rewind-effects.acceptance.test.tsx
+Acceptance: supabase/tests/0511-rewind-walls.acceptance.sql, engine/ui/thread/rewind-walls.acceptance.test.tsx, instances/divided-world/cards/rewind-effects.acceptance.test.tsx
 
 ## Task 5. The two veils
 
@@ -332,11 +337,11 @@ PR: 7, after 4
 
 **Files:**
 
-- `supabase/migrations/0527_rewind_extras.sql` (new): `extras_ids`, copied whole from its latest definition, with the
+- `supabase/migrations/0512_rewind_extras.sql` (new): `extras_ids`, copied whole from its latest definition, with the
   `play` rows of a post under a live rewind that has a picture taken from it.
 - `engine/system/extras.ts`: only if a play's line needs its state read differently; the shape is unchanged.
 
-Boundary: supabase/migrations/0527_rewind_extras.sql
+Boundary: supabase/migrations/0512_rewind_extras.sql
 
 Spec:
 
@@ -350,7 +355,7 @@ Spec:
 - `rewoundTo`, `body`, `poll` and `reactions` are as before. A post with no live rewind, and one whose rewind has no
   picture, answer as before, byte for byte.
 
-Acceptance: supabase/tests/0527-rewind-extras.acceptance.sql
+Acceptance: supabase/tests/0512-rewind-extras.acceptance.sql
 
 ## Review focus
 
