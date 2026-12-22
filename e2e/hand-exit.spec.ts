@@ -155,7 +155,10 @@ test.describe('under Smooth', () => {
       const caught = await w.__kbGathers;
       if (typeof caught === 'string') return caught;
       const { first, held } = caught;
+      /* The gather is in when its whole play is over, as the hand judges it (Hud.tsx): it then gives the card its stylesheet's `transition` back. The caught animation is the card's move alone. Its fade is stepped by
+       * Motion a frame at a time, and an animation's end is heard before the frame's callbacks run, so a look at the move's end could come before the fade's last step (#2141). */
       await first.a.finished;
+      while ((first.li as HTMLElement).style.transition !== '') await frame();
       const bt = Array.from(document.querySelectorAll('button')).find((e) => /^Hand, \d+ postcard/.test(e.getAttribute('aria-label') ?? ''))!.getBoundingClientRect();
       const out: { far: number; shown: boolean }[] = [];
       for (let i = 0; i < 30; i++) {
