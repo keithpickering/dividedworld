@@ -158,8 +158,8 @@ in review.
 
 The cards' own pictures, their marks, the card back and the Booster pack's art are under CC0 1.0 Universal
 (https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or without credit. Each
-`art.json` says so, and that stays so. The `scene.py` scripts they came from are CC0 too, and the "Scene scripts for
-the card art" row of `instances/divided-world/licenses.json` lists each one. A script it does not list, such as
+`art.json` says so, and that stays so. The `scene.py` scripts they came from are CC0 too where the "Scene scripts for
+the card art" row of `instances/divided-world/licenses.json` lists them. A script it does not list, such as
 SoVeryHappy's, is not CC0, and neither is `rig.py` or Hot Box's `scene.blend`. A new card's `scene.py` goes in that
 row, or in `NOT_GRANTED` in `instances/divided-world/ui/credits.test.tsx` with the reason it stays out. New art offered
 without other terms comes under the instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see

@@ -570,7 +570,7 @@
       "url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     "work": "Scene scripts for the card art",
-    "source": "https://github.com/keithpickering/dividedworld/tree/main/instances/divided-world/ui/cards",
-    "note": "The Blender scripts that make the pictures of the cards, the card back and the Booster. Only the scripts that instances/divided-world/licenses.json lists are covered. The modules they import and the fonts they load keep their own terms."
+    "source": "https://github.com/keithpickering/dividedworld/tree/main/instances/divided-world/ui",
+    "note": "The Blender scripts that make the pictures of the cards, the card back and the Booster. A few scripts are not included; instances/divided-world/licenses.json lists those that are. The modules they share and the fonts they load keep their own terms."
   }
 ]
