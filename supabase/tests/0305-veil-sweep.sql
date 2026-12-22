@@ -99,7 +99,7 @@ select 'relation', n, m, w from (values
   ('machine_now', 'no author', 'the machine''s grid'),
   ('moves_log', 'no author', 'a Boss''s moves: staff, public'),
   ('my_appeals', 'no author', 'the caller''s own appeals'),
-  ('my_bans', 'no author', 'the caller''s own bans'),
+  ('my_bans', 'no author', 'the caller''s own bans, and for one a duel card laid the other side: a post a card was played from, or whose back sprang, takes no veil, so its play names both in public'),
   ('my_card_ledger', 'no author', 'the caller''s own card ledger'),
   ('my_gives', 'no author', 'what the caller''s own presents hold: a card or gear key and how, never a character'),
   ('my_cards', 'no author', 'the caller''s own hand'),
@@ -201,6 +201,7 @@ select 'function', n, m, w from (values
   ('alerts_page', 'swept', 'the caller''s alerts and the Acts they lead to'),
   ('alert_line_refs', 'no author', 'what alerts_page''s ruling, gift and drew rows name (0423), merged into the caller''s own page: the Acts and the drawer are read through acts_public, which shows the stand-in under a live author veil; a fallTaken''s taker is an infraction''s public payload and a warning''s Mod a staff character'),
   ('apologize', 'no author', 'a write: answers the Act it wrote, to the caller who wrote it'),
+  ('ban_from_bar', 'no author', 'a pure function of its argument: which kind of ban a payload is'),
   ('banned_until', 'no author', 'a character''s ban: a public fact of the character'),
   ('ban_ends', 'no author', 'when one ban ends (0361): a public fact of the ban and its character, never of a post'),
   ('lockout_ends', 'no author', 'when one lockout ends (0402): a public fact of the spring and its character, never of a post'),
@@ -437,7 +438,11 @@ insert into listed_columns (rel, col, mark, why) values
   ('moves_log', 'ended_by', 'no author', 'text: why and by whom a Boss''s move ended (a Boss or the admin), staff and public'),
   ('moves_log', 'kept_by', 'no author', 'text: the staff key that kept a move: staff, public'),
   ('my_appeals', 'character', 'no author', 'the caller''s own appeals (the view filters by auth.uid())'),
+  ('my_bans', 'against', 'no author', 'the other side of the match a duel card made: a post a card was played from, or whose back sprang, takes no veil, so the play names it in public'),
+  ('my_bans', 'against_name', 'no author', 'that side''s name, which the play names in public'),
+  ('my_bans', 'card', 'no author', 'text: a card''s key'),
   ('my_bans', 'character', 'no author', 'the caller''s own bans (the view filters by auth.uid())'),
+  ('my_bans', 'play', 'no author', 'the duel card''s play, a public Act'),
   ('my_cards_ended', 'character', 'no author', 'the caller''s own plays, found through the caller''s own characters (owner rights, filtered by auth.uid(), 0357): the caller is the caster'),
   ('my_cards_ended', 'post_author_name', 'swept', 'the name of the post''s author as the projection shows it (shown_author): the stand-in while a veil is up'),
   ('my_cosmetic_log', 'by', 'no author', 'text: the Boss that gave an award, staff'),
@@ -677,6 +682,8 @@ begin
   insert into admins (account) values (adm);
   insert into characters (name, staff, staff_kind, debuted_at) values ('Anonymous', 'anonymous', 'anonymous', now()) returning characters.id into stand;
   insert into character_profiles (character, title, signature) values (stand, 'Could be anyone.', '');
+  -- A's picture: its key names A as surely as A's name does, so an answer that shows the stand-in's name beside A's face shows A.
+  insert into character_profiles (character, avatar_square, square_frame) values (a, 'sq-sw-ann.webp', '{"x": 0, "y": 0, "w": 1, "h": 1}');
   insert into settings (key, value) values ('systemEnabled', 'true') on conflict (key) do update set value = 'true';
   perform pg_temp.hand(ann, 'swuse', 'swplain', 'swplain');
   perform pg_temp.hand(bob, 'swauthor', 'swauthor');
@@ -761,7 +768,7 @@ begin
         and (v #>> '{}') in (select y.id::text from acts y where y.target_act_id = on_post))
   $f$;
 
-  -- The probes, as R reads them. kind: `id` leaks if A's id or name is in the answer; `absent` if any veiled Act's id is; `absent_row` if one is a row of the answer (an object with that id); `present` if the stand-in's answer lacks P; `standname` if the stand-in is named.
+  -- The probes, as R reads them. kind: `id` leaks if A's id, name or avatar key is in the answer; `absent` if any veiled Act's id is; `absent_row` if one is a row of the answer (an object with that id); `present` if the stand-in's answer lacks P; `standname` if the stand-in is named.
   -- fires: whether the detector can go red on the unveiled fixture. pending: still leaks after the cast, and is another task's to close.
   create temp table probes (name text primary key, kind text not null, stmt text not null, fires boolean not null default true, pending boolean not null default false, as_admin boolean not null default false);
   insert into probes (name, kind, stmt, fires, pending) values
@@ -814,7 +821,7 @@ begin
   declare vs uuid[] := string_to_array(current_setting('sweep.veiled', true), ',')::uuid[]; v uuid;
   begin
     if res like 'refused %' then raise exception 'a probe was refused: %', res; end if;
-    if kind = 'id' then return res like '%' || current_setting('sweep.a') || '%' or res like '%Sw Ann%'; end if;
+    if kind = 'id' then return res like '%' || current_setting('sweep.a') || '%' or res like '%Sw Ann%' or res like '%sq-sw-ann.webp%'; end if;
     if kind = 'absent' then
       foreach v in array vs loop if res like '%' || v::text || '%' then return true; end if; end loop;
       return false;
@@ -853,6 +860,11 @@ begin
   if cardinality(missed) > 0 then
     raise exception 'the sweep''s detector found nothing before the cast in: %. A probe that cannot go red on the unveiled fixture proves nothing: fix the fixture or the probe, or mark it as one that carries no character (fires false).', missed;
   end if;
+
+  -- The avatar key's own detector: the name alone reddens the probes above, so each search that carries a face must show A's key here, or its absence after the cast would prove nothing.
+  for probe in select * from probes where name in ('search_posts', 'search_threads') loop
+    if pg_temp.read_as(ray, probe.stmt) not like '%sq-sw-ann.webp%' then raise exception '% does not show the author''s face before the cast, so the sweep cannot see one that leaks', probe.name; end if;
+  end loop;
 
   -- ---- The cast ----
   perform tests.become_service();

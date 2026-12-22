@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MEETING_PARTS, partSchema, successorSchema, type MeetingPartKey } from "../../engine/system/meeting.ts";
-import { meetingParts, pairLedger, takeCall } from "./collect.ts";
+import { cameOfFiling, meetingParts, pairLedger, takeCall } from "./collect.ts";
 import type { KeptCall } from "./models.ts";
 
 const MIN = 60_000;
@@ -29,6 +29,12 @@ test("a dropped call does not attach to a later Act", () => {
   const dropped = kept("patrolJudge", "a", 10 * MIN, { error: { message: "no", predicate: "p" } });
   const used = new Set<KeptCall>();
   assert.equal(takeCall([dropped], used, "patrolJudge", "a", 30 * MIN), null);
+});
+
+test("an infraction and the ban it filled the bar for came of a Mod's filing; a ban a play laid did not", () => {
+  assert.equal(cameOfFiling({ character: "c", band: "minor" }), true);
+  assert.equal(cameOfFiling({ character: "c", days: 1, infraction_act: "i" }), true);
+  assert.equal(cameOfFiling({ character: "c", days: 3, play_act: "p", duel: {} }), false);
 });
 
 test("ledger rows pair with calls by duty, Mod and meeting, within a tick; a key whose counts differ is one note", () => {
