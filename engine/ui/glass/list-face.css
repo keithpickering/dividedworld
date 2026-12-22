@@ -4,12 +4,23 @@
  */
 /* world: glass */
 
+/* One flex line, so the face never parts from the name. A name too long for its column wraps beside the face, inside the box, and never pushes past the column. */
 .kb-list-who {
   display: inline-flex;
   align-items: center;
   gap: var(--kb-glass-space-xs);
-  white-space: nowrap;
-  vertical-align: middle;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.kb-list-who > :not(.kb-list-face) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The face reaches past the name's line by the smallest step above and below, so a row is as tall as its words made it (28px beside a phone's 24px line). */
+.kb-list-who > .kb-list-face {
+  margin-block: calc(-1 * var(--kb-glass-space-3xs));
 }
 
 .kb-list-face {
@@ -34,5 +45,5 @@
 }
 
 .kb-list-face[data-kb-size='card'] .kb-avatar-none {
-  font-size: 2rem;
+  font-size: var(--kb-glass-type-title-size);
 }
