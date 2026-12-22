@@ -16,3 +16,15 @@ ONTOPIC 5.0, the five-star reviewer, is star-gold, warmer than FanGaME's yellow,
 little below. QC-1000, the submissions desk, is cyan-green, with a thin ring around a black center, seen from a
 little above and to the side. The renders (1024 square, 768 by 1152 portrait) were scaled to 512 by 512 and 512 by 768
 and saved as WebP at quality 86, from 9 to 13 KB each.
+
+## coolguy2003 (added 2026-12-22)
+
+The owner sent the core model again and asked for the fourth core "with some ridiculous attempt to seem human, like it's
+just a core wearing a baseball cap and sunglasses" (#2253, #2267). He wears the owner's own Baseball Cap
+(`instances/divided-world/ui/gear/baseball-cap/model.blend`, its red turned to the gear's blue), a little crooked, and a
+pair of sunglasses the script builds. He has one eye, where a pair of sunglasses has its bridge, so they are slid down
+his front and he looks over the top of them. Worn straight, they hid the eye. His iris is ONTOPIC's solid disc in hot
+pink, the one color no other core has.
+
+The script takes the cap's path last: `python -I render_core.py -- <model> coolguy <outdir> 128 100 both <cap model>`.
+The two pictures (`coolguy-*.webp`) were scaled and saved as the others were.

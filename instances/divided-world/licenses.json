@@ -25,6 +25,16 @@
   },
   {
     "files": [
+      "ui/avatars/coolguy-portrait.webp",
+      "ui/avatars/coolguy-square.webp"
+    ],
+    "maker": "Keith Pickering",
+    "terms": "layer",
+    "work": "coolguy2003",
+    "note": "Rendered in Blender in December 2026 from Keith Pickering's core model and his Baseball Cap (ui/gear/baseball-cap/model.blend); the sunglasses are built by the render script, docs/research/2026-12-04-staff-cores/render_core.py."
+  },
+  {
+    "files": [
       "ui/avatars/fangame-portrait.webp",
       "ui/avatars/fangame-square.webp"
     ],
