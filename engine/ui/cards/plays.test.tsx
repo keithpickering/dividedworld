@@ -10,7 +10,10 @@ import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
-import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
+import { readRewinds, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
+import { act, renderHook } from '@testing-library/react';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { testInstance } from '../test-world.tsx';
 import type { KayfaApi, Rewind } from '../data/api.ts';
 import { endable } from './Lens.tsx';
 import { landingsOf } from './landings.ts';
@@ -1393,7 +1396,7 @@ describe('a rewind in the store', () => {
     const r = rewindPlay();
     plays.add([before, between, r]);
     plays.setRewinds([viewOf(r)]);
-    const got = rewoundOf(plays.get(POST), NOW, new Set())!;
+    const got = rewoundOf(plays.get(POST), NOW, new Set(), new Set())!;
     expect(got.rewind.play).toBe(r.id);
     expect(got.shown.map((p) => p.id)).toEqual([before.id, r.id]);
     expect(got.hidden.map((p) => p.id)).toEqual([between.id]);
@@ -1404,12 +1407,12 @@ describe('a rewind in the store', () => {
     const r = rewindPlay();
     plays.add([r]);
     plays.setRewinds([viewOf(r)]);
-    expect(rewoundOf(plays.get(POST), Date.parse('2026-11-17T11:00:00.001Z'), new Set())).toBeNull();
+    expect(rewoundOf(plays.get(POST), Date.parse('2026-11-17T11:00:00.001Z'), new Set(), new Set())).toBeNull();
     const stray = createPlays();
     stray.setRewinds([viewOf(r)]);
-    expect(rewoundOf(stray.get(POST), NOW, new Set())).toBeNull();
+    expect(rewoundOf(stray.get(POST), NOW, new Set(), new Set())).toBeNull();
     plays.setEnded([r.id]);
-    expect(rewoundOf(plays.get(POST), NOW, new Set())).toBeNull();
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set())).toBeNull();
   });
 
   test('where two are live, the latest played is the one drawn', () => {
@@ -1418,7 +1421,32 @@ describe('a rewind in the store', () => {
     const greater = card({ createdAt: '2026-11-14T11:30:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:30:00.000Z' } });
     plays.add([lesser, greater]);
     plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
-    expect(rewoundOf(plays.get(POST), NOW, new Set())!.rewind.play).toBe(greater.id);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set())!.rewind.play).toBe(greater.id);
+  });
+
+  test('a rewind whose time passed since the post was drawn is never drawn, not for one render, when its view comes late', () => {
+    const plays = createPlays();
+    let clock = NOW;
+    const api = { now: () => clock } as unknown as KayfaApi;
+    const seen: unknown[] = [];
+    const { unmount } = renderHook(() => { seen.push(useRewound(plays, POST)); }, { wrapper: ({ children }) => <KayfaProvider value={{ api, instance: testInstance, ui: {} } as unknown as Kayfa}>{children}</KayfaProvider> });
+    clock = Date.parse('2026-11-18T00:00:00.000Z');
+    const r = rewindPlay();
+    act(() => { plays.add([r]); plays.setRewinds([viewOf(r)]); });
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.every((s) => s === null)).toBe(true);
+    unmount();
+  });
+
+  test('a rewind still landing is not live: none is drawn, or the lesser one already up is', () => {
+    const plays = createPlays();
+    const lesser = rewindPlay();
+    const greater = card({ createdAt: '2026-11-14T11:30:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:30:00.000Z' } });
+    plays.add([greater]);
+    plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set([greater.id]))).toBeNull();
+    plays.add([lesser]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set([greater.id]))!.rewind.play).toBe(lesser.id);
   });
 
   test('readRewinds does not read a view the page already delivered, when its play arrives live', async () => {

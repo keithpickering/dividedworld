@@ -20,6 +20,7 @@ import type { CardPlay, CardUi, CardView, KitControl, LocalKind, Opening } from 
 import { endsWords, keptEndedWords } from './marks.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 import { landingsOf, type Arrival } from './landings.ts';
+import { usePostLanding } from './useLanding.ts';
 
 /**
  * The kind every card set face down is drawn as: one back, the same for every card, so two cards set face down look alike to everyone
@@ -222,13 +223,14 @@ export interface Rewound {
 
 /**
  * The rewind a post is drawn under at `now`, or null. A rewind is live while its play is held and not over (`playOver`: its time is up, an admin ended it, it did not take); where more than one is live (a rarer
- * one over a lesser), the latest played is drawn (design, 4.2). A view whose play the store does not hold is not live, since it cannot be judged.
+ * one over a lesser), the latest played is drawn (design, 4.2). A view whose play the store does not hold is not live, since it cannot be judged. Nor is one whose play is among `withheld`, the plays still
+ * landing on the post (`landings.ts`): the landing's cover shuts on the post as it was (docs/plans/2026-12-16-play-landing-design.md, section 2), so a rewind already up stays drawn until then.
  */
-export function rewoundOf(here: Pick<PostPlays, 'plays' | 'rewinds'>, now: number, keeps: ReadonlySet<string>): Rewound | null {
+export function rewoundOf(here: Pick<PostPlays, 'plays' | 'rewinds'>, now: number, keeps: ReadonlySet<string>, withheld: ReadonlySet<Id>): Rewound | null {
   let best: { readonly rewind: Rewind; readonly play: CardPlay } | null = null;
   for (const rewind of here.rewinds) {
     const play = here.plays.find((p) => p.id === rewind.play);
-    if (!play || playOver(play, now, keeps)) continue;
+    if (!play || withheld.has(play.id) || playOver(play, now, keeps)) continue;
     if (best === null || inPlayOrder(best.play, play) < 0) best = { rewind, play };
   }
   if (best === null) return null;
@@ -924,15 +926,17 @@ export function usePlays(plays: Plays, post: Id): PostPlays {
 
 /**
  * The rewind a post is drawn under, or null, redrawn when the rewind's own time passes (`useAt`), so a post draws everything again at the end of its rewind with no read. A rewind's view that has not
- * arrived yet is no rewind: the post shows as it did until it does, and draws rewound once, never the present after it.
+ * arrived yet is no rewind: the post shows as it did until it does, and draws rewound once, never the present after it. One whose play is still landing is no rewind yet either (`rewoundOf`), so
+ * everything that reads this changes together, once the landing's cover has shut.
  */
 export function useRewound(plays: Plays, post: Id): Rewound | null {
   const { instance, api } = useKayfa();
   const here = usePlays(plays, post);
+  const { withheld } = usePostLanding(plays, post);
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
   const ends = here.rewinds.flatMap((r) => { const e = here.plays.find((p) => p.id === r.play)?.ends; return e === undefined ? [] : [Date.parse(e)]; });
   const now = useAt(ends);
-  return useMemo(() => rewoundOf(here, Math.max(now, api.now()), keeps), [here, now, api, keeps]);
+  return useMemo(() => rewoundOf(here, Math.max(now, api.now()), keeps, withheld), [here, now, api, keeps, withheld]);
 }
 
 /** The plays a live rewind does not let show on its post, or the rewind's own while "The present" is shown: not ended, only not drawn (`PostEffects`, and the row's fill layers). */

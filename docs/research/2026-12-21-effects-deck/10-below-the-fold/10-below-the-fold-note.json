@@ -1,0 +1,76 @@
+{
+ "play": "00000000-0000-4000-8000-00000000001c",
+ "labelAt": 0.85,
+ "id": "10-below-the-fold",
+ "seed": "10-below-the-fold",
+ "frames": 553,
+ "fps": 60,
+ "length": 9.216666666666667,
+ "peak": 0.6248,
+ "wall": 101.2,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: the post before the card",
+   "t": 0.017,
+   "file": ".runs/deck/stills/10-below-the-fold-1.png"
+  },
+  {
+   "n": 2,
+   "label": "shut: the spoiler bar",
+   "t": 2.767,
+   "file": ".runs/deck/stills/10-below-the-fold-2.png"
+  },
+  {
+   "n": 3,
+   "label": "open: the words readable",
+   "t": 5.65,
+   "file": ".runs/deck/stills/10-below-the-fold-3.png"
+  },
+  {
+   "n": 4,
+   "label": "closed again: the bar",
+   "t": 7.917,
+   "file": ".runs/deck/stills/10-below-the-fold-4.png"
+  },
+  {
+   "n": 5,
+   "label": "end: the folded post",
+   "t": 9.217,
+   "file": ".runs/deck/stills/10-below-the-fold-5.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the row is held open through the landing, under its bar ({\"open\":true,\"hidden\":false})",
+   "ok": true,
+   "t": 0.85
+  },
+  {
+   "label": "the row has slammed shut into a spoiler bar ({\"open\":false,\"hidden\":true})",
+   "ok": true,
+   "t": 2.767
+  },
+  {
+   "label": "the bar is opened ({\"open\":true,\"hidden\":false})",
+   "ok": true,
+   "t": 4.85
+  },
+  {
+   "label": "the post's words are on the screen, readable (\"Eight out of ten. The chip is a bold choice.\")",
+   "ok": true,
+   "t": 4.85
+  },
+  {
+   "label": "the bar is closed again ({\"open\":false,\"hidden\":true})",
+   "ok": true,
+   "t": 7.317
+  },
+  {
+   "label": "the label has gone before the last frame",
+   "ok": true,
+   "t": 9.217
+  }
+ ],
+ "errors": []
+}
