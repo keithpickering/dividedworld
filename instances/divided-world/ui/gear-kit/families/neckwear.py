@@ -150,7 +150,7 @@ def bow_knot(kit, mat):
 
 
 def bow_tie(kit, neck, color):
-    cloth = kit.materials.material('twill', color, size=0.012, bump=0.15, sheen=0.35, name='cloth')
+    cloth = kit.materials.material('twill', color, size=0.012, bump=0.15, sheen=0.12, name='cloth')
     wings = join('wings', [bow_wing(kit, s, cloth) for s in (1, -1)])
     under = join('under-wings', [bow_wing(kit, s, cloth, back=True) for s in (1, -1)])
     band = ribbon(kit, 'band', lambda t: -1.45, 0.155, 0.032, cloth)
