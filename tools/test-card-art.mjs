@@ -8,9 +8,10 @@
  * canvas or two, the wrong canvas (an SVG off its viewBox; a WebP that is not one, is the wrong size
  * or is animated), a bad manifest, an oversize file, or an SVG that runs or reaches out
  * (docs/plans/2026-11-05-card-template-plan.md, Task 2; docs/plans/2026-11-11-rendered-card-art-plan.md,
- * Task 1). This reads no file in the repository: each
+ * Task 1). Each
  * case writes a repository-shaped scratch folder in os.tmpdir() and runs the check over it through
- * its function and through the command, whose exit code is what the build reads.
+ * its function and through the command, whose exit code is what the build reads. One case reads the
+ * repository: it makes one committed art's copies again and compares them with the record.
  *
  * A fixture's raster art is given its two smaller copies and the instance's record of them (`supplyCopies`), so a case
  * is red only for what it poisons. The last cases drive tools/make-art-copies.mjs over scratch folders too
@@ -22,6 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rasterFolders } from './art-copies.mjs';
 import { cardArtFaults } from './check-card-art.mjs';
 import { makeArtCopies } from './make-art-copies.mjs';
 import { initWebp } from './webp-wasm.mjs';
@@ -488,6 +490,17 @@ try {
     const levels = new Set(fade.map(([, , , a]) => a)).size;
     check('an alpha that fades keeps its steps in the copy', levels > 200, `${levels} levels`);
     check('fine light and dark columns average as light does', columns.slice(20, 300).every(([r]) => r > 170 && r < 205), JSON.stringify(columns[150]));
+  });
+  await made('the tool makes a committed art\'s copies as the record holds them', async () => {
+    // One art of this repository, made again: the resampler and the quality are what the committed copies were made with.
+    const repository = path.resolve(path.dirname(script), '..');
+    const { instance, folder } = rasterFolders(repository)[0];
+    const ui = path.join(repository, 'instances', instance, 'ui');
+    const dir = sourced(fs.readFileSync(path.join(ui, folder, 'art.webp')));
+    await makeArtCopies(dir);
+    const of = (/** @type {string} */ from, /** @type {string} */ key) => JSON.stringify(JSON.parse(fs.readFileSync(path.join(from, 'art-copies.json'), 'utf8'))[key]);
+    const [now, kept] = [of(path.join(dir, 'instances/demo/ui'), CARD), of(ui, folder)];
+    check(`the tool makes a committed art's copies (${folder}) as the record holds them`, now === kept, `${now} is not ${kept}; run node tools/make-art-copies.mjs`);
   });
   await made('the tool refuses a copy over its cap', async () => {
     // Noise in blocks about a copy's pixel across, which lossy coding cannot make small.
