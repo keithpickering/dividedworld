@@ -507,6 +507,17 @@ test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting th
   assert.equal(d.of('write_staff_act')[0]!.target, R);
 });
 
+test('with the week\'s thread start left, a re-aimed pick is still written as a reply quoting the player\'s post', async () => {
+  const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('write_staff_spin'), 0, 'never spun off the player\'s post');
+  assert.equal(d.count('write_staff_thread'), 0);
+  assert.deepEqual(d.of('write_staff_act').map((a) => [a.thread, a.target]), [[T1, R]]);
+  assert.equal(d.state.kept[0]!.pick.startThread, false);
+});
+
 test('with no thread left in the week, the top scorer replies and its Cast lands on the post it replies to', async () => {
   const d = fakeDb({ pool: { threadsWeekly: 0 } });
   const m = fakeModels((r) => ({ words: `A reply from ${r.staff}.`, card: { key: 'stick-around', on: 'reply' } }));
