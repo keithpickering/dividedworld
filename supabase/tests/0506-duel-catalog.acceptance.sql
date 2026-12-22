@@ -1,4 +1,4 @@
--- Loser leaves town, Task 2: the catalog (supabase/migrations/0507_duel_catalog.sql).
+-- Loser leaves town, Task 2: the catalog (supabase/migrations/0506_duel_catalog.sql).
 -- card_kinds.duel is null or an object of exactly banDays and restDays, whole numbers from 1 to 365, on a cast kind that reaches a character alone (the check card_kinds_duel);
 -- seed_instance writes it, clears it when a reseed drops it, and refuses a malformed one in the engine's words before anything is written.
 --
