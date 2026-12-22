@@ -1,0 +1,240 @@
+{
+ "plays": [
+  {
+   "post": "00000000-0000-4000-8000-00000000000a",
+   "object": "chair",
+   "id": "00000000-0000-4000-8000-00000000001d"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000b",
+   "object": "can",
+   "id": "00000000-0000-4000-8000-000000000030"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000c",
+   "object": "ladder",
+   "id": "00000000-0000-4000-8000-000000000047"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000d",
+   "object": "extinguisher",
+   "id": "00000000-0000-4000-8000-0000000000ef"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000a",
+   "object": "chair",
+   "id": "00000000-0000-4000-8000-0000000000f1"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000a",
+   "object": "chair",
+   "id": "00000000-0000-4000-8000-0000000000f3"
+  }
+ ],
+ "stack": {
+  "thrownAt": [
+   16.083333333333332,
+   16.45,
+   16.8
+  ]
+ },
+ "id": "06-steel-chair",
+ "seed": "06-steel-chair",
+ "frames": 1209,
+ "fps": 60,
+ "length": 20.15,
+ "peak": 0.7661,
+ "wall": 465.3,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the chair",
+   "t": 0.9,
+   "file": ".runs/deck/stills/06-steel-chair-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the chair hits",
+   "t": 2.55,
+   "file": ".runs/deck/stills/06-steel-chair-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the chair, landed",
+   "t": 4.05,
+   "file": ".runs/deck/stills/06-steel-chair-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the can hits",
+   "t": 6.2,
+   "file": ".runs/deck/stills/06-steel-chair-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the can, landed",
+   "t": 7.7,
+   "file": ".runs/deck/stills/06-steel-chair-5.png"
+  },
+  {
+   "n": 6,
+   "label": "the ladder hits",
+   "t": 9.817,
+   "file": ".runs/deck/stills/06-steel-chair-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the ladder, landed",
+   "t": 11.317,
+   "file": ".runs/deck/stills/06-steel-chair-7.png"
+  },
+  {
+   "n": 8,
+   "label": "the extinguisher hits",
+   "t": 13.45,
+   "file": ".runs/deck/stills/06-steel-chair-8.png"
+  },
+  {
+   "n": 9,
+   "label": "the extinguisher, landed",
+   "t": 14.95,
+   "file": ".runs/deck/stills/06-steel-chair-9.png"
+  },
+  {
+   "n": 10,
+   "label": "the first post back in view",
+   "t": 15.85,
+   "file": ".runs/deck/stills/06-steel-chair-10.png"
+  },
+  {
+   "n": 11,
+   "label": "the chairs thrown in turn",
+   "t": 16.917,
+   "file": ".runs/deck/stills/06-steel-chair-11.png"
+  },
+  {
+   "n": 12,
+   "label": "three chairs on one post",
+   "t": 19.25,
+   "file": ".runs/deck/stills/06-steel-chair-12.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the page wears the blue-steel look",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-00000000001d rolls chair)",
+   "ok": true,
+   "t": 0.9
+  },
+  {
+   "label": "the chair is on post 1, drawn as a solid",
+   "ok": true,
+   "t": 2.067
+  },
+  {
+   "label": "the chair hits post 1 in the open, its dent drawn",
+   "ok": true,
+   "t": 2.45
+  },
+  {
+   "label": "the play on post 2 throws the can (00000000-0000-4000-8000-000000000030 rolls can)",
+   "ok": true,
+   "t": 4.55
+  },
+  {
+   "label": "the can is on post 2, drawn as a solid",
+   "ok": true,
+   "t": 5.717
+  },
+  {
+   "label": "the can hits post 2 in the open, its dent drawn",
+   "ok": true,
+   "t": 6.1
+  },
+  {
+   "label": "the play on post 3 throws the ladder (00000000-0000-4000-8000-000000000047 rolls ladder)",
+   "ok": true,
+   "t": 8.2
+  },
+  {
+   "label": "the ladder is on post 3, drawn as a solid",
+   "ok": true,
+   "t": 9.367
+  },
+  {
+   "label": "the ladder hits post 3 in the open, its dent drawn",
+   "ok": true,
+   "t": 9.717
+  },
+  {
+   "label": "the play on post 4 throws the extinguisher (00000000-0000-4000-8000-0000000000ef rolls extinguisher)",
+   "ok": true,
+   "t": 11.817
+  },
+  {
+   "label": "the extinguisher is on post 4, drawn as a solid",
+   "ok": true,
+   "t": 12.983
+  },
+  {
+   "label": "the extinguisher hits post 4 in the open, its dent drawn",
+   "ok": true,
+   "t": 13.35
+  },
+  {
+   "label": "the first post is out of the frame",
+   "ok": true,
+   "t": 14.95
+  },
+  {
+   "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-0000000000f1 rolls chair)",
+   "ok": true,
+   "t": 14.95
+  },
+  {
+   "label": "chair 2 of three throws no landing at the first post while it is out of the frame",
+   "ok": true,
+   "t": 15.35
+  },
+  {
+   "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-0000000000f3 rolls chair)",
+   "ok": true,
+   "t": 15.35
+  },
+  {
+   "label": "chair 3 of three throws no landing at the first post while it is out of the frame",
+   "ok": true,
+   "t": 15.75
+  },
+  {
+   "label": "the thread drawn again holds no landing and nothing thrown",
+   "ok": true,
+   "t": 15.75
+  },
+  {
+   "label": "the first post is out of the frame again",
+   "ok": true,
+   "t": 15.75
+  },
+  {
+   "label": "no landing card is shown on the first post as it comes back into view",
+   "ok": true,
+   "t": 19.25
+  },
+  {
+   "label": "the three chairs are thrown in turn, first to last (at 16.08, 16.45, 16.80 s)",
+   "ok": true,
+   "t": 19.25
+  },
+  {
+   "label": "three chairs lie on the first post",
+   "ok": true,
+   "t": 19.25
+  }
+ ],
+ "errors": []
+}
