@@ -223,6 +223,7 @@ Nothing in the build runs Blender, so run these by hand, from `../gear-kit/`, af
 "$py" -I test_place.py     # the placement guard
 "$py" -I test_build.py     # the builder
 "$py" -I test_rig.py       # the rig: what it measures, what a preview writes, the wearer and the pivot
+"$py" -I test_pins.py      # the pin family: what a spec may say, and lettering kept clear of the rim
 ```
 
 Each prints PASS or FAIL for each case and exits 1 on a failure. They write nothing into `ui/gear`.
@@ -295,4 +296,13 @@ default is `front`, the view that shows both cups; an earpiece ships `front`, `t
 the views that show the right ear it is worn on. The neckwear is scripted from the `neckwear` family: `bow-tie` (black),
 `bow-tie-red` with a blue variant, `bow-tie-pink`, `necktie` (red) with blue and green variants, `necktie-yellow`,
 `bandana` (red) with three variants, `gold-chain` and `silver-chain`. Black, the pink, the yellow and each metal are
-models of their own, since no hue turn of the red reaches them. The other items are drawings until their models exist.
+models of their own, since no hue turn of the red reaches them.
+
+The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
+`first-pin`, each with its color variants, and worn on nothing. The pink and blue smileys turn from `smiley-pin-green`,
+which has a model of its own, since the plain one's yellow is made its own way (`bright`). Everything on a pin's face is in
+its `spec.json`, so a new slogan needs no new script: a folder with a spec and a `rig.json`, a row in `gear.ts` and its
+pictures in `licenses.json`. Keep a slogan to a few short words: worn at the Button's usual size, a pin is about 40 pixels
+wide in a postbit.
+
+`mustache` and `shades` are drawings until their models exist.
