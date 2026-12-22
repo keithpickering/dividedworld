@@ -347,8 +347,9 @@ def tweaks():
 COLOR = (0.6, 0.05, 0.02)
 
 
-def source(key, **spec):
-    """A dress item as a hand would leave it: its own model, and a spec that dresses `slab`."""
+def source(key, second=False, **spec):
+    """A dress item as a hand would leave it: its own model, and a spec that dresses `slab`. With `second`, a `tab`
+    shares the slab's material."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mat = bpy.data.materials.new('paint')
     if bpy.app.version < (5, 0, 0):
@@ -358,6 +359,10 @@ def source(key, **spec):
     bpy.ops.mesh.primitive_cube_add(size=1.0)
     bpy.context.object.name = 'slab'
     bpy.context.object.data.materials.append(mat)
+    if second:
+        bpy.ops.mesh.primitive_cube_add(size=0.2, location=(0, 0, 0.6))
+        bpy.context.object.name = 'tab'
+        bpy.context.object.data.materials.append(mat)
     bpy.context.scene.collection.objects.link(bpy.data.objects.new('pivot', None))
     folder = os.path.join(TMP, 'gear', key)
     os.makedirs(folder, exist_ok=True)
@@ -398,6 +403,84 @@ def dress():
          code != 0 and 'ghost' in out and 'slab' in out and held('unnamed') == before, out[-400:])
 
 
+def values(key):
+    """Every number set on the dressed slab's material: its unlinked inputs and its ramp's stops."""
+    mat = saved(os.path.join(TMP, 'gear', key, 'model.blend'))['slab'].material_slots[0].material
+
+    def plain(value):
+        return tuple(round(float(x), 4) for x in value) if hasattr(value, '__len__') else round(float(value), 4)
+
+    found = {}
+    for node in mat.node_tree.nodes:
+        for i, socket in enumerate(node.inputs):
+            if not socket.is_linked and isinstance(getattr(socket, 'default_value', None), (float, int,
+                                                   bpy.types.bpy_prop_array)):
+                found[node.name, i] = plain(socket.default_value)
+        if node.type == 'VALTORGB':
+            found[node.name, 'stops'] = [(round(e.position, 4), plain(e.color)) for e in node.color_ramp.elements]
+    return found
+
+
+def bumps(key):
+    mat = saved(os.path.join(TMP, 'gear', key, 'model.blend'))['slab'].material_slots[0].material
+    return [(round(n.inputs['Strength'].default_value, 4), round(n.inputs['Distance'].default_value, 4))
+            for n in mat.node_tree.nodes if n.type == 'BUMP']
+
+
+def sheen(key):
+    mat = saved(os.path.join(TMP, 'gear', key, 'model.blend'))['slab'].material_slots[0].material
+    shader = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    return round(shader.inputs['Sheen Weight'].default_value, 4)
+
+
+def opts():
+    twill = {'size': 0.03, 'bump': 0.15, 'sheen': 0.05}
+    source('stock', dress={'slab': 'twill'})
+    source('tuned', second=True, dress={'slab': 'twill', 'tab': 'twill'}, opts={'twill': twill})
+    plain, first = run('stock'), run('tuned')
+    ok = plain[0] == 0 and first[0] == 0
+    case("a dress spec's opts reach the saved material", ok and bumps('tuned') == [(0.15, 0.0135)] != bumps('stock'),
+         f'{bumps("tuned") if ok else first[1][-400:]}')
+    case("a twill's sheen is its opt, and 0.15 where none is given", ok and [sheen(k) for k in ('tuned', 'stock')] == [0.05, 0.15],
+         str([sheen(k) for k in ('tuned', 'stock')]) if ok else first[1][-400:])
+    slab = saved(os.path.join(TMP, 'gear', 'tuned', 'model.blend'))
+    shared = [slab[n].material_slots[0].material.name for n in ('slab', 'tab')]
+    case('with opts, dressed objects that shared a material still share one', ok and shared == ['twill', 'twill'],
+         str(shared))
+    was = values('tuned') if ok else None
+    code, out = run('tuned')
+    case('a second build with opts keeps the base color and every node value',
+         ok and code == 0 and values('tuned') == was and color_of('tuned')[0] == [round(c, 4) for c in COLOR],
+         out[-400:])
+
+    spec = json.loads(held('tuned')['spec.json'])
+    before = held('tuned')
+    family = {'family': 'record', 'views': ['front'], 'default': 'front', 'opts': {'twill': twill}}
+    bad = [('on a family spec', family, 'family'),
+           ('that is not an object', [1], 'opts'),
+           ('that is empty', {}, 'opts'),
+           ('for a kind no dressed object takes', {'felt': {'bump': 0.1}}, 'felt'),
+           ("whose kind's entry is not an object", {'twill': 0.1}, 'twill'),
+           ("whose kind's entry is empty", {'twill': {}}, 'twill'),
+           ('with an option the kind lacks', {'twill': {'ribs': 4}}, 'ribs'),
+           ('with a name option', {'twill': {'name': 1}}, 'name'),
+           ('with a string value', {'twill': {'bump': '1'}}, 'bump'),
+           ('with a boolean value', {'twill': {'bump': True}}, 'bump'),
+           ('with a negative value', {'twill': {'bump': -0.1}}, 'bump'),
+           ('with a value that is not a number', {'twill': {'bump': float('nan')}}, 'bump'),
+           ('with an infinite value', {'twill': {'bump': float('inf')}}, 'bump'),
+           ('with a size of 0', {'twill': {'size': 0}}, 'size')]
+    for what, value, word in bad:
+        body = value if value is family else {**spec, 'opts': value}
+        put('tuned', 'spec.json', json.dumps(body).encode())
+        code, out = run('tuned')
+        now = held('tuned')
+        case(f'opts {what} stop the build and write nothing',
+             code != 0 and all(w in out for w in ('tuned: spec.json', 'opts', word)) and 'Traceback' not in out
+             and sorted(now) == sorted(before)
+             and all(now[n] == before[n] for n in ('model.blend', 'built.json')), out.strip()[-400:])
+
+
 def gray():
     import sheet
     from rig import WORLD_GRAY
@@ -420,6 +503,7 @@ def main():
         record()
         tweaks()
         dress()
+        opts()
         gray()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)
