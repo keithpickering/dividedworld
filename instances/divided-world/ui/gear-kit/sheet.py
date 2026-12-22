@@ -29,11 +29,12 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import mannequin  # noqa: E402
-from rig import CAMERA, PITCH, SIZE0, YAWS, item_size  # noqa: E402
+from rig import CAMERA, PITCH, SIZE0, WORLD_GRAY, YAWS, item_size  # noqa: E402
 
 TILE, GAP, ACROSS = 380, 15, 3
 WIDTH = ACROSS * TILE + (ACROSS + 1) * GAP
-GRAY, WHITE, INK = (128, 128, 128, 255), (255, 255, 255, 255), (20, 20, 20, 255)
+RIG_GRAY = round(255 * (1.055 * WORLD_GRAY ** (1 / 2.4) - 0.055))       # the rig's linear world gray, as sRGB
+GRAY, WHITE, INK = (RIG_GRAY, RIG_GRAY, RIG_GRAY, 255), (255, 255, 255, 255), (20, 20, 20, 255)
 PPU = 0.5 / 1.72          # the portrait's side per scene unit: a head half the portrait wide
 HAT_WIDTH, PIN_WIDTH = 0.62, 0.26
 

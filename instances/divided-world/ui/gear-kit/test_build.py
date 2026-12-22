@@ -1,0 +1,215 @@
+"""The builder's test: what build.py saves is what it checked, whole.
+
+    python -I test_build.py
+
+Prints PASS or FAIL for each case and exits 1 on a failure. Each case writes a small family and spec into a throwaway
+copy of the kit and the rig, builds it there, and reads the saved model back. Nothing is written into ui/gear.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+GEAR = os.path.join(os.path.dirname(HERE), 'gear')
+sys.path[:0] = [HERE, GEAR]
+
+import bpy  # noqa: E402
+
+FAILED = []
+TMP = tempfile.mkdtemp(prefix='gear-build-test-')
+
+PREAMBLE = '''import bpy
+
+
+def link(o):
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def box(name, size=1.0, at=(0, 0, 0)):
+    h = size / 2
+    v = [(x, y, z) for x in (-h, h) for y in (-h, h) for z in (-h, h)]
+    f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(v, [], f)
+    o = link(bpy.data.objects.new(name, me))
+    o.location = at
+    return o
+
+
+def curve(name, bevel=0.05):
+    cu = bpy.data.curves.new(name, 'CURVE')
+    cu.dimensions, cu.bevel_depth = '3D', bevel
+    sp = cu.splines.new('POLY')
+    sp.points.add(1)
+    sp.points[0].co, sp.points[1].co = (0, -0.5, 0, 1), (0, 0.5, 0, 1)
+    return link(bpy.data.objects.new(name, cu))
+
+
+def build(params, kit):
+    pivot = link(bpy.data.objects.new('pivot', None))
+'''
+
+
+def case(name, ok, detail=''):
+    print(f'{"PASS" if ok else "FAIL"}  {name}' + (f'  [{detail}]' if detail and not ok else ''))
+    if not ok:
+        FAILED.append(name)
+
+
+def build(key, body, worn=None):
+    """Build a family whose build() is `body`: (exit code, output, the saved model's path)."""
+    with open(os.path.join(TMP, 'gear-kit', 'families', f'{key}.py'), 'w') as f:
+        f.write(PREAMBLE + ''.join(f'    {line}\n' for line in body.strip().splitlines()))
+    folder = os.path.join(TMP, 'gear', key)
+    os.makedirs(folder, exist_ok=True)
+    spec = {'family': key, 'views': ['front'], 'default': 'front', **({'worn': worn} if worn else {})}
+    with open(os.path.join(folder, 'spec.json'), 'w') as f:
+        json.dump(spec, f)
+    run = subprocess.run([sys.executable, '-I', os.path.join(TMP, 'gear-kit', 'build.py'), key],
+                         capture_output=True, text=True)
+    return run.returncode, run.stdout + run.stderr, os.path.join(folder, 'model.blend')
+
+
+def saved(model):
+    bpy.ops.wm.open_mainfile(filepath=model, load_ui=False)
+    return bpy.data.objects
+
+
+def refused(key, body, *words, **kw):
+    code, out, model = build(key, body, **kw)
+    return code != 0 and not os.path.exists(model) and all(w in out for w in words), out.strip()[-400:]
+
+
+def guard():
+    ok, out = refused('helper', '''
+helper = box('helper', 1.0)
+rivet = box('rivet', 0.05)
+kit.place.on(rivet, helper, 0, 0.5)
+return [rivet]
+''', 'rivet', 'helper', 'not in the model')
+    case('a part placed on a helper the family did not return stops the build', ok, out)
+
+    body = '''
+head = kit.mannequin.build()
+rivet = box('rivet', 0.05)
+kit.place.on(rivet, head.head, 90, 0.45, offset=0.02)
+{move}return [rivet]
+'''
+    code, out, model = build('on-ear', body.format(move=''), worn='head')
+    case("a part placed on the mannequin's own head builds", code == 0, out[-400:])
+    if code == 0:
+        objects = saved(model)
+        case('and the model holds the part and the wearer, not the mannequin',
+             sorted(o.name for o in objects) == ['pivot', 'rivet', 'wearer'], str([o.name for o in objects]))
+    ok, out = refused('off-ear', body.format(move='rivet.location.y += 0.2\n'), 'rivet', 'head', 'degrees', worn='head')
+    case('a part off the mannequin stops the build', ok, out)
+
+
+def names():
+    code, out, model = build('names', '''
+kit.mannequin.build()
+items = [box('head', 0.6), box('neck', 0.3, (0, 0, -1)), box('crown', 0.3, (0, 0, 1))]
+rivet = box('rivet', 0.05)
+kit.place.on(rivet, items[0], 0, 0.5)
+return items + [rivet]
+''', worn='neck')
+    case('a family with parts named for the mannequin builds', code == 0, out[-400:])
+    if code == 0:
+        got = sorted(o.name for o in saved(model))
+        case('its parts named head, neck and crown keep their names',
+             got == ['crown', 'head', 'neck', 'pivot', 'rivet', 'wearer'], str(got))
+        case('and a part placed on its own head records that name', bpy.data.objects['rivet']['on_surface'] == 'head',
+             str(bpy.data.objects['rivet'].get('on_surface')))
+
+
+CONVERT = '''
+mat = kit.materials.material('plastic-gloss', '#c02020')
+wire = curve('wire')
+text = bpy.data.curves.new('text', 'FONT')
+text.body, text.extrude = 'HI', 0.02
+text = link(bpy.data.objects.new('text', text))
+off = curve('off')
+boxed = curve('boxed')
+holder = box('holder', 0.2)
+items = [wire, text, off, boxed, holder]
+for o in (wire, text, off, boxed):
+    o.data.materials.append(mat)
+    o.parent = holder
+    o.location = (0.3, 0, 0)
+    o['note'] = o.name + ' kept'
+grow = off.modifiers.new('Grow', 'ARRAY')
+grow.count, grow.show_viewport = 3, False
+aside = bpy.data.collections.new('aside')
+bpy.context.scene.collection.children.link(aside)
+aside.objects.link(boxed)
+bpy.context.scene.collection.objects.unlink(boxed)
+bpy.context.view_layer.layer_collection.children['aside'].exclude = True
+wire.hide_viewport = True
+text.hide_select = True
+off.hide_set(True)
+return items
+'''
+
+
+def curves():
+    code, out, model = build('convert', CONVERT)
+    case('hidden, unselectable and excluded curves and text build', code == 0, out[-600:])
+    if code == 0:
+        objects = saved(model)
+        for name in ('wire', 'text', 'off', 'boxed'):
+            o = objects.get(name)
+            got = None if o is None else (o.type, len(o.data.polygons) if o.type == 'MESH' else 0,
+                                          [s.material.name for s in o.material_slots], o.parent and o.parent.name,
+                                          round(o.location.x, 3), o.get('note'))
+            case(f'{name} is saved as a mesh with its material, parent, place and properties',
+                 got is not None and got[0] == 'MESH' and got[1] > 0 and got[2:] == (['plastic-gloss'], 'holder', 0.3, f'{name} kept'),
+                 str(got))
+        o = objects.get('wire')
+        case('and a hidden one stays hidden', o is not None and o.hide_viewport)
+        o = objects.get('off')
+        one = len(objects['boxed'].data.polygons) if 'boxed' in objects else 0
+        case('a modifier that renders is in the saved mesh', o is not None and o.type == 'MESH'
+             and len(o.data.polygons) == 3 * one, str(o and o.type == 'MESH' and len(o.data.polygons)))
+    ok, out = refused('flat', "return [curve('thread', bevel=0.0)]", 'thread', 'no faces')
+    case('a curve that would save as no surface stops the build', ok, out)
+    ok, out = refused('leans', '''
+path = curve('path')
+bar = box('bar', 0.2)
+bend = bar.modifiers.new('Bend', 'CURVE')
+bend.object = path
+return [path, bar]
+''', 'bar', 'path')
+    case('a part that leans on a curve, which is saved as a mesh, stops the build', ok, out)
+
+
+def gray():
+    import sheet
+    from rig import WORLD_GRAY
+    srgb = round(255 * (1.055 * WORLD_GRAY ** (1 / 2.4) - 0.055))
+    case("the sheet's gray is the rig's world gray as a screen shows it", sheet.GRAY == (srgb, srgb, srgb, 255),
+         f'{sheet.GRAY} {srgb}')
+
+
+def main():
+    os.makedirs(os.path.join(TMP, 'gear'))
+    shutil.copytree(HERE, os.path.join(TMP, 'gear-kit'), ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copy(os.path.join(GEAR, 'rig.py'), os.path.join(TMP, 'gear'))
+    os.makedirs(os.path.join(TMP, 'gear-kit', 'families'), exist_ok=True)
+    try:
+        guard()
+        names()
+        curves()
+        gray()
+    finally:
+        shutil.rmtree(TMP, ignore_errors=True)
+    print(f'{len(FAILED)} failed' if FAILED else 'all passed')
+    sys.exit(1 if FAILED else 0)
+
+
+if __name__ == '__main__':
+    main()

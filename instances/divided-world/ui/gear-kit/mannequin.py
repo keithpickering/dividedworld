@@ -217,6 +217,20 @@ def build():
     return _built
 
 
+def made():
+    """The head, neck and places `build` made that are still in the open file."""
+    if _built is None:
+        return []
+    found = []
+    for ob in (_built.head, _built.neck, *_built.places.values()):
+        try:
+            if bpy.context.scene.objects.get(ob.name) == ob:
+                found.append(ob)
+        except ReferenceError:
+            pass
+    return found
+
+
 def wearer(worn):
     """A copy of the mannequin named `wearer`, placed as the head is: "head", or "neck" for the head and neck."""
     if worn not in ('head', 'neck'):

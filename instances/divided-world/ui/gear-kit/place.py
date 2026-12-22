@@ -19,6 +19,7 @@ from mathutils.bvhtree import BVHTree
 
 CONTACT = 0.005         # of the item's size: how far a part's contact may be from its surface
 TILT = 5.0              # degrees: how far its +Z may be from the surface's normal
+MANNEQUIN = 'mannequin:'  # a record's surface that is the mannequin's, which no model holds
 LIFT = 0.003            # of the surface's height: how far a wrapped detail stands off it, so the two do not fight
 
 
@@ -124,7 +125,7 @@ def check(objects, size):
     surfaces = {}
     for part in objects:
         name = part.get('on_surface')
-        if name is None:
+        if name is None or name.startswith(MANNEQUIN):      # the builder checked those while it had the mannequin
             continue
         surface = bpy.context.scene.objects.get(name)
         if surface is None:

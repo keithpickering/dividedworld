@@ -124,7 +124,9 @@ items from parameters, and an item's `spec.json` says which and how:
 }
 ```
 
-`params` is the family's own, and `worn` is `"head"`, `"neck"` or absent. A model made by hand can take the library's
+`params` is the family's own, and `worn` is `"head"`, `"neck"` or absent. A `dress` build keeps a `wearer` already in
+the model, whatever `worn` says now: it adds one only where `worn` is given and the model has none, so delete or change
+it by hand in Blender. A model made by hand can take the library's
 materials instead, with `dress` in place of `family`: `{ "dress": { "<object name>": "<material kind>" }, ... }`. A
 dressed object keeps its geometry and its present color. Dressed objects that shared a material and take one kind go on
 sharing one, so a color variant's `recolor` of one still turns the other; name every object that shares it. The kinds, and what each takes, are in
@@ -155,7 +157,11 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
   for what they are.
 - **Small parts** are placed with `place.on` (below), never by arithmetic on the surface's shape.
 - **Keep it editable**: live modifiers are saved as they are. Curves and text are turned into meshes as the model is
-  saved. Whatever an object leans on (a parent, a modifier's target) must be returned too.
+  saved, hidden ones too, with their own modifiers applied; one that would make no faces, or that another part's
+  modifier or constraint leans on, stops the build. Whatever an object leans on (a parent, a modifier's target) must be
+  returned too.
+- **A pom-pom** is `fuzz` on a roundish object with its origin at its middle. A family that wants a ragged outline adds
+  a Displace modifier with a fine Clouds texture (noise scale and strength each about a fifth of the radius).
 
 ### The mannequin and `wearer`
 
@@ -180,6 +186,11 @@ The builder runs `place.check` before it writes: a part more than 0.5% of the it
 5 degrees off its normal, stops the build, which names the part. It reads the surface with all its modifiers, so a
 surface moved or changed after a part was placed on it is caught. `../gear-kit/test_place.py` is that guard's test
 (`"$py" -I test_place.py`).
+
+The builder runs that guard over what it is about to save, so a part placed on an object the family did not return stops
+the build. The exception is the mannequin's own head and neck (an earpiece on an ear): such a part is checked against
+the mannequin as built, and its record says `mannequin:head`, since the model holds only the `wearer`.
+`../gear-kit/test_build.py` is the builder's test (`"$py" -I test_build.py`).
 
 ## Handing a model to the owner
 

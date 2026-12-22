@@ -25,8 +25,8 @@ import bpy
 OPTS = {
     'knit': {'columns': 58, 'rows': 13.0, 'bump': 0.75},        # columns round the whole item; rows per unit of height
     'rib-knit': {'ribs': 46, 'bump': 1.0},                       # ribs round the whole item
-    'fuzz': {'size': 0.045, 'bump': 1.0},                        # the size of a tuft
-    'canvas': {'size': 0.03, 'bump': 0.5},                      # one thread of the weave
+    'fuzz': {'size': 0.045, 'bump': 0.35},                       # the size of a tuft
+    'canvas': {'size': 0.024, 'bump': 0.3},                     # one thread of the weave
     'felt': {'size': 0.03, 'bump': 0.25},                        # the size of a fleck
     'twill': {'size': 0.028, 'bump': 0.4},                        # one diagonal wale
     'leather': {'size': 0.06, 'bump': 0.5},                    # the size of a pebble of grain
@@ -184,13 +184,13 @@ class Nodes:
         radius = self.math('SQRT', self.add(self.mul(x, x), self.mul(y, y)))
         return turns, radius, z
 
-    def planar(self, pattern):
+    def planar(self, pattern, sharp=6.0):
         """pattern(u, v) laid on the three planes and blended by which way the surface faces, so a flat weave covers
-        any shape without smearing."""
+        any shape without smearing. The higher `sharp`, the narrower the join between two planes."""
         if self._normal is None:
             self._normal = self.new('ShaderNodeTexCoord').outputs['Normal']
         x, y, z = self.split(self.coord())
-        weights = [self.math('POWER', self.math('ABSOLUTE', n), 6.0) for n in self.split(self._normal)]
+        weights = [self.math('POWER', self.math('ABSOLUTE', n), sharp) for n in self.split(self._normal)]
         sheets = [pattern(y, z), pattern(x, z), pattern(x, y)]
         mixed = self.total(*[self.mul(w, s) for w, s in zip(weights, sheets)])
         return self.math('DIVIDE', mixed, self.add(self.total(*weights), 1e-6))
@@ -282,30 +282,69 @@ def rib_knit(n, color, o):
 
 
 def fuzz(n, color, o):
-    """A pom-pom's tufts: clumps and strands, deep shadows between them."""
+    """A yarn pom-pom: fine strands, soft all over. It is shaded as much by the ball it is as by its own lumps, so the
+    light falls off softly and no tuft turns into a black pit at the terminator. So it wants a roundish object with its
+    origin at its middle. It reads soft on a plain sphere; for a ragged outline a family adds a Displace modifier with
+    a fine Clouds texture (noise scale and strength each about a fifth of the radius)."""
     size = o['size']
-    clump = n.noise(size * 2.2, detail=2.0, distortion=1.5)
-    strand = n.noise(size * 0.4, detail=6.0, rough=0.8, distortion=2.5)
-    n.bump(n.add(clump, n.mul(strand, 0.7)), o['bump'], size * 1.6)
-    n.ramp(n.tone((strand, 0.5, 2.6), (clump, 0.5, 1.2)), color, dark=0.45, light=1.35)
-    n.set(Roughness=1.0, Sheen_Weight=1.0, Sheen_Roughness=0.4, Specular_IOR_Level=0.1)
+    tuft = n.noise(size * 1.6, detail=2.0, distortion=0.8)
+    # Strands: the thin curling lines where a distorted noise crosses its middle, at two sizes.
+    fine, coarse = (n.sub(1.0, n.step(n.math('ABSOLUTE', n.sub(n.noise(size * k, detail=1.0, distortion=2.5), 0.5)),
+                                      0.0, 0.09)) for k in (0.55, 0.9))
+    strand = n.math('MAXIMUM', fine, coarse)
+
+    # The ball's own normal: out from the object's origin, in the world.
+    out = n.new('ShaderNodeVectorTransform')
+    out.vector_type, out.convert_from, out.convert_to = 'VECTOR', 'OBJECT', 'WORLD'
+    n.link(n.new('ShaderNodeTexCoord').outputs['Object'], out.inputs['Vector'])
+    ball = n.vector('NORMALIZE', out.outputs[0])
+    surface = n.new('ShaderNodeNewGeometry').outputs['Normal']
+    soft = n.vector('NORMALIZE', n.vector('ADD', n.vector('MULTIPLY', ball, (0.8, 0.8, 0.8)),
+                                          n.vector('MULTIPLY', surface, (0.2, 0.2, 0.2))))
+    b = n.new('ShaderNodeBump')
+    b.inputs['Strength'].default_value = min(o['bump'], 1.0)
+    b.inputs['Distance'].default_value = size * 0.3
+    n.link(n.add(strand, n.mul(tuft, 0.5)), b.inputs['Height'])
+    n.link(soft, b.inputs['Normal'])
+    n.link(b.outputs['Normal'], n.bsdf.inputs['Normal'])
+
+    shade = n.ramp(n.tone((strand, 0.4, 0.55), (tuft, 0.5, 1.0)), color, dark=0.6, light=1.3)
+    # A tuft's shadow on its neighbor is mostly let through, or a ragged outline's shaded side fills with hard pits.
+    output = n.bsdf.outputs[0].links[0].to_socket
+    mix = n.new('ShaderNodeMixShader')
+    n.link(n.mul(n.new('ShaderNodeLightPath').outputs['Is Shadow Ray'], 0.85), mix.inputs['Fac'])
+    n.link(n.bsdf.outputs[0], mix.inputs[1])
+    n.link(n.new('ShaderNodeBsdfTransparent').outputs[0], mix.inputs[2])
+    n.link(mix.outputs[0], output)
+    n.m.use_transparent_shadow = True
+    # Light gets about inside loose yarn, so its shaded side is never as dark as a solid's.
+    n.link(shade, n.bsdf.inputs['Emission Color'])
+    n.set(Roughness=1.0, Sheen_Weight=0.5, Sheen_Roughness=0.6, Specular_IOR_Level=0.0, Emission_Strength=0.12)
 
 
 def canvas(n, color, o):
-    """A plain weave: warp and weft crossing over and under."""
-    f = 1 / (2 * o['size'])
+    """A plain weave, square and even: warp and weft of one width, crossing over and under. The weave is drawn mostly
+    in the color, and only lightly in relief, since relief shows the threads lying across the light and not those
+    lying along it, which reads as courses on a steep surface."""
+    size = o['size']
 
     def weave(u, v):
-        a, b = n.math('SINE', n.mul(u, f * 2 * math.pi)), n.math('SINE', n.mul(v, f * 2 * math.pi))
-        over = n.step(n.mul(a, b), -0.25, 0.25)       # which thread is on top
-        warp, weft = n.math('ABSOLUTE', a), n.math('ABSOLUTE', b)
-        return n.add(n.mul(over, warp), n.mul(n.sub(1.0, over), weft))
+        s, t = n.mul(u, 1 / size), n.mul(v, 1 / size)
+        # Each square of the grid shows the thread on top: the warp and the weft by turns.
+        warp_up = n.step(n.mul(n.math('SINE', n.mul(s, math.pi)), n.math('SINE', n.mul(t, math.pi))), -0.08, 0.08)
+        du, dv = (n.math('ABSOLUTE', n.sub(n.math('FRACT', x), 0.5)) for x in (s, t))    # 0 mid-square, 0.5 at its edge
+        round_u, round_v = (n.math('SQRT', n.math('MAXIMUM', n.sub(1.0, n.math('POWER', n.mul(d, 1.8), 2.0)), 0.0))
+                            for d in (du, dv))
+        warp = n.mul(round_u, n.add(n.mul(round_v, 0.3), 0.7))
+        weft = n.mul(round_v, n.add(n.mul(round_u, 0.3), 0.7))
+        return n.add(n.mul(warp_up, warp), n.mul(n.sub(1.0, warp_up), n.mul(weft, 0.82)))  # the weft a shade darker
 
-    height = n.planar(weave)
-    slub = n.noise(o['size'] * 2.5, detail=3.0, stretch=(1.0, 1.0, 3.0))
-    n.bump(height, o['bump'], o['size'] * 0.6)
-    n.ramp(n.tone((height, 0.55, 0.55), (slub, 0.5, 0.9), (n.noise(0.35), 0.5, 0.4)), color, dark=0.55, light=1.25)
-    n.set(Roughness=0.85, Sheen_Weight=0.2, Specular_IOR_Level=0.25)
+    # One plane's weave at a time, but for a narrow join: two blended weaves beat into stripes.
+    height = n.planar(weave, sharp=24.0)
+    n.bump(height, o['bump'], size * 0.3)
+    n.ramp(n.tone((height, 0.7, 0.45), (n.noise(size * 1.5, detail=2.0), 0.5, 0.45), (n.noise(0.35), 0.5, 0.35)),
+           color, dark=0.55, light=1.25)
+    n.set(Roughness=0.9, Sheen_Weight=0.2, Specular_IOR_Level=0.15)
 
 
 def felt(n, color, o):

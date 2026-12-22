@@ -6,7 +6,8 @@ It reads `../gear/<key>/spec.json`, beside this folder. A spec with `"family": "
 `families/<f>.py`; one with `"dress": {"<object>": "<kind>", ...}` gives those objects of the item's own model.blend
 the library's materials, in the colors they have now, and keeps the geometry. With `"worn": "head"` or `"neck"` the
 model also gets the mannequin as `wearer`. Before anything is written, `place.check` holds every placed part to its
-surface. The design is docs/plans/2026-12-19-scripted-gear-design.md; the how-to is ../gear/README.md.
+surface, judging what will be saved: a surface the model won't hold stops the build, except the mannequin's own head
+and neck, which a part may be placed against and is checked against as built. The design is docs/plans/2026-12-19-scripted-gear-design.md; the how-to is ../gear/README.md.
 
 `built.json` records what was written: the spec's sha256 (of its text with every CRLF turned to LF), the model's
 sha256 and the bpy version. A model whose bytes no longer match it was changed by hand, and the builder leaves it
@@ -15,7 +16,8 @@ alone unless it is given `--force`. Nothing is written on any failure.
 A family is a module with `build(params, kit)`. `params` is the spec's `params` (or {}), and `kit` gives it
 `materials`, `mannequin` and `place`. It makes its objects in the open, empty file, front toward +X, and returns the
 item's own: everything the model needs. It also adds an empty named `pivot`. What it does not return (the mannequin,
-a helper) is left out of the model.
+a helper) is left out of the model. A curve or text it returns is saved as a mesh, and a part named for one of the
+mannequin's objects (`head`, `neck`, `crown`) keeps its name.
 
 Two dressed objects that share a material and are given one kind share the new material, so a color variant's
 `recolor` of one still turns the other; an object the spec does not name keeps the material it had.
@@ -112,30 +114,83 @@ def pivot_of(key):
     return pivot
 
 
-def checked(key, parts, pivot):
-    """Run the placement guard over the parts, or exit naming each problem."""
+def checked(key, parts, item, pivot):
+    """Run the placement guard over `parts` of the item, or exit naming each problem."""
     bpy.context.view_layer.update()
-    problems = place.check(parts, item_size(parts, origin=tuple(pivot.matrix_world.translation)))
+    problems = place.check(parts, item_size(item, origin=tuple(pivot.matrix_world.translation)))
     if problems:
         sys.exit(f'{key}: nothing written; parts are off their surfaces:\n  ' + '\n  '.join(problems))
 
 
-def as_meshes(objects):
-    """The same objects, with every curve and text among them converted to a mesh."""
+# What a converted curve or text keeps of the object it was (its data, its materials and its links are seen to apart).
+KEPT = ('parent', 'parent_type', 'parent_bone', 'matrix_parent_inverse', 'rotation_mode', 'location', 'rotation_euler',
+        'rotation_quaternion', 'rotation_axis_angle', 'scale', 'delta_location', 'delta_rotation_euler',
+        'delta_rotation_quaternion', 'delta_scale', 'color', 'pass_index', 'hide_render', 'hide_viewport', 'hide_select',
+        'visible_camera', 'visible_diffuse', 'visible_glossy', 'visible_shadow', 'visible_transmission')
+
+
+def as_meshes(key, objects):
+    """The same objects, with every curve and text among them made a mesh: the shape it renders, its modifiers applied,
+    under the same name. Exits where one can't be made so."""
+    flat = [o for o in objects if o.type in {'CURVE', 'FONT'}]
+    for o in objects:
+        for other in pointed_at(o, parent=False):
+            if other in flat:
+                sys.exit(f'{key}: {o.name} leans on {other.name}, a {other.type.lower()}, which is saved as a mesh and '
+                         f'can\'t be leaned on so')
     names = [o.name for o in objects]
-    for name in names:
-        ob = bpy.data.objects[name]
-        if ob.type in {'CURVE', 'FONT'}:
-            bpy.ops.object.select_all(action='DESELECT')
-            ob.select_set(True)
-            bpy.context.view_layer.objects.active = ob
-            bpy.ops.object.convert(target='MESH')
+    for o in flat:
+        as_mesh(key, o)
     return [bpy.data.objects[name] for name in names]
 
 
-def pointed_at(ob):
+def as_mesh(key, ob):
+    """Put a mesh object in the place of one curve or text. It is evaluated as data, not through an operator, which a
+    hidden, unselectable or excluded object refuses; so it is shown for the while, and hidden again after."""
+    scene, name = bpy.context.scene, ob.name
+    lent = name not in scene.collection.objects         # its own collection may be hidden or excluded
+    if lent:
+        scene.collection.objects.link(ob)
+    bpy.context.view_layer.update()
+    eye, hidden = ob.hide_get(), ob.hide_viewport
+    ob.hide_viewport = False
+    ob.hide_set(False)
+    for m in ob.modifiers:
+        m.show_viewport = m.show_render                 # what renders is what is saved
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+    if mesh is None or not mesh.polygons:
+        sys.exit(f'{key}: {name} is a {ob.type.lower()} that makes no faces, so it can\'t be saved as a mesh (a curve '
+                 f'needs a bevel or an extrude, a text some text)')
+    ob.hide_viewport = hidden
+
+    new = bpy.data.objects.new(name, mesh)
+    for prop in KEPT:
+        setattr(new, prop, getattr(ob, prop))
+    for holder, was in ((new, ob), (mesh, ob.data)):
+        for prop in was.keys():
+            holder[prop] = was[prop]
+    for c in ob.constraints:
+        new.constraints.copy(c)
+    for slot, was in zip(new.material_slots, ob.material_slots):
+        if was.link == 'OBJECT':
+            slot.link, slot.material = 'OBJECT', was.material
+    ob.user_remap(new)                                  # its collections and its children
+    data = ob.data
+    bpy.data.objects.remove(ob)
+    if data.users == 0:
+        bpy.data.curves.remove(data)
+    new.name = mesh.name = name
+    bpy.context.view_layer.update()
+    new.hide_set(eye)
+    if lent:
+        scene.collection.objects.unlink(new)
+
+
+def pointed_at(ob, parent=True):
     """The objects this one leans on: its parent, and what its modifiers and constraints name."""
-    found = [ob.parent] if ob.parent else []
+    found = [ob.parent] if parent and ob.parent else []
     for holder in [*ob.modifiers, *ob.constraints]:
         for prop in holder.bl_rna.properties:
             if prop.type == 'POINTER':
@@ -163,7 +218,7 @@ def build_family(key, spec):
         if o.name not in bpy.context.scene.objects:
             bpy.context.scene.collection.objects.link(o)
     pivot = pivot_of(key)
-    items = as_meshes(items)
+    items = as_meshes(key, items)
 
     saved = [*items, pivot]
     for o in saved:
@@ -173,29 +228,34 @@ def build_family(key, spec):
                      f'would lose it')
     if 'wearer' in bpy.data.objects:
         sys.exit(f'{key}: the family made an object named wearer, which is the builder\'s to add')
-    give_back_names(items)
     if 'worn' in spec:
         saved.append(mannequin.wearer(spec['worn']))
-    checked(key, items, pivot)
 
+    # The guard judges what will be saved. One surface is not saved and still counts: the mannequin's own head and
+    # neck, which a part may be placed against. Such parts are checked first, against the mannequin as it was built,
+    # and their record says whose surface it was, so it is never read as an item's object of that name.
+    theirs = {o.name for o in mannequin.made() if o not in items}
+    on_mannequin = [o for o in items if o.get('on_surface') in theirs]
+    checked(key, on_mannequin, items, pivot)
+    for o in on_mannequin:
+        o['on_surface'] = place.MANNEQUIN + o['on_surface']
     for o in list(bpy.data.objects):
         if o not in saved:
             bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.orphans_purge(do_recursive=True)
+    give_back_names(items)
+    checked(key, items, items, pivot)
 
 
 def give_back_names(items):
-    """A part named as one of the mannequin's places ("crown") came out as "crown.001", since the place holds the name.
-    No part leans on a place, so the empties go now and the part gets the family's name back, which a rig.json's recolor
-    and the owner rely on."""
-    for place_name in mannequin.places():
-        empty = bpy.data.objects.get(place_name)
-        if empty is not None and empty not in items:
-            bpy.data.objects.remove(empty, do_unlink=True)
+    """A part named as one of the mannequin's objects ("head", "crown") came out as "head.001", since the mannequin held
+    the name. The mannequin is gone by now, so the part gets the family's name back, which a rig.json's recolor and the
+    owner rely on."""
+    taken = ('head', 'neck', *mannequin.places())
     renamed = {}
     for o in items:
         stem, dot, tail = o.name.rpartition('.')
-        if dot and tail.isdigit() and stem in mannequin.places() and stem not in bpy.data.objects:
+        if dot and tail.isdigit() and stem in taken and stem not in bpy.data.objects:
             renamed[o.name] = stem
             o.name = stem
     for o in items:
@@ -245,7 +305,8 @@ def build_dress(key, spec, model):
         mannequin.wearer(spec['worn'])
         for o in [*made.places.values(), made.neck, made.head]:
             bpy.data.objects.remove(o, do_unlink=True)
-    checked(key, [o for o in here if o.name != 'wearer'], pivot)
+    parts = [o for o in here if o.name != 'wearer']
+    checked(key, parts, parts, pivot)
 
 
 def write(key, folder, spec_hash):
