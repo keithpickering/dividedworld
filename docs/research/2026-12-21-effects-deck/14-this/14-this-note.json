@@ -1,0 +1,78 @@
+{
+ "id": "14-this",
+ "seed": "14-this",
+ "frames": 528,
+ "fps": 60,
+ "length": 8.8,
+ "peak": 0.6722,
+ "wall": 159.8,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the play form: THIS on post 1",
+   "t": 0.017,
+   "file": ".runs/deck/stills/14-this-1.png"
+  },
+  {
+   "n": 2,
+   "label": "phrase selected and words typed",
+   "t": 1.45,
+   "file": ".runs/deck/stills/14-this-2.png"
+  },
+  {
+   "n": 3,
+   "label": "three THISes on one post, as the caster sees it",
+   "t": 7,
+   "file": ".runs/deck/stills/14-this-3.png"
+  },
+  {
+   "n": 4,
+   "label": "a reader: the three notes",
+   "t": 7.8,
+   "file": ".runs/deck/stills/14-this-4.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the phrase field holds the selected words",
+   "ok": true,
+   "t": 0.717
+  },
+  {
+   "label": "the words field holds the typed words",
+   "ok": true,
+   "t": 1.45
+  },
+  {
+   "label": "the form's button is in view (726 px)",
+   "ok": true,
+   "t": 1.9
+  },
+  {
+   "label": "the first THIS is landing",
+   "ok": true,
+   "t": 2.55
+  },
+  {
+   "label": "one note is under its phrase",
+   "ok": true,
+   "t": 3.9
+  },
+  {
+   "label": "two notes are on the post",
+   "ok": true,
+   "t": 5.5
+  },
+  {
+   "label": "three notes are on the one post",
+   "ok": true,
+   "t": 7
+  },
+  {
+   "label": "a reader (no character) sees the three notes and three highlights on the one post",
+   "ok": true,
+   "t": 7.8
+  }
+ ],
+ "errors": []
+}
