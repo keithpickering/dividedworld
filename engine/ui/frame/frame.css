@@ -2017,9 +2017,9 @@ button.kb-hud-secret:hover {
  * height), so the wrap itself decides, for any hand and any text size, and decides the same before the status speaks and after.
  */
 @media (orientation: landscape) {
-  /* A pressed chip's border is the frame's weight and an unpressed one's the edge's (parts.css): the difference is the unpressed chip's padding here, so a press never widens the line past what it holds. */
-  :where(:root[data-kb-layout='phone']) .kb-hand-groups .kb-glass-button[data-kb-kind='secondary'] {
-    padding-inline: calc(var(--kb-control-pad) + var(--kb-glass-line-frame) - var(--kb-glass-line-edge));
+  /* A pressed chip's border is the frame's weight and an unpressed one's the edge's (parts.css), 1px more a side: it is taken from the gaps beside the chip, so a press never widens the line past what it holds. */
+  :where(:root[data-kb-layout='phone']) .kb-hand-groups .kb-glass-button[data-kb-kind='primary'] {
+    margin-inline: -1px;
   }
 
   :where(:root[data-kb-layout='phone']) .kb-hand-finder {

@@ -171,6 +171,14 @@ test('sideways, no press of any chip moves the cards, at the widths where the ch
   expect(seen, 'the count both under the chips and beside them').toEqual(new Set([false, true]));
 });
 
+for (const [width, text] of [[700, 100], [804, 125]] as const) {
+  test(`sideways at ${width} wide and ${text}% text, where the chips only just fit one line, they keep it, pressed or not`, async ({ page }) => {
+    await open(page, width, 390, text);
+    const { rest, pressed } = await rested(page);
+    for (const s of [rest, pressed]) expect(new Set(s.chips.map((c) => Math.round((c.top + c.bottom) / 2))).size, 'lines of chips').toBe(1);
+  });
+}
+
 test('sideways, a count too long for the chips\' line has its own line from the start, so it does not move there as it speaks', async ({ page }) => {
   await open(page, 844, 390, 100);
   /* The words a hand with sealed packs would say (Hand.test.tsx holds that it writes them here). */
