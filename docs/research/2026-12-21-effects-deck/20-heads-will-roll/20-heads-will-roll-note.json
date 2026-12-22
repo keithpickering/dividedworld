@@ -1,0 +1,73 @@
+{
+ "id": "20-heads-will-roll",
+ "seed": "20-heads-will-roll",
+ "frames": 704,
+ "fps": 60,
+ "length": 11.733333333333333,
+ "peak": 0.673,
+ "wall": 139.4,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post and its reactions, before the card",
+   "t": 0.8,
+   "file": ".runs/deck/stills/20-heads-will-roll-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the orbit",
+   "t": 4.2,
+   "file": ".runs/deck/stills/20-heads-will-roll-2.png"
+  },
+  {
+   "n": 3,
+   "label": "caught",
+   "t": 5.717,
+   "file": ".runs/deck/stills/20-heads-will-roll-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the heads orbit on, one bigger",
+   "t": 11.733,
+   "file": ".runs/deck/stills/20-heads-will-roll-4.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the reactions are loose heads in the post (five kinds and React)",
+   "ok": true,
+   "t": 1.55
+  },
+  {
+   "label": "the last landing is over",
+   "ok": true,
+   "t": 2
+  },
+  {
+   "label": "the emoji orbit: every head has moved",
+   "ok": true,
+   "t": 4.2
+  },
+  {
+   "label": "the catch took the fire head: it counts one more, counting soon",
+   "ok": true,
+   "t": 5.517
+  },
+  {
+   "label": "the grace ends: the reaction is sent and is the reader's",
+   "ok": true,
+   "t": 10.533
+  },
+  {
+   "label": "the label has been taken off before the end",
+   "ok": true,
+   "t": 11.733
+  },
+  {
+   "label": "the take has sound (peak 0.673)",
+   "ok": true,
+   "t": 11.733
+  }
+ ],
+ "errors": []
+}

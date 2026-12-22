@@ -3,7 +3,8 @@
  *   1. the seat `tweener` plays the card through the hand and the play form; it lands and the label goes in on the hit.
  *   2. the seat changes to the reader, who scrolls the thread, stops on the post and is pulled into the full-screen view.
  *   3. the reader breaks free with a hard scroll: the wheel, turned hard past the post's end, fills the bar until it is full.
- * Where the world holds a real play of the card on the post, it is landed in the place of 1's play through the form.
+ * The sheet's beat has one play, through the form: where the world holds a real play of the card on the post, the take stops and says so, since how a
+ * real play fits is the owner's question.
  * THE SHEET'S "SENTENCE PICKED" IS NOT FILMED: Stick Around has no settings in the play form (its CardUi has no `ConfigForm`), so no sentence can be
  * picked there. The play carries the rules' own sentence, which the reader's view shows. The take asserts the form offers no field for it, so that a
  * form that gains one turns this take red rather than leaving the pick unfilmed.
@@ -28,6 +29,7 @@ export async function take(deck) {
   const { seq } = await postOf(deck, POST);
   const post = `document.getElementById('post-${seq}')`;
   const [real] = await realPlays(deck, CARD, posts);
+  if (real) throw new Error(`a real Stick Around play is on ${POST}: the sheet's segment 24 has one play, through the form; how a real play fits is the owner's question`);
 
   let labelAt = null;
   const frame = async () => {
@@ -49,18 +51,15 @@ export async function take(deck) {
   deck.still('the post before the card');
 
   /* --- 1. the play, through the form ------------------------------------------------------------------------------------------------------------------- */
-  if (real) await deck.replay(real.id);
-  else {
-    say('the form');
-    await playThroughForm(deck, {
-      card: CARD, key: POST,
-      choose: async (d) => {
-        await d.check('the play form offers no sentence to pick (only the message)', `!/sentence|certif|release/i.test(document.querySelector('form.kb-play').textContent) && !document.querySelector('form.kb-play input[type="radio"]')`);
-        await d.run(0.3);
-        d.still('the play form');
-      },
-    });
-  }
+  say('the form');
+  await playThroughForm(deck, {
+    card: CARD, key: POST,
+    choose: async (d) => {
+      await d.check('the play form offers no sentence to pick (only the message)', `!/sentence|certif|release/i.test(document.querySelector('form.kb-play').textContent) && !document.querySelector('form.kb-play input[type="radio"]')`);
+      await d.run(0.3);
+      d.still('the play form');
+    },
+  });
   say('thrown');
   labelAt = await landed(deck, POST, { label: CARD });
   say(`hit at ${labelAt.toFixed(2)}`);
@@ -90,7 +89,7 @@ export async function take(deck) {
   await until('the reader is pulled into the takeover', `${VIEW} !== null && ${post}.querySelector('[data-kb-hold="lifted"]') !== null`, 5);
   say('pulled in');
   await run(0.9);
-  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I have been told I hum too.') && ${VIEW}.textContent.includes(${JSON.stringify(real?.config.sentence ?? 'I legally certify')})`);
+  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I have been told I hum too.') && ${VIEW}.textContent.includes('I legally certify')`);
   deck.still('the takeover');
 
   /* --- 3. a hard scroll breaks free --------------------------------------------------------------------------------------------------------------------- */
@@ -98,10 +97,8 @@ export async function take(deck) {
   await point(deck, `document.querySelector('.kb-hold-scroll')`, 0.45, 31);
   const levels = [];
   let stilled = false, free = false;
-  /* Two frames of wheel in three: a wheel on every frame, without a break, left the camera's frame unanswered after about 18 of them (measured: it hung at
-     the 19th twice), and the bar counts at most one frame's push for each step, so a sparser wheel only fills it slower. */
   for (let i = 0; i < 6 * deck.fps && !free; i++) {
-    if (i % 3 !== 2) await cam.wheel(180);
+    await cam.wheel(180);
     await frame();
     const s = await cam.evaluate(`({ bar: ${BAR}, gone: ${VIEW} === null })`);
     free = s.gone;

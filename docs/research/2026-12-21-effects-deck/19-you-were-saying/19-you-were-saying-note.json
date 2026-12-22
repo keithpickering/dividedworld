@@ -1,0 +1,120 @@
+{
+ "id": "19-you-were-saying",
+ "seed": "19-you-were-saying",
+ "frames": 1022,
+ "fps": 60,
+ "length": 17.033333333333335,
+ "peak": 0.673,
+ "wall": 260.7,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the long post, before the card",
+   "t": 0.5,
+   "file": ".runs/deck/stills/19-you-were-saying-1.png"
+  },
+  {
+   "n": 2,
+   "label": "a short tail on a long post",
+   "t": 2.5,
+   "file": ".runs/deck/stills/19-you-were-saying-2.png"
+  },
+  {
+   "n": 3,
+   "label": "a long tail on a short post",
+   "t": 8.267,
+   "file": ".runs/deck/stills/19-you-were-saying-3.png"
+  },
+  {
+   "n": 4,
+   "label": "three chained",
+   "t": 11.333,
+   "file": ".runs/deck/stills/19-you-were-saying-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the author's hold, part way through",
+   "t": 14.4,
+   "file": ".runs/deck/stills/19-you-were-saying-5.png"
+  },
+  {
+   "n": 6,
+   "label": "erased: the post is the author's again",
+   "t": 17.033,
+   "file": ".runs/deck/stills/19-you-were-saying-6.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "no landing is left before the next card (saying-own-1)",
+   "ok": true,
+   "t": 0.5
+  },
+  {
+   "label": "example 1: the short tail has typed after the long post",
+   "ok": true,
+   "t": 1.8
+  },
+  {
+   "label": "no landing is left before the next card (00000000-0000-4000-8000-00000000000b)",
+   "ok": true,
+   "t": 3.2
+  },
+  {
+   "label": "example 2: the long tail has typed after the short post",
+   "ok": true,
+   "t": 7.967
+  },
+  {
+   "label": "no landing is left before the next card (00000000-0000-4000-8000-00000000000b)",
+   "ok": true,
+   "t": 8.267
+  },
+  {
+   "label": "no landing is left before the next card (00000000-0000-4000-8000-00000000000b)",
+   "ok": true,
+   "t": 9.433
+  },
+  {
+   "label": "example 3: three tails are chained on the short post, in play order",
+   "ok": true,
+   "t": 10.533
+  },
+  {
+   "label": "the last landing is over",
+   "ok": true,
+   "t": 11.333
+  },
+  {
+   "label": "the author's tail is whole on their post",
+   "ok": true,
+   "t": 12.3
+  },
+  {
+   "label": "the hold erases from the end",
+   "ok": true,
+   "t": 13.2
+  },
+  {
+   "label": "the tail is erased entirely and gone from the post",
+   "ok": true,
+   "t": 16.033
+  },
+  {
+   "label": "the author's clear is saved (the post's status says Erased.)",
+   "ok": true,
+   "t": 16.033
+  },
+  {
+   "label": "the label has been taken off before the end",
+   "ok": true,
+   "t": 17.033
+  },
+  {
+   "label": "the take has sound (peak 0.673)",
+   "ok": true,
+   "t": 17.033
+  }
+ ],
+ "errors": []
+}
