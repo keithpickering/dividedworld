@@ -23,6 +23,7 @@
  */
 import { createContext, memo, useMemo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useTotalsWithheld } from '../cards/totals.ts';
+import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { createPlays, localKindsOf, usePlays, type LocalKind, type Plays } from '../cards/plays.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { emojiOfKey } from '../../rules/emoji.ts';
@@ -119,8 +120,8 @@ export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, m
   const tally = useTally(tallies, act);
   const own = useMine(mine, act);
   const waiting = usePending(mine, act);
-  /* The cards on this post that change its row (card notes, Part 3): the kinds a card added, and the totals a card hides until a time. */
-  const here = usePlays(plays, act).plays;
+  /* The cards on this post that change its row (card notes, Part 3): the kinds a card added, and the totals a card hides until a time. A play still landing has changed nothing yet (`cards/useLanding.ts`). */
+  const here = drawnNow(usePlays(plays, act).plays, usePostLanding(plays, act).withheld);
   const kinds0 = localKindsOf(here, instance.cards);
   /* The totals a card hides until a time, and who the reader is to the card (their own screen's fact, from their own characters; the totals came for the author's player and the caster alone). */
   const { blindUntil, isAuthor, caster, sees, withheld: hidden } = useTotalsWithheld(here, author);

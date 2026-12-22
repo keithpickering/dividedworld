@@ -282,6 +282,20 @@ def ties():
              refused(place.check([r], 2.0), 'rivet', 'degrees'), str(place.check([r], 2.0)))
 
 
+def neck_normals():
+    """A part placed on the mannequin's neck stands straight out from it anywhere: the neck is an upright cylinder."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    neck = mannequin.build().neck
+    worst = 0.0
+    for up in (0.1, 0.357, 0.9):
+        for around in (0, 77, 180):
+            r = place.on(rivet(), neck, around, up)
+            update()
+            a = math.radians(around)
+            worst = max(worst, math.degrees(axis(r, 2).angle(Vector((math.cos(a), math.sin(a), 0.0)))))
+    case('a part on the neck stands straight out from it', worst < 1.0, f'{worst:.1f} degrees off')
+
+
 def mannequin_wrap():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     head = mannequin.build()
@@ -515,6 +529,7 @@ def main():
     as_rendered()
     mirrored()
     ties()
+    neck_normals()
     mannequin_wrap()
     wrap_lift()
 

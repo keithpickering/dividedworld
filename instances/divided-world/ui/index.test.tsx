@@ -1357,8 +1357,11 @@ describe('the cosmetics art files', () => {
   });
 
   test('each view\'s views.json size is its picture\'s own size: a WebP\'s header, an SVG\'s viewBox', () => {
-    /* What each piece ships that is not five rendered views: the button is a line in profile, and a drawing has a front alone. */
-    const other: Record<string, { webp: number; svg: number }> = { button: { webp: 3, svg: 0 }, mustache: { webp: 0, svg: 1 }, shades: { webp: 0, svg: 1 } };
+    /* What each piece ships that is not five rendered views: the button is a line in profile, an earpiece has the three views that show its
+       ear, neckwear has no side view, and a drawing has a front alone. */
+    const earpieces = Object.fromEntries(['', '-blue', '-gold', '-pink', '-red'].map((color) => [`earpiece${color}`, { webp: 3, svg: 0 }]));
+    const other: Record<string, { webp: number; svg: number }> = { button: { webp: 3, svg: 0 }, ...earpieces, mustache: { webp: 0, svg: 1 }, shades: { webp: 0, svg: 1 } };
+    for (const key of Object.keys(gearUi)) if (/^(?:bow-tie|necktie|bandana|gold-chain|silver-chain)/u.test(key)) other[key] = { webp: 3, svg: 0 };
     for (const key of Object.keys(gearUi)) {
       const count = { webp: 0, svg: 0 };
       const shipped = JSON.parse(fs.readFileSync(path.join(dir, 'gear', key, 'views.json'), 'utf8')) as { views: Record<string, { width: number; height: number }> };

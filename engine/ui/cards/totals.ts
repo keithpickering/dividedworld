@@ -20,7 +20,7 @@ export interface Totals {
   readonly withheld: boolean;
 }
 
-/** `here` is the post's plays (`usePlays(...).plays`), `author` the post's author (its stand-in's owner under a veil), both as the caller already holds them. Redraws when a blind play's end passes. */
+/** `here` is the post's plays that are drawn now (`usePlays(...).plays` without those still landing, `drawnNow`), `author` the post's author (its stand-in's owner under a veil), both as the caller already holds them. Redraws when a blind play's end passes. */
 export function useTotalsWithheld(here: readonly CardPlay[], author: Id | null): Totals {
   const { instance } = useKayfa();
   const { characters } = usePlayer();

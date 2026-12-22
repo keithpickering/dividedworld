@@ -1,0 +1,182 @@
+{
+ "pointer": {
+  "words": {
+   "left": 333.859375,
+   "top": 246.46875,
+   "right": 1052.125,
+   "bottom": 264.46875
+  },
+  "boo": {
+   "x": 531.7472229003906,
+   "y": 220.46875,
+   "on": true
+  },
+  "rest": {
+   "x": 606.8003125,
+   "y": 194
+  }
+ },
+ "splotched": {
+  "one": 146,
+  "all": 2331
+ },
+ "id": "02-kick-me",
+ "seed": "02-kick-me",
+ "frames": 939,
+ "fps": 60,
+ "length": 15.65,
+ "peak": 0.771,
+ "wall": 333.1,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the sign",
+   "t": 0.8,
+   "file": ".runs/deck/stills/02-kick-me-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the sign on the post",
+   "t": 3.4,
+   "file": ".runs/deck/stills/02-kick-me-2.png"
+  },
+  {
+   "n": 3,
+   "label": "booed and groaned: the sign splotched",
+   "t": 10.083,
+   "file": ".runs/deck/stills/02-kick-me-3.png"
+  },
+  {
+   "n": 4,
+   "label": "boot print 1",
+   "t": 11.183,
+   "file": ".runs/deck/stills/02-kick-me-4.png"
+  },
+  {
+   "n": 5,
+   "label": "boot print 2",
+   "t": 12.3,
+   "file": ".runs/deck/stills/02-kick-me-5.png"
+  },
+  {
+   "n": 6,
+   "label": "boot print 3",
+   "t": 14.15,
+   "file": ".runs/deck/stills/02-kick-me-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the sign with three boot prints",
+   "t": 14.75,
+   "file": ".runs/deck/stills/02-kick-me-7.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the Kick Me sign is taped on the top border of the seat's own post",
+   "ok": true,
+   "t": 2
+  },
+  {
+   "label": "the sign is on the post for the reader",
+   "ok": true,
+   "t": 3.4
+  },
+  {
+   "label": "the sign is read clean before the first boo",
+   "ok": true,
+   "t": 3.4
+  },
+  {
+   "label": "the picker is open with its boo",
+   "ok": true,
+   "t": 4.433
+  },
+  {
+   "label": "the boo is pressed on the button, above the words' line",
+   "ok": true,
+   "t": 4.433
+  },
+  {
+   "label": "the pointer is on the boo as it presses",
+   "ok": true,
+   "t": 5.133
+  },
+  {
+   "label": "the pointer rests off the post's words: after the boo is pressed",
+   "ok": true,
+   "t": 5.867
+  },
+  {
+   "label": "the boo is held in its grace on the post",
+   "ok": true,
+   "t": 5.867
+  },
+  {
+   "label": "the boo is sent and counted",
+   "ok": true,
+   "t": 6.733
+  },
+  {
+   "label": "the boo's splotch is on the sign",
+   "ok": true,
+   "t": 6.75
+  },
+  {
+   "label": "the boos and groans are counted on the post",
+   "ok": true,
+   "t": 8.85
+  },
+  {
+   "label": "their splotches are on the sign",
+   "ok": true,
+   "t": 9.083
+  },
+  {
+   "label": "the pointer rests off the post's words: as the sign is splotched",
+   "ok": true,
+   "t": 10.083
+  },
+  {
+   "label": "boot print 1 is on the sign, 2 of 3 Salty Moves left",
+   "ok": true,
+   "t": 10.483
+  },
+  {
+   "label": "the pointer rests off the post's words: at boot print 1",
+   "ok": true,
+   "t": 11.183
+  },
+  {
+   "label": "boot print 2 is on the sign, 1 of 3 Salty Moves left",
+   "ok": true,
+   "t": 11.6
+  },
+  {
+   "label": "the pointer rests off the post's words: at boot print 2",
+   "ok": true,
+   "t": 12.3
+  },
+  {
+   "label": "boot print 3 is on the sign, 0 of 3 Salty Moves left",
+   "ok": true,
+   "t": 12.95
+  },
+  {
+   "label": "the pointer rests off the post's words: at boot print 3",
+   "ok": true,
+   "t": 14.15
+  },
+  {
+   "label": "the landing is over",
+   "ok": true,
+   "t": 14.15
+  },
+  {
+   "label": "the pointer rests off the post's words: with three boot prints",
+   "ok": true,
+   "t": 14.75
+  }
+ ],
+ "errors": []
+}

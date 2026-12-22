@@ -1,0 +1,7 @@
+{
+  "family": "neckwear",
+  "params": { "shape": "bow-tie", "color": "#b8141f" },
+  "views": ["front", "three-quarter-left", "three-quarter-right"],
+  "default": "front",
+  "worn": "neck"
+}

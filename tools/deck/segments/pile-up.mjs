@@ -29,6 +29,8 @@ const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/
 /** The sheet's looks, in its segments' order of first appearance. */
 const LOOKS = /** @type {[string, string?][]} */ ([...new Map(SHEET.filter((e) => e.look).map((e) => [`${e.look} ${e.mode ?? ''}`, e.mode ? [e.look, e.mode] : [e.look]])).values()]);
 export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1] };
+/** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
+export const posts = [];
 /**
  * The scrubbing hand. `energies` are [share of the scrub's expected length, energy of tools/hype/pointer.mjs's `buzz`], past 1 for a wider and
  * faster stroke than its desperate one: it warms up, works hardest, then tires. `tempo` runs the hand's own clock slower, so the wide stroke is not

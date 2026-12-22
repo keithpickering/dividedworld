@@ -8,7 +8,7 @@
  * `{ t, op, node?, args }` in the shapes tools/deck/score-plan.mjs's header and Spec name, and `planScore` turns the score into steps.
  * The side maps hold what an event's args cannot: `buffers[id]` is `{ sha256 }` for a decoded file (its bytes are in `bytes[sha256]`,
  * base64, once however many decodes) or `{ sampleRate, encoding: 'float32-base64', channels }` for a `createBuffer`'s channels;
- * `media[id]` is `{ src }`, the element's `currentSrc` (the first it takes).
+ * `media[id]` is `{ src }`, the element's `currentSrc`.
  *
  * It implements the slice of Web Audio the mixer (engine/ui/audio/mixer.ts) touches, and nothing more. Anything the page reads or
  * writes that the recorder does not have THROWS, naming it (`score: AudioContext has no "createOscillator"`), so a mixer that grows a
@@ -28,10 +28,7 @@
  * offset; never for a loop with no stop), so the mixer's voice bookkeeping behaves as in a browser. A `createBuffer`'s channels are
  * kept the first time the buffer is used (a source starts on it, or a convolver takes it), as they stand then. An element is also
  * written down as it stood when given (its volume, and playing if it was), since no event fires for that.
- * `media[id].src` is the element's `currentSrc` at the moment it was given to `createMediaElementSource`, or, when it had none yet (the
- * browser had not settled which of its sources it takes), the first it has on a later `loadstart`, `play`, `pause`, `seeked` or `volumechange`, or when the score is read. One that never takes a source
- * stays `''`, and the render refuses it. An element whose source changes after it has one keeps the first (a `<source>` that fails and falls through
- * to the next is not followed).
+ * `media[id].src` is the element's `currentSrc` at the moment it was given to `createMediaElementSource`, or, where it had none yet, the first it takes.
  * A node connected to a node or destination of another context throws (enforced, by the context that made each).
  * Browser errors it copies: `start` twice, or `stop` before `start`, throws `InvalidStateError`; a `start` duration argument is not
  * recorded, so it throws; `decodeAudioData` without `crypto.subtle` (a page that is not a secure context) rejects, named.
@@ -177,8 +174,6 @@ function install(addAutomation, stateAt, DEFAULTS) {
     if (id === undefined || !metas.has(x) && !decoded.has(x)) throw fault(new Error('score: buffer is not one the recorder made'));
     return x;
   }
-  /* Each element given with no source yet is named again whenever the score is read, so one that settled with no event since is not lost. */
-  const unnamed = new Set();
   function makeContext() {
     const destination = strict('AudioDestinationNode', {});
     idOf.set(destination, 'destination');
@@ -265,17 +260,16 @@ function install(addAutomation, stateAt, DEFAULTS) {
         const src = mk('mediaElementSource', 'MediaElementAudioSourceNode', () => {});
         const id = idOf.get(src);
         score.media[id] = { src: el.currentSrc };
-        /* An element can be given before the browser has settled which of its sources it takes; it is named by the first it takes. */
-        const named = () => { if (!score.media[id].src && el.currentSrc) score.media[id].src = el.currentSrc; };
-        if (!el.currentSrc) unnamed.add(named);
+        /* A media element wired in as it is mounted (a dial's key press flushes that render at once) has not chosen its source yet: it is named when it has. */
+        const name = () => { if (!score.media[id].src) score.media[id].src = el.currentSrc; };
+        for (const type of ['loadstart', 'loadedmetadata', 'playing']) el.addEventListener(type, name);
         emit('media', id, ['volume', heard(el)]);
         if (!el.paused) emit('media', id, ['play', el.currentTime]);
-        el.addEventListener('loadstart', named);
-        el.addEventListener('play', () => { named(); emit('media', id, ['play', el.currentTime]); });
-        el.addEventListener('pause', () => { named(); emit('media', id, ['pause', el.currentTime]); });
-        el.addEventListener('seeked', () => { named(); emit('media', id, ['seeked', el.currentTime]); });
+        el.addEventListener('play', () => emit('media', id, ['play', el.currentTime]));
+        el.addEventListener('pause', () => emit('media', id, ['pause', el.currentTime]));
+        el.addEventListener('seeked', () => emit('media', id, ['seeked', el.currentTime]));
         /* What the element sounds at: the mixer keeps it muted until its gain is connected, and mutes it again on a stop. */
-        el.addEventListener('volumechange', () => { named(); emit('media', id, ['volume', heard(el)]); });
+        el.addEventListener('volumechange', () => emit('media', id, ['volume', heard(el)]));
         return src;
       },
       createBuffer(channels, length, rate) {
@@ -324,7 +318,7 @@ function install(addAutomation, stateAt, DEFAULTS) {
   function AudioContext() { return makeContext(); }
   root.AudioContext = AudioContext;
   root.webkitAudioContext = AudioContext;
-  const read = () => { for (const named of unnamed) named(); return score; };
+  const read = () => score;
   read.mark = () => { score.zero = now(); };
   root.__deckScore = read;
 }

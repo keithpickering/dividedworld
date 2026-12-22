@@ -710,7 +710,12 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     }
     if (videos === 'film') await stepVideos();
     for (const send of held.splice(0)) send();
-    const r = await S('HeadlessExperimental.beginFrame', { frameTimeTicks: ticks, interval: dt, noDisplayUpdates: false, ...(shoot ? { screenshot: { format: 'jpeg', quality: 96 } } : {}) });
+    /*
+     * A frame nobody films before the film starts (the loading and settling frames) asks for no display update. With the haze's WebGL canvases on the software
+     * renderer, the Hot Debate look's display update of such a frame was never acknowledged, and beginFrame never answered (#2218: it needs the smoke's canvases,
+     * and stops with them gone or WebGL off; why Chromium never acknowledges it was not found). Nothing is read from such a frame, and the page's own frame still runs.
+     */
+    const r = await S('HeadlessExperimental.beginFrame', { frameTimeTicks: ticks, interval: dt, noDisplayUpdates: !shoot && !virtual, ...(shoot ? { screenshot: { format: 'jpeg', quality: 96 } } : {}) });
     if (shoot && r.screenshotData) last = Buffer.from(r.screenshotData, 'base64');
     return last;
   }

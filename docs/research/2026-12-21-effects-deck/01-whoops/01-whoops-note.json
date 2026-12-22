@@ -1,0 +1,104 @@
+{
+ "form": {
+  "seconds": 1.87,
+  "submitScrollPx": 342
+ },
+ "boxes": {
+  "words": {
+   "x": 333.859375,
+   "y": 133.6875,
+   "w": 240.515625,
+   "h": 18
+  },
+  "ink": {
+   "x": 324,
+   "y": 125.1875,
+   "w": 987,
+   "h": 353
+  }
+ },
+ "scrub": {
+  "seconds": 11.52,
+  "readAt": 11.5
+ },
+ "id": "01-whoops",
+ "seed": "01-whoops",
+ "frames": 1673,
+ "fps": 60,
+ "length": 27.883333333333333,
+ "peak": 0.6262,
+ "wall": 488.3,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the ink lands",
+   "t": 6.317,
+   "file": ".runs/deck/stills/01-whoops-1.png"
+  },
+  {
+   "n": 2,
+   "label": "three coats",
+   "t": 9.317,
+   "file": ".runs/deck/stills/01-whoops-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the words come back",
+   "t": 26.083,
+   "file": ".runs/deck/stills/01-whoops-3.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the ink covers the post: one coat",
+   "ok": true,
+   "t": 5.317
+  },
+  {
+   "label": "the play took the id foreseen (00000000-0000-4000-8000-000000000e7a)",
+   "ok": true,
+   "t": 5.317
+  },
+  {
+   "label": "the first coat lies over the words (98% of them under ink)",
+   "ok": true,
+   "t": 6.317
+  },
+  {
+   "label": "a second coat lies over the first: the real play, landed again",
+   "ok": true,
+   "t": 6.767
+  },
+  {
+   "label": "a third coat lies over both",
+   "ok": true,
+   "t": 8.117
+  },
+  {
+   "label": "one tree of the thread after the change of seat",
+   "ok": true,
+   "t": 9.317
+  },
+  {
+   "label": "the reader sees three coats",
+   "ok": true,
+   "t": 9.367
+  },
+  {
+   "label": "the post's words are on the page",
+   "ok": true,
+   "t": 10.167
+  },
+  {
+   "label": "the words are under ink",
+   "ok": true,
+   "t": 10.167
+  },
+  {
+   "label": "the reader has scrubbed until no ink lies on any word",
+   "ok": true,
+   "t": 22.383
+  }
+ ],
+ "errors": []
+}

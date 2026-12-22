@@ -3,6 +3,8 @@
  * its fact strip. Nothing is pointed at or pressed. The sheet's entry names no look, so it is the stage's default: the house theme.
  */
 export const stage = { view: 'end' };
+/** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
+export const posts = [];
 
 const FRAMES = `[...document.querySelectorAll('canvas.kb-smoke-motion-canvas')].map((c) => c.getAttribute('data-kb-motion-frame'))`;
 

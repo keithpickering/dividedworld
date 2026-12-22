@@ -220,6 +220,11 @@ test('a hot trigger\'s reason names the post it replies to, and oldFlame names t
   assert.ok(beat.system.includes('Why you are posting: a thread on one of your beats is among the hottest today; you are replying to its most reacted post.'), 'hotOnBeat');
 });
 
+test('a chain pick says the staff have been going back and forth and the character has not been part of it', () => {
+  const system = chatterPrompt({ ...base, trigger: 'chain' }).system;
+  assert.ok(system.includes('Why you are posting: the staff have been going back and forth in this thread for a while, and you have not been part of it.'), system);
+});
+
 test('a re-aimed pick says someone spoke up, in place of the trigger\'s reason; otherwise the reason is the trigger\'s', () => {
   const why = 'Why you are posting: someone spoke up in a thread the staff have been talking in, and nobody has answered them; you are replying to their post. Answer what they said. The staff\'s own back-and-forth above is not the subject.';
   for (const trigger of ['named', 'oldFlame', 'homeTurf'] as const) {

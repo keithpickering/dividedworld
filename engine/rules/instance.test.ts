@@ -737,6 +737,14 @@ test('the pool\'s settings are checked: whole numbers, a holdback from 0 to 0.5,
   assert.match(settingsProblems({ ...settings, pool: [] } as unknown as Settings).join('\n'), /setting "pool"/);
 });
 
+test('pool.strengths.chain is optional: a whole number of at least 1 where it is set (the staff loop\'s design, section 3)', () => {
+  const run = (strengths: object) => settingsProblems({ ...settings, pool: { ...settings.pool, strengths } } as unknown as Settings).join('\n');
+  assert.equal(run(settings.pool.strengths), '', 'absent');
+  for (const chain of [1, 3, 12]) assert.equal(run({ ...settings.pool.strengths, chain }), '', `chain ${chain}`);
+  for (const chain of [0, 1.5, '5', null]) assert.match(run({ ...settings.pool.strengths, chain }), /"strengths\.chain" is not/, String(chain));
+  assert.match(run({ ...settings.pool.strengths, shouting: 5 }), /optionally chain/);
+});
+
 test('the pool\'s backoff is an object of exactly keep, above 0 and at most 1 (the staff loop\'s design, section 1)', () => {
   const run = (backoff: unknown) => settingsProblems({ ...settings, pool: { ...settings.pool, backoff } } as unknown as Settings).join('\n');
   for (const keep of [0.001, 0.5, 1]) assert.equal(run({ keep }), '', `keep ${keep}`);
