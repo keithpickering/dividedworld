@@ -248,9 +248,8 @@ function rendererDouble() {
       if (method.startsWith('Input.') && params.type !== 'mouseMoved') { inputs++; waiting.push(id); return; }
       if (method === 'Runtime.evaluate' && inputs > 0) { waiting.push(id); return; }
       if (method === 'HeadlessExperimental.beginFrame') { inputs = 0; for (const w of waiting.splice(0)) emit({ id: w, result: { result: { value: null } } }); }
-      /* The clocks' gap (freeze) is 0; every video has shown its first picture (freeze waits for it, #2279); the videos' step is null: the page holds none. */
-      const expr = params.expression ?? '';
-      const value = expr.includes('requestAnimationFrame') ? 0 : expr.includes('unshown()') ? true : null;
+      /* The clocks' gap (freeze) is 0; the videos' step is null: the page holds none. */
+      const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
       emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
       if (params.budget !== undefined) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
     },
