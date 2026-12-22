@@ -484,6 +484,20 @@ def opts():
              and all(now[n] == before[n] for n in ('model.blend', 'built.json')), out.strip()[-400:])
 
 
+def lift():
+    import materials
+
+    def stops(color):
+        ramp = next(n for n in materials.material('twill', color).node_tree.nodes if n.type == 'VALTORGB')
+        return [[round(c, 3) for c in e.color[:3]] for e in ramp.color_ramp.elements]
+
+    _, middle, lifted = stops([2.1, 0.4, 0.62])
+    case('the light stop of a color past 1 is lighter than its middle', all(a > b for a, b in zip(lifted, middle)),
+         f'{lifted} over {middle}')
+    _, _, lifted = stops([0.9, 0.4, 0.02])
+    case('the light stop of any other color stops at 1', lifted == [1.0, 0.532, 0.038], str(lifted))
+
+
 def gray():
     import sheet
     from rig import WORLD_GRAY
@@ -507,6 +521,7 @@ def main():
         tweaks()
         dress()
         opts()
+        lift()
         gray()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)

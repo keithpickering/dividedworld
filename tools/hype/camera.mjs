@@ -641,7 +641,8 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
    * moved a frame with each frame. Once the page's time is the film's, every input event is stamped with it as it is sent (CDP's `timestamp`, seconds
    * since the epoch), since an unstamped event is stamped with the wall clock: code that measures a gesture by its events' times (glitter's pickup,
    * engine/ui/shine/flakes.ts) would see moves one frame apart as a quarter second apart on a heavy page, and lift nothing. Before the freeze the
-   * page's time is the wall's, and the browser's own stamp is right.
+   * page's time is the wall's, and the browser's own stamp is right. Input made before `freeze()` and held into its frames (a key, say) is sent
+   * while `pageNow` is still unread and keeps the browser's stamp too: it lands before the film's first frame, where no gesture is measured.
    */
   let pageNow = null;
   const input = (method, params, waits = true) => {
