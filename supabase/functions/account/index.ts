@@ -5,7 +5,7 @@
  * secret key that asks Auth for a code (its CAPTCHA skips that key alone, _shared/gotrue.ts) and
  * asks the database whether an invite opens anything, a player's session for opening their
  * account, the clock, and the work handed on to run after the answer. With either key missing,
- * environment() throws before any of it, so every request fails alike.
+ * environment() throws before any of it, so every posted request fails alike.
  *
  * This guards the client that uses it. Supabase Auth's own endpoints stay reachable with the
  * public key: no login holds a password (supabase/migrations/0012_passwordless.sql), so its
