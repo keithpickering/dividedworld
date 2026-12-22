@@ -38,8 +38,8 @@ function boardWorld(...[fake, instance]: Parameters<World>) {
   const spritey = seed.character(me, 'Spritey', cls);
   const gloomba = seed.character(friend, 'Gloomba', other);
   const quoter = seed.character(bo, 'Thwomp', cls);
-  /* Faces for the player's Pipewrench and Spritey; Mrs. Hooligan has none, so those tags show a letter. */
-  seed.avatar(pipewrench, { square: STORY_FACES.gold });
+  /* Faces for the player's Mrs. Hooligan and Spritey; Pipewrench has none, so its tags show a letter in every story. */
+  seed.avatar(hooligan, { square: STORY_FACES.red });
   seed.avatar(spritey, { square: STORY_FACES.green });
   /* The card played on the post, by key, so a card added later to the instance's list changes no row. */
   const card = cardOf(instance.cards, PLAYED).key;

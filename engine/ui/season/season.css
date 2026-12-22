@@ -92,7 +92,7 @@
 }
 
 /* On the phone a line of this list is as tall as a face, so the lines stand a little apart for their edges not to touch. */
-.kb-season-names li + li {
+:where(:root[data-kb-layout='phone']) .kb-season-names li + li {
   margin-top: var(--kb-glass-space-2xs);
 }
 
