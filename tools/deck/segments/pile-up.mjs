@@ -414,8 +414,16 @@ export async function take(deck) {
     await deck.run(0.8);
     /* The front window each time, by its no-thanks line where its × is a decoy; a dodging × is pressed again where it went, a hydra's until its spawns are spent. */
     const FRONT = `[...${POST}.querySelectorAll('.dw-ad')].at(-1)`;
+    const CLOSE = `(${FRONT}).querySelector('.dw-ad-nt') ?? (${FRONT}).querySelector('.dw-ad-x')`;
+    /* A window hanging over the row's top can lie under the fold's bar, which is outside every layer: it is moved down first, by its title bar's arrow keys. */
+    const BURIED = `(() => { const b = ${CLOSE}, r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`;
     for (let i = 0; i < 80 && (await ev(ADS)) > 0; i++) {
-      await tap(`(${FRONT}).querySelector('.dw-ad-nt') ?? (${FRONT}).querySelector('.dw-ad-x')`, 0.4);
+      if (await ev(BURIED)) {
+        await ev(`(() => { const t = (${FRONT}).querySelector('.dw-ad-tb'); t.focus({ preventScroll: true }); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); })()`);
+        await deck.run(0.1);
+        continue;
+      }
+      await tap(CLOSE, 0.4);
       await deck.run(0.25);
     }
     deck.assert('every pop-up is closed', (await ev(ADS)) === 0);
@@ -433,7 +441,7 @@ export async function take(deck) {
   const INK_GONE = `(() => { const w = ${POST}.querySelector('.kb-whoops'); if (!w) return true; return (w.getAttribute('data-kb-layers') ?? '').split(' ').every((l) => l === 'clean') || window.__pileUp.paint('.kb-whoops-ink') === 0; })()`;
   const inked = await ev(`window.__pileUp.paint('.kb-whoops-ink')`);
   deck.assert(`the ink is on the post (${inked} samples)`, inked > 0);
-  deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, 22, true));
+  deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, 28, true));
   await nextLook('whoops');
   await deck.run(1.0);
   deck.still('the ink scrubbed off: the wall under it');
