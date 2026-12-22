@@ -1729,6 +1729,16 @@ function systemProblems(instance: Instance): string[] {
     if (!rosterKeys.has(k)) out.push(`firstStaff names "${k}", which is not in the roster`);
     else if (k === sys.firstBoss) out.push(`firstStaff names "${k}", who is firstBoss; the first season's Boss is not also on staff from the start`);
   }
+  if (sys.firstMembers !== undefined) {
+    const seen = new Set<string>();
+    for (const k of sys.firstMembers) {
+      if (!rosterKeys.has(k)) out.push(`firstMembers names "${k}", which is not in the roster`);
+      else if (k === sys.firstBoss) out.push(`firstMembers names "${k}", who is firstBoss; the Boss is not also a member from the start`);
+      else if (sys.firstStaff?.includes(k)) out.push(`firstMembers names "${k}", who is also in firstStaff; a persona is seated once`);
+      else if (seen.has(k)) out.push(`firstMembers names "${k}" twice`);
+      seen.add(k);
+    }
+  }
   const duties = sys.duties ?? ({} as SystemContent['duties']);
   for (const d of DUTIES) {
     const who = duties[d];
@@ -1750,6 +1760,14 @@ function systemProblems(instance: Instance): string[] {
     for (const w of sys.scrubWords) {
       if (typeof w !== 'string' || w.trim() === '') out.push('a scrubWords entry is empty; it would hit every text');
       else if (w !== w.toLowerCase()) out.push(`scrubWords entry "${w}" is not lower case; the scrubber folds the text to lower case, so it could never match`);
+    }
+  }
+  // The pitch's source line is words a player reads, with the headline's link put where `{url}` stands: one line, short, `{url}` once.
+  if (sys.pitchSourceLine !== undefined) {
+    const t = sys.pitchSourceLine;
+    const tokens = typeof t === 'string' ? t.match(/\{[^}]*\}/g) ?? [] : [];
+    if (typeof t !== 'string' || /[\r\n]/.test(t) || t.length > 80 || tokens.length !== 1 || tokens[0] !== '{url}') {
+      out.push('system.pitchSourceLine is not one line of at most 80 characters that holds {url} once and no other {...} token');
     }
   }
   // A feed is fetched by the meeting: only over https, so nothing in between reads or rewrites what the Boss is told.

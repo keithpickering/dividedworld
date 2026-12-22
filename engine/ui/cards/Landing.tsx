@@ -321,14 +321,14 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
 
   if (view === null) return null;
   const { face, place: { card }, z, floodZ } = view;
-  const placed = { left: card.left, top: card.top, '--kb-pc-w': `${card.width}px` } as CSSProperties;
+  const placed: CSSProperties = { left: card.left, top: card.top };
   return (
     <>
       {createPortal(
         <div className="kb-landing-layer" aria-hidden="true" style={{ zIndex: z }}>
           {face !== null
-            ? <Postcard ref={cardEl} face={face} size="fan" className="kb-landing-card" style={placed} />
-            : <PostcardBack ref={cardEl} size="fan" {...(ui.cardBack ?? {})} className="kb-landing-card" style={placed} />}
+            ? <Postcard ref={cardEl} face={face} size="fan" className="kb-landing-card" width={card.width} style={placed} />
+            : <PostcardBack ref={cardEl} size="fan" {...(ui.cardBack ?? {})} className="kb-landing-card" width={card.width} style={placed} />}
         </div>,
         view.row,
       )}

@@ -15,7 +15,7 @@
  *
  * The camera's score starts at the film's first frame (`markScore` straight after `freeze`). Tune It Out's clips are videos that play on
  * their own clock until the video clock exists (Task 5), so their sound is NOT placed by this proof: the take says so when the score
- * names a media element, and Task 10's proof carries it.
+ * names a media element. Task 10's proof (tools/deck/segments/proof.mjs) places it on the video clock (Task 5) and asserts it.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

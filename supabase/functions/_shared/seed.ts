@@ -181,6 +181,8 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
           arc: arcOf(p), aftermath: aftermathOf(p), holdsBack: (p.holdsBack ?? []).map((h) => ({ kind: h.kind, until: h.until })), phaseDays: phaseDaysOf(p) })),
       ],
       firstStaff: [...instance.system.firstStaff],
+      // The roster keys seated as members at seed time (0503); none when the instance gives none.
+      firstMembers: [...(instance.system.firstMembers ?? [])],
       // The first season's Boss, set on an open season that has none (0047).
       firstBoss: instance.system.firstBoss,
       // The engine's catalogs of moves and demands (0046), so SQL and TypeScript read one list. This file is the composition
