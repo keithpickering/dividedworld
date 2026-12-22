@@ -187,9 +187,9 @@ function Staged() {
            inset, so nothing runs off its edge (the owner, #2171; end.css). No other words. */
         <Page key={`view-${shown.epoch}`} surface="desktop" menu={false}><div className="kb-deck-end"><PageHead title="Divided World" eyebrow="dw.gripe" inset /></div></Page>
       ) : (
-        {/* The view and the label are siblings: their keys are in spaces of their own, or a view and a label of the same number share one and React may keep a stale view. */}
         <Frame key={`view-${shown.epoch}`}><LoadedThread thread={thread} /></Frame>
       )}
+      {/* The view and the label are siblings: their keys are in spaces of their own, or a view and a label of the same number share one and React may keep a stale view. */}
       {labeled && <Label key={`label-${labeled.take}`} card={labeled.card} phase={labeled.phase} />}
     </div>
   );
