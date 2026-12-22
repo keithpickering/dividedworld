@@ -26,7 +26,7 @@ function At({ boardId }: { readonly boardId: string }) {
 
 const settle = async () => { for (let i = 0; i < 10; i++) await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); }); };
 
-async function setup(o: { on?: boolean } = {}) {
+async function setup(o: { on?: boolean; silent?: boolean } = {}) {
   const sound = keyedSound(o);
   const fake = buildWorld();
   const me = fake.seed.account('me');
@@ -36,7 +36,7 @@ async function setup(o: { on?: boolean } = {}) {
   const start = fake.startThread.bind(fake);
   fake.startThread = async (...args) => { await new Promise<void>((resolve) => setTimeout(resolve, 30)); return start(...args); };
   const boardId = (await fake.boot()).boards.find((b) => b.slug === 'general')!.id;
-  renderIn(fake, <><NavClick isGlass={() => false} /><At boardId={boardId} /></>, { ...sound.world, path: '/b/general' });
+  renderIn(fake, <><NavClick isGlass={() => false} /><At boardId={boardId} /></>, { ...(o.silent ? { sounds: sound.world.sounds } : sound.world), path: '/b/general' });
   await screen.findByRole('button', { name: 'Start a thread' });
   await sound.unlock();
   return sound;
@@ -91,5 +91,14 @@ describe('starting a thread', () => {
     const sound = await setup({ on: false });
     await openForm();
     expect(sound.fetched).toEqual([]);
+  });
+
+  test('an instance that names no board sounds opens the form and starts the thread in silence', async () => {
+    const sound = await setup({ silent: true });
+    await openForm();
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Start thread' }));
+    await shown();
+    expect(sound.heard).toEqual([]);
   });
 });
