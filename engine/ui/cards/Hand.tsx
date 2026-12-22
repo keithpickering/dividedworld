@@ -372,7 +372,9 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const decoded = useRef(new Set<string>());
   useEffect(() => {
     if (open) return;
+    let cancel: (() => void) | null = null;
     const run = () => {
+      cancel = null;
       for (const img of list.current?.querySelectorAll<HTMLImageElement>('img.kb-postcard-art, img.kb-pack-picture') ?? []) {
         const address = img.currentSrc || img.src;
         if (!address || decoded.current.has(address)) continue;
@@ -389,13 +391,27 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
         }, () => { if (stoodIn) decoded.current.delete(address); });
       }
     };
-    if (typeof globalThis.requestIdleCallback === 'function') {
-      const cancel = globalThis.cancelIdleCallback.bind(globalThis);
-      const id = globalThis.requestIdleCallback(run, { timeout: 2000 });
-      return () => cancel(id);
-    }
-    const timer = setTimeout(run, 200);
-    return () => clearTimeout(timer);
+    /* One callback waits at a time, however many pictures load before it runs. */
+    const ask = () => {
+      if (cancel) return;
+      if (typeof globalThis.requestIdleCallback === 'function') {
+        const drop = globalThis.cancelIdleCallback.bind(globalThis);
+        const id = globalThis.requestIdleCallback(run, { timeout: 2000 });
+        cancel = () => drop(id);
+      } else {
+        const timer = setTimeout(run, 200);
+        cancel = () => clearTimeout(timer);
+      }
+    };
+    ask();
+    /* By the HTML standard an image keeps its old `currentSrc` until a newly chosen copy has loaded, so a callback that ran before then passed the image
+       over; it is looked at again when the copy lands. A load does not bubble, so it is heard on its way down. */
+    const ul = list.current;
+    ul?.addEventListener('load', ask, true);
+    return () => {
+      ul?.removeEventListener('load', ask, true);
+      cancel?.();
+    };
   }, [open, cardsSignature, board]);
   /* Measure and pose when the cards change while the sheet is open (closed, it has no layout; the opening below does it). */
   useLayoutEffect(() => {

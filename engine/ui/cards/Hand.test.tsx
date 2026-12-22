@@ -876,8 +876,9 @@ describe('the closed hand decodes its art ahead', () => {
   afterEach(() => {
     if (saved) Object.defineProperty(proto, 'decode', saved); else delete proto.decode;
     vi.unstubAllGlobals();
-    vi.useRealTimers();
+    /* The spies go first: one on a fake timer would put the fake back over the real one. */
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   /** A closed hand whose `open` and `held` the test can set. */
@@ -1013,6 +1014,33 @@ describe('the closed hand decodes its art ahead', () => {
     await switchBoard('phone');
     await runIdle();
     expect(calls).toBe(2);
+  });
+
+  test('a browser that keeps naming the old copy until the new one has loaded: the new one is decoded once it has', async () => {
+    renderIn(buildWorld(), closed());
+    const a = imgOf('a');
+    let chosen = 'a-324.webp';
+    Object.defineProperty(a, 'currentSrc', { configurable: true, get: () => chosen });
+    await runIdle();
+    await switchBoard('phone');
+    await runIdle();
+    expect(decodes).toEqual(['a-324.webp', imgOf('b').src]);
+    chosen = 'a-648.webp';
+    const before = requestIdle.mock.calls.length;
+    a.dispatchEvent(new Event('load'));
+    imgOf('b').dispatchEvent(new Event('load'));
+    expect(requestIdle.mock.calls.length, 'one callback for all that loads before it runs').toBe(before + 1);
+    await runIdle();
+    expect(decodes).toEqual(['a-324.webp', imgOf('b').src, 'a-648.webp']);
+  });
+
+  test('a picture that loads after the hand opens asks for nothing', async () => {
+    const view = host();
+    await settle();
+    await view.open(true);
+    const before = requestIdle.mock.calls.length;
+    imgOf('a').dispatchEvent(new Event('load'));
+    expect(requestIdle.mock.calls.length).toBe(before);
   });
 });
 
