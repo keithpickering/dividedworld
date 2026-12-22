@@ -190,12 +190,13 @@ describe('recropping the square', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Recrop the square from my stored portrait' }));
     await screen.findByRole('group', { name: 'Square frame' });
     await pick();
-    const height = () => portrait().style.height;
-    const before = height();
-    const shape = (way: string) => userEvent.click(screen.getByRole('button', { name: `Make the portrait ${way}` }));
-    await shape('shorter');
-    expect(height()).not.toBe(before);
-    for (const way of ['taller', 'narrower', 'wider']) await shape(way);
+    /* Each press moves its own side: narrower before wider, since a frame as wide as the picture cannot widen. */
+    const size = (side: 'width' | 'height') => Number.parseFloat(portrait().style[side]);
+    for (const [way, side, by] of [['shorter', 'height', -1], ['taller', 'height', 1], ['narrower', 'width', -1], ['wider', 'width', 1]] as const) {
+      const was = size(side);
+      await userEvent.click(screen.getByRole('button', { name: `Make the portrait ${way}` }));
+      expect(Math.sign(size(side) - was), way).toBe(by);
+    }
     expect(await click.heard()).toBe(0);
     await userEvent.click(screen.getByRole('button', { name: 'Control' }));
     expect(await click.heard()).toBe(1);
