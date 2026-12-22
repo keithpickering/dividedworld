@@ -12,8 +12,9 @@ params:
   scallops   seal only: the number of scallops (18)
   depth      seal only: how far a scallop goes in and out, as a part of the radius (0.045)
   color      the face's enamel color, "#rrggbb"
-  glow       how much of its own color the face gives off, from 0 (0): white needs it under AgX, and a yellow
-             only a little, since more washes it out
+  glow       how much of its own color the face gives off, from 0 (0): white needs it under AgX
+  bright     how many times over the face takes its color (1). A yellow at 1 is mustard under AgX, and glow pales it; one
+             of 2 is lighter, and keeps its depth toward the edge
   dome       how far the middle of the face stands above its edge (0.12); it is flat in the middle and rolls off at the
              edge, so the glaze's highlight stays clear of the lettering
   layers     what lies on the face, each a part of its own, in a list. Every layer has:
@@ -64,7 +65,7 @@ RIM = ((-0.052, -0.02), (-0.052, 0.040), (-0.040, 0.066), (-0.015, 0.082), (0.01
 
 SHAPES = ('round', 'oval', 'rounded-rect', 'seal')
 FACES = ('Anton-Regular', 'Fredoka-Bold', 'Bungee-Regular', 'BarlowCondensed-ExtraBold')
-PARAMS = {'shape', 'size', 'corner', 'scallops', 'depth', 'color', 'glow', 'dome', 'layers'}
+PARAMS = {'shape', 'size', 'corner', 'scallops', 'depth', 'color', 'glow', 'bright', 'dome', 'layers'}
 EVERY = {'name', 'type', 'color', 'ink', 'glow', 'level', 'wire'}
 LAYERS = {
     'text': {'text', 'font', 'box', 'stretch', 'bold', 'tracking', 'tilt'},
@@ -102,7 +103,7 @@ MUST = {
     'smooth': ('true or false', lambda v: isinstance(v, bool)),
     'depth': ('a number from 0 and under 1', lambda v: number(v) and 0 <= v < 1),
     'stretch': ('a number from 1', lambda v: number(v) and v >= 1),
-    'tracking': ('a number over 0', lambda v: over(v, 0)),
+    **{key: ('a number over 0', lambda v: over(v, 0)) for key in ('tracking', 'bright')},
     'tilt': ('a number', number),
     **{key: ('a number from 0', lambda v: number(v) and v >= 0) for key in ('corner', 'glow', 'dome', 'level', 'wire', 'bold')},
 }
@@ -545,6 +546,8 @@ def build(params, kit):
         return made[kind, color, glow]
 
     skin = kit.materials.material('enamel', params['color'], name='face')
+    for stop in next(n for n in skin.node_tree.nodes if n.type == 'VALTORGB').color_ramp.elements:
+        stop.color = (*(c * params.get('bright', 1) for c in stop.color[:3]), 1.0)
     if params.get('glow'):
         glowing(skin, params['glow'])
     plain = outline({**params, 'depth': 0.0}) if params['shape'] == 'seal' else None

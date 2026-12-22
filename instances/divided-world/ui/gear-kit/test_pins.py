@@ -51,6 +51,14 @@ def refused(name, params, *words):
     case(f'{name} stops the build, naming it', made is None and all(w in why for w in words), why or 'it was built')
 
 
+def stops(made):
+    """Every number of the face's Color Ramp, or none where the face was not built."""
+    if not made:
+        return []
+    ramp = next(n for n in made['face'].data.materials[0].node_tree.nodes if n.type == 'VALTORGB')
+    return [c for e in ramp.color_ramp.elements for c in e.color[:3]]
+
+
 def word(**changes):
     return {**PIN, 'layers': [{**WORD, **changes}]}
 
@@ -100,6 +108,12 @@ def main():
     for key, least in (('stretch', 0.5), ('level', -5), ('wire', -0.02), ('glow', -1), ('bold', -0.01), ('tracking', 0)):
         refused(f'a {key} of {least}', word(**{key: least}), 'word', key)
     refused('a level that is not finite', word(level=float('nan')), 'word', 'level')
+    refused('a bright of 0', {**PIN, 'bright': 0}, 'bright')
+    refused('a bright that is no number', {**PIN, 'bright': 'a'}, 'bright')
+    refused('a bright that is a layer\'s', word(bright=2), 'word', 'bright')
+    plain, lit = (stops(built({**PIN, **more})[0]) for more in ({}, {'bright': 2}))
+    case('a bright face has every stop of its color that many times over',
+         plain and len(plain) == len(lit) and all(abs(2 * p - q) < 1e-5 for p, q in zip(plain, lit)), f'{plain} and {lit}')
     refused('a dome of -1', {**PIN, 'dome': -1}, 'dome')
     refused('a depth of 1', {**PIN, 'shape': 'seal', 'depth': 1}, 'depth')
     refused('a corner of -1', {**PIN, 'shape': 'rounded-rect', 'corner': -1}, 'corner')

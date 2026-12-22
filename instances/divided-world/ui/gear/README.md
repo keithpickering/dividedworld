@@ -296,7 +296,7 @@ the views that show the right ear it is worn on.
 
 The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
 `first-pin`, each with its color variants, and worn on nothing. The pink and blue smileys turn from `smiley-pin-green`,
-which has a model of its own, since the plain one's yellow takes less glow than they do. Everything on a pin's face is in
+which has a model of its own, since the plain one's yellow is made its own way (`bright`). Everything on a pin's face is in
 its `spec.json`, so a new slogan needs no new script: a folder with a spec and a `rig.json`, a row in `gear.ts` and its
 pictures in `licenses.json`. Keep a slogan to a few short words: worn at the Button's usual size, a pin is about 40 pixels
 wide in a postbit.
