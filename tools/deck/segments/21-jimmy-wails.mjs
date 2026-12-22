@@ -78,11 +78,13 @@ export async function take(deck) {
   if (deck.note.unlabeledAt === undefined) await unlabel();
 
   /* --- the carousel turns --------------------------------------------------------------------------------------------------------------------------------- */
-  /* The page comes up so the banner, its controls and the drive's amounts are all in the window. */
-  const box = await cam.evaluate(`(() => { const r = ${post}.querySelector('.dw-jw').getBoundingClientRect(); const d = ${post}.querySelector('.dw-jw-drive').getBoundingClientRect(); return { top: r.top, bottom: d.bottom, from: document.scrollingElement.scrollTop, h: innerHeight }; })()`);
+  /* The page comes up so the banner, its controls and the drive's give buttons are all in the window, clear of the HUD over its foot. */
+  const HUD_TOP = `(document.querySelector('section[aria-label="Game HUD"]')?.getBoundingClientRect().top ?? innerHeight)`;
+  const box = await cam.evaluate(`(() => { const r = ${post}.querySelector('.dw-jw').getBoundingClientRect(); const g = ${post}.querySelector('.dw-jw-give').getBoundingClientRect(); return { top: r.top, bottom: g.bottom, from: document.scrollingElement.scrollTop, h: innerHeight, hud: ${HUD_TOP} }; })()`);
   deck.note.layout = box;
-  const down = Math.max(0, Math.min(box.top - 70, box.bottom - (box.h - 130)));
+  const down = Math.max(0, Math.min(box.top - 70, box.bottom - (box.hud - 24)));
   await deck.run(0.5, (t) => cam.evaluate(`document.scrollingElement.scrollTop = ${box.from} + ${down} * ${((u) => u * u * (3 - 2 * u))(Math.min(1, (t + 1 / 60) / 0.5))}`));
+  await deck.check('the give buttons sit clear of the HUD', `${post}.querySelector('.dw-jw-give').getBoundingClientRect().bottom <= ${HUD_TOP}`);
   deck.still('three appeals, one drive: 1 of 3');
   const count = () => cam.evaluate(`${post}.querySelector('.dw-jw-count').textContent`);
   let next = await centerOf('[aria-label="Next appeal"]');

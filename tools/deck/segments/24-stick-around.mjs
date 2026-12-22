@@ -5,9 +5,9 @@
  *   3. the reader breaks free with a hard scroll: the wheel, turned hard past the post's end, fills the bar until it is full.
  * The sheet's beat has one play, through the form: where the world holds a real play of the card on the post, the take stops and says so, since how a
  * real play fits is the owner's question.
- * THE SHEET'S "SENTENCE PICKED" IS NOT FILMED: Stick Around has no settings in the play form (its CardUi has no `ConfigForm`), so no sentence can be
- * picked there. The play carries the rules' own sentence, which the reader's view shows. The take asserts the form offers no field for it, so that a
- * form that gains one turns this take red rather than leaving the pick unfilmed.
+ * The card's own sentence: Stick Around has no settings in the play form (its CardUi has no `ConfigForm`), so a player picks no sentence, and the
+ * play carries the rules' default, which the reader's view shows. The owner kept it so and the sheet's beat says it (#2269). The take asserts the
+ * form offers no field for a sentence, so that a form that gains one turns this take red rather than leaving the pick unfilmed.
  *
  * A stage trick, at the seat change only: the page pulls a reader in as soon as a held post rests on screen, which the redraw under the cut would do
  * unseen. A finger held down stops that (stick-around/takeover.ts), so the page is told of one (`touchstart` on the window) until the film resumes.

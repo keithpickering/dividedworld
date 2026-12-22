@@ -7,9 +7,10 @@
  "unlabeledAt": 3.65,
  "layout": {
   "top": 161.09375,
-  "bottom": 697.453125,
+  "bottom": 636.703125,
   "from": 221,
-  "h": 810
+  "h": 810,
+  "hud": 598
  },
  "id": "21-jimmy-wails",
  "seed": "21-jimmy-wails",
@@ -17,7 +18,7 @@
  "fps": 60,
  "length": 9.233333333333333,
  "peak": 0.5935,
- "wall": 115.2,
+ "wall": 101.2,
  "stills": [
   {
    "n": 1,
@@ -65,6 +66,11 @@
    "label": "the three banners are three photographs (3 of 3)",
    "ok": true,
    "t": 4.133
+  },
+  {
+   "label": "the give buttons sit clear of the HUD",
+   "ok": true,
+   "t": 4.633
   },
   {
    "label": "the carousel turned to 2 of 3 (2 of 3)",
