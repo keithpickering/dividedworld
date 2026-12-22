@@ -5,7 +5,7 @@
 -- and the views' dependents.
 --
 -- log_page, copied whole from 0485_trade_reads.sql: its report rows also select verdict_act and visit_opened, and its appeal rows ruling_act. 0422 gave the views the answers' ids, but log_page never
--- selected them, so the log's "Spin thread" button had nothing to read. Nothing else of the function changes, and create or replace keeps its grants.
+-- selected them, so the log's "Spin thread" button was all but never drawn. Nothing else of the function changes, and create or replace keeps its grants.
 
 -- ------------------------------------------------------------------------------------------------------------ 1. my_reports ----
 create or replace view my_reports as
