@@ -30,6 +30,6 @@ test('bigHand signs in a player who holds the last four cards of each type and f
   const fake = buildWorld({}, instance);
   bigHand(fake, instance);
   const held = await fake.myCards();
-  /* The five sweet cards with no play are Moves: the first of them, `a`, is left out. */
+  /* The five sweet Moves are `a`, `c`, `e`, `f` and `g` (a card with no play is a Move): the first of them, `a`, is left out. */
   expect(Object.fromEntries(held.map((c) => [c.card, c.held]))).toEqual({ b: 1, c: 2, d: 3, e: 1, f: 2, g: 3, h: 1 });
 });
