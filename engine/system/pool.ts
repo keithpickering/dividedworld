@@ -1,9 +1,10 @@
 /**
- * The posting pool's daily pick (the staff roster design, sections 4 to 6; its plan, Task 9), in plain code. Three steps, none of
- * them a model's (the back-off between the first two is the staff loop's):
+ * The posting pool's daily pick (the staff roster design, sections 4 to 6; its plan, Task 9), in plain code. The steps, none of
+ * them a model's (the back-off and the joiners after the first are the staff loop's):
  *
  *   candidates(signals, roster, memories, phase, ctx)   who has a reason to post today, and about what
  *   backOff(candidates, chains, keep, day)              a reason that quotes a long run of staff posts is kept by odds, re-aimed or left out
+ *   joiners(chains, roster, ctx, keep, day)             a long run of staff posts is by odds a reason for a persona outside it to post there
  *   priority(tally)                                      how loudly the crowd answers a persona's posts
  *   pick(candidates, priorities, allowance, ...)         who posts, at most once each, up to the day's allowance
  *
@@ -18,12 +19,14 @@ import type { PoolSettings, Persona, Settings } from '../rules/types.ts';
 import type { Memory } from './memory.ts';
 import { phaseAt, type SeasonSpan } from './phases.ts';
 
-/** The design's eight triggers (section 6), a fixed list: adding one is engine work in a plan. */
-export const TRIGGERS = ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat'] as const;
+/** The design's eight triggers (section 6) and the staff loop's `chain` (its design, section 3), a fixed list: adding one is engine work in a plan. */
+export const TRIGGERS = ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat', 'chain'] as const;
 export type PoolTrigger = (typeof TRIGGERS)[number];
+/** The triggers an instance's settings must give a strength. `chain` is the one they need not: without it the engine's `CHAIN_STRENGTH` scores it. */
+export type SettingTrigger = Exclude<PoolTrigger, 'chain'>;
 
 /** The engine's default strengths: the first five outrank the last three. An instance's settings may carry any whole number from 1. */
-export const DEFAULT_STRENGTHS: Readonly<Record<PoolTrigger, number>> = Object.freeze({
+export const DEFAULT_STRENGTHS: Readonly<Record<SettingTrigger, number>> = Object.freeze({
   named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2,
 });
 
@@ -326,7 +329,7 @@ export interface BackedOff { readonly staff: string; readonly thread: string; re
  * persona takes a re-aim at a post once, and where several personas would re-aim at the same post the one with the lowest seeded draw keeps it. The rest are left out.
  *
  * Left alone: a reason with no post to quote, a post with no chain or a chain of depth 0, a spin off The System's board (`mustSpin`: it opens a thread and answers
- * nothing) and a `chain` trigger (the pull on a core outside a chain is itself the reason; the trigger is the staff loop's Task 4, so it is read as a string here).
+ * nothing) and a `chain` trigger (the pull on a core outside a chain is itself the reason).
  * Returns the candidates in the order given, kept as they are, changed into a re-aim or left out, and a record of each persona and thread backed off. Pure.
  */
 export function backOff(
@@ -348,7 +351,7 @@ export function backOff(
   type Slot = { readonly c: Candidate; readonly depth?: number; readonly reaim?: string | null };
   const slots: Slot[] = cands.map((c) => {
     const chain = c.quoting === null ? undefined : byAct.get(c.quoting);
-    if (chain === undefined || chain.depth < 1 || c.mustSpin || (c.trigger as string) === 'chain') return { c };
+    if (chain === undefined || chain.depth < 1 || c.mustSpin || c.trigger === 'chain') return { c };
     if (drawFor(c.staff, c.thread) < keepOdds(chain.depth, keep)) return { c };
     return { c, depth: chain.depth, reaim: chain.reaim };
   });
@@ -377,6 +380,47 @@ export function backOff(
     }
   }
   return { kept, backedOff: [...back.values()] };
+}
+
+/* ------------------------------------------------------------------------------------------------------------ joiners ---- */
+
+/** A `chain` candidate's strength where the settings give it none (the staff loop's design, section 3): the engine's default for a strong reason. */
+export const CHAIN_STRENGTH = 5;
+
+/**
+ * The odds a chain of depth `depth` pulls a persona outside it: one less the odds that the run would have gone on a post sooner (`keepOdds(depth - 1, keep)`),
+ * so they rise as the chain deepens, and are 0 below depth 2 and with a `keep` of 1.
+ */
+export function joinOdds(depth: number, keep: number): number {
+  return depth < 2 ? 0 : 1 - keepOdds(depth - 1, keep);
+}
+
+/**
+ * The pull on a persona outside a chain (the staff loop's design, section 3): for each thread among the chains, off The System's board, its deepest chain (a tie
+ * to the lower `act`) is by `joinOdds` a `chain` reason to post there for each persona in a posting office who is not one of its authors and is not locked out of
+ * the thread. No persona is marked for it. The draw is seeded on the day, the persona and the thread alone, so a rerun decides the same and the chains' order does not
+ * matter, and a persona gets at most one a thread. The chains are the ones the caller has in hand (those of the posts the day's candidates quote). Pure.
+ */
+export function joiners(chains: readonly Chain[], roster: readonly Persona[], ctx: PoolContext, keep: number, day: string): Candidate[] {
+  const deepest = new Map<string, Chain>();
+  for (const c of chains) {
+    const held = deepest.get(c.thread);
+    if (held === undefined || c.depth > held.depth || (c.depth === held.depth && byUnit(c.act, held.act) < 0)) deepest.set(c.thread, c);
+  }
+  const locked = new Set(ctx.lockouts.map((l) => JSON.stringify([l.staff, l.thread])));
+  const out: Candidate[] = [];
+  for (const [thread, chain] of [...deepest].sort((a, b) => byUnit(a[0], b[0]))) {
+    if (ctx.systemThreads?.has(thread)) continue;
+    const odds = joinOdds(chain.depth, keep);
+    for (const { key: staff } of roster) {
+      const office = ctx.offices[staff];
+      if (!(POSTING_OFFICES as readonly string[]).includes(office ?? '') || chain.authors.includes(staff)) continue;
+      if (locked.has(JSON.stringify([ctx.characters[staff], thread]))) continue;
+      if (seededRng(`kayfabb-join:${day}:${staff}:${thread}`)() >= odds) continue;
+      out.push({ staff, office: office as PostingOffice, trigger: 'chain', thread, quoting: chain.act, act: chain.act, subject: null, mustSpin: false });
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------------------------------------------------- pick ---- */
@@ -429,7 +473,7 @@ export function pick(
     || byUnit(key(a.subject), key(b.subject)));
   const scored = ordered.map((c) => {
     const p = priorityOf[c.staff];
-    return { c, tie: rng(), isNew: p === undefined ? true : p.isNew, score: (pool.strengths[c.trigger] ?? 0) * Math.max(p?.value ?? 0, PRIORITY_FLOOR) };
+    return { c, tie: rng(), isNew: p === undefined ? true : p.isNew, score: (c.trigger === 'chain' ? pool.strengths.chain ?? CHAIN_STRENGTH : pool.strengths[c.trigger] ?? 0) * Math.max(p?.value ?? 0, PRIORITY_FLOOR) };
   });
   const better = (a: (typeof scored)[number], b: (typeof scored)[number]) => b.score - a.score || b.tie - a.tie;
   // The picks of the candidates still in the running, each with the tie drawn for it above.

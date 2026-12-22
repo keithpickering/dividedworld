@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Persona } from '../rules/types.ts';
 import type { Memory } from './memory.ts';
 import {
-  DEFAULT_STRENGTHS, NEW_POSTS_BELOW, TRIGGERS, allowance, backOff, candidates, dayRng, keepOdds, pick, placePick, priorities, priority, seededRng,
+  CHAIN_STRENGTH, DEFAULT_STRENGTHS, NEW_POSTS_BELOW, TRIGGERS, allowance, backOff, candidates, dayRng, joinOdds, joiners, keepOdds, pick, placePick, priorities, priority, seededRng,
   type Candidate, type Chain, type PoolContext, type PoolPhase, type PoolSignals, type PoolPickSettings,
 } from './pool.ts';
 
@@ -31,8 +31,9 @@ const POOL: PoolPickSettings = { strengths: DEFAULT_STRENGTHS, holdback: 0.2 };
 
 /* -------------------------------------------------------------------------------------------------- the triggers ---- */
 
-test('the triggers are the design\'s eight, and the defaults put the first five above the last three', () => {
-  assert.deepEqual([...TRIGGERS], ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat']);
+test('the triggers are the design\'s eight and the chain, and the defaults put the first five above the last three; the chain has no default in the settings', () => {
+  assert.deepEqual([...TRIGGERS], ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame', 'homeTurf', 'seasonTurn', 'hotOnBeat', 'chain']);
+  assert.equal('chain' in DEFAULT_STRENGTHS, false);
   for (const t of ['named', 'quoted', 'legacy', 'successorStumbles', 'oldFlame'] as const) assert.equal(DEFAULT_STRENGTHS[t], 5, t);
   for (const t of ['homeTurf', 'seasonTurn', 'hotOnBeat'] as const) assert.equal(DEFAULT_STRENGTHS[t], 2, t);
 });
@@ -526,4 +527,43 @@ test('pick: a re-aimed pick always replies: the thread start goes to the next pi
   assert.deepEqual(starts([top, bcand('b', 'U', 'Q', { mustSpin: true })], 2), [['a', false], ['b', true]]);
   // And it is still dropped where a pick above it takes the start.
   assert.deepEqual(starts([top, bcand('b', 'U', 'Q'), bcand('c', 'V', 'R', { mustSpin: true })], 3), [['a', false], ['b', true]]);
+});
+
+// The pull on a core outside a chain (the staff loop's design, section 3).
+
+const jchain = (act: string, depth: number, o: Partial<Chain> = {}): Chain => ({ act, thread: 'T', depth, authors: ['mem1'], reaim: null, ...o });
+const JKEEP = 1e-9;
+
+test('joinOdds: 0 below depth 2 and with keep 1, else one less the odds of the depth below', () => {
+  assert.equal(joinOdds(1, 0), 0);
+  assert.equal(joinOdds(5, 1), 0);
+  assert.equal(joinOdds(2, 0.5), 0.5);
+  assert.equal(joinOdds(3, 0.5), 0.75);
+});
+
+test('joiners: a deep chain pulls the posting personas outside it, not its authors, the locked out, the benched or waiting', () => {
+  const out = joiners([jchain('A', 3)], ROSTER, { ...CTX, lockouts: [{ staff: 'c-old', thread: 'T' }] }, JKEEP, '2026-11-04');
+  assert.deepEqual(out.map((c) => c.staff).sort(), ['boss1', 'fresh', 'mod1']);
+  assert.deepEqual(out.find((c) => c.staff === 'mod1'), { staff: 'mod1', office: 'mod', trigger: 'chain', thread: 'T', quoting: 'A', act: 'A', subject: null, mustSpin: false });
+});
+
+test('joiners: none on The System\'s board', () => {
+  assert.deepEqual(joiners([jchain('A', 3)], ROSTER, { ...CTX, systemThreads: new Set(['T']) }, JKEEP, '2026-11-04'), []);
+  assert.equal(joiners([jchain('A', 3)], ROSTER, CTX, JKEEP, '2026-11-04').length > 0, true);
+});
+
+test('joiners: one candidate a persona a thread, on the deepest chain, whatever order the chains arrive in', () => {
+  const chains = [jchain('b', 3), jchain('a', 3), jchain('c', 2), jchain('z', 4, { thread: 'U' })];
+  const out = joiners(chains, ROSTER, CTX, JKEEP, '2026-11-04');
+  assert.equal(new Set(out.map((c) => `${c.staff}|${c.thread}`)).size, out.length);
+  assert.deepEqual([...new Set(out.map((c) => `${c.thread}:${c.quoting}`))].sort(), ['T:a', 'U:z']);
+  assert.deepEqual(joiners([...chains].reverse(), ROSTER, CTX, JKEEP, '2026-11-04'), out);
+});
+
+test('pick scores a chain candidate by the settings\' strength, and by CHAIN_STRENGTH without one', () => {
+  assert.equal(CHAIN_STRENGTH, 5);
+  const day = (chain: number | undefined) => pick([bcand('a', 'T', 'X', { trigger: 'chain' }), bcand('b', 'U', 'Y', { trigger: 'homeTurf' })], {}, 1, 0, dayRng('2026-11-04'),
+    { strengths: { ...DEFAULT_STRENGTHS, homeTurf: 4, ...(chain === undefined ? {} : { chain }) }, holdback: 0 }).picks.map((p) => p.staff);
+  assert.deepEqual(day(undefined), ['a']);
+  assert.deepEqual(day(3), ['b']);
 });

@@ -468,7 +468,9 @@ test('a day with three picks writes three posts, one card, the notes and three s
 });
 
 // A chain so deep that a keep of 0.000001 backs off every reason to quote it, whatever the draw.
-const DEEP = [[Q1, T1], [Q2, T2], [Q3, T3]].map(([act, thread]) => ({ act: act!, thread: thread!, depth: 12, authors: [SIGH], reaim: null }));
+// Every posting persona is among its authors, so the chain pulls no one in (`joiners`) and only the back-off shows.
+const EVERYONE = [SIGH, CLERK, MON, HYPE];
+const DEEP = [[Q1, T1], [Q2, T2], [Q3, T3]].map(([act, thread]) => ({ act: act!, thread: thread!, depth: 12, authors: EVERYONE, reaim: null }));
 const keepLeast = { pool: { threadsWeekly: 0, backoff: { keep: 0.000001 } } };
 
 test('the first round asks pool_chains once for the quoted posts, backs off before the pick, and lists what was backed off', async () => {
@@ -485,6 +487,17 @@ test('the first round asks pool_chains once for the quoted posts, backs off befo
   assert.deepEqual(none.backedOff, [], 'empty when nothing was');
 });
 
+test('a deep chain keeps a chain pick for a persona outside it, and none for an author of it', async () => {
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [SIGH, MON], reaim: null }] });
+  await run(d, fakeModels(normal));
+  const picks = d.of('keep_pick').map((a) => a.pick as { staff: string; trigger: string; thread: string; quoting: string });
+  assert.ok(picks.length > 0);
+  for (const p of picks) {
+    assert.deepEqual([p.trigger, p.thread, p.quoting], ['chain', T1, Q1]);
+    assert.ok([CLERK, HYPE].includes(p.staff), p.staff);
+  }
+});
+
 test('no candidate quoting a post asks no chains', async () => {
   const d = fakeDb({ noThread: [SIGH, CLERK, MON] });
   await run(d, fakeModels(normal));
@@ -499,7 +512,7 @@ test('a pool_chains error is thrown and keeps no pick', async () => {
 
 test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting the re-aim', async () => {
   const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
-  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: EVERYONE, reaim: R }] });
   const m = fakeModels(normal);
   await run(d, m);
   assert.equal(d.state.kept[0]!.pick.reaimed, true);
@@ -509,7 +522,7 @@ test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting th
 
 test('with the week\'s thread start left, a re-aimed pick is still written as a reply quoting the player\'s post', async () => {
   const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
-  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: EVERYONE, reaim: R }] });
   const out = await run(d, fakeModels(normal));
   assert.ok(out.status === 'ok');
   assert.equal(d.count('write_staff_spin'), 0, 'never spun off the player\'s post');

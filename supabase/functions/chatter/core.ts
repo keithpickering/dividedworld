@@ -110,7 +110,7 @@ import { READ_WINDOW } from '../../../engine/system/read.ts';
 import { pacer, planTurns, roundShare, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import {
   allowance,
-  backOff,
+  backOff, joiners,
   candidates,
   dayOf,
   dayRng,
@@ -434,7 +434,7 @@ interface Keeping {
   readonly already: ReadonlySet<string>;
 }
 
-/** The daily path as ever it ran (the signals, `candidates`, `backOff` over their chains, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
+/** The daily path as ever it ran (the signals, `candidates`, `backOff` over their chains and `joiners` from them, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
 async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: string[]; backedOff: readonly BackedOff[] }> {
   const { db, tuned, context, roster, slotAt, day, todays, threadsLeft } = k;
   const settings = tuned.settings;
@@ -456,12 +456,15 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
   // Which of the signals' threads are on The System's board, which takes no reply: asked once for all of them.
   const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
   const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
-  const cands = candidates(signals, roster, memories, phase, { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads });
+  const ctx = { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads };
+  const cands = candidates(signals, roster, memories, phase, ctx);
   // How deep in staff replies each quoted post sits, asked once for the day's candidates; a persona's reason to join a long run is backed off before the pick.
   const quoted = [...new Set(cands.map((c) => c.quoting).filter((q): q is string => q !== null))];
   const chains = quoted.length ? await db.rpc<Chain[]>('pool_chains', { acts: quoted }) : [];
   const backed = backOff(cands, chains, settings.pool.backoff.keep, day);
-  const picked = pick(backed.kept, priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
+  // The same chains pull a persona outside them into their threads, after the back-off, which leaves those reasons be.
+  const joined = joiners(chains, roster, ctx, settings.pool.backoff.keep, day);
+  const picked = pick([...backed.kept, ...joined], priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
   const records: PickRecord[] = [];
   const kept: string[] = [];
   // The picks already kept for the day (a first round redone in a later slot, whose signal window has shifted) count toward the day's allowance and are not kept again.
