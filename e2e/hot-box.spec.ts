@@ -220,6 +220,14 @@ const clearRun = (page: Page, x: number, y: number, axis: 'x' | 'y', stride = 2)
   return reach(1) + reach(-1);
 }, [x, y, axis, stride, fogAlpha(1) * 255] as const);
 
+/**
+ * Waits for the fog to stand over a point on a frozen page, moving the clock a frame at each look: a tile is painted in the frame that follows it, and a page whose clock was paused before that frame
+ * runs none by itself, so a look alone reads bare canvas for as long as it waits (#920).
+ */
+async function fogStands(page: Page, x: number, y: number): Promise<void> {
+  await expect.poll(async () => { const a = await alphaAt(page, x, y); if (!(a >= (fogAlpha(1) - 0.06) * 255)) await run(page, 16); return a; }, `the fog stands at ${x.toFixed(0)}, ${y.toFixed(0)}`).toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
+}
+
 /** Moves the mouse along a row in `steps` equal moves, each followed by `every` ms of the page's clock. Returns the last point. */
 async function sweepRow(page: Page, from: number, to: number, y: number, steps: number, every: number) {
   await page.mouse.move(from, y);
@@ -1036,11 +1044,11 @@ test.describe('at a phone\'s width', () => {
   test('a tap in the left padding, outside the words, opens a clearing there', async ({ page }) => {
     await open(page, 'fresh-light', { frozen: true });
     const p = (await offWords(page))['left padding']!;
-    await expect.poll(() => alphaAt(page, p.x, p.y)).toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
+    await fogStands(page, p.x, p.y);
     expect(await page.evaluate(([x, y]) => { const hit = document.elementFromPoint(x!, y!); return hit?.closest('.kb-act-main') ? 'area' : `${hit?.tagName}.${hit?.className}`; }, [p.x, p.y] as const), 'the point is in the area').toBe('area');
     /* The left padding, not the strip below the words: that is 7px at a phone's width, beside the post's buttons, and touch targeting hands a tap there to them. */
     await page.touchscreen.tap(p.x, p.y);
-    await run(page, 100);
+    await run(page, OPEN_MS);
     await expect.poll(() => alphaAt(page, p.x, p.y)).toBeLessThanOrEqual(2);
   });
 
@@ -1049,9 +1057,9 @@ test.describe('at a phone\'s width', () => {
     /* A phone's lines are short: a point in the middle of the first. */
     const [first] = await lines(page);
     const x = first!.x + first!.w / 2, y = first!.y + first!.h / 2;
-    await expect.poll(() => alphaAt(page, x, y)).toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
+    await fogStands(page, x, y);
     await page.touchscreen.tap(x, y);
-    await run(page, 100);
+    await run(page, OPEN_MS);
     await expect.poll(() => alphaAt(page, x, y)).toBeLessThanOrEqual(2);
     await run(page, SMOKE.touchHold - 600);
     await expect.poll(() => alphaAt(page, x, y), 'a touched clearing holds before it starts to close').toBeLessThanOrEqual(2);
@@ -1070,6 +1078,7 @@ test.describe('at a phone\'s width', () => {
     const mid = (x0 + x1) / 2;
     expect(mid - x0, 'the drag is long enough for a point beyond the start clearing').toBeGreaterThan(clear);
     expect(x1 - mid, 'and beyond the end clearing').toBeGreaterThan(clear);
+    await fogStands(page, mid, y);
     const rest = await alphaAt(page, mid, y);
     expect(rest, 'fog at rest on the path').toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
     const cdp = await page.context().newCDPSession(page);

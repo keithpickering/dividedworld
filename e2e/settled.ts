@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { LOADING_MARK } from '../engine/ui/cards/settling.ts';
 import { STORY_BUSY, STORY_FAILED, STORY_LIFT } from '../engine/ui/story-moves.ts';
 
 /**
@@ -23,6 +24,15 @@ export async function storyMovesDone(page: Page, { lift = true }: { readonly lif
  */
 export async function smokeDrawn(page: Page): Promise<void> {
   await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
+}
+
+/**
+ * Waits until the page has at least one `css` and no post is still waiting for a card's code (`data-kb-loading`, engine/ui/cards/settling.ts). Each post waits for its effect's code
+ * behind a boundary of its own, and the boundaries do not all draw at once, so on a busy machine the second post's effect can be on the page some hundred ms before the first's: a spec that scrolled to the first host it found was then reading another, off screen,
+ * which never drew.
+ */
+export async function effectsLoaded(page: Page, css: string): Promise<void> {
+  await page.waitForFunction(([want, loading]) => document.querySelector(want!) !== null && document.querySelector(`[${loading!}]`) === null, [css, LOADING_MARK] as const, { timeout: 30_000 });
 }
 
 /**
