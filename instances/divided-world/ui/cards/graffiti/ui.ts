@@ -4,6 +4,8 @@ import type { CardUi, ComposeProps } from '../../../../../engine/ui/cards/types.
 import { LOG_DRAW as GRAFFITI_LOG_DRAW, LOG_WASH as GRAFFITI_LOG_WASH, describeDraw as describeGraffitiDraw } from '../../../cards/graffiti/words.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import graffitiCanvas from './art.webp?url';
+import graffitiCanvas324 from './art-324.webp?url';
+import graffitiCanvas648 from './art-648.webp?url';
 import graffitiMark from './mark.svg?url';
 import graffitiArt from './art.json';
 
@@ -33,7 +35,7 @@ export const ui: CardUi = {
   sounds: [
     'sponge.drag', 'sponge.pops', 'sponge.drips',
   ],
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, canvasSet: [{ src: graffitiCanvas324, width: 324 }, { src: graffitiCanvas648, width: 648 }], mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
   summary: 'Turns a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
   status: 'A wall anyone can tag',
   cue: { words: 'Tag the wall, or scrub it!', gesture: 'scrub' },

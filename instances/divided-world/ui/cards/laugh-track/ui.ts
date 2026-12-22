@@ -5,6 +5,8 @@ import { CUES } from '../../../cards/laugh-track.ts';
 import { ConfigForm as LaughTrackConfigForm } from '../../laugh-track/ConfigForm.tsx';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import laughTrackCanvas from './art.webp?url';
+import laughTrackCanvas324 from './art-324.webp?url';
+import laughTrackCanvas648 from './art-648.webp?url';
 import laughTrackMark from './mark.svg?url';
 import laughTrackArt from './art.json';
 import { orbs } from '../words.ts';
@@ -24,7 +26,7 @@ const LaughTrackEffect = lazy(() => import('../../laugh-track/Effect.tsx').then(
  */
 export const ui: CardUi = {
   key: 'laugh-track',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: laughTrackCanvas, mark: laughTrackMark, credit: laughTrackArt.credit, tagline: 'Give a post a studio audience.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: laughTrackCanvas, canvasSet: [{ src: laughTrackCanvas324, width: 324 }, { src: laughTrackCanvas648, width: 648 }], mark: laughTrackMark, credit: laughTrackArt.credit, tagline: 'Give a post a studio audience.' },
   summary: () => `Cues a studio audience to laugh, cheer or boo at up to ${countWords(CUES.most)} phrases in a post.`,
   status: 'A studio audience on cue',
   Effect: LaughTrackEffect,

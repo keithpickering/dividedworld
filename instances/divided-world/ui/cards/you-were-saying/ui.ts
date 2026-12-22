@@ -5,6 +5,8 @@ import { ConfigForm as YouWereSayingConfigForm } from '../../../cards/you-were-s
 import { mostSteps, youWereSaying } from '../../../cards/you-were-saying.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import youWereSayingCanvas from './art.webp?url';
+import youWereSayingCanvas324 from './art-324.webp?url';
+import youWereSayingCanvas648 from './art-648.webp?url';
 import youWereSayingMark from './mark.svg?url';
 import youWereSayingArt from './art.json';
 import { orbs } from '../words.ts';
@@ -21,7 +23,7 @@ const YouWereSayingEffect = lazy(() => import('../../../cards/you-were-saying/Ef
  */
 export const ui: CardUi = {
   key: 'you-were-saying',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: youWereSayingCanvas, mark: youWereSayingMark, credit: youWereSayingArt.credit, tagline: 'Let an old chatbot keep going.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: youWereSayingCanvas, canvasSet: [{ src: youWereSayingCanvas324, width: 324 }, { src: youWereSayingCanvas648, width: 648 }], mark: youWereSayingMark, credit: youWereSayingArt.credit, tagline: 'Let an old chatbot keep going.' },
   summary: 'Hands a post to a chatbot from 2021, which keeps writing after the author stops.',
   /* Up to the rules' `stack` chain on a post, each continuing the last. */
   status: (plays) => `Typing on, ${Math.min(plays.length, youWereSaying.stack!)} of ${youWereSaying.stack} chained`,

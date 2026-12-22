@@ -2,13 +2,15 @@
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { classClown } from '../../../cards/class-clown.ts';
 import classClownCanvas from './art.webp?url';
+import classClownCanvas324 from './art-324.webp?url';
+import classClownCanvas648 from './art-648.webp?url';
 import classClownMark from './mark.svg?url';
 import classClownArt from './art.json';
 import { earnWords, spanWords, FIRST_REACTORS } from '../words.ts';
 
 export const ui: CardUi = {
   key: 'class-clown',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: classClownCanvas, mark: classClownMark, credit: classClownArt.credit, tagline: 'Earn more from laughs and eye rolls.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: classClownCanvas, canvasSet: [{ src: classClownCanvas324, width: 324 }, { src: classClownCanvas648, width: 648 }], mark: classClownMark, credit: classClownArt.credit, tagline: 'Earn more from laughs and eye rolls.' },
   summary: () => `For ${spanWords(classClown.lasts!)}, each 😂 and 🙄 on the character's posts earns ${earnWords(classClown)}.`,
   status: 'Earns more from laughs',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
