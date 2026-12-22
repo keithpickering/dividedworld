@@ -7,14 +7,16 @@
   "alpha": how much the lenses hide, 0 to 1 (round-glasses, aviators, nerd-glasses, monocle)
   "frame": the frame's color (nerd-glasses)
 
-Frame: the front is +X, +Y is the wearer's left, and the pivot is on the head's axis at the bridge of the nose. The
-front of a pair of glasses is flat, in the plane x = FRONT, clear of the face; temples run back outside the head and
-hook behind the ears, so the holdout head cuts the far one out. A lens is one object, unrotated, facing +X (the lens
-material paints its highlight by the object's bounding box). Outlines are (u, v) pairs for the wearer's left lens, u
-outward and v up from the lens's middle; the right lens mirrors them.
+Frame: the front is +X, +Y is the wearer's left, and the pivot is on the head's axis at the bridge of the nose, except
+the monocle's, which is in the middle of its lens: it is worn off the axis, so a pivot there would be outside its
+pictures, and turning the piece would carry it off the eye. The front of a pair of glasses is flat, in the plane
+x = FRONT, clear of the face; temples run back outside the head and hook behind the ears, so the holdout head cuts the
+far one out. A lens is one object, unrotated, facing +X (the lens material paints its highlight by the object's bounding
+box). Outlines are (u, v) pairs for the wearer's left lens, u outward and v up from the lens's middle; the right lens
+mirrors them.
 
-Objects, as a color variant names them: `lens-left`, `lens-right` (the monocle's is `lens`), and the frame's parts
-`rim-*`, `bridge`, `temple-*`, `hinge-*`. The nerd glasses' `tape` and `tape-tail` are not the frame's.
+Objects a color variant recolors: `lens-left` and `lens-right` (the monocle's is `lens`), and on the nerd glasses the
+plastic, `rim-*`, `bridge`, `temple-*` and `hinge-*`, but not the `tape*`.
 """
 import colorsys
 import math
@@ -28,6 +30,7 @@ FRONT = 1.0                             # the plane of a frame's front, just cle
 EYE = -0.01                             # the height of a lens's middle: the eyes
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 SIDES = (('left', 1), ('right', -1))
+MONOCLE = (FRONT, 0.39, EYE)            # the middle of the monocle's lens, over the wearer's left eye
 
 
 # ---------------------------------------------------------------- curves and meshes
@@ -170,6 +173,7 @@ def glow(mat, amount):
     mix.inputs['B'].default_value = (1.0, 1.0, 1.0, 1.0)
     nt.links.new(mix.outputs['Result'], emission)
     more = nt.nodes.new('ShaderNodeMath')
+    more.operation = 'ADD'
     more.inputs[1].default_value = amount
     nt.links.new(glint, more.inputs[0])
     nt.links.new(more.outputs[0], strength)
@@ -219,8 +223,8 @@ def temple_path(start, side):
     """From the hinge back over the ear, then down behind it: outside the head the whole way."""
     x, y, z = start
     return spline([(x, side * y, z), (x - 0.11, side * min(y + 0.055, max(y, 0.945) + 0.005), z + 0.004),
-                   (0.55, side * 0.945, (z + 0.125) / 2), (0.10, side * 0.95, 0.125), (-0.17, side * 0.945, 0.11), (-0.31, side * 0.915, -0.02),
-                   (-0.37, side * 0.88, -0.20), (-0.39, side * 0.85, -0.34)], steps=10)
+                   (0.55, side * 0.945, (z + 0.125) / 2), (0.10, side * 0.95, 0.125), (-0.17, side * 0.945, 0.11),
+                   (-0.31, side * 0.915, -0.02), (-0.37, side * 0.88, -0.20), (-0.39, side * 0.85, -0.34)], steps=10)
 
 
 def nose_pads(kit, mat, wire, rims_at, height=-0.075, around=7.6):
@@ -356,12 +360,12 @@ def nerd_glasses(p, kit):
     z = EYE + 0.12
     half = cy - w
     parts.append(sweep('bridge', spline([(FRONT, half + 0.02, z - 0.01), (FRONT + 0.004, 0.0, z + 0.035),
-                                         (FRONT, -half - 0.02, z - 0.01)], steps=14), 0.048, frame, b=0.042, square=3.0))
+                                         (FRONT, -half - 0.02, z - 0.01)], steps=14), 0.066, frame, b=0.054, square=3.0))
 
     # The tape: turns wound side by side round the break, each a little wider or narrower, shifted and tilted, so
     # their edges show, and one end left hanging.
-    turns = ((-0.088, 0.100, 0.066, -0.20, -0.006), (-0.054, 0.126, 0.078, 0.18, 0.012), (-0.02, 0.106, 0.072, -0.10, -0.004),
-             (0.016, 0.134, 0.086, 0.09, 0.010), (0.052, 0.110, 0.076, -0.20, -0.008), (0.088, 0.098, 0.066, 0.15, 0.002))
+    turns = ((-0.088, 0.076, 0.062, -0.16, 0.0), (-0.054, 0.098, 0.074, 0.18, 0.008), (-0.02, 0.078, 0.064, -0.08, 0.0),
+             (0.016, 0.106, 0.080, 0.09, 0.008), (0.052, 0.080, 0.066, -0.16, 0.0), (0.088, 0.074, 0.062, 0.12, 0.0))
     for i, (y, tall, deep, tilt, lift) in enumerate(turns):
         mid = Vector((FRONT, y, z + 0.035 - 2.0 * y * y + lift))
         loop = []
@@ -372,8 +376,8 @@ def nerd_glasses(p, kit):
             t = math.copysign(abs(s) ** 0.6, s)
             loop.append(mid + Vector((deep * u, tilt * tall * t + 0.003 * math.sin(3 * a + i), tall * t)))
         # across the path is the tape's thickness, toward Y its width
-        parts.append(sweep(f'tape-{i}' if i != 3 else 'tape', loop, 0.007, older if i % 2 == 0 else tape, b=0.03, ref=Y, closed=True,
-                           square=6.0, segments=16))
+        parts.append(sweep(f'tape-{i}' if i != 3 else 'tape', loop, 0.007, older if i % 2 == 0 else tape, b=0.03,
+                           ref=Y, closed=True, square=6.0, segments=16))
     # The loose end, stuck down across the front of the turns and lifting off at the bottom.
     wound = next(o for o in parts if o.name == 'tape')
     zs = [p_.co.z for p_ in wound.data.vertices]
@@ -466,8 +470,7 @@ def monocle(p, kit):
     tint = p.get('tint', '#a8d6fa')
     glass = kit.materials.material('lens', tint, alpha=p.get('alpha', 0.38), name='glass')
     dense(kit, glow(glass, 0.8), tint)
-    r, cy = 0.29, 0.39
-    center = (FRONT, cy, EYE)
+    r, cy, center = 0.29, MONOCLE[1], MONOCLE
     rim = sweep('rim', in_front(center, circle(r), 1), 0.04, gold, b=0.034, closed=True, square=2.6, segments=24)
     parts = [rim, lens('lens', center, circle(r), glass, 1, dome=0.05)]
     # The gallery: a second, finer ring stood off behind the rim on little posts, which the eye socket grips.
@@ -523,6 +526,6 @@ def build(params, kit):
         raise ValueError(f'eyewear has no shape {shape!r}; its shapes are {", ".join(SHAPES)}')
     parts = SHAPES[shape](params, kit)
     pivot = bpy.data.objects.new('pivot', None)
-    pivot.location = (0.0, 0.0, kit.mannequin.BRIDGE_Z)
+    pivot.location = MONOCLE if shape == 'monocle' else (0.0, 0.0, kit.mannequin.BRIDGE_Z)
     bpy.context.scene.collection.objects.link(pivot)
     return parts

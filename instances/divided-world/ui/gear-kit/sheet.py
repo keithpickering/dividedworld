@@ -69,7 +69,7 @@ class Item:
 
 
 def seen_width(item):
-    """(width of the default view in scene units, the pivot's height), from the model as the rig would see it."""
+    """(width of the default view in scene units, the pivot), from the model as the rig would see it."""
     bpy.ops.wm.open_mainfile(filepath=item.model, load_ui=False)
     scene = bpy.context.scene
     pivot = scene.objects['pivot'].matrix_world.translation.copy()
@@ -99,7 +99,7 @@ def seen_width(item):
                     continue                                                 # behind the head: cut out of the picture
                 p = turn @ v
                 across.append(p.y * far / (far - p.x))
-    return max(across) - min(across), pivot.z
+    return max(across) - min(across), pivot
 
 
 def portrait(side):
@@ -150,9 +150,9 @@ def worn_tile(item):
     face = portrait(TILE)
     im, meta = item.views[item.default], item.meta['views'][item.default]
     if item.worn:
-        width, pivot_z = seen_width(item)
+        width, pivot = seen_width(item)
         wide = width * PPU * TILE
-        at = (TILE / 2, TILE / 3 - (pivot_z - mannequin.BAND_Z) * PPU * TILE)
+        at = (TILE / 2 + pivot.y * PPU * TILE, TILE / 3 - (pivot.z - mannequin.BAND_Z) * PPU * TILE)
     elif any(v.startswith('side') for v in item.views):
         wide, at = HAT_WIDTH * TILE, (TILE / 2, TILE / 3)
     else:

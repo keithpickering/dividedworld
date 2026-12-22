@@ -161,7 +161,9 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 
 - **The front is +X**, +Z is up, and +Y is the wearer's left.
 - **The pivot** is on the head's vertical axis, at the height the item is worn: a hat at `band`, glasses at `bridge`,
-  neckwear at `neck-front`. The sheet places a worn item by it.
+  neckwear at `neck-front`. An item worn off that axis has its pivot where it sits instead (the monocle's is on its
+  lens): the pivot must be inside every picture, and turning the item must not carry it away. The sheet places a worn
+  item by it.
 - **Sizes** fit the mannequin, whose head is about 1 scene unit round.
 - **Colors come from `materials`**, so the rig's `recolor` can turn them. A color variant names objects, so name them
   for what they are.
