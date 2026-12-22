@@ -229,3 +229,28 @@
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* world: glass */
+
+/*
+ * The form takes the colors of the surface it is on (#2348). It is drawn in the board's tokens, and My log and Updates open it on the glass, whose
+ * ground is near black in the board's light mode too, so there those tokens are the glass's: every part of the form follows, and so does one added
+ * later. Its buttons keep the board's face: theirs are resolved on the root (tokens.css), and each has a ground of its own.
+ */
+.kb-glass .kb-spin-form {
+  --kb-fg: var(--kb-glass-text);
+  --kb-bg: var(--kb-glass-field);
+  --kb-muted: var(--kb-glass-text-2);
+  --kb-rule: var(--kb-glass-edge-hi);
+  --kb-focus: var(--kb-glass-text-hi);
+}
+
+/* A field on the glass is edged in the neon, as the glass's own are, so it is seen on the form's faint rule and on Updates' field-colored ground. */
+.kb-glass .kb-spin-form :is(.kb-input, .kb-textarea) {
+  border-color: var(--kb-glass-neon);
+}
+
+/* The Board select stands beside its label; the space is the label's, so a select that wraps under it starts at the edge. */
+.kb-glass .kb-spin-form .kb-field > label {
+  margin-inline-end: var(--kb-glass-space-xs);
+}
