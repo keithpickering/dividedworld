@@ -256,7 +256,7 @@ export interface Seed {
    * A Roster Report entry that names Turns taking effect (`write_roster_entry`, 0440): `post` is the entry's first post (a staff post the seed has written), `turns` the first of the Turns taking effect as the entry's record
    * holds them, `count` how many took effect (the turns' number where unsaid). Season News lists it as one `roster` item linking the post, dated `at` (else now).
    */
-  rosterEntry(post: Id, turns: readonly TallyName[], options?: { at?: number; count?: number }): void;
+  rosterEntry(post: Id, turns: readonly Omit<TallyName, 'face'>[], options?: { at?: number; count?: number }): void;
   /**
    * A season's results as they landed (`season_results`, 0099): one frozen row per character, `name` as it was then (else the character's now),
    * dated `at` (else now). The fake never ends a season itself; this is the state its end would have left. Written once: a second call for the
@@ -574,6 +574,8 @@ interface InviteRec { readonly id: number; readonly owner: Id; code: string; rea
 
 /** The most candidate offers one `tradingPage` call with `canFill` looks at (the database's is 250; this one is small so a screen meets the short page it will meet live). */
 export const TRADE_SCAN_MOST = 6;
+/** A row of `season_results` as it was written: the face is not stored, it is read when the table is (`resultsPage`). */
+type StoredResultRow = Omit<SeasonResultRow, 'face'>;
 const refuse = (error: string, field?: string): Refusal => (field === undefined ? { ok: false, error } : { ok: false, error, field });
 const ok = <T,>(value: T): Answer<T> => ({ ok: true, value });
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -681,7 +683,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const presence = new Map<Id, { kind: PresencePlace['kind']; place: Id | null; board: Id | null; placeSince: number; onlineSince: number; seenAt: number }>();
   const standingOf = new Map<Id, number>();
   /** `season_results` and the season's `results_at` (0099), by season number: written once, as the season ended. */
-  const results = new Map<number, { at: number; rows: readonly SeasonResultRow[] }>();
+  const results = new Map<number, { at: number; rows: readonly StoredResultRow[] }>();
   const seasons: Season[] = [{ id: 1, number: 1, startsAt: iso(START), endsAt: null, turnsThread: null, revealAct: null }];
   let lastSettled: number | null = null;
   let nextSettlement: number | null = null;
@@ -969,6 +971,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
   /** A character by id, the stand-in included. */
   const charOf = (id: Id): CharRec | undefined => (standInRec !== null && id === standInRec.id ? standInRec : characters.get(id));
+  /** The face a list row shows for a character: its square avatar now, or null where it has none. */
+  const faceOf = (id: Id | null): string | null => (id === null ? null : characters.get(id)?.square ?? null);
   /** Whether a veil is live: before its end and its play not ended by an admin (post_veils_live). */
   const veilLive = (play: Id, v: { readonly endsAt: number }): boolean => v.endsAt > now() && !over(play);
   const liveVeils = (post: Id, kind: 'author' | 'totals') => [...veils].filter(([play, v]) => v.post === post && v.veil === kind && veilLive(play, v)).map(([, v]) => v);
@@ -1554,7 +1558,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
   /* ------------------------------------------------------------------ season news ---- */
   /** The Roster Report entries that named Turns taking effect (`news_landed` kind `roster`, 0440), as the seed wrote them. */
-  const rosterNews: { readonly post: Id; readonly turns: readonly TallyName[]; readonly count: number; readonly at: number }[] = [];
+  const rosterNews: { readonly post: Id; readonly turns: readonly Omit<TallyName, 'face'>[]; readonly count: number; readonly at: number }[] = [];
   /** The Boss changes the fake's seeds hold (`season_handovers`, 0051): who left, who arrived, and when. */
   const handovers: { readonly id: number; readonly cause: 'rollover' | 'departure'; readonly outgoing: string | null; readonly boss: string; readonly at: number; readonly how: string; readonly bossWas: string | null; readonly outgoingOffice: string | null; readonly note: string | null; readonly facts: HandoffFacts; readonly thread: Id }[] = [];
   /** The handovers whose to-do an admin dismissed (`handover_dismissals`), by the handover's id. */
@@ -1630,7 +1634,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return [...acts.values()].filter((a) => a.kind === 'post' && a.character === who.id && a.thread === thread).sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0))[0];
   }
   const names = (v: unknown): TallyName[] => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []).map((e) => ({
-    character: String(e['character']), name: String(e['name']), class: typeof e['class'] === 'string' ? e['class'] : null, was: typeof e['was'] === 'string' ? e['was'] : null }));
+    character: String(e['character']), name: String(e['name']), class: typeof e['class'] === 'string' ? e['class'] : null, was: typeof e['was'] === 'string' ? e['was'] : null,
+    face: faceOf(String(e['character'])) }));
   /** A character's past seasons (profile_page, record_page, 0099): its row in each season's results, by when they landed and then number, newest first, at most 50. */
   const seasonsOf = (id: Id): SeasonRecordRow[] => [...results.entries()].sort(([x, a], [y, b]) => b.at - a.at || y - x).flatMap(([season, r]) => {
     const row = r.rows.find((x) => x.character === id);
@@ -1640,7 +1645,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * The final table's order (`season_results_by_standing`, 0206): standing, highest first, then name, then character. Places are dense by standing, so the
    * placed come first by place and the unplaced (a standing of 0 or below, #492) follow them by standing.
    */
-  const resultOrder = (rows: readonly SeasonResultRow[]): SeasonResultRow[] =>
+  const resultOrder = (rows: readonly StoredResultRow[]): StoredResultRow[] =>
     [...rows].sort((x, y) => y.standing - x.standing || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0) || (x.character < y.character ? -1 : x.character > y.character ? 1 : 0));
   /** `season_news` (0063, 0099, 0100) over what the fake holds: a results item from each season's rows, each landing of announce Acts and each old tally with names, the Boss's arrival and farewell. */
   function newsItems(): SeasonNewsItem[] {
@@ -1648,7 +1653,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const base = { act: null, thread: null, seq: null, name: null, quote: null, count: null, top: [], debuts: [], turns: [] } as const;
     /* The podium is the first three placed rows (season_news, 0206): an unplaced mask is on no podium (#492). */
     for (const [season, r] of results) {
-      const top = resultOrder(r.rows).flatMap((x): SeasonResult[] => (x.place === null ? [] : [{ ...x, place: x.place }])).slice(0, 3);
+      const top = resultOrder(r.rows).flatMap((x): SeasonResult[] => (x.place === null ? [] : [{ ...x, place: x.place, face: faceOf(x.character) }])).slice(0, 3);
       out.push({ ...base, kind: 'results', at: iso(r.at), season, count: r.rows.length, top });
     }
     for (const a of acts.values()) {
@@ -1667,7 +1672,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     for (const group of landings.values()) {
       const first = group[0]!;
-      const entry = (a: ActRec): TallyName => ({ character: a.character!, name: characters.get(a.character!)?.name ?? '', class: typeof a.payload['class'] === 'string' ? a.payload['class'] : null, was: typeof a.payload['was'] === 'string' ? a.payload['was'] : null });
+      const entry = (a: ActRec): TallyName => ({ character: a.character!, name: characters.get(a.character!)?.name ?? '', class: typeof a.payload['class'] === 'string' ? a.payload['class'] : null, was: typeof a.payload['was'] === 'string' ? a.payload['was'] : null, face: faceOf(a.character) });
       const named = group.slice(0, 20);
       out.push({
         ...base, kind: 'tally', act: first.id, thread: first.thread, seq: first.seq, at: iso(first.at), season: seasons.find((x) => x.turnsThread === first.thread)?.number ?? 0, count: group.length,
@@ -1676,7 +1681,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     for (const r of rosterNews) {
       const post = acts.get(r.post)!;
-      out.push({ ...base, kind: 'roster', act: post.id, thread: post.thread, seq: post.seq, at: iso(r.at), season: [...seasons].filter((x) => Date.parse(x.startsAt) <= r.at).sort((x, y) => y.number - x.number)[0]?.number ?? 1, count: r.count, turns: r.turns });
+      out.push({ ...base, kind: 'roster', act: post.id, thread: post.thread, seq: post.seq, at: iso(r.at), season: [...seasons].filter((x) => Date.parse(x.startsAt) <= r.at).sort((x, y) => y.number - x.number)[0]?.number ?? 1, count: r.count, turns: r.turns.map((t) => ({ ...t, face: faceOf(t.character) })) });
     }
     for (const h of handovers) {
       if (h.boss === h.outgoing) continue;
@@ -4424,7 +4429,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const ranking = (): Standing[] => {
     const listed = [...characters.values()].filter((c) => c.debutedAt !== null).map((c) => ({ character: c.id, name: c.name, standing: standingOf.get(c.id) ?? 0 }));
     return listed
-      .map((s): Standing => ({ ...s, place: s.standing > 0 ? 1 + new Set(listed.filter((o) => o.standing > s.standing).map((o) => o.standing)).size : null }))
+      .map((s): Standing => ({ ...s, face: faceOf(s.character), place: s.standing > 0 ? 1 + new Set(listed.filter((o) => o.standing > s.standing).map((o) => o.standing)).size : null }))
       .sort((a, b) => b.standing - a.standing || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   };
   /** When the open chatter session of a staff character began, or null: none open, or it is no persona in play (not a posting office, so one waiting or benched has none). */
@@ -4617,7 +4622,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           const v = all.find((x) => x.kind === 'report_verdict' && x.target === r.id);
           return {
             report: r.id, character: r.character!, at: iso(r.at), post: r.target!, postSeq: seqOf(r.target), thread: r.thread, verdict: (v?.payload.verdict as ReportVerdict | undefined) ?? null,
-            verdictAt: v ? iso(v.at) : null, mod: named(v?.character ?? null), refund: refundedReports.get(r.id) ?? null, answer: v?.id ?? null,
+            verdictAt: v ? iso(v.at) : null, mod: named(v?.character ?? null), refund: refundedReports.get(r.id) ?? null, visitOpened: v ? typeof v.payload.visit_act === 'string' : null, answer: v?.id ?? null,
           };
         }),
       appeals: newest(all.filter((a) => a.kind === 'appeal' && owned(a.character) && fits(a.at)).map((a) => ({ ms: a.at, order: a.order, a })))
@@ -4774,7 +4779,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const who = shown === null ? undefined : charOf(shown);
     return {
       act: row.act, thread: row.thread.id, title: row.thread.title, board: board.id, boardSlug: board.slug, boardName: board.name, seq: row.seq,
-      page: pageOf(row.seq, settings.postsPerPage), character: shown, name: who?.debutedAt != null ? who.name : null, createdAt: iso(row.at),
+      page: pageOf(row.seq, settings.postsPerPage), character: shown, face: who?.debutedAt != null ? faceOf(shown) : null, name: who?.debutedAt != null ? who.name : null, createdAt: iso(row.at),
       snippet: searchSnippet(row, words),
       /* card and spring plays that reach the post and have no card_end, oldest first (the SQL's `cards`). */
       cards: [...acts.values()].filter((a) => (a.kind === 'card' || a.kind === 'spring') && a.target === row.act && (a.payload.reach ?? 'post') === 'post' && typeof a.payload.card === 'string'
@@ -5728,7 +5733,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const season = seasons.find((s) => s.number === number);
       return { number, startsAt: season?.startsAt ?? iso(r.at), endsAt: season?.endsAt ?? iso(r.at), resultsAt: iso(r.at), characters: r.rows.length };
     }),
-    resultsPage: (season, page) => resultOrder(results.get(season)?.rows ?? []).slice((Math.min(Math.max(Math.floor(page) || 1, 1), 10_000) - 1) * 50).slice(0, 50),
+    resultsPage: (season, page) => resultOrder(results.get(season)?.rows ?? []).slice((Math.min(Math.max(Math.floor(page) || 1, 1), 10_000) - 1) * 50).slice(0, 50).map((x): SeasonResultRow => ({ ...x, face: faceOf(x.character) })),
     resultPlace(season, character) {
       const index = resultOrder(results.get(season)?.rows ?? []).findIndex((r) => r.character === character);
       return index < 0 ? null : index;
@@ -6567,7 +6572,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return ok({
         awards: all.slice(0, ADMIN_AWARDS_PAGE).map((a): AdminAward => {
           const k = kindOf(a.trophy)!;
-          return { award: a.id, trophy: a.trophy, name: k.name, belt: k.belt, art: k.art, sprite: k.sprite, character: a.character, to: characters.get(a.character)?.name ?? '', by: givenBy(a.by), at: iso(a.at), line: a.line, reversed: a.reversed };
+          return { award: a.id, trophy: a.trophy, name: k.name, belt: k.belt, art: k.art, sprite: k.sprite, character: a.character, face: faceOf(a.character), to: characters.get(a.character)?.name ?? '', by: givenBy(a.by), at: iso(a.at), line: a.line, reversed: a.reversed };
         }),
         kinds,
         more: all.length > ADMIN_AWARDS_PAGE,

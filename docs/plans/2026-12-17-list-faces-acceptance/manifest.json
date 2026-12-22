@@ -2,7 +2,7 @@
   "plan": "docs/plans/2026-12-17-list-faces-plan.md",
   "boundary": {
     "1": [
-      "supabase/migrations/0492_list_faces.sql"
+      "supabase/migrations/0504_list_faces.sql"
     ],
     "2": [
       "engine/ui/data/api.ts",
@@ -43,19 +43,19 @@
   "files": [
     {
       "source": "files/supabase/migrations/0492_list_faces.sql",
-      "target": "supabase/migrations/0492_list_faces.sql",
+      "target": "supabase/migrations/0504_list_faces.sql",
       "task": "1",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0492-list-faces.acceptance.sql",
-      "target": "supabase/tests/0492-list-faces.acceptance.sql",
+      "target": "supabase/tests/0504-list-faces.acceptance.sql",
       "task": "1",
       "kind": "test"
     },
     {
       "source": "files/supabase/tests/0492-list-faces.holds.acceptance.sql",
-      "target": "supabase/tests/0492-list-faces.holds.acceptance.sql",
+      "target": "supabase/tests/0504-list-faces.holds.acceptance.sql",
       "task": "1",
       "kind": "test"
     },

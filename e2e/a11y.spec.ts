@@ -145,26 +145,58 @@ async function openStory(page: Page, id: string) {
   /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and so does the dialog a story's press opens, which may come after a seed in which nothing
      animates; contrast read mid-entrance is of text the player sees only for a moment, so it is read once the story's moves are done and it has settled. */
   await settled(page, { loops: true });
-  await eventBandsAtRest(page);
+  await bandsAndLandingsAtRest(page);
 }
 
 /**
  * An event band (a reveal, a Turn, a debut) waits for its first sight and begins its entrance a moment after the page has framed it (`data-kb-phase` "waiting", then "play", EventBand.tsx;
  * FRAMED_MS is 300): a frame the page settles into late (the HUD's inset measured, a face loaded) starts the entrance after `settled` has passed, and its Debut tag read mid-way is text at a
- * half opacity. So the bands' phases are read twice, longer apart than the wait before an entrance begins: a read is trusted once no band is playing and none has changed phase since the first.
+ * half opacity. A moment's play lands the same way (Landing.tsx, LANDING_FRAMED_MS): its card is thrown at the post once the post is framed, and rests between its parts long enough for `settled`
+ * to pass with the card still up, so axe could read the words of a card in flight (likely #2250). So the bands' phases and the landings are looked at twice, longer apart than the wait before one begins: the page
+ * is at rest once no band is playing, no card is landing at either look and no band has changed phase since the first. What begins after the last look is `storyViolations`'s to see.
  */
-async function eventBandsAtRest(page: Page) {
-  const phases = () => page.evaluate(() => [...document.querySelectorAll('.kb-event-window')].map((b) => b.getAttribute('data-kb-phase')).join());
-  /* A story with no band is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
-  if ((await phases()) === '') return;
+async function bandsAndLandingsAtRest(page: Page) {
+  const read = () => page.evaluate(() => ({
+    phases: [...document.querySelectorAll('.kb-event-window')].map((b) => b.getAttribute('data-kb-phase')).join(),
+    landing: document.querySelector('.kb-landing-layer') !== null,
+    moment: document.querySelector('.kb-moment-plate') !== null,
+  }));
+  /* A story with no band, no card and no moment's plate is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
+  const first = await read();
+  if (first.phases === '' && !first.landing && !first.moment) return;
   for (let tries = 0; ; tries++) {
-    const before = await phases();
+    const before = await read();
     await page.waitForTimeout(400);
-    const after = await phases();
+    const after = await read();
     /* Settled again after the wait, so what began in it is done before the read. */
-    if (before === after && !after.split(',').includes('play')) { await settled(page, { loops: true }); return; }
-    if (tries >= 20) throw new Error(`an event band never came to rest: ${after}`);
+    if (before.phases === after.phases && !after.phases.split(',').includes('play') && !before.landing && !after.landing) { await settled(page, { loops: true }); return; }
+    if (tries >= 20) throw new Error(`an event band or a landing never came to rest: ${JSON.stringify(after)}`);
     await settled(page, { loops: true });
+  }
+}
+
+/**
+ * A settled story's violations, from a read in which nothing was landing. A page does not say that a landing is still to come (a gift's waits for the gift to open), so a card may be thrown after the
+ * last look at it, while axe reads (#2337). A read with a card up or a band playing at any moment of it is of the landing, not of the story: whatever it found, it is dropped, and the story is read
+ * again once it is at rest.
+ */
+async function storyViolations(page: Page): Promise<string[]> {
+  for (let tries = 0; ; tries++) {
+    const watch = await page.evaluateHandle(() => {
+      const w = { moved: false, stop: () => { look(); seen.disconnect(); } };
+      const look = () => { if (document.querySelector('.kb-landing-layer, .kb-event-window[data-kb-phase="play"]')) w.moved = true; };
+      const seen = new MutationObserver(look);
+      seen.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-kb-phase'] });
+      look();
+      return w;
+    });
+    const found = await violations(page);
+    const moved = await watch.evaluate((w) => { w.stop(); return w.moved; });
+    await watch.dispose();
+    if (!moved) return found;
+    if (tries >= 4) throw new Error('something was landing during every one of 5 reads of the story');
+    await settled(page, { loops: true });
+    await bandsAndLandingsAtRest(page);
   }
 }
 
@@ -173,6 +205,48 @@ test('every board story the route serves is one the axe case reads', async ({ pa
   await expect(page.getByRole('heading', { name: 'This site could not start' })).toBeVisible();
   expect(routeStoryIds(await page.locator('body').innerText())).toEqual(STORIES);
 });
+
+/*
+ * Words too faint to pass, thrown just as axe starts, after the last look at the page: on a card landing or in an event band playing, gone when that read ends, as a landing's are; or left on the page for good.
+ * `every` throws them in each read there is.
+ */
+for (const [title, thrown] of [
+  ['not held against a story when they are a card landing while axe reads (#2337)', { className: 'kb-landing-layer' }],
+  ['not held against a story when they are in an event band playing while axe reads (#2349)', { className: 'kb-event-window', band: true }],
+  ['never passed over: the check fails when a card lands in every read (#2349)', { className: 'kb-landing-layer', every: true }],
+  ['reported when they stay on the page', { className: 'too-faint', stays: true }],
+] as [string, { className: string; band?: boolean; every?: boolean; stays?: boolean }][]) {
+  test(`words too faint to read are ${title}`, async ({ page }) => {
+    await openStory(page, 'boards-01-marks--spent');
+    await page.evaluate(({ className, band, every, stays }) => {
+      /* The style axe's helper adds just before a read and takes away just after it (axe.ts, OBSTACLE) says when. */
+      const words = document.createElement('div');
+      words.className = className;
+      words.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9999; background: #fff; color: #ddd;';
+      words.textContent = 'Move';
+      const start = new MutationObserver(() => {
+        const reading = [...document.querySelectorAll('style')].some((el) => el.textContent?.startsWith('[data-kb-obstacle]'));
+        if (reading === words.isConnected) return;
+        if (reading) {
+          document.body.append(words);
+          /* A band is on the page before it plays. */
+          if (band) { words.dataset.kbPhase = 'waiting'; setTimeout(() => { words.dataset.kbPhase = 'play'; }); }
+          document.documentElement.setAttribute('data-thrown', '');
+          if (!stays) return;
+        } else {
+          words.remove();
+          if (every) return;
+        }
+        start.disconnect();
+      });
+      start.observe(document, { subtree: true, childList: true });
+    }, thrown);
+    if (thrown.every) await expect(storyViolations(page)).rejects.toThrow('something was landing during every one of 5 reads of the story');
+    else if (thrown.stays) expect((await storyViolations(page)).join()).toContain('color-contrast');
+    else expect(await storyViolations(page)).toEqual([]);
+    await expect(page.locator('html[data-thrown]'), 'the words were thrown').toHaveCount(1);
+  });
+}
 
 for (const scheme of ['light', 'dark'] as const) {
   for (const [name, width] of [['phone layout, wide', 1000], ['Main board layout, just above the switch', ABOVE_SWITCH], ['phone layout, narrow', 360]] as const) {
@@ -210,7 +284,7 @@ for (const scheme of ['light', 'dark'] as const) {
       for (const id of STORIES) {
         test(`the board story ${id} has no axe violation, color contrast included`, async ({ page }) => {
           await openStory(page, id);
-          expect(await violations(page)).toEqual([]);
+          expect(await storyViolations(page)).toEqual([]);
         });
       }
 

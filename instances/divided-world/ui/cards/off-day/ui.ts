@@ -3,13 +3,15 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ConfigForm as OffDayConfigForm } from '../../../cards/off-day/ConfigForm.tsx';
 import { utcWhen } from '../../../../../engine/ui/log/lines.ts';
 import offDayCanvas from './art.webp?url';
+import offDayCanvas324 from './art-324.webp?url';
+import offDayCanvas648 from './art-648.webp?url';
 import offDayMark from './mark.svg?url';
 import offDayArt from './art.json';
 import { classWords } from '../words.ts';
 
 export const ui: CardUi = {
   key: 'off-day',
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: offDayCanvas, mark: offDayMark, credit: offDayArt.credit, tagline: "Give a character somebody else's day." },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: offDayCanvas, canvasSet: [{ src: offDayCanvas324, width: 324 }, { src: offDayCanvas648, width: 648 }], mark: offDayMark, credit: offDayArt.credit, tagline: "Give a character somebody else's day." },
   summary: 'Name a class. From the next settlement to the one after, a character is scored as that class.',
   /* The window in force now, if one is; else the next one named. A play is checked with no record, so it never assumes a class or a time. */
   status: (plays) => {

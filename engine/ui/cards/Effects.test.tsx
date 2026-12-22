@@ -789,6 +789,18 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     expect(measured.length).toBeGreaterThan(loaded);
   });
 
+  test('the words changing under a standing cover judge them again, though the box keeps its size', async () => {
+    stub();
+    const { container } = mount();
+    act(() => setShut(true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 120)); });
+    const settled = measured.length;
+    expect(settled).toBeGreaterThan(0);
+    const text = document.createTreeWalker(container.querySelector<HTMLElement>('[data-kb-words-box]')!, NodeFilter.SHOW_TEXT).nextNode() as Text;
+    await act(async () => { text.data = `${text.data}!`; await Promise.resolve(); });
+    expect(measured.length).toBeGreaterThan(settled);
+  });
+
   test('a post with no cover is never measured', () => {
     stub();
     mount();

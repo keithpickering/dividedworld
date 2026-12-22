@@ -81,6 +81,11 @@ export interface PoolSettings {
   /** Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. */
   readonly strengths: Readonly<Record<PoolTrigger, number>>;
   /**
+   * The back-off (the staff loop's design, section 1): a persona's reason to quote a post that sits on `d` staff posts in a row is kept with odds `keep` to the
+   * power `d` (`keepOdds`). `keep` is above 0 and at most 1; 1 backs nothing off.
+   */
+  readonly backoff: { readonly keep: number };
+  /**
    * A persona's visits (the chattier staff design): the defaults a persona without `habits` takes. `perDay` visits a day (a whole number, 0 to 8), each
    * lasting a whole number of minutes from `minutes.least` to `minutes.most` (10 to 180), inside the waking span, whole UTC hours 0 to 23 that wrap
    * past midnight when `to` is below `from` (`to` is exclusive; `from` equal to `to` is the whole day).
@@ -633,7 +638,12 @@ export interface InputReaction {
 /** A character, its player (private), and the classes it has held, oldest first. */
 export interface InputCharacter {
   readonly id: string;
+  /** Who holds it at the window's end, who is paid what it earns; while it waits in the Pound, the player who gave it up. */
   readonly player: string;
+  /** Earlier holders, oldest first, each until the instant the next one's hold began. Absent: none. */
+  readonly before?: readonly { readonly player: string; readonly until: number }[];
+  /** When it was in the Pound, oldest first, each from the instant it went until the instant it came out; `to` null while it still is. Absent: never. */
+  readonly away?: readonly { readonly from: number; readonly to: number | null }[];
   readonly classes: readonly { readonly class: string; readonly from: number }[];
   /** The times of the character's reveals (its `unmask` Acts) before the window's end, oldest first. */
   readonly reveals?: readonly number[];

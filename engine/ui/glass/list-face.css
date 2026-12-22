@@ -1,0 +1,56 @@
+/*
+ * The faces in the lists (ListFace.tsx; docs/plans/2026-12-17-list-faces-design.md, section 2): a line's face at 1.75rem, inside the height its row
+ * already had, and the season podium's at 4.5rem. The edge is the neon on the player's own characters and muted on everyone else's.
+ */
+/* world: glass */
+
+/* One flex line, so the face never parts from the name. A name too long for its column wraps beside the face, inside the box, and never pushes past the column. */
+.kb-list-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.kb-list-who > :not(.kb-list-face) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The face reaches past the name's line by the smallest step above and below, so a row is as tall as its words made it (28px beside a phone's 24px line).
+ * It grows with the reader's text only to a tenth of the window, so on a phone at the largest text the name keeps the column: words come before a decoration.
+ */
+.kb-list-who > .kb-list-face {
+  width: min(1.75rem, 10vw);
+  height: min(1.75rem, 10vw);
+  margin-block: calc(-1 * var(--kb-glass-space-3xs));
+}
+
+.kb-list-face {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
+  /* A copied list holds the names, not the letters drawn beside them. */
+  user-select: none;
+}
+
+.kb-list-face[data-kb-own] {
+  border-color: var(--kb-glass-neon);
+}
+
+.kb-list-face .kb-avatar-none {
+  font-size: var(--kb-glass-type-label-size);
+}
+
+.kb-list-face[data-kb-size='card'] {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-width: var(--kb-glass-line-frame);
+}
+
+.kb-list-face[data-kb-size='card'] .kb-avatar-none {
+  font-size: var(--kb-glass-type-title-size);
+}
