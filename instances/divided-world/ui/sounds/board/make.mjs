@@ -31,12 +31,17 @@ import { mulberry32, wavBytes } from '../../sound-synth.mjs';
 
 const SR = 44100;
 
-/** A resonant low-pass (the cookbook biquad), run over one knock in place. */
-const lowpass = (buf, cutoff, q) => {
-  const w = 2 * Math.PI * Math.min(cutoff, SR * 0.45) / SR, alpha = Math.sin(w) / (2 * q), cos = Math.cos(w), a0 = 1 + alpha;
-  const b0 = (1 - cos) / 2 / a0, b1 = (1 - cos) / a0, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
+/** A biquad (the cookbook's), a band-pass or a resonant low-pass, whose frequency `hzAt(i)` may move every sample. */
+const biquad = (x, type, hzAt, q) => {
+  const y = new Float32Array(x.length);
   let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  for (let i = 0; i < buf.length; i++) { const x = buf[i], y = b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; buf[i] = y; }
+  for (let i = 0; i < x.length; i++) {
+    const w = 2 * Math.PI * Math.min(hzAt(i), SR * 0.45) / SR, cos = Math.cos(w), alpha = Math.sin(w) / (2 * q), a0 = 1 + alpha;
+    const c = type === 'bandpass' ? [alpha / a0, 0, -alpha / a0] : [(1 - cos) / 2 / a0, (1 - cos) / a0, (1 - cos) / 2 / a0];
+    const v = c[0] * x[i] + c[1] * x1 + c[2] * x2 - (-2 * cos / a0) * y1 - ((1 - alpha) / a0) * y2;
+    x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v;
+  }
+  return y;
 };
 
 /** The owner's values for the knock. */
@@ -57,7 +62,7 @@ const knock = (out, at, ratio, level, rand) => {
     const env = t < s.decay ? (1 - t / s.decay) ** 2 : 0;
     tmp[i] = osc * env + s.snap * level * (rand() * 2 - 1) * Math.exp(-t / 0.002);
   }
-  lowpass(tmp, s.cut, s.q);
+  tmp.set(biquad(tmp, 'lowpass', () => s.cut, s.q));
   for (let i = 0; i < n; i++) out[start + i] += tmp[i] * 0.8 * level;
 };
 
@@ -81,20 +86,7 @@ const render = () => {
   return throughCard(out);
 };
 
-/* The bench's voices for the stamp (bench.src.html's `biquad`, `env` and `Scene`), with its arithmetic, its Float32Array storage and its order of noise draws. */
-
-/** A biquad (the cookbook's) whose frequency `hzAt(i)` may move every sample. */
-const biquad = (x, type, hzAt, q) => {
-  const y = new Float32Array(x.length);
-  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  for (let i = 0; i < x.length; i++) {
-    const w = 2 * Math.PI * Math.min(hzAt(i), SR * 0.45) / SR, cos = Math.cos(w), alpha = Math.sin(w) / (2 * q), a0 = 1 + alpha;
-    const c = type === 'bandpass' ? [alpha / a0, 0, -alpha / a0] : [(1 - cos) / 2 / a0, (1 - cos) / a0, (1 - cos) / 2 / a0];
-    const v = c[0] * x[i] + c[1] * x1 + c[2] * x2 - (-2 * cos / a0) * y1 - ((1 - alpha) / a0) * y2;
-    x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v;
-  }
-  return y;
-};
+/* The bench's voices for the stamp (bench.src.html's `env` and `Scene`, with `biquad` above), with its arithmetic, its Float32Array storage and its order of noise draws. */
 
 /** The envelope: an exponential rise to `peak` over `attack`, an exponential fall to nothing at `dur`. */
 const env = (t, peak, dur, attack) => {

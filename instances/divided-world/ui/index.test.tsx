@@ -1871,7 +1871,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });
-  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s and the board\'s click and stamp, which are on the interface bus (the owner, 2026-12-07 and 2026-12-16)', () => {
+  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s and the board\'s click and stamp, which are on the interface bus (the owner, 2026-12-07, 2026-12-16 and 2026-12-20)', () => {
     for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') || slot.key.startsWith('glass.') || slot.key.startsWith('board.') ? 'interface' : 'game');
   });
   test('every slot\'s file is in the folder\'s manifest, and is the file the design names', () => {
