@@ -59,7 +59,7 @@ import './opening.css';
 export interface PackOpeningProps {
   /** The pack's name, as the instance gave it ("Booster"). */
   readonly name: string;
-  readonly art?: Pick<PackArtLook, 'color' | 'ink'> & Partial<Pick<PackArtLook, 'canvas' | 'mark' | 'picture' | 'relief'>>;
+  readonly art?: Pick<PackArtLook, 'color' | 'ink'> & Partial<Pick<PackArtLook, 'canvas' | 'canvasSet' | 'mark' | 'picture' | 'pictureSet' | 'relief'>>;
   /** The cards the purchase's answer gave, in pull order; the last is the hit's. */
   readonly cards: readonly CardFace[];
   /** A plain sentence about the hit after all are turned ("Main Event isn't sold on its own; this is one of the ways to get it."), or none. */
@@ -546,6 +546,7 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
 
   /* The hit's ring goes gold over `screen` (opening.css transitions the card's shadow by these); under Off they are not set and it switches at once. */
   const ringStyle = (feel ? { '--kb-opening-screen': `${feel.screen}ms`, '--kb-opening-ease': feel.ease } : undefined) as CSSProperties | undefined;
+  /* The torn pieces are sized by `packStyle` (the parked width, which wins over `width`), but the pack grows to `HERO_W` before it tears: `width` asks for art that covers that. */
   const packStyle = { '--kb-pack-w': 'var(--kb-parked-w)' } as CSSProperties;
 
   return createPortal(
@@ -560,9 +561,9 @@ export function PackOpening({ name, art, cards, note, onClose, returnFocusTo, ha
         ) : (
           <motion.div className="kb-opening-pack" aria-hidden="true">
             <motion.div className="kb-opening-pack-in" initial={{ opacity: 0 }}>
-              <PackArt part="opened" name={name} count={count} style={packStyle} {...(art ? { art } : {})} />
+              <PackArt part="opened" width={HERO_W} name={name} count={count} style={packStyle} {...(art ? { art } : {})} />
               <motion.div className="kb-opening-pack-top" style={{ transformOrigin: '0% 100%' }}>
-                <PackArt part="top" name={name} count={count} style={packStyle} {...(art ? { art } : {})} />
+                <PackArt part="top" width={HERO_W} name={name} count={count} style={packStyle} {...(art ? { art } : {})} />
               </motion.div>
             </motion.div>
           </motion.div>
