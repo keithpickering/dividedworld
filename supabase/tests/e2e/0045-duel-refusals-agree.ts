@@ -1,5 +1,5 @@
 /**
- * End to end: what the engine refuses in a card with a duel (engine/rules/instance.ts, duelProblems) is what the database refuses, line for line, in the card the seed sends
+ * End to end: what the engine refuses in a card with a duel (engine/rules/instance.ts, duelProblems) is what the database refuses, in the same lines whatever their order, in the card the seed sends
  * (supabase/functions/_shared/seed.ts, then supabase/migrations/0506_duel_catalog.sql's card_kinds_problem). The sample of each optional key of CardRules is typed over
  * the interface, so a key added to it fails the typecheck until it has one, and an effect the engine holds apart from a duel with no SQL twin fails here.
  * Run by tools/test-sql.mjs.

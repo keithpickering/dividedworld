@@ -1,5 +1,5 @@
 -- The duel's catalog, in the database (docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 2; design docs/plans/2026-12-21-loser-leaves-town-design.md).
--- A card whose rules have a `duel` is banDays and restDays on a cast card that reaches a character alone. Each function here is copied whole from its latest definition on main (taken from a replayed database), with only the change named.
+-- A card's `duel` is `{ banDays, restDays }`, and only a cast card that reaches a character alone has one. Each function here is copied whole from its latest definition on main (taken from a replayed database), with only the change named.
 --
 --   1. card_kinds.duel       jsonb, null on every other card; the check card_kinds_duel holds its shape and the row it sits on.
 --   2. card_kinds_problem    the duel's refusals (engine/rules/instance.ts, duelProblems; the engine's words).
