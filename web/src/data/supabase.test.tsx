@@ -4593,6 +4593,23 @@ describe('the face a list row carries: the square avatar as a URL, null where th
     expect(tab?.tab === 'news' ? tab.news[0]?.debuts[0]?.face : 'not the news').toBe(AVATAR);
   });
 
+  it('adminAwards: beside the face, every other field is as the read gave it', async () => {
+    const got = await harness((r) => (r.url.pathname.endsWith('/rpc/admin_awards') ? json({ awards: [{ ...AWARD, line: 'For the banana.', avatar_square: KEY }], kinds: [], more: false }) : undefined)).api.adminAwards();
+    expect(got.ok && got.value.awards).toEqual([{ ...AWARD, line: 'For the banana.', face: AVATAR }]);
+  });
+
+  it('a season news answer that is no list is no news', async () => {
+    expect(await harness(() => json({})).api.seasonNews()).toEqual([]);
+  });
+
+  it('searchThreads: a count that ends in + says there were more, and one that does not says there were not', async () => {
+    const more = await Promise.all(['100+', '7'].map(async (matches) => {
+      const page = await harness((r) => (r.url.pathname.endsWith('/rpc/search_threads') ? json({ count: 1, more: false, pooled: false, results: [{ ...HIT, matches }], next: null }) : json({}, 404))).api.searchThreads(QUERY);
+      return [page.results[0]?.matches, page.results[0]?.matchesMore];
+    }));
+    expect(more).toEqual([[100, true], [7, false]]);
+  });
+
   it('adminAwards: each award carries the face of the character it went to', async () => {
     const got = await Promise.all(THREE(AWARD).map((row) => harness((r) => (r.url.pathname.endsWith('/rpc/admin_awards') ? json({ awards: [row], kinds: [], more: false }) : undefined)).api.adminAwards()));
     expect(got.map((g) => (g.ok ? g.value.awards[0]?.face : 'refused'))).toEqual(ANSWERS);
