@@ -359,6 +359,7 @@ def bandana(kit, neck, color):
 # A link: a stadium of wire, half-length and half-width to the wire's middle, and the wire's radius. It is twisted from
 # +TWIST at one end to -TWIST at the other, so each end stands at right angles to the end of the link it holds.
 HALF_LONG, HALF_WIDE, WIRE, TWIST = 0.118, 0.080, 0.036, math.radians(45)
+SHINE = {'metal-gold': 2.0, 'metal-silver': 1.2}       # gold needs the brighter room, or its shadows go brown
 
 
 def stadium(s):
@@ -423,7 +424,7 @@ def link_line(path, center, s):
 
 
 def chain(kit, neck, color, metal):
-    wire = kit.materials.material(metal, color, roughness=0.3, shine=1.0, name=metal)
+    wire = kit.materials.material(metal, color, roughness=0.3, shine=SHINE[metal], name=metal)
     radius = kit.mannequin.NECK['radius'] + HALF_WIDE * math.sin(TWIST) + WIRE + 0.004
     path = Path(kit, radius)
     # the ends of two linked links overlap by the wire's thickness twice, so they touch and do not cut
@@ -441,6 +442,7 @@ def chain(kit, neck, color, metal):
             e2 = tangent.cross(e1)
             return p + e1 * (WIRE * math.cos(a)) + e2 * (WIRE * math.sin(a))
         link = tube(f'link-{i:02d}', point, 48, 14, wire, closed_u=True)
+        link.modifiers.new('Round', 'SUBSURF').render_levels = 1
         theta = path.theta(center)
         set_on_neck(kit, link, neck, math.degrees(theta), chain_z(theta), radius - kit.mannequin.NECK['radius'])
         links.append(link)

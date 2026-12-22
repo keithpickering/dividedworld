@@ -1,6 +1,6 @@
 {
   "family": "neckwear",
-  "params": { "shape": "chain", "color": "#ffc935" },
+  "params": { "shape": "chain", "color": "#ffca26" },
   "views": ["front", "three-quarter-left", "three-quarter-right"],
   "default": "front",
   "worn": "neck"

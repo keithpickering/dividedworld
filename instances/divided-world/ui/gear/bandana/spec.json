@@ -1,6 +1,6 @@
 {
   "family": "neckwear",
-  "params": { "shape": "bandana", "color": "#a81c24" },
+  "params": { "shape": "bandana", "color": "#c4222c" },
   "views": ["front", "three-quarter-left", "three-quarter-right"],
   "default": "front",
   "worn": "neck"
