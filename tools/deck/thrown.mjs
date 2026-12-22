@@ -2,7 +2,7 @@
  * What a Steel Chair play threw: nine plays in ten a chair, the rest a can, a ladder or an extinguisher, rolled from the play's id
  * (instances/divided-world/ui/steel-chair/objects.ts `objectOf`). A take that wants the chair asks, once the play has an id, and `deck.spare(n)` spends ids
  * before the play when it does not get one. Plain node cannot import the .ts, so the answer is the engine's own, asked of a child node that strips its types.
- * The module is found from this file, not the working directory, so the shooter can be run from anywhere.
+ * The module is found from this file, not the working directory, so `thrownObject` answers from any working directory.
  */
 import { spawnSync } from 'node:child_process';
 

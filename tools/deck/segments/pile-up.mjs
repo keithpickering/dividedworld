@@ -9,6 +9,8 @@
  * ink over the wall), the chair in `thrown`, then the row's layers in `rowOrder` (the smoke, then the curtain, then the set). Should the engine refuse a
  * card the sheet holds an alternate for (Below the Fold for It's Curtains, AdFlock for Tune It Out), the alternate is landed and cleared in its place
  * (the fold's bar, which is outside every layer, first of all; the pop-ups, which are inside the smoke, after it) and `note.alternates` says so.
+ * Not every mix of them films: with both at once (Below the Fold and AdFlock), Autocorrect's peek fails, with no `.dw-ac-piece` left on the post
+ * (not root-caused). A card played under the shut fold has no landing, and is recorded in `note.unlanded`.
  *
  * The clears, outermost first: Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press, Hot Box's wave, Whoops!'s scrub,
  * Graffiti's scrub (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then Autocorrect's peek.
@@ -54,7 +56,7 @@ export function alternateFor(entry, card, error) {
 }
 
 /** The page's readings the take asks for, installed once: the paint left on a surface's canvases, the nearest of it to a point, and the smoke over the words. */
-export const READINGS = `(() => {
+const READINGS = `(() => {
   const post = () => ${POST};
   const canvases = (sel) => [...post().querySelectorAll(sel)].filter((c) => c.width > 0 && c.height > 0);
   const painted = (sel) => {
@@ -96,17 +98,18 @@ export const READINGS = `(() => {
       const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
       return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
     },
-    /** The smoke's mean alpha (0 to 255) over the words, sampled every 8 px along them. */
+    /** The smoke's mean alpha (0 to 255) over the words, sampled every 8 px along them (null with no sample), and what there was to sample. */
     smoke() {
       const tiles = canvases('canvas.dw-hotbox-smoke').map((c) => ({ c, r: c.getBoundingClientRect() }));
       let sum = 0, n = 0;
-      for (const w of wordRects()) for (let x = w.x + 2; x < w.x + w.w; x += 8) for (const y of [w.y + w.h * 0.3, w.y + w.h * 0.7]) {
+      const rects = wordRects();
+      for (const w of rects) for (let x = w.x + 2; x < w.x + w.w; x += 8) for (const y of [w.y + w.h * 0.3, w.y + w.h * 0.7]) {
         const t = tiles.find(({ r }) => x >= r.left && x < r.right && y >= r.top && y < r.bottom);
         if (!t) continue;
         const k = t.c.width / t.r.width;
         sum += t.c.getContext('2d').getImageData(Math.round((x - t.r.left) * k), Math.round((y - t.r.top) * k), 1, 1).data[3]; n++;
       }
-      return n === 0 ? null : sum / n;
+      return { mean: n === 0 ? null : sum / n, samples: n, tiles: tiles.length, rects: rects.length };
     },
   };
 })()`;
@@ -119,7 +122,7 @@ export const READINGS = `(() => {
  * where it ends. `seconds` is how long this scrub is expected to take: the hand's energy rises and falls over that length. `gone` is asked after
  * every filmed frame, so the take's look changes on the frame the layer clears.
  */
-export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false }) {
+async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false }) {
   const { cam } = deck;
   const F = deck.fps;
   const ev = (expr) => cam.evaluate(expr);
@@ -206,6 +209,12 @@ export async function take(deck) {
   };
 
   await ev(READINGS);
+  /* No sample is no reading, never a thin smoke: null compares as 0, so a wave would pass on it. */
+  const smoke = async () => {
+    const got = await ev(`window.__pileUp.smoke()`);
+    if (!Number.isFinite(got?.mean)) throw new Error(`no reading of the smoke over the words: ${got?.samples} samples, from ${got?.tiles} smoke canvases and ${got?.rects} word rects`);
+    return /** @type {number} */ (got.mean);
+  };
   /* Every look's sheet and pictures are fetched once before the film, so a change in the film is not a load. */
   for (const l of [...LOOKS.slice(1), LOOKS[0]]) {
     await putOn(l);
@@ -387,8 +396,8 @@ export async function take(deck) {
 
   /* ---- Hot Box: a wave of the hand over the words ----------------------------------------------------------------------------------------------------- */
   const words = await ev(`window.__pileUp.words()`);
-  const thick = await ev(`window.__pileUp.smoke()`);
-  deck.assert(`the smoke lies over the words (mean alpha ${thick?.toFixed(0)} of 255)`, thick > 60);
+  const thick = await smoke();
+  deck.assert(`the smoke lies over the words (mean alpha ${thick.toFixed(0)} of 255)`, thick > 60);
   await reach({ x: words.x - 20, y: words.y + words.h / 2 }, 0.8);
   const waveBox = { x: words.x - 10, y: words.y - 10, w: words.w + 20, h: words.h + 20 };
   let hand = buzz({ box: waveBox, seed: 21, from: p, energy: 0.3 });
@@ -399,10 +408,10 @@ export async function take(deck) {
     p = hand.step(1 / F);
     await cam.move(p.x, p.y);
     await deck.frame();
-    left = await ev(`window.__pileUp.smoke()`);
+    left = await smoke();
     if (left < thick * 0.25) break;
   }
-  deck.assert(`the smoke is parted over the words (mean alpha ${left?.toFixed(0)}, from ${thick.toFixed(0)})`, left < thick * 0.25);
+  deck.assert(`the smoke is parted over the words (mean alpha ${left.toFixed(0)}, from ${thick.toFixed(0)})`, left < thick * 0.25);
   deck.note.smoke = { before: Math.round(thick), after: Math.round(left) };
   await nextLook('hot-box');
   deck.still('the smoke parted over the words');
@@ -448,7 +457,8 @@ export async function take(deck) {
 
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
-  const WALL_GONE = `window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
+  /* The wall's canvas must be there to be clean: a wall that vanished (redrawn at a look change) has no paint either. */
+  const WALL_GONE = `[...${POST}.querySelectorAll('.kb-graffiti-ink')].some((c) => c.width > 0 && c.height > 0) && window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
   deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, 15));
   deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
   await nextLook('graffiti');
@@ -470,8 +480,9 @@ export async function take(deck) {
     lifted = await ev(LIFT);
     if (!looked && lifted >= 0.6) { await nextLook('autocorrect'); looked = true; }
   }
-  deck.assert(`the tape is peeked: ${Math.round(lifted * 100)}% of the piece is lifted`, looked);
   await deck.run(1.5);
+  lifted = await ev(LIFT);
+  deck.assert(`the tape is peeked: ${Math.round(lifted * 100)}% of the piece is lifted`, looked && lifted >= 0.6);
   deck.still('the tape peeked: the words under it');
   await cam.release();
   await deck.run(0.6);
@@ -479,8 +490,8 @@ export async function take(deck) {
   /* One last wide wave across the whole post, over the words' height: the smoke, long since rolled back, parts again, and what a reader cannot clear shows under it. */
   const area = await ev(`(() => { const r = ${POST}.querySelector('.kb-act-main').getBoundingClientRect(); return { x: r.left + 60, y: r.top + 60, w: r.width - 120, h: r.height - 100 }; })()`);
   await reach({ x: area.x, y: area.y + area.h / 2 }, 0.5);
-  const back = await ev(`window.__pileUp.smoke()`);
-  deck.assert(`the smoke has rolled back over the words (mean alpha ${back?.toFixed(0)})`, back > 60);
+  const back = await smoke();
+  deck.assert(`the smoke has rolled back over the words (mean alpha ${back.toFixed(0)})`, back > 60);
   const line = await ev(`window.__pileUp.words()`);
   let parted = back;
   const sweep = buzz({ box: area, seed: 61, from: p, energy: 1 });
@@ -489,9 +500,9 @@ export async function take(deck) {
     p = sweep.step(1 / F);
     await cam.move(p.x, p.y);
     await deck.frame();
-    parted = Math.min(parted, await ev(`window.__pileUp.smoke()`));
+    parted = Math.min(parted, await smoke());
   }
-  deck.assert(`the last wave parts the smoke over the words again (mean alpha down to ${parted?.toFixed(0)}, from ${back.toFixed(0)})`, parted < back * 0.6);
+  deck.assert(`the last wave parts the smoke over the words again (mean alpha down to ${parted.toFixed(0)}, from ${back.toFixed(0)})`, parted < back * 0.6);
 
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
