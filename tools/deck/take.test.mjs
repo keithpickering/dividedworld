@@ -150,6 +150,16 @@ test("floodLanded fails, naming `asWas`, where the change is on the page before 
   await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'the byline is the author\'s', js: 'ASWAS' } }), /the byline is the author's/);
 });
 
+test("the cover counts as shut on the frame nearest the flood's end, as the landing's timer shuts it (the animation's clock may stand a few ms short there)", async () => {
+  const { SHUT } = await import('./take.mjs');
+  const page = (localTime, endTime = 435) => ({ querySelector: () => ({ getAnimations: () => [{ effect: { getComputedTiming: () => ({ localTime, endTime, progress: localTime >= endTime ? 1 : localTime / endTime }) } }] }) });
+  const shut = (document) => new Function('document', `return ${SHUT}`)(document);
+  assert.equal(shut(page(416.6)), false, '18.4 ms short: a frame before the shut');
+  assert.equal(shut(page(433.3)), true, '1.7 ms short: the frame the timer shuts it on');
+  assert.equal(shut(page(435)), true);
+  assert.equal(shut({ querySelector: () => null }), true, 'no flood');
+});
+
 test("floodLanded fails where the cover never shuts (the flood still opening 1 s after the hit)", async () => {
   const { deck } = pageDeck({ floods: [120], answer: shutAnswers(Array.from({ length: 200 }, () => false)) });
   await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'x', js: 'ASWAS' } }), /cover never shut/);

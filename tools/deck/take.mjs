@@ -407,8 +407,12 @@ export const middleOf = (deck, seq, selector) => deck.cam.evaluate(`(() => { con
 /** The radius of the landing's flood, in px: 0 until the hit, null where no landing is drawn. */
 const FLOOD = `(() => { const f = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); if (!f) return null; return parseFloat(/circle\\(([\\d.]+)px/.exec(getComputedStyle(f).clipPath)?.[1] ?? '0'); })()`;
 
-/** Whether the landing's cover has shut: the flood's opening has run to its end (Landing.tsx shuts the cover as its circle reaches the row's farthest corner), or there is no flood. */
-const SHUT = `(() => { const f = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); return !f || f.getAnimations().every((a) => (a.effect?.getComputedTiming().progress ?? 1) >= 1); })()`;
+/**
+ * Whether the landing's cover has shut: the flood's opening is within half a frame of its end, or there is no flood. Landing.tsx shuts the cover on a timer
+ * at the opening's end, and on the frame the two meet the animation's own clock can stand a few ms short of it (433.3 of 435 ms), so the frame nearest
+ * the end is the shut one.
+ */
+export const SHUT = `(() => { const f = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); return !f || f.getAnimations().every((a) => { const t = a.effect?.getComputedTiming(); return !t || (t.progress ?? 1) >= 1 || Number(t.endTime) - Number(t.localTime) < ${(1000 / FPS / 2).toFixed(1)}; }); })()`;
 
 /**
  * Films a landing that floods the post: to the hit, where the label `label` goes in and the flood is asserted to be opening; a quarter second, stilled
