@@ -1704,6 +1704,7 @@ test('a gear key is used once, a trophy key is used once, and no gear is named a
   assert.match(said(trophied({ kinds: [...good.trophies.kinds, { key: 'pet', name: 'Pet again' }] })), /trophy key "pet" is used twice/);
   assert.match(said({ ...good, gear: [...good.gear, { key: 'a', name: 'A', line: 'x', rarity: 'common' }] }), /gear key "a" is also a card's key/);
   assert.match(said({ ...good, gear: [...good.gear, { ...cap, key: '3d-glasses' }] }), /gear key "3d-glasses" is not lower-case words/);
+  assert.match(said({ ...good, gear: [...good.gear, { ...cap, key: undefined as unknown as string }] }), /gear key "undefined" is not lower-case words/);
 });
 
 test('a trophy kind is held to what the database holds: a key of lower-case words that never begins "made-", a name of 1 to 60 characters, words of at most 200 (0206)', () => {
