@@ -552,6 +552,14 @@ test('joiners: none on The System\'s board', () => {
   assert.equal(joiners([jchain('A', 3)], ROSTER, CTX, JKEEP, '2026-11-04').length > 0, true);
 });
 
+test('joiners: a shallower chain with the lower act never displaces the deepest', () => {
+  for (const chains of [[jchain('b', 3), jchain('a', 2)], [jchain('a', 2), jchain('b', 3)]]) {
+    const out = joiners(chains, ROSTER, CTX, JKEEP, '2026-11-04');
+    assert.equal(out.length > 0, true);
+    assert.deepEqual([...new Set(out.map((c) => c.quoting))], ['b']);
+  }
+});
+
 test('joiners: one candidate a persona a thread, on the deepest chain, whatever order the chains arrive in', () => {
   const chains = [jchain('b', 3), jchain('a', 3), jchain('c', 2), jchain('z', 4, { thread: 'U' })];
   const out = joiners(chains, ROSTER, CTX, JKEEP, '2026-11-04');
