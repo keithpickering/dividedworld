@@ -60,8 +60,7 @@ const LOAD_ALLOWANCE = 15_000;
 
 /**
  * What the page draws, for the settle to compare: its markup without the loading meter (`Toolbar.tsx`). The meter creeps
- * for as long as a load is out, so a story that shows a load has one that never rests. It writes every 120 ms, and the
- * settle used to pass in the gap between two writes, until a loaded runner looked late and met the next one (#1851).
+ * toward 90 for about 20 s while a load is out, longer than the settle waits. It writes every 120 ms, and the settle used to pass in the gap between two writes, until a loaded runner looked late and met the next one (#1851).
  */
 function drawn(container: HTMLElement): string {
   let html = container.innerHTML;
