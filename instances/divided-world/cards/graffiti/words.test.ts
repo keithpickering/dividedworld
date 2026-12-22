@@ -17,7 +17,7 @@ test('every can is named by its color, every cap by its cap, every stencil by wh
   assert.deepEqual(CAP_NAMES, { skinny: 'Skinny', stock: 'Stock', fat: 'Fat' });
   assert.deepEqual(Object.keys(CAP_NAMES), Object.keys(CAPS));
   assert.deepEqual(Object.keys(STENCIL_NAMES), [...STENCIL_KEYS]);
-  assert.deepEqual(Object.values(STENCIL_NAMES), ['Mustache', 'Horns', 'Crown', 'Kilroy was here', 'Big X', 'Smiley']);
+  assert.deepEqual(Object.values(STENCIL_NAMES), ['Mustache', 'Horns', 'Crown', 'Kilroy was here', 'Big X', 'Smiley', 'Sunshine M']);
   assert.equal(SPOT_NAMES.length, 9);
   assert.equal(SPOT_NAMES[0], 'Top left');
   assert.equal(SPOT_NAMES[4], 'Middle center');

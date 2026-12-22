@@ -26,7 +26,7 @@ const image = { kind: 'image', version: 'v1', n: 0, src: 'https://x.test/a.png',
 const group = (over: Record<string, unknown> = {}) => ({ at: [0.5, 0.5], anchor: text, unit: 'em', strokes: [stroke()], ...over });
 const box = { w: 60, h: 40 };
 const drawn = (groups: unknown[], b: unknown = box) => ({ box: b, groups });
-const STENCIL_KEYS = ['mustache', 'horns', 'crown', 'kilroy', 'x', 'smiley'] as const;
+const STENCIL_KEYS = ['mustache', 'horns', 'crown', 'kilroy', 'x', 'smiley', 'sunshine'] as const;
 const strokesOf = (v: ReturnType<typeof draw>) => { assert.equal(v.ok, true, JSON.stringify(v)); return v.ok ? v.value.strokes : []; };
 const why = (v: { ok: boolean; why?: string }) => (v.ok ? '' : v.why ?? '');
 

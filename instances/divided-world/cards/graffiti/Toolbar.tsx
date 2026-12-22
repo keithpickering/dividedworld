@@ -2,7 +2,7 @@
  * Graffiti's toolbar (docs/plans/2026-11-11-graffiti-design.md, sections 8, 9 and 11; plan Task 10): the glass's dock with its cyan seam, in
  * the owner's style D of the mockup (docs/research/2026-11-11-graffiti/01-tool-styles.html) with the design's changes. From the top: the meter
  * (the can's name, and the wall with this drawing, as a figure and over a thin skewed bar), two tabs, **Spray** (fourteen drawn cans, three
- * caps, Undo) and **Stencils** (six stencils, the cans, and nine spots), then Cancel and Tag it, with the reason Tag it
+ * caps, Undo) and **Stencils** (the stencils, the cans, and nine spots), then Cancel and Tag it, with the reason Tag it
  * waits under it in plain words.
  *
  * It keeps nothing: DrawMode (Compose.tsx) holds the drawing and the choices and gives them here, so this is the view and every control
