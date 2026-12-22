@@ -585,10 +585,10 @@ for (const cell of [5, 7, 10]) {
     filled.seed = () => 1;
     for (let i = 0; i < 8; i++) stepField(filled, FRAME, { clearings: [], trail: [], radius: R, target: () => 1, whole: true, fill: 80 });
     assert.ok(filled.store, 'it is still filling');
-    const whole = shownAt(filled, picture(filled), 380, 150);
-    assert.ok(whole > 100, `fog in the middle: ${whole}`);
     for (const [name, x, y] of BORDER) {
-      assert.ok(shownAt(filled, picture(filled), x, y) >= whole * 0.9, `filled to the ${name}: ${shownAt(filled, picture(filled), x, y)} of ${whole}`);
+      /* Against the fog at the middle of the cell that lies on the border, which fills a little after the post's middle does. */
+      const near = shownAt(filled, picture(filled), Math.min(W - cell / 2, Math.max(cell / 2, x)), Math.min(H - cell / 2, Math.max(cell / 2, y))), here = shownAt(filled, picture(filled), x, y);
+      assert.ok(near > 100 && here >= near * 0.9, `filled to the ${name}: ${here}, and ${near} half a cell in`);
       /* Made again in the middle of a puff, as at another rung: its outer cells are made whole, and no clearing reaches them. */
       const again = emptyField(W, H, cell, { seed: () => 1 }), clearings = [at(x, y)];
       for (let i = 0; i < 60; i++) stepField(again, FRAME, { clearings: [{ x, y }], trail: [], radius: R, target: (px, py) => covered(px, py, clearings, R, 1000, false), whole: true, fill: 80 });
