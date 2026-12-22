@@ -1,4 +1,4 @@
-import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
@@ -57,7 +57,7 @@ describe('the hand on the Main board', () => {
     expect(order).toEqual(handOrder(holding, five).map((c) => c.face.key));
   });
 
-  test('Right moves to the next card, End to the last, Tab from the last wraps to the first and Shift+Tab from the first to the last', () => {
+  test('Right moves to the next card, End to the last, a hand of one type and one flavor has only Find in its strip, and Tab wraps through it both ways', () => {
     arcHand();
     const at = (key: string) => document.querySelector<HTMLElement>(`li[data-kb-card="${key}"] > button`)!;
     at('a').focus();
@@ -67,9 +67,15 @@ describe('the hand on the Main board', () => {
     expect(focused()).toBe('e');
     fireEvent.keyDown(at('e'), { key: 'ArrowRight' });
     expect(focused()).toBe('e');
+    const find = screen.getByRole('button', { name: 'Find a card' });
+    expect(within(screen.getByRole('group', { name: 'Filter your hand' })).getAllByRole('button')).toEqual([find]);
     fireEvent.keyDown(at('e'), { key: 'Tab' });
+    expect(find).toHaveFocus();
+    fireEvent.keyDown(find, { key: 'Tab' });
     expect(focused()).toBe('a');
     fireEvent.keyDown(at('a'), { key: 'Tab', shiftKey: true });
+    expect(find).toHaveFocus();
+    fireEvent.keyDown(find, { key: 'Tab', shiftKey: true });
     expect(focused()).toBe('e');
     fireEvent.keyDown(at('e'), { key: 'Home' });
     expect(focused()).toBe('a');
@@ -1059,5 +1065,311 @@ describe('the hand\'s chips', () => {
       expect(scrollTo).toHaveBeenCalledTimes(1);
       expect(scrollTo.mock.calls[0]![0]).toMatchObject({ left: 66, behavior: 'instant' });
     });
+  });
+});
+
+describe('typing to find a card', () => {
+  const rec = (key: string, name: string, alignment: 'sweet' | 'salty', play: CardFace['play'], kind: string): CardFace => ({ ...face(key, name, alignment), play, kind, summary: '' });
+  const apple = rec('apple', 'Apple', 'sweet', 'cast', 'Cast');
+  const pear = rec('pear', 'Pear', 'salty', 'cast', 'Cast');
+  const plum = rec('plum', 'Plum', 'salty', 'set', 'Set');
+  const faces = [apple, pear, plum];
+  const holding = faces.map((c) => ({ card: c.key, held: 1 }));
+  const EVERY = ['apple', 'pear', 'plum'];
+  const sealed = [{ pack: 'p1', kind: 'starter', at: '2026-12-01T00:00:00Z' }];
+  const drawn = () => [...document.querySelectorAll('li.kb-hand-card:not([data-kb-pack])')].map((li) => li.getAttribute('data-kb-card'));
+  const cardButton = (key: string) => document.querySelector<HTMLElement>(`li[data-kb-card="${key}"] > button`)!;
+  const box = () => screen.queryByRole('searchbox', { name: 'Find a card in your hand' }) as HTMLInputElement | null;
+  const find = () => screen.getByRole('button', { name: 'Find a card' });
+  const chip = (name: string) => screen.getByRole('button', { name });
+
+  /** A hand whose props the test changes, inside a dialog as the HUD draws it, beside an input of the page's. */
+  const host = (first: Partial<Parameters<typeof Hand>[0]> = {}) => {
+    let set!: (next: Partial<Parameters<typeof Hand>[0]>) => void;
+    const Host = () => {
+      const [props, setProps] = useState<Partial<Parameters<typeof Hand>[0]>>(first);
+      set = (next) => setProps((was) => ({ ...was, ...next }));
+      return (
+        <>
+          <input aria-label="Elsewhere" />
+          <div className="kb-hand-drawer" role="dialog" aria-label="Your hand" tabIndex={-1}>
+            <div><Hand held={holding} faces={faces} vendingHref="/vending" onClose={() => {}} {...props} /></div>
+          </div>
+        </>
+      );
+    };
+    renderIn(buildWorld(), <Host />);
+    return (next: Partial<Parameters<typeof Hand>[0]>) => act(() => set(next));
+  };
+  const typeOn = async (key: string, text: string) => {
+    cardButton(key).focus();
+    await userEvent.keyboard(text);
+  };
+
+  test('the box stands before Find at the strip\'s end, and Tab goes through chips, box, Find and cards, both ways', async () => {
+    host();
+    await userEvent.click(find());
+    await userEvent.keyboard('p');
+    const strip = screen.getByRole('group', { name: 'Filter your hand' });
+    const stops = [...within(strip).getAllByRole('button').slice(0, -1), box()!, find(), ...EVERY.map(cardButton)];
+    stops[0]!.focus();
+    for (const next of [...stops.slice(1), stops[0]!]) {
+      await userEvent.tab();
+      expect(next).toHaveFocus();
+    }
+    for (const next of [...stops].reverse()) {
+      await userEvent.tab({ shift: true });
+      expect(next).toHaveFocus();
+    }
+  });
+
+  test('a letter typed on a card that then leaves the hand gives the focus to the box, and to no card on the way', async () => {
+    host();
+    cardButton('apple').focus();
+    const cards = vi.fn();
+    document.querySelector('ul.kb-hand-cards')!.addEventListener('focusin', cards);
+    await userEvent.keyboard('u');
+    expect(drawn()).toEqual(['plum']);
+    expect(box()).toHaveFocus();
+    expect(cards).not.toHaveBeenCalled();
+  });
+
+  test('with no chips, Shift+Tab from the box goes to the last card', async () => {
+    host({ faces: [apple], held: [holding[0]!] });
+    await userEvent.click(find());
+    await userEvent.keyboard('a');
+    await userEvent.tab({ shift: true });
+    expect(cardButton('apple')).toHaveFocus();
+  });
+
+  test('a hand of sealed packs only has no Find, and typing on a pack opens nothing', async () => {
+    host({ held: [], sealed });
+    expect(screen.queryByRole('button', { name: 'Find a card' })).toBeNull();
+    screen.getByRole('button', { name: /sealed: open it/u }).focus();
+    await userEvent.keyboard('p');
+    expect(box()).toBeNull();
+  });
+
+  test('a key typed in an input outside the drawer, or on the page, opens nothing', async () => {
+    host();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Elsewhere' }), 'pe');
+    fireEvent.keyDown(document.body, { key: 'p' });
+    expect(box()).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Elsewhere' })).toHaveValue('pe');
+  });
+
+  test('a key typed on a chip, on Find or on the drawer itself opens the box with it', async () => {
+    host();
+    for (const from of [() => chip('Salty'), find, () => screen.getByRole('dialog')]) {
+      from().focus();
+      await userEvent.keyboard('p');
+      expect(box()).toHaveValue('p');
+      expect(box()).toHaveFocus();
+      fireEvent.keyDown(box()!, { key: 'Escape' });
+      expect(box()).toBeNull();
+    }
+  });
+
+  test('the caret stands at the end, and a character typed on a card while the box holds text replaces it', async () => {
+    host();
+    await typeOn('plum', 'pl');
+    expect(box()!.selectionStart).toBe(2);
+    await typeOn('plum', 'm');
+    expect(box()).toHaveValue('m');
+    expect([box()!.selectionStart, box()!.selectionEnd]).toEqual([1, 1]);
+  });
+
+  test('a composing key on a card opens nothing, and in the box a composing Escape, Down or Enter does nothing', async () => {
+    const onPick = vi.fn();
+    host({ onPick });
+    fireEvent.keyDown(cardButton('apple'), { key: 'p', isComposing: true });
+    expect(box()).toBeNull();
+    await typeOn('apple', 'plu');
+    for (const key of ['Escape', 'ArrowDown', 'Enter']) {
+      expect(fireEvent.keyDown(box()!, { key, isComposing: true })).toBe(true);
+      expect(box()).toHaveValue('plu');
+      expect(box()).toHaveFocus();
+    }
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  test('typing where a pressed chip leaves nothing opens the box', async () => {
+    host();
+    await userEvent.click(chip('Sweet'));
+    await userEvent.click(chip('Set'));
+    screen.getByRole('button', { name: 'Show every card' }).focus();
+    await userEvent.keyboard('p');
+    expect(box()).toHaveValue('p');
+    expect(box()).toHaveFocus();
+    /* Escape lets the text go and keeps the chips, which still leave nothing. */
+    fireEvent.keyDown(box()!, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus();
+  });
+
+  test('Escape focuses the first card past a sealed pack', async () => {
+    host({ sealed });
+    await typeOn('plum', 'p');
+    fireEvent.keyDown(box()!, { key: 'Escape' });
+    expect(cardButton('apple')).toHaveFocus();
+  });
+
+  test('Show every card closes the box', async () => {
+    host();
+    await typeOn('plum', 'zz');
+    await userEvent.click(screen.getByRole('button', { name: 'Show every card' }));
+    expect(box()).toBeNull();
+    expect(drawn()).toEqual(EVERY);
+  });
+
+  test('a chip the hand lets go keeps the text', async () => {
+    const set = host();
+    await userEvent.click(chip('Set'));
+    await typeOn('plum', 'p');
+    set({ held: holding.slice(0, 2) });
+    expect(box()).toHaveValue('p');
+    expect(drawn()).toEqual(['apple', 'pear']);
+  });
+
+  test('a blank box closes as the focus leaves it, and one with text stays', async () => {
+    host();
+    await userEvent.click(find());
+    await userEvent.tab({ shift: true });
+    expect(box()).toBeNull();
+    await userEvent.click(find());
+    await userEvent.keyboard('p');
+    await userEvent.tab({ shift: true });
+    expect(box()).toHaveValue('p');
+  });
+
+  test('a blank box stays while the window alone loses the focus', async () => {
+    host();
+    await userEvent.click(find());
+    fireEvent.blur(box()!);
+    expect(box()).not.toBeNull();
+  });
+
+  test('a press on a chip or on Find leaves the focus in the box, so a blank box stays and nothing in the strip moves under the press', async () => {
+    host();
+    await userEvent.click(find());
+    for (const pressed of [chip('Salty'), find()]) {
+      expect(fireEvent.mouseDown(pressed)).toBe(false);
+      await userEvent.click(pressed);
+      expect(box()).toHaveFocus();
+    }
+    expect(chip('Salty')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a press on a chip with no box open takes the focus as any button does', async () => {
+    host();
+    expect(fireEvent.mouseDown(chip('Salty'))).toBe(true);
+    await userEvent.click(chip('Salty'));
+    expect(chip('Salty')).toHaveFocus();
+  });
+
+  test('on the Phone board a letter typed on a card is left to the browser', () => {
+    document.documentElement.setAttribute('data-kb-text-size', '150');
+    (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo = vi.fn();
+    try {
+      host();
+      expect(fireEvent.keyDown(cardButton('plum'), { key: 'p' })).toBe(true);
+      expect(box()).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-kb-text-size');
+      delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+    }
+  });
+
+  test('a press on a chip while the focus is on a card, with text in the box, takes the focus as any button does', async () => {
+    host();
+    await typeOn('plum', 'p');
+    act(() => cardButton('plum').focus());
+    expect(box()).toHaveValue('p');
+    expect(fireEvent.mouseDown(chip('Salty'))).toBe(true);
+  });
+
+  test('a blank box that loses the focus to nothing closes, and the first card takes the focus', async () => {
+    host();
+    await userEvent.click(find());
+    act(() => box()!.blur());
+    expect(box()).toBeNull();
+    expect(cardButton('apple')).toHaveFocus();
+  });
+
+  test('on the Phone board Show every card focuses the first card without scrolling the page', async () => {
+    document.documentElement.setAttribute('data-kb-text-size', '150');
+    (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo = vi.fn();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      host();
+      await userEvent.click(chip('Set'));
+      await userEvent.click(chip('Sweet'));
+      focus.mockClear();
+      await userEvent.click(screen.getByRole('button', { name: 'Show every card' }));
+      expect(cardButton('apple')).toHaveFocus();
+      expect(focus.mock.calls[focus.mock.contexts.lastIndexOf(cardButton('apple'))]).toEqual([{ preventScroll: true }]);
+    } finally {
+      focus.mockRestore();
+      document.documentElement.removeAttribute('data-kb-text-size');
+      delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+    }
+  });
+
+  test('Find with text in the box keeps the text, and puts the caret at its end', async () => {
+    host();
+    await typeOn('plum', 'pl');
+    box()!.setSelectionRange(0, 0);
+    act(() => cardButton('plum').focus());
+    await userEvent.click(find());
+    expect(box()).toHaveValue('pl');
+    expect(box()).toHaveFocus();
+    expect(box()!.selectionStart).toBe(2);
+  });
+
+  test('Down with no name matching focuses the first drawn card, and with none drawn Show every card', async () => {
+    host({ faces: [apple, { ...pear, tagline: 'juicy' }, { ...plum, tagline: 'juicy' }] });
+    await typeOn('apple', 'juicy');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(cardButton('pear')).toHaveFocus();
+    await typeOn('pear', 'zz');
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus();
+  });
+
+  test('Enter on one card that is drawn only because it is armed focuses it and presses nothing', async () => {
+    const onPick = vi.fn();
+    host({ onPick, armed: 'plum' });
+    await typeOn('apple', 'zz');
+    expect(drawn()).toEqual(['plum']);
+    await userEvent.keyboard('{Enter}');
+    expect(onPick).not.toHaveBeenCalled();
+    expect(cardButton('plum')).toHaveFocus();
+  });
+
+  test('Enter on the one card left, with no onPick, focuses it', async () => {
+    host();
+    await typeOn('apple', 'plum{Enter}');
+    expect(cardButton('plum')).toHaveFocus();
+  });
+
+  test('the render that closes the hand still shows the narrowed cards, and the next opening shows every card', async () => {
+    const set = host();
+    await typeOn('apple', 'plum');
+    set({ open: false });
+    expect(drawn()).toEqual(['plum']);
+    set({ open: true });
+    expect(box()).toBeNull();
+    expect(drawn()).toEqual(EVERY);
+  });
+
+  test('the text goes when the layout becomes the Phone board\'s', async () => {
+    (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo = vi.fn();
+    try {
+      host();
+      await typeOn('apple', 'plum');
+      expect(drawn()).toEqual(['plum']);
+      await act(async () => { phone(); });
+      await waitFor(() => expect(drawn()).toEqual(EVERY));
+      expect(box()).toBeNull();
+    } finally { delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo; }
   });
 });
