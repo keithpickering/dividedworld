@@ -233,6 +233,9 @@ test('formatting tags hide neither a quote nor a name, and a word in brackets is
 test('a full-width name is the same name', () => {
   stocked('noNaming', 'Ｇｒｕｂｂａ wins.', ['Grubba']);
   stocked('noNaming', 'Grubba wins.', ['Ｇｒｕｂｂａ']);
+  /* Compatibility folding spells ™ as two letters, which would make a longer word of the name beside it. */
+  stocked('noNaming', 'Grubba™ wins.', ['Grubba']);
+  stocked('noNaming', 'Grubba wins.', ['Grubba'], one('Ask Grubba™.'));
 });
 
 test('a line with nothing to see in it is no line, and one the database refuses is made one it takes', () => {
@@ -241,6 +244,9 @@ test('a line with nothing to see in it is no line, and one the database refuses 
     assert.equal(r.line, STOCK.placed, JSON.stringify(line));
     assert.deepEqual(r.trims.map((t) => t.predicate), ['atLeast(1)'], JSON.stringify(line));
   }
+  const hidden = said(`${'\u200b'.repeat(290)} hello there`);
+  assert.equal(hidden.line, STOCK.placed, 'what the cut leaves has nothing to see in it');
+  assert.deepEqual(hidden.trims.map((t) => t.predicate), ['maxLength(280)', 'atLeast(1)']);
   assert.equal(said('Off\u0000you \ud83d go \udc4d.').line, 'Off you go .');
   kept('Off you go 👍🏽 👩‍🍳.');
 });
@@ -274,6 +280,7 @@ test('a name a letter holds is not said, possessive or not', () => {
   stocked('noNaming', 'Grubba’s day has come.', ['Grubba']);
   stocked('noNaming', 'A win for Grubba.', ['Grubba'], one("That is Grubba's band."));
   stocked('noNaming', 'Say hello to O’Malley.', ["O'Malley"], one("Me and O'Malley agree."));
+  for (const mark of ['‘', 'ʼ']) stocked('noNaming', `Say hello to O${mark}Malley.`, ["O'Malley"], one("Me and O'Malley agree."));
   stocked('noNaming', 'Say hello to Mister Fix.', ['Mister  Fix'], one('mister\nfix agrees'));
   stocked('noNaming', 'So says José.', ['Jose\u0301'], one('José agrees'));
 });

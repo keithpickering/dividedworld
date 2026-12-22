@@ -113,15 +113,18 @@ export interface RepairedAdoption {
 /** Without the characters a reader never sees (a soft hyphen, a zero-width space), which would hide a word from a check. */
 const seen = (s: string): string => s.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
 
-/** The two ways a text may be read: as written, and with its formatting tags gone (`[b]`, `[/color]`), since a tag inside a phrase would break it and a word someone put in brackets is still a word. */
-const readings = (s: string): string[] => {
-  const text = seen(s).normalize('NFKC');
+/**
+ * The ways a text may be read, with one apostrophe: as written, and with its formatting tags gone (`[b]`, `[/color]`), since a tag inside a phrase would break it and a word someone put in brackets is still a
+ * word; and each with its letters composed, and folded to plain ones, since folding makes a full-width name the same name and "Boss™" a longer word.
+ */
+const readings = (s: string): string[] => ['NFC', 'NFKC'].flatMap((form) => {
+  const text = seen(s).normalize(form).replace(/[’‘ʼ]/g, '\'');
   return [text, text.replace(/\[\/?[a-z]+(?:=[^\]]*)?\]/giu, '')];
-};
+});
 
 /** A reading's words for the quoting check: lower case, letters and digits only. An apostrophe inside a word does not split it, nor a point or comma inside a number; a hyphen or a dash does. */
 const wordsOf = (s: string): string[] =>
-  s.toLowerCase().replace(/(?<=\p{N})[.,](?=\p{N})/gu, '').replace(/(?<=\p{L}\p{M}*)['’](?=\p{L})/gu, '').match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  s.toLowerCase().replace(/(?<=\p{N})[.,](?=\p{N})/gu, '').replace(/(?<=\p{L}\p{M}*)'(?=\p{L})/gu, '').match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
 /** Every run of `QUOTED_WORDS` words of a text, however it is read. */
 const runs = (s: string): string[] => readings(s).flatMap((text) => {
@@ -134,8 +137,8 @@ const quotes = (line: string, bodies: readonly string[]): boolean => {
   return bodies.some((body) => runs(body).some((run) => said.has(run)));
 };
 
-/** A text as names are looked for in it, however it is read: one apostrophe, single spaces. */
-const plain = (s: string): string[] => readings(s).map((text) => oneLine(text.replace(/’/g, '\'')));
+/** A text as names are looked for in it, however it is read: single spaces. */
+const plain = (s: string): string[] => readings(s).map(oneLine);
 
 /**
  * Whether the line holds one of `names` that a letter also holds, each as a whole: any case, and no letter or digit just before or after, so "Grubba's" holds Grubba. (phrase.ts's matching is not used:
@@ -143,7 +146,9 @@ const plain = (s: string): string[] => readings(s).map((text) => oneLine(text.re
  */
 const namesOne = (line: string, bodies: readonly string[], names: readonly string[]): boolean => {
   const [said, ...written] = [line, ...bodies].map(plain);
-  return names.map((name) => plain(name)[0]!).filter((name) => name !== '').some((name) => {
+  /* A name is read with its brackets, composed and folded: with them gone it might be another word. */
+  const wanted = names.flatMap((name) => { const [composed, , folded] = plain(name); return [composed!, folded!]; });
+  return wanted.filter((name) => name !== '').some((name) => {
     const whole = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
     return said!.some((text) => whole.test(text)) && written.some((body) => body.some((text) => whole.test(text)));
   });
@@ -157,8 +162,8 @@ const cutLine = (text: string): string => {
 };
 
 /**
- * The agency's answer. `names` are the characters' names a line may not repeat from a letter: the caller leaves the given-up character's own out, and gives only names some letter holds, since each costs a
- * pass over the line and the letters. `lines` are the stock lines, the engine's where none are given. Nothing given is changed.
+ * The agency's answer. `names` are the characters' names a line may not repeat from a letter: the caller leaves the given-up character's own out, and gives only names some letter holds, by the
+ * same `readings`, since each costs a pass over the line and the letters. The letters are bounded by the database. `lines` are the stock lines, the engine's where none are given. Nothing given is changed.
  */
 export function repairAdoption(raw: unknown, i: Pick<AdoptionInput, 'letters'>, names: readonly string[], lines: { readonly placed: string; readonly nobody: string } = ADOPTION_LINES): RepairedAdoption {
   const given = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -179,9 +184,9 @@ export function repairAdoption(raw: unknown, i: Pick<AdoptionInput, 'letters'>, 
     trims.push({ path: 'line', predicate, before: line.length, after: next.length });
     line = next;
   };
+  if (line.length > ADOPTION_LINE_MOST) change(`maxLength(${ADOPTION_LINE_MOST})`, cutLine(line));
   if (seen(line).trim() === '') change('atLeast(1)', lines[verdict]);
   else {
-    if (line.length > ADOPTION_LINE_MOST) change(`maxLength(${ADOPTION_LINE_MOST})`, cutLine(line));
     const bodies = i.letters.map((l) => l.body);
     if (quotes(line, bodies)) change(`noQuote(${QUOTED_WORDS})`, lines[verdict]);
     else if (namesOne(line, bodies, names)) change('noNaming', lines[verdict]);
