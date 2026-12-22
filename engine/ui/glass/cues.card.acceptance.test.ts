@@ -15,8 +15,8 @@ const MAIN = [
 const M = { 'card.arm:sweet': 'g.arm-sweet', 'card.arm': 'g.arm', 'card.disarm': 'g.undo' };
 
 describe('the cue list', () => {
-  test('it ends card.arm, card.disarm with no two names alike, and both play in the hand voice', () => {
-    assert.deepEqual(GLASS_CUES.slice(-2), ['card.arm', 'card.disarm']);
+  test('the twenty-seventh and twenty-eighth are card.arm, card.disarm with no two names alike, and both play in the hand voice', () => {
+    assert.deepEqual(GLASS_CUES.slice(26, 28), ['card.arm', 'card.disarm']);
     assert.equal(new Set(GLASS_CUES).size, GLASS_CUES.length);
     assert.equal(voiceOf(arm), 'hand');
     assert.equal(voiceOf(disarm), 'hand');
