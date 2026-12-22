@@ -5,7 +5,8 @@
 - `shape`: "bucket-hat", "fedora", "cowboy-hat", "top-hat" or "sun-visor".
 - `color`: "#rrggbb", the hat's own color (a variant turns it); each shape has a default.
 - `band_color` and `bow_color`: "#rrggbb", the band and the fedora's or top hat's bow.
-- `trim_color`: "#rrggbb", the sun visor's binding and strap buckle cover.
+- `thread_color`: "#rrggbb", the stitching on the bucket hat, the cowboy hat and the sun visor.
+- `trim_color` and `under_color`: "#rrggbb", the sun visor's binding and the piping on its band, and its bill's underside.
 
 A hat is made of parts a variant recolors by name: `hat` (the crown, absent on the visor), `brim` (the visor's bill),
 `stitching` (the thread on the brim), and `seam`/`seam-brim` (the bucket hat's piping). `band`, `bow`, `bow-knot`,
