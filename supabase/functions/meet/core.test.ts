@@ -2197,3 +2197,18 @@ test('the e2e files\' fake model reads which part each turn asks for, with a bun
     assert.deepEqual(chats.map((c) => fakePartOf({ system: c.system, messages: [...c.messages] })), want, `a bank of ${bank}${last ? ' in the last week' : ''}`);
   }
 });
+
+test('the bundle\'s turn reads the bank the Boss was told, with what the Mods did not spend', async () => {
+  // Bank 1.5 + 2 unspent = 3.5: no move leaves three, which pays for a bundle; two moves leave one, which does not.
+  for (const [moves, calls, second] of [
+    [0, ['moves', 'bundle', 'staff', 'self'], { part: 'bundle', outcome: 'ok' }],
+    [2, ['moves', 'staff', 'self'], { part: 'bundle', outcome: 'skipped', left: 1 }],
+  ] as const) {
+    const d = fakeDb(modWorld({ bank: 1.5 }));
+    const m = movesModel(moves);
+    const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+    assert.equal(out.status, 'ok', JSON.stringify(out));
+    assert.deepEqual(m.chats.map(turnOf), calls);
+    assert.deepEqual(d.state.applied[0]!.payload.record.parts[1], second);
+  }
+});
