@@ -2,6 +2,7 @@
 -- the ladder and the caller's own reads. This file holds what that one leaves open:
 --   * play_ban waits for the banned character's row, as a filing and a heart do, and dates the ban once it has it;
 --   * the ban Act's shape, key by key, and that the banned character is a side of the play;
+--   * what play_ban says of each thing it refuses;
 --   * infractions before and after a play's ban add up on one bar, and the ban that bar brings empties it;
 --   * the alert's page names the other side, from either side;
 --   * a play's ban ends by itself at its own end.
@@ -37,7 +38,7 @@ begin
   loop
     -- A transaction reads one snapshot of pg_stat_activity until it is cleared. Up to 30 s, the lock_timeout, as 0106's race.
     perform pg_stat_clear_snapshot();
-    exit when exists (select 1 from pg_stat_activity s where s.query like '%/* pb_a */%' and s.pid <> pg_backend_pid() and s.wait_event_type = 'Lock');
+    exit when exists (select 1 from pg_stat_activity s where s.datname = current_database() and s.query like '%/* pb_a */%' and s.pid <> pg_backend_pid() and s.wait_event_type = 'Lock');
     tries := tries + 1;
     if tries > 1200 then raise exception 'play_ban never waited on the character''s row'; end if;
     perform pg_sleep(0.025);
@@ -107,6 +108,33 @@ begin
   loop
     got := pg_temp.try_ban(bad.payload, t);
     perform pg_temp.expect(got is not distinct from bad.refused_by, format('a ban with %s: expected %s, got %s', bad.what, bad.refused_by, coalesce(got, 'it accepted')));
+  end loop;
+end $$;
+
+-- ---- play_ban's own words for what it refuses (the Act's guard and check would refuse a staff character and a length of 0 too, in words that do not say what the caller got wrong) ----
+do $$
+declare
+  a uuid := pg_temp.fresh('Pb Words A'); b uuid := pg_temp.fresh('Pb Words B'); c uuid := pg_temp.fresh('Pb Words C'); staff uuid; play uuid := pg_temp.play(a, b); staff_play uuid; bad record; got text;
+begin
+  insert into characters (name, staff, staff_kind, debuted_at) values ('Pb Staff', 'pb-staff', 'persona', now()) returning id into staff;
+  perform set_config('kayfabb.staff_writer', 'on', true);
+  staff_play := pg_temp.play(a, staff);
+  perform set_config('kayfabb.staff_writer', '', true);
+  for bad in select * from (values
+      (b, play, 0, 'a play''s ban is at least 1 day, not 0'),
+      (b, play, null, 'a play''s ban is at least 1 day, not nothing'),
+      (b, null, 3, 'a play''s ban names the play of a card with a duel'),
+      (c, play, 3, 'a play''s ban is of one of the play''s two characters'),
+      (null, play, 3, 'a play''s ban is of one of the play''s two characters'),
+      (staff, staff_play, 3, 'a staff character is never banned')
+    ) v(who, on_play, days, words)
+  loop
+    begin
+      perform play_ban(bad.who, bad.on_play, bad.days, 1, 2);
+      got := null;
+    exception when others then got := sqlerrm;
+    end;
+    perform pg_temp.expect(got is not distinct from bad.words, format('play_ban: expected "%s", got "%s"', bad.words, coalesce(got, 'a ban')));
   end loop;
 end $$;
 
