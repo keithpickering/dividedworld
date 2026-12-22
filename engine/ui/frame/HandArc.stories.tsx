@@ -1,9 +1,9 @@
 /**
  * The hand arc on the Main board, open, for the owner's review at 1440 by 900 (docs/plans/2026-11-12-hand-arc-design.md; no board draws it, so it is a
- * story first). Four hands: a big one, below, three kinds, and every kind the instance has with one to three copies each (the three-kind hand names its cards by key; the
+ * story first). Three hands: three kinds, and every kind the instance has with one to three copies each (the three-kind hand names its cards by key; the
  * every-kind hand follows the instance's pool, the number held cycling 1, 2, 3 down its order), each with its armed twin, where one card stands lifted. Arming closes the arc, so the
  * armed stories arm the card as the Armed story does and then press the hand button, which is the player's own way to the same screen. Each story
- * opens the hand in its `play` function. The big hand's stories show the finder's strip above the arc, at rest and with a search typed
+ * opens the hand in its `play` function. Beside them, the big hand's stories show the finder's strip above the arc, at rest and with a search typed
  * (docs/plans/2026-12-18-hand-finder-design.md); its phone twin is `Boards/05 Cards`' (engine/ui/cards/Hand.board.stories.tsx).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
