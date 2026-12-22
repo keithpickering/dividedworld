@@ -33,7 +33,7 @@ import { landsOn, ok, refuse, type CardRules, type Verdict } from '../../../engi
 import type { SurfaceStroke } from '../../../engine/rules/surface.ts';
 import type { Attachment } from '../../../engine/rules/anchor.ts';
 import type { DrawFrame } from '../../../engine/rules/frame.ts';
-import { STENCILS, STENCIL_KEYS, type StencilKey } from './graffiti/stencils.ts';
+import { STENCILS, STENCIL_KEYS, type RetiredStencil, type StencilKey } from './graffiti/stencils.ts';
 import type { Hundredths } from '../../../engine/rules/types.ts';
 import { capital, field, who } from './seen-words.ts';
 
@@ -74,8 +74,10 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const within = (v: unknown, least: number, most: number): v is number => finite(v) && v >= least && v <= most;
 const whole = (v: unknown, most: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= most;
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** What a stencil is, to sit in a sentence (graffiti/words.ts says the same to a player; it imports this file, so the staff's words are kept here). */
-const STENCIL_NOUNS: Record<StencilKey, string> = { mustache: 'a mustache', horns: 'a pair of horns', crown: 'a crown', kilroy: 'Kilroy was here', x: 'a big X', smiley: 'a smiley face', sunshine: 'the Sunshine M' };
+/** What a stencil is, to sit in a sentence (graffiti/words.ts says the same to a player; it imports this file, so the staff's words are kept here), with the ones that have left the pack, which old plays still name. */
+const STENCIL_NOUNS: Record<StencilKey | RetiredStencil, string> = {
+  mustache: 'a mustache', crown: 'a crown', heart: 'a heart', x: 'a big X', o: 'a big O', smiley: 'a smiley face', sunshine: 'the Sunshine M', horns: 'a pair of horns', kilroy: 'Kilroy was here',
+};
 const CAN_WORDS = `the cans are ${Object.keys(CANS).join(', ')}`;
 
 type Points = [number, number][];
@@ -346,7 +348,7 @@ export const graffiti: CardRules<GraffitiConfig> = {
   surface: { limitKey: 'graffiti.limit', mostLive: BOUNDS.mostLive, coats: COATS, validateDraw, frameOf: declaredFrame, validateWash },
   seen: (p) => {
     const stencil = field(p.config, 'stencil'), can = field(p.config, 'can');
-    const mark = typeof stencil === 'string' && typeof can === 'string' ? `${STENCIL_NOUNS[stencil as StencilKey] ?? 'a drawing'} in ${can} spray paint` : null;
+    const mark = typeof stencil === 'string' && typeof can === 'string' ? `${STENCIL_NOUNS[stencil as keyof typeof STENCIL_NOUNS] ?? 'a drawing'} in ${can} spray paint` : null;
     const first = mark === null ? `${who(p)} turned this post into a wall, ${p.ago}: any character can spray it, and its own character can scrub it.` : `${who(p)} sprayed ${mark} across this post, ${p.ago}; any character can add to the wall, and its own character can scrub it.`;
     const covered = p.covered;
     // The wall's cover is the surface's own (a count of the 100 x 100 cells it holds), which the reader gives where it has it.

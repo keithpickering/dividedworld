@@ -238,7 +238,7 @@ describe('the Stencils tab', () => {
     const group = screen.getByRole('radiogroup', { name: 'Stencil' });
     const stencils = within(group).getAllByRole('radio');
     expect(stencils).toHaveLength(STENCIL_KEYS.length);
-    expect(stencils.map((s) => s.getAttribute('aria-label'))).toEqual(['Mustache', 'Horns', 'Crown', 'Kilroy was here', 'Big X', 'Smiley', 'Sunshine M']);
+    expect(stencils.map((s) => s.getAttribute('aria-label'))).toEqual(['Mustache', 'Crown', 'Heart', 'Big X', 'Big O', 'Smiley', 'Sunshine M']);
     for (const s of stencils) expect(s.querySelector('svg path, svg polyline')).not.toBeNull();
   });
 
