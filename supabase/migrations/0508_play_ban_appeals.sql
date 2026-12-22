@@ -6,7 +6,7 @@
 --                           whether they tied. The price, the budget, the locks, the once-only rule and every other punishment's answer are as they were.
 --   2. spin_answer_place    `on` for the appeal of a play's ban is the post the play was played from.
 --   3. my_appeals, moves_log  the appeal of a play's ban, and its ruling, name that same post. Columns and every other row are as they were.
---   4. ban_from_bar         also executable by anon: moves_log, which a visitor reads, now calls it, and a view's functions run as its reader (0461). Pure, reading no table, and the answer is one key of a public Act.
+--   4. ban_from_bar         also executable by anon and service_role: each may read moves_log (service_role my_appeals and my_infractions too), which now calls it, and a view's functions run as its reader (0461). Pure, reading no table, and the answer is one key of a public Act.
 --
 -- close_appeal and appeal_hearer are unchanged, so a play's ban is heard by the season's Boss and moved as any ban is. Ways out: as 0507's (it ends by itself at `until`, by an unban or by this appeal).
 -- Masks: the details hold the two characters and sums the ban's public payload already does, and no owner is read for them. Busy instance: each new read is one primary-key probe per appeal row or ruling.
@@ -357,5 +357,5 @@ UNION ALL
      JOIN threads t ON t.id = q.thread
      JOIN acts p ON p.id = q.request_act;
 
--- The reason is in the header, 4: without it every visitor's read of the log is refused.
-grant execute on function ban_from_bar(jsonb) to anon;
+-- The reason is in the header, 4: without it every read of the log by a visitor or by the service is refused.
+grant execute on function ban_from_bar(jsonb) to anon, service_role;
