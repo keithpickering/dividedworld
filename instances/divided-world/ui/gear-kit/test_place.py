@@ -295,6 +295,69 @@ def mannequin_wrap():
                  'mannequin' in str(e) and 'returns' in str(e) and not lb.modifiers, str(e))
 
 
+def lifts(part):
+    """How far each vertex of a wrapped part's evaluated mesh stands off the frustum's side, outward."""
+    ev = part.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    cos = HEIGHT / math.hypot(HEIGHT, BOTTOM - TOP)
+    found = []
+    for v in me.vertices:
+        w = part.matrix_world @ v.co
+        found.append((math.hypot(w.x, w.y) - (BOTTOM + (TOP - BOTTOM) * w.z / HEIGHT)) * cos)
+    ev.to_mesh_clear()
+    return found
+
+
+def wrapped(scale, offset=0.02, flipped=False):
+    """A label of one size in the world, at `scale`, wrapped onto the frustum `offset` off it."""
+    crown = fresh(n=2048, flipped=flipped)
+    lb = label()
+    for v in lb.data.vertices:
+        v.co.x /= abs(scale[0])
+        v.co.y /= abs(scale[1])
+    lb.scale = scale
+    update()
+    place.on(lb, crown, 0, 0.5, offset=offset, wrap=True)
+    update()
+    return crown, lb
+
+
+def wrap_lift():
+    for scale in ((1, 1, 1), (4, 4, 4), (0.25, 0.25, 0.25), (-4, 4, 4), (4, 4, -4), (1, 1, 4)):
+        crown, lb = wrapped(scale)
+        d = lifts(lb)
+        case(f'a label scaled {scale} is wrapped at its offset', min(d) > 0.017 and max(d) < 0.021,
+             f'{min(d):.4f} {max(d):.4f}')
+        case(f'and passes, scaled {scale}', place.check([lb], SIZE) == [], str(place.check([lb], SIZE)))
+    for scale in ((4, 1, 1), (1, 1, 0.25)):
+        crown, lb = wrapped(scale)
+        d = lifts(lb)
+        off = max(abs(x - 0.02) for x in d)
+        problems = place.check([lb], SIZE)
+        case(f'a label scaled {scale} is at its offset or is refused', off <= 0.005 * SIZE or refused(problems, 'label', 'lift'),
+             f'{min(d):.4f} {max(d):.4f} {problems}')
+
+    crown, lb = wrapped((1, 1, 1), flipped=True)
+    d = lifts(lb)
+    case('on a surface with inward normals a wrapped label stands outward', min(d) > 0.017 and max(d) < 0.021,
+         f'{min(d):.4f} {max(d):.4f}')
+    case('and passes', place.check([lb], SIZE) == [], str(place.check([lb], SIZE)))
+
+    for what, factor in (('lifted too far', 4.0), ('sunk under the surface', -1.0)):
+        crown, lb = wrapped((1, 1, 1))
+        lb.modifiers['Wrap'].offset *= factor
+        lb.update_tag()
+        update()
+        problems = place.check([lb], SIZE)
+        case(f'a wrapped label {what}, its origin still in place, is refused', refused(problems, 'label', 'lift'),
+             str(problems))
+    crown, lb = wrapped((1, 1, 1))
+    so = lb.modifiers.new('Solidify', 'SOLIDIFY')
+    so.thickness, so.offset = 0.05, 1.0
+    update()
+    case('a wrapped label given thickness afterward passes', place.check([lb], SIZE) == [], str(place.check([lb], SIZE)))
+
+
 def main():
     crown, r = placed()
     point, normal = expected_hit(90, 0.7)
@@ -433,6 +496,7 @@ def main():
     mirrored()
     ties()
     mannequin_wrap()
+    wrap_lift()
 
     print(f'{len(FAILED)} failed' if FAILED else 'all passed')
     sys.exit(1 if FAILED else 0)

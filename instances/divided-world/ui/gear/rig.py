@@ -93,6 +93,7 @@ PREVIEW_PX = 768
 LONGEST = 1024
 PAD = 2
 QUALITY = 90
+READ_TYPES = ('MESH', 'EMPTY', 'CURVE', 'FONT')   # what the rig reads of a model; build.py refuses to save any other
 ANGLE = 35.5
 # The studio an item with "reflections" mirrors: softboxes as (direction toward the box, half-width, half-height, radiance),
 # the direction relative to a camera on +X (+Y is the picture's right, +Z up), the half-sizes in the plane one unit
@@ -267,25 +268,25 @@ def build_scene():
 
 
 def append_model(sc, path):
-    """Append every object of the model; put its `pivot` at the origin. Returns the objects to turn (those with no parent)."""
+    """Append every object of the model; put its `pivot` at the origin. Returns the objects to turn (those with no
+    parent, the pivot among them) and the model's objects but for the pivot."""
     with bpy.data.libraries.load(path, link=False) as (src, dst):
         dst.objects = list(src.objects)
     objs = [o for o in dst.objects if o is not None]
     pivot = next((o for o in objs if o.name == 'pivot'), None)
     if pivot is None:
         sys.exit(f'{path} has no empty named pivot')
-    where = pivot.location.copy()  # the model's objects and its pivot carry no parent, so location is where they are
+    where = pivot.location.copy()  # the pivot has no parent, so this is where it is
     # Only the mesh and its helpers are the model: a camera or light left in model.blend is not appended, so the rig's own light is the only light.
-    objs = [o for o in objs if o is pivot or o.type in {'MESH', 'EMPTY', 'CURVE', 'FONT'}]
+    objs = [o for o in objs if o is pivot or o.type in READ_TYPES]
     roots = []
     for o in objs:
-        if o is pivot:
-            continue
         sc.collection.objects.link(o)
+        # The pivot stays, as an empty that renders nothing: what is parented to it then moves and turns with it, its
+        # place under the pivot kept, and so does a modifier or constraint that names it.
         if o.parent is None:
             o.location = o.location - where
             roots.append(o)
-    bpy.data.objects.remove(pivot, do_unlink=True)
     bpy.context.view_layer.update()
     return roots, [o for o in objs if o is not pivot]
 

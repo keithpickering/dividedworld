@@ -8,7 +8,7 @@ every modifier at its render settings, whatever the viewport shows), so a surfac
 The frame is the families': the front is +X, +Z is up, and `around` goes from +X toward +Y. The vertical axis of a
 surface is the world's vertical line through the middle of its evaluated bounds (a lathed surface's own axis).
 
-On a part: `on_surface` (the surface's name), `on_point` and `on_normal` (the hit and the outward normal, in the
+On a part: `on_lift` (a wrapped part's distance from the surface, in scene units), `on_surface` (the surface's name), `on_point` and `on_normal` (the hit and the outward normal, in the
 surface's own space, so they travel with it), `on_offset`, and `on_flipped` (1 where the surface's faces point inward).
 """
 import math
@@ -92,7 +92,9 @@ def on(part, surface, around, up, offset=0.0, wrap=False):
     lowest point to its highest: its origin at the hit plus `offset` along the normal, its +Z the normal and its +Y
     as near the world's +Z as that allows. Its scale is kept. `wrap` adds a Shrinkwrap so a flat detail bends with the
     surface (the part must be a mesh with vertices enough to bend), which must be one the model keeps, so never the
-    mannequin's. A mirrored part (a negative scale) stays mirrored, its +Z still outward. Raises ValueError where the
+    mannequin's. A wrapped part stands `offset` (at least `LIFT` of the surface's height) off the surface, in scene units,
+    whatever its scale where that is uniform, mirrored or not; scaled unevenly it may not, and `check` refuses a lift that
+    is off (scale its mesh instead). A mirrored part (a negative scale) stays mirrored, its +Z still outward. Raises ValueError where the
     ray misses."""
     if wrap and surface in mannequin.made():
         raise ValueError(f'{part.name}: wrap needs a surface the family returns, and {surface.name} is the '
@@ -144,7 +146,12 @@ def _on(part, surface, around, up, offset, wrap):
     part['on_offset'] = float(offset)
     part['on_flipped'] = int(flipped)
     if wrap:
-        _wrap(part, surface, max(offset, LIFT * (hi.z - lo.z)))
+        lift = max(offset, LIFT * (hi.z - lo.z))
+        part['on_lift'] = float(lift)
+        bpy.context.view_layer.update()
+        # A Shrinkwrap's offset is in the part's own units and along the surface's normal as stored, which may point in.
+        stretch = (part.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0))).length
+        _wrap(part, surface, (-lift if flipped else lift) / stretch)
     bpy.context.view_layer.update()
     return part
 
@@ -170,7 +177,8 @@ def check(objects, size):
     measures it. A part is off where its contact point (its origin, less its offset along its own +Z) is more than
     `CONTACT` of the size from the surface, or its +Z more than `TILT` degrees from the normal there. Only faces that
     look the way the recorded normal did count, so a part sunk through a thin shell is not passed by its inner face.
-    Where faces meet (an edge or a corner of a flat-shaded surface) the part may stand along any of them."""
+    Where faces meet (an edge or a corner of a flat-shaded surface) the part may stand along any of them. A wrapped part
+    is judged also by the vertices its Shrinkwrap lays down: each within `CONTACT` of its lift from the surface."""
     with as_rendered():
         return _check(objects, size)
 
@@ -206,7 +214,38 @@ def _check(objects, size):
         distance = found[3]
         tilt = min(math.degrees(z.angle(_normal_at(point, facing[i], verts, faces, normals, corners)))
                    for point, _, i, _ in [found, *tree.find_nearest_range(contact, distance + TIE * size)])
+        if 'on_lift' in part:
+            tree = BVHTree.FromPolygons(verts, faces)
+            worst = _worst_lift(part, tree, normals, part['on_lift'])
+            if abs(worst - part['on_lift']) > CONTACT * size:
+                problems.append(f'{part.name}: wrapped, its lift from {name} is {worst:.4f} where it should be '
+                                f'{part["on_lift"]:.4f}; give it an even scale (scale its mesh), or check its Wrap')
+                continue
         if distance > CONTACT * size or tilt > TILT:
             problems.append(f'{part.name}: off {name} by {100 * distance / size:.1f}% of the item\'s size '
                             f'(at most {100 * CONTACT:g}%) and {tilt:.1f} degrees from its normal (at most {TILT:g})')
     return problems
+
+
+def _worst_lift(part, tree, normals, lift):
+    """Of the vertices as the part's Shrinkwrap leaves them, before what gives them thickness, the distance from the
+    surface (negative under it) that is farthest from `lift`. To be called inside `as_rendered`."""
+    wraps = [i for i, m in enumerate(part.modifiers) if m.type == 'SHRINKWRAP']
+    later = [m for m in part.modifiers[wraps[-1] + 1:] if m.show_viewport] if wraps else []
+    for m in later:
+        m.show_viewport = False
+    try:
+        bpy.context.view_layer.update()
+        ev = part.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        me = ev.to_mesh()
+        points = [part.matrix_world @ v.co for v in me.vertices]
+        ev.to_mesh_clear()
+    finally:
+        for m in later:
+            m.show_viewport = True
+        bpy.context.view_layer.update()
+    seen = []
+    for point in points:
+        near, _, index, distance = tree.find_nearest(point)
+        seen.append(math.copysign(distance, (point - near).dot(normals[index])))
+    return max(seen, key=lambda d: abs(d - lift), default=lift)

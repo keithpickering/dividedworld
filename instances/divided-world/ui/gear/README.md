@@ -48,7 +48,8 @@ lines it prints after that are harmless. Run every script with `-I`.
    file is ignored by the rig, so delete the camera, the light, helper meshes and any object that is hidden in render
    before you save. An object named `wearer` is not part of the item (see The mannequin, below).
 2. **Add an empty named `pivot`** where the item sits on a head: on the item's vertical axis (a cap's dome axis), at
-   the height of its band. The rig turns the item about the vertical axis through this point.
+   the height of its band. The rig turns the item about the vertical axis through this point. An object may be parented
+   to the pivot or not: it turns the same.
 3. **Save it as `model.blend`** in the item's folder. The repository ignores `.blend` files except
    `ui/gear/<key>/model.blend`.
 4. **Run the rig**, from `instances/divided-world/ui/gear/`:
@@ -160,8 +161,11 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 - **Small parts** are placed with `place.on` (below), never by arithmetic on the surface's shape.
 - **Keep it editable**: live modifiers are saved as they are. Curves and text are turned into meshes as the model is
   saved, hidden ones too, with their own modifiers applied; one that would make no faces, or that another part's
-  modifier or constraint leans on, stops the build. Whatever an object leans on (a parent, a modifier's target) must be
-  returned too.
+  modifier or constraint leans on, stops the build. Whatever an object leans on (a parent, a modifier's target, a
+  collection's objects, what a Geometry Nodes modifier reads) must be returned too: a part whose shape would change when
+  the model is saved stops the build.
+- **Return only what the rig reads**: meshes, curves, text and empties. A metaball, a NURBS surface, a light or any
+  other object stops the build, so turn one into a mesh first.
 - **A pom-pom** is `fuzz` on a roundish object with its origin at its middle. A family that wants a ragged outline adds
   a Displace modifier with a fine Clouds texture (noise scale and strength each about a fifth of the radius).
 
@@ -186,17 +190,32 @@ flat detail (a label, a patch) onto the surface with a Shrinkwrap; give it enoug
 be one the family returns, so `wrap` onto the mannequin's head or neck is refused. A mirrored part (a negative scale)
 stays mirrored, with its +Z still outward.
 
+A wrapped part stands `offset` off the surface (at least 0.3% of the surface's height), in scene units. That holds at
+any even scale, mirrored or not. A Shrinkwrap's offset is in the part's own units, so on a part scaled unevenly the lift
+may come out wrong: scale such a part's mesh instead. The guard below judges the lift where the Shrinkwrap lays the
+part's vertices, so a wrong one stops the build.
+
 The builder runs `place.check` before it writes: a part more than 0.5% of the item's size from its surface, or more than
 5 degrees off its normal, stops the build, which names the part. Where flat faces meet, the normal of any of them will
 do. It reads the surface as it renders, with all its modifiers at their render settings, whatever the viewport shows, so
 a surface moved or changed after a part was placed on it is caught. (The one thing it can't reach is a Geometry Nodes
-"Is Viewport" switch.) `../gear-kit/test_place.py` is that guard's test
-(`"$py" -I test_place.py`).
+"Is Viewport" switch.)
 
 The builder runs that guard over what it is about to save, so a part placed on an object the family did not return stops
 the build. The exception is the mannequin's own head and neck (an earpiece on an ear): such a part is checked against
 the mannequin as built, and its record says `mannequin:head`, since the model holds only the `wearer`.
-`../gear-kit/test_build.py` is the builder's test (`"$py" -I test_build.py`).
+
+### Testing a change to the kit or the rig
+
+Nothing in the build runs Blender, so run these by hand, from `../gear-kit/`, after a change to the kit or to `rig.py`:
+
+```
+"$py" -I test_place.py     # the placement guard
+"$py" -I test_build.py     # the builder
+"$py" -I test_rig.py       # the rig: what it measures, what a preview writes, the wearer and the pivot
+```
+
+Each prints PASS or FAIL for each case and exits 1 on a failure. They write nothing into `ui/gear`.
 
 ## Handing a model to the owner
 

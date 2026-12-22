@@ -15,7 +15,7 @@ alone unless it is given `--force`. Nothing is written on any failure.
 
 A family is a module with `build(params, kit)`. `params` is the spec's `params` (or {}), and `kit` gives it
 `materials`, `mannequin` and `place`. It makes its objects in the open, empty file, front toward +X, and returns the
-item's own: everything the model needs. It also adds an empty named `pivot`. What it does not return (the mannequin,
+item's own: everything the model needs, of the types the rig reads. It also adds an empty named `pivot`. What it does not return (the mannequin,
 a helper) is left out of the model. A curve or text it returns is saved as a mesh, and a part named for one of the
 mannequin's objects (`head`, `neck`, `crown`) keeps its name.
 
@@ -40,11 +40,12 @@ import bpy  # noqa: E402
 import mannequin  # noqa: E402
 import materials  # noqa: E402
 import place  # noqa: E402
-from rig import as_rendered, item_size  # noqa: E402  the size the rig will measure, not a copy of its rule
+from rig import READ_TYPES, as_rendered, item_size  # noqa: E402  the rig's own rules, not a copy of them
 
 KEY = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
 FAMILY = re.compile(r'[a-z0-9]+([_-][a-z0-9]+)*')
 VIEWS = ('front', 'three-quarter-left', 'three-quarter-right', 'side-left', 'side-right')
+SAME = 1e-4             # scene units: how far a vertex may move between two evaluations of one shape
 USAGE = 'usage: python -I build.py <key> [--force]'
 
 
@@ -189,6 +190,39 @@ def pointed_at(ob, parent=True):
     return found
 
 
+def shapes(names):
+    """The geometry each named object renders, as points in the world: its own evaluated mesh and whatever it instances."""
+    found = {name: [] for name in names}
+    with as_rendered():
+        for name in names:
+            bpy.data.objects[name].update_tag()
+        bpy.context.view_layer.update()
+        for inst in bpy.context.evaluated_depsgraph_get().object_instances:
+            owner = (inst.parent if inst.is_instance else inst.object).original.name
+            ob = inst.object
+            if owner not in found or ob.type not in {'MESH', 'CURVE', 'FONT', 'SURFACE', 'META'}:
+                continue
+            if not inst.is_instance and ob.type in {'CURVE', 'FONT'}:
+                continue                    # its faces are listed again, as an instance of itself
+            world = inst.matrix_world.copy()
+            me = ob.to_mesh()
+            if me is not None:
+                found[owner].extend(world @ v.co for v in me.vertices)
+                ob.to_mesh_clear()
+    return found
+
+
+def refuse_changed(key, before, after):
+    """Exit, naming each part, if saving the model changed what a part renders. This catches what `pointed_at` can't see:
+    a helper reached through a collection, or through a Geometry Nodes input or node."""
+    changed = [name for name, was in before.items()
+               if len(was) != len(after[name]) or any((a - b).length > SAME for a, b in zip(was, after[name]))]
+    if changed:
+        sys.exit(f'{key}: nothing written; the shape of {", ".join(changed)} changes as it is saved. Return everything it '
+                 f'is made with (a collection\'s objects, what a Geometry Nodes modifier reads), or apply the modifier; a '
+                 f'curve or text it reads is saved as a mesh.')
+
+
 def build_family(key, spec):
     path = os.path.join(HERE, 'families', spec['family'] + '.py')
     if not os.path.isfile(path):
@@ -207,6 +241,12 @@ def build_family(key, spec):
         if o.name not in bpy.context.scene.objects:
             bpy.context.scene.collection.objects.link(o)
     pivot = pivot_of(key)
+    for o in items:
+        if o.type not in READ_TYPES:
+            sys.exit(f'{key}: {o.name} is a {o.type} object, which the rig does not read, so it would be in no picture. '
+                     f'Return only meshes, curves, text and empties.')
+    names = [o.name for o in items]
+    whole = shapes(names)                   # with everything the family made still here
     items = as_meshes(key, items)
 
     saved = [*items, pivot]
@@ -232,6 +272,7 @@ def build_family(key, spec):
         if o not in saved:
             bpy.data.objects.remove(o, do_unlink=True)
     bpy.data.orphans_purge(do_recursive=True)
+    refuse_changed(key, whole, shapes(names))
     give_back_names(items)
     checked(key, items, items, pivot)
 

@@ -220,6 +220,85 @@ return [path, bar]
     case('a part that leans on a curve, which is saved as a mesh, stops the build', ok, out)
 
 
+# A Geometry Nodes modifier on `slab` that joins to it whatever its group reads: from the modifier's own object input, from
+# an object named inside the group, or from a collection, as instances.
+NODES = '''
+helper = box('helper', 0.4, (0, 0, 2))
+slab = box('slab', 1.0)
+group = bpy.data.node_groups.new('g', 'GeometryNodeTree')
+group.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
+socket = group.interface.new_socket('Obj', in_out='INPUT', socket_type='NodeSocketObject')
+group.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+into, out = group.nodes.new('NodeGroupInput'), group.nodes.new('NodeGroupOutput')
+join = group.nodes.new('GeometryNodeJoinGeometry')
+group.links.new(into.outputs['Geometry'], join.inputs[0])
+group.links.new(join.outputs[0], out.inputs[0])
+mod = slab.modifiers.new('GN', 'NODES')
+mod.node_group = group
+if {how!r} == 'collection':
+    helpers = bpy.data.collections.new('helpers')
+    bpy.context.scene.collection.children.link(helpers)
+    helpers.objects.link(helper)
+    bpy.context.scene.collection.objects.unlink(helper)
+    info = group.nodes.new('GeometryNodeCollectionInfo')
+    info.inputs['Collection'].default_value = helpers
+    out_socket = info.outputs[0]
+else:
+    info = group.nodes.new('GeometryNodeObjectInfo')
+    out_socket = info.outputs['Geometry']
+info.transform_space = 'RELATIVE'
+group.links.new(out_socket, join.inputs[0])
+if {how!r} == 'input':
+    group.links.new(into.outputs['Obj'], info.inputs['Object'])
+    try:
+        mod[socket.identifier] = helper
+    except Exception:
+        mod.properties.inputs[socket.identifier]['value'] = helper
+elif {how!r} == 'node':
+    info.inputs['Object'].default_value = helper
+return [slab{also}]
+'''
+
+CUTTERS = '''
+cutter = box('cutter', 0.8, (0.3, 0, 0))
+cutters = bpy.data.collections.new('cutters')
+bpy.context.scene.collection.children.link(cutters)
+cutters.objects.link(cutter)
+bpy.context.scene.collection.objects.unlink(cutter)
+slab = box('slab', 1.0)
+cut = slab.modifiers.new('Cut', 'BOOLEAN')
+cut.operand_type, cut.collection = 'COLLECTION', cutters
+return [slab{also}]
+'''
+
+
+def left_out():
+    for how, what in (('input', 'a Geometry Nodes object input'), ('node', 'an object named inside a node group'),
+                      ('collection', 'a collection a node group instances')):
+        ok, out = refused(f'gn-{how}', NODES.format(how=how, also=''), 'slab', 'shape')
+        case(f'a helper reached through {what} stops the build, naming the part', ok, out)
+        code, out, _ = build(f'kept-{how}', NODES.format(how=how, also=', helper'))
+        case(f'and through {what}, returned, it builds', code == 0, out[-600:])
+    ok, out = refused('boolean', CUTTERS.format(also=''), 'slab', 'shape')
+    case('a cutter reached through a Boolean\'s collection stops the build, naming the part', ok, out)
+    code, out, _ = build('boolean-kept', CUTTERS.format(also=', cutter'))
+    case('and returned, it builds', code == 0, out[-600:])
+
+
+def unread():
+    for key, kind, make in (
+            ('meta', 'META', '''
+data = bpy.data.metaballs.new('odd')
+data.elements.new().radius = 1.5
+odd = link(bpy.data.objects.new('odd', data))
+'''),
+            ('lamp', 'LIGHT', "odd = link(bpy.data.objects.new('odd', bpy.data.lights.new('odd', 'POINT')))\n"),
+            ('nurbs', 'SURFACE', "bpy.ops.surface.primitive_nurbs_surface_sphere_add()\n"
+                                 "odd = bpy.context.object\nodd.name = 'odd'\n")):
+        ok, out = refused(f'unread-{key}', make + "return [box('slab'), odd]\n", 'odd', kind)
+        case(f'a returned {kind} object, which the rig does not read, stops the build, naming it', ok, out)
+
+
 def record():
     code, out, _ = build('plain', "return [box('slab')]")
     case('a plain family builds', code == 0, out[-400:])
@@ -336,6 +415,8 @@ def main():
         guard()
         names()
         curves()
+        left_out()
+        unread()
         record()
         tweaks()
         dress()
