@@ -5306,7 +5306,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       let visit: Id | null = null;
       let why: NoVisit | null = null;
       type Charged = { cause?: string; rule?: string; rule_number?: number | null };
-      /* What start_visit (0437) reads of a post before it writes: its open visit, and whether a visit of it that was not reversed, ended or open, carries a charge. */
+      /* What start_visit (0437) reads of a post before it writes: its open visit, and whether a visit of it that was not reversed, ended or open, carries a charge. (The server passes over a `dropped` visit too; the fake counts it.) */
       const visitsOn = (id: Id) => {
         const on = [...acts.values()].filter((v) => v.kind === 'visit' && v.target === id).sort((x, y) => y.at - x.at);
         const ended = (v: ActRec) => [...acts.values()].find((e) => e.kind === 'visit_end' && e.target === v.id);
