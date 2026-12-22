@@ -1,9 +1,11 @@
 /**
  * Signing in, passwordless, one entry point: asking for a code and signing in with it. The work
  * is core.ts, which holds every answer to the same words and the same time whatever the
- * address; this is the edge: the public key Supabase Auth is called with, the secret key that
- * asks whether an invite opens anything, a player's session for opening their account, the
- * clock, and the work handed on to run after the answer.
+ * address; this is the edge: the publishable key Supabase Auth checks a code or a link with, the
+ * secret key that asks Auth for a code (its CAPTCHA skips that key alone, _shared/gotrue.ts) and
+ * asks the database whether an invite opens anything, a player's session for opening their
+ * account, the clock, and the work handed on to run after the answer. With either key missing,
+ * environment() throws before any of it, so every request fails alike.
  *
  * This guards the client that uses it. Supabase Auth's own endpoints stay reachable with the
  * public key: no login holds a password (supabase/migrations/0012_passwordless.sql), so its
@@ -29,7 +31,7 @@ Deno.serve(async (request) => {
   const { tooLong, body } = await boundedJson(request, 4 * 1024);
   if (tooLong) return answer(413, { error: 'that request is too long' });
   const out = await runAccount({
-    auth: gotrue({ url: env.url, key: env.publishable }),
+    auth: gotrue({ url: env.url, publishable: env.publishable, secret: env.secret }),
     service: postgrest({ url: env.url, key: env.secret }),
     player: (token) => postgrest({ url: env.url, key: env.publishable, bearer: token }),
     clock,
