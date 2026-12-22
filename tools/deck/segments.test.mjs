@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { alternateFor } from './segments/pile-up.mjs';
 import { findSegment, loadTake, readSheet, segmentFile } from './shoot.mjs';
 
 const SEGMENT_IDS = ['pile-up', 'end'];
@@ -25,3 +26,12 @@ for (const id of SEGMENT_IDS) {
     assert.deepEqual(named.filter((post) => !held.has(post)), []);
   });
 }
+
+test('pile-up: a refused card is replaced by the sheet\'s alternate for it, and any other failure is not', () => {
+  const entry = findSegment(sheet, 'pile-up');
+  const refused = new Error("wholesome's its-curtains on post 2 was refused: not now");
+  assert.deepEqual(alternateFor(entry, 'its-curtains', refused), { card: 'below-the-fold', replaces: 'its-curtains', reason: refused.message });
+  assert.equal(alternateFor(entry, 'tune-it-out', refused)?.card, 'adflock');
+  assert.equal(alternateFor(entry, 'whoops', refused), null);
+  assert.equal(alternateFor(entry, 'its-curtains', new Error('the thread has no post 2')), null);
+});

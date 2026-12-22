@@ -6,8 +6,9 @@
  * The landings, in the sheet's order: Graffiti (with its caster's first tag, which a play of it must carry), Whoops!, Steel Chair, Feelin' Fab,
  * Autocorrect, Hot Box, It's Curtains, Tune It Out. Each is asserted on the page where the effect bands draw it
  * (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall and the ink in `surface` (the
- * ink over the wall), the chair in `thrown`, then the row's layers in `rowOrder` (the smoke, then the curtain, then the set). No alternate is
- * needed: the engine refuses none of the eight.
+ * ink over the wall), the chair in `thrown`, then the row's layers in `rowOrder` (the smoke, then the curtain, then the set). Should the engine refuse a
+ * card the sheet holds an alternate for (Below the Fold for It's Curtains, AdFlock for Tune It Out), the alternate is landed and cleared in its place
+ * (the fold's bar, which is outside every layer, first of all; the pop-ups, which are inside the smoke, after it) and `note.alternates` says so.
  *
  * The clears, outermost first: Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press, Hot Box's wave, Whoops!'s scrub,
  * Graffiti's scrub (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then Autocorrect's peek.
@@ -38,6 +39,19 @@ const wave = (em, [can, cap, y, x0, x1, amp]) => ({
     Math.round((y + amp * Math.sin((i / 24) * Math.PI * 4) - 0.5) * em.h * 100) / 100,
   ]),
 });
+
+/**
+ * The alternate to land for `card` when playing it threw `error`: the run sheet's entry that `replaces` it, with the refusal as its reason. Null
+ * when the error is not the engine refusing the play (tools/deck/stage.mjs words a refusal) or the sheet holds no alternate: the take then throws.
+ * @param {{ alternates?: { card: string, replaces: string }[] }} entry @param {string} card @param {unknown} error
+ * @returns {{ card: string, replaces: string, reason: string } | null}
+ */
+export function alternateFor(entry, card, error) {
+  const reason = error instanceof Error ? error.message : String(error);
+  if (!reason.includes(' was refused: ')) return null;
+  const alt = entry.alternates?.find((a) => a.replaces === card);
+  return alt ? { card: alt.card, replaces: card, reason } : null;
+}
 
 /** The page's readings the take asks for, installed once: the paint left on a surface's canvases, the nearest of it to a point, and the smoke over the words. */
 export const READINGS = `(() => {
@@ -102,9 +116,10 @@ export const READINGS = `(() => {
  * `gone` says so. With `rows` (a splat, which covers its box) it goes back and forth down the painted box, row by row, until most is off; without
  * (a wall's lines), and for what a splat has left, it goes after the nearest paint. It lifts and presses again
  * every few seconds, as a hand does (a stroke is counted when it ends). The pointer starts at `from`; `reach(to, seconds)` glides it, and `p` is
- * where it ends.
+ * where it ends. `seconds` is how long this scrub is expected to take: the hand's energy rises and falls over that length. `gone` is asked after
+ * every filmed frame, so the take's look changes on the frame the layer clears.
  */
-export async function scrubOff({ deck, sel, gone, seed, from, reach, rows: byRows = false }) {
+export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false }) {
   const { cam } = deck;
   const F = deck.fps;
   const ev = (expr) => cam.evaluate(expr);
@@ -116,13 +131,14 @@ export async function scrubOff({ deck, sel, gone, seed, from, reach, rows: byRow
   await reach(first, 0.5, p);
   p = first;
   await cam.press();
-  const energies = [[0, 0.35], [1, 0.65], [3, 0.95], [16, 0.75], [24, 0.55]];
+  /* [share of the expected length, energy]: it warms up, works hardest, then tires. */
+  const energies = [[0, 0.35], [0.07, 0.65], [0.18, 0.95], [0.6, 0.75], [0.8, 0.55]];
   const rows = Math.max(1, Math.ceil(box.h / 45));
-  let hand = null, done = false, stroke = 0, left = full, along = 0, mark = full, still = 0;
+  let hand = null, energy = 0, done = false, lifts = 0, stroke = 0, left = full, along = 0, mark = full, still = 0;
   const rnd = seeded(seed);
   for (let i = 0; i < 40 * F && !done; i++) {
-    const e = energies.findIndex(([t]) => Math.round(t * F) === i);
-    if (e >= 0) hand = buzz({ box, seed: seed + e, from: p, energy: energies[e][1] });
+    const e = energies.findIndex(([t]) => Math.round(t * seconds * F) === i);
+    if (e >= 0) { energy = energies[e][1]; hand = buzz({ box, seed: seed + e, from: p, energy }); }
     if (byRows && left > full * 0.15) {
       /* The work goes down the painted box and back up it, a row at a time, each row the other way. */
       along += 560 / F;
@@ -135,9 +151,10 @@ export async function scrubOff({ deck, sel, gone, seed, from, reach, rows: byRow
     p = hand.step(1 / F);
     await cam.move(p.x, p.y);
     await deck.frame();
+    done = await ev(gone);
+    if (done) break;
     if (i % 12 === 11) {
       left = await ev(`window.__pileUp.paint(${JSON.stringify(sel)})`);
-      done = await ev(gone);
       if (left < mark * 0.97) { mark = left; still = 0; } else still++;
     }
     /* The hand lifts every five seconds (a stroke is counted when it ends), and after two with nothing coming off, and presses on paint somewhere
@@ -145,8 +162,15 @@ export async function scrubOff({ deck, sel, gone, seed, from, reach, rows: byRow
     if (++stroke >= 5 * F || still >= 10) {
       await cam.release();
       await deck.frame();
+      /* The stroke that just ended may be the one that clears the layer. */
+      done = await ev(gone);
+      if (done) break;
       const again = await ev(`window.__pileUp.any(${JSON.stringify(sel)}, ${rnd()})`);
-      if (again) { await reach(again, 0.35, p); p = again; await cam.press(); }
+      if (again) {
+        await reach(again, 0.35, p); p = again; await cam.press();
+        /* A new hand where the pointer now is: the old one would carry on from where it was, and the held pointer would jump. */
+        hand = buzz({ box, seed: seed + 100 + lifts++, from: p, energy });
+      }
       stroke = 0; still = 0;
     }
   }
@@ -213,15 +237,23 @@ export async function take(deck) {
   const LANDING = `[...document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')].some((e) => !e.closest('.dw-tune'))`;
   const band = (sel) => `(${POST}.querySelector(${JSON.stringify(sel)})?.closest('div[data-kb-band]')?.getAttribute('data-kb-band') ?? null)`;
   const z = (sel) => `Number(${POST}.querySelector(${JSON.stringify(sel)})?.closest('[data-kb-row-layer]')?.style.zIndex ?? NaN)`;
-  const land = async (card, spec, settle = 0.5) => {
+  const land = async (wanted, spec, settle = 0.5) => {
+    let card = wanted, id;
     deck.assert(`no landing is under way before ${card} is played`, !(await ev(LANDING)));
-    const id = await deck.play({ card, seq: SEQ, ...spec });
+    try { id = await deck.play({ card, seq: SEQ, ...spec }); } catch (e) {
+      const alt = alternateFor(deck.entry, wanted, e);
+      if (!alt) throw e;
+      say(`${wanted} was refused; ${alt.card} is landed in its place`);
+      deck.note.alternates.push(alt);
+      card = alt.card;
+      id = await deck.play({ card, seq: SEQ, seat: spec.seat });
+    }
     deck.assert(`${card}'s landing is drawn`, await until(LANDING, 3));
     deck.assert(`${card}'s landing is over`, await until(`!(${LANDING})`, 8));
     await deck.run(settle);
     deck.note.order.landed.push(card);
     say(`${card} landed`);
-    return id;
+    return { id, card };
   };
   const layer = async (label, sel, want) => {
     await until(`${band(sel)} === ${JSON.stringify(want)}`, 3);
@@ -241,7 +273,7 @@ export async function take(deck) {
 
   /* The object thrown is rolled from the play's id, and one in ten is not a chair: ids are spent first for the id this play takes to roll one. */
   await deck.spare(1);
-  const chair = await land('steel-chair', { seat: 'roboto' }, 1.6);
+  const { id: chair } = await land('steel-chair', { seat: 'roboto' }, 1.6);
   deck.note.chair = chair;
   deck.assert(`the Steel Chair threw a chair (the play's id rolls ${thrownObject(chair)})`, thrownObject(chair) === 'chair');
   await layer('the chair', '.dw-chair-layer', 'thrown');
@@ -259,53 +291,93 @@ export async function take(deck) {
   const smokeZ = await ev(z('.dw-hotbox'));
   deck.assert(`Hot Box fills the post's row, over the bands (a row layer at z ${smokeZ}), at its finest rung`, smokeZ > zs[2] && (await ev(`${POST}.querySelector('.dw-hotbox').getAttribute('data-dw-fog-level') === '0'`)));
 
-  await land('its-curtains', { seat: 'wholesome', config: { fabric: 'red' } }, 1.0);
-  const curtainZ = await ev(z('.kb-row-cover .dw-curtain'));
-  deck.assert(`the curtain hangs over the smoke (z ${curtainZ} over ${smokeZ})`, curtainZ > smokeZ);
+  const SHUT_FOLD = `${POST}.querySelector('.kb-fold-toggle[aria-expanded="false"]') !== null`;
+  const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
+  const curtain = await land('its-curtains', { seat: 'wholesome', config: { fabric: 'red' } }, 1.0);
+  const folded = curtain.card === 'below-the-fold';
+  let curtainZ = 0;
+  if (folded) {
+    deck.assert('Below the Fold has folded the post to its bar', await until(SHUT_FOLD, 3));
+  } else {
+    curtainZ = await ev(z('.kb-row-cover .dw-curtain'));
+    deck.assert(`the curtain hangs over the smoke (z ${curtainZ} over ${smokeZ})`, curtainZ > smokeZ);
+  }
 
-  await land('tune-it-out', { seat: 'accountant' }, 1.0);
-  const tuneZ = await ev(z('.kb-row-cover .dw-tune'));
-  deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), and it is the one cover drawn`, tuneZ > curtainZ && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune'))`)));
-  deck.still('all eight landed: the set over the row');
+  const set = await land('tune-it-out', { seat: 'accountant' }, 1.0);
+  const flocked = set.card === 'adflock';
+  if (flocked) {
+    deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
+  } else if (!folded) {
+    const tuneZ = await ev(z('.kb-row-cover .dw-tune'));
+    deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), and it is the one cover drawn`, tuneZ > curtainZ && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune'))`)));
+  } else {
+    deck.assert('the fold is outside the set: the post is still its bar', await ev(SHUT_FOLD));
+  }
+  deck.still(folded || flocked ? 'all eight landed' : 'all eight landed: the set over the row');
+
+  /* A press of the hand at the middle of what `expr` finds. */
+  const tap = async (expr, seconds) => {
+    const to = await ev(`(() => { const r = (${expr}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await reach(to, seconds);
+    await cam.press();
+    await deck.run(0.08);
+    await cam.release();
+  };
+
+  /* ---- Below the Fold, where it stands in for the curtain: its bar, outside every layer ---------------------------------------------------------------- */
+  if (folded) {
+    await deck.run(0.8);
+    await tap(`${POST}.querySelector('.kb-fold-toggle')`, 0.9);
+    deck.assert('the post has unfolded', await until(`!(${SHUT_FOLD})`, 3));
+    await nextLook('below-the-fold');
+    await deck.run(1.4);
+  }
 
   /* ---- Tune It Out: the two dials, by keys ------------------------------------------------------------------------------------------------------------ */
-  const DIAL = (name) => `document.querySelector('.dw-tune [role=slider][aria-label="${name}"]')`;
-  const read = (name) => ev(`(() => { const d = ${DIAL(name)}; return d ? Number(d.getAttribute('aria-valuenow')) / 1000 : null; })()`);
-  const press = (name, key) => ev(`(() => { const d = ${DIAL(name)}; if (!d) return; d.focus({ preventScroll: true }); d.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true })); })()`);
-  const kept = await ev(`(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`);
-  deck.assert('the set kept its station for the reader', kept?.station);
-  const dialBox = await ev(`(() => { const r = ${DIAL('Fine tuning')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await reach(dialBox, 0.8);
-  const STEP = 0.008;
-  for (let i = 0; i < 30 * F; i++) {
-    if (await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`)) break;
-    if (i % 4 === 0) {
-      for (const [name, goal] of [['Fine tuning', kept.station.x], ['Vertical hold', kept.station.y]]) {
-        const at = await read(name);
-        if (at === null || Math.abs(goal - at) <= 0.012) continue;
-        const diff = goal - at;
-        await press(name, Math.abs(diff) > 5 * STEP ? (diff > 0 ? 'PageUp' : 'PageDown') : diff > 0 ? 'ArrowRight' : 'ArrowLeft');
-        break;
+  if (!flocked) {
+    const DIAL = (name) => `document.querySelector('.dw-tune [role=slider][aria-label="${name}"]')`;
+    const read = (name) => ev(`(() => { const d = ${DIAL(name)}; return d ? Number(d.getAttribute('aria-valuenow')) / 1000 : null; })()`);
+    const press = (name, key) => ev(`(() => { const d = ${DIAL(name)}; if (!d) return; d.focus({ preventScroll: true }); d.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true })); })()`);
+    const kept = await ev(`(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`);
+    deck.assert('the set kept its station for the reader', kept?.station);
+    const dialBox = await ev(`(() => { const r = ${DIAL('Fine tuning')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await reach(dialBox, 0.8);
+    const STEP = 0.008;
+    /* The keys come at a hand's uneven pace: 3 to 6 frames apart. */
+    const beat = seeded(71);
+    for (let i = 0, next = 0; i < 30 * F; i++) {
+      if (await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`)) break;
+      if (i === next) {
+        next += 3 + Math.floor(beat() * 4);
+        for (const [name, goal] of [['Fine tuning', kept.station.x], ['Vertical hold', kept.station.y]]) {
+          const at = await read(name);
+          if (at === null || Math.abs(goal - at) <= 0.012) continue;
+          const diff = goal - at;
+          await press(name, Math.abs(diff) > 5 * STEP ? (diff > 0 ? 'PageUp' : 'PageDown') : diff > 0 ? 'ArrowRight' : 'ArrowLeft');
+          break;
+        }
       }
+      await deck.frame();
     }
-    await deck.frame();
+    deck.assert('the set has tuned in and gone', await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`));
+    await nextLook('tune-it-out');
+    if (!folded) deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
+    await deck.run(1.0);
   }
-  deck.assert('the set has tuned in and gone', await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`));
-  await nextLook('tune-it-out');
-  deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
-  await deck.run(1.0);
 
   /* ---- It's Curtains: a press ------------------------------------------------------------------------------------------------------------------------- */
-  const face = await ev(`(() => { const r = ${POST}.querySelector('.kb-row-cover .dw-curtain-button').getBoundingClientRect(); return { x: r.left + r.width * 0.52, y: r.top + r.height * 0.55 }; })()`);
-  await reach(face, 0.9);
-  await deck.run(0.8);
-  await cam.press();
-  await deck.run(0.1);
-  await cam.release();
-  deck.assert('the curtain has opened', await until(`${POST}.querySelector('.kb-row-cover') === null`, 8));
-  await nextLook("its-curtains");
-  await deck.run(2.4);
-  deck.still('the curtain open: the pile under the smoke');
+  if (!folded) {
+    const face = await ev(`(() => { const r = ${POST}.querySelector('.kb-row-cover .dw-curtain-button').getBoundingClientRect(); return { x: r.left + r.width * 0.52, y: r.top + r.height * 0.55 }; })()`);
+    await reach(face, 0.9);
+    await deck.run(0.8);
+    await cam.press();
+    await deck.run(0.1);
+    await cam.release();
+    deck.assert('the curtain has opened', await until(`${POST}.querySelector('.kb-row-cover') === null`, 8));
+    await nextLook('its-curtains');
+    await deck.run(2.4);
+    deck.still('the curtain open: the pile under the smoke');
+  }
 
   /* ---- Hot Box: a wave of the hand over the words ----------------------------------------------------------------------------------------------------- */
   const words = await ev(`window.__pileUp.words()`);
@@ -321,7 +393,8 @@ export async function take(deck) {
     p = hand.step(1 / F);
     await cam.move(p.x, p.y);
     await deck.frame();
-    if (i % 4 === 3) { left = await ev(`window.__pileUp.smoke()`); if (left < thick * 0.25) break; }
+    left = await ev(`window.__pileUp.smoke()`);
+    if (left < thick * 0.25) break;
   }
   deck.assert(`the smoke is parted over the words (mean alpha ${left?.toFixed(0)}, from ${thick.toFixed(0)})`, left < thick * 0.25);
   deck.note.smoke = { before: Math.round(thick), after: Math.round(left) };
@@ -329,9 +402,24 @@ export async function take(deck) {
   deck.still('the smoke parted over the words');
   await deck.run(0.6);
 
+  /* ---- AdFlock, where it stands in for the set: every window closed, inside the smoke ------------------------------------------------------------------ */
+  if (flocked) {
+    deck.assert('the pop-ups have arrived', await until(`${ADS} > 0 && ${POST}.querySelector('[data-dw-arriving]') === null`, 20));
+    await deck.run(0.8);
+    /* The front window each time, by its no-thanks line where its × is a decoy; a dodging × is pressed again where it went, a hydra's until its spawns are spent. */
+    const FRONT = `[...${POST}.querySelectorAll('.dw-ad')].at(-1)`;
+    for (let i = 0; i < 80 && (await ev(ADS)) > 0; i++) {
+      await tap(`(${FRONT}).querySelector('.dw-ad-nt') ?? (${FRONT}).querySelector('.dw-ad-x')`, 0.4);
+      await deck.run(0.25);
+    }
+    deck.assert('every pop-up is closed', (await ev(ADS)) === 0);
+    await nextLook('adflock');
+    await deck.run(1.0);
+  }
+
   /* ---- the two scrubs --------------------------------------------------------------------------------------------------------------------------------- */
-  const scrub = async (sel, gone, seed, byRows = false) => {
-    const got = await scrubOff({ deck, sel, gone, seed, from: p, reach, rows: byRows });
+  const scrub = async (sel, gone, seed, seconds, byRows = false) => {
+    const got = await scrubOff({ deck, sel, gone, seed, from: p, reach, seconds, rows: byRows });
     p = got.p;
     return got.done;
   };
@@ -339,7 +427,7 @@ export async function take(deck) {
   const INK_GONE = `(() => { const w = ${POST}.querySelector('.kb-whoops'); if (!w) return true; return (w.getAttribute('data-kb-layers') ?? '').split(' ').every((l) => l === 'clean') || window.__pileUp.paint('.kb-whoops-ink') === 0; })()`;
   const inked = await ev(`window.__pileUp.paint('.kb-whoops-ink')`);
   deck.assert(`the ink is on the post (${inked} samples)`, inked > 0);
-  deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, true));
+  deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, 22, true));
   await nextLook('whoops');
   await deck.run(1.0);
   deck.still('the ink scrubbed off: the wall under it');
@@ -347,8 +435,8 @@ export async function take(deck) {
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
   const WALL_GONE = `window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
-  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41));
-  deck.note.wall = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
+  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, 15));
+  deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
   await nextLook('graffiti');
   await deck.run(0.8);
 
@@ -374,16 +462,22 @@ export async function take(deck) {
   await cam.release();
   await deck.run(0.6);
 
-  /* One last wide wave over the whole post, to see what is under the smoke and stays there. */
+  /* One last wide wave across the whole post, over the words' height: the smoke, long since rolled back, parts again, and what a reader cannot clear shows under it. */
   const area = await ev(`(() => { const r = ${POST}.querySelector('.kb-act-main').getBoundingClientRect(); return { x: r.left + 60, y: r.top + 60, w: r.width - 120, h: r.height - 100 }; })()`);
   await reach({ x: area.x, y: area.y + area.h / 2 }, 0.5);
+  const back = await ev(`window.__pileUp.smoke()`);
+  deck.assert(`the smoke has rolled back over the words (mean alpha ${back?.toFixed(0)})`, back > 60);
+  const line = await ev(`window.__pileUp.words()`);
+  let parted = back;
   const sweep = buzz({ box: area, seed: 61, from: p, energy: 1 });
   for (let i = 0; i < 3 * F; i++) {
-    sweep.seek({ x: area.x + area.w * Math.min(1, i / (2.6 * F)), y: area.y + area.h * (0.5 + 0.35 * Math.sin((i / F) * 7)) });
+    sweep.seek({ x: area.x + area.w * Math.min(1, i / (2.6 * F)), y: Math.max(area.y, line.y + line.h / 2 + area.h * 0.25 * Math.sin((i / F) * 7)) });
     p = sweep.step(1 / F);
     await cam.move(p.x, p.y);
     await deck.frame();
+    parted = Math.min(parted, await ev(`window.__pileUp.smoke()`));
   }
+  deck.assert(`the last wave parts the smoke over the words again (mean alpha down to ${parted?.toFixed(0)}, from ${back.toFixed(0)})`, parted < back * 0.6);
 
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
