@@ -3,9 +3,12 @@
  * on a post of the snapshot and is the reader who meets the flock (the card is the same for every reader, its caster included).
  *
  * The post is one short line, so a load deals one window; it is the Wiggler's (the screen's chance is the story's seeded one, the same every take). The
- * flock grows from there as a reader makes it grow: the Wiggler's call to action opens another ad. Then a dodging × leaps twice and closes on the
- * third press, a hydra's × closes its window and opens another, the Wiggler's window is dragged down by its title bar, and his four segments are pressed
- * pink until he turns red, charges and breaks out of the post.
+ * flock grows from there as a reader makes it grow: four presses of a call to action open four more ads, one each, the Wiggler's while any of it shows
+ * and then the top window's. Then a dodging × leaps twice and closes on the third press, a hydra's × closes its window and opens another, the Wiggler's
+ * window is dragged down by its title bar, and his four segments are pressed pink until he turns red, charges and breaks out of the post.
+ *
+ * Every button is pressed once: a press both raises a lower window and works the button (#2247). The stack is read from each window's z-index, since the
+ * page holds the windows in the order they were made, and two ads may share a title: a lookup by title takes the highest.
  */
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
@@ -25,9 +28,15 @@ export async function take(deck) {
   await deck.start();
   await gesture(deck);
 
-  /** Every open window, as `{ title, x, y, w, h }`: its title and its box on the screen. */
-  const ADS = `[...document.querySelectorAll('.dw-ad')].map((e) => { const r = e.getBoundingClientRect(); return { title: document.getElementById(e.getAttribute('aria-labelledby')).textContent, x: r.x, y: r.y, w: r.width, h: r.height }; })`;
+  /** The windows' elements, lowest first: the last is on top. */
+  const STACK = `[...document.querySelectorAll('.dw-ad')].sort((a, b) => getComputedStyle(a).zIndex - getComputedStyle(b).zIndex)`;
+  /** The element of the highest window titled `title`, or undefined. */
+  const windowOf = (title) => `${STACK}.findLast((a) => document.getElementById(a.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(title)})`;
+  /** Every open window, lowest first, as `{ title, x, y, w, h }`: its title and its box on the screen. */
+  const ADS = `${STACK}.map((e) => { const r = e.getBoundingClientRect(); return { title: document.getElementById(e.getAttribute('aria-labelledby')).textContent, x: r.x, y: r.y, w: r.width, h: r.height }; })`;
   const ads = () => cam.evaluate(ADS);
+  /** The highest window's entry for `title`. */
+  const adOf = async (title) => (await ads()).findLast((a) => a.title === title);
   const count = `document.querySelectorAll('.dw-ad').length`;
   let n = 0;
 
@@ -47,7 +56,7 @@ export async function take(deck) {
   const wait = (s) => deck.run(s);
   const click = async (hold = 5) => { await cam.press(); for (let i = 0; i < hold; i++) await deck.frame(); await cam.release(); for (let i = 0; i < 3; i++) await deck.frame(); };
   /** The middle of the element `sel` finds in the window titled `title`. */
-  const inAd = (title, sel) => cam.evaluate(`(() => { const e = [...document.querySelectorAll('.dw-ad')].reverse().find((a) => document.getElementById(a.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(title)})?.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const inAd = (title, sel) => cam.evaluate(`(() => { const e = ${windowOf(title)}?.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   /** Whether the point is on the window titled `title` (nothing over it). */
   const onTop = (title, pt, sel = '.dw-ad') => cam.evaluate(`(() => { const e = document.elementFromPoint(${pt.x}, ${pt.y})?.closest(${JSON.stringify(sel)}); const a = e?.closest('.dw-ad'); return Boolean(a) && document.getElementById(a.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(title)}; })()`);
 
@@ -63,18 +72,29 @@ export async function take(deck) {
   await wait(0.45);
 
   /* --- more arrive: each press of a call to action opens another ----------------------------------------------------------------------------------- */
-  const cta = await inAd(WIG, '.dw-ad-cta');
-  await go(cta, 0.45);
-  /*
-   * A press on a button of a window that is not the top one only brings it to the front (raising it moves its element under the pointer, and the browser
-   * then makes no click of it), so a reader presses again. Each press here is one a reader makes, and the hand goes on until the ads have come.
-   */
-  let asked = 0;
-  for (; asked < 9 && (await cam.evaluate(count)) < 5; asked++) {
+  /** A point of the call to action of the window `win` (an expression) that nothing covers, the nearest to its middle, or null. */
+  const ctaPoint = (win) => cam.evaluate(`(() => {
+    const b = ${win}?.querySelector('.dw-ad-cta');
+    if (!b) return null;
+    const r = b.getBoundingClientRect(), mx = r.x + r.width / 2, my = r.y + r.height / 2, open = [];
+    for (let dy = 4; dy < r.height - 2; dy += 3) for (let dx = 4; dx < r.width - 2; dx += 3) if (document.elementFromPoint(r.x + dx, r.y + dy) === b) open.push({ x: r.x + dx, y: r.y + dy });
+    return open.sort((u, v) => Math.hypot(u.x - mx, u.y - my) - Math.hypot(v.x - mx, v.y - my))[0] ?? null;
+  })()`);
+  /* A new ad lands on top and may cover the button just pressed: the reader presses the Wiggler's while any of it shows, else the one on top. */
+  deck.note.ctas = [];
+  for (let k = 0; k < 4; k++) {
+    let title = WIG, pt = await ctaPoint(windowOf(WIG));
+    if (!pt) {
+      title = (await ads()).at(-1).title;
+      pt = await ctaPoint(`${STACK}.at(-1)`);
+    }
+    deck.assert(`a call to action is in reach (${title})`, pt !== null);
+    deck.note.ctas.push(title);
+    if (Math.hypot(pt.x - p.x, pt.y - p.y) > 2) await go(pt, k === 0 ? 0.45 : 0.35);
     await click(4);
-    await wait([0.22, 0.14, 0.2, 0.14, 0.26, 0.14, 0.2, 0.14, 0.2][asked]);
+    await deck.check(`press ${k + 1} of a call to action opened one more ad`, `${count} === ${k + 2}`);
+    await wait([0.3, 0.24, 0.3, 0.3][k]);
   }
-  deck.note.ctaPresses = asked;
   await deck.check('four more ads popped up (five windows)', `${count} === 5`);
   deck.still('popup: the flock over the post');
   deck.note.dealt = (await ads()).map((a) => a.title);
@@ -83,13 +103,13 @@ export async function take(deck) {
   const DODGER = 'Congratulations!!!';
   deck.assert(`the dodging ad is up (${deck.note.dealt.join(', ')})`, deck.note.dealt.includes(DODGER));
   for (let k = 0; k < 2; k++) {
-    const before = (await ads()).find((a) => a.title === DODGER);
+    const before = await adOf(DODGER);
     const x = await inAd(DODGER, '.dw-ad-x');
     deck.assert(`the × of the dodging ad is in reach (leap ${k + 1})`, await onTop(DODGER, x, 'button'));
     await go(x, k === 0 ? 0.45 : 0.4);
     await click(4);
     await wait(0.28);
-    const after = (await ads()).find((a) => a.title === DODGER);
+    const after = await adOf(DODGER);
     deck.assert(`the × dodged: the window leapt away (leap ${k + 1})`, after && Math.hypot(after.x - before.x, after.y - before.y) > 40);
     if (k === 0) deck.still('dodge: the × leapt away');
   }
@@ -104,14 +124,11 @@ export async function take(deck) {
   const hx = await inAd(HYDRA, '.dw-ad-x');
   deck.assert('the hydra ad\'s × is in reach', hx !== null && await onTop(HYDRA, hx, 'button'));
   await go(hx, 0.42);
-  /* The pressed window is marked, so a press that only raised it is told from one that closed it. */
+  /* The pressed window is marked, so the one that closed is told from the one the hydra opens, which may share its title. */
   await cam.evaluate(`document.elementFromPoint(${hx.x}, ${hx.y}).closest('.dw-ad').setAttribute('data-deck-pressed', '')`);
   const stillThere = `document.querySelector('[data-deck-pressed]') !== null`;
   await click(4);
-  await wait(0.12);
-  deck.note.hydraRaisedFirst = await cam.evaluate(stillThere);
-  if (deck.note.hydraRaisedFirst) await click(4);
-  await wait(0.35);
+  await wait(0.47);
   await deck.check('closing it spawned another: still four windows', `${count} === 4`);
   await deck.check('the closed hydra window is gone', `!(${stillThere})`);
   deck.note.afterHydra = (await ads()).map((a) => a.title);
@@ -120,7 +137,7 @@ export async function take(deck) {
   /* --- the Wiggler's window, dragged down out of the pile by its title bar ------------------------------------------------------------------------------ */
   /** A point of the Wiggler's title bar nothing covers, or null. */
   const barPoint = () => cam.evaluate(`(() => {
-    const a = [...document.querySelectorAll('.dw-ad')].find((e) => document.getElementById(e.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(WIG)});
+    const a = ${windowOf(WIG)};
     const bar = a.querySelector('.dw-ad-tb'), r = bar.getBoundingClientRect();
     const open = [];
     for (let x = r.left + 12; x < r.right - 40; x += 6) { const e = document.elementFromPoint(x, r.top + r.height / 2); if (e && bar.contains(e) && !e.closest('button')) open.push(x); }
@@ -135,14 +152,14 @@ export async function take(deck) {
     grab = await barPoint();
   }
   deck.assert('the Wiggler\'s title bar is in reach', grab !== null);
-  const wigAt = (await ads()).find((a) => a.title === WIG);
+  const wigAt = await adOf(WIG);
   await go(grab, 0.45);
   await cam.press();
   await wait(0.12);
   await go({ x: grab.x - 250, y: grab.y + 260 }, 0.75);
   await cam.release();
   await wait(0.2);
-  const wigNow = (await ads()).find((a) => a.title === WIG);
+  const wigNow = await adOf(WIG);
   deck.assert(`the Wiggler's window was dragged by its title bar (${Math.round(wigNow.x - wigAt.x)}, ${Math.round(wigNow.y - wigAt.y)} px)`, wigNow.y - wigAt.y > 120 && wigAt.x - wigNow.x > 150);
   deck.still('dragged: the Wiggler pulled out by his title bar');
 
@@ -200,7 +217,7 @@ export async function take(deck) {
   await wait(0.35);
   deck.still('wiggler: launched out of the post');
   await wait(0.2);
-  await deck.check('his window is left empty, with his flower', `(() => { const a = [...document.querySelectorAll('.dw-ad')].find((e) => document.getElementById(e.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(WIG)}); return Boolean(a) && a.querySelector('[aria-label^="Wiggler segment"]') === null && a.querySelector('[data-wig-flower]') !== null; })()`);
+  await deck.check('his window is left empty, with his flower', `(() => { const a = ${windowOf(WIG)}; return Boolean(a) && a.querySelector('[aria-label^="Wiggler segment"]') === null && a.querySelector('[data-wig-flower]') !== null; })()`);
   await endTake(deck, 0.9);
   deck.still('the end: the empty window and the flock');
 }

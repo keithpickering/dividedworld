@@ -1,6 +1,11 @@
 {
  "play": "00000000-0000-4000-8000-00000000001c",
- "ctaPresses": 7,
+ "ctas": [
+  "Hot Wigglers in your thread",
+  "Hot Wigglers in your thread",
+  "Hot Wigglers in your thread",
+  "Hot Wigglers in your thread"
+ ],
  "dealt": [
   "aura.finance",
   "Your AI companion",
@@ -8,7 +13,6 @@
   "Hot Wigglers in your thread",
   "Congratulations!!!"
  ],
- "hydraRaisedFirst": true,
  "afterHydra": [
   "aura.finance",
   "Your AI companion",
@@ -17,11 +21,11 @@
  ],
  "id": "15-adflock",
  "seed": "15-adflock",
- "frames": 1163,
+ "frames": 1132,
  "fps": 60,
- "length": 19.383333333333333,
- "peak": 0.7435,
- "wall": 240.5,
+ "length": 18.866666666666667,
+ "peak": 0.7513,
+ "wall": 220.4,
  "stills": [
   {
    "n": 1,
@@ -32,49 +36,49 @@
   {
    "n": 2,
    "label": "popup: the flock over the post",
-   "t": 3.9,
+   "t": 3.4,
    "file": ".runs/deck/stills/15-adflock-2.png"
   },
   {
    "n": 3,
    "label": "dodge: the × leapt away",
-   "t": 4.75,
+   "t": 4.25,
    "file": ".runs/deck/stills/15-adflock-3.png"
   },
   {
    "n": 4,
    "label": "spawn: the closed ad left another behind",
-   "t": 7.45,
+   "t": 6.833,
    "file": ".runs/deck/stills/15-adflock-4.png"
   },
   {
    "n": 5,
    "label": "dragged: the Wiggler pulled out by his title bar",
-   "t": 8.967,
+   "t": 8.35,
    "file": ".runs/deck/stills/15-adflock-5.png"
   },
   {
    "n": 6,
    "label": "wiggler: mad, turning red",
-   "t": 11.617,
+   "t": 11,
    "file": ".runs/deck/stills/15-adflock-6.png"
   },
   {
    "n": 7,
    "label": "wiggler: charging",
-   "t": 13.517,
+   "t": 12.9,
    "file": ".runs/deck/stills/15-adflock-7.png"
   },
   {
    "n": 8,
    "label": "wiggler: launched out of the post",
-   "t": 18.283,
+   "t": 17.767,
    "file": ".runs/deck/stills/15-adflock-8.png"
   },
   {
    "n": 9,
    "label": "the end: the empty window and the flock",
-   "t": 19.383,
+   "t": 18.867,
    "file": ".runs/deck/stills/15-adflock-9.png"
   }
  ],
@@ -90,119 +94,159 @@
    "t": 0.9
   },
   {
+   "label": "a call to action is in reach (Hot Wigglers in your thread)",
+   "ok": true,
+   "t": 1.35
+  },
+  {
+   "label": "press 1 of a call to action opened one more ad",
+   "ok": true,
+   "t": 1.917
+  },
+  {
+   "label": "a call to action is in reach (Hot Wigglers in your thread)",
+   "ok": true,
+   "t": 2.217
+  },
+  {
+   "label": "press 2 of a call to action opened one more ad",
+   "ok": true,
+   "t": 2.333
+  },
+  {
+   "label": "a call to action is in reach (Hot Wigglers in your thread)",
+   "ok": true,
+   "t": 2.567
+  },
+  {
+   "label": "press 3 of a call to action opened one more ad",
+   "ok": true,
+   "t": 2.683
+  },
+  {
+   "label": "a call to action is in reach (Hot Wigglers in your thread)",
+   "ok": true,
+   "t": 2.983
+  },
+  {
+   "label": "press 4 of a call to action opened one more ad",
+   "ok": true,
+   "t": 3.1
+  },
+  {
    "label": "four more ads popped up (five windows)",
    "ok": true,
-   "t": 3.9
+   "t": 3.4
   },
   {
    "label": "the dodging ad is up (aura.finance, Your AI companion, DOWNLOAD MORE RAM, Hot Wigglers in your thread, Congratulations!!!)",
    "ok": true,
-   "t": 3.9
+   "t": 3.4
   },
   {
    "label": "the × of the dodging ad is in reach (leap 1)",
    "ok": true,
-   "t": 3.9
+   "t": 3.4
   },
   {
    "label": "the × dodged: the window leapt away (leap 1)",
    "ok": true,
-   "t": 4.75
+   "t": 4.25
   },
   {
    "label": "the × of the dodging ad is in reach (leap 2)",
    "ok": true,
-   "t": 4.75
+   "t": 4.25
   },
   {
    "label": "the × dodged: the window leapt away (leap 2)",
    "ok": true,
-   "t": 5.55
+   "t": 5.05
   },
   {
    "label": "the third press closed it",
    "ok": true,
-   "t": 6.083
+   "t": 5.583
   },
   {
    "label": "the hydra ad's × is in reach",
    "ok": true,
-   "t": 6.333
+   "t": 5.833
   },
   {
    "label": "closing it spawned another: still four windows",
    "ok": true,
-   "t": 7.45
+   "t": 6.833
   },
   {
    "label": "the closed hydra window is gone",
    "ok": true,
-   "t": 7.45
+   "t": 6.833
   },
   {
    "label": "the Wiggler's title bar is in reach",
    "ok": true,
-   "t": 7.45
+   "t": 6.833
   },
   {
    "label": "the Wiggler's window was dragged by its title bar (-250, 186 px)",
    "ok": true,
-   "t": 8.967
+   "t": 8.35
   },
   {
    "label": "segment 2 is in reach",
    "ok": true,
-   "t": 8.967
+   "t": 8.35
   },
   {
    "label": "1 of his segments is pink",
    "ok": true,
-   "t": 9.55
+   "t": 8.933
   },
   {
    "label": "segment 4 is in reach",
    "ok": true,
-   "t": 9.65
+   "t": 9.033
   },
   {
    "label": "2 of his segments are pink",
    "ok": true,
-   "t": 10.1
+   "t": 9.483
   },
   {
    "label": "segment 1 is in reach",
    "ok": true,
-   "t": 10.2
+   "t": 9.583
   },
   {
    "label": "3 of his segments are pink",
    "ok": true,
-   "t": 10.667
+   "t": 10.05
   },
   {
    "label": "segment 3 is in reach",
    "ok": true,
-   "t": 10.767
+   "t": 10.15
   },
   {
    "label": "all four pressed: he gets mad, his head turns red",
    "ok": true,
-   "t": 11.217
+   "t": 10.6
   },
   {
    "label": "he broke out of his window and flew",
    "ok": true,
-   "t": 17.933
+   "t": 17.417
   },
   {
    "label": "his window is left empty, with his flower",
    "ok": true,
-   "t": 19.383
+   "t": 17.967
   },
   {
-   "label": "the landing's sting and the first ad's popup sound are heard (RMS 0.1070 over the first 1.6 s)",
+   "label": "the first 1.6 s are not silent (RMS 0.1070)",
    "ok": true,
-   "t": 19.383
+   "t": 18.867
   }
  ],
  "errors": []
