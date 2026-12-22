@@ -236,6 +236,10 @@ button.kb-postcard {
   text-overflow: ellipsis;
   font-weight: 400;
   line-height: 0.95;
+  /* The display face's capitals stand taller than this line and its Q hangs under it, and the box clips what leaves it (the ellipsis needs that),
+     so the box reaches past the line to draw them whole; the margin takes the same back, so no name moves (e2e/card-names.spec.ts). */
+  padding-block: 0.2em 0.1em;
+  margin-block: -0.2em -0.1em;
   letter-spacing: 0.02em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -258,6 +262,9 @@ button.kb-postcard {
 .kb-postcard[data-size='slot'][data-lines='2'] .kb-postcard-name { font-size: max(7px, min(13cqw, calc(165cqw / var(--kb-name-chars, 8)))); }
 .kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-plate { height: 22cqw; }
 .kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-name { font-size: max(7px, min(11cqw, calc(165cqw / var(--kb-name-chars, 8)))); }
+/* Two lines nearly fill their plate, and their capitals sit high in it, so they are let down to its middle: by a fifth of what the type stands over its
+   7px floor, 0.9px at the phone, and by nothing at the floor, where a face drawn that small has no room under its lines. */
+.kb-postcard[data-lines='2'] .kb-postcard-name { position: relative; top: calc((1em - 7px) * 0.2); }
 .kb-postcard-name-line { display: block; white-space: nowrap; }
 
 /* The text plate, chamfered at two corners by the glass's cut. */
