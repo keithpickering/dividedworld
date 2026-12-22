@@ -96,6 +96,26 @@ def main():
     refused('a scribble whose width is no number', {**PIN, 'layers': [{**mark, 'width': 'a'}]}, 'mark', 'width')
     refused('a wire round a scribble', {**PIN, 'layers': [{**mark, 'wire': 0.02}]}, 'mark', 'wire')
 
+    # A number of the right kind and the wrong size builds a pin too: a part inside out, empty, or not there.
+    for key, least in (('stretch', 0.5), ('level', -5), ('wire', -0.02), ('glow', -1), ('bold', -0.01), ('tracking', 0)):
+        refused(f'a {key} of {least}', word(**{key: least}), 'word', key)
+    refused('a level that is not finite', word(level=float('nan')), 'word', 'level')
+    refused('a dome of -1', {**PIN, 'dome': -1}, 'dome')
+    refused('a depth of 1', {**PIN, 'shape': 'seal', 'depth': 1}, 'depth')
+    refused('a corner of -1', {**PIN, 'shape': 'rounded-rect', 'corner': -1}, 'corner')
+    refused('a corner past the middle of a side', {**PIN, 'shape': 'rounded-rect', 'size': [1, 0.5], 'corner': 0.6}, 'corner')
+    refused('a smooth that is neither true nor false', {**PIN, 'layers': [{**line, 'smooth': 'no'}]}, 'line', 'smooth')
+    for width in (0, -0.1, [0.1, 0, 0.1]):
+        refused(f'a stroke of width {width}', {**PIN, 'layers': [{**line, 'width': width}]}, 'line', 'width')
+    refused('a scribble of width 0', {**PIN, 'layers': [{**mark, 'width': 0}]}, 'mark', 'width')
+    refused('a scribble wider than its box is high', {**PIN, 'layers': [{**mark, 'width': 0.4}]}, 'mark', 'width')
+    refused('a stroke that stays where it is', {**PIN, 'layers': [{**line, 'points': [[0, 0], [0, 0], [0, 0]]}]}, 'line', 'points')
+    refused('a shape closed by its first point again', {**PIN, 'layers': [{'name': 'patch', 'type': 'shape', 'color': '#000000', 'points': [[0, 0], [0.4, 0], [0, 0.4], [0, 0]]}]}, 'patch', 'points')
+    for font in pins.FACES:
+        refused(f'a character {font} lacks', word(text='NO \u65e5', font=font), 'word', '\u65e5', font)
+    made, why = built(word(text='CAF\u00c9 \u2019'))
+    case('an accent and a curly apostrophe the font has are built', bool(made), why)
+
     # The pins that ship: a color variant turns the face and nothing printed on it.
     for key in sorted(os.listdir(GEAR)):
         path = os.path.join(GEAR, key, 'spec.json')

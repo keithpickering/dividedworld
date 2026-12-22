@@ -32,8 +32,8 @@ params:
                "stroke"    points [[u, v], ...] of a line, width (one number, or one for each point), smooth
                "scribble"  box [u, v, width, height], passes (how many times the marker goes across), width
 
-What the family cannot build stops the build, naming the layer: a word it does not know, a part missing or misshapen, two
-parts of one name, or lettering that would run under the rim. The other layers may run under it (a strap does).
+What the family cannot build stops the build, naming the layer: a word it does not know, a part missing or misshapen, a
+number out of its range, a character the font lacks, two parts of one name, or lettering that would run under the rim. The other layers may run under it (a strap does).
 Its test is ../test_pins.py.
 """
 import math
@@ -56,6 +56,7 @@ LIFT = 0.007            # how far level 0 stands off the face
 STEP = 0.011            # and each level above it
 INK = 0.008             # the ink's thickness
 SILVER = '#c9ccd4'
+NO_GLYPH = '\ue123'     # a private-use character no font here has: it draws as every character a font lacks does
 # The rim's section: (distance out from the face's edge, height over it).
 RIM = ((-0.052, -0.02), (-0.052, 0.040), (-0.040, 0.066), (-0.015, 0.082), (0.015, 0.084), (0.045, 0.072),
        (0.068, 0.048), (0.080, 0.012), (0.080, -0.055), (0.068, -0.082), (0.045, -0.095))
@@ -73,11 +74,15 @@ LAYERS = {
 
 
 def number(x):
-    return isinstance(x, (int, float)) and not isinstance(x, bool)
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
 def numbers(x, count):
     return isinstance(x, (list, tuple)) and len(x) == count and all(number(n) for n in x)
+
+
+def over(x, least):
+    return number(x) and x > least
 
 
 def points(x, least):
@@ -93,7 +98,12 @@ MUST = {
     'passes': ('a whole number from 3', lambda v: isinstance(v, int) and v >= 3),
     'scallops': ('a whole number from 3', lambda v: isinstance(v, int) and v >= 3),
     'color': ('"#rrggbb"', lambda v: isinstance(v, str) and re.fullmatch('#[0-9a-fA-F]{6}', v)),
-    **{key: ('a number', number) for key in ('corner', 'depth', 'glow', 'dome', 'level', 'wire', 'stretch', 'bold', 'tracking', 'tilt')},
+    'smooth': ('true or false', lambda v: isinstance(v, bool)),
+    'depth': ('a number from 0 and under 1', lambda v: number(v) and 0 <= v < 1),
+    'stretch': ('a number from 1', lambda v: number(v) and v >= 1),
+    'tracking': ('a number over 0', lambda v: over(v, 0)),
+    'tilt': ('a number', number),
+    **{key: ('a number from 0', lambda v: number(v) and v >= 0) for key in ('corner', 'glow', 'dome', 'level', 'wire', 'bold')},
 }
 NEEDS = {'text': ('text', 'font', 'box'), 'shape': ('points',), 'stroke': ('points', 'width'), 'scribble': ('box',)}
 
@@ -114,6 +124,8 @@ def read(params, inks):
     held('a pin', params, PARAMS, ('shape', 'size', 'color'))
     if params['shape'] not in SHAPES:
         raise ValueError(f'a pin\'s shape is one of {", ".join(SHAPES)}, not {params["shape"]!r}')
+    if params['shape'] == 'rounded-rect' and params.get('corner', 0.25) > min(params['size']):
+        raise ValueError(f'a pin\'s corner must be no more than its smaller size, {min(params["size"])}')
     if not isinstance(params.get('layers', []), list):
         raise ValueError(f'a pin\'s layers must be a list, not {params["layers"]!r}')
     names = {'face', 'rim', 'pivot'}
@@ -137,10 +149,17 @@ def read(params, inks):
             least = 3 if kind == 'shape' else 2
             if not points(layer['points'], least):
                 raise ValueError(f'{name}: points must be {least} or more [u, v], not {layer["points"]!r}')
-        if kind == 'scribble' and not number(layer.get('width', 0.085)):
-            raise ValueError(f'{name}: width must be a number, not {layer["width"]!r}')
-        if kind == 'stroke' and not (number(layer['width']) or numbers(layer['width'], len(layer['points']))):
-            raise ValueError(f'{name}: width must be one number, or one for each of its {len(layer["points"])} points')
+            after = layer['points'][1:] + (layer['points'][:1] if kind == 'shape' else [])
+            if any(p == q for p, q in zip(layer['points'], after)):
+                raise ValueError(f'{name}: points must each differ from the next, and a shape\'s last from its first')
+        if kind == 'scribble':
+            width, room = layer.get('width', 0.085), min(layer['box'][2:])
+            if not over(width, 0) or width >= room:
+                raise ValueError(f'{name}: width must be a number over 0 and under its box\'s smaller side, {room}, not {width!r}')
+        if kind == 'stroke':
+            width, count = layer['width'], len(layer['points'])
+            if not over(width, 0) and not (numbers(width, count) and min(width) > 0):
+                raise ValueError(f'{name}: width must be one number over 0, or one for each of its {count} points')
 
 
 def clear_of_rim(name, bm, edge):
@@ -423,10 +442,26 @@ def scribble(layer):
     return bm
 
 
+def drawn_as(font, char):
+    """What the font draws for one character: its corners."""
+    curve = bpy.data.curves.new('glyph', 'FONT')
+    curve.font, curve.body = font, char
+    ob = bpy.data.objects.new('glyph', curve)
+    corners = [tuple(v.co) for v in ob.to_mesh().vertices]
+    ob.to_mesh_clear()
+    bpy.data.objects.remove(ob)
+    bpy.data.curves.remove(curve)
+    return corners
+
+
 def lettering(layer, grow=0.0):
     """The text as a flat mesh, fitted into its box."""
     name = layer['font']
     font = bpy.data.fonts.load(os.path.join(FONTS, name + '.woff2'), check_existing=True)
+    missing = drawn_as(font, NO_GLYPH)
+    lacks = [c for c in sorted(set(layer['text'])) if not c.isspace() and drawn_as(font, c) == missing]
+    if lacks:
+        raise ValueError(f'{layer["name"]}: {name} has no {" ".join(lacks)}')
     curve = bpy.data.curves.new('type', 'FONT')
     curve.font = font
     curve.body = layer['text']
