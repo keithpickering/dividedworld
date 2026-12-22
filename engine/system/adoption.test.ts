@@ -124,6 +124,11 @@ test('the schema is closed, lists nobody and each number, and the provider accep
   }
 });
 
+test('a class name is held to 60 characters', () => {
+  const m = adoptionPrompt(input({ character: character({ revealed: [{ class: 'x'.repeat(80), on: '2026-11-02' }] }) })).message;
+  assert.ok(m.includes(`${'x'.repeat(60)}… (on 2026-11-02)`), m);
+});
+
 test('a placement is matched exactly, and a drop names the choices', () => {
   assert.deepEqual(repair({ placement: 2, line: 'Ok.' }), { verdict: 'placed', letter: 'id-beta', line: 'Ok.', trims: [], dropped: null });
   assert.deepEqual(repair({ placement: '\n2 ', line: 'Ok.' }).letter, 'id-beta');
@@ -147,6 +152,8 @@ test('the engine\'s own stock lines', () => {
   assert.equal(ADOPTION_LINE_MOST, 280);
   for (const line of Object.values(ADOPTION_LINES)) assert.ok(line.trim() === line && line !== '' && line.length <= 280 && !/\n|\d|\bletters?\b|\bmasks?\b/i.test(line), line);
   assert.notEqual(ADOPTION_LINES.placed, ADOPTION_LINES.nobody);
+  /* A reclaim that waited on the file lands as it closes with nobody, so the line cannot say the character still waits. */
+  assert.doesNotMatch(ADOPTION_LINES.nobody, /wait/i);
 });
 
 const trim = (before: number, after: number) => [{ path: 'line', predicate: 'maxLength(280)', before, after }];
@@ -157,6 +164,10 @@ test('a long line is cut at its last sentence inside the bound', () => {
   const r = said(text);
   assert.equal(r.line, first);
   assert.deepEqual(r.trims, trim(text.length, first.length));
+  for (const end of ['!', '?', '."', '!)', '?\'', '.]']) {
+    const ended = `${'ab '.repeat(40)}end${end}`;
+    assert.equal(said(`${ended} ${'cd '.repeat(100)}`).line, ended, end);
+  }
 });
 
 test('with no sentence end it is cut at a word, never mid-word', () => {
@@ -164,6 +175,8 @@ test('with no sentence end it is cut at a word, never mid-word', () => {
   const r = said(text);
   assert.equal(r.line, 'Stamp '.repeat(46).trim());
   assert.deepEqual(r.trims, trim(text.length, r.line.length));
+  /* The 280th character is a comma before a space: a word's end, not a sentence's, so the comma never closes the line. */
+  assert.equal(said(`${'abcd '.repeat(55)}abcd, more`).line, 'abcd '.repeat(55).trim());
 });
 
 test('a sentence too early to cut at, or a point inside a number, is not a sentence end', () => {
@@ -191,6 +204,23 @@ test('five words in a row with a letter are a quote, whatever the case or marks'
   stocked('noQuote(5)', 'one two three four five', [], one('One, two—three-four 5 one two three four five'));
   stocked('noQuote(5)', 'café au lait for them', [], one('CAFE\u0301 au lait for them'));
   stocked('noQuote(5)', 'we have 2 cats and dogs', [], one('I have ２ cats and dogs'));
+});
+
+test('a number is one word however its digits are grouped', () => {
+  stocked('noQuote(5)', 'costs 1,000 gold coins today', [], one('It costs 1000 gold coins today.'));
+  kept('It costs 3.5 Aura, apparently.', [], one('it costs 3.5 aura'));
+});
+
+test('a character that is not seen hides neither a quote nor a name', () => {
+  const [soft, zero] = ['\u00ad', '\u200b'];
+  stocked('noQuote(5)', `They will wa${soft}ter the toma${zero}toes every day.`);
+  stocked('noQuote(5)', 'They will water the tomatoes every day.', [], one(`I will wa${soft}ter the toma${zero}toes every morning.`));
+  stocked('noNaming', `Grub${zero}ba wins.`, ['Grubba']);
+  stocked('noNaming', 'Grubba wins.', ['Grubba'], one(`Ask Grub${soft}ba.`));
+});
+
+test('a line that quotes and names is replaced once', () => {
+  stocked('noQuote(5)', 'Grubba will water the tomatoes every day.', ['Grubba']);
 });
 
 test('a quote never runs across two letters', () => {
@@ -236,6 +266,9 @@ test('only a whole name counts, in the line and in the letter alike', () => {
   kept('2Grubba it is.', ['Grubba']);
   kept('Grubba will be thrilled.', ['Grubba'], one('A Grubbasaurus and a MegaGrubba.'));
   kept('Zed would object.', ['Zed']);
+  /* A vowel sign is a mark, not a letter, and still part of its word. */
+  kept('कमी है', ['कम'], one('कम है'));
+  kept('किकम है', ['कम'], one('कम है'));
   kept('Grubba is thrilled.', []);
 });
 
