@@ -1,8 +1,8 @@
 /**
  * The landing rule of a post's stamp (docs/plans/2026-12-20-press-and-landing-sounds-plan.md, Task 5; the design is
- * docs/plans/2026-12-20-press-and-landing-sounds-design.md, section 4). A post that lands in a thread plays the stamp, or joins one, and
- * appears at the stamp's time; the rule is one pure function of the thread's last stamp, the clock and the motion setting, so the
- * component that plays the sound holds no judgment of its own.
+ * docs/plans/2026-12-20-press-and-landing-sounds-design.md, section 4). A post that lands in a thread plays its stamp or shares another's.
+ * What it plays and when it shows is one pure function of the thread's last stamp, the clock, the sound's lead and the motion setting. The
+ * caller asks it only when a stamp would be heard: otherwise a post shows at once and nothing plays.
  *
  * With motion, a post that lands while a stamp is still ahead joins it: it plays nothing and appears at that stamp. Otherwise it plays
  * the full sound now and appears `leadMs` later, and that stamp is now ahead. Under reduced motion, a post plays the still render and
@@ -10,9 +10,9 @@
  * sound). Either way there is at most one stamp each `leadMs` window, however busy the thread.
  *
  * `land` is pure: it is given its clock and reads none, sets no timer and changes no state it is handed. The expectations are the
- * document's one set, in memory: a form that made or posted to a thread expects it, and the first page of it shown takes the expectation,
- * once. One not taken within LANDING_EXPECT_MS (15 seconds) no longer counts, so Back, Forward and Refresh never replay a landing. The
- * engine knows the lead and nothing else of the sound: the instance names the sounds and their lead.
+ * document's one set, in memory: a form that made or posted to a thread expects it, and the first page of it shown takes the expectation.
+ * It is taken once, so Back, Forward and Refresh never replay a landing, and one not taken within LANDING_EXPECT_MS (15 seconds) no
+ * longer counts. The engine knows the lead and nothing else of the sound: the instance names the sounds and their lead.
  */
 
 /** The stamp the thread last played or holds ahead: its time, in the clock `land` is given; null before any. */
