@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
  * The hand's two counts, on the big hand (`bigHand`, engine/ui/story.tsx: 31 kinds, one to three copies each). How many of a kind the hand holds (`×3`) stands on the
  * Main board's card under the rarity gem, clear of the gem, the badges and the name, however the card stands (issue #2342). How many cards a chip leaves ("11 of 31
  * shown") stands, on a phone held sideways, on the chips' line where they take one line and leave it room, and on its own line under them everywhere else; either
- * way its room is kept before it speaks, so no press moves the cards (issue #2358).
+ * way its room is kept before it speaks, so the cards do not move as it does (issue #2358).
  */
 const BIG_HAND = '/?fixture=boards&story=boards-05-cards--phone-salty';
 test.use({ bypassCSP: true, reducedMotion: 'reduce' });
