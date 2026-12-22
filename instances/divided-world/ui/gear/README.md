@@ -187,7 +187,8 @@ to it. The mannequin is not part of the item.
 With `worn`, the builder saves a copy of it in the model as `wearer`: the head, or the head and neck. The rig draws
 `wearer` as a holdout, so wherever it is nearer than the item the picture is transparent. That is what cuts the far arm
 of a pair of glasses out from behind the lens, and the back of a hat out from under its brim. It is never counted in the
-item's size. Move or delete it by hand if a picture needs it.
+item's size. Move or delete it by hand if a picture needs it. For `"neck"` it casts no shadow (Object properties,
+Visibility): the light is high above, and the head would darken everything worn under it.
 
 ### Placing small parts
 
@@ -291,4 +292,7 @@ studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research
 `pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
 variants. `headphones` and `earpiece` are scripted from the `ears` family, each with four color variants. The headphones'
 default is `front`, the view that shows both cups; an earpiece ships `front`, `three-quarter-right` and `side-right`,
-the views that show the right ear it is worn on. The other items are drawings until their models exist.
+the views that show the right ear it is worn on. The neckwear is scripted from the `neckwear` family: `bow-tie` (black),
+`bow-tie-red` with a blue variant, `bow-tie-pink`, `necktie` (red) with blue and green variants, `necktie-yellow`,
+`bandana` (red) with three variants, `gold-chain` and `silver-chain`. Black, the pink, the yellow and each metal are
+models of their own, since no hue turn of the red reaches them. The other items are drawings until their models exist.
