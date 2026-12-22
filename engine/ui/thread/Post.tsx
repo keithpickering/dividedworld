@@ -283,11 +283,10 @@ function Actions({ act, about, canEdit, editing, onEdit, editButton, spinOrigin,
  * component, so everything a post is and does (its postbit, marks, reactions, controls, the conduct layer, the plays on it) it is and does there. No
  * wrapper holds the two, so the post is the same element before and after a reply arrives live and keeps an open editor, form and focus.
  */
-export const ActArticle = memo(function ActArticle({ act: read, person: readPerson, layout, slid, nested, nestedPerson: readNestedPerson }: Props & { readonly nested?: Under | undefined; readonly nestedPerson?: PostbitPerson | undefined }) {
+export const ActArticle = memo(function ActArticle({ act: read, person: readPerson, layout, slid, nested, nestedPerson }: Props & { readonly nested?: Under | undefined; readonly nestedPerson?: PostbitPerson | undefined }) {
   const { moves, plays } = useThread();
-  /* The byline each article is drawn under: while an author veil's play is landing on it, the one it had (thread/byline.ts). */
+  /* The byline the post is drawn under: while an author veil's play is landing on it, the one it had (thread/byline.ts). The nested reply needs none: a post a card cut in takes no author veil. */
   const { act, person } = useBylineNow(plays, read, readPerson);
-  const under = useBylineNow(plays, nested?.act, readNestedPerson);
   const play = nested?.play;
   const cut = useMemo<Cut | undefined>(() => (play === undefined ? undefined : { parent: act.id, seq: act.seq!, play }), [play, act.id, act.seq]);
   /* A move the page holds is drawn as a band before its post; one it does not (a read that failed) is the post with its tag, as it was. */
@@ -297,7 +296,7 @@ export const ActArticle = memo(function ActArticle({ act: read, person: readPers
       {(act.kind === 'post' || act.kind === 'spin') && person?.entrance === act.id && <DebutBand act={act} person={person} />}
       {move && <MoveRow act={act} move={move} />}
       <PostArticle act={act} person={person} layout={layout} slid={slid} />
-      {under.act && <PostArticle act={under.act} person={under.person} layout={layout} slid={false} cut={cut} />}
+      {nested && <PostArticle act={nested.act} person={nestedPerson} layout={layout} slid={false} cut={cut} />}
     </>
   );
 });

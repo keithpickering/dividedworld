@@ -10,19 +10,17 @@ import { useKayfa } from '../context.tsx';
 import type { Act } from '../data/api.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
 
-interface Byline<A extends Act | undefined> { readonly act: A; readonly person: PostbitPerson | undefined }
+interface Byline { readonly act: Act; readonly person: PostbitPerson | undefined }
 
-export function useBylineNow<A extends Act | undefined>(plays: Plays, act: A, person: PostbitPerson | undefined): Byline<A> {
+export function useBylineNow(plays: Plays, act: Act, person: PostbitPerson | undefined): Byline {
   const { instance } = useKayfa();
-  const id = act?.id ?? '';
-  const here = usePlays(plays, id).plays;
-  const { withheld } = usePostLanding(plays, id);
+  const here = usePlays(plays, act.id).plays;
+  const { withheld } = usePostLanding(plays, act.id);
   const landing = here.some((p) => withheld.has(p.id) && instance.cards.some((c) => c.key === p.card && c.veil === 'author'));
-  const last = useRef<Byline<A>>({ act, person });
-  const was = last.current;
-  const held = landing && was.act?.id === id && was.act.character !== act?.character;
-  if (!held) last.current = { act, person };
-  const character = was.act?.character ?? null;
-  const drawn = useMemo(() => (held ? { ...act, character } as A : act), [held, act, character]);
-  return { act: drawn, person: held ? was.person : person };
+  const last = useRef<Byline | null>(null);
+  const was = landing && last.current !== null && last.current.act.character !== act.character ? last.current : null;
+  if (was === null) last.current = { act, person };
+  /* The same Act while nothing is held, and one new Act for a hold, so the post's memo is kept. */
+  const drawn = useMemo(() => (was === null ? act : { ...act, character: was.act.character }), [was, act]);
+  return { act: drawn, person: was === null ? person : was.person };
 }
