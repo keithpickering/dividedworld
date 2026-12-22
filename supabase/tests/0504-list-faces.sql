@@ -139,4 +139,5 @@ begin
   perform pg_temp.expect(owner_saw = other_saw and owner_saw = service_saw, format('every caller reads the same: %s / %s / %s', owner_saw, other_saw, service_saw));
 end $$;
 
--- A search hit with no character is not reachable: acts_character_null refuses a post with none, and a staff post is its staff character's.
+-- A search hit with no character is reachable: a post under an author's veil comes back with `character` null where no stand-in is seeded (shown_author gives stand_in(), which is then null). Its face is null
+-- with its name, since both are read by the character the hit shows. Where the stand-in is seeded, 0305-veil-sweep.sql looks for the veiled author's face in both searches.

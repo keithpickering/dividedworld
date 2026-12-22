@@ -439,6 +439,10 @@ A segment's module, `export async function take(deck)`:
   seed and id.
 - Where the engine refuses a beat the sheet asks for (a card that will not stack, a reader's way out that is not
   there), the task stops and names it; it does not change the sheet's beat.
+- **Kick Me's own post** (#2244; the owner's answer, 2026-12-22, relayed by the coordinating session: "yes" to the proposal). Kick Me is a
+  Gimmick on the player's own post, so segment 02's seat writes a post of its own (`kick-me-own-1`, `real: false`, by `roboto`) and tapes
+  the sign on it; other seats boo and groan it, which splotches the sign. A boot print is a Salty cast the sign hands back (`refunds`),
+  so three Salty casts on it leave the three prints (the build's correction of its own wording, put to the owner on #2220). The real post stays in the segment as the thread around it.
 - Tests first: `tools/deck/segments.test.mjs` holds that each of the task's segments' modules exists, exports `take`,
   and names only posts of its run-sheet entry. Tasks 12 to 15 add their segments to it.
 

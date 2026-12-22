@@ -249,6 +249,17 @@ test('a media element: its currentSrc is kept, and play, pause, seeked and volum
   assert.throws(() => m.start, /"start"/);
 });
 
+test('an element given before it has chosen its source (a video wired in as it is mounted) is named by the source it takes', () => {
+  const p = page();
+  const el: any = new EventTarget();
+  Object.assign(el, { currentSrc: '', currentTime: 0, volume: 1, paused: true });
+  p.ctx().createMediaElementSource(el);
+  el.dispatchEvent(new Event('play'));
+  el.currentSrc = 'http://x/v.webm'; el.dispatchEvent(new Event('loadstart'));
+  const id = events(p.score(), 'create')[0]!.node!;
+  assert.deepEqual(p.score().media[id], { src: 'http://x/v.webm' });
+});
+
 test('a muted element sounds nothing: its volume is written as 0 while muted, and an unmute writes its own volume', () => {
   const p = page();
   const el: any = new EventTarget();

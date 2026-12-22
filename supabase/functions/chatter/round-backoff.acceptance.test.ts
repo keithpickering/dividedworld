@@ -149,8 +149,8 @@ const keptOf = (d: ReturnType<typeof fakeDb>, staff: string) => d.of('keep_pick'
 /** The back-off keeps a candidate when its draw is below keep to the power of the depth; these cases need ontopic's draw in T1 on this day above LEAST squared, which the Spec's seed fixes. */
 const drawIsAbove = () => assert.ok(seededRng(`kayfabb-backoff:${DAY}:${ONTOPIC}:${T1}`)() >= LEAST ** 2, 'the draw for ontopic in T1 on this day is below keep squared; pick another thread for these cases');
 
-// A named signal for ontopic on A1 in T1, whose chain is depth 2: the setting the cases below read.
-const deep = (reaim: string | null): World => ({ keep: LEAST, named: [{ staff: ONTOPIC, act: A1, thread: T1 }], chains: [chainOf(A1, T1, 2, reaim)] });
+// A named signal for ontopic on A1 in T1, whose chain is depth 3, with every posting persona among its authors (so Task 4's pull draws no one in): the setting the cases below read.
+const deep = (reaim: string | null): World => ({ keep: LEAST, named: [{ staff: ONTOPIC, act: A1, thread: T1 }], chains: [chainOf(A1, T1, 3, reaim, [FANGAME, ONTOPIC, QC])] });
 
 test('pool_chains is called once, with the distinct quoting ids of the day\'s candidates, before any pick is kept; with no candidate that quotes a post it is not called', async () => {
   const chains = [chainOf(A1, T1, 0), chainOf(A2, T2, 0)];
@@ -182,7 +182,7 @@ test('[holds] with keep 1 the picks kept are the picks of today', async () => {
   assert.equal(picks[0]!.reaimed ?? false, false);
 });
 
-test('keep at its least and a named signal on a post of depth 2 with no re-aim: that persona keeps no pick, and the outcome names the persona and thread as dropped', async () => {
+test('keep at its least and a named signal on a post of depth 3 with no re-aim: that persona keeps no pick, and the outcome names the persona and thread as dropped', async () => {
   drawIsAbove();
   const d = fakeDb(deep(null));
   const m = fakeModels();

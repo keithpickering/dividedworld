@@ -1,8 +1,9 @@
 /**
- * Divided World's starting gear (`Instance.gear`): fifty-eight pieces a character can wear over its portrait: the baseball cap and the
+ * Divided World's starting gear (`Instance.gear`): seventy-two pieces a character can wear over its portrait: the baseball cap and the
  * plumber's cap, each in five colors, eighteen knit hats (four shapes in their colors), sixteen pieces of eyewear (five shapes, four of
- * them in colors), headphones and a cell phone earpiece, each in five colors, and four more. The names and lines are the owner's to
- * change. Each piece's art is `ui/gear/` (`InstanceUi.gear`): all but the mustache and the shades, which are placeholders, are rendered.
+ * them in colors), headphones and a cell phone earpiece, each in five colors, fourteen pieces of neckwear (bow ties, neckties, bandanas
+ * and chains), and four more. The names and lines are the owner's to change. Each piece's art is `ui/gear/` (`InstanceUi.gear`): all but
+ * the mustache and the shades, which are placeholders, are rendered.
  * The Nostalgic Hat is event-only: it is found only in the attic (`events.ts`).
  */
 import type { GearRules } from '../../engine/rules/cosmetics.ts';
@@ -63,8 +64,22 @@ export const gear: readonly GearRules[] = deepFreeze<readonly GearRules[]>([
   { key: 'nerd-glasses', name: 'Taped Glasses', line: 'The warranty covered everything but dodgeball.', rarity: 'uncommon' },
   { key: 'nerd-glasses-red', name: 'Red Taped Glasses', line: 'Broken in a disagreement about frame rates.', rarity: 'uncommon' },
   { key: 'nerd-glasses-blue', name: 'Blue Taped Glasses', line: 'Someone threw a controller. No one will say who.', rarity: 'uncommon' },
-  { key: 'nerd-glasses-green', name: 'Green Taped Glasses', line: 'For explaining the timeline to people who did not ask.', rarity: 'uncommon' },
+  { key: 'nerd-glasses-green', name: 'Green Taped Glasses', line: 'Has read the whole manual. In the car, on the way home.', rarity: 'uncommon' },
   { key: 'monocle', name: 'Monocle', line: 'For looking surprised on purpose.', rarity: 'rare' },
   { key: 'monocle-green', name: 'Emerald Monocle', line: 'One down. Six to go.', rarity: 'rare' },
   { key: 'monocle-red', name: 'Ruby Monocle', line: 'Worth twenty, in the right kingdom.', rarity: 'rare' },
+  { key: 'bow-tie', name: 'Bow Tie', line: 'It is a clip-on. Do not tug.', rarity: 'uncommon' },
+  { key: 'bow-tie-red', name: 'Red Bow Tie', line: 'Move it to the top of your head and it\'s a whole different maze game.', rarity: 'uncommon' },
+  { key: 'bow-tie-blue', name: 'Blue Bow Tie', line: 'For explaining the type chart to people who did not ask.', rarity: 'uncommon' },
+  { key: 'bow-tie-pink', name: 'Pink Bow Tie', line: 'For someone small and round who just ate the caterer.', rarity: 'uncommon' },
+  { key: 'necktie', name: 'Necktie', line: 'For throwing barrels, but in a meeting.', rarity: 'uncommon' },
+  { key: 'necktie-blue', name: 'Blue Necktie', line: 'Worn to the interview, and to the exit interview.', rarity: 'uncommon' },
+  { key: 'necktie-green', name: 'Green Necktie', line: 'The color of money, and the closest it will get you.', rarity: 'uncommon' },
+  { key: 'necktie-yellow', name: 'Yellow Necktie', line: 'A power tie, during a brownout.', rarity: 'uncommon' },
+  { key: 'bandana', name: 'Bandana', line: 'Does not come with infinite ammo. Someone checked.', rarity: 'uncommon' },
+  { key: 'bandana-blue', name: 'Blue Bandana', line: 'For a loyal friend with a spear and no speaking lines.', rarity: 'uncommon' },
+  { key: 'bandana-green', name: 'Green Bandana', line: 'Hides you in tall grass. Nowhere else, though.', rarity: 'uncommon' },
+  { key: 'bandana-purple', name: 'Purple Bandana', line: 'Smells of pizza, machine oil and sewer.', rarity: 'uncommon' },
+  { key: 'gold-chain', name: 'Gold Chain', line: 'Rings not included.', rarity: 'uncommon' },
+  { key: 'silver-chain', name: 'Silver Chain', line: 'Whatever was on the other end got loose.', rarity: 'uncommon' },
 ]);

@@ -228,11 +228,13 @@ class Nodes:
         self.link(b.outputs['Normal'], self.bsdf.inputs['Normal'])
 
     def ramp(self, fac, color, dark=0.45, light=1.3):
-        """The one Color Ramp: shadowed at 0, `color` at the middle, lifted at 1."""
+        """The one Color Ramp: shadowed at 0, `color` at the middle, lifted at 1. The lift stops at 1, unless `color`
+        itself passes 1: a cap there would make the light stop darker than the middle, and turn its hue."""
         n = self.new('ShaderNodeValToRGB')
         els = n.color_ramp.elements
         els.new(MID)
-        lifted = tuple(min(1.0, c * light + (light - 1) * 0.04) for c in color)
+        cap = 1.0 if max(color) <= 1 else math.inf
+        lifted = tuple(min(cap, c * light + (light - 1) * 0.04) for c in color)
         for stop, pos, rgb in zip(els, (0.0, MID, 1.0), (tuple(c * dark for c in color), color, lifted)):
             stop.position = pos
             stop.color = (*rgb, 1.0)
