@@ -934,6 +934,39 @@ describe('the hand\'s chips and the HUD\'s focus', () => {
     expect(card(STICK)).toHaveFocus();
   });
 
+  test('on the Main layout a letter typed on the drawer itself opens the search, Escape closes the box and leaves the hand open, and a second closes the hand', async () => {
+    setup();
+    const hand = await handButton();
+    await userEvent.click(hand);
+    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
+    act(() => dialog.focus());
+    await userEvent.keyboard('w');
+    const box = () => within(dialog).queryByRole('searchbox', { name: 'Find a card in your hand' });
+    expect(box()).toHaveFocus();
+    await userEvent.keyboard('hoops');
+    expect(box()).toHaveValue('whoops');
+    await userEvent.keyboard('{Escape}');
+    expect(box()).toBeNull();
+    expect(hand).toHaveAttribute('aria-expanded', 'true');
+    expect(document.activeElement).toBe(dialog.querySelector('li.kb-hand-card > button'));
+    await userEvent.keyboard('{Escape}');
+    expect(hand).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('on the Main layout a hand closed with text typed opens on every card, with the focus on the first', async () => {
+    setup();
+    const hand = await handButton();
+    await userEvent.click(hand);
+    const cards = () => document.querySelectorAll('li.kb-hand-card');
+    await userEvent.keyboard('whoops');
+    expect(cards()).toHaveLength(1);
+    await userEvent.click(hand);
+    await userEvent.click(hand);
+    expect(screen.queryByRole('searchbox', { name: 'Find a card in your hand' })).toBeNull();
+    expect(cards()).toHaveLength(2);
+    expect(document.activeElement).toBe(document.querySelector('li.kb-hand-card > button'));
+  });
+
   test('on the Main layout Shift+Tab from a chip goes to the chip before it', async () => {
     const button = await holding();
     await userEvent.click(button);

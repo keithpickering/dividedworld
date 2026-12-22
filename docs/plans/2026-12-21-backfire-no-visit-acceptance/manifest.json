@@ -6,7 +6,7 @@
       "engine/ui/data/fake.ts"
     ],
     "2": [
-      "supabase/migrations/0506_report_visit_opened.sql"
+      "supabase/migrations/0505_report_visit_opened.sql"
     ],
     "3": [
       "engine/ui/log/lines.ts",
@@ -24,19 +24,19 @@
     },
     {
       "source": "files/supabase/migrations/0506_report_visit_opened.sql",
-      "target": "supabase/migrations/0506_report_visit_opened.sql",
+      "target": "supabase/migrations/0505_report_visit_opened.sql",
       "task": "2",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0506-report-visit-opened.acceptance.sql",
-      "target": "supabase/tests/0506-report-visit-opened.acceptance.sql",
+      "target": "supabase/tests/0505-report-visit-opened.acceptance.sql",
       "task": "2",
       "kind": "test"
     },
     {
       "source": "files/supabase/tests/0506-report-visit-opened.holds.acceptance.sql",
-      "target": "supabase/tests/0506-report-visit-opened.holds.acceptance.sql",
+      "target": "supabase/tests/0505-report-visit-opened.holds.acceptance.sql",
       "task": "2",
       "kind": "test"
     },

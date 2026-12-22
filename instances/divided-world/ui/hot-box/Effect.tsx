@@ -100,7 +100,7 @@ import { readLines } from '../../cards/whoops/lines.ts';
 import { SWEEP_PX_S } from '../../cards/whoops/scrub.ts';
 import { rgbOf } from '../../cards/whoops/splat.ts';
 import { forgetScratch, scratchFor, useForcedColors } from './paint.ts';
-import { FOG, cellOrigin, coverageOf, makeField, pageCloud, paintFog, rowsOf, stepField, type FogClearing, type FogField } from './fog.ts';
+import { FOG, carryFog, cellOrigin, coverageOf, makeField, openFog, pageCloud, paintFog, rowsOf, stepField, type FogClearing, type FogField } from './fog.ts';
 import { SMOKE, airedOut, airedTop, coveredForPress, extendTrail, fogAlpha, hardDiscs, holeRadius, maskAlpha, openness, strength, sweepAt, type Clearing, type SweepLine, type TrailPoint } from './smoke.ts';
 import { FOG_BUDGET_MS, FOG_LEVEL_MOST, FOG_SHARE, RUNGS, forceFogLevel, forcedFogLevel, joinRest, ladder, nextPainterId, resetFogLadder, spend, type Rung } from './ladder.ts';
 import { IDLE_MS, emptyPointer, openClearings, prunePointer, usePointerClearings, velocityOf, type PointerModel } from './pointer.ts';
@@ -506,11 +506,11 @@ function Aired({ show, children }: Pick<EffectProps, 'show' | 'children'>) {
 }
 
 /**
- * What the painter keeps between frames: the field, the rung, when it last stepped, which tiles it has painted in the frame it is in, and the rows of the
+ * What the painter keeps between frames: the field, whether the last picture was drawn from the model instead (`direct`), the rung, when it last stepped, which tiles it has painted in the frame it is in, and the rows of the
  * box something is still happening in this frame (`all` for every row, null for none), which each tile painted in the frame marks itself stale by, and the
  * ladder's count of frames as of the last one it painted in.
  */
-interface Painter { field: FogField | null; level: number; steppedAt: number; stamp: number | null; seen: Set<number>; live: { readonly top: number; readonly bottom: number } | 'all' | null; paintedIn: number }
+interface Painter { field: FogField | null; direct: boolean; level: number; steppedAt: number; stamp: number | null; seen: Set<number>; live: { readonly top: number; readonly bottom: number } | 'all' | null; paintedIn: number }
 
 function Smoke({ place, play, states, reader, moment, save, show, obscure, settling, followed, covered, children }: EffectProps & { readonly play: CardPlay }) {
   const { api, settings, instance } = useKayfa();
@@ -525,7 +525,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
   const model = useRef<Model>(emptyModel());
   const startedAt = useRef(api.now());
   const own = useMemo(() => nextPainterId(), []);
-  const painter = useRef<Painter>({ field: null, level: 0, steppedAt: api.now(), stamp: null, seen: new Set(), live: null, paintedIn: Number.NEGATIVE_INFINITY });
+  const painter = useRef<Painter>({ field: null, direct: false, level: 0, steppedAt: api.now(), stamp: null, seen: new Set(), live: null, paintedIn: Number.NEGATIVE_INFINITY });
   /* What render shows is as of the last `refresh`: the page's clock then, and a count so a change always draws again. */
   const [at, setAt] = useState(() => api.now());
   const [tick, bump] = useReducer((n: number) => n + 1, 0);
@@ -814,8 +814,18 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     const rung = RUNGS[forcedFogLevel() ?? p.level]!;
     /* Drawn from the model with no field: reduced motion (still), and the ladder's last rung (which drifts and fades as the full effect does). */
     const direct = L.reduced || rung.direct;
-    if (!p.field || p.field.width !== w || p.field.height !== h || p.field.cell !== rung.cell) p.field = makeField(w, h, rung.cell);
-    const field = p.field, radius = holeRadius(w);
+    const radius = holeRadius(w), was = p.field;
+    if (!was || was.width !== w || was.height !== h || was.cell !== rung.cell || p.direct !== direct) {
+      /* A new field has in it what is open already, so a clearing the reader holds never shuts and opens again (#2271): the fog as it stood in the field before it or, where the last picture had no field, the model's. */
+      p.field = makeField(w, h, rung.cell);
+      if (!direct && was && !p.direct) carryFog(was, p.field);
+      else if (!direct) {
+        const open = cutsAt(m, t, false, restsNow()).clearings;
+        openFog(p.field, [...open, ...m.trail], radius, coverageOf(open, radius, t, false, m.trail));
+      }
+      p.direct = direct;
+    }
+    const field = p.field!;
     /* The first tile painted in a frame turns it. A paint outside a frame (a commit that must not show bare words) draws the fog as it stands. */
     if (draw.frame !== null && (draw.frame !== p.stamp || p.seen.has(draw.index))) {
       p.stamp = draw.frame;
@@ -932,10 +942,10 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     ladder.rungs.add(rung);
     return () => { ladder.rungs.delete(rung); };
   }, [loop, setLevel]);
-  /* A post that has left the view has its rungs back for the next time it is seen. */
+  /* A post that has left the view has its rungs back for the next time it is seen, and its fog is made then from what is open then: the wake it left with would be drawn open where the model has closed. */
   const wasInView = useRef(false);
   useEffect(() => {
-    if (wasInView.current && !inView) setLevel(0);
+    if (wasInView.current && !inView) { setLevel(0); painter.current.field = null; }
     wasInView.current = inView;
   }, [inView, setLevel]);
 

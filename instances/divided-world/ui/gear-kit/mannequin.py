@@ -3,7 +3,8 @@
 `build()` makes it in the open file and returns it: `head` and `neck` (meshes) and `places`, each an empty named for
 its place: `crown`, `band`, `brow`, `bridge`, `ear-left`, `ear-right`, `neck-front`. `band` is on the head's vertical
 axis, at the height a hat's band sits; `crown` is the top; the others are on the skin. `wearer(worn)` returns a copy
-named `wearer`, the head for "head" and the head and neck for "neck", which the rig draws as a holdout.
+named `wearer`, the head for "head" and the head and neck for "neck", which the rig draws as a holdout. `skin(z, angle)`
+gives a point of the head's outline, for a family that shapes something to it.
 
 The frame: the head faces +X, +Z is up, and the vertical axis is Z through the origin. The origin is between the eyes'
 height and the middle of the head. +Y is the wearer's own left, so `ear-left` is on +Y. A family that moves the head
@@ -95,6 +96,12 @@ def _surface(z, angle, row):
     if c > 0:
         x += _nose(z) * math.exp(-(y / NOSE_WIDTH) ** 2)
     return (x, y, z)
+
+
+def skin(z, angle):
+    """(x, y) of the head's skin (ears apart) at a height and an angle from the front toward +Y; (0, 0) above the crown."""
+    x, y, _ = _surface(z, angle, _row(z))
+    return x, y
 
 
 def front_of_face(z):
