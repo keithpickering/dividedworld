@@ -6,7 +6,7 @@
  *
  * The address dresses the stage: `look=<theme key>` is the forum's theme as the player's own preference (`default` when absent), and `mode=light|dark`
  * its mode (for `house`, which holds both); `as=<a FILM_CAST key>` is the seat: that seat's player is signed in and its character is the one the HUD plays
- * (no seat: a reader who holds no character); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded) and `view=end` the end card's
+ * (no seat: a reader who holds no character; `seatAs` changes it in place); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded) and `view=end` the end card's
  * ground (a screen of its own: the glass's air, moving, with the title lockup reading "Divided World" and its fact strip "dw.gripe", and no other words); `world=snapshot` reads `world.json`, and the sample (`world.sample.json`) is read otherwise, and always when `world.json` is absent.
  * The root says which it read in `data-deck-world` (`sample` or `snapshot`).
  *
@@ -16,7 +16,7 @@
  * moves nothing, since only the app's shell asks); as it unmounts it turns the three back and lets the loop go.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { stageSound } from '../../../../engine/ui/audio/sound.ts';
 import { applyAppearance } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -44,6 +44,11 @@ interface Deck extends DeckWorld {
   readonly read: 'sample' | 'snapshot';
   /** The seat the page is signed in as (a `FILM_CAST` key), or null for the reader. */
   readonly seat: string | null;
+  /**
+   * Changes the seat in place (null for the reader): signs in as it, holds its character for the HUD, puts the stage's look and preferences on its account and
+   * draws the view again. A key that is no seat is refused, naming it.
+   */
+  readonly seatAs: (key: string | null) => Promise<void>;
   /** The reader's account: a player who holds no character. */
   readonly reader: string;
   /** Shows another screen in place (`thread:<id or index>`, `end`), drawn afresh from what the fake holds now. */
@@ -132,6 +137,9 @@ function Staged() {
 
   /* The look goes on the page as the app puts a player's on, and its sheet is moved to the end of the head (the hype stage says why). */
   const [dressed, setDressed] = useState(0);
+  /* The look and seat as they stand now: a change of seat puts the same look on the next account, and `seat` is read through a getter. */
+  const lookNow = useRef<{ key: string; mode: string | null }>({ key: LOOK, mode: MODE });
+  const seatNow = useRef<string | null>(SEAT);
   useEffect(() => {
     if (!ready) return;
     void storyWork(api.preferences()).then((p) => {
@@ -144,16 +152,29 @@ function Staged() {
   useEffect(() => {
     if (!made || !ready) return;
     const deck: Deck = {
-      ...made, fake: api as Fake, read: READ, seat: SEAT,
+      ...made, fake: api as Fake, read: READ,
+      get seat() { return seatNow.current; },
+      seatAs: async (key) => {
+        const seat = key === null ? null : made!.seats[key];
+        if (seat === undefined) throw new Error(`the deck has no seat "${key}": its seats are ${Object.keys(made!.seats).join(', ')}`);
+        /* The HUD's character is kept before the sign-in, since the HUD reads it as it reads the account. */
+        if (seat !== null) { try { globalThis.localStorage?.setItem(hudKey(seat.account), seat.character); } catch { /* a private window keeps nothing */ } }
+        (api as Fake).signInAs(seat === null ? made!.reader : seat.account);
+        await dress(api as Fake, lookNow.current.key, lookNow.current.mode);
+        for (const c of instance.cards) await api.closeCue(c.key);
+        seatNow.current = key;
+        setDressed((n) => n + 1);
+        setShown((s) => ({ view: s.view, epoch: s.epoch + 1 }));
+      },
       show: (view) => { setShown((s) => ({ view, epoch: s.epoch + 1 })); },
-      look: async (key, mode) => { await dress(api as Fake, key, mode ?? null); setDressed((n) => n + 1); },
+      look: async (key, mode) => { lookNow.current = { key, mode: mode ?? null }; await dress(api as Fake, key, mode ?? null); setDressed((n) => n + 1); },
       /* Each call is a fresh label (its own `take`), so its in plays from the start and its foot is read from the HUD as it is now. */
       label: (card) => { setLabeled((l) => ({ card, phase: 'in', take: (l?.take ?? 0) + 1 })); },
       unlabel: () => { setLabeled((l) => (l === null ? l : { ...l, phase: 'out' })); },
     };
     window.__kbDeck = deck;
     return () => { delete window.__kbDeck; };
-  }, [api, ready]);
+  }, [api, instance, ready]);
 
   if (!made) return <div data-deck-world={READ}><Frame><div aria-busy="true" /></Frame></div>;
   const [view, of = ''] = shown.view.split(':');

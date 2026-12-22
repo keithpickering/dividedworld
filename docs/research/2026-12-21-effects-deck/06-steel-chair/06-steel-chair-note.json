@@ -1,0 +1,147 @@
+{
+ "plays": [
+  {
+   "post": "00000000-0000-4000-8000-00000000000a",
+   "object": "chair",
+   "id": "00000000-0000-4000-8000-00000000001d"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000b",
+   "object": "can",
+   "id": "00000000-0000-4000-8000-000000000030"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000c",
+   "object": "ladder",
+   "id": "00000000-0000-4000-8000-000000000047"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000d",
+   "object": "extinguisher",
+   "id": "00000000-0000-4000-8000-0000000000ef"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000a",
+   "object": "chair",
+   "id": "00000000-0000-4000-8000-0000000000f1"
+  },
+  {
+   "post": "00000000-0000-4000-8000-00000000000a",
+   "object": "chair",
+   "id": "00000000-0000-4000-8000-0000000000f3"
+  }
+ ],
+ "id": "06-steel-chair",
+ "seed": "06-steel-chair",
+ "frames": 1489,
+ "fps": 60,
+ "length": 24.816666666666666,
+ "peak": 0.7799,
+ "wall": 453.5,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the chair",
+   "t": 0.9,
+   "file": ".runs/deck/stills/06-steel-chair-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the chair, landed",
+   "t": 4.25,
+   "file": ".runs/deck/stills/06-steel-chair-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the can, landed",
+   "t": 8.1,
+   "file": ".runs/deck/stills/06-steel-chair-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the ladder, landed",
+   "t": 11.95,
+   "file": ".runs/deck/stills/06-steel-chair-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the extinguisher, landed",
+   "t": 15.8,
+   "file": ".runs/deck/stills/06-steel-chair-5.png"
+  },
+  {
+   "n": 6,
+   "label": "three chairs on one post",
+   "t": 23.917,
+   "file": ".runs/deck/stills/06-steel-chair-6.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-00000000001d rolls chair)",
+   "ok": true,
+   "t": 0.9
+  },
+  {
+   "label": "the chair is on post 1, drawn as a solid",
+   "ok": true,
+   "t": 2.65
+  },
+  {
+   "label": "the play on post 2 throws the can (00000000-0000-4000-8000-000000000030 rolls can)",
+   "ok": true,
+   "t": 4.75
+  },
+  {
+   "label": "the can is on post 2, drawn as a solid",
+   "ok": true,
+   "t": 6.5
+  },
+  {
+   "label": "the play on post 3 throws the ladder (00000000-0000-4000-8000-000000000047 rolls ladder)",
+   "ok": true,
+   "t": 8.6
+  },
+  {
+   "label": "the ladder is on post 3, drawn as a solid",
+   "ok": true,
+   "t": 10.35
+  },
+  {
+   "label": "the play on post 4 throws the extinguisher (00000000-0000-4000-8000-0000000000ef rolls extinguisher)",
+   "ok": true,
+   "t": 12.45
+  },
+  {
+   "label": "the extinguisher is on post 4, drawn as a solid",
+   "ok": true,
+   "t": 14.2
+  },
+  {
+   "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-0000000000f1 rolls chair)",
+   "ok": true,
+   "t": 17.4
+  },
+  {
+   "label": "chair 2 of three is on the first post",
+   "ok": true,
+   "t": 19.15
+  },
+  {
+   "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-0000000000f3 rolls chair)",
+   "ok": true,
+   "t": 19.95
+  },
+  {
+   "label": "chair 3 of three is on the first post",
+   "ok": true,
+   "t": 21.717
+  },
+  {
+   "label": "three chairs lie on the first post",
+   "ok": true,
+   "t": 23.917
+  }
+ ],
+ "errors": []
+}
