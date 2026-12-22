@@ -501,9 +501,6 @@ def propeller_beanie(kit, p):
         bpy.context.evaluated_depsgraph_get()).data.vertices)]
     kit.place.on(post, panels, 0.0, 1 - 0.00006 / (max(zs) - min(zs)))
     bpy.context.view_layer.update()
-    print('post tilt, degrees:', math.degrees((post.matrix_world.to_3x3() @ Vector((0, 0, 1))).angle(Vector((0, 0, 1)))),
-          'at', tuple(round(c, 3) for c in post.matrix_world.translation))
-    bpy.context.view_layer.update()
     head = post.matrix_world @ Vector((0.0, 0.0, 0.30))
 
     # Two blades, each a paddle twisted about its own length, turned so a player sees both from the front.
