@@ -589,7 +589,7 @@ for (const cell of [5, 7, 10]) {
       /* Against the fog at the middle of the cell that lies on the border, which fills a little after the post's middle does. */
       const near = shownAt(filled, picture(filled), Math.min(W - cell / 2, Math.max(cell / 2, x)), Math.min(H - cell / 2, Math.max(cell / 2, y))), here = shownAt(filled, picture(filled), x, y);
       assert.ok(near > 100 && here >= near * 0.9, `filled to the ${name}: ${here}, and ${near} half a cell in`);
-      /* Made again in the middle of a puff, as at another rung: its outer cells are made whole, and no clearing reaches them. */
+      /* Made again in the middle of a puff, as at another rung: its outer cells are made whole and never stepped, so a clearing leaves them so, and the picture must not show them. */
       const again = emptyField(W, H, cell, { seed: () => 1 }), clearings = [at(x, y)];
       for (let i = 0; i < 60; i++) stepField(again, FRAME, { clearings: [{ x, y }], trail: [], radius: R, target: (px, py) => covered(px, py, clearings, R, 1000, false), whole: true, fill: 80 });
       assert.ok(shownAt(again, picture(again), x, y) <= 2, `cleared at the ${name}: ${shownAt(again, picture(again), x, y)}`);

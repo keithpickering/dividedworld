@@ -123,7 +123,7 @@ const fieldNow = (): FogField => lastStep()[0];
 
 beforeEach(() => {
   frames = new Map(); frameId = 0; forced = false; clock = 0; scrolled = 0; AREA.height = 400;
-  vi.mocked(makeTileLayer).mockClear(); vi.mocked(stepField).mockClear(); vi.mocked(emptyField).mockClear();
+  vi.mocked(makeTileLayer).mockClear(); vi.mocked(stepField).mockClear(); vi.mocked(emptyField).mockClear(); vi.mocked(paintFog).mockClear();
   forgetScratch();
   resetFogLadder();
   vi.spyOn(performance, 'now').mockImplementation(() => 0);
@@ -287,14 +287,14 @@ describe('its field', () => {
     expect(fogAt(fieldNow(), 450, 330).d, 'and elsewhere it is not').toBeGreaterThan(0.9);
   });
 
-  test.each([[2, 'left', 0, 200], [2, 'top', 200, 0], [4, 'left', 0, 200], [4, 'top', 200, 0]] as const)('at rung %i the puff is whole to the post\'s %s border, and a pointer there clears it all the way (#2288)', (rung, _border, x, y) => {
+  test.each([2, 4].flatMap((rung) => [[rung, 'left', 0, 200], [rung, 'right', AREA.width, 200], [rung, 'top', 200, 0], [rung, 'bottom', 200, AREA.height]] as [number, string, number, number][]))('at rung %i the puff is whole to the post\'s %s border, and a pointer there clears it all the way (#2288)', (rung, border, x, y) => {
     forceFogLevel(rung);
     const s = setup();
     pass(PUFF.billowMs + 100);
     /* The outer cell beside the point, just outside the post, which smoothing blends into it. */
     const outer = () => {
       const [field, , out, rows] = vi.mocked(paintFog).mock.calls.filter(([, , , r]) => r.y0 === 0).at(-1)!;
-      const col = Math.floor((x - 1) / field.cell) + 1, row = Math.floor((y - 1) / field.cell) + 1;
+      const col = border === 'left' ? 0 : Math.floor(x / field.cell) + 1, row = border === 'top' ? 0 : Math.floor(y / field.cell) + 1;
       return out[((row - rows.y0) * field.gw + col) * 4 + 3]!;
     };
     expect(outer(), 'whole').toBeGreaterThan(200);
