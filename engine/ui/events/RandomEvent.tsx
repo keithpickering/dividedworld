@@ -1,11 +1,11 @@
 /**
  * The Random Event dialog (the cosmetics design, section 5; board 04 of docs/research/2026-11-04-cosmetics/): on a board page's or a thread page's load, for a signed-in
  * player with a character to roll for, one chance at an event (`randomEvent`, once per page load, never per render). An answer opens the glass's modal over the page:
- * "SOMETHING HAPPENED!", the item's picture beside the instance's line, with `{item}` filled by the item's name and set apart in it, the item's rarity in plain words
- * ("Uncommon gear, now in your wardrobe."), and a foot of Wear it (a gear only: the wardrobe with the piece placed) or OK beside the lock and "No other player sees this". It names
- * no mask: the roll is taken for the character being played, but an event is the player's, and what it gives is held by all their characters (the log says which mask, as
- * it does for everything). OK is its one control for closing, so the bar is the title alone; Esc and a press on the dimmed page are the other ways out, and focus returns
- * to where it was (the modal's own).
+ * "SOMETHING HAPPENED!", the item's picture beside the instance's line, with `{item}` filled by the item's name and set apart in it (`eventWords`, which makes an article
+ * before it "a" or "an" to suit), the item's rarity in plain words ("Uncommon gear, now in your wardrobe."), and a foot of Wear it (a gear only: the wardrobe with the
+ * piece placed) or OK beside the lock and "No other player sees this". It names no mask: the roll is taken for the character being played, but an event is the player's,
+ * and what it gives is held by all their characters (the log says which mask, as it does for everything). OK is its one control for closing, so the bar is the title
+ * alone; Esc and a press on the dimmed page are the other ways out, and focus returns to where it was (the modal's own).
  *
  * Nothing is asked of the player and nothing is claimed: whatever the event gave is in the wardrobe or the hand already. A roll that fails, is refused, or finds nothing
  * shows nothing at all, and never says which ("a response never proves a private fact"). This is the glass speaking, so the line is the instance's committed copy and
@@ -17,6 +17,7 @@
  */
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
+import { eventWords } from '../copy-words.ts';
 import type { RandomEvent as Event } from '../data/api.ts';
 import { faceOf, gemOf, rarityName, withCardEconomy } from '../cards/faces.ts';
 import { Postcard } from '../cards/Postcard.tsx';
@@ -61,7 +62,7 @@ function Dialog({ event, onClose }: { readonly event: Event; readonly onClose: (
   /* The server gave something whenever it named an item; a key this instance does not know is still named by its key. */
   const item = gear?.name ?? rules?.name ?? event.item;
   /* The line is the instance's text, cut where {item} stands in it; a line the instance does not have is still said, plainly. */
-  const words = (event.line ?? (item === null ? 'Something happened.' : 'You found {item}.')).split('{item}');
+  const words = eventWords(event.line ?? (item === null ? 'Something happened.' : 'You found {item}.'), item);
   const shipped = gear !== undefined ? ui.gear[gear.key] : undefined;
   const art = shipped?.views[shipped.default]?.art;
   const face = rules !== undefined ? faceOf(rules, ui.cards.find((c) => c.key === rules.key), withCardEconomy(instance.settings, settings.cardEconomy), ui.copy.cardKinds) : null;
