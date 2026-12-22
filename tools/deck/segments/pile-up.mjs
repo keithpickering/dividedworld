@@ -262,8 +262,8 @@ export async function take(deck) {
   const z = (sel) => `Number(${POST}.querySelector(${JSON.stringify(sel)})?.closest('[data-kb-row-layer]')?.style.zIndex ?? NaN)`;
   /* The hit: the flood of the card's color starts to open (engine/ui/cards/Landing.tsx), with the hit's sound and the shake. */
   const HIT = `[...document.querySelectorAll('.kb-landing-flood')].some((f) => !f.closest('.dw-tune') && f.getAnimations({ subtree: true }).some((a) => a.effect.getTiming().delay > 0 && a.currentTime >= a.effect.getTiming().delay))`;
-  /* With `onHit` the look changes on the landing's hit (at once for a play that has no landing). */
-  const land = async (wanted, spec, settle = 0.5, onHit = false) => {
+  /* With `onHit`, the sheet's last card by default, the look changes on the landing's hit (at once for a play that has no landing). */
+  const land = async (wanted, spec, settle = 0.5, onHit = wanted === deck.entry.cards.at(-1)) => {
     let card = wanted, id;
     /* Under Below the Fold's shut bar the engine has no words to land on: the play is at rest at once, and the reader meets it on unfolding. */
     const unseen = await ev(SHUT_FOLD);
@@ -302,7 +302,9 @@ export async function take(deck) {
   const em = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(), f = parseFloat(getComputedStyle(b).fontSize); return { w: Math.round((r.width / f) * 10) / 10, h: Math.round((r.height / f) * 10) / 10 }; })()`);
   const tag = { box: em, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: /** @type {[string, string, number, number, number, number][]} */ ([['cyan', 'stock', 0.34, 0.06, 0.7, 0.09], ['lime', 'stock', 0.66, 0.3, 0.94, 0.09]]).map((s) => wave(em, s)) }] };
   const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
-  let zs = [], chair = '', curtainZ = 0, folded = false, flocked = false, setClip = '';
+  let zs = [], chair = '', curtainZ = 0, folded = false, flocked = false;
+  /* The clips the set showed while it was tuned: only a shown channel's clip goes to the mixer (instances/divided-world/ui/tune-it-out/Cover.tsx). */
+  const shown = new Set();
   /* Each of the sheet's cards: who lands it, and what the page then shows. */
   const LANDINGS = {
     graffiti: async () => {
@@ -349,8 +351,7 @@ export async function take(deck) {
       }
     },
     'tune-it-out': async () => {
-      /* The look changes on the hit of whichever card lands last, as the plan has it, not on this card by name. */
-      flocked = (await land('tune-it-out', { seat: 'accountant' }, 0.6, deck.entry.cards.at(-1) === 'tune-it-out')).card === 'adflock';
+      flocked = (await land('tune-it-out', { seat: 'accountant' }, 0.6)).card === 'adflock';
       if (flocked) {
         deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
       } else if (!folded) {
@@ -392,8 +393,7 @@ export async function take(deck) {
     const press = (name, key) => ev(`(() => { const d = ${DIAL(name)}; if (!d) return; d.focus({ preventScroll: true }); d.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true })); })()`);
     const kept = await ev(`(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`);
     deck.assert('the set kept its station for the reader', kept?.station);
-    setClip = await ev(`document.querySelector('.dw-tune video.dw-tune-clip')?.currentSrc ?? ''`);
-    deck.assert('the set\'s channel has chosen its clip', setClip !== '');
+    const SHOWN = `(() => { const v = document.querySelector('.dw-tune video.dw-tune-clip'); return v && !v.hidden ? v.currentSrc : ''; })()`;
     const dialBox = await ev(`(() => { const r = ${DIAL('Fine tuning')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await reach(dialBox, 0.8);
     const STEP = 0.008;
@@ -412,7 +412,10 @@ export async function take(deck) {
         }
       }
       await deck.frame();
-      }
+      const c = await ev(SHOWN);
+      if (c) shown.add(c);
+    }
+    deck.assert('the set showed a channel\'s clip as it was tuned', shown.size > 0);
     deck.assert('the set has tuned in and gone', await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`));
     await nextLook('tune-it-out');
     if (!folded) deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
@@ -512,7 +515,7 @@ export async function take(deck) {
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
   const clips = await ev(`Object.values(window.__deckScore().media).map((m) => m.src)`);
   /* Tune It Out's set plays its channel through the mixer; AdFlock, standing in for it, has no clip of its own. */
-  if (!flocked) deck.assert('the set\'s own clip is in the score', clips.includes(setClip));
+  if (!flocked) deck.assert('a clip the set showed is in the score', clips.some((c) => shown.has(c)));
   deck.assert('every clip in the score has its source', clips.every(Boolean));
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
   deck.assert('the chair and the foil, which a reader cannot clear, are still on the post', await ev(`${POST}.querySelector('.dw-chair-layer') !== null && ${POST}.querySelector('.dw-fab-foil') !== null`));
