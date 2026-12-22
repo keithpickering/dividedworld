@@ -28,6 +28,8 @@
   width: 1.75rem;
   height: 1.75rem;
   border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
+  /* A copied list holds the names, not the letters drawn beside them. */
+  user-select: none;
 }
 
 .kb-list-face[data-kb-own] {
