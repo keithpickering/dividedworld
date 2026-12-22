@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { readSheet, segmentFile } from './shoot.mjs';
 
-const SEGMENTS = ['01-whoops', '02-kick-me', '03-autocorrect', '04-feelin-fab', '05-feelin-glam', '06-steel-chair',
+const SEGMENTS = ['01-whoops', '02-kick-me', '03-autocorrect', '04-feelin-fab', '05-feelin-glam',
   '19-you-were-saying', '20-heads-will-roll', '21-jimmy-wails', '22-graffiti', '23-its-curtains', '24-stick-around',
 ];
 

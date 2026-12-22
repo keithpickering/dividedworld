@@ -1,11 +1,11 @@
 {
  "id": "04-feelin-fab",
  "seed": "04-feelin-fab",
- "frames": 647,
+ "frames": 650,
  "fps": 60,
- "length": 10.783333333333333,
+ "length": 10.833333333333334,
  "peak": 0.595,
- "wall": 157.7,
+ "wall": 202.2,
  "stills": [
   {
    "n": 1,
@@ -16,19 +16,19 @@
   {
    "n": 2,
    "label": "pearl: level 1",
-   "t": 3.783,
+   "t": 3.8,
    "file": ".runs/deck/stills/04-feelin-fab-2.png"
   },
   {
    "n": 3,
    "label": "holo: level 2",
-   "t": 6.833,
+   "t": 6.867,
    "file": ".runs/deck/stills/04-feelin-fab-3.png"
   },
   {
    "n": 4,
    "label": "prism: level 3",
-   "t": 9.883,
+   "t": 9.933,
    "file": ".runs/deck/stills/04-feelin-fab-4.png"
   }
  ],
@@ -41,32 +41,32 @@
   {
    "label": "the pearl foil is on the post (level 1), its landing over",
    "ok": true,
-   "t": 1.883
+   "t": 1.9
   },
   {
-   "label": "the pearl foil shifted as the pointer crossed (97% of its sampled channels changed)",
+   "label": "the pearl foil's light followed the pointer across (x moved by 0.96)",
    "ok": true,
-   "t": 3.783
+   "t": 3.8
   },
   {
    "label": "the holo foil is on the post (level 2), its landing over",
    "ok": true,
-   "t": 4.933
+   "t": 4.967
   },
   {
-   "label": "the holo foil shifted as the pointer crossed (95% of its sampled channels changed)",
+   "label": "the holo foil's light followed the pointer across (x moved by 0.92)",
    "ok": true,
-   "t": 6.833
+   "t": 6.867
   },
   {
    "label": "the prism foil is on the post (level 3), its landing over",
    "ok": true,
-   "t": 7.983
+   "t": 8.033
   },
   {
-   "label": "the prism foil shifted as the pointer crossed (95% of its sampled channels changed)",
+   "label": "the prism foil's light followed the pointer across (x moved by 0.83)",
    "ok": true,
-   "t": 9.883
+   "t": 9.933
   }
  ],
  "errors": []

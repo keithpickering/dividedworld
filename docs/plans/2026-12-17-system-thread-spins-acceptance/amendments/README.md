@@ -1,3 +1,4 @@
 # Amendments
 01 supabase/tests/0494-system-threads.acceptance.sql (Task 1): renumbered from 0493 because main took 0493 (0493_move_bands.sql) first, as the plan's Migration number paragraph says; the test's text is unchanged.
 02 supabase/tests/0494-system-threads.acceptance.sql (Task 1): the function is renamed on_system_board on the owner's word (#1929), since system_threads() (0407) is another set; the only change to the text is the function's name.
+03 engine/system/pool.system-spins.acceptance.test.ts (Task 2): the staff loop plan's Task 4 (`docs/plans/2026-12-21-staff-loop-plan.md`) adds `chain` to `TRIGGERS`, a trigger `joiners` raises and `candidates` never does, and this test loops over every entry of `TRIGGERS` expecting `candidates` to raise it. The amended loop leaves `chain` out (`pool.TRIGGERS.filter((t) => t !== 'chain')`); nothing else changes.
