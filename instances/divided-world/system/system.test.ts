@@ -8,7 +8,7 @@ import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
 import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, TONE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
-import { habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
+import { BRIBE_BOUNDS, habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
 import { defaults } from '../settings.ts';
 import type { Beat } from '../../../engine/rules/types.ts';
@@ -19,8 +19,8 @@ test('Divided World\'s System content raises no problem', () => {
   assert.deepEqual(instanceProblems(instance).filter((p) => /Boss|bot|Bot|duty|stock|firstStaff|system/.test(p)), []);
 });
 
-test('the roster is FanGaME, ONTOPIC 5.0 and QC-1000, in that order', () => {
-  assert.deepEqual(system.roster.map((p) => p.key), ['fangame', 'ontopic', 'quality-control']);
+test('the roster is FanGaME, ONTOPIC 5.0, QC-1000 and coolguy2003, in that order, so coolguy2003 is last in the succession', () => {
+  assert.deepEqual(system.roster.map((p) => p.key), ['fangame', 'ontopic', 'quality-control', 'coolguy']);
 });
 
 test('the first staff are ONTOPIC 5.0 and QC-1000, and FanGaME is the first Boss', () => {
@@ -34,7 +34,7 @@ test('every beat names a board of the instance', () => {
 });
 
 test('the roster\'s only Boss is FanGaME, and he is the first Boss', () => {
-  const bosses = system.roster.filter((p) => !system.firstStaff.includes(p.key));
+  const bosses = system.roster.filter((p) => !system.firstStaff.includes(p.key) && !(system.firstMembers ?? []).includes(p.key));
   assert.deepEqual(bosses.map((b) => b.key), ['fangame']);
   assert.equal(system.firstBoss, 'fangame');
 });
@@ -529,6 +529,8 @@ test('each persona keeps the habits the habits plan gives, in UTC hours, and the
     fangame: { perDay: 4, minutes: { least: 15, most: 40 }, hours: [17, 0, 1, 2, 3, 4] },
     ontopic: { perDay: 5, minutes: { least: 15, most: 30 }, hours: [...span(14, 23), 1, 2, 3] },
     'quality-control': { perDay: 2, minutes: { least: 75, most: 150 }, hours: span(13, 20) },
+    // coolguy2003 is on in the hours players post: 17 UTC through 4 UTC, in short visits.
+    coolguy: { perDay: 4, minutes: { least: 10, most: 20 }, hours: [...span(17, 23), ...span(0, 4)] },
   };
   for (const p of system.roster) {
     assert.deepEqual(p.habits, want[p.key as keyof typeof want], p.key);
@@ -596,7 +598,7 @@ test('Divided World\'s copy is exactly the three thread titles, each with its se
 });
 
 test('every persona, and the instance, carries banEntry lines of at most 280 characters using only {mod}, its forms and {banned}, and no persona repeats the instance\'s', () => {
-  const sets: Array<[string, readonly string[]]> = [['instance', system.stockLines.banEntry ?? []], ...[ontopic, fangame, qualityControl].map((p): [string, readonly string[]] => [p.key, p.stockLines?.banEntry ?? []])];
+  const sets: Array<[string, readonly string[]]> = [['instance', system.stockLines.banEntry ?? []], ...system.roster.map((p): [string, readonly string[]] => [p.key, p.stockLines?.banEntry ?? []])];
   for (const [who, lines] of sets) {
     if (who === 'instance') assert.equal(lines.length, 3, 'instance: three lines');
     else assert.ok(lines.length >= 3 && lines.length <= 6, `${who}: three to six lines`);
@@ -614,4 +616,51 @@ test('every persona, and the instance, carries banEntry lines of at most 280 cha
   const own = new Set(sets[0]![1]);
   for (const [who, lines] of sets.slice(1)) for (const line of lines) assert.ok(!own.has(line), `${who} repeats the instance's line`);
   assert.deepEqual(instanceProblems(instance), []);
+});
+
+// coolguy2003 (the staff loop design, section 4). Looked up in the roster, so a base without him fails on the assertion.
+const coolguy = () => {
+  const found = system.roster.find((p) => p.key === 'coolguy');
+  assert.ok(found, 'coolguy is on the roster');
+  return found;
+};
+
+test('coolguy2003 is seated as a member from the start, and as nothing else', () => {
+  assert.deepEqual(system.firstMembers, [coolguy().key]);
+  assert.ok(!system.firstStaff.includes('coolguy') && system.firstBoss !== 'coolguy');
+});
+
+test('coolguy2003 can be bought, within the settings\' wallet, and as a Mod is as mild as the settings allow', () => {
+  const p = coolguy();
+  assert.equal(p.weakness.kind, 'bribe');
+  if (p.weakness.kind === 'bribe') assert.ok(p.weakness.price >= BRIBE_BOUNDS.least && p.weakness.price <= BRIBE_BOUNDS.most && p.weakness.price <= defaults.walletCap);
+  const { least } = defaults.modBots.visitHours;
+  assert.deepEqual(p.strictness, { visitHours: { least, most: least }, bands: ['minor'] });
+  assert.ok(p.petRules.length >= 2, 'a Mod lobbies for something');
+});
+
+test('coolguy2003 has a line for every office', () => {
+  const p = coolguy();
+  for (const o of ['boss', 'mod', 'member'] as const) assert.ok((p.officeLines?.[o] ?? '').length > 0, o);
+});
+
+test('coolguy2003 has three or more lines of at most 280 characters for every standing order, and none opens a sentence with a token that fills in lowercase', () => {
+  const p = coolguy();
+  for (const k of STOCK_LINE_KEYS) {
+    const lines = p.stockLines[k];
+    assert.ok(lines.length >= 3, k);
+    for (const line of lines) {
+      assert.ok(line.length <= 280, `${k}: ${line.length} characters`);
+      for (const t of LOWER_TOKENS(k)) assert.ok(!opensSentence(line, t), `${k}: ${line}`);
+      assert.doesNotMatch(line, FRAME_LEAK, k);
+    }
+  }
+});
+
+test('nothing coolguy2003 is told or says uses the design\'s word for a character, and his prompt says he gets only a count and aims at the character', () => {
+  const p = coolguy();
+  const texts = [p.selfPrompt, p.temperament, p.signature, p.startingHobby, p.persuadedBy, p.takesTheCrowd, p.takesACard, ...Object.values(p.officeLines ?? {}), ...p.concessions, ...STOCK_LINE_KEYS.flatMap((k) => p.stockLines[k])];
+  for (const text of texts) assert.doesNotMatch(text, /mask|behind/i, text);
+  assert.match(p.selfPrompt, /only how many, never who/);
+  assert.match(p.selfPrompt, /never at the person playing it/);
 });

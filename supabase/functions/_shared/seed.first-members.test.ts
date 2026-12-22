@@ -9,5 +9,7 @@ const members = (i: typeof instance) => instanceSeed(i, conduct).system.firstMem
 test('the payload carries the instance\'s firstMembers, or an empty list', () => {
   const key = instance.system.roster[0]!.key;
   assert.deepEqual(members({ ...instance, system: { ...instance.system, firstMembers: [key] } }), [key]);
-  assert.deepEqual(members(instance), []);
+  const { firstMembers: _seated, ...unseated } = instance.system;
+  assert.deepEqual(members({ ...instance, system: unseated }), []);
+  assert.deepEqual(members(instance), instance.system.firstMembers);
 });
