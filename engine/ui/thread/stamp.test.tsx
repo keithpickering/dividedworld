@@ -1,0 +1,335 @@
+/**
+ * A thread playing a post's stamp (the press-and-landing-sounds plan, Task 6; `use-stamp.ts`): a post that slides in at the foot is shown at
+ * the stamp's moment and no sooner, posts close together share one stamp, and nothing waits where nothing would be heard or shown. The clock
+ * is faked once the page is up, so a moment before the stamp is told from the stamp.
+ */
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { keyedSound, TEST_LEAD_MS } from '../audio/test-sound.ts';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
+import { NavClick } from '../frame/NavClick.tsx';
+import { LoadedThread } from '../loaded.tsx';
+import { buildWorld, renderIn, tapThread } from '../test-world.tsx';
+import type { Act, Id } from '../data/api.ts';
+
+const LEAD = TEST_LEAD_MS;
+
+class MockObserver {
+  static all: MockObserver[] = [];
+  readonly els = new Set<Element>();
+  constructor(readonly cb: IntersectionObserverCallback) { MockObserver.all.push(this); }
+  observe(el: Element) { this.els.add(el); }
+  unobserve(el: Element) { this.els.delete(el); }
+  disconnect() { this.els.clear(); }
+  takeRecords() { return []; }
+}
+/** The reader reaches the foot of the page, or leaves it. */
+function foot(visible: boolean) {
+  const el = document.querySelector('[data-kb-end]')!;
+  act(() => {
+    for (const o of MockObserver.all) if (o.els.has(el)) o.cb([{ target: el, isIntersecting: visible } as IntersectionObserverEntry], o as unknown as IntersectionObserver);
+  });
+}
+
+beforeEach(() => {
+  MockObserver.all = [];
+  vi.stubGlobal('IntersectionObserver', MockObserver);
+  Element.prototype.scrollIntoView = vi.fn();
+  localStorage.clear();
+  document.documentElement.removeAttribute('data-kb-motion');
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); resetSound(); document.documentElement.removeAttribute('data-kb-motion'); });
+
+/** A thread of `posts` posts, the player's character and another's; the reader at the foot of the page opened, the page's sound unlocked, the clock faked. */
+async function setup(o: { posts?: number; page?: number; on?: boolean; named?: boolean; before?: (w: ReturnType<typeof world>) => void } = {}) {
+  const sound = keyedSound(o);
+  const w = world(o.posts ?? 3);
+  o.before?.(w);
+  const tapped = tapThread(w.fake);
+  const page = o.page ?? 1;
+  const view = renderIn(w.fake, <><NavClick isGlass={() => false} /><LoadedThread thread={w.thread} /></>, { ...sound.world, path: `/t/${w.thread}?page=${page}` });
+  await screen.findByRole('article', { name: new RegExp(`^Post ${Math.min(o.posts ?? 3, page * 20)} `, 'u') });
+  foot(true);
+  await sound.unlock();
+  sound.heard.length = 0;
+  vi.useFakeTimers();
+  return { ...w, ...sound, tapped, view };
+}
+
+function world(posts: number) {
+  const fake = buildWorld();
+  const me = fake.seed.account('me');
+  const other = fake.seed.account('other');
+  const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
+  const spritey = fake.seed.character(other, 'Spritey', 'face');
+  const { thread } = fake.seed.thread('general', spritey, 'A long thread', 'post 1');
+  for (let i = 2; i <= posts; i++) fake.seed.post(thread, i % 2 ? spritey : pipe, `post ${i}`);
+  fake.signInAs(me);
+  return { fake, thread, pipe, spritey };
+}
+
+let counter = 0;
+const live = (thread: Id, seq: number, character: Id): Act => ({
+  id: `99999999-0000-4000-8000-${String(++counter).padStart(12, '0')}`, character, kind: 'post', thread, targetActId: null, seq,
+  createdAt: '2026-10-29T12:00:00Z', payload: { body: `live ${seq}` }, currentPayload: { body: `live ${seq}` }, editedAt: null, shownEditedAt: null,
+});
+
+const post = (seq: number) => document.getElementById(`post-${seq}`);
+const at = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+type World = Awaited<ReturnType<typeof setup>>;
+const hear = async (w: World, seq: number) => { await act(async () => { w.tapped().onAct?.(live(w.thread, seq, w.spritey)); }); await at(0); };
+const bar = () => screen.queryByRole('button', { name: /new posts?$/u });
+
+describe('a live post at the foot', () => {
+  test('plays the full stamp at once and is in the page only at its moment, sliding', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    expect(w.heard).toEqual(['board.land']);
+    expect(post(4)).toBeNull();
+    expect(bar()).toBeNull();
+    await at(LEAD - 1);
+    expect(post(4)).toBeNull();
+    await at(1);
+    expect(post(4)).toHaveAttribute('data-kb-arrived', 'slide');
+    expect(w.heard).toEqual(['board.land']);
+  });
+
+  test('two posts 100 ms apart share one stamp and appear together', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    await at(100);
+    await hear(w, 5);
+    await at(LEAD - 101);
+    expect(post(4)).toBeNull();
+    expect(post(5)).toBeNull();
+    await at(1);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
+    await at(LEAD * 2);
+    expect(w.heard).toEqual(['board.land']);
+  });
+
+  test('a release whose timer is late is made with the next post, with no new sound', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    const late = performance.now() + LEAD + 50;
+    vi.spyOn(performance, 'now').mockReturnValue(late);
+    await hear(w, 5);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
+    expect(w.heard).toEqual(['board.land']);
+  });
+
+  test('under reduced motion, plays the still stamp and is shown at once', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const w = await setup();
+    await hear(w, 4);
+    expect(post(4)).not.toBeNull();
+    expect(post(4)).not.toHaveAttribute('data-kb-arrived');
+    expect(w.heard).toEqual(['board.land-still']);
+  });
+
+  test('with Interface sounds off, plays nothing and is shown at once', async () => {
+    const w = await setup({ on: false });
+    await hear(w, 4);
+    expect(post(4)).not.toBeNull();
+    expect(w.heard).toEqual([]);
+  });
+
+  test('where the instance names no stamp, plays nothing and is shown at once', async () => {
+    const w = await setup({ named: false });
+    await hear(w, 4);
+    expect(post(4)).not.toBeNull();
+    expect(w.heard).toEqual([]);
+  });
+
+  test('sounds turned off during a wait: the next post brings both at once, with no sound', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    act(() => setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' }));
+    await hear(w, 5);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
+    expect(w.heard).toEqual(['board.land']);
+  });
+
+  test('held behind a gap, plays nothing until the gap fills; then one stamp', async () => {
+    const w = await setup();
+    await hear(w, 5);
+    await at(LEAD * 2);
+    expect(w.heard).toEqual([]);
+    expect(post(5)).toBeNull();
+    await hear(w, 4);
+    expect(w.heard).toEqual(['board.land']);
+    await at(LEAD);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
+    expect(w.heard).toEqual(['board.land']);
+  });
+
+  test('a clock set back an hour after a stamp does not hold a later post', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    await at(LEAD);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await at(LEAD);
+    await hear(w, 5);
+    await at(LEAD);
+    expect(post(5)).not.toBeNull();
+    expect(w.heard).toEqual(['board.land', 'board.land']);
+  });
+
+  test('the stamps are fetched before anything plays', async () => {
+    const w = await setup();
+    expect(w.fetched).toContain('board.land');
+    expect(w.fetched).toContain('board.land-still');
+    expect(w.heard).toEqual([]);
+  });
+
+  test('with Interface sounds off, the stamps are not fetched', async () => {
+    const w = await setup({ on: false });
+    expect(w.fetched).toEqual([]);
+  });
+});
+
+describe('a release that waits', () => {
+  test('the reader scrolls away: no bar flashes, and the post appears once at its moment', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    foot(false);
+    expect(bar()).toBeNull();
+    await at(LEAD);
+    expect(document.querySelectorAll('#post-4')).toHaveLength(1);
+    expect(bar()).toBeNull();
+  });
+
+  test('Jump to latest shows the posts at once and plays nothing more', async () => {
+    const w = await setup({ posts: 22, page: 2 });
+    await hear(w, 23);
+    fireEvent.click(screen.getAllByRole('link', { name: 'Jump to latest' })[0]!);
+    await at(0);
+    expect(post(23)).not.toBeNull();
+    await at(LEAD * 2);
+    expect(document.querySelectorAll('#post-23')).toHaveLength(1);
+    expect(w.heard.filter((k) => k !== 'board.navigate')).toEqual(['board.land']);
+  });
+
+  test('away from the foot, the bar comes up silent, and pressing it stamps nothing', async () => {
+    const w = await setup();
+    foot(false);
+    await hear(w, 4);
+    expect(bar()).not.toBeNull();
+    expect(w.heard).toEqual([]);
+    fireEvent.click(bar()!);
+    await at(LEAD * 2);
+    expect(post(4)).not.toBeNull();
+    expect(w.heard).toEqual(['board.navigate']);
+  });
+
+  test('a page moved to during the wait: nothing shown twice or lost', async () => {
+    const w = await setup({ posts: 22, page: 2 });
+    /* The post is in the backend too, so the pages read later hold it. */
+    const id = w.fake.seed.post(w.thread, w.spritey, 'post 23');
+    const [made] = await w.fake.actsById([id]);
+    await act(async () => { w.tapped().onAct?.(made!); });
+    await at(0);
+    expect(w.heard).toEqual(['board.land']);
+    fireEvent.click(screen.getAllByRole('link', { name: 'Page 1' })[0]!);
+    await at(0);
+    expect(post(1)).not.toBeNull();
+    expect(screen.getByRole('link', { name: '1 new post on page 2' })).toBeInTheDocument();
+    await at(LEAD * 2);
+    expect(post(23)).toBeNull();
+    fireEvent.click(screen.getAllByRole('link', { name: 'Page 2' })[0]!);
+    await at(0);
+    expect(document.querySelectorAll('#post-23')).toHaveLength(1);
+    expect(w.heard.filter((k) => k !== 'board.navigate')).toEqual(['board.land']);
+  });
+
+  test('the thread left during the wait: no timer stays and nothing fails', async () => {
+    const errors = vi.spyOn(console, 'error');
+    const w = await setup();
+    await hear(w, 4);
+    const cleared = vi.spyOn(window, 'clearTimeout');
+    const set = vi.spyOn(window, 'setTimeout');
+    await hear(w, 5);
+    expect(set.mock.calls.filter(([, ms]) => ms === LEAD)).toHaveLength(0);
+    const before = vi.getTimerCount();
+    w.view.unmount();
+    expect(cleared).toHaveBeenCalled();
+    expect(before - vi.getTimerCount()).toBeGreaterThan(0);
+    await at(LEAD * 2);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(errors).not.toHaveBeenCalled();
+  });
+});
+
+describe('a reply of the reader\'s own', () => {
+  const write = async (words: string) => {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your reply' }), { target: { value: words } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await at(0);
+  };
+
+  test('echoed live before the answer: one click, one stamp; said at once; focus goes to it when it appears', async () => {
+    const w = await setup();
+    await write('mine');
+    expect(w.heard).toEqual(['board.navigate', 'board.land']);
+    expect(screen.getByText('Reply posted')).toBeInTheDocument();
+    expect(post(4)).toBeNull();
+    expect(bar()).toBeNull();
+    await at(LEAD);
+    expect(post(4)).toHaveFocus();
+    expect(w.heard).toEqual(['board.navigate', 'board.land']);
+  });
+
+  test('echoed live after the answer: one stamp, and no second when the echo comes', async () => {
+    const w = await setup();
+    w.fake.broadcast.hold();
+    await write('mine');
+    expect(w.heard).toEqual(['board.navigate', 'board.land']);
+    await at(LEAD);
+    expect(post(4)).toHaveFocus();
+    await act(async () => { w.fake.broadcast.flush(); });
+    await at(LEAD * 2);
+    expect(w.heard).toEqual(['board.navigate', 'board.land']);
+    expect(document.querySelectorAll('#post-4')).toHaveLength(1);
+  });
+
+  test('sent from away from the foot: no bar flashes, and focus goes to it', async () => {
+    const w = await setup();
+    foot(false);
+    await write('mine');
+    expect(bar()).toBeNull();
+    await at(LEAD);
+    expect(post(4)).toHaveFocus();
+    expect(bar()).toBeNull();
+    expect(w.heard).toEqual(['board.navigate', 'board.land']);
+  });
+
+  test('refused: no stamp', async () => {
+    const w = await setup({ before: (x) => { vi.spyOn(x.fake, 'post').mockResolvedValue({ ok: false, error: 'not today' }); } });
+    await write('mine');
+    await at(LEAD * 2);
+    expect(screen.getByText("Not today.")).toBeInTheDocument();
+    expect(w.heard).toEqual(['board.navigate']);
+  });
+
+  test('on a page not loaded: the Send press is the one click, and the still stamp plays when the page shows', async () => {
+    const w = await setup({ posts: 45 });
+    await write('mine');
+    await at(LEAD);
+    expect(post(46)).not.toBeNull();
+    expect(w.heard).toEqual(['board.navigate', 'board.land-still']);
+  });
+
+  test('on a page not loaded, sent by Ctrl+Enter: the move clicks once', async () => {
+    const w = await setup({ posts: 45 });
+    const box = screen.getByRole('textbox', { name: 'Your reply' });
+    fireEvent.change(box, { target: { value: 'mine' } });
+    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    await at(LEAD);
+    expect(post(46)).not.toBeNull();
+    expect(w.heard).toEqual(['board.navigate', 'board.land-still']);
+  });
+});
