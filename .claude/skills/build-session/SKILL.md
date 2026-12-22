@@ -65,7 +65,8 @@ with the task it touched, so that gaps can be counted.
   The red proof is per PR: `node tools/acceptance.mjs select --base <ref>` prints a JSON object whose `laid` field lists
   `<pack>:<task>,...`, and `tools/check-acceptance-red.mjs` judges only those tasks on the merge base. Never edit an
   acceptance test. One found wrong gets an amendment (`amendments/<NN>-<test file's base name>`, its README line) and
-  the build goes on; list each in the PR under `Acceptance amendments`, since the PR then waits on the owner. Before
+  the build goes on; list each in the PR under `Acceptance amendments`, since the PR then waits on the owner
+  (one that only renumbers a migration does not: say so on its line). Before
   marking the PR ready run `npm run mutate`, and answer each survivor under `## Equivalent mutants` in the PR
   description, one line `path:line:column mutator: reason` each, unless a new test kills it. A static pick (code that
   runs only as its file loads) is listed as static and needs no answer. A survivor whose file had importers left out by

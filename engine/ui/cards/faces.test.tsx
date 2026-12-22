@@ -181,6 +181,12 @@ describe('a card the machine no longer has', () => {
     expect(container.querySelector('.kb-postcard-emblem img')).toHaveAttribute('src', '/mark.svg');
     expect(unknownFace('ghost', undefined).art).toEqual({ color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' });
   });
+  test('the back\'s picture brings its copies, and a back with no picture brings none', () => {
+    const canvasSet = [{ src: '/b3.webp', width: 324 }];
+    expect(refundedFace('bluff', { canvas: '/back.webp', canvasSet }, 100).art.canvasSet).toEqual(canvasSet);
+    expect(refundedFace('bluff', { mark: '/mark.svg', canvasSet }, 100).art).not.toHaveProperty('canvasSet');
+  });
+
   test('a refunded one says so, in the glass\'s plain voice: one orb is singular, any other amount plural', () => {
     expect(refundedFace('bluff', back, 100).name).toBe('Withdrawn: refunded 1.00 orb.');
     expect(refundedFace('bluff', back, 250).name).toBe('Withdrawn: refunded 2.50 orbs.');

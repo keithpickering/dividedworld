@@ -36,6 +36,7 @@ import { noteMost, type Memory } from './memory.ts';
 import type { PoolTrigger, PostingOffice } from './pool.ts';
 import { cutAtWord, type Rule, type Trim } from './validate.ts';
 import { feedLink } from './feed.ts';
+import { parse, type BbNode } from '../bbcode/parse.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads.
@@ -941,4 +942,32 @@ export function sourceLine(template: string | undefined, url: string | null | un
   if (link === null) return null;
   const line = template.replace('{url}', () => link);
   return line.length > SOURCE_LINE_MOST ? null : line;
+}
+
+/**
+ * The body of a pitched thread's opening post: the persona's words, a blank line, and the board's source line (#2208, F7). A tag the words
+ * leave open (the model's own, or one the cut at a sentence parted from its closer) would run on to the end of the post and take the line with
+ * it: a `[url=...]` makes the line a link somewhere else, a `[quote]` puts it in the quote. So the tags the board's own parser finds open at the end
+ * of the words are closed there, innermost first, each only where it changes nothing about how the words read, so none of them is lost. The finished body is then
+ * parsed as the board will: it must read as the words and then the line, each as it reads apart, so the line and its link are the post's last
+ * top-level words, and the body must fit `most`, the board's
+ * limit on a post. Where either fails (the closers have no room, or the line would still be taken) the words go alone, whole, as a post with no
+ * room for a line has none.
+ */
+export function withSourceLine(words: string, line: string, most: number): string {
+  const unclosed: string[] = [];
+  const read = JSON.stringify(parse(words, undefined, undefined, undefined, unclosed));
+  // A closer is written only where the words read the same with it: one the parser would show as text (a `[url]` whose contents are no address has no real closer) is left out.
+  let closed = words;
+  for (const name of unclosed) if (JSON.stringify(parse(`${closed}[/${name}]`)) === read) closed += `[/${name}]`;
+  const body = `${closed}\n\n${line}`;
+  if (body.length > most) return words;
+  // The words' own nodes, then the line's as it reads after a blank line; text that meets text is one node, as the parser would have it.
+  const apart: BbNode[] = [];
+  for (const node of [...parse(closed), ...parse(`\n\n${line}`)]) {
+    const last = apart.at(-1);
+    if (last?.type === 'text' && node.type === 'text') apart[apart.length - 1] = { type: 'text', text: last.text + node.text };
+    else apart.push(node);
+  }
+  return JSON.stringify(parse(body)) === JSON.stringify(apart) ? body : words;
 }
