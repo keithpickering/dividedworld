@@ -271,7 +271,7 @@ export function Frame({ children }: { readonly children: ReactNode }) {
               {box && <BannerSearch />}
             </div>
             {toy && <BannerToy key={theme} load={toy} onReady={setToyReady} />}
-            <BoardButton glyph="boards" type="button" className="kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
+            <BoardButton glyph="boards" type="button" press="quiet" className="kb-menu-button" aria-expanded={open} aria-controls={navId} onClick={() => setOpen((o) => !o)}>
               Boards
             </BoardButton>
           </header>

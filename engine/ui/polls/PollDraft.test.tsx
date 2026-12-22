@@ -1,5 +1,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { resetSound } from '../audio/sound.ts';
+import { boardClick } from '../audio/test-sound.ts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { draftKey, readDraft, writeDraft } from '../composer/draft.ts';
 import { openThread, replyBox, threadWorld } from '../composer/support.tsx';
@@ -227,5 +229,25 @@ describe('New thread', () => {
     await waitFor(() => expect(started).toHaveLength(1));
     expect(started[0]![4]).toEqual([]);
     expect(started[0]![5]).toEqual({ question: 'Best?', options: ['Yes', 'No'], pick: 1, secret: false, lasts: { unit: 'day', count: 1 } });
+  });
+});
+
+describe('the board\'s click', () => {
+  afterEach(() => resetSound());
+
+  test('Add a poll, Add option, Remove and Remove poll build the form without a click', async () => {
+    const click = boardClick();
+    openThread(threadWorld(), undefined, click.world);
+    await replyBox();
+    await userEvent.click(screen.getByRole('button', { name: 'Add a poll' }));
+    const poll = screen.getByRole('group', { name: 'Poll' });
+    await userEvent.click(within(poll).getByRole('button', { name: 'Add option' }));
+    await userEvent.click(within(poll).getByRole('button', { name: 'Remove option 3' }));
+    expect(within(poll).getAllByRole('textbox')).toHaveLength(3);
+    await userEvent.click(within(poll).getByRole('button', { name: 'Remove poll' }));
+    expect(screen.queryByRole('group', { name: 'Poll' })).toBeNull();
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await click.heard()).toBe(1);
   });
 });

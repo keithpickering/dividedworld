@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { navClicks } from './nav-click.ts';
+import { markPress, navClicks, pressMarked } from './nav-click.ts';
 import type { MoveStart } from '../router.tsx';
 
 const at = (path: string) => ({ path, query: new URLSearchParams(), hash: '', popped: false, state: null });
@@ -29,4 +29,15 @@ test('a page that is glass at either end is silent', () => {
   assert.equal(navClicks(move({ to: '/log' }), glass), false);
   assert.equal(navClicks(move({ to: '/b/x' }, '/log'), glass), false);
   assert.equal(navClicks(move({ to: '/b/x' }, '/t/4'), glass), true);
+});
+test('a move a press already clicked is silent', () => {
+  assert.equal(navClicks(move({ to: '/b/general' }), () => false), true);
+  assert.equal(navClicks(move({ to: '/b/general', clicked: true }), () => false), false);
+});
+test('a press is marked for the rest of its task, and no longer', async () => {
+  assert.equal(pressMarked(), false);
+  markPress();
+  assert.equal(pressMarked(), true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(pressMarked(), false);
 });

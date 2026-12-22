@@ -98,6 +98,8 @@ import overdrive from './sounds/music/overdrive.mp3?url';
 import { MUSIC_FADE_MS } from './adflock/music.ts';
 import { GLASS_URLS } from './glass-urls.ts';
 import boardNavigate from './sounds/board/board-navigate.wav?url';
+import boardLand from './sounds/board/board-land.wav?url';
+import boardLandStill from './sounds/board/board-land-still.wav?url';
 import adflockChord from './sounds/adflock/adflock-chord.wav?url';
 import adflockDing from './sounds/adflock/adflock-ding.wav?url';
 import adflockChimes from './sounds/adflock/adflock-chimes.wav?url';
@@ -161,6 +163,8 @@ export const GLASS_LEVEL = 0.5;
 export const GLASS_MENU_LEVEL = 0.5;
 /** The board's click (docs/plans/2026-12-16-board-click-plan.md, Task 3): the level of board.navigate, a knob of its own. The file is the sound card's whole signal, so this is a level and not its measured loudness; the owner sets it by ear. */
 export const BOARD_LEVEL = 1;
+/** A post's stamp (docs/plans/2026-12-20-press-and-landing-sounds-plan.md, Task 4): the level of board.land and board.land-still, a knob of its own. As the click's, the files are the sound card's whole signal, so this is a level and not their measured loudness; the owner sets it by ear. */
+export const LAND_LEVEL = 10 ** (-3 / 20);
 /** AdFlock's sounds (docs/plans/2026-12-19-adflock-toys-plan.md, Task 4): the level of every `adflock.` slot, a knob of its own. The files hold the bench's mix (docs/research/2026-12-19-adflock-toys/bench.html), so this is a level and not their measured loudness; the owner sets it by ear. */
 export const ADFLOCK_LEVEL = 0.6;
 const glassUrl = (name: string): string => {
@@ -354,6 +358,8 @@ export const sounds: SoundsUi = Object.freeze({
     Object.freeze({ key: 'adflock.fanfare', src: adflockFanfare, bus: 'game', caption: 'Winner fanfare', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'adflock.wahwah', src: adflockWahwah, bus: 'game', caption: 'Wah-wah', captionKind: 'incidental', ink: 'var(--kb-salty)', gain: ADFLOCK_LEVEL }),
     Object.freeze({ key: 'board.navigate', src: boardNavigate, bus: 'interface', caption: 'Page click', captionKind: 'incidental', ink: '', gain: BOARD_LEVEL }),
+    Object.freeze({ key: 'board.land', src: boardLand, bus: 'interface', caption: 'Post lands', captionKind: 'incidental', ink: '', gain: LAND_LEVEL }),
+    Object.freeze({ key: 'board.land-still', src: boardLandStill, bus: 'interface', caption: 'Post lands', captionKind: 'incidental', ink: '', gain: LAND_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 'important', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 'important', 0.3),
