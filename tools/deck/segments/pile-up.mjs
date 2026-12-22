@@ -381,6 +381,16 @@ export async function take(deck) {
     await deck.run(1.4);
   }
 
+  /*
+   * A channel's clip is given to the mixer before the browser has settled which of its sources it takes, so the score (tools/deck/score.mjs, which
+   * reads `currentSrc` at that moment) can write it down with no source, and the render refuses such a clip. While the set stands, an entry with none
+   * is named from the set's own video, on the frame it appears.
+   */
+  const NAME_CLIPS = `(() => {
+    const src = document.querySelector('.dw-tune video.dw-tune-clip')?.currentSrc;
+    for (const m of Object.values(window.__deckScore().media)) if (!m.src && src) m.src = src;
+  })()`;
+
   /* ---- Tune It Out: the two dials, by keys ------------------------------------------------------------------------------------------------------------ */
   if (!flocked) {
     const DIAL = (name) => `document.querySelector('.dw-tune [role=slider][aria-label="${name}"]')`;
@@ -390,6 +400,7 @@ export async function take(deck) {
     deck.assert('the set kept its station for the reader', kept?.station);
     const dialBox = await ev(`(() => { const r = ${DIAL('Fine tuning')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await reach(dialBox, 0.8);
+    await ev(NAME_CLIPS);
     const STEP = 0.008;
     /* The keys come at a hand's uneven pace: 3 to 6 frames apart. */
     const beat = seeded(71);
@@ -406,6 +417,7 @@ export async function take(deck) {
         }
       }
       await deck.frame();
+      await ev(NAME_CLIPS);
     }
     deck.assert('the set has tuned in and gone', await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`));
     await nextLook('tune-it-out');
@@ -504,6 +516,7 @@ export async function take(deck) {
   await deck.run(1.0);
 
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
+  deck.assert('every clip in the score has its source', await ev(`Object.values(window.__deckScore().media).every((m) => Boolean(m.src))`));
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
   deck.assert('the chair and the foil, which a reader cannot clear, are still on the post', await ev(`${POST}.querySelector('.dw-chair-layer') !== null && ${POST}.querySelector('.dw-fab-foil') !== null`));
   deck.assert(`all seven looks were worn (${deck.note.looks.map((l) => l.look).join(', ')})`, LOOKS.length === 7 && look === LOOKS.length - 1);

@@ -8,33 +8,33 @@
   },
   {
    "look": "fan-site",
-   "cleared": "tune-it-out",
-   "t": 23.4
+   "landed": "tune-it-out",
+   "t": 13.35
   },
   {
    "look": "midnight",
-   "cleared": "its-curtains",
-   "t": 26.767
+   "cleared": "tune-it-out",
+   "t": 18.383
   },
   {
-   "look": "blue-steel",
-   "cleared": "hot-box",
-   "t": 30.833
+   "look": "hot-rod",
+   "cleared": "its-curtains",
+   "t": 21.75
   },
   {
    "look": "house dark",
    "cleared": "whoops",
-   "t": 66.083
+   "t": 35.367
   },
   {
-   "look": "hot-rod",
+   "look": "blue-steel",
    "cleared": "graffiti",
-   "t": 82.983
+   "t": 49.717
   },
   {
    "look": "minimal-green",
    "cleared": "autocorrect",
-   "t": 85.433
+   "t": 52.167
   }
  ],
  "order": {
@@ -44,35 +44,29 @@
    "steel-chair",
    "feelin-fab",
    "autocorrect",
-   "hot-box",
    "its-curtains",
    "tune-it-out"
   ],
   "cleared": [
    "tune-it-out",
    "its-curtains",
-   "hot-box",
    "whoops",
    "graffiti",
    "autocorrect"
   ]
  },
  "chair": "00000000-0000-4000-8000-000000000020",
- "smoke": {
-  "before": 240,
-  "after": 60
- },
  "paint": {
   "before": 2904,
-  "after": 54
+  "after": 45
  },
  "id": "pile-up",
  "seed": "pile-up",
- "frames": 5496,
+ "frames": 3283,
  "fps": 60,
- "length": 91.6,
- "peak": 0.7558,
- "wall": 1758.2,
+ "length": 54.71666666666667,
+ "peak": 0.7476,
+ "wall": 1048.8,
  "stills": [
   {
    "n": 1,
@@ -82,39 +76,33 @@
   },
   {
    "n": 2,
-   "label": "all eight landed: the set over the row",
-   "t": 20.2,
+   "label": "all seven landed: the set over the row",
+   "t": 14.817,
    "file": ".runs/deck/stills/pile-up-2.png"
   },
   {
    "n": 3,
-   "label": "the curtain open: the pile under the smoke",
-   "t": 29.167,
+   "label": "the curtain open: the pile under it",
+   "t": 22.75,
    "file": ".runs/deck/stills/pile-up-3.png"
   },
   {
    "n": 4,
-   "label": "the smoke parted over the words",
-   "t": 30.833,
+   "label": "the ink scrubbed off: the wall under it",
+   "t": 36.167,
    "file": ".runs/deck/stills/pile-up-4.png"
   },
   {
    "n": 5,
-   "label": "the ink scrubbed off: the wall under it",
-   "t": 67.083,
+   "label": "the tape peeked: the words under it",
+   "t": 53.717,
    "file": ".runs/deck/stills/pile-up-5.png"
   },
   {
    "n": 6,
-   "label": "the tape peeked: the words under it",
-   "t": 87.5,
-   "file": ".runs/deck/stills/pile-up-6.png"
-  },
-  {
-   "n": 7,
    "label": "the end: what a reader cannot clear",
-   "t": 91.6,
-   "file": ".runs/deck/stills/pile-up-7.png"
+   "t": 54.717,
+   "file": ".runs/deck/stills/pile-up-6.png"
   }
  ],
  "asserts": [
@@ -161,257 +149,232 @@
   {
    "label": "Whoops!'s ink is drawn in the `surface` band (surface)",
    "ok": true,
-   "t": 4.2
+   "t": 3.9
   },
   {
    "label": "the ink is over the wall: its slot in the band comes after the wall's",
    "ok": true,
-   "t": 4.2
+   "t": 3.9
   },
   {
    "label": "no landing is under way before steel-chair is played",
    "ok": true,
-   "t": 4.2
+   "t": 3.9
   },
   {
    "label": "steel-chair's landing is drawn",
    "ok": true,
-   "t": 4.2
+   "t": 3.9
   },
   {
    "label": "steel-chair's landing is over",
    "ok": true,
-   "t": 5.967
+   "t": 5.667
+  },
+  {
+   "label": "the chair has hit and settled",
+   "ok": true,
+   "t": 6.483
   },
   {
    "label": "the Steel Chair threw a chair (the play's id rolls chair)",
    "ok": true,
-   "t": 7.567
+   "t": 6.783
   },
   {
    "label": "the chair is drawn in the `thrown` band (thrown)",
    "ok": true,
-   "t": 7.567
+   "t": 6.783
   },
   {
    "label": "the chair draws as a solid",
    "ok": true,
-   "t": 7.567
+   "t": 6.783
   },
   {
    "label": "no landing is under way before feelin-fab is played",
    "ok": true,
-   "t": 7.567
+   "t": 6.783
   },
   {
    "label": "feelin-fab's landing is drawn",
    "ok": true,
-   "t": 7.567
+   "t": 6.783
   },
   {
    "label": "feelin-fab's landing is over",
    "ok": true,
-   "t": 9.333
+   "t": 8.55
   },
   {
    "label": "Feelin' Fab's foil is drawn in the `ground` band (ground)",
    "ok": true,
-   "t": 9.833
-  },
-  {
-   "label": "the bands stack ground under surface under thrown (z -1, 10, 20)",
-   "ok": true,
-   "t": 9.833
+   "t": 9.05
   },
   {
    "label": "no landing is under way before autocorrect is played",
    "ok": true,
-   "t": 9.833
+   "t": 9.05
   },
   {
    "label": "autocorrect's landing is drawn",
    "ok": true,
-   "t": 9.833
+   "t": 9.05
   },
   {
    "label": "autocorrect's landing is over",
    "ok": true,
-   "t": 11.6
+   "t": 10.817
   },
   {
    "label": "the tape is in the line with the words, in no band",
    "ok": true,
-   "t": 12.6
+   "t": 11.317
   },
   {
-   "label": "no landing is under way before hot-box is played",
+   "label": "the bands stack ground under surface under thrown (z -1, 10, 20)",
    "ok": true,
-   "t": 12.6
-  },
-  {
-   "label": "hot-box's landing is drawn",
-   "ok": true,
-   "t": 12.6
-  },
-  {
-   "label": "hot-box's landing is over",
-   "ok": true,
-   "t": 13.8
-  },
-  {
-   "label": "Hot Box fills the post's row, over the bands (a row layer at z 108), at its finest rung",
-   "ok": true,
-   "t": 15.8
+   "t": 11.317
   },
   {
    "label": "no landing is under way before its-curtains is played",
    "ok": true,
-   "t": 15.8
+   "t": 11.317
   },
   {
    "label": "its-curtains's landing is drawn",
    "ok": true,
-   "t": 15.8
+   "t": 11.317
   },
   {
    "label": "its-curtains's landing is over",
    "ok": true,
-   "t": 17
+   "t": 12.517
   },
   {
-   "label": "the curtain hangs over the smoke (z 112 over 108)",
+   "label": "the curtain hangs over the bands (z 112 over 20)",
    "ok": true,
-   "t": 18
+   "t": 13.017
   },
   {
    "label": "no landing is under way before tune-it-out is played",
    "ok": true,
-   "t": 18
+   "t": 13.017
   },
   {
    "label": "tune-it-out's landing is drawn",
    "ok": true,
-   "t": 18
+   "t": 13.017
+  },
+  {
+   "label": "tune-it-out's landing hits",
+   "ok": true,
+   "t": 13.333
+  },
+  {
+   "label": "tune-it-out has landed, and the look is fan-site within 1 frame(s) of it",
+   "ok": true,
+   "t": 13.35
   },
   {
    "label": "tune-it-out's landing is over",
    "ok": true,
-   "t": 19.2
+   "t": 14.217
   },
   {
    "label": "the set is over the curtain (z 116 over 112), and it is the one cover drawn",
    "ok": true,
-   "t": 20.2
+   "t": 14.817
   },
   {
    "label": "the set kept its station for the reader",
    "ok": true,
-   "t": 20.2
+   "t": 14.817
   },
   {
    "label": "the set has tuned in and gone",
    "ok": true,
-   "t": 23.383
+   "t": 18.367
   },
   {
-   "label": "tune-it-out has cleared, and the look is fan-site within 1 frame(s) of it",
+   "label": "tune-it-out has cleared, and the look is midnight within 1 frame(s) of it",
    "ok": true,
-   "t": 23.4
+   "t": 18.383
   },
   {
    "label": "the curtain is what hides the post now",
    "ok": true,
-   "t": 23.4
+   "t": 18.383
   },
   {
    "label": "the curtain has opened",
    "ok": true,
-   "t": 26.75
+   "t": 21.733
   },
   {
-   "label": "its-curtains has cleared, and the look is midnight within 1 frame(s) of it",
+   "label": "its-curtains has cleared, and the look is hot-rod within 1 frame(s) of it",
    "ok": true,
-   "t": 26.767
-  },
-  {
-   "label": "the smoke lies over the words (mean alpha 240 of 255)",
-   "ok": true,
-   "t": 29.167
-  },
-  {
-   "label": "the smoke is parted over the words (mean alpha 60, from 240)",
-   "ok": true,
-   "t": 30.817
-  },
-  {
-   "label": "hot-box has cleared, and the look is blue-steel within 1 frame(s) of it",
-   "ok": true,
-   "t": 30.833
+   "t": 21.75
   },
   {
    "label": "the ink is on the post (5984 samples)",
    "ok": true,
-   "t": 31.433
+   "t": 22.75
   },
   {
    "label": "Whoops!'s ink is scrubbed away",
    "ok": true,
-   "t": 66.067
+   "t": 35.35
   },
   {
    "label": "whoops has cleared, and the look is house dark within 1 frame(s) of it",
    "ok": true,
-   "t": 66.083
+   "t": 35.367
   },
   {
    "label": "the wall's paint is still there (2904 samples)",
    "ok": true,
-   "t": 67.083
+   "t": 36.167
   },
   {
    "label": "Graffiti's paint is scrubbed away",
    "ok": true,
-   "t": 82.967
+   "t": 49.7
   },
   {
-   "label": "graffiti has cleared, and the look is hot-rod within 1 frame(s) of it",
+   "label": "graffiti has cleared, and the look is blue-steel within 1 frame(s) of it",
    "ok": true,
-   "t": 82.983
+   "t": 49.717
   },
   {
    "label": "autocorrect has cleared, and the look is minimal-green within 1 frame(s) of it",
    "ok": true,
-   "t": 85.433
+   "t": 52.167
   },
   {
    "label": "the tape is peeked: 100% of the piece is lifted",
    "ok": true,
-   "t": 87.5
+   "t": 53.717
   },
   {
-   "label": "the smoke has rolled back over the words (mean alpha 137)",
+   "label": "every clip in the score has its source",
    "ok": true,
-   "t": 88.6
-  },
-  {
-   "label": "the last wave parts the smoke over the words again (mean alpha down to 0, from 137)",
-   "ok": true,
-   "t": 91.6
+   "t": 54.717
   },
   {
    "label": "the covers are still gone, the ink and the wall still clean",
    "ok": true,
-   "t": 91.6
+   "t": 54.717
   },
   {
    "label": "the chair and the foil, which a reader cannot clear, are still on the post",
    "ok": true,
-   "t": 91.6
+   "t": 54.717
   },
   {
-   "label": "all seven looks were worn (house light, fan-site, midnight, blue-steel, house dark, hot-rod, minimal-green)",
+   "label": "all seven looks were worn (house light, fan-site, midnight, hot-rod, house dark, blue-steel, minimal-green)",
    "ok": true,
-   "t": 91.6
+   "t": 54.717
   }
  ],
  "errors": []
