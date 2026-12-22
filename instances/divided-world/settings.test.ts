@@ -211,8 +211,8 @@ test('hints: the words claim no more than the threshold proves (a lead is "most"
   }
 });
 
-test('a Random Event finds a card rarely: about one in thirty', () => {
-  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 20, card: 3 });
+test('a Random Event finds a piece of gear or a card now and then: each about one in twenty-five', () => {
+  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 3, card: 3 });
 });
 
 test('a Random Event\'s rarity is rolled among the rarities that hold its outcome: common 80, uncommon 15, rare 4, legendary 1', () => {
