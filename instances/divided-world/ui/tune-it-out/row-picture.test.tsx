@@ -120,6 +120,25 @@ describe('the copies', () => {
   });
 });
 
+test('while nothing is painted, what came, changed and left is not held on to', async () => {
+  const picture = pictureOf(row, holder);
+  const held = vi.spyOn(Set.prototype, 'add');
+  const words = document.getElementById('words')!;
+  const spark = document.createElement('i');
+  words.append(spark);
+  await Promise.resolve();
+  spark.append('hot');
+  spark.className = 'lit';
+  await Promise.resolve();
+  const sets = held.mock.contexts.filter((_, i) => held.mock.calls[i]![0] === spark) as Set<unknown>[];
+  expect(sets.some((x) => x.has(spark)), 'what is in the row is kept as what to look at').toBe(true);
+  spark.remove();
+  await Promise.resolve();
+  expect(sets.some((x) => x.has(spark))).toBe(false);
+  picture.paint();
+  expect(both((c) => c.querySelector('i'))).toEqual([null, null]);
+});
+
 describe('the canvases', () => {
   test('are drawn into both copies, at the size the row\'s has now, and a copy is cleared before it is drawn over', () => {
     const ink = canvas(30, 20);
@@ -173,6 +192,20 @@ describe('the canvases', () => {
     expect(counts()).toEqual([2, 1, 1]);
     picture.paint(true);
     expect(counts()).toEqual([3, 2, 2]);
+  });
+
+  test('that are behind a cover shut under the set are not drawn, for nothing of them shows; the cover\'s own are, and they all are once it is gone', () => {
+    const under = document.createElement('div');
+    under.className = 'kb-row-under';
+    under.append(canvas(10, 10, 'its own'));
+    row.append(canvas(10, 10, 'behind'), under);
+    const picture = pictureOf(row, holder);
+    const of = (key: string) => drawnInto(copies()[0]!.querySelector(`[data-key="${key}"]`)!).length;
+    picture.paint(true);
+    expect([of('behind'), of('its own')]).toEqual([0, 1]);
+    under.remove();
+    picture.paint();
+    expect(of('behind')).toBe(1);
   });
 
   test('one that is past the bound alone still has its turn, alone', () => {

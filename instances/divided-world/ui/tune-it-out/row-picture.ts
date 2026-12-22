@@ -20,6 +20,9 @@ const SIZE = new Set(['width', 'height']);
 /** What the row holds beside the post and draws over it, or over the set, for itself: the set's own host, a cue's bubble (cards/Cue.tsx) and a play's landing (cards/Landing.tsx). None is the post, so none is in its picture. */
 const OVER_THE_SET = '.kb-row-cover, [data-kb-cue-slot], .kb-landing-flood, .kb-landing-layer';
 
+/** The next card's shut cover, which hides the row in the picture as it does under the set (engine/ui/thread/cover.tsx). */
+const SHUT_UNDER = '.kb-row-under';
+
 /** What a shell takes of the element the row stands in: its class and its data, but not the post's number, which finds a post in the page (engine/ui/glass/back.ts). */
 const ofPlace = (name: string): boolean => name === 'class' || (name.startsWith('data-') && name !== 'data-kb-seq' && !NEVER.has(name));
 
@@ -92,11 +95,12 @@ export function pictureOf(row: HTMLElement, holder: HTMLElement): RowPicture {
   const words = new Set<Node>();
   const marks = new Map<Element, Set<string>>();
   const note = (records: readonly MutationRecord[]): void => {
+    let left = false;
     for (const r of records) {
       if (r.type === 'childList') {
         kids.add(r.target);
         /* A node that left is forgotten: if it comes back it is copied afresh, since what changed in it meanwhile was not seen. */
-        r.removedNodes.forEach((n) => { if (!row.contains(n)) twins.delete(n); });
+        r.removedNodes.forEach((n) => { if (!row.contains(n)) { twins.delete(n); left = true; } });
       } else if (r.type === 'characterData') words.add(r.target);
       else if (r.target === place && !ofPlace(r.attributeName!)) continue;
       else if (r.attributeName !== null && !NEVER.has(r.attributeName) && !(r.target === row && r.attributeName === 'inert') && !(isCanvas(r.target) && SIZE.has(r.attributeName))) {
@@ -105,6 +109,7 @@ export function pictureOf(row: HTMLElement, holder: HTMLElement): RowPicture {
         marks.set(el, names.add(r.attributeName));
       }
     }
+    if (left) for (const held of [kids, words, marks]) for (const n of [...held.keys()]) if (n !== place && !row.contains(n)) held.delete(n as Element);
   };
   const eye = new MutationObserver((records) => { note(records); watch(); });
   /* The row's cells are each watched, and not the row and all in it, since the set and its picture are in the row and change at every frame. */
@@ -148,8 +153,11 @@ export function pictureOf(row: HTMLElement, holder: HTMLElement): RowPicture {
     paint(whole = false) {
       catchUp();
       let room = whole ? Infinity : MOST_PX;
+      const shut = kidsOf(row).filter((k): k is Element => k instanceof Element && k.matches(SHUT_UNDER));
       for (const c of [...canvases]) {
         if (!row.contains(c)) { canvases.delete(c); continue; }
+        /* Behind a cover that is shut under the set nothing shows, so only the cover's own are drawn. */
+        if (shut.length > 0 && !shut.some((k) => k.contains(c))) continue;
         const px = c.width * c.height;
         if (px > room && room < MOST_PX) break;
         room -= px;

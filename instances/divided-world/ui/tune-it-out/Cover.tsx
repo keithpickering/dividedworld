@@ -24,6 +24,7 @@ import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
 import { readerMemory, type ReaderMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { channelOf, LIBRARY } from './channels.ts';
 import { cueAt, parseSrt, type Cue } from './srt.ts';
@@ -149,6 +150,8 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
   const { settings, chance } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
+  /* Under another card's shut cover the set stands at rest (`CardUi.Cover`): it is never near, and nothing it was left on locks. */
+  const covered = useCovered();
   const memory = useMemo(() => (forgets ? FORGETS : readerMemory(play.id, parseKept)), [play.id, forgets]);
   /* A reader released when the set mounts is never covered; one released by this set's own lock stays to finish the reveal. */
   const through = useRef(released).current;
@@ -262,18 +265,18 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
   /* How much of the post shows, and whether it is near the view: nothing runs without the first, and no clip loads without the second. Where the browser cannot say, the post is taken as near and never as showing, so it stays silent. */
   useEffect(() => {
     const el = root.current;
-    if (!el || through) return;
+    if (!el || through || covered) return;
     if (typeof IntersectionObserver !== 'function') { setNear(true); return; }
     const seen = new IntersectionObserver((es) => { setView(es.at(-1)?.intersectionRatio ?? 0); }, { threshold: Array.from({ length: 11 }, (_, i) => i / 10) });
     const closeBy = new IntersectionObserver((es) => { setNear(es.at(-1)?.isIntersecting ?? false); }, { rootMargin: '100% 0px' });
     seen.observe(el);
     closeBy.observe(el);
     return () => { seen.disconnect(); closeBy.disconnect(); };
-  }, [through]);
+  }, [through, covered]);
 
   /* The lock: the reader is released on every device, and the reveal runs to the row's opening. */
   useEffect(() => {
-    if (through || phase !== 'tuning' || !sig.locked) return;
+    if (through || covered || phase !== 'tuning' || !sig.locked) return;
     if (!forgets) void live.current.release?.(play.id);
     const finish = (): void => {
       /* The dial the reader was on goes with the set: focus is handed to the post, so it does not drop to the page. The row is inert while the cover is drawn, so it is taken once the engine has opened it. */
@@ -289,7 +292,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
     later(CATCH_MS, () => setPhase('degauss'));
     later(CATCH_MS + DEGAUSS_MS, () => setPhase('fade'));
     later(REVEAL_MS, finish);
-  }, [through, phase, sig.locked, play.id, reduced, forgets]);
+  }, [through, covered, phase, sig.locked, play.id, reduced, forgets]);
 
   /* A channel plays its segment, and then the signal slips: its station moves away, the dials are left on static, and the snow surges. */
   /* A drawn channel runs for the segment; a clip runs to its own end (`ended`). Both slip the station through here, and a slip forgets where the reader was in it. */

@@ -11,8 +11,9 @@ import { renderInWorld as renderIn, type WorldOptions } from '../../../../engine
 import { seededChance } from '../../../../engine/ui/chance.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
 import { LIBRARY } from './channels.ts';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { MomentEffects, momentStore, momentTime } from '../../../../engine/ui/cards/Effects.tsx';
+import { CoveredCtx } from '../../../../engine/ui/thread/cover.tsx';
 import { FoldedRow } from '../../../../engine/ui/thread/fold.tsx';
 import { usePostRow } from '../../../../engine/ui/thread/row.tsx';
 import type { Act, PlayMoment } from '../../../../engine/ui/data/api.ts';
@@ -118,6 +119,30 @@ describe('a dial turned is told to the card\'s effect', () => {
     renderInWorld(<><Hears into={inMoment} /><Row klass="kb-origin-row"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} moment settling={() => {}} /></Row></>, { settings: { cardSettings: NO_CHANNELS } as never });
     fireEvent.keyDown(fine(), { key: 'ArrowRight' });
     expect(inMoment).not.toHaveBeenCalled();
+  });
+});
+
+describe('a set under another card\'s shut cover (#2396)', () => {
+  test('stands at rest: it watches no view, so it draws and sounds nothing, and dials kept on the station neither release nor reveal until it is uncovered', () => {
+    vi.useFakeTimers();
+    keep({ station: STATION, dials: STATION, channels: [], deal: [] });
+    const c = cover(), rel = release();
+    let uncover = (): void => {};
+    function Under() {
+      const [covered, setCovered] = useState(true);
+      uncover = () => setCovered(false);
+      return <CoveredCtx.Provider value={covered}><Row><TuneItOutCover plays={[play]} cover={c} post="p1" released={new Set()} release={rel} settling={() => {}} /></Row></CoveredCtx.Provider>;
+    }
+    const { container } = renderInWorld(<Under />, { settings: { cardSettings: NO_CHANNELS } as never });
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(observers).toHaveLength(0);
+    expect(rel).not.toHaveBeenCalled();
+    expect(container.querySelector('.dw-tune')).toHaveAttribute('data-phase', 'tuning');
+    act(() => uncover());
+    expect(observers.length).toBeGreaterThan(0);
+    expect(rel).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(REVEAL_MS + 100); });
+    expect(c.open).toHaveBeenCalled();
   });
 });
 
