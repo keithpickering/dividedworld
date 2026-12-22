@@ -69,7 +69,7 @@ function folders(dir, ok = (/** @type {string} */ _name) => true) {
  */
 function hasFamily(instance, family) {
   const dir = path.join(instance, 'ui', 'gear-kit', 'families');
-  if (!fs.existsSync(dir)) return false;
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
   return fs.readdirSync(dir, { withFileTypes: true }).some((e) => e.isFile() && e.name === `${family}.py`);
 }
 

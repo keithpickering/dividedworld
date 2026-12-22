@@ -186,6 +186,9 @@ try {
   red('a family that is a folder, not a file', null, /family "folder" has no file/, {
     dir: also(tree({ spec: spec({ family: 'folder' }) }), 'instances/demo/ui/gear-kit/families/folder.py/x'),
   });
+  red('families/ that is a plain file, not a folder', null, /family "demo-family" has no file/, {
+    dir: also(tree({ family: null }), 'instances/demo/ui/gear-kit/families'),
+  });
   red('a family too long to be a file name', { spec: spec({ family: 'f'.repeat(600) }) }, /has no file/);
   for (const dress of [{}, [], ['a'], 'red', null, { a: '' }, { a: 'ok', b: 3 }]) {
     red(`dress ${JSON.stringify(dress)}`, { spec: dressed(dress) }, /dress must be a non-empty object/);
