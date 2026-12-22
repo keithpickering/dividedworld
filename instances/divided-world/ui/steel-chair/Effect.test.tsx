@@ -3610,7 +3610,9 @@ describe('a play that lands live', () => {
     run();
     const lay = groups()[0]!.style.transform, dent = dentAt();
     hub.sound.play.mockClear();
+    expect(held()).toBe(false);
     arrive([play(1), play(2)], chairId(2));
+    expect(held(), "the post's next landing waits for this one's throw").toBe(true);
     frames(1000);
     expect(groups().map((g) => g.dataset.play)).toEqual([chairId(1)]);
     expect(groups()[0]!.style.transform).toBe(lay);
