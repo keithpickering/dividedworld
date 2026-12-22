@@ -266,7 +266,7 @@ export function setSoundPreference(p: SoundPreference): void {
   page.setSoundPreference(p);
 }
 
-/** Whether the interface bus is on now, so a part may skip what only a sound it would make calls for (engine/ui/thread/use-stamp.ts waits for no stamp nobody hears). */
+/** Whether the interface bus is on now, so a part may skip what only a sound it would make calls for (engine/ui/thread/use-stamp.ts, which asks beside it whether the tab is hidden: a bus stays on there). */
 export function interfaceSoundOn(): boolean {
   return page.interfaceOn();
 }

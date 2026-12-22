@@ -630,6 +630,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const stamp = useStamp(dispatch);
   /* The number of the reader's own reply whose page is not shown yet: while this screen is up, the page that holds it takes its stamp, and no other the reader opens first. */
   const awaited = useRef<number | null>(null);
+  /* Left before that page showed: its stamp is forgotten, so a page of the thread opened soon after does not play it. */
+  useEffect(() => () => { postLandings.take(thread, performance.now()); }, [thread]);
   /* The first page shown, from the document: a form that made this thread is answered with its stamp here. */
   useEffect(() => { stamp.opened(thread); }, [stamp.opened, thread]);
 

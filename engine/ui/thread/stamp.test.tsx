@@ -128,6 +128,36 @@ describe('a live post at the foot', () => {
     expect(w.heard).toEqual(['board.land']);
   });
 
+  test.each([['with motion', false], ['under reduced motion', true]])('in a hidden tab, %s: shown at once with no sound, and coming back plays no backlog', async (_, reduced) => {
+    if (reduced) document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const w = await setup();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    for (const seq of [4, 5, 6]) {
+      await hear(w, seq);
+      expect(post(seq)).not.toBeNull();
+      await at(1000);
+    }
+    hidden.mockReturnValue(false);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await at(LEAD * 2);
+    expect(w.heard).toEqual([]);
+    /* In view again, the next post has its stamp. */
+    await hear(w, 7);
+    expect(w.heard).toEqual([reduced ? 'board.land-still' : 'board.land']);
+  });
+
+  test('a tab hidden during a wait: the next post brings both at once, with no second sound', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await hear(w, 5);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
+    await at(LEAD * 2);
+    expect(w.heard).toEqual(['board.land']);
+  });
+
   test('under reduced motion, plays the still stamp and is shown at once', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const w = await setup();
@@ -349,6 +379,21 @@ describe('a reply of the reader\'s own', () => {
     expect(w.heard).toEqual(['board.land', 'board.navigate']);
   });
 
+  test('past missing numbers, its timer late: the next post to land brings it in, over the gap that is left', async () => {
+    const w = await setup();
+    w.fake.broadcast.hold();
+    const ids = [w.fake.seed.post(w.thread, w.spritey, 'post 4'), w.fake.seed.post(w.thread, w.spritey, 'post 5')];
+    const [fourth] = await w.fake.actsById(ids);
+    await write('mine');
+    expect(post(6)).toBeNull();
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + LEAD + 50);
+    await act(async () => { w.tapped().onAct?.(fourth!); });
+    await at(0);
+    expect(post(4)).not.toBeNull();
+    expect(post(6)).toHaveFocus();
+    expect(w.heard).toEqual(['board.navigate', 'board.land']);
+  });
+
   test('answered after the reader has left the thread: no stamp, and no timer', async () => {
     const w = await setup();
     slow(w.fake, 'post');
@@ -395,6 +440,21 @@ describe('a reply of the reader\'s own', () => {
     await at(LEAD);
     expect(post(46)).not.toBeNull();
     expect(w.heard.filter((k) => k !== 'board.navigate')).toEqual(['board.land-still']);
+  });
+
+  test('on a page not loaded, the thread left before that page shows: opening the thread again soon after plays nothing', async () => {
+    const w = await setup({ posts: 45 });
+    const read = w.fake.threadPage.bind(w.fake);
+    const held = vi.spyOn(w.fake, 'threadPage').mockImplementationOnce(() => new Promise(() => { /* never */ }));
+    await write('mine');
+    expect(held).toHaveBeenCalledTimes(1);
+    held.mockImplementation(read);
+    w.view.unmount();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { ...w.world, path: `/t/${w.thread}?page=1` });
+    await at(LEAD);
+    expect(post(1)).not.toBeNull();
+    expect(post(46)).toBeNull();
+    expect(w.heard).toEqual(['board.navigate']);
   });
 
   test('on a page not loaded, sent by Ctrl+Enter: the move clicks once', async () => {

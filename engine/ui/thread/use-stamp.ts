@@ -5,7 +5,8 @@
  * `release` shows the held Acts the feed would show, at the stamp's moment: at once where that is now, else from the one timer, which a later
  * landing never re-arms or moves (it only makes the waiting release a forced one). A timer that is late is not waited for: the next release
  * makes it. A release that would show nothing (a gap before what is held, nothing held, the tail not loaded) plays and waits for nothing.
- * Where no stamp would be heard (the instance names no `land`, or the interface bus is off) a release is made at once.
+ * Where no stamp would be heard (the instance names no `land`, the interface bus is off, or the tab is hidden) a release is made at once.
+ * A hidden tab's audio clock stands still, so stamps played there would all sound together when the reader came back.
  *
  * `opened` is told when the thread's first page is shown, and when the page of the reader's own reply is, and plays the still render if a
  * form expected this thread (`postLandings`), which is taken once whether or not it can be heard. `cancel` drops a waiting release, for a
@@ -59,24 +60,26 @@ export function useStamp(dispatch: Dispatch<FeedAction>): Stamp {
     return () => { gone.current = true; cancel(); };
   }, [cancel]);
 
+  /* The instance's stamp, where one played now would be heard now. */
+  const audible = useCallback(() => (interfaceSoundOn() && !document.hidden ? latest.current.sounds : undefined), []);
+
   /* The stamp for something landing now, played if it is to have a sound of its own; when it is to show. */
   const stamp = useCallback((now: number, motion: boolean): number => {
-    const { sounds: named, sound: page } = latest.current;
-    if (!named || !interfaceSoundOn()) return now;
+    const named = audible();
+    if (!named) return now;
     const landed = land(state.current, now, named.leadMs, motion);
     state.current = landed.state;
-    if (landed.play) void page.play(landed.play === 'full' ? named.key : named.still, { group: 'board.land', voices: 1, fadeMs: 5, caption: null });
+    if (landed.play) void latest.current.sound.play(landed.play === 'full' ? named.key : named.still, { group: 'board.land', voices: 1, fadeMs: 5, caption: null });
     return landed.showAt;
-  }, []);
+  }, [audible]);
 
   const release = useCallback((feed: Feed, force: boolean) => {
     if (gone.current) return;
     const slide = !motionReduced();
     if (feedReducer(feed, { type: 'release', slide: false, force }) === feed) return;
     const now = performance.now();
-    const heard = latest.current.sounds !== undefined && interfaceSoundOn();
     const held = waiting.current;
-    if (held && heard && now < held.showAt) { held.force ||= force; return; }
+    if (held && audible() && now < held.showAt) { held.force ||= force; return; }
     const late = drop();
     const show = { type: 'release', slide, force: force || (late?.force ?? false) } as const;
     /* A late release is made now, under the stamp already played for it. */
@@ -90,7 +93,7 @@ export function useStamp(dispatch: Dispatch<FeedAction>): Stamp {
     }, showAt - now);
     waiting.current = { timer, showAt, force: show.force };
     setComing(true);
-  }, [dispatch, drop, stamp]);
+  }, [dispatch, drop, audible, stamp]);
 
   const opened = useCallback((thread: string) => {
     const now = performance.now();
