@@ -235,14 +235,14 @@
 /*
  * The form takes the colors of the surface it is on (#2348). It is drawn in the board's tokens, and My log and Updates open it on the glass, whose
  * ground is near black in the board's light mode too, so there those tokens are the glass's: every part of the form follows, and so does one added
- * later. Its buttons keep the board's face: theirs are resolved on the root (tokens.css), and each has a ground of its own.
+ * later. Its focus rings are the glass's already (glass/base.css). Its buttons keep the board's face: theirs are resolved on the root (tokens.css),
+ * and each has a ground of its own.
  */
 .kb-glass .kb-spin-form {
   --kb-fg: var(--kb-glass-text);
   --kb-bg: var(--kb-glass-field);
   --kb-muted: var(--kb-glass-text-2);
   --kb-rule: var(--kb-glass-edge-hi);
-  --kb-focus: var(--kb-glass-text-hi);
 }
 
 /* A field on the glass is edged in the neon, as the glass's own are, so it is seen on the form's faint rule and on Updates' field-colored ground. */

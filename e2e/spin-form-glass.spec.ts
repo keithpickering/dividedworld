@@ -2,7 +2,7 @@ import { buildSync } from 'esbuild';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
-import { luminance, parseColor } from './glass-text.ts';
+import { contrastOn, luminance, OPAQUE, parseColor } from './glass-text.ts';
 import type * as Gatherer from './glass-text-page.ts';
 import { settled } from './settled.ts';
 
@@ -10,8 +10,9 @@ import { settled } from './settled.ts';
  * The spin form takes the colors of the surface it is on (#2348). It is the board's own small form, drawn in the board's tokens, and My log and Updates open it on
  * the glass, whose ground is near black whatever the board's mode is: there its counter and the note under its Board picker were in the board's muted ink, about 2:1.
  * axe calls text over the smoke's art "incomplete", never a violation, so each line's ink is measured here against the pixels under it. Whatever the form still took
- * from the board would change with the board's light and dark, which the glass does not have, so every color of it is read in both modes and must not move.
- * The buttons are left out: each is the board's Chrome button on a face of its own, held by engine/ui/contrast.ts; their focus ring stands on the glass and is held here.
+ * from the board would change with the board's light and dark, which the glass does not have, so every color of it, each control's focus ring
+ * among them, is read in both modes and must not move. The buttons' own colors are left out: each is the board's Chrome button on a face of its own, held by
+ * engine/ui/contrast.ts; their focus ring stands on the glass and is held here.
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
@@ -88,6 +89,20 @@ const colorsOf = (form: Locator, which = PARTS): Promise<Record<string, string>>
   return out;
 }, which);
 
+/** The color of the focus ring of each control that can take one, its buttons' among them. The focus is put back where it was; the caller has pressed a key, so a ring is drawn. */
+const ringsOf = (form: Locator): Promise<Record<string, string>> => form.evaluate((el) => {
+  const out: Record<string, string> = {};
+  const before = document.activeElement as HTMLElement | null;
+  el.querySelectorAll<HTMLElement>(':is(input, select, textarea, button):enabled, a[href]').forEach((e, i) => {
+    e.focus();
+    const s = getComputedStyle(e);
+    if (!e.matches(':focus-visible') || s.outlineStyle !== 'solid') throw new Error(`no focus ring is drawn on ${e.localName}.${e.className}`);
+    out[`${i} ${e.localName}.${e.className}: ring`] = s.outlineColor;
+  });
+  before?.focus();
+  return out;
+});
+
 /** The form's three fields: the select, the title and the opening post. */
 async function fieldsOf(form: Locator): Promise<Locator[]> {
   const fields = form.locator('.kb-input, .kb-textarea');
@@ -95,18 +110,20 @@ async function fieldsOf(form: Locator): Promise<Locator[]> {
   return fields.all();
 }
 
-/** A form's colors with the board in light and in dark, the board's own ink shown to have moved between them. */
+/** A form's colors and its controls' focus rings with the board in light and in dark, the board's own ink shown to have moved between them. */
 async function inBothModes(page: Page, form: Locator, which = PARTS): Promise<[Record<string, string>, Record<string, string>]> {
+  await page.keyboard.press('Tab');
   const read = async (colorScheme: (typeof MODES)[number]) => {
     await page.emulateMedia({ colorScheme });
-    return { board: await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-fg').trim()), colors: await colorsOf(form, which) };
+    return { board: await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-fg').trim()), colors: { ...await colorsOf(form, which), ...await ringsOf(form) } };
   };
   const [light, dark] = [await read('light'), await read('dark')];
   expect(light.board, 'the board has changed its mode').not.toBe(dark.board);
   return [light.colors, dark.colors];
 }
 
-const lum = (color: string) => { const c = parseColor(color); if (c === null) throw new Error(`no color: ${color}`); return luminance(c[0], c[1], c[2]); };
+/** An ink's luminance. A see-through one has none of its own: `contrastOn` measures it on its ground. */
+const lum = (color: string) => { const c = parseColor(color); if (c === null || c[3] < OPAQUE) throw new Error(`no opaque color: ${color}`); return luminance(c[0], c[1], c[2]); };
 const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /** Each line of the form's words but its buttons' with its ink's contrast against the brightest pixel under it, the text itself made transparent for the photograph. */
@@ -170,10 +187,10 @@ for (const where of ['My log', 'Updates'] as const) {
         const form = await openForm(page, where);
         for (const field of await fieldsOf(form)) {
           const s = await field.evaluate((el) => { const c = getComputedStyle(el); return { ink: c.color, ground: c.backgroundColor, caret: c.caretColor, edge: c.borderTopColor }; });
-          expect(parseColor(s.ground)![3], 'the field has a ground of its own').toBe(1);
-          expect(ratio(lum(s.ink), lum(s.ground)), 'the ink').toBeGreaterThanOrEqual(4.5);
-          expect(ratio(lum(s.caret), lum(s.ground)), 'the caret').toBeGreaterThanOrEqual(3);
-          expect(ratio(lum(s.edge), lum(s.ground)), 'the edge').toBeGreaterThanOrEqual(3);
+          /* `contrastOn` refuses a see-through ground, so the field has one of its own. */
+          expect(contrastOn(s.ink, s.ground), 'the ink').toBeGreaterThanOrEqual(4.5);
+          expect(contrastOn(s.caret, s.ground), 'the caret').toBeGreaterThanOrEqual(3);
+          expect(contrastOn(s.edge, s.ground), 'the edge').toBeGreaterThanOrEqual(3);
         }
         const ground = await page.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--kb-glass-ground)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
         await form.getByLabel(/^Your opening post/u).focus();
@@ -181,7 +198,7 @@ for (const where of ['My log', 'Updates'] as const) {
         await expect(form.getByRole('button', { name: 'Cancel' })).toBeFocused();
         const ring = await form.getByRole('button', { name: 'Cancel' }).evaluate((el) => { const c = getComputedStyle(el); return { style: c.outlineStyle, color: c.outlineColor }; });
         expect(ring.style).toBe('solid');
-        expect(ratio(lum(ring.color), lum(ground)), 'the ring').toBeGreaterThanOrEqual(3);
+        expect(contrastOn(ring.color, ground), 'the ring').toBeGreaterThanOrEqual(3);
       });
 
       test('the Board label stands clear of its select', async ({ page }) => {
