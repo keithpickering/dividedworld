@@ -1,0 +1,89 @@
+{
+ "id": "16-time-machine",
+ "seed": "16-time-machine",
+ "frames": 373,
+ "fps": 60,
+ "length": 6.216666666666667,
+ "peak": 0.673,
+ "wall": 227.3,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the play form: Time Machine, its points",
+   "t": 0.017,
+   "file": ".runs/deck/stills/16-time-machine-1.png"
+  },
+  {
+   "n": 2,
+   "label": "version picked",
+   "t": 0.683,
+   "file": ".runs/deck/stills/16-time-machine-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the rewind streaks",
+   "t": 2.617,
+   "file": ".runs/deck/stills/16-time-machine-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the VHS frame, as the caster sees it",
+   "t": 4.017,
+   "file": ".runs/deck/stills/16-time-machine-4.png"
+  },
+  {
+   "n": 5,
+   "label": "a reader: the VHS frame",
+   "t": 5.217,
+   "file": ".runs/deck/stills/16-time-machine-5.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the post shows its last edit before the card",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "the form offers the post as first posted",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "the point \"As first posted\" is picked",
+   "ok": true,
+   "t": 0.683
+  },
+  {
+   "label": "the form's button is in view (726 px)",
+   "ok": true,
+   "t": 1.133
+  },
+  {
+   "label": "the Time Machine is landing",
+   "ok": true,
+   "t": 1.517
+  },
+  {
+   "label": "the streaks are running in the open (the landing flood receding)",
+   "ok": true,
+   "t": 2.617
+  },
+  {
+   "label": "the rewind streaked across the post",
+   "ok": true,
+   "t": 2.667
+  },
+  {
+   "label": "the VHS frame holds the post as first posted",
+   "ok": true,
+   "t": 4.017
+  },
+  {
+   "label": "a reader sees the VHS frame on the post as first posted",
+   "ok": true,
+   "t": 5.217
+  }
+ ],
+ "errors": []
+}
