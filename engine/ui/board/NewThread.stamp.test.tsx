@@ -26,7 +26,7 @@ function At({ boardId }: { readonly boardId: string }) {
 
 const settle = async () => { for (let i = 0; i < 10; i++) await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); }); };
 
-async function setup(o: { on?: boolean; silent?: boolean } = {}) {
+async function setup(o: { on?: boolean; named?: boolean; silent?: boolean } = {}) {
   const sound = keyedSound(o);
   const fake = buildWorld();
   const me = fake.seed.account('me');
@@ -100,5 +100,16 @@ describe('starting a thread', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start thread' }));
     await shown();
     expect(sound.heard).toEqual([]);
+  });
+
+  test('an instance that names a click and no stamp clicks once and stamps nothing', async () => {
+    const sound = await setup({ named: false });
+    await openForm();
+    fill();
+    sound.heard.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Start thread' }));
+    await shown();
+    expect(sound.heard).toEqual(['board.navigate']);
+    expect(sound.fetched).not.toContain('board.land-still');
   });
 });

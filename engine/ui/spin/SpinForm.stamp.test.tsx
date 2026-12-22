@@ -67,4 +67,13 @@ describe('spinning a thread', () => {
     await sound.unlock();
     expect(sound.fetched).toEqual([]);
   });
+
+  test('an instance that names a click and no stamp draws the form and fetches nothing', async () => {
+    const sound = keyedSound({ named: false });
+    const w = threadWorld(3);
+    renderIn(w.fake, <SpinForm origin={w.ids[1]!} label="post 2" onClose={() => {}} />, sound.world);
+    expect(await screen.findByLabelText('Thread title')).toBeInTheDocument();
+    await sound.unlock();
+    expect(sound.fetched).not.toContain('board.land-still');
+  });
 });
