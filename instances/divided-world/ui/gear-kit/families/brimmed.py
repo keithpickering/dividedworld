@@ -718,7 +718,7 @@ def sun_visor(kit, p):
                 for t in ts if width(t) > 0.3]
         paths.append(path)
     stitching = dashes('stitching', paths, thread, width=0.015, height=0.008)
-    binding = tube('binding', [brim.at(t, 0.985, 1, -0.03) for t in ts], 0.042, trim, closed=False)
+    binding = tube('binding', [brim.at(t, 0.985, 1, -0.03) for t in ts], 0.052, trim, closed=False)
     top_edge = tube('seam', ring_path(lambda t: band_at(t, 0.985, 0.012), 120), 0.022, trim)
 
     # The closure at the back: a strap tab over the band with a clip.

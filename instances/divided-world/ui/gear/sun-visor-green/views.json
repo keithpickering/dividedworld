@@ -2,43 +2,43 @@
   "default": "three-quarter-right",
   "views": {
     "side-left": {
-      "width": 1011,
-      "height": 372,
+      "width": 1008,
+      "height": 373,
       "pivot": {
-        "x": 627,
-        "y": 222
+        "x": 626,
+        "y": 220
       }
     },
     "three-quarter-left": {
-      "width": 946,
-      "height": 358,
+      "width": 942,
+      "height": 359,
       "pivot": {
-        "x": 612,
-        "y": 210
+        "x": 611,
+        "y": 208
       }
     },
     "front": {
       "width": 1024,
-      "height": 308,
+      "height": 309,
       "pivot": {
         "x": 512,
-        "y": 206
+        "y": 205
       }
     },
     "three-quarter-right": {
-      "width": 946,
-      "height": 358,
+      "width": 942,
+      "height": 359,
       "pivot": {
-        "x": 334,
-        "y": 210
+        "x": 331,
+        "y": 208
       }
     },
     "side-right": {
-      "width": 1011,
-      "height": 372,
+      "width": 1007,
+      "height": 373,
       "pivot": {
-        "x": 384,
-        "y": 222
+        "x": 381,
+        "y": 220
       }
     }
   }
