@@ -1036,7 +1036,8 @@ describe('the closed hand decodes its art ahead', () => {
 
   test('a picture that loads after the hand opens asks for nothing', async () => {
     const view = host();
-    await settle();
+    /* The first callback runs before the hand opens: one still waiting would answer for the load below. */
+    await runIdle();
     await view.open(true);
     const before = requestIdle.mock.calls.length;
     imgOf('a').dispatchEvent(new Event('load'));
