@@ -434,6 +434,11 @@ export interface CardRules<Config = unknown> {
    */
   readonly scoresAs?: true;
   /**
+   * A cast card that reaches a character alone, stack 1, with no other effect: its play matches its caster's character with its target for one settlement window.
+   * The side that settles lower is banned `banDays` days (a tie bans both), and neither side can be in another for `restDays` days after the window.
+   */
+  readonly duel?: { readonly banDays: number; readonly restDays: number };
+  /**
    * A use card's effect while it is up; every use card has one. A cast card that reaches a character alone or a post alone may carry an earn, which the character or post it
    * lands on has while the play is up (a post's earn has a `lasts`). Nothing else has one.
    */
@@ -1163,6 +1168,8 @@ export function staffOffers(card: CardRules): boolean {
   if (card.wraps === true) return false;
   // A rewind names a point of the post's history, which a persona's play has no way to pick.
   if (card.rewind !== undefined) return false;
+  // A staff character can be neither side of a duel.
+  if (card.duel !== undefined) return false;
   // A card that cuts names a Gimmick by its play, which a persona does not choose (the Buzzkill design, section 2.5).
   if (card.cuts !== undefined) return false;
   // A persona plays a card with no caster message, so a card that needs one could never land.

@@ -167,6 +167,9 @@ export const defaults: Settings = deepFreeze<Settings>({
     // (`seed_setting`, 0355), so the fifteen-minute rounds reach a tuned instance only when an admin sets this there.
     // A once-a-day cron still loses no pick: one kept past its day is written in the next round.
     chatterCron: '*/15 * * * *',
+    // The staff loop's design (docs/plans/2026-12-21-staff-loop-design.md, section 1): a reply to a post that sits on one staff post is kept half the time,
+    // on two a quarter, and so on. A first guess, tuned from play.
+    backoff: { keep: 0.5 },
   },
   /**
    * The Mod Bots (the Mod Bots design): a Mod holds at most three moves the Boss hands it and sets a rule for at most a week; a visit lasts two to twelve
@@ -230,8 +233,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   demandCheckMinutes: 5,
   /** Forty demand checks a minute keeps the tick's one transaction short; an instance with more moves in force than that waits a little longer. */
   demandChecksPerTick: 40,
-  /** The meeting runs on the strong model, small lines on the light one; model ids as the claude-api skill listed them on 2026-10-31. */
-  modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
+  /** The meeting runs on the strong model, small lines on the light one; model ids as the claude-api skill listed them on 2026-12-21. */
+  modelTiers: { strong: 'claude-opus-5-6', steady: 'claude-sonnet-5-6', light: 'claude-haiku-5-5' },
   /** A starting point the season review replaces: a day is pivotal at twice the site's usual activity or the crowd's, a diary of a week, and entries that stay short. */
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   /** Presence (the staff design, section 2): five minutes listed after the last poll, fifteen names, a poll every 30 seconds. */

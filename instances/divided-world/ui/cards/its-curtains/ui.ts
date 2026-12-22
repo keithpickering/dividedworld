@@ -5,6 +5,8 @@ import { FABRICS } from '../../../cards/its-curtains.ts';
 import { ConfigForm } from '../../its-curtains/ConfigForm.tsx';
 import { isFabric } from '../../its-curtains/fabric.ts';
 import itsCurtainsCanvas from './art.webp?url';
+import itsCurtainsCanvas324 from './art-324.webp?url';
+import itsCurtainsCanvas648 from './art-648.webp?url';
 import itsCurtainsMark from './mark.svg?url';
 import itsCurtainsArt from './art.json';
 import { orbs } from '../words.ts';
@@ -29,7 +31,7 @@ export const ui: CardUi = {
   coversRow: true,
   ConfigForm,
   sounds: ['its-curtains.drumroll', 'its-curtains.crash', 'its-curtains.whoosh', 'its-curtains.tada'],
-  art: { color: '#f00000', ink: '#1a0000', canvas: itsCurtainsCanvas, mark: itsCurtainsMark, credit: itsCurtainsArt.credit, tagline: 'Hide it behind a curtain. Ta-da!' },
+  art: { color: '#f00000', ink: '#1a0000', canvas: itsCurtainsCanvas, canvasSet: [{ src: itsCurtainsCanvas324, width: 324 }, { src: itsCurtainsCanvas648, width: 648 }], mark: itsCurtainsMark, credit: itsCurtainsArt.credit, tagline: 'Hide it behind a curtain. Ta-da!' },
   summary: 'Hangs a curtain over a post, author and all. Each reader opens it with a press, to a drumroll.',
   status: (plays) => (plays.length > 1 ? `${plays.length} curtains stacked` : 'Behind a curtain'),
   cue: { words: 'Open the curtain!', gesture: 'tap' },

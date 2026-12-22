@@ -1,6 +1,8 @@
 /** Hall Pass's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import hallPassCanvas from './art.webp?url';
+import hallPassCanvas324 from './art-324.webp?url';
+import hallPassCanvas648 from './art-648.webp?url';
 import hallPassMark from './mark.svg?url';
 import hallPassArt from './art.json';
 
@@ -10,7 +12,7 @@ import hallPassArt from './art.json';
  */
 export const ui: CardUi = {
   key: 'hall-pass',
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: hallPassCanvas, mark: hallPassMark, credit: hallPassArt.credit, tagline: "Wave a Mod Bot's visit away." },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: hallPassCanvas, canvasSet: [{ src: hallPassCanvas324, width: 324 }, { src: hallPassCanvas648, width: 648 }], mark: hallPassMark, credit: hallPassArt.credit, tagline: "Wave a Mod Bot's visit away." },
   summary: 'Set face down. Ends the next Mod Bot visit to the post the moment it starts.',
   /* As Card Collector's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',

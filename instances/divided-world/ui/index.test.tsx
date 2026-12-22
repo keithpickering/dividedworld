@@ -439,7 +439,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
 
   test('the card back has its picture from its folder, one for every card', () => {
     expect(instanceUi.cardBack?.canvas, 'the back').toMatch(CANVAS_URL);
-    expect(Object.keys(instanceUi.cardBack ?? {}).sort()).toEqual(['canvas', 'mark']);
+    expect(Object.keys(instanceUi.cardBack ?? {}).sort()).toEqual(['canvas', 'canvasSet', 'mark']);
   });
 
   /* A card's name is laid out at no more than 165cqw over its longest line (engine/ui/cards/postcard.css), and a name of more than 14
@@ -1230,9 +1230,12 @@ describe('Divided World\'s staff pictures', () => {
     expect(instanceUi.staffAvatars?.['fangame']?.square).toMatch(/fangame-square.*\.webp|^data:image\/webp/u);
     expect(instanceUi.staffAvatars?.['fangame']?.portrait).toMatch(/fangame-portrait.*\.webp|^data:image\/webp/u);
   });
-  test('every persona in the roster has both pictures', () => {
-    const missing = roster.filter((key) => instanceUi.staffAvatars?.[key]?.square === undefined || instanceUi.staffAvatars?.[key]?.portrait === undefined);
-    expect(missing).toEqual([]);
+  test('every persona in the roster has both pictures, but those whose pictures are owed', () => {
+    // coolguy2003's pictures are owed (#2267): the owner let him ship without them (#2253), and the board draws him as any character with no avatar (engine/ui/data/staff-faces.ts).
+    const owed = ['coolguy'];
+    const faces = (key: string) => instanceUi.staffAvatars?.[key];
+    expect(roster.filter((key) => faces(key) === undefined), 'the personas with no pictures are the ones owed').toEqual(owed);
+    expect(roster.filter((key) => faces(key) !== undefined && (faces(key)!.square === undefined || faces(key)!.portrait === undefined)), 'no persona has one picture of the two').toEqual([]);
   });
 });
 
@@ -1763,6 +1766,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.primary', file: 'glass/primary.wav', caption: 'Click', ink: '' },
     { key: 'glass.secondary', file: 'glass/secondary.wav', caption: 'Click', ink: '' },
     { key: 'glass.quiet', file: 'glass/quiet.wav', caption: 'Click', ink: '' },
+    { key: 'glass.link', file: 'glass/link.wav', caption: 'Link tap', ink: '' },
     { key: 'glass.dead', file: 'glass/dead.wav', caption: 'Click', ink: '' },
     /* The fill's ticks (docs/plans/2026-12-15-glass-entrances-plan.md, Task 6). */
     { key: 'glass.fill-text-0', file: 'glass/fill-text-0.wav', caption: 'Click', ink: '' },
@@ -1823,7 +1827,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and ninety-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and ninety-nine slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1833,7 +1837,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(198);
+    expect(slots).toHaveLength(199);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
