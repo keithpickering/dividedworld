@@ -21,8 +21,8 @@
  "frames": 909,
  "fps": 60,
  "length": 15.15,
- "peak": 0.7491,
- "wall": 211.6,
+ "peak": 0.7687,
+ "wall": 254.9,
  "stills": [
   {
    "n": 1,
@@ -174,22 +174,37 @@
    "t": 14.25
   },
   {
-   "label": "the take has sound (peak 0.749)",
+   "label": "the take has sound (peak 0.769)",
    "ok": true,
    "t": 15.15
   },
   {
-   "label": "the red curtain's drumroll is heard (rms 0.0641)",
+   "label": "the score holds the drumroll of the red curtain (starts at 8.92, 10.97, 12.52; the hand on its way 8.70 to 10.00)",
    "ok": true,
    "t": 15.15
   },
   {
-   "label": "the gold curtain's drumroll is heard (rms 0.0694)",
+   "label": "the score holds the drumroll of the gold curtain (starts at 8.92, 10.97, 12.52; the hand on its way 10.95 to 11.65)",
    "ok": true,
    "t": 15.15
   },
   {
-   "label": "the purple curtain's drumroll is heard (rms 0.0695)",
+   "label": "the score holds the drumroll of the purple curtain (starts at 8.92, 10.97, 12.52; the hand on its way 12.50 to 13.20)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the crash of the red curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 10.00)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the crash of the gold curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 11.65)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the crash of the purple curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 13.20)",
    "ok": true,
    "t": 15.15
   },

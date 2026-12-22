@@ -5,7 +5,7 @@
  "fps": 60,
  "length": 17.033333333333335,
  "peak": 0.673,
- "wall": 260.7,
+ "wall": 267.4,
  "stills": [
   {
    "n": 1,
@@ -94,6 +94,11 @@
    "label": "the hold erases from the end",
    "ok": true,
    "t": 13.2
+  },
+  {
+   "label": "the hold is part way through (10 of 18 characters left)",
+   "ok": true,
+   "t": 14.4
   },
   {
    "label": "the tail is erased entirely and gone from the post",

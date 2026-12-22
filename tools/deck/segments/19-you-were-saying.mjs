@@ -90,7 +90,8 @@ export async function take(deck) {
 
   /* --- 1. a short tail on a long post ------------------------------------------------------------------------------------------------------------------- */
   say('example 1');
-  await lands('accountant', OWN, own, TAILS.own, 0, { label: CARD, replay: realOn(OWN) });
+  /* No real play here: the take writes this post itself, so no play in the world can name it. */
+  await lands('accountant', OWN, own, TAILS.own, 0, { label: CARD });
   await filmUntil(deck, 'example 1: the short tail has typed after the long post', `${typed(own.seq, 0)} === ${JSON.stringify(TAILS.own)}`);
   await run(deck, 0.7);
   deck.still('a short tail on a long post');
@@ -125,6 +126,8 @@ export async function take(deck) {
   await cam.evaluate(`void (document.getElementById('kb-hype-pointer').style.opacity = '1')`);
   await filmUntil(deck, 'the hold erases from the end', `(${typed(own.seq, 0)} ?? '').length < ${TAILS.own.length}`, 2);
   await run(deck, 1.2);
+  const left = await cam.evaluate(`(${typed(own.seq, 0)} ?? '').length`);
+  deck.assert(`the hold is part way through (${left} of ${TAILS.own.length} characters left)`, left > 0 && left < TAILS.own.length);
   deck.still("the author's hold, part way through");
   await filmUntil(deck, 'the tail is erased entirely and gone from the post', `${article(own.seq)}.querySelector('[data-kb-tail]') === null`, 8);
   await cam.release();

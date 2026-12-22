@@ -134,7 +134,9 @@ export async function take(deck) {
     if (i === 0) { await run(0.05); deck.still('the halves part with confetti, the next curtain under'); }
     await run(i === 0 ? 0.5 : 0.45);
     const next = fabrics[i + 1];
-    await until(next ? `the ${next} curtain hangs next` : 'all three are open', next ? `${FRONT} === '${next}'` : `${CURTAIN} === null`, 5);
+    /* A real play's fabric may be a neighbor's, so the next curtain is known by its number too: the one just pressed wears the same fabric until it is out. */
+    const hangs = `${FRONT} === '${next}' && ${WORDS} === 'Open the curtain, ${i + 2} of 3' && !document.querySelector('[data-dw-opening]')`;
+    await until(next ? `the ${next} curtain hangs next` : 'all three are open', next ? hangs : `${CURTAIN} === null`, 5);
     say(`${fabric} open`);
     if (next) await run(0.1);
   }
@@ -147,12 +149,18 @@ export async function take(deck) {
 
 export async function after(deck, { score, wav }) {
   deck.assert(`the take has sound (peak ${wav.peak.toFixed(3)})`, wav.peak > 0.02);
-  for (const s of spans) deck.assert(`the ${s.fabric} curtain's drumroll is heard (rms ${wav.rms(s.from, s.to).toFixed(4)})`, wav.rms(s.from, s.to) > 0.002);
-  for (const name of ['whoosh', 'tada']) {
+  /* When each of the card's sounds starts, in film seconds. Each opening's own: `to` is where its curtain was pressed. */
+  const startsOf = (name) => {
     const sha = shaOf(name);
     const sources = new Set(score.events.filter((e) => e.op === 'set' && e.args[0] === 'buffer' && score.buffers[e.args[1]]?.sha256 === sha).map((e) => e.node));
-    const starts = score.events.filter((e) => e.op === 'start' && sources.has(e.node)).map((e) => e.args[0] - score.zero);
-    /* Each opening's own: `to` is where its curtain was pressed. */
-    for (const s of spans) deck.assert(`the score holds the ${name} of the ${s.fabric} curtain's opening (starts at ${starts.map((t) => t.toFixed(2)).join(', ') || 'none'}; pressed at ${s.to.toFixed(2)})`, starts.some((t) => t > s.to - 0.1 && t < s.to + 1));
+    return score.events.filter((e) => e.op === 'start' && sources.has(e.node)).map((e) => e.args[0] - score.zero);
+  };
+  const list = (starts) => starts.map((t) => t.toFixed(2)).join(', ') || 'none';
+  const drumrolls = startsOf('drumroll');
+  /* The drumroll starts on the hand's way to the curtain: its own start, since the tada of the curtain before may still be ringing there. */
+  for (const s of spans) deck.assert(`the score holds the drumroll of the ${s.fabric} curtain (starts at ${list(drumrolls)}; the hand on its way ${s.from.toFixed(2)} to ${s.to.toFixed(2)})`, drumrolls.some((t) => t >= s.from && t <= s.to));
+  for (const name of ['crash', 'whoosh', 'tada']) {
+    const starts = startsOf(name);
+    for (const s of spans) deck.assert(`the score holds the ${name} of the ${s.fabric} curtain's opening (starts at ${list(starts)}; pressed at ${s.to.toFixed(2)})`, starts.some((t) => t > s.to - 0.1 && t < s.to + 1));
   }
 }
