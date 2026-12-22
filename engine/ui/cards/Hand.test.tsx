@@ -1002,4 +1002,16 @@ describe('the closed hand decodes its art ahead', () => {
     await runIdle();
     expect(a.calls).toBe(2);
   });
+
+  test('nor is it when that decode rejects, as it does when the board switches while the copy loads', async () => {
+    renderIn(buildWorld(), closed());
+    const a = imgOf('a');
+    let calls = 0;
+    Object.defineProperty(a, 'currentSrc', { configurable: true, get: () => '' });
+    Object.defineProperty(a, 'decode', { configurable: true, value: () => { calls++; return Promise.reject(new Error('EncodingError')); } });
+    await runIdle();
+    await switchBoard('phone');
+    await runIdle();
+    expect(calls).toBe(2);
+  });
 });

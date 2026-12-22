@@ -292,7 +292,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   };
   settleNow.current = settle;
   const cardsSignature = order.join('|');
-  /* The addresses of the art already decoded ahead; and, while the drawer is hidden, the decode of what is new once the page is idle. */
+  /* The addresses of the art already decoded ahead; and, while the sheet is closed, the decode of what is new once the page is idle. */
   const decoded = useRef(new Set<string>());
   useEffect(() => {
     if (open) return;
@@ -303,14 +303,14 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
         decoded.current.add(address);
         if (typeof img.decode !== 'function') continue;
         /* `currentSrc` is '' while the chosen copy is still loading (at first load, and again just after `sizes` changes), so `src`, the
-           original, stood in for it. Once that decode resolves the copy is known and is what is kept: with the original left in the set, the
-           next time the image was caught loading (a board switch) it would be passed over. A rejected decode changes nothing. */
+           original, stood in for it. Once the decode settles the stand-in goes, and the copy it resolved with is kept: with the original left
+           in the set, the next time the image was caught loading (a board switch, which also rejects a decode still waiting) it would be passed over. */
         const stoodIn = !img.currentSrc;
         img.decode().then(() => {
-          if (!stoodIn || !img.currentSrc || img.currentSrc === address) return;
+          if (!stoodIn || !img.currentSrc) return;
           decoded.current.delete(address);
           decoded.current.add(img.currentSrc);
-        }, () => {});
+        }, () => { if (stoodIn) decoded.current.delete(address); });
       }
     };
     if (typeof globalThis.requestIdleCallback === 'function') {
