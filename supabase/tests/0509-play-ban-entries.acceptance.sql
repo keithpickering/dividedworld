@@ -1,4 +1,4 @@
--- Loser leaves town, Task 5: the Banlist entry of a play's ban (supabase/migrations/0510_play_ban_entries.sql).
+-- Loser leaves town, Task 5: the Banlist entry of a play's ban (supabase/migrations/0509_play_ban_entries.sql).
 -- play_ban owes the entry to whoever hears the ban's appeal; the head is the instance's copy for a loss or a tie, from the banned character's side; pending_ban_entries lists it with a
 -- `duel`; post_ban_entry posts the head (and the model's line under it, never a stock line) in the season's Banlist, quoting nothing, once.
 --

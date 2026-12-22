@@ -206,12 +206,12 @@ Acceptance: `supabase/tests/0508-play-ban-appeals.acceptance.sql`, `engine/syste
 Model: sonnet
 PR: 5, after 4
 
-**Files:** `supabase/migrations/0510_play_ban_entries.sql` (new: `play_ban` owes an entry, `ban_entry_head`,
+**Files:** `supabase/migrations/0509_play_ban_entries.sql` (new: `play_ban` owes an entry, `ban_entry_head`,
 `pending_ban_entries`, `post_ban_entry`), `engine/system/banlist.ts` (`BanEntryInput.duel`, the prompt and the old
 voice's document), `supabase/functions/staff/banlist.ts` (an entry with a duel: no thread read, and its poster may be the
 Boss), `engine/rules/types.ts` and `engine/rules/instance.ts` (the two keys of `copy`), and the tests beside them.
 
-Boundary: supabase/migrations/0510_play_ban_entries.sql, engine/system/banlist.ts, engine/rules/instance.ts
+Boundary: supabase/migrations/0509_play_ban_entries.sql, engine/system/banlist.ts, engine/rules/instance.ts
 
 Spec:
 
@@ -252,7 +252,7 @@ ends its note in the card's name and the other side, with no `under`; with a nul
 note and the opening of the poster's line, with no post, and does not throw. With no `duel` both are what they were, word for
 word `[holds]`.
 
-Acceptance: `supabase/tests/0510-play-ban-entries.acceptance.sql`, `engine/system/banlist-duel.acceptance.test.ts`, `engine/rules/duel-copy.acceptance.test.ts`
+Acceptance: `supabase/tests/0509-play-ban-entries.acceptance.sql`, `engine/system/banlist-duel.acceptance.test.ts`, `engine/rules/duel-copy.acceptance.test.ts`
 
 ## Task 6. The cast
 
