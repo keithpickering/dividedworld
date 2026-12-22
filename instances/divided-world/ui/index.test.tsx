@@ -1357,9 +1357,10 @@ describe('the cosmetics art files', () => {
   });
 
   test('each view\'s views.json size is its picture\'s own size: a WebP\'s header, an SVG\'s viewBox', () => {
-    let webps = 0;
-    let svgs = 0;
+    /* What each piece ships that is not five rendered views: the button is a line in profile, and a drawing has a front alone. */
+    const other: Record<string, { webp: number; svg: number }> = { button: { webp: 3, svg: 0 }, mustache: { webp: 0, svg: 1 }, shades: { webp: 0, svg: 1 } };
     for (const key of Object.keys(gearUi)) {
+      const count = { webp: 0, svg: 0 };
       const shipped = JSON.parse(fs.readFileSync(path.join(dir, 'gear', key, 'views.json'), 'utf8')) as { views: Record<string, { width: number; height: number }> };
       for (const [view, size] of Object.entries(shipped.views)) {
         const webp = path.join(dir, 'gear', key, `${view}.webp`);
@@ -1369,17 +1370,16 @@ describe('the cosmetics art files', () => {
           const info = webpInfo(fs.readFileSync(webp));
           expect('fault' in info ? info.fault : null, `${key}/${view}.webp`).toBeNull();
           expect([size.width, size.height], `${key}/${view}.webp`).toEqual('fault' in info ? [] : [info.width, info.height]);
-          webps++;
+          count.webp++;
         } else {
           const box = /viewBox="\s*[\d.-]+[\s,]+[\d.-]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/u.exec(fs.readFileSync(svg, 'utf8'));
           expect(box, `${key}/${view}`).not.toBeNull();
           expect([size.width, size.height], `${key}/${view}`).toEqual([Number(box![1]), Number(box![2])]);
-          svgs++;
+          count.svg++;
         }
       }
+      expect(count, `${key}'s pictures`).toEqual(other[key] ?? { webp: 5, svg: 0 });
     }
-    expect(webps, 'the ten caps and the Nostalgic Hat ship five WebP views each, and the button three').toBe(58);
-    expect(svgs, 'the two placeholders ship one SVG each').toBe(2);
     expect(fs.readdirSync(path.join(dir, 'gear')).filter((f) => f.endsWith('.svg')), 'no flat file of the old layout is left').toEqual([]);
   });
 

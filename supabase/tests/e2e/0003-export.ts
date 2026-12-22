@@ -114,6 +114,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into card_ledger (account, card, kind, price) values (ann, 'splat', 'bought', 100);
       -- Gear (0205): a kind, a copy found and a copy granted, and a piece worn, each carried across as it was.
       insert into gear_kinds (key, rarity, event_only) values ('expgear', 'uncommon', true);  -- event-only (0453): the flag travels
+      -- A duel card (0506): its two numbers travel.
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('expduel', 'Exported Duel', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
       -- Random Events (0207): a gear event and a card event, each with its found row naming it, the account's last roll and the instance's event lines.
       insert into event_lines (key, outcome, text) values ('exp-line', 'line', 'Carried across.'), ('exp-gear-line', 'gear', 'Found a thing.');
       -- Event rarity and a named item (0453): a rare line naming the event-only piece.

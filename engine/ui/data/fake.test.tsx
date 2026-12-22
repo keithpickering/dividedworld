@@ -7066,6 +7066,20 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
       const visitActs = async () => (await w.fake.movesLog('s-mod')).rows.filter((r) => r.kind === 'visit');
       return { ...w, mod, file, visited, visitActs };
     };
+    test('the log says whether the verdict opened a visit: false with no post to visit, true with one, null for a report not heard', async () => {
+      const w = backfireWorld();
+      const opened = async () => (await w.fake.log()).reports[0]!.visitOpened;
+      expect(await w.visited()).toBeNull();
+      expect(await opened()).toBe(false);
+      w.fake.clock.advance(1000);
+      w.fake.seed.post(w.thread, w.anaFace, 'Something to visit');
+      expect(await w.visited()).not.toBeNull();
+      expect(await opened()).toBe(true);
+      w.fake.clock.advance(1000);
+      w.fake.seed.judging({ report: 'failed' });
+      expect(await w.fake.fileReport(w.anaFace, w.post, 'rude')).toMatchObject({ ok: false });
+      expect(await opened()).toBeNull();
+    });
     test('visits the reporter\'s latest post by its date, not the one written last', async () => {
       const w = backfireWorld();
       const latest = w.fake.seed.post(w.thread, w.anaFace, 'Dated now');

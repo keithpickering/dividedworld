@@ -25,7 +25,8 @@
  * is made for the page and shared by every post, which reads it at its own offset.
  *
  * The grid stands one cell outside the box on every side, so its own edge cells (never stepped: the flow has no neighbor to read there) are off the
- * box and a clearing at the post's border opens all the way to it.
+ * box. They hold whole fog, and the picture is scaled up smooth, so drawn as they are they would blend half a cell of fog into the post: each is drawn,
+ * and carried to another grid, as the cell beside it that is stepped, and a clearing at the post's border opens all the way to it (#2285).
  */
 import { mulberry32 } from '../../cards/whoops/splat.ts';
 import { SMOKE, covered, openness, trailOpenness, type Clearing, type TrailPoint } from './smoke.ts';
@@ -228,6 +229,62 @@ function storeFor(field: FogField, r0: number, r1: number): FogStore {
   }
   field.store = next;
   return next;
+}
+
+/** The box of a field's cells that covers px `left` to `right` and `top` to `bottom`, a cell over on each side, inside the cells that are stepped; null where there are none. */
+function boxOver(field: FogField, left: number, top: number, right: number, bottom: number): CellBox | null {
+  const { cell, gw, gh } = field;
+  const B = { x0: Math.max(1, Math.floor(left / cell) + PAD - 1), x1: Math.min(gw - 1, Math.ceil(right / cell) + PAD + 1), y0: Math.max(1, Math.floor(top / cell) + PAD - 1), y1: Math.min(gh - 1, Math.ceil(bottom / cell) + PAD + 1) };
+  return B.x1 > B.x0 && B.y1 > B.y0 ? B : null;
+}
+
+/** The stepped cell nearest a column (or row) of a grid `size` across: an outer cell's is the one beside it. */
+const inner = (at: number, size: number): number => clamp(at, 1, size - 2);
+
+/**
+ * The fog of `from` in `to`, a field just made at rest with other cells (a post that steps down a rung, ladder.ts) or for a box of another size: its thinning, its flow and its carried texture, each read between
+ * `from`'s cells at the new cell's center. So a clearing the reader holds stays open and a wake goes on closing from where it was; a new field at rest is whole fog, which the clearing would have to open again
+ * (#2271). It costs the disturbed box once, and a field at rest carries nothing.
+ */
+export function carryFog(from: FogField, to: FogField): void {
+  const s = from.store, B = from.box;
+  if (!s || !B) return;
+  const box = boxOver(to, (B.x0 - PAD) * from.cell, (B.y0 - PAD) * from.cell, (B.x1 - PAD) * from.cell, (B.y1 - PAD) * from.cell);
+  if (!box) return;
+  const gw = from.gw, next = storeFor(to, box.y0 - 1, box.y1 + 1), speed = from.cell / to.cell;
+  /* A cell of `from`, or `rest` (what fog at rest holds) where it stores none; an outer cell is the one beside it, as it is drawn. */
+  const read = (a: Float32Array, cx: number, cy: number, rest: number): number => {
+    const x = inner(cx, gw), y = inner(cy, from.gh);
+    return y < s.y0 || y >= s.y0 + s.rows ? rest : a[(y - s.y0) * gw + x]!;
+  };
+  for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) {
+    const fx = ((x - PAD + 0.5) * to.cell) / from.cell + PAD - 0.5, fy = ((y - PAD + 0.5) * to.cell) / from.cell + PAD - 0.5;
+    const cx = Math.floor(fx), cy = Math.floor(fy), tx = fx - cx, ty = fy - cy;
+    const mix = (a: Float32Array, rest: number): number =>
+      (read(a, cx, cy, rest) * (1 - tx) + read(a, cx + 1, cy, rest) * tx) * (1 - ty) + (read(a, cx, cy + 1, rest) * (1 - tx) + read(a, cx + 1, cy + 1, rest) * tx) * ty;
+    const i = (y - next.y0) * to.gw + x;
+    next.D[i] = mix(s.D, 1);
+    /* The flow is kept in cells a second, the texture's offset in px. */
+    next.U[i] = mix(s.U, 0) * speed; next.V[i] = mix(s.V, 0) * speed;
+    next.OX[i] = mix(s.OX, 0); next.OY[i] = mix(s.OY, 0);
+  }
+  to.box = box;
+  to.quiet = from.quiet;
+  to.busy = from.busy;
+}
+
+/** A field just made at rest, thinned to the model (`target`) within `radius` of each of `points` (the clearings and the trail): for fog that was drawn with no field, so there is none to carry, and that is open in places. */
+export function openFog(field: FogField, points: readonly { readonly x: number; readonly y: number }[], radius: number, target: (x: number, y: number) => number): void {
+  let left = Number.POSITIVE_INFINITY, top = Number.POSITIVE_INFINITY, right = Number.NEGATIVE_INFINITY, bottom = Number.NEGATIVE_INFINITY;
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    left = Math.min(left, p.x - radius); right = Math.max(right, p.x + radius); top = Math.min(top, p.y - radius); bottom = Math.max(bottom, p.y + radius);
+  }
+  const box = right > left ? boxOver(field, left, top, right, bottom) : null;
+  if (!box) return;
+  const s = storeFor(field, box.y0 - 1, box.y1 + 1);
+  for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) s.D[(y - s.y0) * field.gw + x] = target((x - PAD + 0.5) * field.cell, (y - PAD + 0.5) * field.cell);
+  field.box = box;
 }
 
 /** Rows `r0` up to `r1` of the store hold the field's seed (a made fog's model), at their cells' centers. */
@@ -527,7 +584,7 @@ export interface FogPaint {
  * wherever the fog is whole, and less only where it is thinned.
  */
 export function paintFog(field: FogField, cloud: FogCloud, out: Uint8ClampedArray, rows: { readonly y0: number; readonly y1: number }, o: FogPaint): void {
-  const { gw, cell } = field, s = o.direct ? null : field.store, direct = o.direct;
+  const { gw, gh, cell } = field, s = o.direct ? null : field.store, direct = o.direct;
   const A = Math.round(clamp(o.alpha, 0, 1) * 255), sec = o.t / 1000;
   const S1 = FOG.sheet1.scale, S2 = FOG.sheet2.scale, px0 = o.phase?.x ?? 0, py0 = o.phase?.y ?? 0;
   const ax = sec * FOG.sheet1.dx + px0, ay = sec * FOG.sheet1.dy + py0, bx = sec * FOG.sheet2.dx + px0, by = sec * FOG.sheet2.dy + py0;
@@ -546,9 +603,12 @@ export function paintFog(field: FogField, cloud: FogCloud, out: Uint8ClampedArra
   for (let y = rows.y0; y < rows.y1; y++) {
     const wy = (y - PAD + 0.5) * cell;
     let band = 1;
-    if (o.bands) for (const b of o.bands) if (wy >= b.top && wy < b.bottom) band = Math.min(band, 1 - b.o);
-    const stored = s !== null && y >= s.y0 && y < s.y0 + s.rows, above = s !== null && y - 1 >= s.y0 && y - 1 < s.y0 + s.rows;
-    const base = s ? (y - s.y0) * gw : 0;
+    /* A row whose center is past the box is open with the band that reaches the border there. */
+    const inBox = clamp(wy, 0, Math.max(0, field.height - 0.5));
+    if (o.bands) for (const b of o.bands) if (inBox >= b.top && inBox < b.bottom) band = Math.min(band, 1 - b.o);
+    const row = inner(y, gh), up = inner(y - 1, gh);
+    const stored = s !== null && row >= s.y0 && row < s.y0 + s.rows, above = s !== null && up >= s.y0 && up < s.y0 + s.rows;
+    const base = s ? (row - s.y0) * gw : 0, over = s ? (up - s.y0) * gw : 0;
     const inRows = reach !== null && wy >= reach.top && wy <= reach.bottom;
     const v1 = (wy + ay) / S1, v2 = (wy + by) / S2 + FOG.sheet2.oy, b1 = Math.floor(v1), b2 = Math.floor(v2), f1 = v1 - b1, f2 = v2 - b2;
     const ya1 = (b1 & 255) << 8, yb1 = ((b1 + 1) & 255) << 8, ya2 = (b2 & 255) << 8, yb2 = ((b2 + 1) & 255) << 8;
@@ -558,12 +618,12 @@ export function paintFog(field: FogField, cloud: FogCloud, out: Uint8ClampedArra
       if (direct) {
         if (inRows && wx >= reach!.left && wx <= reach!.right) d = direct.target(wx, wy);
       } else if (stored) {
-        const i = base + x;
+        const i = base + inner(x, gw);
         d = s!.D[i]!;
         ox = s!.OX[i]!;
         oy = s!.OY[i]!;
         /* The walls of a clearing are lit and shaded like the fog's own billows: thicker fog toward the lower right of a point faces the light. */
-        if (x > 0) wall = d - (above ? s!.D[i - gw - 1]! : 1);
+        if (x > 0) wall = d - (above ? s!.D[over + inner(x - 1, gw)]! : 1);
       }
       if (band < d) d = band;
       if (d <= 0.002) { out[at] = 0; out[at + 1] = 0; out[at + 2] = 0; out[at + 3] = 0; continue; }
