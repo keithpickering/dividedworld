@@ -18,7 +18,7 @@ export const posts = [
 
 export async function take(deck) {
   const { cam } = deck;
-  await deck.check('the page wears the hot-rod look', `document.documentElement.getAttribute('data-kb-theme') === 'hot-rod'`);
+  await deck.check('the page wears the blue-steel look', `document.documentElement.getAttribute('data-kb-theme') === 'blue-steel'`);
   await deck.start();
   await gesture(deck);
   await deck.run(0.4);
