@@ -37,7 +37,7 @@ describe('a name after its article', () => {
   said('an', ['Onerous Task']);
   /* A letter said by its name. */
   said('an', ['X-Ray Specs', 'L Plate', 'A-Frame']);
-  said('a', ['T-Shirt', 'Xylophone', 'Lens']);
+  said('a', ['T-Shirt', 'Xylophone', 'Lens', 'S\'more', 'M’Lady Fedora']);
   /* A silent h. */
   said('an', ['Hourglass', 'Honest Mistake', 'Honorary Cap', 'Heirloom Ring']);
   said('a', ['Honey Badger', 'Heist Mask', 'Hound Mask']);

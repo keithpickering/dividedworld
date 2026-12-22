@@ -33,7 +33,7 @@ const UNSAID = /^[^\p{L}\p{N}]+/u;
 /** Spelled with a vowel first and said with a consonant: "you" (a Unicorn, a Used Sock, a European), "won" (a One-Hit Wonder) and "wee" (a Ouija Board). */
 const SAID_AS_CONSONANT = /^(?:eu|ewe|one(?!\p{L})|once|onesie|ouija|ufo|u(?!\p{L})|u[kst][aeiou]|uni(?:[tv]|on|corn|cycle|form|que))/iu;
 /** Said with a vowel first and spelled otherwise: a silent h (an Hourglass), a letter said by its name (an X-Ray), and eight, eleven and eighteen in figures. */
-const SAID_AS_VOWEL = /^(?:hour|honest|hono|heir|[fhlmnrsx](?!\p{L})|8|1[18](?!\d))/iu;
+const SAID_AS_VOWEL = /^(?:hour|honest|hono|heir|[fhlmnrsx](?![\p{L}'’])|8|1[18](?!\d))/iu;
 
 /** A name after its article, by how the name starts when it is said: "a Beanie", "an Orange Beanie", "a Unicorn", "an 8 Ball". */
 export function withArticle(name: string): string {
