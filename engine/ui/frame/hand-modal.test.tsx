@@ -912,8 +912,13 @@ describe('the hand\'s chips and the HUD\'s focus', () => {
     await userEvent.click(types.at(-1)!);
     expect(keys()).toEqual([]);
     await userEvent.keyboard('{Escape}');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     await userEvent.click(screen.getByRole('button', { name: /^Hand, 3 postcards/u }));
-    expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus();
+    const show = screen.getByRole('button', { name: 'Show every card' });
+    expect(show).toHaveFocus();
+    /* The page behind the hand is not scrolled for it. */
+    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === show)).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
   });
 
   test('the armed card put back while a chip leaves it out takes the focus to the first card drawn', async () => {

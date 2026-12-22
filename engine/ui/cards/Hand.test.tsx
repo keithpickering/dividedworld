@@ -903,6 +903,16 @@ describe('the hand\'s chips', () => {
     expect(document.querySelectorAll('li[data-kb-pack]')).toHaveLength(2);
   });
 
+  test('every chip is a small button, and a pressed one is drawn as pressed', async () => {
+    chipHand();
+    for (const b of within(strip()).getAllByRole('button')) {
+      expect(b).toHaveAttribute('data-kb-size', 's');
+      expect(b).toHaveAttribute('data-kb-kind', 'secondary');
+    }
+    await press('Salty');
+    expect(chip('Salty')).toHaveAttribute('data-kb-kind', 'primary');
+  });
+
   test('the status is in the strip before any chip is pressed, and empty', () => {
     chipHand();
     expect(within(strip()).getByRole('status')).toBeEmptyDOMElement();
