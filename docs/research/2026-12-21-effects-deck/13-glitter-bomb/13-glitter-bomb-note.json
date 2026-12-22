@@ -1,11 +1,11 @@
 {
  "id": "13-glitter-bomb",
  "seed": "13-glitter-bomb",
- "frames": 601,
+ "frames": 619,
  "fps": 60,
- "length": 10.016666666666667,
- "peak": 0.7443,
- "wall": 173.3,
+ "length": 10.316666666666666,
+ "peak": 0.673,
+ "wall": 187.9,
  "stills": [
   {
    "n": 1,
@@ -40,7 +40,7 @@
   {
    "n": 6,
    "label": "end: the glitter dragged down the page",
-   "t": 10.017,
+   "t": 10.317,
    "file": ".runs/deck/stills/13-glitter-bomb-6.png"
   }
  ],
@@ -54,11 +54,6 @@
    "label": "the Glitter Bomb was played on D-Guy (ok)",
    "ok": true,
    "t": 1.7
-  },
-  {
-   "label": "the bomb is landing",
-   "ok": true,
-   "t": 1.717
   },
   {
    "label": "the burst is in the air over D-Guy's first post",
@@ -86,14 +81,19 @@
    "t": 5.817
   },
   {
+   "label": "the drawn pointer swept down with the page",
+   "ok": true,
+   "t": 7.317
+  },
+  {
    "label": "D-Guy's second post is covered in settled glitter",
    "ok": true,
    "t": 8.267
   },
   {
-   "label": "the bomb's sting is in the sound (peak 0.744)",
+   "label": "the take's sound is not silent (peak 0.673)",
    "ok": true,
-   "t": 10.017
+   "t": 10.317
   }
  ],
  "errors": []
