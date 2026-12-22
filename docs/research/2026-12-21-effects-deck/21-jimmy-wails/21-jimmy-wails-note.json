@@ -1,0 +1,97 @@
+{
+ "plays": [
+  "00000000-0000-4000-8000-00000000001c",
+  "00000000-0000-4000-8000-00000000001d",
+  "00000000-0000-4000-8000-00000000001e"
+ ],
+ "unlabeledAt": 3.65,
+ "layout": {
+  "top": 161.09375,
+  "bottom": 636.703125,
+  "from": 221,
+  "h": 810,
+  "hud": 598
+ },
+ "id": "21-jimmy-wails",
+ "seed": "21-jimmy-wails",
+ "frames": 554,
+ "fps": 60,
+ "length": 9.233333333333333,
+ "peak": 0.5935,
+ "wall": 101.2,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the start: the sandwich post, nothing on it",
+   "t": 0.017,
+   "file": ".runs/deck/stills/21-jimmy-wails-1.png"
+  },
+  {
+   "n": 2,
+   "label": "three appeals, one drive: 1 of 3",
+   "t": 4.633,
+   "file": ".runs/deck/stills/21-jimmy-wails-2.png"
+  },
+  {
+   "n": 3,
+   "label": "turned: 2 of 3",
+   "t": 6.083,
+   "file": ".runs/deck/stills/21-jimmy-wails-3.png"
+  },
+  {
+   "n": 4,
+   "label": "turned: 3 of 3",
+   "t": 6.933,
+   "file": ".runs/deck/stills/21-jimmy-wails-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the end: three banners, one drive under them",
+   "t": 8.033,
+   "file": ".runs/deck/stills/21-jimmy-wails-5.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "all three landings hit and ended (3 hits seen)",
+   "ok": true,
+   "t": 4.133
+  },
+  {
+   "label": "one drive carries three banners",
+   "ok": true,
+   "t": 4.133
+  },
+  {
+   "label": "the three banners are three photographs (3 of 3)",
+   "ok": true,
+   "t": 4.133
+  },
+  {
+   "label": "the give buttons sit clear of the HUD",
+   "ok": true,
+   "t": 4.633
+  },
+  {
+   "label": "the carousel turned to 2 of 3 (2 of 3)",
+   "ok": true,
+   "t": 6.083
+  },
+  {
+   "label": "the carousel turned to 3 of 3 (3 of 3)",
+   "ok": true,
+   "t": 6.933
+  },
+  {
+   "label": "under the third banner there is still one drive, with no gift",
+   "ok": true,
+   "t": 8.033
+  },
+  {
+   "label": "the film has sound (WAV peak 0.594)",
+   "ok": true,
+   "t": 9.233
+  }
+ ],
+ "errors": []
+}
