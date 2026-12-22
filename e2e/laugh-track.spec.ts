@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
+import { settled } from './settled.ts';
 
 /**
  * Laugh Track in a browser. Two ways in, because the story route has no app around it (no caption bar, no `__kbCaptions`):
@@ -54,6 +55,8 @@ test('axe finds nothing on a board with a cue near and on one with a cue heard',
     if (id.startsWith('heard')) await page.locator('.dw-lt-cue').first().evaluate((e) => (e as HTMLElement).click());
     if (id.startsWith('heard')) expect(await page.locator('.dw-lt-fired').count(), `${id}: a cue is heard`).toBeGreaterThan(0);
     else expect(await page.locator('.dw-lt-fired').count(), `${id}: nothing is heard`).toBe(0);
+    /* The board's own entrances have ended: an event band's words fade in as they come into view, and axe reads a label part way through as one of low contrast (#2100). */
+    await settled(page, { loops: true });
     expect(await violations(page), id).toEqual([]);
   }
 });

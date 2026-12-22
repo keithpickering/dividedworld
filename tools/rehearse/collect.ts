@@ -5,7 +5,7 @@
 import { DAY_MS } from "../../engine/rehearsal/generate.ts";
 import type { LogApology, LogCall, LogChatter, LogCost, LogDay, LogInfraction, LogMeeting, LogMeetingPart, LogMove, LogOrder, LogPatrol, LogSkip, LogTrim, LogVisit, RehearsalLog } from "../../engine/rehearsal/report.ts";
 import type { ChatRequest, CompletionRequest } from "../../engine/system/model.ts";
-import { MEETING_PARTS } from "../../engine/system/meeting.ts";
+import { MEETING_PARTS, partSchema, successorSchema } from "../../engine/system/meeting.ts";
 import type { KeptCall } from "./models.ts";
 import type { RunContext } from "./run.ts";
 
@@ -72,12 +72,14 @@ export function pairLedger(rows: readonly LedgerRow[], calls: readonly KeptCall[
   return { pairs, unmatched, notes };
 }
 
-const askOf = (name: string): string | undefined => MEETING_PARTS.find((p) => p.key === name)?.ask;
+/** A schema's own keys, as one string two schemas can be compared by. */
+const keysOf = (schema: unknown): string => Object.keys((schema as { properties?: object } | undefined)?.properties ?? {}).sort().join();
 
-/** The part of a meeting a call asked for: its request's last message ends with that part's ask (MEETING_PARTS). */
-const partCall = (c: KeptCall, ask: string): boolean => {
-  const last = (c.request as ChatRequest).messages?.at(-1)?.content;
-  return typeof last === "string" && last.endsWith(ask);
+/** The keys the schema of a part's turn asked for: its own part's (MEETING_PARTS), or the successor's alone. Undefined for a name that is no turn. */
+const turnKeys = (part: string): string | undefined => {
+  const turn = MEETING_PARTS.find((p) => p.key === part);
+  if (turn) return keysOf(partSchema(turn.key));
+  return part === "successor" ? keysOf(successorSchema()) : undefined;
 };
 
 const partOf = (c: KeptCall | undefined): Pick<LogMeetingPart, "sent" | "answer" | "replayed"> => {
@@ -87,9 +89,10 @@ const partOf = (c: KeptCall | undefined): Pick<LogMeetingPart, "sent" | "answer"
 };
 
 /**
- * A meeting's parts, from its record (the authority: apply_meeting and fail_meeting write one per part, failed ones too). Each takes the kept call
- * whose last message ends with that part's ask; a part nothing was kept for says so, with its own outcome and error. A record with no parts (an old
- * row) gives one entry per kept call, its part and outcome "unknown" rather than guessed.
+ * A meeting's parts, from its record (the authority: apply_meeting and fail_meeting write one per part, failed ones too). Each takes the first kept
+ * call not yet taken whose request's schema asked for that part's keys; a skipped part takes none, since no call was made for it. A part nothing was
+ * kept for says so, with its own outcome and error. A record with no parts (an old row) gives one entry per kept call, its part and outcome
+ * "unknown" rather than guessed.
  */
 export function meetingParts(record: unknown, calls: readonly KeptCall[]): LogMeetingPart[] {
   const raw = (record as { parts?: unknown } | null)?.parts;
@@ -98,10 +101,11 @@ export function meetingParts(record: unknown, calls: readonly KeptCall[]): LogMe
   const taken = new Set<KeptCall>();
   return recorded.map((rec) => {
     const part = typeof rec.part === "string" ? rec.part : "unknown";
-    const ask = askOf(part);
-    const call = ask === undefined ? undefined : calls.find((c) => !taken.has(c) && partCall(c, ask));
+    const outcome = typeof rec.outcome === "string" ? rec.outcome : "unknown";
+    const keys = outcome === "skipped" ? undefined : turnKeys(part);
+    const call = keys === undefined ? undefined : calls.find((c) => !taken.has(c) && keysOf((c.request as ChatRequest).schema) === keys);
     if (call) taken.add(call);
-    return { part, outcome: typeof rec.outcome === "string" ? rec.outcome : "unknown", error: rec.error != null ? String(rec.error) : null, ...partOf(call) };
+    return { part, outcome, error: rec.error != null ? String(rec.error) : null, ...partOf(call) };
   });
 }
 

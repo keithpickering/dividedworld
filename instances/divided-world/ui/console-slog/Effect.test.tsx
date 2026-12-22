@@ -416,6 +416,17 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     expect(typed()).toBe('a [B] ');
   });
 
+  test('an inverse form on a post with no line colors is drawn on the phosphor ink, and the ghosts of the words it stands for draw no empty piece', () => {
+    mount({ body: 'a bb', runs: [run(2, 4, { text: '[B]', ink: 'inverse' }, 'replace')] });
+    mash(6);
+    expect(typed()).toBe('a [B]');
+    const form = document.querySelector<HTMLElement>('[data-kb-slog-shown] .dw-slog-inverse')!;
+    expect(form.textContent).toBe('[B]');
+    expect(form.getAttribute('style')).toContain('var(--dw-slog-ink)');
+    const empty = [...document.querySelectorAll('[data-kb-slog-out] [data-kb-slog-at]')].filter((e) => e.textContent === '' && e.childNodes.length === 0);
+    expect(empty).toHaveLength(0);
+  });
+
   test('a play landing before the cursor keeps the place: the same words of the post are out, and the form before them is drawn', () => {
     const first = mount({ body: 'a b c d' });
     mash(4);
@@ -628,10 +639,14 @@ describe('Console Slog under a cover', () => {
     expect(held).toBe('ab '.repeat(7));
   });
 
-  test('a resize of the terminal that leaves its columns as they were is judged again, and a report of the size already judged is not', () => {
+  /*
+   * Every report is judged, the observer's first among them, as the engine judges a post's words box (judged.ts): that first report comes after the page has laid out, and a cover whose picture settles with it (Hot Box's
+   * smoke) is judged then. A report of an unchanged size was once skipped here; on the words box that left Hot Box's words open (#1990's e2e run).
+   */
+  test('a resize of the terminal that leaves its columns as they were is judged again, and so is the observer\'s first report', () => {
     measure();
     const watchers: { cb: () => void; target: Element }[] = [];
-    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); this.cb(); } unobserve() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); } unobserve() {} disconnect() {} });
     try {
       const covers = createCovers();
       covers.set('smoke', { at: (x) => x >= 150, version: 0 });
@@ -639,11 +654,11 @@ describe('Console Slog under a cover', () => {
       const spy = vi.spyOn(Range.prototype, 'getClientRects');
       const pre = document.querySelector<HTMLElement>('[data-kb-slog-out]')!;
       const report = () => act(() => { for (const w of watchers) if (w.target === pre) w.cb(); });
-      /* A report with the size the mount judged (the observer's first) judges nothing again. */
+      /* The observer's first report, at the size the mount judged. */
       let before = spy.mock.calls.length;
       report();
-      expect(spy.mock.calls.length).toBe(before);
-      /* A report from the observer on the terminal's text after its box changed. */
+      expect(spy.mock.calls.length).toBeGreaterThan(before);
+      /* A report after the terminal's box changed. */
       Object.defineProperty(pre, 'offsetWidth', { configurable: true, value: 333 });
       before = spy.mock.calls.length;
       report();
@@ -663,6 +678,225 @@ describe('Console Slog under a cover', () => {
     act(() => { covers.set('smoke', null); });
     expect(bar().getAttribute('tabindex')).toBe('0');
     expect(bar().hasAttribute('aria-hidden')).toBe(false);
+  });
+});
+
+/*
+ * Issue #1951: the words Console Slog redraws are judged as the engine judges a post's (#1936, #1949; judged.ts's `useJudgedWords`): `covered` by `at` for a selection and a quote, `unread` by `reading` for Tab and a screen
+ * reader, a press noted with its stamp while it is down, a selection's start judged again, and the pieces a selection lies on held. Under Hot Box, the typed words in a pointer's clearing can be selected.
+ */
+/*
+ * Issue #2005: a rewrap moves the terminal's words without changing its text or, at times, its number of lines, so the engine's judging (judged.ts) is told of it as a layout change (`JudgeOptions.layout`) and judges again
+ * once the new wrapping is drawn.
+ */
+describe('Console Slog under a cover, rewrapped', () => {
+  test('a narrower terminal that keeps its number of lines judges the words that moved under the cover, and those that moved out', () => {
+    /* A character is 8 px; a line 20 px. Each word is placed at its column and row, counting the terminal's own breaks. */
+    let columns = 30;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const width = this.tagName === 'SPAN' && this.textContent === 'M'.repeat(50) ? 400 : this.classList.contains('dw-slog-out') ? columns * 8 : 0;
+      const height = this.tagName === 'DIV' && this.textContent === 'M\nM\nM\nM' ? 80 : 0;
+      return { width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    Object.defineProperty(Range.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        const out = document.querySelector('[data-kb-slog-out]');
+        if (!out || !out.contains(this.startContainer)) return [];
+        let row = 0, col = 0;
+        const walk = document.createTreeWalker(out, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+        for (let n = walk.nextNode(); n && n !== this.startContainer; n = walk.nextNode()) {
+          if (n.nodeName === 'BR') { row++; col = 0; } else if (n.nodeType === Node.TEXT_NODE) col += (n.nodeValue ?? '').length;
+        }
+        col += this.startOffset;
+        const w = this.toString().length * 8;
+        return [{ left: col * 8, right: col * 8 + w, top: row * 20, bottom: row * 20 + 20, width: w, height: 20, x: col * 8, y: row * 20 }];
+      },
+    });
+    const watchers: { cb: () => void; target: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); } unobserve() {} disconnect() {} });
+    try {
+      /* The smoke lies over the second line. */
+      const covers = createCovers();
+      covers.set('smoke', { at: (_x, y) => y >= 20 && y < 40, version: 0 });
+      mount({ body: 'abcd '.repeat(8), covers });
+      mash(60);
+      const unread = () => [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-unread]')].map((e) => e.textContent).join('').trim();
+      expect(lines(), '30 columns: two lines').toHaveLength(2);
+      expect(unread()).toBe(lines()[1]!.trim());
+      const before = unread();
+      /* The terminal narrows: its observers report, the columns are measured again and the words rewrap, still on two lines. */
+      columns = 25;
+      act(() => { for (const w of watchers) w.cb(); });
+      expect(lines(), '25 columns: still two lines').toHaveLength(2);
+      expect(lines()[1]!.trim(), 'a word moved down onto the smoke').not.toBe(before);
+      expect(unread(), 'the words now on the second line are the ones unread').toBe(lines()[1]!.trim());
+      expect([...document.querySelectorAll('[data-kb-slog-shown] [data-kb-slog-at]:not([data-kb-unread])')].map((e) => e.textContent).join('').trim(), 'the first line is open').toBe(lines()[0]!.trim());
+    } finally {
+      vi.unstubAllGlobals();
+      if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+    }
+  });
+});
+
+describe('Console Slog under a cover that reads differently from its press (Hot Box)', () => {
+  /**
+   * Hot Box's cover, as a model: `reading` is the sweep (x ≥ `sweep`, 120 by default), `at` the sweep less a clearing (`clear`), and a press stamped `openedBy` is judged as the cover stood before it opened that clearing. `faster` says
+   * the `reading` is only a faster `at` (Whoops!'s). `again` says the cover anew, as a card does when it changes.
+   */
+  const hot = (o: { sweep?: number; clear?: readonly [number, number] | null; openedBy?: number | null; faster?: boolean } = {}) => {
+    const covers = createCovers();
+    const t = { sweep: o.sweep ?? 120, clear: o.clear ?? null, openedBy: o.openedBy ?? null, faster: o.faster ?? false };
+    let version = 0;
+    const again = () => covers.set('hot', {
+      at: (x, _y, press) => x >= t.sweep && !(t.clear && x >= t.clear[0] && x < t.clear[1] && (press === undefined || press !== t.openedBy)),
+      reading: (x) => x >= t.sweep,
+      ...(t.faster ? { readingIsFasterAt: true as const } : null),
+      version: version++,
+    });
+    again();
+    return { covers, t, again: () => act(() => again()) };
+  };
+  const shownText = (sel: string) => [...document.querySelectorAll(`[data-kb-slog-shown] ${sel}`)].map((e) => e.textContent).join('').trim();
+  const selectstart = (from: EventTarget = document.body) => act(() => { from.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+  const letGo = () => { window.getSelection()!.removeAllRanges(); act(() => { document.dispatchEvent(new Event('selectionchange')); }); };
+
+  test('the words in a clearing are open to a selection and a quote, and still unread by Tab and a screen reader; past it they are covered for both', () => {
+    measure();
+    const { covers } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    /* Words of 'ab ' at 10 px a character: those starting at 120 to 180 are in the clearing, 210 on past it. */
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab');
+    expect(shownText('[data-kb-unread]')).toBe('ab ab ab ab ab ab');
+    const clearing = [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-unread]:not([data-kb-covered])')];
+    expect(clearing.map((e) => e.textContent).join('').trim()).toBe('ab ab ab');
+    for (const el of clearing) {
+      expect(el.getAttribute('aria-hidden')).toBe('true');
+      expect(el.getAttribute('data-kb-quotable')).toBe('shown');
+    }
+    for (const el of document.querySelectorAll('[data-kb-slog-shown] [data-kb-covered]')) {
+      expect(el.getAttribute('aria-hidden')).toBe('true');
+      expect(el.getAttribute('data-kb-quotable')).toBe('hidden');
+    }
+  });
+
+  test('a cover whose reading is only a faster `at` is judged once, by its reading, for a selection too', () => {
+    measure();
+    const { covers } = hot({ clear: [120, 210], faster: true });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+    expect(shownText('[data-kb-unread]')).toBe('ab ab ab ab ab ab');
+  });
+
+  test('a clearing a press opens stays out of the selection that press starts while it is down, and is open once it is up', () => {
+    measure();
+    const { covers, t, again } = hot();
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+    /* The press goes down; the card opens its clearing for it and says so. */
+    const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 150, clientY: 5 });
+    act(() => { region().dispatchEvent(down); });
+    t.clear = [120, 210]; t.openedBy = down.timeStamp;
+    again();
+    expect(shownText('[data-kb-covered]'), 'judged with the press\'s stamp while it is down').toBe('ab ab ab ab ab ab');
+    act(() => { region().dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 150, clientY: 5 })); });
+    again();
+    expect(shownText('[data-kb-covered]'), 'judged with no stamp once it is up').toBe('ab ab ab');
+  });
+
+  test('a selection starting judges the words again by `at`, though the cover said nothing new', () => {
+    measure();
+    const { covers, t } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab');
+    /* The clearing closes by itself, with no new version. */
+    t.clear = null;
+    selectstart();
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+  });
+
+  test('the words a selection lies on keep their pieces while the cover changes under them, and are drawn anew once it lets go', () => {
+    measure();
+    const { covers, t, again } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    const first = [...document.querySelectorAll('[data-kb-slog-shown] [data-kb-unread]:not([data-kb-covered])')][0]!;
+    const node = first.firstChild!;
+    window.getSelection()!.setBaseAndExtent(node, 0, node, 2);
+    t.clear = null;
+    again();
+    expect(first.isConnected, 'the piece the selection lies on is kept').toBe(true);
+    expect(first.firstChild).toBe(node);
+    expect(first.hasAttribute('data-kb-covered')).toBe(false);
+    letGo();
+    expect(shownText('[data-kb-covered]')).toBe('ab ab ab ab ab ab');
+  });
+
+  test('a held piece stays its own though the words beside it come to look as it does, and a cut it needed goes once the selection moves on', () => {
+    measure();
+    const { covers, t, again } = hot({ clear: [120, 210] });
+    mount({ body: 'ab '.repeat(40), covers });
+    slow(30);
+    const piece = document.querySelector<HTMLElement>('[data-kb-slog-shown] [data-kb-slog-at="12"]')!;
+    expect(piece.hasAttribute('data-kb-unread') && !piece.hasAttribute('data-kb-covered')).toBe(true);
+    const node = piece.firstChild!;
+    window.getSelection()!.setBaseAndExtent(node, 0, node, 2);
+    /* The sweep and the clearing now start at the left edge: the words before the held piece become unread and selectable, as it is. */
+    t.sweep = 0; t.clear = [0, 210];
+    again();
+    expect(piece.isConnected).toBe(true);
+    expect(piece.getAttribute('data-kb-slog-at'), 'the held piece is not merged into the words before it').toBe('12');
+    expect(piece.textContent).toBe('ab ab ab ');
+    expect(piece.firstChild).toBe(node);
+    const before = document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="0"]')!;
+    expect(before.hasAttribute('data-kb-unread') && !before.hasAttribute('data-kb-covered')).toBe(true);
+    /* The selection moves to the covered words past the clearing: the held edge at 12 is no longer needed, and the words from 0 are one piece. */
+    const past = document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="21"]')!.firstChild!;
+    window.getSelection()!.setBaseAndExtent(past, 0, past, 2);
+    act(() => { document.dispatchEvent(new Event('selectionchange')); });
+    expect(document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="12"]')).toBeNull();
+    expect(document.querySelector('[data-kb-slog-shown] [data-kb-slog-at="0"]')!.textContent).toBe('ab '.repeat(7));
+  });
+
+  test('an edit to the post under a standing cover judges the new words', async () => {
+    measure();
+    const { covers } = hot();
+    /* Nine characters, all short of the sweep: nothing is held, so nothing is cut. */
+    const { again } = mount({ body: 'ab '.repeat(3), covers });
+    slow(9);
+    expect(document.querySelector('[data-kb-slog-out] [data-kb-unread]')).toBeNull();
+    again('ab '.repeat(40));
+    /* The terminal's text changed: the words are judged again once the change is heard, the untyped ones past the sweep among them. */
+    await act(async () => { await Promise.resolve(); });
+    const rest = [...document.querySelectorAll('[data-kb-slog-rest] [data-kb-unread]')].map((e) => e.textContent).join('');
+    expect(rest.startsWith('ab ab ')).toBe(true);
+    expect(document.querySelector('[data-kb-slog-rest] [data-kb-slog-at="9"]')?.hasAttribute('data-kb-unread')).toBe(false);
+  });
+
+  test('a resize judges at once each time, while no more than four come in a tenth of a second', () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    measure();
+    const watchers: { cb: () => void; target: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); } unobserve() {} disconnect() {} });
+    try {
+      const { covers } = hot();
+      mount({ body: 'ab '.repeat(40), covers });
+      const pre = document.querySelector<HTMLElement>('[data-kb-slog-out]')!;
+      const spy = vi.spyOn(Range.prototype, 'getClientRects');
+      for (let width = 300; width < 306; width++) {
+        act(() => { vi.advanceTimersByTime(150); });
+        Object.defineProperty(pre, 'offsetWidth', { configurable: true, value: width });
+        const before = spy.mock.calls.length;
+        act(() => { for (const w of watchers) if (w.target === pre) w.cb(); });
+        expect(spy.mock.calls.length, `the resize to ${width} px is judged at once`).toBeGreaterThan(before);
+      }
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 
