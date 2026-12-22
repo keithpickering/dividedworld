@@ -288,5 +288,5 @@ Now!" pin) was modeled in a session from the owner's reference picture and font.
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
 studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The neckwear
 is scripted, by `../gear-kit/families/neckwear.py`: `bow-tie` (black, a model of its own, since no hue turns black),
-`bow-tie-red` with blue and pink, `necktie` and `bandana` with three colors each, and `gold-chain` and `silver-chain`,
+`bow-tie-red` with blue and pink, red `necktie` and `bandana` models with three more colors each, and `gold-chain` and `silver-chain`,
 one model for each metal. The other items are drawings until their models exist.

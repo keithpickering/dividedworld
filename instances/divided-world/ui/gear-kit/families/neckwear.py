@@ -8,8 +8,8 @@
 The neck is a plain upright cylinder (mannequin.NECK), so everything here is computed round its axis. The pivot is at
 `neck-front`'s height on the head's vertical axis.
 
-The knots and the chain's links are set on the neck with `place.on`, which records where each touches it. Each is drawn
-where it lies in the world, and `_seat` moves its mesh into the frame `place.on` gave it.
+The knots and the chain's links are set on the neck with `place.on`, which records where each touches it. Each is redrawn
+about its own origin first (`set_on_neck`), so it goes where `place.on` puts it.
 """
 import math
 
@@ -82,13 +82,19 @@ def join(name, parts):
     return first
 
 
-def _seat(kit, ob, neck, around, z, offset):
-    """Place `ob`, whose mesh is given in the world, on the neck at `around` and height `z` and keep it as drawn."""
+def set_on_neck(kit, ob, neck, around, z, offset):
+    """Place `ob`, drawn where it should lie in the world, on the neck at `around` degrees and height `z`, standing
+    `offset` off it. Its mesh is first redrawn about its own origin, outward +Z and upward +Y, so where it ends up is
+    `place.on`'s doing: on a neck that is not where the drawing took it to be, the part follows the neck."""
     n = kit.mannequin.NECK
+    out = Vector((math.cos(math.radians(around)), math.sin(math.radians(around)), 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+    origin = Vector((n['x'], 0.0, z)) + out * (n['radius'] + offset)
+    frame = Matrix((up.cross(out), up, out)).transposed().to_4x4()
+    frame.translation = origin
+    ob.data.transform(frame.inverted())
     bottom = kit.mannequin.NECK_BOTTOM_Z
     kit.place.on(ob, neck, around, (z - bottom) / (n['top'] - bottom), offset=offset)
-    ob.data.transform(ob.matrix_world.inverted())
-    ob.data.update()
 
 
 def at(kit, theta, r, z):
@@ -96,9 +102,9 @@ def at(kit, theta, r, z):
     return Vector((kit.mannequin.NECK['x'] + r * math.cos(theta), r * math.sin(theta), z))
 
 
-def ribbon(kit, name, zc, height, thick, mat, radius=None):
+def ribbon(kit, name, zc, height, thick, mat):
     """A flat band round the neck, its middle at height `zc(theta)`, with rounded edges."""
-    r0 = radius or kit.mannequin.NECK['radius'] + thick / 2 + 0.004
+    r0 = kit.mannequin.NECK['radius'] + thick / 2 + 0.004
 
     def point(u, a):
         t = 2 * math.pi * u
@@ -155,7 +161,7 @@ def bow_tie(kit, neck, color):
     under = join('under-wings', [bow_wing(kit, s, cloth, back=True) for s in (1, -1)])
     band = ribbon(kit, 'band', lambda t: -1.45, 0.155, 0.032, cloth)
     knot = bow_knot(kit, cloth)
-    _seat(kit, knot, neck, 0, -1.45, 0.145)
+    set_on_neck(kit, knot, neck, 0, -1.45, 0.145)
     return [wings, under, band, knot]
 
 
@@ -210,7 +216,7 @@ def necktie(kit, neck, color):
     band = ribbon(kit, 'band', lambda t: -1.34 - 0.15 * ((1 + math.cos(t)) / 2) ** 3, 0.17, 0.034, cloth)
     front = blade(kit, 'blade', cloth, -1.63, -3.12, 0.105, 0.35, 0.485, 0.0, 0.0, 0.050, 0.038)
     knot = tie_knot(kit, cloth)
-    _seat(kit, knot, neck, 0, -1.49, 0.147)
+    set_on_neck(kit, knot, neck, 0, -1.49, 0.147)
     return [band, front, knot]
 
 
@@ -385,7 +391,7 @@ class Path:
         self.run = [0.0]
         for a, b in zip(self.pts, self.pts[1:]):
             self.run.append(self.run[-1] + (b - a).length)
-        self.length, self.steps, self.kit = self.run[-1], steps, kit
+        self.length, self.steps, self.kit, self.r = self.run[-1], steps, kit, r
 
     def theta(self, s):
         s %= self.length
@@ -399,7 +405,7 @@ class Path:
     def frame(self, s):
         """(point, tangent, across, outward) at arc length s."""
         t = self.theta(s)
-        r = math.hypot(self.pts[0].x - self.kit.mannequin.NECK['x'], 0.0)
+        r = self.r
         p = at(self.kit, t, r, chain_z(t))
         e = 1e-3
         tangent = (at(self.kit, t + e, r, chain_z(t + e)) - at(self.kit, t - e, r, chain_z(t - e))).normalized()
@@ -417,15 +423,12 @@ def link_line(path, center, s):
 
 
 def chain(kit, neck, color, metal):
-    gold = kit.materials.material(metal, color, roughness=0.3, shine=1.0, name=metal)
+    wire = kit.materials.material(metal, color, roughness=0.3, shine=1.0, name=metal)
     radius = kit.mannequin.NECK['radius'] + HALF_WIDE * math.sin(TWIST) + WIRE + 0.004
     path = Path(kit, radius)
     # the ends of two linked links overlap by the wire's thickness twice, so they touch and do not cut
     count = round(path.length / (2 * HALF_LONG - 2 * WIRE - 0.006))
     pitch = path.length / count
-    lines = [[link_line(path, i * pitch, k / 96) for k in range(96)] for i in range(count)]
-    clear = min((a - b).length for i in range(count) for j in (1, 2) for a in lines[i] for b in lines[(i + j) % count])
-    print(f'chain: {count} links, pitch {pitch:.4f}, closest wires {clear:.4f} apart (two radii are {2 * WIRE:.4f})')
     links = []
     for i in range(count):
         center = i * pitch
@@ -437,9 +440,9 @@ def chain(kit, neck, color, metal):
             e1 = (out - tangent * out.dot(tangent)).normalized()
             e2 = tangent.cross(e1)
             return p + e1 * (WIRE * math.cos(a)) + e2 * (WIRE * math.sin(a))
-        link = tube(f'link-{i:02d}', point, 48, 14, gold, closed_u=True)
+        link = tube(f'link-{i:02d}', point, 48, 14, wire, closed_u=True)
         theta = path.theta(center)
-        _seat(kit, link, neck, math.degrees(theta), chain_z(theta), radius - kit.mannequin.NECK['radius'])
+        set_on_neck(kit, link, neck, math.degrees(theta), chain_z(theta), radius - kit.mannequin.NECK['radius'])
         links.append(link)
     return links
 
