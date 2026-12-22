@@ -343,7 +343,7 @@ test('a frame nobody films, before the film starts, asks for no display update; 
       if (params.policy === 'advance') emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
     },
   };
-  const cam = await openCamera({ url: 'about:blank', launch: async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile: mkdtempSync(join(tmpdir(), 'kb-ndu-')) }) });
+  const cam = await openCamera({ url: 'about:blank', launch: /** @type {any} */ (async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile: mkdtempSync(join(tmpdir(), 'kb-ndu-')) })) });
   await cam.frame(false);
   await cam.frame(true);
   assert.deepEqual(asked.splice(0), [true, false]);
