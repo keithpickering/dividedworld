@@ -27,8 +27,8 @@ export async function smokeDrawn(page: Page): Promise<void> {
 }
 
 /**
- * Waits until the page has at least one `css` and no post is still waiting for a card's code (`data-kb-loading`, engine/ui/cards/settling.ts). Each post's effect mounts when its own code has
- * arrived, so on a busy machine the second post's can be on the page some hundred ms before the first's: a spec that scrolled to the first host it found was then reading another, off screen,
+ * Waits until the page has at least one `css` and no post is still waiting for a card's code (`data-kb-loading`, engine/ui/cards/settling.ts). Each post waits for its effect's code
+ * behind a boundary of its own, and the boundaries do not all draw at once, so on a busy machine the second post's effect can be on the page some hundred ms before the first's: a spec that scrolled to the first host it found was then reading another, off screen,
  * which never drew.
  */
 export async function effectsLoaded(page: Page, css: string): Promise<void> {
