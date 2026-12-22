@@ -85,6 +85,7 @@ import {
   pitchSchema,
   repairPitch,
   sourceLine,
+  withSourceLine,
   CHATTER_WORDS_MOST,
   repairChatter,
   rulingWords,
@@ -1205,7 +1206,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     }
     let wrote: { status: string; board?: string; why?: string; act?: { id: string } };
     try {
-      wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: line === null ? answer.words : `${answer.words}\n\n${line}`, fallback });
+      wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: line === null ? answer.words : withSourceLine(answer.words, line, settings.postMaxLength), fallback });
     } catch (e) { return answered(e); }
     if (wrote.status === 'dropped') return { ...base, status: 'dropped', ...(wrote.why !== undefined ? { why: wrote.why } : {}) };
     if (wrote.status !== 'written' || !wrote.act) return { ...base, status: 'failed', why: 'the database answered no post' };

@@ -11,6 +11,7 @@ import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { parse as bbParse } from '../../../engine/bbcode/parse.ts';
 import { autocorrect as autocorrectRules } from '../../../instances/divided-world/cards/autocorrect.ts';
 import { staffOffers } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
@@ -2894,6 +2895,27 @@ test('a feed pitch with a link on an instance with a template ends its post with
   assert.equal(p.body, `Opening.\n\n${SOURCE_LINE}`);
   assert.ok(p.system.includes(ADDS));
   for (const part of [SOURCE_URL, 'zz-source-host', 'unique-path-7', 'headline-token']) assert.ok(!p.sent.includes(part), part);
+});
+
+// #2208 F7: a tag the persona's words leave open would wrap the line, so the link would point elsewhere or sit inside a quote.
+test('words that leave a tag open are closed before the source line, which stays the post\'s last top-level link to the pitch\'s own address', async () => {
+  for (const [words, closers] of [['[url=https://b.example]x', '[/url]'], ['[quote]hm', '[/quote]'], ['[b]x', '[/b]'], ['[spoiler]x', '[/spoiler]']] as const) {
+    const p = await pitched(linked(), words);
+    assert.equal(p.status, 'written', words);
+    assert.deepEqual(bbParse(p.body).at(-1), { type: 'autolink', href: SOURCE_URL, text: SOURCE_URL }, `${words}: the parsed body ends in a top-level link to the pitch's own address`);
+    assert.equal(p.body, `${words}${closers}\n\n${SOURCE_LINE}`, words);
+  }
+});
+
+test('the closers are held to the board\'s own limit: a post they would push over it keeps its words whole and has no line', async () => {
+  // The words fill their room to the character, so the closer has nowhere to go.
+  const most = 400;
+  const words = `[b]${'x'.repeat(most - SOURCE_RESERVE - 3)}`;
+  const tight = await pitched(linked(most), words);
+  assert.equal(tight.body, words);
+  const roomy = await pitched(linked(most + 4), words);
+  assert.equal(roomy.body, `${words}[/b]\n\n${SOURCE_LINE}`);
+  assert.equal(roomy.body.length, most + 4);
 });
 
 test('where there is no line to make, the body is the words and the prompt promises no link', async () => {
