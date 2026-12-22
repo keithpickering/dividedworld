@@ -25,6 +25,8 @@ import { readFileSync } from 'node:fs';
 import { buzz, glide, seeded } from '../../hype/pointer.mjs';
 import { thrownObject } from '../thrown.mjs';
 
+/* The stencil pack, by URL: the tools' type check takes no import path that ends in .ts. */
+const { STENCILS } = await import(new URL('../../../instances/divided-world/cards/graffiti/stencils.ts', import.meta.url).href);
 /* Read here and not through shoot.mjs, which is still running its own top level when it loads this module. */
 const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/ui/deck/run-sheet.json', import.meta.url), 'utf8'));
 /** The sheet's looks, in its segments' order of first appearance. */
@@ -45,20 +47,69 @@ const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4], [0.8,
  */
 const WALL_HAND = { ...SCRUB, energies: [[0, 0.6], [0.08, 0.9], [0.2, 1.2], [0.6, 1.05], [0.8, 0.85]], tempo: 0.9, row: 300, stroke: 8 };
 const SEQ = 2;
+/** The seed of the take's tag: the hand that sprays it (`tagOf`). */
+const TAG_SEED = 23;
 const POST = `document.getElementById('post-${SEQ}')`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * A wave of paint across a box of `em` (the drawer's box in ems), about height `y` from `x0` to `x1`, as e2e/graffiti.spec.ts draws them.
- * @param {{ w: number, h: number }} em @param {[string, string, number, number, number, number]} stroke
+ * The take's tag, around the owner's M: the painted M of Super Mario Sunshine (the stencil pack's `sunshine`,
+ * instances/divided-world/cards/graffiti/stencils.ts) sprayed red in the middle of the post, where a reader sees it once Whoops!'s ink is scrubbed off,
+ * and around it the card's own art's curls (instances/divided-world/ui/cards/graffiti/art.webp): loose lines of loops in cyan, pink and lime, three lines
+ * either side of the M, one over another, crossing where they meet. The M is the last thing sprayed, so it lies
+ * over the loops. A draw is groups or a stencil, never both, so the M is sprayed freehand from the stencil's strokes, in the tag's one group, larger
+ * than a stencil is placed. Every line is a stock cap's, so the card's painter lets it run (instances/divided-world/cards/graffiti/drips.ts).
+ * A curl is a loop thrown back over the line as it goes on (x = run + across sin, y = rise cos, in radians of the hand's turn), and each loop's size,
+ * lean and run is the hand's, from `seeded(seed)`, so the take sprays the same tag every time.
+ * `em` is the drawer's box in ems; the points are ems from its middle, as one box-attached group at the middle draws them. Its lines are in the
+ * order they are sprayed, which is the order a hand scrubbing them goes back along. `stencils` is the pack the M is read from.
+ * @param {{ w: number, h: number }} em @param {number} seed @param {Record<string, { strokes: readonly { cap: string, points: readonly (readonly [number, number])[] }[] }>} [stencils]
  */
-const wave = (em, [can, cap, y, x0, x1, amp]) => ({
-  can, cap,
-  points: Array.from({ length: 25 }, (_, i) => [
-    Math.round((x0 + (x1 - x0) * (i / 24) - 0.5) * em.w * 100) / 100,
-    Math.round((y + amp * Math.sin((i / 24) * Math.PI * 4) - 0.5) * em.h * 100) / 100,
-  ]),
-});
+export function tagOf(em, seed, stencils = STENCILS) {
+  if (!stencils.sunshine) throw new Error("the stencil pack has no `sunshine` (the owner's M, PR #2399): the pile-up's tag is sprayed around it");
+  const rnd = seeded(seed);
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const jitter = (n, by) => n * (1 + (rnd() * 2 - 1) * by);
+  /** A line of curls from `x0` to `x1` (shares of the box's width, its loops' outer edges) about height `y` (a share of its height). */
+  const curls = (can, y, x0, x1, { loops, rise, across, tilt }) => {
+    const left = (x0 - 0.5) * em.w, right = (x1 - 0.5) * em.w, mid = (y - 0.5) * em.h;
+    const run = (right - left) / (loops * 2 * Math.PI);
+    /* Each loop's own size, and how far it runs, the hand's; the next loop's are eased toward along the turn, so the line never jumps. */
+    const sizes = Array.from({ length: loops + 1 }, () => ({ rise: jitter(rise, 0.3), across: jitter(across, 0.25), run: jitter(run, 0.3), dy: (rnd() * 2 - 1) * 1.1 }));
+    const points = [];
+    let x = left;
+    const STEPS = 18;
+    /* From a quarter turn before the first loop's foot (the line comes in from the left) to a quarter turn past the last (it trails off). */
+    for (let i = -STEPS / 4; i <= loops * STEPS + STEPS / 4; i++) {
+      const t = (i / STEPS) * 2 * Math.PI, k = Math.max(0, Math.min(loops - 1, Math.floor(i / STEPS))), f = Math.max(0, Math.min(1, i / STEPS - k));
+      const ease = (a, b) => a + (b - a) * (0.5 - Math.cos(f * Math.PI) / 2);
+      const s = { rise: ease(sizes[k].rise, sizes[k + 1].rise), across: ease(sizes[k].across, sizes[k + 1].across), run: ease(sizes[k].run, sizes[k + 1].run), dy: ease(sizes[k].dy, sizes[k + 1].dy) };
+      if (i > -STEPS / 4) x += s.run * ((2 * Math.PI) / STEPS);
+      const px = x + s.across * Math.sin(t), py = mid + s.dy + tilt * (x - left) + s.rise * Math.cos(t) - s.rise * 0.15;
+      points.push([px, py]);
+    }
+    /* The hand's runs add up to more or less than the line it meant: the line is stretched across to lie from `x0` to `x1`, loops and all. */
+    const xs = points.map(([px]) => px), lo = Math.min(...xs), k = (right - left) / (Math.max(...xs) - lo);
+    return { can, cap: 'stock', points: points.map(([px, py]) => [r2(left + (px - lo) * k), r2(py)]) };
+  };
+  /** A drawing of the stencil pack, `size` ems across, its middle at (x, y) in shares of the box. */
+  const drawn = (key, can, x, y, size) => stencils[key].strokes.map((s) => ({
+    can, cap: s.cap === 'skinny' ? 'skinny' : 'stock',
+    points: s.points.map(([u, v]) => [r2((x - 0.5) * em.w + (u - 0.5) * size), r2((y - 0.5) * em.h + (v - 0.5) * size)]),
+  }));
+  return {
+    box: em,
+    groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: [
+      curls('cyan', 0.27, 0.03, 0.35, { loops: 3, rise: 2.7, across: 2.9, tilt: -0.04 }),
+      curls('pink', 0.5, 0.05, 0.37, { loops: 3, rise: 3, across: 3, tilt: 0.03 }),
+      curls('lime', 0.74, 0.02, 0.34, { loops: 3, rise: 2.7, across: 2.9, tilt: -0.03 }),
+      curls('lime', 0.73, 0.65, 0.98, { loops: 3, rise: 2.7, across: 2.9, tilt: 0.03 }),
+      curls('pink', 0.51, 0.63, 0.96, { loops: 3, rise: 3, across: 3, tilt: -0.03 }),
+      curls('cyan', 0.26, 0.66, 0.97, { loops: 3, rise: 2.7, across: 2.9, tilt: 0.04 }),
+      ...drawn('sunshine', 'red', 0.5, 0.5, 19),
+    ] }],
+  };
+}
 
 /**
  * The alternate to land for `card` when playing it threw `error`: the run sheet's entry that `replaces` it, with the refusal as its reason. Null
@@ -300,7 +351,7 @@ export async function take(deck) {
   };
 
   const em = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(), f = parseFloat(getComputedStyle(b).fontSize); return { w: Math.round((r.width / f) * 10) / 10, h: Math.round((r.height / f) * 10) / 10 }; })()`);
-  const tag = { box: em, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: /** @type {[string, string, number, number, number, number][]} */ ([['cyan', 'stock', 0.34, 0.06, 0.7, 0.09], ['lime', 'stock', 0.66, 0.3, 0.94, 0.09]]).map((s) => wave(em, s)) }] };
+  const tag = tagOf(em, TAG_SEED);
   const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
   let zs = [], chair = '', curtainZ = 0, folded = false, flocked = false;
   /* The clips the set showed while it was tuned: only a shown channel's clip goes to the mixer (instances/divided-world/ui/tune-it-out/Cover.tsx). */
@@ -474,10 +525,10 @@ export async function take(deck) {
   await deck.run(0.8);
   deck.still('the ink scrubbed off: the wall under it');
 
-  /* Where the tag's two lines lie on the screen: its points are ems from the middle of the post's words box. The second is gone along from its end. */
+  /* Where the tag's lines lie on the screen: its points are ems from the middle of the post's words box. They are gone along in the order they were
+     sprayed, every other one from its end, so the hand turns back at the end of a line rather than crossing the post to start the next. */
   const mid = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, f: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-  const [upper, lower] = tag.groups[0].strokes.map((s) => s.points.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f })));
-  const sprayed = [...upper, ...lower.reverse()];
+  const sprayed = tag.groups[0].strokes.flatMap((s, i) => { const line = s.points.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f })); return i % 2 ? line.reverse() : line; });
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
   /* The wall's canvas must be there to be clean: a wall that vanished (redrawn at a look change) has no paint either. */
