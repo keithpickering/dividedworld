@@ -251,7 +251,7 @@ function rendererDouble() {
       /* The clocks' gap (freeze) is 0; the videos' step is null: the page holds none. */
       const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
       emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
-      if (params.policy === 'advance') emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+      if (params.budget !== undefined) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
     },
   };
   const profile = mkdtempSync(join(tmpdir(), 'kb-camera-test-'));
