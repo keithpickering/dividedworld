@@ -1,0 +1,120 @@
+{
+ "splotched": {
+  "one": 146,
+  "all": 2331
+ },
+ "id": "02-kick-me",
+ "seed": "02-kick-me",
+ "frames": 937,
+ "fps": 60,
+ "length": 15.616666666666667,
+ "peak": 0.8665,
+ "wall": 375.3,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the sign",
+   "t": 0.8,
+   "file": ".runs/deck/stills/02-kick-me-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the sign on the post",
+   "t": 3.4,
+   "file": ".runs/deck/stills/02-kick-me-2.png"
+  },
+  {
+   "n": 3,
+   "label": "booed and groaned: the sign splotched",
+   "t": 10.083,
+   "file": ".runs/deck/stills/02-kick-me-3.png"
+  },
+  {
+   "n": 4,
+   "label": "boot print 1",
+   "t": 11.183,
+   "file": ".runs/deck/stills/02-kick-me-4.png"
+  },
+  {
+   "n": 5,
+   "label": "boot print 2",
+   "t": 12.267,
+   "file": ".runs/deck/stills/02-kick-me-5.png"
+  },
+  {
+   "n": 6,
+   "label": "boot print 3",
+   "t": 14.117,
+   "file": ".runs/deck/stills/02-kick-me-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the sign with three boot prints",
+   "t": 14.717,
+   "file": ".runs/deck/stills/02-kick-me-7.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the Kick Me sign is taped on the top border of the seat's own post",
+   "ok": true,
+   "t": 2
+  },
+  {
+   "label": "the sign is on the post for the reader",
+   "ok": true,
+   "t": 3.4
+  },
+  {
+   "label": "the sign is read clean before the first boo",
+   "ok": true,
+   "t": 3.4
+  },
+  {
+   "label": "the boo is held in its grace on the post",
+   "ok": true,
+   "t": 5.267
+  },
+  {
+   "label": "the boo is sent and counted",
+   "ok": true,
+   "t": 6.733
+  },
+  {
+   "label": "the boo's splotch is on the sign",
+   "ok": true,
+   "t": 6.75
+  },
+  {
+   "label": "the boos and groans are counted on the post",
+   "ok": true,
+   "t": 8.85
+  },
+  {
+   "label": "their splotches are on the sign",
+   "ok": true,
+   "t": 9.083
+  },
+  {
+   "label": "boot print 1 is on the sign, 2 of 3 Salty Moves left",
+   "ok": true,
+   "t": 10.483
+  },
+  {
+   "label": "boot print 2 is on the sign, 1 of 3 Salty Moves left",
+   "ok": true,
+   "t": 11.567
+  },
+  {
+   "label": "boot print 3 is on the sign, 0 of 3 Salty Moves left",
+   "ok": true,
+   "t": 12.917
+  },
+  {
+   "label": "the landing is over",
+   "ok": true,
+   "t": 14.117
+  }
+ ],
+ "errors": []
+}

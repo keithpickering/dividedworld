@@ -1,0 +1,73 @@
+{
+ "id": "04-feelin-fab",
+ "seed": "04-feelin-fab",
+ "frames": 650,
+ "fps": 60,
+ "length": 10.833333333333334,
+ "peak": 0.5935,
+ "wall": 161.9,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post bare, before any Feelin' Fab",
+   "t": 0.7,
+   "file": ".runs/deck/stills/04-feelin-fab-1.png"
+  },
+  {
+   "n": 2,
+   "label": "pearl: level 1",
+   "t": 3.8,
+   "file": ".runs/deck/stills/04-feelin-fab-2.png"
+  },
+  {
+   "n": 3,
+   "label": "holo: level 2",
+   "t": 6.867,
+   "file": ".runs/deck/stills/04-feelin-fab-3.png"
+  },
+  {
+   "n": 4,
+   "label": "prism: level 3",
+   "t": 9.933,
+   "file": ".runs/deck/stills/04-feelin-fab-4.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the post is bare: no Feelin' Fab on it yet",
+   "ok": true,
+   "t": 0.7
+  },
+  {
+   "label": "the pearl foil is on the post (level 1), its landing over",
+   "ok": true,
+   "t": 1.9
+  },
+  {
+   "label": "the pearl foil's light followed the pointer across (x moved by 0.92)",
+   "ok": true,
+   "t": 3.8
+  },
+  {
+   "label": "the holo foil is on the post (level 2), its landing over",
+   "ok": true,
+   "t": 4.967
+  },
+  {
+   "label": "the holo foil's light followed the pointer across (x moved by 0.81)",
+   "ok": true,
+   "t": 6.867
+  },
+  {
+   "label": "the prism foil is on the post (level 3), its landing over",
+   "ok": true,
+   "t": 8.033
+  },
+  {
+   "label": "the prism foil's light followed the pointer across (x moved by 0.85)",
+   "ok": true,
+   "t": 9.933
+  }
+ ],
+ "errors": []
+}

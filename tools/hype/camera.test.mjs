@@ -251,7 +251,7 @@ function rendererDouble() {
       /* The clocks' gap (freeze) is 0; the videos' step is null: the page holds none. */
       const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
       emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
-      if (params.policy === 'advance') emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+      if (params.budget !== undefined) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
     },
   };
   const profile = mkdtempSync(join(tmpdir(), 'kb-camera-test-'));
@@ -295,5 +295,83 @@ test('a move is sent at once, and one made after a held press stays after it', a
   assert.deepEqual(browser.sent, ['mouseMoved']);
   await answered(cam.frame(false), 'the frame after a press and a move');
   assert.deepEqual(browser.sent.slice(1), ['Runtime.evaluate', 'mousePressed', 'mouseMoved', 'HeadlessExperimental.beginFrame']);
+  await cam.close();
+});
+
+/* Under `pauseIfNetworkFetchesPending` a fetch that never answers stops the page's time, and the budget never expires: the frame says so instead of waiting for ever. */
+test('a frame whose budget never expires throws after its wall-clock timeout, naming the frame and a pending fetch', async () => {
+  let onMessage, stalled = false;
+  const emit = (msg) => queueMicrotask(() => onMessage({ data: JSON.stringify(msg) }));
+  const ws = {
+    addEventListener: (type, l) => { if (type === 'message') onMessage = l; },
+    send(text) {
+      const { id, params, sessionId } = JSON.parse(text);
+      const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
+      emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
+      if (params.budget !== undefined && !stalled) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+    },
+  };
+  const cam = await openCamera({ url: 'about:blank', frameTimeout: 50, launch: /** @type {any} */ (async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile: mkdtempSync(join(tmpdir(), 'kb-stall-')) })) });
+  await cam.freeze();
+  await cam.frame(false);
+  stalled = true;
+  await assert.rejects(answered(cam.frame(true), 'the stalled frame'), /frame \d+.*network fetch may be pending/);
+  await cam.close();
+});
+
+/*
+ * The pointer's clock (openCamera, a real browser). Once the page's time is the film's, an input event's timeStamp is on the page's clock: code
+ * that measures a gesture by its events' times (glitter's pickup, engine/ui/shine/flakes.ts, ages a move by STALE_MS) sees moves one frame apart
+ * as one frame apart, however long the frames take to draw. Unstamped, the browser stamps each event with the wall clock, and a heavy page's
+ * frame takes a quarter second of it.
+ */
+test('after the freeze, pointer events one frame apart are one frame apart on the page\'s clock, however slow the frames on the wall', async () => {
+  const html = `<html><body><script>window.log = []; addEventListener('pointermove', (e) => log.push([e.timeStamp, performance.now()]));</script></body></html>`;
+  const cam = await openCamera({ url: `data:text/html,${encodeURIComponent(html)}`, pointer: 'mouse' });
+  try {
+    await cam.freeze();
+    for (let i = 0; i < 6; i++) {
+      await cam.move(100 + 10 * i, 100);
+      await new Promise((r) => setTimeout(r, 150));
+      await cam.frame(true);
+    }
+    /** @type {[number, number][]} */
+    const all = await cam.evaluate('log');
+    /* The browser may add a move of its own (a hover check after the first layout); the six asked for are the last six. */
+    assert.ok(all.length >= 6, `each move was a pointermove (${all.length})`);
+    const log = all.slice(-6);
+    for (let i = 1; i < log.length; i++) {
+      const step = log[i][0] - log[i - 1][0];
+      assert.ok(Math.abs(step - cam.dt) < 1, `move ${i} came ${step.toFixed(1)} ms after the one before on its timeStamp, not one frame (${cam.dt.toFixed(1)} ms)`);
+      assert.ok(Math.abs(log[i][0] - log[i][1]) <= cam.dt + 1, `move ${i}'s timeStamp ${log[i][0].toFixed(1)} is within a frame of the page's clock as it ran (${log[i][1].toFixed(1)})`);
+    }
+  } finally { await cam.close(); }
+});
+
+/* A frame drawn before the film starts that nobody films asks for no display update: with the haze's WebGL canvases on a software renderer, such a frame's display update was never
+ * acknowledged in the Hot Debate look (#2218), and nothing is read from it. Every filmed frame, and every frame once the film's time is frozen, asks for one. */
+test('a frame nobody films, before the film starts, asks for no display update; every other frame does', async () => {
+  const asked = [];
+  let onMessage;
+  const emit = (msg) => queueMicrotask(() => onMessage({ data: JSON.stringify(msg) }));
+  const ws = {
+    addEventListener: (type, l) => { if (type === 'message') onMessage = l; },
+    send(text) {
+      const { id, method, params, sessionId } = JSON.parse(text);
+      if (method === 'HeadlessExperimental.beginFrame') asked.push(params.noDisplayUpdates);
+      const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
+      emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
+      if (params.budget !== undefined) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+    },
+  };
+  const cam = await openCamera({ url: 'about:blank', launch: /** @type {any} */ (async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile: mkdtempSync(join(tmpdir(), 'kb-ndu-')) })) });
+  await cam.frame(false);
+  await cam.frame(true);
+  assert.deepEqual(asked.splice(0), [true, false]);
+  await cam.freeze();
+  asked.length = 0;
+  await cam.frame(false);
+  await cam.frame(true);
+  assert.deepEqual(asked, [false, false]);
   await cam.close();
 });

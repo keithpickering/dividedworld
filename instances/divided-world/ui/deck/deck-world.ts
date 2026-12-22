@@ -10,7 +10,9 @@
  * A snapshot character is made with no reveal and no turn, so a reader's view of it shows no class: the snapshot was read by a reader, who could not
  * see one, and a class is private (CLAUDE.md, "A response never proves a private fact"). The snapshot's own class Acts (an unmask) are therefore not seeded;
  * only the words are. A page's `under` replies, a spin's opening and a post's quote are not seeded either (the deck's takes write their own where a segment
- * needs one). The snapshot's plays are kept as data and none is landed: a take lands each live, so its landing draws and its sting sounds.
+ * needs one). The snapshot's plays are kept as data and none is landed: a take lands each live, so its landing draws and its sting sounds. A take replays one under its
+ * own id (tools/deck/stage.mjs's `replay`), since a card's drawing is rolled from it, so a snapshot's play ids must not be in the fake's own sequence
+ * (`00000000-0000-4000-8000-<counter>`), which this world's Acts have already taken from.
  */
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import type { Character, StaffProfile } from '../../../../engine/ui/data/api.ts';
@@ -28,6 +30,10 @@ export interface DeckPlay {
   readonly config: Readonly<Record<string, unknown>>;
   /** The play's own seed where it kept one (a card's drawing derives from it and the id), else null. */
   readonly seed: unknown;
+  /** The key the server drew for the play where its card draws one (Feelin' Fab's finish), else null. */
+  readonly drawn: string | null;
+  /** The caster's message with the play, as the play kept it (empty where it had none). */
+  readonly message: string;
 }
 
 /** What seeding made, for the stage and the takes. Every id is the fake's own. */
@@ -127,7 +133,7 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
       for (const p of page.plays) {
         if (seen.has(p.id)) continue;
         seen.add(p.id);
-        const payload = p.currentPayload as { card: string; config?: Record<string, unknown>; seed?: unknown };
+        const payload = p.currentPayload as { card: string; config?: Record<string, unknown>; seed?: unknown; drawn?: string; message?: string };
         const config = payload.config ?? {};
         plays.push({
           id: p.id,
@@ -136,6 +142,8 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
           card: payload.card,
           config,
           seed: payload.seed ?? config['seed'] ?? null,
+          drawn: payload.drawn ?? null,
+          message: typeof payload.message === 'string' ? payload.message : '',
         });
       }
     }
