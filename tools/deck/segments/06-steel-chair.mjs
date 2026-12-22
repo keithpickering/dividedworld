@@ -126,8 +126,9 @@ export async function take(deck) {
   await deck.run(0.1, watch);
   deck.still('the chairs thrown in turn');
   await deck.run(3.6 - (deck.t - start), watch);
-  /* At rest: the effect sets no mark for it, so each chair's transform (its place and turn in the world; a piece's own transform moves only with the
-     hinge) is read twice, 0.2 s apart, and none may have moved. */
+  /* At rest: each chair's transform (its place and turn in the world; a piece's own transform moves only with the hinge) is read twice, 0.2 s apart,
+     and none may have moved. (The content area's `data-kb-settling` mark, which the effect clears once no body is awake, would say the same; issue
+     #2381 has the take wait on it.) */
   const POSE = `[...${post(seq)}.querySelectorAll('.dw-chair-group')].map((g) => g.style.transform)`;
   const pose = await cam.evaluate(POSE);
   await deck.run(0.2, watch);
