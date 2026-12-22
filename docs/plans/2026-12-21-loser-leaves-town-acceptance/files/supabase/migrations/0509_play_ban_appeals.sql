@@ -1,0 +1,3 @@
+-- STUB (loser-leaves-town acceptance pack, Task 4). The build replaces this file whole.
+-- The appeal of a play's ban: no new table, column or function, so nothing here.
+-- No existing function or view is redefined here.

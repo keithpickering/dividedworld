@@ -1157,6 +1157,11 @@ export interface SystemContent {
   readonly rosterStockHeading: string;
   /** The roster keys on staff when the instance is seeded (never the first Boss). */
   readonly firstStaff: readonly string[];
+  /**
+   * The roster keys seated as members when the instance is seeded (staff loop design, section 4): each has no office until the seed gives it one (cause `seed`) and debuts. Never the first Boss, never also in
+   * `firstStaff`, no key twice. A persona in neither list waits.
+   */
+  readonly firstMembers?: readonly string[];
   readonly duties: Readonly<Record<Duty, DutyAssignee>>;
   readonly stockLines: StockLines;
   readonly feeds: readonly FeedSource[];
@@ -1167,6 +1172,11 @@ export interface SystemContent {
    * starting list admins edit. An entry may be several words.
    */
   readonly scrubWords: readonly string[];
+  /**
+   * The line a pitched thread's opening post ends with, `{url}` standing for the headline's link (docs/plans/2026-12-21-pitch-source-links-design.md,
+   * section 1). One line of at most 80 characters, holding `{url}` once and no other `{...}` token; an instance that gives none gets no line.
+   */
+  readonly pitchSourceLine?: string;
   /** Material the community likes, a starting list The System learns more of. */
   readonly wheelhouse: readonly string[];
   /** Problems with a board name The System proposes; empty when it is in style. */

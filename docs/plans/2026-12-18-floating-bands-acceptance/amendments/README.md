@@ -1,4 +1,3 @@
 # Amendments
 
-(None yet. A test found wrong is an amendment, `amendments/<NN>-<test file's base name>`, with a line here:
-`<NN> <target> (Task <n>): <reason>`.)
+01 e2e/floating-bands.acceptance.spec.ts (Task 2): the two "a wheel of 60px: within 100ms" cases failed with `offsets 0.00` on loaded runners (#1986, #2173) though the piece had moved in time. The recorder reads a frame's sample as the frame starts, and the driver writes the offset later in that same frame (measured: 0.4 ms after the scroll event), so the first sample that can show the move is the next frame's, and under load that frame came 100 ms or more after the scroll's (100.1 and 133.4 ms in two failing runs). The two cases now judge what the frames within 100 ms of the scroll drew, each read by the sample one frame on (`drawnAfterScroll`). They still prove the offset is in range, of the right sign and marked, written by the start of the frame after one in the window. They no longer bound how soon that next frame arrives, which is the machine's pace. No other case changes.
