@@ -3452,3 +3452,27 @@ test('a skim on a post nobody reacted to settles and pays nothing', () => {
   const acts = [made('w', 'c2', FROM - H), made('s', 'm', FROM + H, { kind: 'card', card: 'skim', target: 'w', quadrant: 'excitedPositive', ends: TO })];
   assert.equal(paidTo(run(dayOf(hands(spyMask('m', 'a')), acts, [])).result, 'm', 'card.skim'), 0);
 });
+
+test('a post is in its player\'s own debate through a chain of quotes, and through any one of the posts it quotes', () => {
+  const inOwn = (acts: InputAct[], quotes: { act: string; quoted: string }[], act: string) =>
+    run(dayOf(hands(spyMask('m', 'c')), acts, [], { quotes })).handed.flatMap((i) => i.debates).find((d) => d.act === act)!.inOwnDebate;
+  /* The chain: A's own post is the only thing the second quote adds to what stands above the first. */
+  const chain = [made('p', 'x2', FROM + H), made('mine', 'a2', FROM + 2 * H), made('later', 'a2', FROM + 3 * H), made('end', 'y2', FROM + 4 * H)];
+  assert.equal(inOwn(chain, [{ act: 'mine', quoted: 'p' }, { act: 'later', quoted: 'mine' }, { act: 'end', quoted: 'later' }], 'later'), true);
+  /* Two quoted posts, with A above the second alone. */
+  const two = [made('p', 'x2', FROM + H), made('own', 'a2', FROM + H + 1), made('q1', 'x2', FROM + 2 * H), made('q2', 'y2', FROM + 3 * H), made('both', 'a2', FROM + 4 * H), made('end', 'z2', FROM + 5 * H)];
+  const quotes = [{ act: 'q1', quoted: 'p' }, { act: 'q2', quoted: 'own' }, { act: 'both', quoted: 'q1' }, { act: 'both', quoted: 'q2' }, { act: 'end', quoted: 'both' }];
+  assert.equal(inOwn(two, quotes, 'both'), true);
+});
+
+test('an arrival from before the window is counted once, though the mask was away for it and into the window', () => {
+  const characters = hands(spyMask('m', 'a', { away: [{ from: FROM - 2 * H, to: FROM + 2 * H }] }));
+  const { of } = run(dayOf(characters, [made('p', 'c2', FROM - 3 * H)], [says('x', 'p', FROM - H), says('a', 'p', FROM + 3 * H, 'fire', 'm'), says('y', 'p', FROM + 5 * H)]));
+  assert.deepEqual(of('m').held.map((h) => [h.othersBefore, h.othersNow, h.at]), [[1, 2, FROM + 5 * H]]);
+});
+
+test('a vote a card drew weighs what it does whole, though the caster\'s mask missed another there', () => {
+  const acts = [made('p1', 'c2', FROM - 3 * H), made('p2', 'c2', FROM - 2 * H), made('card', 'm', FROM + H, { kind: 'card', card: 'splat', target: 'p2' })];
+  const { of } = run(dayOf(hands(spyMask('m', 'a', AWAY)), acts, [says('x', 'p1', FROM + 2 * H), says('x', 'p2', FROM + 2 * H), says('y', 'p2', NOON)]));
+  assert.deepEqual(of('m').cardsPlayed[0]!.drawnAfter!.now.map((v) => v.excitedPositive), [0.5], 'halved, as X\'s second Act of that character');
+});
