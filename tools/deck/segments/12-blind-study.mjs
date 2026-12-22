@@ -58,7 +58,11 @@ export async function take(deck) {
 
   /* --- the play, and its landing ------------------------------------------------------------------------------------------------------------------------- */
   deck.note.play = await deck.play({ seat: CASTER, card: 'blind-study', seq, thread });
-  await floodLanded(deck, POST, { label: 'blind-study', still: 'the beat: the card on the post, the label in' });
+  /* The cover shuts on the post as it was: the same totals, no line hiding them, no mark, through the throw and the hit until the flood has covered it. */
+  await floodLanded(deck, POST, {
+    label: 'blind-study', still: 'the beat: the card on the post, the label in',
+    asWas: { what: `the totals still show (${JSON.stringify(before.counts)}) with no line hiding them`, js: `(() => { const r = ${ROW(seq)}; return JSON.stringify(r.counts) === ${JSON.stringify(JSON.stringify(before.counts))} && r.line === null && !r.mark; })()` },
+  });
 
   /* --- withheld ------------------------------------------------------------------------------------------------------------------------------------------ */
   await deck.run(0.8);

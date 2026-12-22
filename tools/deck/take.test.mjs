@@ -61,7 +61,7 @@ test('retime does nothing to a score whose film has not started', () => {
  * A deck whose page answers the helpers' questions: a post at seq 3, a landing that has hit, a label in, the pointer and every target at one spot,
  * and the flood's radius from `floods` (then none). `seen(js)` hears each expression with the deck's time.
  */
-function pageDeck({ floods = /** @type {number[]} */ ([]), seen = /** @type {(js: string, t: number) => void} */ (() => {}) } = {}) {
+function pageDeck({ floods = /** @type {number[]} */ ([]), seen = /** @type {(js: string, t: number) => void} */ (() => {}), answer = /** @type {(js: string) => unknown} */ (() => undefined) } = {}) {
   const log = [];
   const deck = {
     t: 0,
@@ -74,6 +74,8 @@ function pageDeck({ floods = /** @type {number[]} */ ([]), seen = /** @type {(js
       key() {}, async move() {}, async press() {}, async release() {}, async frame() {},
       async evaluate(js) {
         seen(js, deck.t);
+        const own = answer(js);
+        if (own !== undefined) return own;
         if (js.includes('fake.acts')) return { id: 'a', seq: 3, thread: 0 };
         if (js.includes('myCards')) return false;
         if (js.includes('kb-landing-flood')) return floods.length ? floods.shift() : null;
@@ -124,6 +126,31 @@ test("floodLanded asserts the flood opening at the hit, stills the beat, and fil
 test('floodLanded fails where no flood opens at the hit', async () => {
   const { deck } = pageDeck({ floods: [0] });
   await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat' }), /flood is opening/);
+});
+
+test("floodLanded's `asWas` holds on every frame until the cover has shut (the flood stops growing), and the beat is stilled 0.25 s after the hit as before", async () => {
+  const checked = [];
+  const { deck, log } = pageDeck({ floods: [120, 400, 900, 900, 900], seen: (js, t) => { if (js === 'ASWAS') checked.push(t); } });
+  await floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'the byline is the author\'s', js: 'ASWAS' } });
+  /* At the hit (120), and on the two frames the flood still grew (400, 900); not on the frame it held (900 again), when the cover is shut. */
+  assert.equal(checked.length, 3);
+  const held = log.find((l) => l[0] === 'assert' && /until the cover shut/.test(l[1]));
+  assert.ok(held && held[2] === true, 'the hold is asserted');
+  assert.match(held[1], /the byline is the author's/);
+  assert.deepEqual(log.filter((l) => l[0] === 'still').map((l) => l[1]), ['the beat']);
+  const stillAt = log.findIndex((l) => l[0] === 'still');
+  assert.ok(stillAt > log.indexOf(held), 'the still comes after the cover has shut');
+});
+
+test("floodLanded fails, naming `asWas`, where the change is on the page before the cover shuts", async () => {
+  let n = 0;
+  const { deck } = pageDeck({ floods: [120, 400, 900, 900], answer: (js) => (js === 'ASWAS' ? ++n < 2 : undefined) });
+  await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'the byline is the author\'s', js: 'ASWAS' } }), /the byline is the author's/);
+});
+
+test("floodLanded fails where the cover never shuts (the flood grows for more than 1 s)", async () => {
+  const { deck } = pageDeck({ floods: Array.from({ length: 80 }, (_, i) => 100 + i) });
+  await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat', asWas: { what: 'x', js: 'ASWAS' } }), /cover never shut/);
 });
 
 /** A page whose one post's landing card is what `cardAt(frame)` says, and a deck that films it: `evaluate` runs the helper's own page source. */

@@ -232,7 +232,7 @@ const LABEL_IN = `document.querySelector('.kb-deck-label[data-phase="in"]') !== 
  * goes in there and a frame or so more is filmed until it is on the page. Throws naming what it saw when no hit comes.
  * @param {any} deck @param {string} key @param {{ label?: string, max?: number }} [options]
  */
-export async function landed(deck, key, { label, max = 4 } = {}) {
+export async function landed(deck, key, { label, max = 4, each } = {}) {
   const { seq } = await postOf(deck, key);
   await gesture(deck);
   let saw = null, thrown = false, state = await deck.cam.evaluate(LANDING(seq, true));
@@ -240,6 +240,7 @@ export async function landed(deck, key, { label, max = 4 } = {}) {
     saw = state;
     thrown ||= state.card;
     if (i >= max * FPS) throw new Error(`no landing hit post "${key}" (post ${seq}) in ${max} s: ${thrown ? `a card was thrown and last seen ${JSON.stringify(saw)}` : 'no card was thrown at it (a landing waits until its post is framed: scroll to it first, with scrollToPost)'}`);
+    if (each) await each();
     await deck.frame();
     state = await deck.cam.evaluate(LANDING(seq, false));
   }
@@ -409,14 +410,37 @@ const FLOOD = `(() => { const f = document.querySelector('.kb-landing-flood .kb-
 /**
  * Films a landing that floods the post: to the hit, where the label `label` goes in and the flood is asserted to be opening; a quarter second, stilled
  * as `still`; then on, at most 3 s, until the landing has gone, which is asserted.
- * @param {any} deck @param {string} key @param {{ label: string, still: string }} options
+ *
+ * `asWas` is the post as it was: an expression that holds on every frame from the throw until the cover has shut, the frame the flood stops growing,
+ * since a landing's cover shuts on the post as it was and opens on it as it is (docs/plans/2026-12-16-play-landing-design.md, section 2).
+ * @param {any} deck @param {string} key @param {{ label: string, still: string, asWas?: { what: string, js: string } }} options
  */
-export async function floodLanded(deck, key, { label, still }) {
-  await landed(deck, key, { label });
+export async function floodLanded(deck, key, { label, still, asWas }) {
+  let frames = 0;
+  const holds = async () => {
+    frames++;
+    if (!(await deck.cam.evaluate(asWas.js))) deck.assert(`before the cover shut, ${asWas.what} (it changed on frame ${frames} of the landing, at ${deck.t.toFixed(3)} s)`, false);
+  };
+  await landed(deck, key, { label, ...(asWas ? { each: holds } : {}) });
+  const hit = deck.t;
   deck.note.hitAt = Number(deck.t.toFixed(3));
   const radius = await deck.cam.evaluate(FLOOD);
   deck.assert(`the card hits the post: the landing's flood is opening (radius ${radius}px)`, radius > 0);
-  await deck.run(0.25);
+  if (asWas) {
+    await holds();
+    let was = radius;
+    for (;;) {
+      if (deck.t - hit > 1) throw new Error(`the landing's cover never shut on post "${key}": its flood was still growing 1 s after the hit (radius ${was}px)`);
+      await deck.frame();
+      const now = await deck.cam.evaluate(FLOOD);
+      if (now === null || now <= was) break;
+      was = now;
+      await holds();
+    }
+    deck.assert(`${asWas.what} until the cover shut (${frames} frames, to ${deck.t.toFixed(3)} s)`, true);
+  }
+  const left = 0.25 - (deck.t - hit);
+  if (left > 0) await deck.run(left);
   deck.still(still);
   for (let i = 0; i < 3 * FPS && (await deck.cam.evaluate(FLOOD)) !== null; i++) await deck.frame();
   deck.assert('the landing is over', (await deck.cam.evaluate(FLOOD)) === null);
