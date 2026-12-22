@@ -404,13 +404,13 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       animated.current = null;
     };
   }, [main, open, cardsSignature]);
-  /* A chip the player presses on the phone brings the first card it leaves to the middle. It runs after the effects above have measured the new cards, and
+  /* A chip the player presses on the phone brings the first card it leaves to the middle, past the sealed packs that come back before it. It runs after the effects above have measured the new cards, and
      only for a change of the filter itself: the sheet's opening has its own card (`opening`), and a mount or a change of board leaves the row as it is. */
   const centeredFor = useRef(filter);
   useLayoutEffect(() => {
     if (centeredFor.current === filter) return;
     centeredFor.current = filter;
-    if (!main && open && order[0] !== undefined) center(order[0]);
+    if (!main && open && order[np] !== undefined) center(order[np]);
   }, [filter]);
   /* The key of the place that holds the focus ('none' for `Show every card`). The browser drops the focus to the body when that place leaves the hand (the
      armed card put back while a chip leaves it out), and an open hand is a modal the focus stays in: the first card drawn takes it, else the button. */

@@ -955,6 +955,16 @@ describe('the hand\'s chips', () => {
       expect(scrollTo.mock.calls.at(-1)![0]).toMatchObject({ left: 0 });
     });
 
+    test('letting the last chip go brings the first card to the middle, past the sealed pack that comes back before it', async () => {
+      chipHand({ sealed: sealed('p1') });
+      await press('Salty');
+      scrollTo.mockClear();
+      await press('Salty');
+      expect(drawn()).toEqual(['pack:p1', 'a', 'd', 'e', 'f']);
+      /* a is the second place of the row, 66px along. */
+      expect(scrollTo.mock.calls.at(-1)![0]).toMatchObject({ left: 66 });
+    });
+
     test('the opening card stays the one brought to the middle as the hand opens with a chip on', async () => {
       let set!: (open: boolean) => void;
       const Host = () => {

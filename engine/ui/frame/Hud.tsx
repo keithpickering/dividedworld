@@ -445,9 +445,16 @@ export function Hud() {
     handButton.current?.focus();
   };
   const ignoreAside = (e: { preventDefault: () => void }) => e.preventDefault();
-  /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. On the Main board the hand's strip and cards wrap themselves (Hand). */
+  /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. On the Main board the hand's strip and cards wrap themselves (Hand);
+     what is left there is Shift+Tab from the drawer itself, which a press on the strip's words focuses: it goes to the last card, or to `Show every card`, and not out to the page. */
   const trapTab = (e: ReactKeyboardEvent) => {
-    if (wide || e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (wide) {
+      if (!e.shiftKey || document.activeElement !== drawer.current) return;
+      const end = [...(drawer.current?.querySelectorAll<HTMLElement>('li.kb-hand-card > button, .kb-hand-none button') ?? [])].at(-1);
+      if (end) { e.preventDefault(); end.focus({ preventScroll: true }); }
+      return;
+    }
     const live = [...(drawer.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]') ?? [])];
     const first = live[0];
     const last = live[live.length - 1];

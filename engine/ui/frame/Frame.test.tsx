@@ -755,7 +755,7 @@ describe('the hand', () => {
     expect(here()).toBe('/b/general');
   });
   test('the hand is a sheet of its own above the HUD, not inside it, and its close button is an icon named for what it does', async () => {
-    /* The Phone board's layout: the Main board's has no sheet, only the cards (engine/ui/frame/frame.css). */
+    /* The Phone board's layout: the Main board's has no sheet, only the cards and the chips (engine/ui/frame/frame.css). */
     width(390);
     setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Hand, 3 postcards' }));

@@ -928,4 +928,21 @@ describe('the hand\'s chips and the HUD\'s focus', () => {
     expect(keys()).toEqual(['stick-around']);
     expect(card(STICK)).toHaveFocus();
   });
+
+  /* A press on the strip's words or the pane's lands on nothing that takes focus, so the browser gives it to the drawer. */
+  test('on the Main layout Shift+Tab from the drawer itself goes to the last card, or to Show every card, and not to the page', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    const drawer = screen.getByRole('dialog', { name: 'Your hand' });
+    await userEvent.click(within(drawer).getByText('Type'));
+    expect(drawer).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect([...document.querySelectorAll('li.kb-hand-card > button')].at(-1)).toHaveFocus();
+    await userEvent.click(chip('Sweet'));
+    await userEvent.click(within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button').at(-1)!);
+    await userEvent.click(screen.getByText('No card in your hand matches.'));
+    expect(drawer).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus();
+  });
 });
