@@ -257,3 +257,24 @@ test('one post that 20,000 players first react to, every reactor\'s mask with ti
   assert.ok(r.entries.length > 0);
   assert.ok(ms < 3_000, `took ${Math.round(ms)} ms`);
 });
+
+test('a hundred casts by once-away masks on one post of 20,000 reactions cost their reading of it, never a copy of it each', () => {
+  const casters = 100, players = 20_000;
+  const characters = [{ id: 'author', player: 'pa', classes: [{ class: 'counting', from: 0 }] },
+    ...Array.from({ length: casters }, (_, i) => ({ id: `m${i}`, player: `o${i}`, classes: [{ class: 'counting', from: 0 }], away: [{ from: 5_000, to: 5_100 }] })),
+    ...Array.from({ length: players }, (_, i) => ({ id: `c${i}`, player: `p${i}`, classes: [{ class: 'counting', from: 0 }] }))];
+  const acts: InputAct[] = [{ id: 'hot', character: 'author', kind: 'post', at: 1_000, thread: 't' },
+    ...Array.from({ length: casters }, (_, i): InputAct => ({ id: `k${i}`, character: `m${i}`, kind: 'card', card: 'splat', target: 'hot', at: 1_100 + i, thread: 't' }))];
+  const reactions: InputReaction[] = Array.from({ length: players }, (_, i) => ({ act: 'hot', player: `p${i}`, character: `c${i}`, kind: kinds[i % 4]!, at: 2_000 + i }));
+  const run = (stays: boolean) => {
+    const input: SettlementInput = { window: { id: 'hot', from: 0, to: 10_000_000 }, characters: stays ? characters : characters.map(({ id, player, classes }) => ({ id, player, classes })), acts, reactions };
+    const start = performance.now();
+    const r = settle(input, instance);
+    return { ms: performance.now() - start, r };
+  };
+  const without = run(false);
+  const once = run(true);
+  console.log(`  settled ${casters} casts on ${players} reactions in ${Math.round(once.ms)} ms with a stay on each caster, ${Math.round(without.ms)} ms with none`);
+  assert.equal(once.r.entries.find((e) => e.character === 'm0' && e.reason === 'busy.drawn')!.amount, players - 100, 'each reads the post without the hundred it missed');
+  assert.ok(once.ms < 3 * without.ms + 1_000, `took ${Math.round(once.ms)} ms against ${Math.round(without.ms)} ms`);
+});
