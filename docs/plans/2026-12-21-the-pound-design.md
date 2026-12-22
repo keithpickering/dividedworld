@@ -190,16 +190,17 @@ through a partial index over open files.
 
 ## 7. Where it touches other work
 
-- **Loser Leaves Town** (`docs/plans/2026-12-21-loser-leaves-town-design.md`, section 5, on its design PR #2243). It
+- **Loser Leaves Town** (`docs/plans/2026-12-21-loser-leaves-town-design.md`, section 5, on main since #2243). It
   builds its SQL first; the Pound's PRs that hold SQL follow it.
   - Both re-declare `apply_settlement`, `place_cast`, `spring_facts`, `infract`, `reverse_card`, `seed_instance`,
     `card_kinds_problem`, `log_page`, `my_bans`, `my_infractions` and the constraints on `acts`. Each Pound task takes the
     newest text on main when it is built.
   - The card cannot be played on a mask waiting in the Pound. It is refused in plain words, since a waiting mask earns
-    nothing and would nearly always lose. That was the owner's answer.
+    nothing and would nearly always lose. That was the owner's answer. A copy set
+    face down does not spring on one either.
   - A mask already matched when it is given up is still decided, and any ban goes with it as baggage. Both sums are the
     character's, whoever held it.
-  - Its `my_duels` is one of the reads that follow a player's own stretch.
+  - Its `my_duels`, and the columns it adds to `my_bans`, are among the reads that follow a player's own stretch.
 - **PR #1978, one account per person** (expected first). Its migrations are 0504 and 0505.
   - `flag_vote_feeding` reads the author as the owner now. It must ask who held the mask when the post was made, or a
     new adopter is flagged for votes the old player drew. The plan's Task 4 changes it, and does so whichever lands first.

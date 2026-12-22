@@ -11,8 +11,8 @@ Flags: the-pound
 
 **The order.** The longest chain is 2, 3, 4, 6, 7, 8, 9, 12, 13, 14, 16.
 
-Loser Leaves Town (`docs/plans/2026-12-21-loser-leaves-town-plan.md`, on its design PR #2243) builds its SQL first, its
-PRs 2 to 8. Every PR here that holds a migration follows them: 1, 2, 3, 4, 6, 7, 8, 9, 11 and 16.
+Loser Leaves Town (`docs/plans/2026-12-21-loser-leaves-town-plan.md`, on main since #2243) builds its SQL first, its
+PRs 2 to 8 (migrations 0507 to 0513). Every PR here that holds a migration follows them: 1, 2, 3, 4, 6, 7, 8, 9, 11 and 16.
 
 - **PRs 5 and 10 touch no SQL and follow nothing**, so they can be built at once, before Loser Leaves Town finishes.
 - PRs 12, 13, 14 and 15 touch no SQL either, but each follows PR 9, so they come after it all the same.
@@ -211,7 +211,9 @@ Each of these takes `stretches_of(auth.uid())` in place of `c.owner = auth.uid()
 `my_characters`, `my_wardrobe`, `pending_turns` and `characters`' `own` policy stay on the owner now. `log_page` reads
 these views, and also adds the names of masks its caller once held to `people`. An infraction or a ban still in force on
 a mask is public, and the adopter's screens read it as every reader does. A duel's row is read by the settlement's
-`applied_at`, the time its ban is written, so `my_duels` and `my_bans` always show one duel to the same player. `my_reports_left` lists the masks
+`applied_at`, the time its ban is written, so `my_duels` and `my_bans` always show one duel to the same player.
+The columns Loser Leaves Town adds to `my_bans` (`play`, `card`, `against`, `against_name`, `own_amount`, `against_amount`)
+are kept, and follow their row. `my_reports_left` lists the masks
 the caller holds now, and counts only the reports made in the caller's own stretch: a count that included the old
 player's would tell the adopter how many they made that day. `open_report` (Task 4) counts the same way, so they agree.
 
@@ -409,7 +411,10 @@ plain case for each new kind, where the type check asks for one), `instances/div
   not read as retired by `wash_surface` and the other wash paths.
 - `retire_character` on a waiting mask writes the leave `retired`.
 - Loser Leaves Town: `place_cast` starts from its text and gains the refusal in the Spec, after its row "`B` is `A`"; the
-  constraints on `acts` list both plans' kinds and payloads. Nothing else of a duel reads waiting.
+  constraints on `acts` list both plans' kinds and payloads. A copy
+  set face down never springs on a waiting mask: a waiting mask cannot quote, since its posts are refused, and
+  `spring_facts` also reads the quoting character's waiting beside the setter's, for every back whatever card it holds, so
+  the time a quote takes says nothing of what is under it. The builder's own test asks `spring_facts` directly.
   The builder's own test gives up a mask already in a duel, settles it, and finds the ban on the mask, then on its adopter's
   once Task 8 lands. The pack's two duel cases, here and in Task 3, run only where Loser Leaves Town's schema is: the PR says
   they ran.
@@ -446,7 +451,7 @@ While a mask waits:
 - a post, a card, a reaction or a Turn through it is refused: "that character is in the Pound; you can take it back from
   My characters";
 - its player can make a new character in its slot;
-- a trap it set springs nothing, and springs again once it is taken back, if it has not ended;
+- a trap it set springs nothing, and springs again once it is taken back, if it has not ended; and no trap springs on it;
 - it is listed in no presence box, and suggested by no mention;
 - a card whose kind has a `duel` (Loser Leaves Town), played on it, is refused with `22023`, the hint `kayfabb.refusal` and
   the words "<name> is waiting in the Pound and earns no Aura, so it cannot be in <card>", `<name>` being the mask's and
