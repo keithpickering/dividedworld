@@ -15,7 +15,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
+import mannequin  # noqa: E402
 import place  # noqa: E402
+
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gear'))
+import rig  # noqa: E402
 
 SIZE = 1.0          # the crown's size: its bottom radius, and more than its height
 BOTTOM, TOP, HEIGHT = 1.0, 0.7, 0.9
@@ -111,6 +115,184 @@ def expected_hit(around, up):
 
 def near(a, b, limit=0.005):
     return (a - b).length < limit
+
+
+def cube(name='crown', size=2.0):
+    h = size / 2
+    v = [(x, y, z) for x in (-h, h) for y in (-h, h) for z in (-h, h)]
+    f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    return mesh(name, v, f)
+
+
+def round_after(setup):
+    """A rivet placed on a bare cube, which `setup` then rounds in a way only a render shows."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    c = cube()
+    update()
+    r = place.on(rivet(), c, 0, 0.5)
+    update()
+    setup(c)
+    update()
+    return c, r
+
+
+def subsurf(ob, **set_):
+    m = ob.modifiers.new('Round', 'SUBSURF')
+    m.levels, m.render_levels = 0, 3
+    for k, v in set_.items():
+        setattr(m, k, v)
+    return m
+
+
+def state(ob):
+    return (ob.hide_viewport, ob.hide_get(), [(m.show_viewport, m.levels, m.render_levels) for m in ob.modifiers],
+            sorted(c.name for c in ob.users_collection))
+
+
+def aside(ob):
+    """Put `ob` in a collection of its own that the view layer excludes."""
+    c = bpy.data.collections.new('aside')
+    bpy.context.scene.collection.children.link(c)
+    c.objects.link(ob)
+    bpy.context.scene.collection.objects.unlink(ob)
+    bpy.context.view_layer.layer_collection.children['aside'].exclude = True
+
+
+def as_rendered():
+    """What the guard and the rig's size judge is what renders, whatever the viewport shows."""
+    for name, setup in (
+            ('Subsurf levels', subsurf),
+            ('a modifier hidden in the viewport', lambda c: subsurf(c, levels=3, show_viewport=False)),
+            ('a surface hidden in the viewport', lambda c: (subsurf(c, levels=3), setattr(c, 'hide_viewport', True))),
+            ('a surface hidden with the eye', lambda c: (subsurf(c), c.hide_set(True))),
+            ('a surface in an excluded collection', lambda c: (subsurf(c), aside(c)))):
+        c, r = round_after(setup)
+        before = state(c)
+        case(f'the guard sees what renders: {name}', refused(place.check([r], 2.0), 'rivet', 'crown'),
+             str(place.check([r], 2.0)))
+        case(f'and leaves the scene as it was: {name}', state(c) == before, f'{before} {state(c)}')
+
+        c, _ = round_after(setup)
+        r = place.on(rivet('second'), c, 0, 0.5)
+        update()
+        # The rounded cube's face, at the middle of its side, is well inside the bare cube's.
+        case(f'a part is placed on what renders: {name}', r.matrix_world.translation.x < 0.9 and place.check([r], 2.0) == [],
+             f'{r.matrix_world.translation} {place.check([r], 2.0)}')
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    c = cube()
+    plain = rig.item_size([c])
+    subsurf(c)
+    update()
+    round_ = rig.item_size([c])
+    case("the item's size is that of what renders", round_ < 0.9 * plain, f'{plain} {round_}')
+
+    profile = mesh('turned', [(1, 0, 0), (1, 0, 1)], [])
+    profile.data.from_pydata([], [(0, 1)], [])
+    screw = profile.modifiers.new('Turn', 'SCREW')
+    screw.screw_offset, screw.steps, screw.render_steps = 0.0, 4, 64
+    update()
+    r = place.on(rivet(), profile, 45, 0.5)
+    update()
+    case("a Screw's render steps are what is placed on", r.matrix_world.translation.xy.length > 0.99,
+         str(r.matrix_world.translation))
+
+    cu = bpy.data.curves.new('ring', 'CURVE')
+    cu.dimensions, cu.bevel_depth, cu.resolution_u, cu.render_resolution_u = '3D', 0.05, 1, 24
+    sp = cu.splines.new('BEZIER')
+    sp.bezier_points.add(1)
+    for pt, co in zip(sp.bezier_points, ((0, -1, 0), (0, 1, 0))):
+        pt.co, pt.handle_left, pt.handle_right = co, Vector(co) + Vector((1.5, 0, 0)), Vector(co) + Vector((1.5, 0, 0))
+    ring = link(bpy.data.objects.new('ring', cu))
+    update()
+    sized = rig.item_size([ring])
+    cu.resolution_u = 24
+    update()
+    case("a curve's render resolution is what is sized", abs(rig.item_size([ring]) - sized) < 1e-5 and sized > 1.1,
+         f'{sized} {rig.item_size([ring])}')
+
+    c = cube('broken')
+    c.hide_viewport = True
+    subsurf(c)
+    try:
+        with rig.as_rendered():
+            raise KeyError('boom')
+    except KeyError:
+        pass
+    case('an exception inside leaves the scene as it was', state(c) == (True, False, [(True, 0, 3)], ['Scene Collection']),
+         str(state(c)))
+
+
+def mirrored():
+    for scale in ((1.0, -1.0, 1.0), (-1.0, 1.0, 1.0), (1.0, 1.0, -0.5), (-1.0, -1.0, -1.0)):
+        for parented in (False, True):
+            crown = fresh()
+            r = rivet()
+            if parented:
+                r.parent = link(bpy.data.objects.new('holder', None))
+            r.scale = scale
+            update()
+            place.on(r, crown, 90, 0.7)
+            update()
+            name = f'a part scaled {scale}{" under a parent" if parented else ""}'
+            point, normal = expected_hit(90, 0.7)
+            # The rivet's apex is its modeled outward side, at +Z of its mesh.
+            apex = r.matrix_world @ r.data.vertices[4].co
+            case(f'{name} faces out', (apex - point).dot(normal) > 0.5 * abs(scale[2]) * 0.025
+                 and near(r.matrix_world.translation, point), f'{apex} {point} {normal}')
+            case(f'{name} keeps its signed scale', near(r.scale, Vector(scale), 1e-5), str(tuple(r.scale)))
+            case(f'{name} passes', place.check([r], SIZE) == [], str(place.check([r], SIZE)))
+
+
+def ties():
+    """A part placed where flat faces meet is judged against any of them."""
+    refusals, tried = [], 0
+    for build, arounds, ups in (
+            (lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1), range(0, 360, 18), (0.5, 0.2764, 0.7236)),
+            (lambda: bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2), range(0, 360, 18), (0.5, 0.2, 0.8)),
+            (lambda: bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4), range(0, 360, 45), (0.5, 0.8536, 0.3)),
+            (lambda: bpy.ops.mesh.primitive_cylinder_add(vertices=8), range(0, 360, 45), (0.5, 0.25))):
+        for around in arounds:
+            for up in ups:
+                for offset in (0.0, 0.05):
+                    bpy.ops.wm.read_factory_settings(use_empty=True)
+                    build()
+                    crown = bpy.context.object
+                    crown.name = 'crown'
+                    r = place.on(rivet(), crown, around, up, offset=offset)
+                    update()
+                    tried += 1
+                    found = place.check([r], 2.0)
+                    if found:
+                        refusals.append((len(crown.data.polygons), around, up, offset, found[0]))
+    case('a part just placed on a flat-shaded edge or vertex passes', not refusals,
+         f'{len(refusals)} of {tried}: {refusals[:2]}')
+
+    for around, what in ((0.0, 'a face'), (45.0, 'an edge')):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8)
+        crown = bpy.context.object
+        crown.name = 'crown'
+        r = place.on(rivet(), crown, around + (22.5 if what == 'a face' else 0.0), 0.5)
+        update()
+        at = r.matrix_world.translation.copy()
+        r.matrix_world = Matrix.Translation(at) @ Matrix.Rotation(math.radians(70), 4, 'Z') @ Matrix.Translation(-at) @ r.matrix_world
+        update()
+        case(f'a part on {what}, turned far from every face there, is still refused',
+             refused(place.check([r], 2.0), 'rivet', 'degrees'), str(place.check([r], 2.0)))
+
+
+def mannequin_wrap():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    head = mannequin.build()
+    for surface in (head.head, head.neck):
+        lb = label(f'on-{surface.name}')
+        try:
+            place.on(lb, surface, 0, 0.5, wrap=True)
+            case(f"wrap onto the mannequin's {surface.name} is refused when placing", False, 'no error')
+        except ValueError as e:
+            case(f"wrap onto the mannequin's {surface.name} is refused when placing",
+                 'mannequin' in str(e) and 'returns' in str(e) and not lb.modifiers, str(e))
 
 
 def main():
@@ -246,6 +428,11 @@ def main():
             case(f'a ray that misses (up={up}) raises, naming the surface', 'crown' in str(e), str(e))
 
     case('an object with no recorded surface is no problem', place.check([crown], SIZE) == [])
+
+    as_rendered()
+    mirrored()
+    ties()
+    mannequin_wrap()
 
     print(f'{len(FAILED)} failed' if FAILED else 'all passed')
     sys.exit(1 if FAILED else 0)

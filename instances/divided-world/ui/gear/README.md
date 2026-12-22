@@ -29,7 +29,9 @@ cap where the player put it.
 
 Everything here runs on Blender 5.3. To model or tweak by hand, install Blender 5.3; a model saved by it does not open in
 an older one. To build and render without the application, `../gear-kit/setup.sh` makes a Python environment with
-Blender as a module (`bpy==5.3.0`, with pillow and numpy) in a directory outside the repository, and prints its python:
+Blender as a module (`bpy==5.3.0`, with pillow and numpy) in a directory outside the repository, and prints its python.
+`bpy` 5.3.0 needs Python 3.13: the script uses `python3` where that is 3.13, else `python3.13`, and stops where neither
+is:
 
 ```
 py=$(sh instances/divided-world/ui/gear-kit/setup.sh <directory> | tail -n 1)
@@ -180,11 +182,15 @@ item's size. Move or delete it by hand if a picture needs it.
 the front toward +Y, and `up`, a fraction of the way from the surface's lowest point to its highest. It casts a ray from
 outside, puts the part's origin where it hits (plus `offset` along the normal), turns the part's +Z to the normal and its
 +Y upward, and keeps its scale. So model a part about its own origin with +Z as its outward side. `wrap=True` bends a
-flat detail (a label, a patch) onto the surface with a Shrinkwrap; give it enough vertices to bend.
+flat detail (a label, a patch) onto the surface with a Shrinkwrap; give it enough vertices to bend. The surface must
+be one the family returns, so `wrap` onto the mannequin's head or neck is refused. A mirrored part (a negative scale)
+stays mirrored, with its +Z still outward.
 
 The builder runs `place.check` before it writes: a part more than 0.5% of the item's size from its surface, or more than
-5 degrees off its normal, stops the build, which names the part. It reads the surface with all its modifiers, so a
-surface moved or changed after a part was placed on it is caught. `../gear-kit/test_place.py` is that guard's test
+5 degrees off its normal, stops the build, which names the part. Where flat faces meet, the normal of any of them will
+do. It reads the surface as it renders, with all its modifiers at their render settings, whatever the viewport shows, so
+a surface moved or changed after a part was placed on it is caught. (The one thing it can't reach is a Geometry Nodes
+"Is Viewport" switch.) `../gear-kit/test_place.py` is that guard's test
 (`"$py" -I test_place.py`).
 
 The builder runs that guard over what it is about to save, so a part placed on an object the family did not return stops
@@ -201,7 +207,9 @@ and takes no later change of its family.
 
 To tweak an item: open its `model.blend` in Blender 5.3 from the pull request's branch, change it, save, and push it to
 the same branch (or hand it to the session to commit). Then render it again, with the rig, and commit the pictures with
-it. To throw a tweak away and build from the spec again, run the builder with `--force`.
+it. To throw a tweak away and build from the spec again: for a family item, run the builder with `--force`. A `dress`
+item is built from its own `model.blend`, so `--force` keeps a change to its geometry; restore the earlier `model.blend`
+from git first (`git checkout <commit> -- <item folder>/model.blend`), then build.
 
 ## Color variants
 

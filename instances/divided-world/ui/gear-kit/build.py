@@ -40,7 +40,7 @@ import bpy  # noqa: E402
 import mannequin  # noqa: E402
 import materials  # noqa: E402
 import place  # noqa: E402
-from rig import item_size  # noqa: E402  the size the rig will measure, not a copy of its rule
+from rig import as_rendered, item_size  # noqa: E402  the size the rig will measure, not a copy of its rule
 
 KEY = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
 FAMILY = re.compile(r'[a-z0-9]+([_-][a-z0-9]+)*')
@@ -146,24 +146,14 @@ def as_meshes(key, objects):
 
 def as_mesh(key, ob):
     """Put a mesh object in the place of one curve or text. It is evaluated as data, not through an operator, which a
-    hidden, unselectable or excluded object refuses; so it is shown for the while, and hidden again after."""
-    scene, name = bpy.context.scene, ob.name
-    lent = name not in scene.collection.objects         # its own collection may be hidden or excluded
-    if lent:
-        scene.collection.objects.link(ob)
-    bpy.context.view_layer.update()
-    eye, hidden = ob.hide_get(), ob.hide_viewport
-    ob.hide_viewport = False
-    ob.hide_set(False)
-    for m in ob.modifiers:
-        m.show_viewport = m.show_render                 # what renders is what is saved
-    bpy.context.view_layer.update()
-    graph = bpy.context.evaluated_depsgraph_get()
-    mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+    hidden, unselectable or excluded object refuses, and as it renders, so what renders is what is saved."""
+    name, eye = ob.name, ob.hide_get()
+    with as_rendered():
+        graph = bpy.context.evaluated_depsgraph_get()
+        mesh = bpy.data.meshes.new_from_object(ob.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
     if mesh is None or not mesh.polygons:
         sys.exit(f'{key}: {name} is a {ob.type.lower()} that makes no faces, so it can\'t be saved as a mesh (a curve '
                  f'needs a bevel or an extrude, a text some text)')
-    ob.hide_viewport = hidden
 
     new = bpy.data.objects.new(name, mesh)
     for prop in KEPT:
@@ -183,9 +173,8 @@ def as_mesh(key, ob):
         bpy.data.curves.remove(data)
     new.name = mesh.name = name
     bpy.context.view_layer.update()
-    new.hide_set(eye)
-    if lent:
-        scene.collection.objects.unlink(new)
+    if eye:
+        new.hide_set(True)
 
 
 def pointed_at(ob, parent=True):

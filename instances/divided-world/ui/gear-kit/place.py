@@ -2,8 +2,8 @@
 
 `on` casts a ray at a named surface from outside and sets a part where it hits, turned to the surface's normal, and
 records on the part where that was. `check` is the guard the builder runs before it writes a model: each recorded part
-must still touch its surface and stand along its normal. Both read the surface as Blender evaluates it, with every
-modifier, so a surface changed after a part was placed on it is judged as it is now.
+must still touch its surface and stand along its normal. Both read the surface as it renders (the rig's `as_rendered`:
+every modifier at its render settings, whatever the viewport shows), so a surface changed after a part was placed on it is judged as it is now.
 
 The frame is the families': the front is +X, +Z is up, and `around` goes from +X toward +Y. The vertical axis of a
 surface is the world's vertical line through the middle of its evaluated bounds (a lathed surface's own axis).
@@ -12,21 +12,28 @@ On a part: `on_surface` (the surface's name), `on_point` and `on_normal` (the hi
 surface's own space, so they travel with it), `on_offset`, and `on_flipped` (1 where the surface's faces point inward).
 """
 import math
+import os
+import sys
 
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gear'))
+
+import mannequin  # noqa: E402
+from rig import as_rendered  # noqa: E402  what renders is what is placed on and checked
+
 CONTACT = 0.005         # of the item's size: how far a part's contact may be from its surface
 TILT = 5.0              # degrees: how far its +Z may be from the surface's normal
 MANNEQUIN = 'mannequin:'  # a record's surface that is the mannequin's, which no model holds
 LIFT = 0.003            # of the surface's height: how far a wrapped detail stands off it, so the two do not fight
+TIE = 1e-4              # of the item's size: faces this near to as near as the nearest all meet at the contact
 
 
 def _evaluated(surface):
-    """The surface's evaluated mesh in world space: vertices, faces (as vertex indices), face normals, vertex normals
+    """The surface's evaluated mesh in world space, to be called inside `as_rendered`: vertices, faces (as vertex indices), face normals, vertex normals
     (empty on a flat face)."""
-    bpy.context.view_layer.update()
     ev = surface.evaluated_get(bpy.context.evaluated_depsgraph_get())
     me = ev.to_mesh()
     m = surface.matrix_world
@@ -52,11 +59,49 @@ def _normal_at(point, index, verts, faces, normals, corners):
     return total.normalized()
 
 
+def _set_mirrored(part, at, turn, size):
+    """Set a mirrored part at `at` in the frame `turn`, `size` its scale in the world, facing out and still mirrored, its
+    own signed scale kept. Blender's matrix setter folds a mirroring into a negative scale on every axis, which turns the
+    part's +Z inward, so the channels are set apart here."""
+    own = part.scale.copy()
+    signs = [math.copysign(1.0, s) for s in own]
+    if part.matrix_world.determinant() * own.x * own.y * own.z < 0:        # a parent mirrors it too
+        signs[1] = -signs[1]
+    if signs[2] < 0:                                            # its +Z is mirrored: half a turn about its own +Y
+        turn = turn @ Matrix.Diagonal((-1.0, 1.0, -1.0, 1.0))
+    world = Matrix.Translation(at) @ turn @ Matrix.Diagonal((*(abs(s) * n for s, n in zip(size, signs)), 1.0))
+    part.matrix_world = world                                   # for the location
+    bpy.context.view_layer.update()
+    part.scale = own
+    basis = (part.matrix_parent_inverse.inverted_safe() @ part.parent.matrix_world.inverted_safe() @ world
+             if part.parent else world).to_3x3()
+    rotation = basis @ Matrix.Diagonal([1.0 / (s * d) for s, d in zip(own, part.delta_scale)])
+    if part.rotation_mode == 'QUATERNION':
+        part.rotation_quaternion = part.delta_rotation_quaternion.inverted() @ rotation.to_quaternion()
+        return
+    rotation = part.delta_rotation_euler.to_matrix().inverted() @ rotation
+    if part.rotation_mode == 'AXIS_ANGLE':
+        axis, angle = rotation.to_quaternion().to_axis_angle()
+        part.rotation_axis_angle = (angle, *axis)
+    else:
+        part.rotation_euler = rotation.to_euler(part.rotation_mode)
+
+
 def on(part, surface, around, up, offset=0.0, wrap=False):
     """Set `part` on `surface` at `around` degrees from the front and `up`, a fraction of the way from the surface's
     lowest point to its highest: its origin at the hit plus `offset` along the normal, its +Z the normal and its +Y
     as near the world's +Z as that allows. Its scale is kept. `wrap` adds a Shrinkwrap so a flat detail bends with the
-    surface (the part must be a mesh with vertices enough to bend). Raises ValueError where the ray misses."""
+    surface (the part must be a mesh with vertices enough to bend), which must be one the model keeps, so never the
+    mannequin's. A mirrored part (a negative scale) stays mirrored, its +Z still outward. Raises ValueError where the
+    ray misses."""
+    if wrap and surface in mannequin.made():
+        raise ValueError(f'{part.name}: wrap needs a surface the family returns, and {surface.name} is the '
+                         f'mannequin\'s, which the model does not hold; place it there without wrap')
+    with as_rendered():
+        return _on(part, surface, around, up, offset, wrap)
+
+
+def _on(part, surface, around, up, offset, wrap):
     if wrap and part.type != 'MESH':
         raise ValueError(f'{part.name}: wrap needs a mesh, so convert this {part.type.lower()} first')
     verts, faces, normals, corners = _evaluated(surface)
@@ -86,7 +131,11 @@ def on(part, surface, around, up, offset=0.0, wrap=False):
     bpy.context.view_layer.update()
     scale = part.matrix_world.to_scale()
     turn = Matrix((x, y, z)).transposed().to_4x4()
-    part.matrix_world = Matrix.Translation(hit + normal * offset) @ turn @ Matrix.Diagonal((*scale, 1.0))
+    at = hit + normal * offset
+    if min(part.scale) < 0 or part.matrix_world.determinant() < 0:
+        _set_mirrored(part, at, turn, scale)
+    else:
+        part.matrix_world = Matrix.Translation(at) @ turn @ Matrix.Diagonal((*scale, 1.0))
 
     back = surface.matrix_world.inverted()
     part['on_surface'] = surface.name
@@ -120,7 +169,13 @@ def check(objects, size):
     """One problem for each recorded part among `objects` that is off its surface; `size` is the item's, as the rig
     measures it. A part is off where its contact point (its origin, less its offset along its own +Z) is more than
     `CONTACT` of the size from the surface, or its +Z more than `TILT` degrees from the normal there. Only faces that
-    look the way the recorded normal did count, so a part sunk through a thin shell is not passed by its inner face."""
+    look the way the recorded normal did count, so a part sunk through a thin shell is not passed by its inner face.
+    Where faces meet (an edge or a corner of a flat-shaded surface) the part may stand along any of them."""
+    with as_rendered():
+        return _check(objects, size)
+
+
+def _check(objects, size):
     problems = []
     surfaces = {}
     for part in objects:
@@ -139,17 +194,18 @@ def check(objects, size):
             corners = [[-n for n in c] for c in corners]
         was = surface.matrix_world.to_3x3().inverted_safe().transposed() @ Vector(part['on_normal'])
         was.normalize()
-        facing = [i for i, n in enumerate(normals) if n.dot(was) > 0]
+        facing = [i for i, n in enumerate(normals) if n.dot(was) > 1e-4]       # a face at right angles does not
         matrix = part.matrix_world
         z = (matrix.to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
         contact = matrix.translation - z * part.get('on_offset', 0.0)
-        found = BVHTree.FromPolygons(verts, [faces[i] for i in facing]).find_nearest(contact) if facing else None
+        tree = BVHTree.FromPolygons(verts, [faces[i] for i in facing]) if facing else None
+        found = tree.find_nearest(contact) if tree else None
         if found is None or found[0] is None:
             problems.append(f'{part.name}: {name} has no face left on the side the part was placed on')
             continue
-        point, _, index, distance = found
-        index = facing[index]
-        tilt = math.degrees(z.angle(_normal_at(point, index, verts, faces, normals, corners)))
+        distance = found[3]
+        tilt = min(math.degrees(z.angle(_normal_at(point, facing[i], verts, faces, normals, corners)))
+                   for point, _, i, _ in [found, *tree.find_nearest_range(contact, distance + TIE * size)])
         if distance > CONTACT * size or tilt > TILT:
             problems.append(f'{part.name}: off {name} by {100 * distance / size:.1f}% of the item\'s size '
                             f'(at most {100 * CONTACT:g}%) and {tilt:.1f} degrees from its normal (at most {TILT:g})')

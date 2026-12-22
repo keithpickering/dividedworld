@@ -29,7 +29,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import mannequin  # noqa: E402
-from rig import CAMERA, PITCH, SIZE0, WORLD_GRAY, YAWS, item_size  # noqa: E402
+from rig import CAMERA, PITCH, SIZE0, WORLD_GRAY, YAWS, as_rendered, item_size  # noqa: E402
 
 TILE, GAP, ACROSS = 380, 15, 3
 WIDTH = ACROSS * TILE + (ACROSS + 1) * GAP
@@ -78,26 +78,27 @@ def seen_width(item):
     turn = Matrix.Rotation(math.radians(YAWS[item.default]), 3, 'Z')
     eye = turn.inverted() @ Vector((far, 0.0, 0.0))                      # the camera, in the model's frame
 
-    graph = bpy.context.evaluated_depsgraph_get()
+    with as_rendered():
+        graph = bpy.context.evaluated_depsgraph_get()
 
-    def geometry(ob):
-        ev = ob.evaluated_get(graph)
-        me = ev.to_mesh()
-        verts = [ev.matrix_world @ v.co - pivot for v in me.vertices]
-        faces = [tuple(p.vertices) for p in me.polygons]
-        ev.to_mesh_clear()
-        return verts, faces
+        def geometry(ob):
+            ev = ob.evaluated_get(graph)
+            me = ev.to_mesh()
+            verts = [ev.matrix_world @ v.co - pivot for v in me.vertices]
+            faces = [tuple(p.vertices) for p in me.polygons]
+            ev.to_mesh_clear()
+            return verts, faces
 
-    wearer = scene.objects.get('wearer')
-    mask = BVHTree.FromPolygons(*geometry(wearer)) if wearer else None
-    across = []
-    for part in parts:
-        for v in geometry(part)[0]:
-            ray = eye - v
-            if mask and mask.ray_cast(v, ray.normalized(), ray.length)[0] is not None:
-                continue                                                 # behind the head: cut out of the picture
-            p = turn @ v
-            across.append(p.y * far / (far - p.x))
+        wearer = scene.objects.get('wearer')
+        mask = BVHTree.FromPolygons(*geometry(wearer)) if wearer else None
+        across = []
+        for part in parts:
+            for v in geometry(part)[0]:
+                ray = eye - v
+                if mask and mask.ray_cast(v, ray.normalized(), ray.length)[0] is not None:
+                    continue                                                 # behind the head: cut out of the picture
+                p = turn @ v
+                across.append(p.y * far / (far - p.x))
     return max(across) - min(across), pivot.z
 
 

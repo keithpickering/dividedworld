@@ -5,6 +5,7 @@
 Prints PASS or FAIL for each case and exits 1 on a failure. Each case writes a small family and spec into a throwaway
 copy of the kit and the rig, builds it there, and reads the saved model back. Nothing is written into ui/gear.
 """
+import hashlib
 import json
 import os
 import shutil
@@ -70,9 +71,41 @@ def build(key, body, worn=None):
     spec = {'family': key, 'views': ['front'], 'default': 'front', **({'worn': worn} if worn else {})}
     with open(os.path.join(folder, 'spec.json'), 'w') as f:
         json.dump(spec, f)
-    run = subprocess.run([sys.executable, '-I', os.path.join(TMP, 'gear-kit', 'build.py'), key],
-                         capture_output=True, text=True)
-    return run.returncode, run.stdout + run.stderr, os.path.join(folder, 'model.blend')
+    return (*run(key), os.path.join(folder, 'model.blend'))
+
+
+def run(key, *flags):
+    """Run the builder on the item as it stands: (exit code, output)."""
+    done = subprocess.run([sys.executable, '-I', os.path.join(TMP, 'gear-kit', 'build.py'), key, *flags],
+                          capture_output=True, text=True)
+    return done.returncode, done.stdout + done.stderr
+
+
+def held(key):
+    """Every file in the item's folder, by name."""
+    folder = os.path.join(TMP, 'gear', key)
+    found = {}
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name), 'rb') as f:
+            found[name] = f.read()
+    return found
+
+
+def put(key, name, data):
+    os.makedirs(os.path.join(TMP, 'gear', key), exist_ok=True)
+    with open(os.path.join(TMP, 'gear', key, name), 'wb') as f:
+        f.write(data)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def records(key):
+    """True where built.json is the record of the spec and model beside it."""
+    files = held(key)
+    wrote = json.loads(files['built.json'])
+    return wrote['model'] == sha(files['model.blend']) and wrote['spec'] == sha(files['spec.json'].replace(b'\r\n', b'\n'))
 
 
 def saved(model):
@@ -187,6 +220,105 @@ return [path, bar]
     case('a part that leans on a curve, which is saved as a mesh, stops the build', ok, out)
 
 
+def record():
+    code, out, _ = build('plain', "return [box('slab')]")
+    case('a plain family builds', code == 0, out[-400:])
+    files = held('plain')
+    want = {'spec': sha(files['spec.json']), 'model': sha(files['model.blend']), 'bpy': bpy.app.version_string}
+    case('built.json is exactly the spec hash, the model hash and the bpy version',
+         files['built.json'] == (json.dumps(want, indent=2) + '\n').encode(), files['built.json'].decode())
+    case('and the build leaves nothing else', sorted(files) == ['built.json', 'model.blend', 'spec.json'], str(sorted(files)))
+
+    lf = json.dumps({'family': 'plain', 'views': ['front'], 'default': 'front'}, indent=2).encode() + b'\n'
+    crlf = lf.replace(b'\n', b'\r\n')
+    put('plain', 'spec.json', crlf)
+    code, out = run('plain')
+    wrote = json.loads(held('plain')['built.json'])['spec']
+    case('a spec saved with CRLF hashes as its LF form', code == 0 and wrote == sha(lf) != sha(crlf), f'{wrote} {out[-300:]}')
+
+
+def tweaks():
+    build('tweaked', "return [box('slab')]")
+    put('tweaked', 'model.blend', held('tweaked')['model.blend'] + b'\0')     # Blender still opens it
+    before = held('tweaked')
+    code, out = run('tweaked')
+    case('a tweaked model is refused, naming the item and --force',
+         code != 0 and 'tweaked' in out and '--force' in out, out[-400:])
+    case('and nothing is written', held('tweaked') == before, str(sorted(held('tweaked'))))
+    code, out = run('tweaked', '--force')
+    case('--force builds over it', code == 0 and held('tweaked')['model.blend'] != before['model.blend']
+         and records('tweaked'), out[-400:])
+
+    for what, data in (('not JSON', b'{"spec": '), ('not an object', b'[]\n'), ('without the model hash', b'{}\n'),
+                       ('not UTF-8', b'\xff\xfe\x00')):
+        put('tweaked', 'built.json', data)
+        before = held('tweaked')
+        code, out = run('tweaked')
+        case(f'a built.json that is {what} is refused, and nothing is written',
+             code != 0 and '--force' in out and held('tweaked') == before, out[-400:])
+    code, out = run('tweaked', '--force')
+    case('--force writes a good record over a corrupt one', code == 0 and records('tweaked'), out[-400:])
+
+    os.remove(os.path.join(TMP, 'gear', 'tweaked', 'built.json'))
+    put('tweaked', 'model.blend', b'not a model')
+    code, out = run('tweaked')
+    case('with no built.json a family item is built anew', code == 0 and records('tweaked'), out[-400:])
+
+
+COLOR = (0.6, 0.05, 0.02)
+
+
+def source(key, **spec):
+    """A dress item as a hand would leave it: its own model, and a spec that dresses `slab`."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    mat = bpy.data.materials.new('paint')
+    if bpy.app.version < (5, 0, 0):
+        mat.use_nodes = True
+    shader = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    shader.inputs['Base Color'].default_value = (*COLOR, 1.0)
+    bpy.ops.mesh.primitive_cube_add(size=1.0)
+    bpy.context.object.name = 'slab'
+    bpy.context.object.data.materials.append(mat)
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new('pivot', None))
+    folder = os.path.join(TMP, 'gear', key)
+    os.makedirs(folder, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, 'model.blend'))
+    spec = {'dress': {'slab': 'plastic-gloss'}, 'views': ['front'], 'default': 'front', **spec}
+    put(key, 'spec.json', json.dumps(spec).encode())
+
+
+def color_of(key):
+    """The dressed slab's color and material."""
+    import materials
+    slab = saved(os.path.join(TMP, 'gear', key, 'model.blend'))['slab']
+    mat = slab.material_slots[0].material
+    return [round(c, 4) for c in materials.base_color(mat)[:3]], mat.name
+
+
+def dress():
+    source('dressed')
+    seen = []
+    for _ in range(2):
+        code, out = run('dressed')
+        seen.append(color_of('dressed') if code == 0 else out[-400:])
+    case('a dress build done twice keeps the base color',
+         seen == [([round(c, 4) for c in COLOR], 'plastic-gloss')] * 2, str(seen))
+
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(TMP, 'gear', 'dressed', 'model.blend'), load_ui=False)
+    bpy.data.objects['slab'].data.vertices[0].co.x -= 0.25
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(TMP, 'gear', 'dressed', 'model.blend'))
+    code, out = run('dressed', '--force')
+    least = min(v.co.x for v in saved(os.path.join(TMP, 'gear', 'dressed', 'model.blend'))['slab'].data.vertices)
+    case("--force on a dressed item keeps a hand's change of geometry", code == 0 and abs(least + 0.75) < 1e-6,
+         f'{least} {out[-300:]}')
+
+    source('unnamed', dress={'slab': 'plastic-gloss', 'ghost': 'plastic-gloss'})
+    before = held('unnamed')
+    code, out = run('unnamed')
+    case('a dress naming a missing object stops the build, naming it, and writes nothing',
+         code != 0 and 'ghost' in out and 'slab' in out and held('unnamed') == before, out[-400:])
+
+
 def gray():
     import sheet
     from rig import WORLD_GRAY
@@ -204,6 +336,9 @@ def main():
         guard()
         names()
         curves()
+        record()
+        tweaks()
+        dress()
         gray()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)

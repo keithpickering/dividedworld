@@ -55,8 +55,8 @@ cap from its brim; swinging camera and light together about the vertical axis th
 +X leaves the camera at (4.9214, 0, 0.7925) and the light at (3.5735, 0.4029, 6.6764): the cap is lit exactly as in
 `hat.blend`, and the brim faces the camera. The cap's size, `SIZE0`, is its farthest vertex from the vertical axis
 through the pivot (1.4175) or its height (0.9799), whichever is larger. An item's size is measured the same way from the
-model as appended (after any recolor), over the evaluated geometry of its meshes, curves and text that render, without
-`wearer`; distances scale with item size over `SIZE0` and the light's energy with its
+model as appended (after any recolor), over the evaluated geometry of its meshes, curves and text that render, as they
+render (`as_rendered`: render levels, not the viewport's), without `wearer`; distances scale with item size over `SIZE0` and the light's energy with its
 square, so every item is lit alike in proportion. The world is flat gray 0.154232 (hat.blend's), strength 1; the view
 transform is AgX, as in hat.blend; Eevee's other settings are Blender's defaults, which hat.blend also has.
 
@@ -65,6 +65,7 @@ are scaled by one factor so that the longest side of the largest view is 1024. `
 height and pivot (the pivot's pixel from the picture's top left corner, rounded to whole pixels).
 """
 import colorsys
+import contextlib
 import json
 import math
 import os
@@ -336,18 +337,68 @@ def recolor(objects, rig):
         sys.exit(f'recolor: the materials of {sorted(names)} hold no Color Ramp, so the variant would render as its base')
 
 
+@contextlib.contextmanager
+def as_rendered():
+    """While inside, the open file evaluates as this rig renders it, so that what is measured is what the pictures show,
+    whatever the viewport is set to: every object is shown, one in a hidden or excluded collection too (the rig appends
+    them all into the scene's own), and every modifier, subdivision level, Screw step, Ocean and curve resolution takes
+    its render setting, with no Simplify. Everything is put back on the way out. Not reachable from here: a Geometry
+    Nodes "Is Viewport" switch, which stays on the viewport's side."""
+    scene, view = bpy.context.scene, bpy.context.view_layer
+    undo = []   # run backwards
+
+    def lend(owner, attr, value):
+        old = getattr(owner, attr)
+        if old != value:
+            setattr(owner, attr, value)
+            undo.append(lambda: setattr(owner, attr, old))
+
+    try:
+        lend(scene.render, 'use_simplify', False)
+        objects = list(scene.objects)
+        for o in objects:
+            if o.name not in scene.collection.objects:
+                scene.collection.objects.link(o)
+                undo.append(lambda o=o: scene.collection.objects.unlink(o))
+        view.update()
+        for o in objects:
+            lend(o, 'hide_viewport', False)
+            if o.hide_get():
+                o.hide_set(False)
+                undo.append(lambda o=o: o.hide_set(True))
+            for m in o.modifiers:
+                lend(m, 'show_viewport', m.show_render)
+                if m.type in {'SUBSURF', 'MULTIRES'}:
+                    lend(m, 'levels', m.render_levels)
+                elif m.type == 'SCREW':
+                    lend(m, 'steps', m.render_steps)
+                elif m.type == 'OCEAN':
+                    lend(m, 'viewport_resolution', m.resolution)
+            if o.type in {'CURVE', 'FONT', 'SURFACE'}:
+                for axis in ('u', 'v'):
+                    if getattr(o.data, 'render_resolution_' + axis):    # 0 is "as the viewport"
+                        lend(o.data, 'resolution_' + axis, getattr(o.data, 'render_resolution_' + axis))
+        view.update()
+        yield
+    finally:
+        for step in reversed(undo):
+            step()
+        view.update()
+
+
 def item_size(objects, origin=(0, 0, 0)):
     """max(radius from the vertical axis through `origin`, height range) of the evaluated geometry of the
-    render-visible meshes, curves and text, leaving out the object named `wearer`."""
-    dg = bpy.context.evaluated_depsgraph_get()
+    render-visible meshes, curves and text, as they render, leaving out the object named `wearer`."""
     pts = []
-    for o in objects:
-        if o.type in {'MESH', 'CURVE', 'FONT'} and not o.hide_render and o.name != 'wearer':
-            e = o.evaluated_get(dg)
-            me = e.to_mesh()
-            if me is not None:
-                pts.extend(e.matrix_world @ v.co for v in me.vertices)
-                e.to_mesh_clear()
+    with as_rendered():
+        dg = bpy.context.evaluated_depsgraph_get()
+        for o in objects:
+            if o.type in {'MESH', 'CURVE', 'FONT'} and not o.hide_render and o.name != 'wearer':
+                e = o.evaluated_get(dg)
+                me = e.to_mesh()
+                if me is not None:
+                    pts.extend(e.matrix_world @ v.co for v in me.vertices)
+                    e.to_mesh_clear()
     if not pts:
         sys.exit('the item has no geometry to size: no mesh, curve or text that renders, besides wearer')
     p = np.array(pts) - np.array(origin, float)
