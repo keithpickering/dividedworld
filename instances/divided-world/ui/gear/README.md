@@ -285,5 +285,9 @@ the owner, who placed the sprig and redrew the berries; it ships all five views 
 default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right
 Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
-studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The other items
-are drawings until their models exist.
+studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. `mustache`
+and `shades` are drawings until their models exist.
+
+The party and novelty pieces (`party-cone`, `paper-crown`, `halo`, `devil-horns` and `antenna-headband`, with their
+colors) are built by `../gear-kit/families/party.py`. The cone and the halo sit above a hat's band line, so their pivot
+is at the cone's rim and the ring's own height: a pivot must be inside its picture.
