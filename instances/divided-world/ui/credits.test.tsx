@@ -105,6 +105,7 @@ describe('Divided World\'s credits', () => {
 
   /* credits.ts skips an art.json whose license names no URL, so without this a card on other terms is told to players as CC0 (#2291). */
   test('the credit that speaks for every card is true of every card\'s art.json, the card back\'s and the packs\'', () => {
+    expect(credits.filter((c) => c.work.includes('every card')), 'the claim this test holds the art to; reword both together').toHaveLength(1);
     const art = artLicenses();
     for (const file of ['cards/front-row/art.json', 'card-back/art.json', 'packs/booster/art.json']) expect(Object.keys(art)).toContain(file);
     expect(artFaults(credits, art)).toEqual([]);
