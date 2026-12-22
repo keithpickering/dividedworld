@@ -199,8 +199,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   /**
    * The cosmetics (the cosmetics design): a character wears up to twelve pieces, each reaching up to 0.4 of the portrait's width past an
    * edge; a postbit shows three trophies; a Random Event gets one chance per character in a 15-minute window and at most four in a rolling
-   * day, and is mostly a line, sometimes a found piece of gear, rarely a found card (about one event in thirty). An event's rarity is rolled
-   * after its outcome, by eventRarity, among the rarities that hold an event of that outcome; every event is common unless it says otherwise.
+   * day, and is mostly a line, now and then a found piece of gear or a found card, each about one event in twenty-five. An event's rarity is
+   * rolled after its outcome, by eventRarity, among the rarities that hold an event of that outcome; every event is common unless it says otherwise.
    * Starting points the season review replaces.
    */
   cosmetics: {
@@ -209,7 +209,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     events: {
       windowMinutes: 15,
       dayMost: 4,
-      outcomes: { line: 70, gear: 20, card: 3 },
+      outcomes: { line: 70, gear: 3, card: 3 },
       gearRarity: { common: 80, uncommon: 17, rare: 3 },
       cardRarity: { common: 80, uncommon: 17, rare: 3 },
       eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 },
@@ -230,8 +230,8 @@ export const defaults: Settings = deepFreeze<Settings>({
   demandCheckMinutes: 5,
   /** Forty demand checks a minute keeps the tick's one transaction short; an instance with more moves in force than that waits a little longer. */
   demandChecksPerTick: 40,
-  /** The meeting runs on the strong model, small lines on the light one; model ids as the claude-api skill listed them on 2026-10-31. */
-  modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
+  /** The meeting runs on the strong model, small lines on the light one; model ids as the claude-api skill listed them on 2026-12-21. */
+  modelTiers: { strong: 'claude-opus-5-6', steady: 'claude-sonnet-5-6', light: 'claude-haiku-5-5' },
   /** A starting point the season review replaces: a day is pivotal at twice the site's usual activity or the crowd's, a diary of a week, and entries that stay short. */
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   /** Presence (the staff design, section 2): five minutes listed after the last poll, fifteen names, a poll every 30 seconds. */

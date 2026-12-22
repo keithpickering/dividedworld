@@ -82,7 +82,10 @@ function Stage({ plays, post: act, settles }: { plays: ReturnType<typeof createP
 
 const animations: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn>; reframed: number }[] = [];
 let world: ReturnType<typeof buildWorld>;
-const kayfa = (): Kayfa => ({ api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {}, rowOrder: ['shutter', 'inner'] }, settings: instance.settings } as unknown as Kayfa);
+/** On: every card's art and the back have a picture with a smaller copy. */
+const copied = { on: false };
+const pictured = { canvas: '/a.webp', canvasSet: [{ src: '/b3.webp', width: 324 }] };
+const kayfa = (): Kayfa => ({ api: world, instance, ui: { ...(copied.on ? { cardBack: { mark: '/coin.svg', ...pictured } } : {}), cards: copied.on ? cards.map((c) => ({ ...c, art: { ...c.art, ...pictured } })) : cards, glass: testGlass, landing: landingUi, copy: {}, rowOrder: ['shutter', 'inner'] }, settings: instance.settings } as unknown as Kayfa);
 
 function mount(posts: Act[], store = createPlays(), settles: Settling = createSettling()) {
   const view = render(<KayfaProvider value={kayfa()}>{posts.map((p) => <Stage key={p.id} plays={store} post={p} settles={settles} />)}</KayfaProvider>);
@@ -107,6 +110,7 @@ beforeEach(() => {
   watched.areas = [];
   watched.answersAtOnce = false;
   feelOff.on = false;
+  copied.on = false;
   row.shut = [];
   animations.length = 0;
   world = buildWorld({}, instance);
@@ -469,6 +473,21 @@ describe('what a run draws, measured', () => {
     expect(card.style.left).toBe('164px');
     expect(card.style.top).toBe('33.5px');
     expect(card.style.getPropertyValue('--kb-pc-w')).toBe('126px');
+  });
+
+  test('the landing card\'s art is sized for the width it lands at, face and back', () => {
+    const canvasSet = [{ src: '/b3.webp', width: 324 }] as const;
+    copied.on = true;
+    for (const landed of [play('x1'), setFaceDown('x1')]) {
+      const { store, unmount } = mount([post('p1')]);
+      measured('p1');
+      frame('p1');
+      arrive(store, [landed]);
+      const img = document.querySelector('.kb-landing-card img.kb-postcard-art')!;
+      expect(img.getAttribute('sizes'), landed.kind).toBe('126px');
+      expect(img.getAttribute('srcset'), landed.kind).toContain(`${canvasSet[0].src} 324w`);
+      unmount();
+    }
   });
 
   test('the flood is a child of the row, one level under the card\'s layer', () => {
