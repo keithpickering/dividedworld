@@ -482,7 +482,7 @@ export type PickPlace =
   | { readonly kind: 'skip'; readonly why: string };
 
 /**
- * Where a pick posts: a thread start (the pick's thread-null stumble, or the day's top scorer, while the week has a thread left and the persona
+ * Where a pick posts: a thread start (the pick's thread-null stumble, or the day's thread-start pick (`startThread`: the top scorer that is not a re-aim), while the week has a thread left and the persona
  * has a voice that can give a title) is a spin of its Act where it has one, in the Act's thread and on its board; else a plain start on a beats board
  * (`beatsBoard`, null where the persona has none); else a reply in its trigger's thread. A thread on The System's board takes no reply, so a pick that
  * would reply there is skipped: a pick kept before spins were required reaches here as any other.
