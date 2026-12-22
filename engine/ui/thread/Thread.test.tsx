@@ -27,6 +27,8 @@ import { POST_INK } from '../shine/band.ts';
 import { cling, landAll, loose, makeFlakes } from '../shine/flakes.ts';
 import { probe } from '../shine/landing.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
+import { resetSound } from '../audio/sound.ts';
+import { boardClick } from '../audio/test-sound.ts';
 
 /* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
 vi.mock('../cards/Landing.tsx', () => ({ Landing: () => null }));
@@ -4164,5 +4166,22 @@ describe('the move band, the rest of its live path', () => {
     await screen.findByRole('article', { name: /^Post 2 /u });
     await waitFor(() => expect(within(strips()[0]!).getByRole('link', { name: /The move/u })).toHaveAttribute('href', threadHref(thread, 1, 1)));
     expect(strips()[0]!.querySelector('.kb-move-strip-line')).toBeEmptyDOMElement();
+  });
+});
+
+describe('the board\'s click on a post\'s actions', () => {
+  afterEach(() => resetSound());
+
+  test('Quote and Edit each click once, and still open what they open', async () => {
+    const click = boardClick();
+    const w = world(2);
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { ...click.world, path: `/t/${w.thread}` });
+    const mine = await screen.findByRole('article', { name: /^Post 2 /u });
+    await userEvent.click(await within(mine).findByRole('button', { name: 'Quote' }));
+    await waitFor(() => expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Your reply' }).value).toContain('[quote'));
+    expect(await click.heard()).toBe(1);
+    await userEvent.click(within(mine).getByRole('button', { name: 'Edit' }));
+    expect(await within(mine).findByRole('form', { name: /^Edit post/u })).toBeInTheDocument();
+    expect(await click.heard()).toBe(2);
   });
 });

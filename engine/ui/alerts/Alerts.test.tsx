@@ -97,6 +97,20 @@ describe('the page', () => {
     expect(link(rowWith('was quoted'), 'Go to the post')).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`);
   });
 
+  test('a tagged character\'s face comes from boot: with no boot, or one that does not hold the character, the tag is its words alone', async () => {
+    const w = world();
+    const boot = await w.fake.boot();
+    for (const given of [undefined, { ...boot, faces: boot.faces.filter((f) => f.id !== w.pipe) }]) {
+      const view = renderIn(w.fake, <LoadedAlerts />, { path: '/alerts', ...(given ? { boot: given } : {}) });
+      await screen.findByText('A settlement is in');
+      const tag = rowWith('was quoted').querySelector('.kb-alerts-who')!;
+      expect(tag.querySelector('.kb-list-face')).toBeNull();
+      expect(tag).toHaveTextContent(/^Pipewrench$/u);
+      expect(rowWith('A ruling').querySelector('.kb-alerts-who .kb-list-face') !== null).toBe(given !== undefined);
+      view.unmount();
+    }
+  });
+
   test('each row carries its character or whose it is, and its time in UTC as a time element', async () => {
     const w = world();
     await show(w);

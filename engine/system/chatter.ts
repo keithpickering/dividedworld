@@ -36,6 +36,7 @@ import { noteMost, type Memory } from './memory.ts';
 import type { PoolTrigger, PostingOffice } from './pool.ts';
 import { cutAtWord, type Rule, type Trim } from './validate.ts';
 import { feedLink } from './feed.ts';
+import { parse, type BbNode } from '../bbcode/parse.ts';
 import { cardWordsLine, diarySections, type DiaryRead } from './recap.ts';
 import { readLines, READ_WORDS, type ReadPost, type ThreadReadResult } from './read.ts';
 // judgment.ts imports this module back (cutAtSentence, the thread fit, memoryLines), and so does beats.ts (cutAtSentence), which meeting.ts imports, which this module imports: cycles, and safe, because each side uses the other only inside functions, never while its module loads.
@@ -508,6 +509,8 @@ export interface ChatterInput extends DiaryRead {
   readonly trigger: PoolTrigger | 'answered';
   /** The character the trigger is about (the flame, for `oldFlame`), named in the reason through `names`; null or absent for the rest. */
   readonly subject?: string | null;
+  /** The back-off re-aimed the pick at a player's post nobody answered (`PoolPick.reaimed`): its reason says so, in place of the trigger's. */
+  readonly reaimed?: boolean;
   /** Today's public record for the thread, or none. */
   readonly record?: PublicRecord | null;
   /** The Boss's word the latest meeting wrote for this persona, or none. `boss` is the name of the Boss who wrote it (absent: "the Boss"). Weighed, never acted on. */
@@ -542,6 +545,9 @@ const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
   hotOnBeat: 'a thread on one of your beats is among the hottest today',
 };
 
+/** Why a re-aimed pick is posting (the staff loop's design, section 2): it says to answer the player, whatever trigger chose the persona. */
+const REAIMED_REASON = 'someone spoke up in a thread the staff have been talking in, and nobody has answered them; you are replying to their post. Answer what they said. The staff\'s own back-and-forth above is not the subject';
+
 /** Whether the read marks a post this call answers (a hot pick's quoted post, a turn's replies): the hot reasons name it. */
 const answers = (i: ChatterInput): boolean => i.read !== null && i.read.answered.length > 0;
 
@@ -550,6 +556,7 @@ const answers = (i: ChatterInput): boolean => i.read !== null && i.read.answered
  * names it when the read has one, and `oldFlame` names the flame. A hot pick with no quote, or a flame with no name to give (a pick kept from before this, a character with no face), keeps the plain reason.
  */
 function reasonOf(i: ChatterInput, names: (id: string) => string): string {
+  if (i.reaimed) return REAIMED_REASON;
   if (answers(i) && i.trigger === 'oldFlame' && i.subject) return `${names(i.subject)}, a character you have strong feelings about, wrote one of today's hottest posts: the one you are replying to`;
   if (answers(i) && i.trigger === 'homeTurf') return 'a thread you made has gotten hot; you are replying to its most reacted post today';
   if (answers(i) && i.trigger === 'hotOnBeat') return 'a thread on one of your beats is among the hottest today; you are replying to its most reacted post';
@@ -695,7 +702,7 @@ export function chatterPrompt(i: ChatterInput): { readonly system: string; reado
       ...(i.pitch ? [] : [`Why you are posting: ${reasonOf(i, names)}.`]),
       wordsLine(i),
       ...roomLine(i),
-      'You cannot know who is behind any character; do not guess aloud at who owns a mask.',
+      'You cannot know who is playing any character; do not guess aloud at who plays one.',
       ...(i.pitch ? [] : i.startThread
         ? [`You are ${i.spinning ? 'spinning a new thread off the post shown below' : 'starting a thread'}. Give it a title, one line of at most ${l.titleMaxLength} characters.`]
         : ['This is a reply; give no title.']),
@@ -935,4 +942,32 @@ export function sourceLine(template: string | undefined, url: string | null | un
   if (link === null) return null;
   const line = template.replace('{url}', () => link);
   return line.length > SOURCE_LINE_MOST ? null : line;
+}
+
+/**
+ * The body of a pitched thread's opening post: the persona's words, a blank line, and the board's source line (#2208, F7). A tag the words
+ * leave open (the model's own, or one the cut at a sentence parted from its closer) would run on to the end of the post and take the line with
+ * it: a `[url=...]` makes the line a link somewhere else, a `[quote]` puts it in the quote. So the tags the board's own parser finds open at the end
+ * of the words are closed there, innermost first, each only where it changes nothing about how the words read, so none of them is lost. The finished body is then
+ * parsed as the board will: it must read as the words and then the line, each as it reads apart, so the line and its link are the post's last
+ * top-level words, and the body must fit `most`, the board's
+ * limit on a post. Where either fails (the closers have no room, or the line would still be taken) the words go alone, whole, as a post with no
+ * room for a line has none.
+ */
+export function withSourceLine(words: string, line: string, most: number): string {
+  const unclosed: string[] = [];
+  const read = JSON.stringify(parse(words, undefined, undefined, undefined, unclosed));
+  // A closer is written only where the words read the same with it: one the parser would show as text (a `[url]` whose contents are no address has no real closer) is left out.
+  let closed = words;
+  for (const name of unclosed) if (JSON.stringify(parse(`${closed}[/${name}]`)) === read) closed += `[/${name}]`;
+  const body = `${closed}\n\n${line}`;
+  if (body.length > most) return words;
+  // The words' own nodes, then the line's as it reads after a blank line; text that meets text is one node, as the parser would have it.
+  const apart: BbNode[] = [];
+  for (const node of [...parse(closed), ...parse(`\n\n${line}`)]) {
+    const last = apart.at(-1);
+    if (last?.type === 'text' && node.type === 'text') apart[apart.length - 1] = { type: 'text', text: last.text + node.text };
+    else apart.push(node);
+  }
+  return JSON.stringify(parse(body)) === JSON.stringify(apart) ? body : words;
 }

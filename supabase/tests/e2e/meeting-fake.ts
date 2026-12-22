@@ -1,7 +1,7 @@
 /**
  * What the e2e files' fake model needs to read a request the way the real adapter writes it (`system` and each message's content
  * as plain strings), and to answer the meeting's calls (MEETING_PARTS in engine/system/meeting.ts). The meeting is
- * answered one part at a time: `partOf` says which part a request asks for (the last message ends with that part's `ask`), and
+ * answered one part at a time: `partOf` says which part a request asks for (the last message ends with that turn's ask), and
  * `partAnswer` keeps of the whole answer only the fields that part owns, as the real model's structured output would.
  */
 import { MEETING_PARTS, partAsk, type MeetingPartKey } from '../../../engine/system/meeting.ts';
@@ -22,13 +22,18 @@ const lastMessageOf = (body: Body): string => textOf(body.messages?.[(body.messa
  */
 export const isRecap = (body: Body): boolean => systemOf(body).includes('This is the end of your day, and you are writing your diary.');
 
-/** Which meeting part a request asks for, or null when it is not a meeting call. */
+/** Every ask a turn after the moves can open with (partAsk): with a successor allowed or not, and with a bundle or without one. The bundle's turn with neither is no turn. */
+const ASKS = MEETING_PARTS.filter((p) => p.key !== 'moves').flatMap(({ key }) =>
+  [{ successor: true, bundle: true }, { successor: false, bundle: true }, { successor: true, bundle: false }, { successor: false, bundle: false }]
+    .filter((o) => key !== 'bundle' || o.bundle || o.successor)
+    .map((o) => ({ key, ask: partAsk(key, o) })));
+
+/** Which meeting part a request asks for, or null when it is not a meeting call. The turn that asks for the successor alone is the bundle part's. */
 export function partOf(body: Body): MeetingPartKey | null {
   const last = lastMessageOf(body).trimEnd();
   /* The first part's ask names only the fields the meeting offers (movesAsk), so it is read by its stem; the others are fixed text. */
   if (/Hold your meeting\. This first turn is your moves: answer moves[a-z, ]*\. .*$/.test(last)) return 'moves';
-  // The bundle turn's ask names the successor only where one may be named (partAsk), so both forms are read.
-  return MEETING_PARTS.find((p) => [true, false].some((successor) => last.endsWith(partAsk(p.key, { successor }))))?.key ?? null;
+  return ASKS.find((a) => last.endsWith(a.ask))?.key ?? null;
 }
 
 /** The fields of a whole meeting answer that one part answers. */

@@ -4,6 +4,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ConfigForm as AutocorrectConfigForm } from '../../../cards/autocorrect/ConfigForm.tsx';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import autocorrectCanvas from './art.webp?url';
+import autocorrectCanvas324 from './art-324.webp?url';
+import autocorrectCanvas648 from './art-648.webp?url';
 import autocorrectMark from './mark.svg?url';
 import autocorrectArt from './art.json';
 import { orbs, afterHours, hoursWords } from '../words.ts';
@@ -20,7 +22,7 @@ const AutocorrectEffect = lazy(() => import('../../../cards/autocorrect/Effect.t
  */
 export const ui: CardUi = {
   key: 'autocorrect',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: autocorrectCanvas, mark: autocorrectMark, credit: autocorrectArt.credit, tagline: 'Tape over a word, everywhere.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: autocorrectCanvas, canvasSet: [{ src: autocorrectCanvas324, width: 324 }, { src: autocorrectCanvas648, width: 648 }], mark: autocorrectMark, credit: autocorrectArt.credit, tagline: 'Tape over a word, everywhere.' },
   summary: (settings: Settings) => {
     const hold = settings.economy['autocorrect.holdHours'];
     return `Tapes new words over a phrase all through a post. Anyone can peek under; ${hold ? `after ${hoursWords(hold)} ` : ''}the author can peel it.`;

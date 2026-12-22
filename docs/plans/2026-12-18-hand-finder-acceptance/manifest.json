@@ -1,0 +1,14 @@
+{
+  "plan": "docs/plans/2026-12-18-hand-finder-plan.md",
+  "boundary": {
+    "1": ["engine/ui/cards/hand-filter.ts", "engine/ui/cards/arc.ts", "engine/ui/cards/faces.ts", "engine/rules/cards.ts", "engine/rules/types.ts"],
+    "2": ["engine/ui/cards/Hand.tsx", "engine/ui/test-world.tsx", "engine/ui/cards/faces.ts", "engine/ui/cards/arc.ts"],
+    "3": ["engine/ui/cards/Hand.tsx", "engine/ui/test-world.tsx", "engine/ui/cards/faces.ts", "engine/ui/cards/arc.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/cards/hand-filter.ts", "target": "engine/ui/cards/hand-filter.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/cards/hand-filter.acceptance.test.ts", "target": "engine/ui/cards/hand-filter.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/hand-chips.acceptance.test.tsx", "target": "engine/ui/cards/hand-chips.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/cards/hand-search.acceptance.test.tsx", "target": "engine/ui/cards/hand-search.acceptance.test.tsx", "task": "3", "kind": "test" }
+  ]
+}

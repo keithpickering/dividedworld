@@ -80,6 +80,19 @@ describe('the reveal before any card is turned', () => {
   });
 });
 
+describe('the torn pack\'s art', () => {
+  /* The pack grows to 180px in the middle before it tears, so both pieces ask for a copy that covers that, while they stay styled to the parked width. */
+  test('both pieces are sized for the 180px the pack grows to, and keep the parked width', () => {
+    document.documentElement.removeAttribute('data-kb-motion');
+    const art = { ...packArt, picture: '/pack.webp', pictureSet: [{ src: '/p3.webp', width: 324 }] };
+    const view = renderIn(buildWorld(), <Layers><PackOpening hit name="Booster" art={art} cards={pulled} note={null} onClose={() => {}} /></Layers>);
+    const imgs = [...document.querySelectorAll('.kb-opening-pack img.kb-pack-picture')];
+    expect(imgs.map((i) => i.getAttribute('sizes'))).toEqual(['180px', '180px']);
+    for (const img of imgs) expect((img.parentElement as HTMLElement).style.getPropertyValue('--kb-pack-w')).toBe('var(--kb-parked-w)');
+    view.unmount();
+  });
+});
+
 describe('turning the cards', () => {
   test('a click on the next card, the button, and Space each turn one card, in pull order', () => {
     open();

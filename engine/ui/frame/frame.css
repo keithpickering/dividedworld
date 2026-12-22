@@ -1562,13 +1562,13 @@ button.kb-hud-secret:hover {
 /*
  * The hand (engine/ui/cards/Hand.tsx), one region that is two things by the board's layout.
  *
- * On the Main board's layout it is the cards alone, on the arc that rises through the HUD's seam over
+ * On the Main board's layout it is the cards and the strip of chips above them, the cards on the arc that rises through the HUD's seam over
  * the hand button (engine/ui/cards/arc.ts: one to three kinds stand at the board's -11, -1 and 10
  * degrees, 150 by 225 each, more spread left in rows): the region is the
  * HUD's own box, on the HUD's own grid, so the cards stand over the hand button wherever the
- * button stands, and it takes no click but the cards'. Its sheet parts (the smoke, the heading
+ * button stands, and it takes no click but the cards', the strip's and the line that says no card matches. Its sheet parts (the smoke, the heading
  * and Close, the line, the Vending Machine link) are the Phone board's and are not drawn there;
- * the cards are reached by Tab and the hand closes with Esc, and the hand button.
+ * the cards and the chips are reached by Tab and the hand closes with Esc, and the hand button.
  *
  * On the Phone board's layout it is the board's sheet: the `hand` smoke, 364px under a ruled seam
  * above the HUD, its close a 48px icon at the top right, a heading with the count, the cards in a
@@ -1826,6 +1826,193 @@ button.kb-hud-secret:hover {
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
   line-height: var(--kb-glass-leading-open);
   pointer-events: auto;
+}
+
+/*
+ * The strip of chips, and Find on the Main board (Hand.tsx; the hand-finder design). On the Main board it is one line of glass above the whole hand's
+ * arc, whatever a chip leaves of it, so a press does not move it from under the pointer: --kb-hand-arc-top is the y of the
+ * highest card of the whole hand, from the row's top, and the strip's foot stands 146px above that card, clear of the 138px
+ * a lifted card rises (110px, and a quarter more of its 225px at the top), where the window has the room, and no
+ * higher than the window's top (--kb-hand-finder-room holds the strip and a margin). It is above every card, so a card
+ * that does rise into it, in a short window, never covers a chip the pointer is on its way to.
+ */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane {
+  --kb-hand-finder-room: 4.5rem;
+  --kb-hand-finder-gap: var(--kb-glass-space-xl);
+  --kb-hand-finder-arc: var(--kb-hud-row-top);
+  position: absolute;
+  right: var(--kb-hud-pad-right);
+  bottom: min(calc(100% - var(--kb-hand-finder-arc) - var(--kb-hand-arc-top) + 146px), calc(100dvh / var(--kb-board-scale, 1) - var(--kb-hand-finder-room)));
+  z-index: 1000;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kb-hand-finder-gap);
+  margin: 0;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-m);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+/* At a larger text size the arc stands on the clock's top (the cards' rule above), and so does the strip's measure of it. */
+:where(:root[data-kb-text-size]:not([data-kb-text-size='100'], [data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane {
+  --kb-hand-finder-arc: calc(var(--kb-hud-clock-top) + 5px);
+}
+
+/* The strip and the line that nothing matches go with the hand as it closes, not after it, over the cards' own easing (0ms under Off). */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-drawer[data-kb-exiting] :is(.kb-hand-finder, .kb-hand-none) {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-kb-layout='phone'], [data-kb-motion='reduce'])) :is(.kb-hand-finder, .kb-hand-none) {
+    transition: opacity var(--kb-hand-lift-ms, 0ms) var(--kb-hand-lift-ease, ease);
+  }
+}
+
+:where(:root[data-kb-motion='full']:not([data-kb-layout='phone'])) :is(.kb-hand-finder, .kb-hand-none) {
+  transition: opacity var(--kb-hand-lift-ms, 0ms) var(--kb-hand-lift-ease, ease);
+}
+
+/* While the search box is open the strip closes up, to make room for it and for the status. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane:has(.kb-hand-search) {
+  --kb-hand-finder-gap: var(--kb-glass-space-s);
+}
+
+/* At 125% text the strip and its open box would pass the window's left edge with the groups' names, so they are not drawn there, as in a short window (below). */
+:where(:root[data-kb-text-size='125']:not([data-kb-layout='phone'])) .kb-hand-finder:has(.kb-hand-search) .kb-hand-group-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* On the Main board a group is as wide as its chips and the status is one line: where the strip has too little room for all it holds, only the search box gives. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-finder :is(.kb-hand-group, .kb-hand-shown) {
+  flex: none;
+  white-space: nowrap;
+}
+
+/*
+ * The strip's end on the Main board: the search box, while it is open, and Find. The box is a small button's height, so the strip is no taller with it than with
+ * chips alone, and it gives up width where the window has little. It says its whole look here, since `kb-glass-input`'s own rule comes with other screens.
+ */
+.kb-hand-finder .kb-hand-search {
+  flex: 0 1 11rem;
+  width: 11rem;
+  min-width: 4rem;
+  height: var(--kb-glass-control-s-height);
+  min-height: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--kb-glass-space-xs);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
+  /* The glass is dark over either theme, so the browser's own clear mark is drawn for a dark field. */
+  color-scheme: dark;
+  background: var(--kb-glass-field);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  color: var(--kb-glass-text);
+}
+
+/* A square at the small button's height, with the magnifier alone in it: the face and the lit state are the button's. */
+.kb-hand-finder .kb-hand-find.kb-glass-button {
+  flex: none;
+  width: var(--kb-glass-control-s-height);
+  min-width: 0;
+  padding: 0;
+}
+
+/* The box stands close to Find, the two one control, and not a group's width from it. */
+.kb-hand-finder .kb-hand-search + .kb-hand-find {
+  margin-left: calc(var(--kb-glass-space-xs) - var(--kb-hand-finder-gap));
+}
+
+/*
+ * In a short window the strip stands at the top, over the arc's back rows, and every pixel it takes to the left covers another card's tag: the groups' names,
+ * which the chips say without them and a reader still hears from each group, are not drawn, and the box is narrower.
+ */
+@media (max-height: 599px) {
+  :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane {
+    --kb-hand-finder-gap: var(--kb-glass-space-s);
+  }
+
+  :where(:root:not([data-kb-layout='phone'])) .kb-hand-group-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder .kb-hand-search {
+    flex-basis: 7rem;
+    width: 7rem;
+  }
+}
+
+.kb-hand-find svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.kb-hand-group {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  min-width: 0;
+}
+
+.kb-hand-group-name {
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-hand-shown {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text-2);
+}
+
+/* On the Main board an empty status takes no room, and it comes first in the strip, which grows to the left from its right edge, so no chip moves when it speaks. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-shown:empty {
+  position: absolute;
+}
+
+/* The phone's row, under the sheet's heading: the groups wrap, and the status has its line kept below them, so the sheet does not grow when it speaks. */
+:where(:root[data-kb-layout='phone']) .kb-hand-finder {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
+  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hand-shown {
+  order: 1;
+  flex-basis: 100%;
+  min-height: 1.5em;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hand-finder + .kb-hand-cards {
+  padding-top: var(--kb-glass-space-xl);
+}
+
+.kb-hand-none > p {
+  margin: 0 0 var(--kb-glass-space-s);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hand-none.kb-glass-pane {
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
 }
 
 /* How many of a kind the hand holds, over the last face drawn of it. */

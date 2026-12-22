@@ -3,6 +3,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { whoopeeCushion } from '../../../cards/whoopee-cushion.ts';
 import { cushionShare, cushionVote } from '../words.ts';
 import whoopeeCushionCanvas from './art.webp?url';
+import whoopeeCushionCanvas324 from './art-324.webp?url';
+import whoopeeCushionCanvas648 from './art-648.webp?url';
 import whoopeeCushionMark from './mark.svg?url';
 import whoopeeCushionArt from './art.json';
 
@@ -12,7 +14,7 @@ import whoopeeCushionArt from './art.json';
  */
 export const ui: CardUi = {
   key: 'whoopee-cushion',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: whoopeeCushionCanvas, mark: whoopeeCushionMark, credit: whoopeeCushionArt.credit, tagline: 'Get paid when a common card lands.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: whoopeeCushionCanvas, canvasSet: [{ src: whoopeeCushionCanvas324, width: 324 }, { src: whoopeeCushionCanvas648, width: 648 }], mark: whoopeeCushionMark, credit: whoopeeCushionArt.credit, tagline: 'Get paid when a common card lands.' },
   summary: () => `Set face down. The first ${whoopeeCushion.rarity} card played here lands, and each vote it draws earns the card's player ${cushionVote()}.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',

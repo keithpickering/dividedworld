@@ -50,6 +50,8 @@ test('the prompt carries the voice, the move in words, the apology and both verd
   assert.match(p.message, /Ann was made Pariah on Games\./);
   assert.match(p.message, /I am sorry I bumped\./);
   assert.doesNotMatch(p.system + p.message, /owner|class/i);
+  assert.ok(p.system.includes('You cannot know who is playing any character; do not guess aloud at who plays one.'), 'in the board\'s words (#2195)');
+  assert.doesNotMatch(p.system + p.message, /\bmasks?\b|who is behind/i);
   assert.deepEqual((p.schema as any).properties.verdict.enum, ['accepted', 'rejected']);
 });
 

@@ -6,6 +6,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { buzzkill } from '../../../cards/buzzkill.ts';
 import { ConfigForm as BuzzkillConfigForm } from '../../../cards/buzzkill/ConfigForm.tsx';
 import buzzkillCanvas from './art.webp?url';
+import buzzkillCanvas324 from './art-324.webp?url';
+import buzzkillCanvas648 from './art-648.webp?url';
 import buzzkillMark from './mark.svg?url';
 import buzzkillArt from './art.json';
 
@@ -19,7 +21,7 @@ const upTo = (() => {
 export const ui: CardUi = {
   key: 'buzzkill',
   ConfigForm: BuzzkillConfigForm,
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: buzzkillCanvas, mark: buzzkillMark, credit: buzzkillArt.credit, tagline: 'End a Gimmick early.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: buzzkillCanvas, canvasSet: [{ src: buzzkillCanvas324, width: 324 }, { src: buzzkillCanvas648, width: 648 }], mark: buzzkillMark, credit: buzzkillArt.credit, tagline: 'End a Gimmick early.' },
   status: 'Ended a Gimmick early',
   summary: () => `Ends one chosen Gimmick on a post or a character, ${upTo} or lower.`,
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
