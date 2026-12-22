@@ -237,9 +237,9 @@ button.kb-postcard {
   font-weight: 400;
   line-height: 0.95;
   /* The display face's capitals stand taller than this line and its Q hangs under it, and the box clips what leaves it (the ellipsis needs that),
-     so the box reaches past the line to draw them whole; the margin takes the same back, so no name moves (e2e/card-names.spec.ts). */
-  padding-block: 0.2em 0.1em;
-  margin-block: -0.2em -0.1em;
+     so the box reaches past the line to draw them whole; the margin takes the same back, alike above and below, so no name moves (e2e/card-names.spec.ts). */
+  padding-block: 0.2em;
+  margin-block: -0.2em;
   letter-spacing: 0.02em;
   text-transform: uppercase;
   white-space: nowrap;

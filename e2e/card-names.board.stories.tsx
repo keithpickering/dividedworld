@@ -1,5 +1,5 @@
 /**
- * Every card of the instance at every size and width a face is drawn at, for e2e/card-names.spec.ts, which reads each name against its plate. The
+ * Every card of the instance at every size, and at each fixed width a face is drawn at, for e2e/card-names.spec.ts, which reads each name against its plate. The
  * story is the end-to-end build's alone, as e2e/late-room.board.stories.tsx is.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';

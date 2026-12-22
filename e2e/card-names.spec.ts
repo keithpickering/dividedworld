@@ -5,7 +5,7 @@ import { screenAtRest } from './settled.ts';
 /**
  * A card's name is drawn whole, on its plate (#2252): the display face's capitals stand taller than the name's 0.95 line and its Q hangs under it, and
  * the name's box clips what leaves it (its ellipsis needs that), so the box has to reach past the line to show them. Read in the browser on every card
- * of the instance at every size and width a face is drawn at (e2e/card-names.board.stories.tsx), from where each line's capitals are drawn: its
+ * of the instance at every size, and at each fixed width a face is drawn at (e2e/card-names.board.stories.tsx), from where each line's capitals are drawn: its
  * baseline, and the glyphs' own bounds in the face, measured at 1000px since a canvas rounds them to a whole pixel.
  */
 interface Name {
@@ -16,8 +16,8 @@ interface Name {
   readonly clipped: readonly [above: number, below: number];
   /** How far they reach past the plate. */
   readonly past: readonly [above: number, below: number];
-  /** The first line's baseline from the plate's top. */
-  readonly baseline: number;
+  /** Where the first line starts, from the plate's left and top, in px: its baseline's left end. */
+  readonly starts: readonly [across: number, down: number];
 }
 
 /**
@@ -42,9 +42,9 @@ const names = (page: Page) => page.locator('[data-drawn]').evaluateAll((cards): 
       const probe = document.createElement('span');
       probe.style.cssText = 'display: inline-block; width: 0; height: 0';
       line.prepend(probe);
-      const baseline = probe.getBoundingClientRect().bottom;
+      const { left, bottom: baseline } = probe.getBoundingClientRect();
       probe.remove();
-      return { baseline, top: baseline - said.actualBoundingBoxAscent * scale, bottom: baseline + said.actualBoundingBoxDescent * scale };
+      return { left, baseline, top: baseline - said.actualBoundingBoxAscent * scale, bottom: baseline + said.actualBoundingBoxDescent * scale };
     });
     const first = ink[0]!, last = ink[ink.length - 1]!;
     return {
@@ -53,7 +53,7 @@ const names = (page: Page) => page.locator('[data-drawn]').evaluateAll((cards): 
       lines: ink.length,
       clipped: [box.top - first.top, last.bottom - box.bottom] as const,
       past: [plate.top - first.top, last.bottom - plate.bottom] as const,
-      baseline: first.baseline - plate.top,
+      starts: [first.left - plate.left, first.baseline - plate.top] as const,
     };
   });
 });
@@ -90,7 +90,8 @@ for (const [board, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
       expect(drawn.length).toBeGreaterThan(0);
       await page.addStyleTag({ content: '.kb-postcard .kb-postcard-name { padding-block: 0 !important; margin-block: 0 !important; }' });
       const bare = (await names(page)).filter((n) => n.lines === 1);
-      expect(drawn.map((n) => [n.id, n.baseline.toFixed(2)])).toEqual(bare.map((n) => [n.id, n.baseline.toFixed(2)]));
+      const starts = (all: Name[]) => all.map((n) => `${n.id}: ${n.starts.map((px) => px.toFixed(2)).join(', ')}`);
+      expect(starts(drawn)).toEqual(starts(bare));
     });
   });
 }
