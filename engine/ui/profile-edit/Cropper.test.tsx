@@ -2,13 +2,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { AvatarUpload } from '../data/api.ts';
+import { resetSound } from '../audio/sound.ts';
+import { boardClick } from '../audio/test-sound.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { bytesOf, type Picture, type PictureIo } from './crops.ts';
 import { webpBlob } from './fixtures.ts';
 import { AvatarEditor } from './Cropper.tsx';
 import { webpProblem } from './webp.ts';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); resetSound(); });
 
 const pic = (width: number, height: number, url = 'blob:mine'): Picture => ({ width, height, url, source: {} as CanvasImageSource, release: () => {} });
 
@@ -31,9 +34,9 @@ function world() {
   return { fake, me, pipe };
 }
 
-async function mount(w: ReturnType<typeof world>, cropIo: PictureIo, onSaved = vi.fn()) {
+async function mount(w: ReturnType<typeof world>, cropIo: PictureIo, onSaved = vi.fn(), options: Parameters<typeof renderIn>[2] = {}) {
   const [character] = await w.fake.characters([w.pipe]);
-  renderIn(w.fake, <AvatarEditor character={character!} onSaved={onSaved} io={cropIo} />);
+  renderIn(w.fake, <><AvatarEditor character={character!} onSaved={onSaved} io={cropIo} /><BoardButton type="button">Control</BoardButton></>, options);
   return onSaved;
 }
 const pick = async () => {
@@ -179,6 +182,24 @@ describe('recropping the square', () => {
     expect((await w.fake.setAvatar({ character: w.pipe, square: webpBlob(256, 256), portrait: webpBlob(400, 800), squareFrame: { x: 0, y: 0.1, w: 1, h: 0.5 }, portraitFrame: { x: 0, y: 0, w: 1, h: 0.4 } })).ok).toBe(true);
     return w;
   }
+
+  test('Recrop and the four shaping buttons make no board click: the cropper is a glass screen', async () => {
+    const click = boardClick();
+    const w = await withAvatar();
+    await mount(w, io().api, vi.fn(), click.world);
+    await userEvent.click(screen.getByRole('button', { name: 'Recrop the square from my stored portrait' }));
+    await screen.findByRole('group', { name: 'Square frame' });
+    await pick();
+    const height = () => portrait().style.height;
+    const before = height();
+    const shape = (way: string) => userEvent.click(screen.getByRole('button', { name: `Make the portrait ${way}` }));
+    await shape('shorter');
+    expect(height()).not.toBe(before);
+    for (const way of ['taller', 'narrower', 'wider']) await shape(way);
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Control' }));
+    expect(await click.heard()).toBe(1);
+  });
 
   test('is offered only once a portrait is stored', async () => {
     const w = world();

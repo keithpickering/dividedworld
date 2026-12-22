@@ -19,6 +19,9 @@ import { Link, useLocation } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
+import { resetSound } from '../audio/sound.ts';
+import { boardClick } from '../audio/test-sound.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { alerts, drawn, here, hud, mine, pub, resetFrame, restoreFrame, settledAt, setup, width } from './test-frame.tsx';
 
@@ -1595,5 +1598,20 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     expect((window.history.state as { state: unknown }).state).toEqual({ thread: { id: w.thread, title: 'The tea thread', board: await generalId(w) } });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the Boards menu and the board\'s click', () => {
+  afterEach(() => resetSound());
+
+  test('Boards opens the menu without one', async () => {
+    const click = boardClick();
+    renderIn(buildWorld(), <Frame><BoardButton type="button">Control</BoardButton></Frame>, click.world);
+    const boards = screen.getByText('Boards', { selector: '.kb-menu-button .kb-button-label' }).closest('button')!;
+    await userEvent.click(boards);
+    expect(boards).toHaveAttribute('aria-expanded', 'true');
+    expect(await click.heard()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Control' }));
+    expect(await click.heard()).toBe(1);
   });
 });
