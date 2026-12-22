@@ -66,7 +66,7 @@ export function banEntryPrompt(i: BanEntryInput): { readonly system: string; rea
   const l = i.limits;
   const d = i.duel;
   const system = [
-    modPrompt({ ...i, moves: false }),
+    modPrompt({ ...i, moves: false, ...(d ? { rulesShown: 'unread' as const } : {}) }),
     (d
       ? [
         'A match between two characters, started by a card played on a post, is over, and the character below is banned for losing or tying it. The card laid the ban and no rule was broken. The ban is posted in the season\'s Banlist, as a public record that already states the ban: who, how many days, the card, the other side, what each of the two settled at, and a link to the post the card was played from. Your line goes under it.',

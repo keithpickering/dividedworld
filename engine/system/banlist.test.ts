@@ -149,6 +149,12 @@ test('a tie\'s prompt says both tied and both are banned', () => {
   assert.ok(p.message.includes('Bob tied Birch: both settled at 1.00 Aura. Both are banned.'), p.message);
 });
 
+test('a play\'s ban looks up no rules, so its prompt neither lists any nor says none is in force', () => {
+  assert.doesNotMatch(banEntryPrompt(played({ rules: [] })).system, /rules? (?:is |are )?in force/i);
+  assert.doesNotMatch(banEntryPrompt(played()).system, /rules? (?:is |are )?in force/i, 'rules handed in beside a duel are not listed');
+  assert.match(banEntryPrompt(input({ rules: [] })).system, /No rule is in force where you are looking/, 'a ban from the bar still says so');
+});
+
 test('a ban with no duel and no rule is a programmer\'s error, and nothing is printed as undefined', () => {
   assert.throws(() => banEntryPrompt(input({ rule: undefined })), /rule/);
   assert.throws(() => banEntryCompletion({ name: 'Mod One', board: 'Games', title: null, read, limits: input().limits, fit: ROOMY, banned: 'Bob', days: 3 }), /rule/);
