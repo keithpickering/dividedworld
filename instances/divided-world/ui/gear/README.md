@@ -180,7 +180,8 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 
 `kit.mannequin.build()` makes the one head every family fits its items to, with its neck, and an empty at each named
 place: `crown`, `band`, `brow`, `bridge`, `ear-left`, `ear-right` and `neck-front`. The dimensions are a table at the top
-of `../gear-kit/mannequin.py`. The mannequin is not part of the item.
+of `../gear-kit/mannequin.py`, and `kit.mannequin.skin(z, angle)` gives a point of the head's outline, for an item shaped
+to it. The mannequin is not part of the item.
 
 With `worn`, the builder saves a copy of it in the model as `wearer`: the head, or the head and neck. The rig draws
 `wearer` as a holdout, so wherever it is nearer than the item the picture is transparent. That is what cuts the far arm
@@ -286,7 +287,9 @@ the owner, who placed the sprig and redrew the berries; it ships all five views 
 default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right
 Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
-studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`.
+studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. `beanie`,
+`pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
+variants.
 
 The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
 `first-pin`, each with its color variants, and worn on nothing. Everything on a pin's face is in its `spec.json`, so a new

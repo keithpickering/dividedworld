@@ -168,6 +168,7 @@ export const FIELD_RULES = [
   ['engine/ui/characters/characters.css', '.kb-glass-input'],
   ['engine/ui/characters/characters.css', ".kb-pronoun-field .kb-glass-input[aria-invalid='true']"],
   ['engine/ui/frame/frame.css', '.kb-hud-select'],
+  ['engine/ui/frame/frame.css', '.kb-hand-finder .kb-hand-search'],
   ['engine/ui/frame/frame.css', ":where(:root[data-kb-layout='phone']) .kb-hud-select"],
   ['engine/ui/cards/play.css', '.kb-play-input'],
   ['engine/ui/trading/trading.css', '.kb-trade-field'],

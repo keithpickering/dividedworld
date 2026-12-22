@@ -25,6 +25,8 @@ personas) is offered under the AGPL-3.0-or-later or under Creative Commons Attri
 "Divided World (https://dw.gripe)". The instance's own statement is `instances/divided-world/LICENSE.md`.
 
 The card art already published under CC0 stays CC0, and a CC0 dedication cannot be taken back from copies already out.
+The scene scripts that make it are CC0 too, where the "Scene scripts for the card art" row of
+`instances/divided-world/licenses.json` lists them; the modules they share are under the dual offer above.
 New art may name its own terms in its `art.json`; art offered without other terms comes under the dual offer above.
 
 ## Files with their own terms

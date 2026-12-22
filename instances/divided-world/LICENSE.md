@@ -11,6 +11,12 @@ The credit Creative Commons asks for is "Divided World (https://dw.gripe)". That
 Files declared with other terms are under those terms. They are declared in an `art.json`, a `sounds.json`, a
 `CREDITS.md` or `licenses.json`, and listed on the License & credits page at `/license`.
 
+The scripts that make the card art, where the "Scene scripts for the card art" row of `licenses.json` lists them, are
+under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/), like the pictures they make. They are
+`scene.py` files beside the cards' pictures, the card back and the Booster pack's art. A script the row does not list,
+such as SoVeryHappy's, is not under CC0. The modules they share (`ui/cards/rig.py` and `ui/card-back/coin.py`) are
+under the two licenses above, and the fonts they load keep their own terms.
+
 The sounds were made with ElevenLabs and are used here under ElevenLabs' terms; they are not offered for reuse.
 
 The Snuckles image's license covers that image only and grants no rights in the Snuckles character, created by Keith
