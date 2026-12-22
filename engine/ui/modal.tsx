@@ -237,7 +237,7 @@ export function Modal({ title, onClose, children, returnFocusTo }: ModalProps) {
       <motion.div ref={box} className="kb-modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} {...lifted.box}>
         <div className="kb-modal-bar">
           <h2 id={id} className="kb-modal-head">{title}</h2>
-          <BoardButton glyph="cancel" ref={closeButton} type="button" className="kb-modal-close" onClick={onClose}>Close</BoardButton>
+          <BoardButton glyph="cancel" ref={closeButton} type="button" press="quiet" className="kb-modal-close" onClick={onClose}>Close</BoardButton>
         </div>
         {children}
       </motion.div>
