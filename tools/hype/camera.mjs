@@ -492,6 +492,11 @@ export function decodeClip(url, serve = {}) {
  * Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). With `pointer: 'mouse'` the device
  * is a mouse: hover and a fine pointer match. It is a launch setting because Emulation.setEmulatedMedia ignores hover and pointer in
  * this Chromium (primaryHoverType 2 is hover, primaryPointerType 4 is fine, and the available types are the same).
+ *
+ * WaitForLateScrollEvents is off: with it, a frame begun while the page scrolls (a wheel on the frame before and on this one) has the
+ * renderer's compositor hold the frame for the scroll event until a deadline a third of a frame on. The deadline is a timer, the page's
+ * time is paused once its budget is spent, so it never comes and `beginFrame` is never answered. It happens only when the frame is begun
+ * before the event reaches the compositor, so it hung some takes and not others.
  */
 export function chromiumArgs(profile, { pointer = undefined } = {}) {
   return [
@@ -500,6 +505,7 @@ export function chromiumArgs(profile, { pointer = undefined } = {}) {
     ...(pointer === 'mouse' ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []),
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
+    '--disable-features=WaitForLateScrollEvents',
     '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     'about:blank',
   ];
