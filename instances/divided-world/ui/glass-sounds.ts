@@ -35,6 +35,7 @@ const cues: Record<string, string> = {
   'btn.primary': 'glass.primary',
   'btn.secondary': 'glass.secondary',
   'btn.quiet': 'glass.quiet',
+  link: 'glass.link',
   dead: 'glass.dead',
   'toggle.on': 'glass.toggle-on',
   'toggle.off': 'glass.toggle-off',

@@ -32,6 +32,11 @@ export interface PostLanding { readonly withheld: ReadonlySet<Id>; readonly run:
 export interface Landings {
   /** A post's host is on the page. `homes` are the ids a play beyond a post reaches this post by (its author, its thread, its board); `rank` orders hosts top to bottom, least first. Returns the way to leave. */
   join(post: Id, host: { readonly homes: readonly Id[]; readonly rank: number }): () => void;
+  /**
+   * The post's host is still there, and the ids a play beyond the post reaches it by, or its rank, have changed: a veil's own play changes the byline of the post it lands on (issue #2225).
+   * It keeps its landing, its waiting plays, its framing and its holds. Only a waiting play whose home is no longer one of its homes goes, as that play is no longer drawn on the post.
+   */
+  rejoin(post: Id, host: { readonly homes: readonly Id[]; readonly rank: number }): void;
   framed(post: Id, framed: boolean): void;
   /** While any key holds a post, no landing starts on it. */
   hold(post: Id, key: string, held: boolean): void;
@@ -44,8 +49,8 @@ export interface Landings {
 }
 
 interface Host {
-  readonly homes: readonly Id[];
-  readonly rank: number;
+  homes: readonly Id[];
+  rank: number;
   framed: boolean;
   readonly holds: Set<string>;
   run: LandingRun | null;
@@ -85,6 +90,9 @@ export function createLandings(): Landings {
    */
   const own = new Map<Id, Id>();
 
+  /** The character, thread or board each live play beyond a post was played on. Gone with the play's last host. */
+  const beyondOn = new Map<Id, Id>();
+
   const isReady = (h: Host): boolean => h.framed && h.holds.size === 0 && h.run === null;
   /** Whether `play` may start on `post`'s host now: ready, or free of holds and runs where it is the caster's own. */
   const readyFor = (post: Id, h: Host, play: Id): boolean => isReady(h) || (own.get(play) === post && h.holds.size === 0 && h.run === null);
@@ -110,7 +118,7 @@ export function createLandings(): Landings {
     const on = live.get(play);
     if (on === undefined) return;
     on.delete(post);
-    if (on.size === 0) { live.delete(play); own.delete(play); finished.add(play); }
+    if (on.size === 0) { live.delete(play); own.delete(play); beyondOn.delete(play); finished.add(play); }
   }
 
   /** Start the next waiting play on a host that is ready. Returns the posts that changed. */
@@ -156,6 +164,18 @@ export function createLandings(): Landings {
         hosts.delete(post);
         refresh(post);
       };
+    },
+
+    rejoin(post, spec) {
+      const h = hosts.get(post);
+      if (h === undefined) return;
+      h.homes = spec.homes;
+      h.rank = spec.rank;
+      const reaches = (play: Id): boolean => { const on = beyondOn.get(play); return on === undefined || h.homes.includes(on); };
+      const gone = h.queue.filter((q) => !reaches(q));
+      h.queue = h.queue.filter(reaches);
+      for (const play of gone) leaveHost(play, post);
+      refresh(post);
     },
 
     framed(post, framed) {
@@ -207,6 +227,7 @@ export function createLandings(): Landings {
       if (reached.length === 0) return;
       finished.delete(play);
       if (pressed !== undefined) own.set(play, pressed);
+      beyondOn.set(play, home);
       const ready = reached.filter(([post, h]) => readyFor(post, h, play) && h.queue.length === 0).sort((a, b) => a[1].rank - b[1].rank);
       if (ready.length > 0) {
         live.set(play, new Set(ready.map(([post]) => post)));

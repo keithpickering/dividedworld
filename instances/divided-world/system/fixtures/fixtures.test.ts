@@ -25,7 +25,7 @@ test('one placeholder Boss overrides its phases inside the caps, and none inheri
 
 test('the fixtures and FanGaME together pass instanceProblems when set as a roster', () => {
   const roster = [fangame, ...placeholderBosses, placeholderMonitor];
-  assert.deepEqual(instanceProblems({ ...instance, system: { ...instance.system, roster, firstStaff: [placeholderMonitor.key] } }), []);
+  assert.deepEqual(instanceProblems({ ...instance, system: { ...instance.system, roster, firstStaff: [placeholderMonitor.key], firstMembers: [] } }), []);
 });
 
 test('the fixtures keep their temperament sentences about confidence', () => {

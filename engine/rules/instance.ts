@@ -133,7 +133,7 @@ function perReach(path: 'reachRarity' | 'reachLasts', holds: (v: unknown) => boo
  * supabase/migrations/0077_settings_held.sql, and supabase/tests/0079-settings-held.sql lists its poisons and goods.
  */
 const POOL_WHOLE = { weekly: 1, threadsWeekly: 0, pitchesWeekly: 0, priorityDays: 1, notesRead: 1, chatterThreadPosts: 1 } as const;
-const POOL_KEYS = [...Object.keys(POOL_WHOLE), 'holdback', 'cardRarityMost', 'strengths', 'sessions', 'turns', 'charsPerDay', 'readMost', 'chatterCron'].sort();
+const POOL_KEYS = [...Object.keys(POOL_WHOLE), 'holdback', 'cardRarityMost', 'strengths', 'sessions', 'turns', 'charsPerDay', 'readMost', 'chatterCron', 'backoff'].sort();
 /** A whole number from `least` to `most`. */
 const inRange = (n: unknown, least: number, most: number): n is number => isWhole(n, least) && n <= most;
 /** The bounds of a persona's visits (`pool.sessions`, and a persona's `habits`): visits a day, minutes a visit, and the hours of the day. */
@@ -178,8 +178,14 @@ export function habitsProblem(h: unknown): string | null {
   }
   return null;
 }
+/** What `pool.backoff` holds, as the migration's `setting_pool` does: exactly `keep`, above 0 and at most 1. The database also accepts a row without it, for the release that writes it (the release-order design). */
+const backoffHeld = (b: unknown): boolean => {
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) return false;
+  const o = b as Record<string, unknown>;
+  return strayAt(o, 'pool.backoff') === undefined && typeof o.keep === 'number' && o.keep > 0 && o.keep <= 1;
+};
 function poolRule(v: unknown): string | null {
-  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.join(', ') + ') sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000) and chatterCron (a five-field cron expression, each field inside its range)';
+  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.join(', ') + ') sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const given = v as Record<string, unknown>;
   const extra = strayAt(given, 'pool');
@@ -193,6 +199,7 @@ function poolRule(v: unknown): string | null {
   if (!turnsHeld(given.turns)) return `${shape}; "turns" is not`;
   if (!inRange(given.charsPerDay, 0, 20_000_000)) return `${shape}; "charsPerDay" is not`;
   if (!inRange(given.readMost, 1_000, 200_000)) return `${shape}; "readMost" is not`;
+  if (!backoffHeld(given.backoff)) return `${shape}; "backoff" is not`;
   const strengths = given.strengths;
   if (typeof strengths !== 'object' || strengths === null || Array.isArray(strengths)) return `${shape}; "strengths" is not`;
   const s = strengths as Record<string, unknown>;
@@ -436,6 +443,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   'pool.sessions.minutes': ['least', 'most'],
   'pool.sessions.waking': ['from', 'to'],
   'pool.turns': ['waitHours', 'perThread', 'perSession'],
+  'pool.backoff': ['keep'],
   modBots: MOD_BOTS_KEYS,
   'modBots.visitHours': ['least', 'most'],
   'modBots.cap': ['punishments', 'days'],
@@ -1051,6 +1059,7 @@ function playProblems(c: CardRules, reactionKeys: ReadonlySet<string> = new Set(
       if (!(Array.isArray(c.reaches) && c.reaches.length === 1 && c.reaches[0] === 'character')) out.push(`${who} scores as a class, and a card that does reaches a character alone`);
     }
   }
+  if (c.duel !== undefined) out.push(...duelProblems(c, who, play));
   if (c.writes !== undefined && (typeof c.writes !== 'object' || c.writes === null || typeof c.writes.tokens !== 'function' || typeof c.writes.frame !== 'function')) out.push(`${who} has writes that are not a tokens function and a frame function`);
   else if (c.writes !== undefined && Array.isArray(c.reaches) && c.reaches.some((r) => r !== 'post')) out.push(`${who} writes, and a card that writes reaches a post alone`);
   // A card that writes is a cast card, cast face up: never a set card, which springs later, nor a use card; and decideSet refuses to set it face down.
@@ -1146,6 +1155,32 @@ function cutsProblems(c: CardRules, who: string, play: string): string[] {
   }
   const other = NOT_WITH_CUTS.find(([field]) => c[field] !== undefined);
   if (other) out.push(`${who} has cuts and ${other[1]}; a card that cuts has no other effect`);
+  return out;
+}
+
+/** The effects a duel card holds apart from, as `who` names them. */
+const NOT_WITH_DUEL: readonly [keyof CardRules, string][] = [
+  ['scoresAs', 'scoresAs'], ['skim', 'a skim'], ['gimmick', 'a gimmick'], ['discipline', 'a discipline'], ['cuts', 'cuts'], ['writes', 'writes'], ['replies', 'replies'],
+  ['keeps', 'keeps'], ['draws', 'draws'], ['needsMessage', 'needsMessage'],
+];
+
+/** A duel: a cast card that reaches a character alone, with a stack of 1 and no other effect, and two whole numbers of days. */
+function duelProblems(c: CardRules, who: string, play: string): string[] {
+  const d = c.duel as unknown;
+  if (typeof d !== 'object' || d === null || Array.isArray(d)) return [`${who} has a duel of ${JSON.stringify(d)}; a duel is an object of banDays and restDays`];
+  const out: string[] = [];
+  if (play !== 'cast') out.push(`${who} has a duel, and only a cast card does`);
+  const reaches: unknown = c.reaches;
+  if (!(Array.isArray(reaches) && reaches.length === 1 && reaches[0] === 'character')) out.push(`${who} has a duel, and a duel reaches a character alone`);
+  for (const field of ['banDays', 'restDays'] as const) {
+    const days = (d as Record<string, unknown>)[field];
+    if (!(isWhole(days, 1) && days <= 365)) out.push(`${who} has a duel with ${field} of ${JSON.stringify(days) ?? 'none'}; ${field} is a whole number from 1 to 365`);
+  }
+  const extra = Object.keys(d).filter((k) => k !== 'banDays' && k !== 'restDays');
+  if (extra.length) out.push(`${who} has a duel with ${extra.join(' and ')}; a duel is an object of banDays and restDays alone`);
+  // A stack below 1 has its own problem.
+  if (c.stack !== undefined && c.stack > 1) out.push(`${who} has a duel and a stack of ${JSON.stringify(c.stack)}; a duel has a stack of 1`);
+  for (const [field, said] of NOT_WITH_DUEL) if (c[field] !== undefined) out.push(`${who} has a duel and ${said}; a duel has no other effect`);
   return out;
 }
 

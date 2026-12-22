@@ -38,6 +38,8 @@ import fanSite from './themes/fan-site.css?url';
 import fanSitePreview from './themes/fan-site.css?preview';
 import coinUrl from './icon/coin.svg?url';
 import cardBackCanvas from './card-back/art.webp?url';
+import cardBackCanvas324 from './card-back/art-324.webp?url';
+import cardBackCanvas648 from './card-back/art-648.webp?url';
 import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
@@ -338,7 +340,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. */
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. coolguy2003's are owed (#2267). */
   staffAvatars: Object.freeze({
     fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
     ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
@@ -365,7 +367,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   trophies: trophiesUi,
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */
   /* The back's picture holds the coin, raised and glowing; the mark is still given, for a back drawn without it. */
-  cardBack: { mark: coinUrl, canvas: cardBackCanvas },
+  cardBack: { mark: coinUrl, canvas: cardBackCanvas, canvasSet: [{ src: cardBackCanvas324, width: 324 }, { src: cardBackCanvas648, width: 648 }] },
   throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,

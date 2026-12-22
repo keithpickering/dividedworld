@@ -3,6 +3,8 @@ import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { whodunnit } from '../../../cards/whodunnit.ts';
 import whodunnitCanvas from './art.webp?url';
+import whodunnitCanvas324 from './art-324.webp?url';
+import whodunnitCanvas648 from './art-648.webp?url';
 import whodunnitMark from './mark.svg?url';
 import whodunnitArt from './art.json';
 import { spanWords } from '../words.ts';
@@ -21,7 +23,7 @@ const WhodunnitEffect = lazy(() => import('../../whodunnit/Effect.tsx').then((m)
 export const ui: CardUi = {
   key: 'whodunnit',
   Effect: WhodunnitEffect,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: whodunnitCanvas, mark: whodunnitMark, credit: whodunnitArt.credit, tagline: 'Who wrote this?' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: whodunnitCanvas, canvasSet: [{ src: whodunnitCanvas324, width: 324 }, { src: whodunnitCanvas648, width: 648 }], mark: whodunnitMark, credit: whodunnitArt.credit, tagline: 'Who wrote this?' },
   summary: () => `For ${spanWords(whodunnit.lasts!)}, hides who wrote a post from everyone else.`,
   status: "Hiding this post's author",
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

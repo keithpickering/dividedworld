@@ -1,9 +1,12 @@
 /**
  * Signing in, passwordless, one entry point: asking for a code and signing in with it. The work
  * is core.ts, which holds every answer to the same words and the same time whatever the
- * address; this is the edge: the public key Supabase Auth is called with, the secret key that
- * asks whether an invite opens anything, a player's session for opening their account, the
- * clock, and the work handed on to run after the answer.
+ * address; this is the edge: the publishable key Supabase Auth checks a code or a link with, the
+ * secret key that asks Auth for a code (its CAPTCHA skips that key alone, _shared/gotrue.ts) and
+ * asks the database to count the ask, whether an invite opens anything and what the door makes of
+ * the address, a player's session for opening their
+ * account, the clock, and the work handed on to run after the answer. With either key missing,
+ * environment() throws before any of it, so every posted request fails alike.
  *
  * This guards the client that uses it. Supabase Auth's own endpoints stay reachable with the
  * public key: no login holds a password (supabase/migrations/0012_passwordless.sql), so its
@@ -44,7 +47,7 @@ Deno.serve(async (request) => {
     console.error('account: the settings could not be read, so the door uses its defaults', e instanceof Error ? e.message : 'unknown');
   }
   const out = await runAccount({
-    auth: gotrue({ url: env.url, key: env.publishable }),
+    auth: gotrue({ url: env.url, publishable: env.publishable, secret: env.secret }),
     service,
     door,
     ip: ipFrom(door.ipHeader, request.headers),

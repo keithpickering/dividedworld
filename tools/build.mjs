@@ -140,6 +140,8 @@ export const STEPS = [
   'node tools/check-secret-emoji.mjs',
   'node tools/test-gear-art.mjs',
   'node tools/check-gear-art.mjs',
+  'node tools/test-gear-builds.mjs',
+  'node tools/check-gear-builds.mjs',
   'node tools/test-sounds.mjs',
   'node tools/check-sounds.mjs',
   'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/test-clips.mjs',
