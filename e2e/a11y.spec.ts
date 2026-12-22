@@ -213,28 +213,28 @@ test('every board story the route serves is one the axe case reads', async ({ pa
 for (const [title, thrown] of [
   ['not held against a story when they are a card landing while axe reads (#2337)', { className: 'kb-landing-layer' }],
   ['not held against a story when they are in an event band playing while axe reads (#2349)', { className: 'kb-event-window', band: true }],
-  ['an error, not a pass, when a card lands in every read (#2349)', { className: 'kb-landing-layer', every: true }],
+  ['never passed over: the check fails when a card lands in every read (#2349)', { className: 'kb-landing-layer', every: true }],
   ['reported when they stay on the page', { className: 'too-faint', stays: true }],
 ] as [string, { className: string; band?: boolean; every?: boolean; stays?: boolean }][]) {
   test(`words too faint to read are ${title}`, async ({ page }) => {
     await openStory(page, 'boards-01-marks--spent');
     await page.evaluate(({ className, band, every, stays }) => {
       /* The style axe's helper adds just before a read and takes away just after it (axe.ts, OBSTACLE) says when. */
-      const card = document.createElement('div');
-      card.className = className;
-      card.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9999; background: #fff; color: #ddd;';
-      card.textContent = 'Move';
+      const words = document.createElement('div');
+      words.className = className;
+      words.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9999; background: #fff; color: #ddd;';
+      words.textContent = 'Move';
       const start = new MutationObserver(() => {
         const reading = [...document.querySelectorAll('style')].some((el) => el.textContent?.startsWith('[data-kb-obstacle]'));
-        if (reading === card.isConnected) return;
+        if (reading === words.isConnected) return;
         if (reading) {
-          document.body.append(card);
+          document.body.append(words);
           /* A band is on the page before it plays. */
-          if (band) { card.dataset.kbPhase = 'waiting'; setTimeout(() => { card.dataset.kbPhase = 'play'; }); }
+          if (band) { words.dataset.kbPhase = 'waiting'; setTimeout(() => { words.dataset.kbPhase = 'play'; }); }
           document.documentElement.setAttribute('data-thrown', '');
           if (!stays) return;
         } else {
-          card.remove();
+          words.remove();
           if (every) return;
         }
         start.disconnect();
