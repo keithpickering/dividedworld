@@ -1,32 +1,47 @@
 /**
- * The pile-up (docs/plans/2026-12-21-effects-deck-plan.md, Task 15; docs/plans/2026-12-21-effects-deck-design.md, section 3): eight cards landed on
- * one post, one after another, each with its landing, and a reader clearing every layer that has a way out. Post 2 of the first thread, in the
- * house theme light, a reader's seat (no `as`). The sheet's entry names no post, so the take says it by its number in the thread.
+ * The pile-up (docs/plans/2026-12-21-effects-deck-plan.md, Task 15; docs/plans/2026-12-21-effects-deck-design.md, section 3): the run sheet's seven
+ * cards landed on one post, one after another, each with its landing, and a reader clearing every layer that has a way out. Post 2 of the first thread,
+ * a reader's seat (no `as`), starting in the house theme light. The sheet's entry names no post, so the take says it by its number in the thread. No label.
  *
- * The landings, in the sheet's order: Graffiti (with its caster's first tag, which a play of it must carry), Whoops!, Steel Chair, Feelin' Fab,
- * Autocorrect, Hot Box, It's Curtains, Tune It Out. Each is asserted on the page where the effect bands draw it
+ * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry), Whoops!, Steel Chair,
+ * Feelin' Fab, Autocorrect, It's Curtains, Tune It Out. Each is asserted on the page where the effect bands draw it
  * (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall and the ink in `surface` (the
- * ink over the wall), the chair in `thrown`, then the row's layers in `rowOrder` (the smoke, then the curtain, then the set). Should the engine refuse a
- * card the sheet holds an alternate for (Below the Fold for It's Curtains, AdFlock for Tune It Out), the alternate is landed and cleared in its place
- * (the fold's bar, which is outside every layer, first of all; the pop-ups, which are inside the smoke, after it) and `note.alternates` says so.
- * Not every mix of them films: with both at once (Below the Fold and AdFlock), Autocorrect's peek fails, with no `.dw-ac-piece` left on the post
- * (not root-caused). A card played under the shut fold has no landing, and is recorded in `note.unlanded`.
+ * ink over the wall), the chair in `thrown`, then the row's layers in `rowOrder` (the curtain, then the set). Should the engine refuse a card the sheet
+ * holds an alternate for (Below the Fold for It's Curtains, AdFlock for Tune It Out), the alternate is landed and cleared in its place (the fold's bar,
+ * which is outside every layer, first of all; the pop-ups after the curtain) and `note.alternates` says so. A card played under the shut fold has no
+ * landing, and is recorded in `note.unlanded`. After the Steel Chair's landing the take also waits for the throw itself (the chair's dent drawn and the
+ * post no longer settling), so no card is played while the chair is still on its way.
  *
- * The clears, outermost first: Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press, Hot Box's wave, Whoops!'s scrub,
- * Graffiti's scrub (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then Autocorrect's peek.
- * Steel Chair and Feelin' Fab give a reader no way out, so they stay. The look changes on the frame each layer clears: six changes and the look
- * the take starts in are the sheet's seven, in its order of first appearance.
+ * The five clears, outermost first: Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press, Whoops!'s scrub, Graffiti's scrub
+ * (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then Autocorrect's peek. Steel Chair and
+ * Feelin' Fab give a reader no way out, so they stay. The two scrubs are a quick hand's: over the splat wide and fast, warming up and then tiring
+ * (`SCRUB`); over the wall calmer, going back along the lines as they were sprayed (`WALL_HAND`).
+ *
+ * The seven looks are the sheet's, in its order of first appearance: the take starts in the first, puts on the second at the hit of the last card's
+ * landing, and one more on the frame each of the five layers clears.
  */
+import { readFileSync } from 'node:fs';
 import { buzz, glide, seeded } from '../../hype/pointer.mjs';
 import { thrownObject } from '../thrown.mjs';
 
-export const stage = { look: 'house', mode: 'light' };
-
-/** The sheet's seven looks, in its order of first appearance. */
-/** @type {[string, string?][]} */
-const LOOKS = [['house', 'light'], ['fan-site'], ['midnight'], ['blue-steel'], ['house', 'dark'], ['hot-rod'], ['minimal-green']];
+/* Read here and not through shoot.mjs, which is still running its own top level when it loads this module. */
+const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/ui/deck/run-sheet.json', import.meta.url), 'utf8'));
+/** The sheet's looks, in its segments' order of first appearance. */
+const LOOKS = /** @type {[string, string?][]} */ ([...new Map(SHEET.filter((e) => e.look).map((e) => [`${e.look} ${e.mode ?? ''}`, e.mode ? [e.look, e.mode] : [e.look]])).values()]);
+export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1] };
+/**
+ * The scrubbing hand. `energies` are [share of the scrub's expected length, energy of tools/hype/pointer.mjs's `buzz`], past 1 for a wider and
+ * faster stroke than its desperate one: it warms up, works hardest, then tires. `tempo` runs the hand's own clock slower, so the wide stroke is not
+ * also a blur. A splat is worked in rows `rowPx` apart, at `row` px a second, until less than `tail` of its paint is left; `stroke` is how many seconds
+ * the button is held before the hand lifts (the card judges a layer clean when a stroke ends).
+ */
+const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4], [0.8, 1.95]], tempo: 0.764, row: 900, rowPx: 100, tail: 0.01, stroke: 3.25 };
+/**
+ * A wall is a few lines, not a sheet: a calmer hand goes back along them as they were sprayed (`path`, the take's own tag), `row` px a second, and
+ * holds the button longer; what is left after that it goes after speck by speck.
+ */
+const WALL_HAND = { ...SCRUB, energies: [[0, 0.6], [0.08, 0.9], [0.2, 1.2], [0.6, 1.05], [0.8, 0.85]], tempo: 0.9, row: 300, stroke: 8 };
 const SEQ = 2;
-const BODY = 'It is not B flat. It is closer to a B.';
 const POST = `document.getElementById('post-${SEQ}')`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,31 +70,22 @@ export function alternateFor(entry, card, error) {
   return alt ? { card: alt.card, replaces: card, reason } : null;
 }
 
-/** The page's readings the take asks for, installed once: the paint left on a surface's canvases, the nearest of it to a point, and the smoke over the words. */
+/** The page's readings the take asks for, installed once: the paint left on a surface's canvases and the nearest of it to a point. */
 const READINGS = `(() => {
   const post = () => ${POST};
   const canvases = (sel) => [...post().querySelectorAll(sel)].filter((c) => c.width > 0 && c.height > 0);
-  const painted = (sel) => {
+  const painted = (sel, over = 40) => {
     const out = [];
     for (const c of canvases(sel)) {
       const r = c.getBoundingClientRect(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, kx = r.width / c.width, ky = r.height / c.height;
-      for (let y = 0; y < c.height; y += 6) for (let x = 0; x < c.width; x += 6) if (d[(y * c.width + x) * 4 + 3] > 40) out.push([r.left + x * kx, r.top + y * ky]);
+      for (let y = 0; y < c.height; y += 6) for (let x = 0; x < c.width; x += 6) if (d[(y * c.width + x) * 4 + 3] > over) out.push([r.left + x * kx, r.top + y * ky]);
     }
     return out;
   };
-  const wordRects = () => {
-    const rects = [], walk = document.createTreeWalker(post().querySelector('.kb-act-main'), NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (n.data.trim().length < 2 || !${JSON.stringify(BODY)}.includes(n.data.trim()) || n.parentElement.closest('.kb-visually-hidden, .dw-ac-tape')) continue;
-      const range = document.createRange(); range.selectNodeContents(n);
-      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) rects.push({ x: r.left, y: r.top, w: r.width, h: r.height });
-    }
-    return rects;
-  };
   window.__pileUp = {
     paint: (sel) => painted(sel).length,
-    /** A painted point picked by \`r\` (0 to 1) from all of them. */
-    any(sel, r) { const all = painted(sel); const q = all[Math.floor(r * all.length)]; return q ? { x: q[0], y: q[1] } : null; },
+    /** A point to press on, picked by \`r\` (0 to 1): solid paint where there is any, for a press on a thinned edge starts no stroke. */
+    any(sel, r) { const solid = painted(sel, 250); const all = solid.length > 0 ? solid : painted(sel); const q = all[Math.floor(r * all.length)]; return q ? { x: q[0], y: q[1] } : null; },
     nearest(sel, x, y, skip = 0) {
       const all = painted(sel).filter(([px, py]) => Math.hypot(px - x, py - y) >= skip);
       let best = null, d = Infinity;
@@ -93,65 +99,63 @@ const READINGS = `(() => {
       const x = Math.min(...xs), y = Math.min(...ys);
       return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
     },
-    words() {
-      const rects = wordRects();
-      const x = Math.min(...rects.map((r) => r.x)), y = Math.min(...rects.map((r) => r.y));
-      return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
-    },
-    /** The smoke's mean alpha (0 to 255) over the words, sampled every 8 px along them (null with no sample), and what there was to sample. */
-    smoke() {
-      const tiles = canvases('canvas.dw-hotbox-smoke').map((c) => ({ c, r: c.getBoundingClientRect() }));
-      let sum = 0, n = 0;
-      const rects = wordRects();
-      for (const w of rects) for (let x = w.x + 2; x < w.x + w.w; x += 8) for (const y of [w.y + w.h * 0.3, w.y + w.h * 0.7]) {
-        const t = tiles.find(({ r }) => x >= r.left && x < r.right && y >= r.top && y < r.bottom);
-        if (!t) continue;
-        const k = t.c.width / t.r.width;
-        sum += t.c.getContext('2d').getImageData(Math.round((x - t.r.left) * k), Math.round((y - t.r.top) * k), 1, 1).data[3]; n++;
-      }
-      return { mean: n === 0 ? null : sum / n, samples: n, tiles: tiles.length, rects: rects.length };
-    },
   };
 })()`;
 
+/** A line's length, px. @param {{ x: number, y: number }[]} line */
+const lengthOf = (line) => line.slice(1).reduce((sum, b, i) => sum + Math.hypot(b.x - line[i].x, b.y - line[i].y), 0);
+
+/** The point `d` px along a line of points (its end past its length). @param {{ x: number, y: number }[]} line @param {number} d */
+function pointAlong(line, d) {
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d <= len) return { x: a.x + ((b.x - a.x) * d) / (len || 1), y: a.y + ((b.y - a.y) * d) / (len || 1) };
+    d -= len;
+  }
+  return line[line.length - 1];
+}
+
 /**
  * Scrubs a surface's paint off with a mouse held down: the hand goes to paint, presses and works over it, its energy rising and then tiring, until
- * `gone` says so. With `rows` (a splat, which covers its box) it goes back and forth down the painted box, row by row, until most is off; without
- * (a wall's lines), and for what a splat has left, it goes after the nearest paint. It lifts and presses again
+ * `gone` says so. With `rows` (a splat, which covers its box) it goes back and forth down what is still painted, row by row; without
+ * (a wall's lines), and for the last specks of a splat, it goes after the nearest paint. A hand given a `path` goes along it first. It lifts and presses again
  * every few seconds, as a hand does (a stroke is counted when it ends). The pointer starts at `from`; `reach(to, seconds)` glides it, and `p` is
  * where it ends. `seconds` is how long this scrub is expected to take: the hand's energy rises and falls over that length. `gone` is asked after
  * every filmed frame, so the take's look changes on the frame the layer clears.
  */
-async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false }) {
+async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false, with: SC = SCRUB }) {
   const { cam } = deck;
   const F = deck.fps;
   const ev = (expr) => cam.evaluate(expr);
   const at = (x, y, skip = 0) => ev(`window.__pileUp.nearest(${JSON.stringify(sel)}, ${x}, ${y}, ${skip})`);
-  const box = await ev(`window.__pileUp.box(${JSON.stringify(sel)})`);
+  let box = await ev(`window.__pileUp.box(${JSON.stringify(sel)})`);
   const full = await ev(`window.__pileUp.paint(${JSON.stringify(sel)})`);
   let p = from;
-  const first = await at(box.x, box.y);
+  const first = await ev(`window.__pileUp.any(${JSON.stringify(sel)}, 0.3)`);
   await reach(first, 0.5, p);
   p = first;
   await cam.press();
-  /* [share of the expected length, energy]: it warms up, works hardest, then tires. */
-  const energies = [[0, 0.35], [0.07, 0.65], [0.18, 0.95], [0.6, 0.75], [0.8, 0.55]];
-  const rows = Math.max(1, Math.ceil(box.h / 45));
+  const { energies } = SC;
+  let rows = Math.max(1, Math.ceil(box.h / SC.rowPx));
   let hand = null, energy = 0, done = false, lifts = 0, stroke = 0, left = full, along = 0, mark = full, still = 0;
   const rnd = seeded(seed);
   for (let i = 0; i < 40 * F && !done; i++) {
     const e = energies.findIndex(([t]) => Math.round(t * seconds * F) === i);
     if (e >= 0) { energy = energies[e][1]; hand = buzz({ box, seed: seed + e, from: p, energy }); }
-    if (byRows && left > full * 0.15) {
+    if (byRows && left > full * SC.tail) {
       /* The work goes down the painted box and back up it, a row at a time, each row the other way. */
-      along += 560 / F;
+      along += SC.row / F;
       const k = Math.floor(along / box.w) % (2 * rows), u = along % box.w, row = k < rows ? k : 2 * rows - 1 - k;
       hand.seek({ x: box.x + (k % 2 ? box.w - u : u), y: box.y + ((row + 0.5) * box.h) / rows });
-    } else if (i % 10 === 0) {
+    } else if (SC.path && along < SC.length) {
+      /* Down the lines as they were drawn. */
+      along += SC.row / F;
+      hand.seek(pointAlong(SC.path, along));
+    } else if (i % 6 === 0) {
       const next = (await at(p.x, p.y, 40)) ?? (await at(p.x, p.y));
       if (next) hand.seek(next);
     }
-    p = hand.step(1 / F);
+    p = hand.step(SC.tempo / F);
     await cam.move(p.x, p.y);
     await deck.frame();
     done = await ev(gone);
@@ -162,12 +166,14 @@ async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byR
     }
     /* The hand lifts every five seconds (a stroke is counted when it ends), and after two with nothing coming off, and presses on paint somewhere
        else: a press that falls on a drip or a fleck starts no stroke. */
-    if (++stroke >= 5 * F || still >= 10) {
+    if (++stroke >= SC.stroke * F || still >= 10) {
       await cam.release();
       await deck.frame();
       /* The stroke that just ended may be the one that clears the layer. */
       done = await ev(gone);
       if (done) break;
+      /* The rows are drawn over what is still painted. */
+      if (byRows) { box = (await ev(`window.__pileUp.box(${JSON.stringify(sel)})`)) ?? box; rows = Math.max(1, Math.ceil(box.h / SC.rowPx)); }
       const again = await ev(`window.__pileUp.any(${JSON.stringify(sel)}, ${rnd()})`);
       if (again) {
         await reach(again, 0.35, p); p = again; await cam.press();
@@ -198,23 +204,27 @@ export async function take(deck) {
   })()`;
   const putOn = (/** @type {[string, string?]} */ [key, mode]) => ev(`(() => { void window.__kbDeck.look(${JSON.stringify(key)}${mode ? `, ${JSON.stringify(mode)}` : ''}); })()`);
   let look = 0;
+  /* The change under way: put on once, then looked for on each filmed frame that follows, whatever the hand does meanwhile. */
+  let due = /** @type {{ to: [string, string?], how: 'cleared' | 'landed', card: string, frames: number } | null} */ (null);
+  const changeLook = async (card, how = /** @type {'cleared' | 'landed'} */ ('cleared')) => {
+    due = { to: LOOKS[++look], how, card, frames: 0 };
+    await putOn(due.to);
+  };
+  const seeLook = async () => {
+    if (!due) return;
+    const { to, how, card } = due, frames = ++due.frames, ok = await ev(worn(to)), name = to.join(' ');
+    if (!ok && frames < 6) return;
+    due = null;
+    deck.assert(`${card} has ${how}, and the look is ${name} within ${frames} frame(s) of it`, ok);
+    if (how === 'cleared') deck.note.order.cleared.push(card);
+    deck.note.looks.push({ look: name, [how]: card, t: Number(deck.t.toFixed(3)) });
+  };
   const nextLook = async (cleared) => {
-    const to = LOOKS[++look], name = to.join(' ');
-    await putOn(to);
-    let frames = 0, ok = false;
-    for (; !ok && frames < 6; frames++) { await deck.frame(); ok = await ev(worn(to)); }
-    deck.assert(`${cleared} has cleared, and the look is ${name} within ${frames} frame(s) of it`, ok);
-    deck.note.order.cleared.push(cleared);
-    deck.note.looks.push({ look: name, cleared, t: Number(deck.t.toFixed(3)) });
+    await changeLook(cleared);
+    while (due) { await deck.frame(); await seeLook(); }
   };
 
   await ev(READINGS);
-  /* No sample is no reading, never a thin smoke: null compares as 0, so a wave would pass on it. */
-  const smoke = async () => {
-    const got = await ev(`window.__pileUp.smoke()`);
-    if (!Number.isFinite(got?.mean)) throw new Error(`no reading of the smoke over the words: ${got?.samples} samples, from ${got?.tiles} smoke canvases and ${got?.rects} word rects`);
-    return /** @type {number} */ (got.mean);
-  };
   /* Every look's sheet and pictures are fetched once before the film, so a change in the film is not a load. */
   for (const l of [...LOOKS.slice(1), LOOKS[0]]) {
     await putOn(l);
@@ -237,7 +247,7 @@ export async function take(deck) {
     for (let i = 0; i < seconds * F && !v; i++) { await deck.frame(); v = await ev(expr); }
     return v;
   };
-  deck.note.looks.push({ look: 'house light', cleared: null, t: 0 });
+  deck.note.looks.push({ look: LOOKS[0].join(' '), cleared: null, t: 0 });
   await deck.run(0.5);
   deck.still('the post, before the first card');
 
@@ -247,7 +257,10 @@ export async function take(deck) {
   const SHUT_FOLD = `${POST}.querySelector('.kb-fold-toggle[aria-expanded="false"]') !== null`;
   const band = (sel) => `(${POST}.querySelector(${JSON.stringify(sel)})?.closest('div[data-kb-band]')?.getAttribute('data-kb-band') ?? null)`;
   const z = (sel) => `Number(${POST}.querySelector(${JSON.stringify(sel)})?.closest('[data-kb-row-layer]')?.style.zIndex ?? NaN)`;
-  const land = async (wanted, spec, settle = 0.5) => {
+  /* The hit: the flood of the card's color starts to open (engine/ui/cards/Landing.tsx), with the hit's sound and the shake. */
+  const HIT = `[...document.querySelectorAll('.kb-landing-flood')].some((f) => !f.closest('.dw-tune') && f.getAnimations({ subtree: true }).some((a) => a.effect.getTiming().delay > 0 && a.currentTime >= a.effect.getTiming().delay))`;
+  /* With `onHit` the look changes on the landing's hit (at once for a play that has no landing). */
+  const land = async (wanted, spec, settle = 0.5, onHit = false) => {
     let card = wanted, id;
     /* Under Below the Fold's shut bar the engine has no words to land on: the play is at rest at once, and the reader meets it on unfolding. */
     const unseen = await ev(SHUT_FOLD);
@@ -262,8 +275,14 @@ export async function take(deck) {
     }
     if (unseen) {
       (deck.note.unlanded ??= []).push(card);
+      if (onHit) { await changeLook(card, 'landed'); while (due) { await deck.frame(); await seeLook(); } }
     } else {
       deck.assert(`${card}'s landing is drawn`, await until(LANDING, 3));
+      if (onHit) {
+        deck.assert(`${card}'s landing hits`, await until(HIT, 3));
+        await changeLook(card, 'landed');
+        while (due) { await deck.frame(); await seeLook(); }
+      }
       deck.assert(`${card}'s landing is over`, await until(`!(${LANDING})`, 8));
     }
     await deck.run(settle);
@@ -279,56 +298,70 @@ export async function take(deck) {
 
   const em = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(), f = parseFloat(getComputedStyle(b).fontSize); return { w: Math.round((r.width / f) * 10) / 10, h: Math.round((r.height / f) * 10) / 10 }; })()`);
   const tag = { box: em, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: /** @type {[string, string, number, number, number, number][]} */ ([['cyan', 'stock', 0.34, 0.06, 0.7, 0.09], ['lime', 'stock', 0.66, 0.3, 0.94, 0.09]]).map((s) => wave(em, s)) }] };
-  await land('graffiti', { seat: 'snuckles', first: tag });
-  await layer("Graffiti's wall", '.kb-graffiti-ink', 'surface');
-  deck.assert('the wall has paint on it', (await ev(`window.__pileUp.paint('.kb-graffiti-ink')`)) > 100);
-
-  await land('whoops', { seat: 'wholesome', config: { color: '#ff3d7f' } }, 0.8);
-  await layer("Whoops!'s ink", '.kb-whoops-ink', 'surface');
-  deck.assert('the ink is over the wall: its slot in the band comes after the wall\'s', await ev(`Boolean(${POST}.querySelector('.kb-graffiti-ink').compareDocumentPosition(${POST}.querySelector('.kb-whoops-ink')) & Node.DOCUMENT_POSITION_FOLLOWING)`));
-
-  /* The object thrown is rolled from the play's id, and one in ten is not a chair: ids are spent first for the id this play takes to roll one. */
-  await deck.spare(1);
-  const { id: chair } = await land('steel-chair', { seat: 'roboto' }, 1.6);
-  deck.note.chair = chair;
-  deck.assert(`the Steel Chair threw a chair (the play's id rolls ${thrownObject(chair)})`, thrownObject(chair) === 'chair');
-  await layer('the chair', '.dw-chair-layer', 'thrown');
-  deck.assert('the chair draws as a solid', await ev(`${POST}.querySelector('.dw-chair-layer')?.getAttribute('data-dw-chair-drawing') === 'solid'`));
-
-  await land('feelin-fab', { seat: 'tweener' });
-  await layer("Feelin' Fab's foil", '.dw-fab-foil', 'ground');
-  const zs = await ev(`['ground', 'surface', 'thrown'].map((b) => Number(getComputedStyle(${POST}.querySelector('div[data-kb-band="' + b + '"]')).zIndex))`);
-  deck.assert(`the bands stack ground under surface under thrown (z ${zs.join(', ')})`, zs[0] < zs[1] && zs[1] < zs[2]);
-
-  await land('autocorrect', { seat: 'accountant', config: { phrase: 'B flat', replacement: 'in tune' } }, 1.0);
-  deck.assert('the tape is in the line with the words, in no band', (await ev(`${POST}.querySelector('.dw-ac-piece') !== null`)) && (await ev(band('.dw-ac-piece'))) === null);
-
-  await land('hot-box', { seat: 'snuckles', config: { color: '#bfe6dc' } }, 2.0);
-  const smokeZ = await ev(z('.dw-hotbox'));
-  deck.assert(`Hot Box fills the post's row, over the bands (a row layer at z ${smokeZ}), at its finest rung`, smokeZ > zs[2] && (await ev(`${POST}.querySelector('.dw-hotbox').getAttribute('data-dw-fog-level') === '0'`)));
-
   const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
-  const curtain = await land('its-curtains', { seat: 'wholesome', config: { fabric: 'red' } }, 1.0);
-  const folded = curtain.card === 'below-the-fold';
-  let curtainZ = 0;
-  if (folded) {
-    deck.assert('Below the Fold has folded the post to its bar', await until(SHUT_FOLD, 3));
-  } else {
-    curtainZ = await ev(z('.kb-row-cover .dw-curtain'));
-    deck.assert(`the curtain hangs over the smoke (z ${curtainZ} over ${smokeZ})`, curtainZ > smokeZ);
+  let zs = [], chair = '', curtainZ = 0, folded = false, flocked = false;
+  /* Each of the sheet's cards: who lands it, and what the page then shows. */
+  const LANDINGS = {
+    graffiti: async () => {
+      await land('graffiti', { seat: 'snuckles', first: tag });
+      await layer("Graffiti's wall", '.kb-graffiti-ink', 'surface');
+      deck.assert('the wall has paint on it', (await ev(`window.__pileUp.paint('.kb-graffiti-ink')`)) > 100);
+    },
+    whoops: async () => {
+      await land('whoops', { seat: 'wholesome', config: { color: '#ff3d7f' } }, 0.5);
+      await layer("Whoops!'s ink", '.kb-whoops-ink', 'surface');
+      deck.assert('the ink is over the wall: its slot in the band comes after the wall\'s', await ev(`Boolean(${POST}.querySelector('.kb-graffiti-ink').compareDocumentPosition(${POST}.querySelector('.kb-whoops-ink')) & Node.DOCUMENT_POSITION_FOLLOWING)`));
+    },
+    'steel-chair': async () => {
+      /* The object thrown is rolled from the play's id, and one in ten is not a chair: ids are spent first for the id this play takes to roll one. */
+      await deck.spare(1);
+      ({ id: chair } = await land('steel-chair', { seat: 'roboto' }, 0));
+      deck.note.chair = chair;
+      /* The next card waits for the throw itself, not for a time: the chair has hit (its dent is drawn) and the effect no longer says it is moving
+         the post (engine/ui/cards/settling.ts). It holds whether the throw runs under the landing or after it (#2376). */
+      const SETTLED = `${POST}.querySelector('.dw-chair-dent[data-play="${chair}"]') !== null && !${POST}.matches('[data-kb-settling]') && ${POST}.querySelector('[data-kb-settling]') === null`;
+      deck.assert('the chair has hit and settled', await until(SETTLED, 10));
+      await deck.run(0.3);
+      deck.assert(`the Steel Chair threw a chair (the play's id rolls ${thrownObject(chair)})`, thrownObject(chair) === 'chair');
+      await layer('the chair', '.dw-chair-layer', 'thrown');
+      deck.assert('the chair draws as a solid', await ev(`${POST}.querySelector('.dw-chair-layer')?.getAttribute('data-dw-chair-drawing') === 'solid'`));
+    },
+    'feelin-fab': async () => {
+      await land('feelin-fab', { seat: 'tweener' });
+      await layer("Feelin' Fab's foil", '.dw-fab-foil', 'ground');
+    },
+    autocorrect: async () => {
+      await land('autocorrect', { seat: 'accountant', config: { phrase: 'B flat', replacement: 'in tune' } });
+      deck.assert('the tape is in the line with the words, in no band', (await ev(`${POST}.querySelector('.dw-ac-piece') !== null`)) && (await ev(band('.dw-ac-piece'))) === null);
+    },
+    'its-curtains': async () => {
+      zs = await ev(`['ground', 'surface', 'thrown'].map((b) => Number(getComputedStyle(${POST}.querySelector('div[data-kb-band="' + b + '"]')).zIndex))`);
+      deck.assert(`the bands stack ground under surface under thrown (z ${zs.join(', ')})`, zs[0] < zs[1] && zs[1] < zs[2]);
+      folded = (await land('its-curtains', { seat: 'wholesome', config: { fabric: 'red' } })).card === 'below-the-fold';
+      if (folded) {
+        deck.assert('Below the Fold has folded the post to its bar', await until(SHUT_FOLD, 3));
+      } else {
+        curtainZ = await ev(z('.kb-row-cover .dw-curtain'));
+        deck.assert(`the curtain hangs over the bands (z ${curtainZ} over ${zs[2]})`, curtainZ > zs[2]);
+      }
+    },
+    'tune-it-out': async () => {
+      flocked = (await land('tune-it-out', { seat: 'accountant' }, 0.6, true)).card === 'adflock';
+      if (flocked) {
+        deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
+      } else if (!folded) {
+        const tuneZ = await ev(z('.kb-row-cover .dw-tune'));
+        deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), and it is the one cover drawn`, tuneZ > curtainZ && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune'))`)));
+      } else {
+        deck.assert('the fold is outside the set: the post is still its bar', await ev(SHUT_FOLD));
+      }
+    },
+  };
+  for (const card of deck.entry.cards) {
+    if (!Object.hasOwn(LANDINGS, card)) throw new Error(`the take has no landing for the sheet's card "${card}"`);
+    await LANDINGS[card]();
   }
-
-  const set = await land('tune-it-out', { seat: 'accountant' }, 1.0);
-  const flocked = set.card === 'adflock';
-  if (flocked) {
-    deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
-  } else if (!folded) {
-    const tuneZ = await ev(z('.kb-row-cover .dw-tune'));
-    deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), and it is the one cover drawn`, tuneZ > curtainZ && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune'))`)));
-  } else {
-    deck.assert('the fold is outside the set: the post is still its bar', await ev(SHUT_FOLD));
-  }
-  deck.still(folded || flocked ? 'all eight landed' : 'all eight landed: the set over the row');
+  deck.still(folded || flocked ? 'all seven landed' : 'all seven landed: the set over the row');
 
   /* A press of the hand at the middle of what `expr` finds. */
   const tap = async (expr, seconds) => {
@@ -390,34 +423,11 @@ export async function take(deck) {
     await cam.release();
     deck.assert('the curtain has opened', await until(`${POST}.querySelector('.kb-row-cover') === null`, 8));
     await nextLook('its-curtains');
-    await deck.run(2.4);
-    deck.still('the curtain open: the pile under the smoke');
+    await deck.run(1.0);
+    deck.still('the curtain open: the pile under it');
   }
 
-  /* ---- Hot Box: a wave of the hand over the words ----------------------------------------------------------------------------------------------------- */
-  const words = await ev(`window.__pileUp.words()`);
-  const thick = await smoke();
-  deck.assert(`the smoke lies over the words (mean alpha ${thick.toFixed(0)} of 255)`, thick > 60);
-  await reach({ x: words.x - 20, y: words.y + words.h / 2 }, 0.8);
-  const waveBox = { x: words.x - 10, y: words.y - 10, w: words.w + 20, h: words.h + 20 };
-  let hand = buzz({ box: waveBox, seed: 21, from: p, energy: 0.3 });
-  let left = thick;
-  for (let i = 0; i < 8 * F; i++) {
-    if (i === 45) hand = buzz({ box: waveBox, seed: 22, from: p, energy: 0.6 });
-    if (i % 8 === 0) hand.seek({ x: words.x + words.w * (((i / 8) % 7) / 6), y: words.y + words.h / 2 });
-    p = hand.step(1 / F);
-    await cam.move(p.x, p.y);
-    await deck.frame();
-    left = await smoke();
-    if (left < thick * 0.25) break;
-  }
-  deck.assert(`the smoke is parted over the words (mean alpha ${left.toFixed(0)}, from ${thick.toFixed(0)})`, left < thick * 0.25);
-  deck.note.smoke = { before: Math.round(thick), after: Math.round(left) };
-  await nextLook('hot-box');
-  deck.still('the smoke parted over the words');
-  await deck.run(0.6);
-
-  /* ---- AdFlock, where it stands in for the set: every window closed, inside the smoke ------------------------------------------------------------------ */
+  /* ---- AdFlock, where it stands in for the set: every window closed ------------------------------------------------------------------------------------- */
   if (flocked) {
     deck.assert('the pop-ups have arrived', await until(`${ADS} > 0 && ${POST}.querySelector('[data-dw-arriving]') === null`, 20));
     await deck.run(0.8);
@@ -441,8 +451,8 @@ export async function take(deck) {
   }
 
   /* ---- the two scrubs --------------------------------------------------------------------------------------------------------------------------------- */
-  const scrub = async (sel, gone, seed, seconds, byRows = false) => {
-    const got = await scrubOff({ deck, sel, gone, seed, from: p, reach, seconds, rows: byRows });
+  const scrub = async (sel, gone, seed, seconds, byRows = false, hand = SCRUB) => {
+    const got = await scrubOff({ deck, sel, gone, seed, from: p, reach, seconds, rows: byRows, with: hand });
     p = got.p;
     return got.done;
   };
@@ -450,16 +460,20 @@ export async function take(deck) {
   const INK_GONE = `(() => { const w = ${POST}.querySelector('.kb-whoops'); if (!w) return true; return (w.getAttribute('data-kb-layers') ?? '').split(' ').every((l) => l === 'clean') || window.__pileUp.paint('.kb-whoops-ink') === 0; })()`;
   const inked = await ev(`window.__pileUp.paint('.kb-whoops-ink')`);
   deck.assert(`the ink is on the post (${inked} samples)`, inked > 0);
-  deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, 28, true));
+  deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, 14, true));
   await nextLook('whoops');
-  await deck.run(1.0);
+  await deck.run(0.8);
   deck.still('the ink scrubbed off: the wall under it');
 
+  /* Where the tag's two lines lie on the screen: its points are ems from the middle of the post's words box. The second is gone along from its end. */
+  const mid = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, f: parseFloat(getComputedStyle(b).fontSize) }; })()`);
+  const [upper, lower] = tag.groups[0].strokes.map((s) => s.points.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f })));
+  const sprayed = [...upper, ...lower.reverse()];
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
   /* The wall's canvas must be there to be clean: a wall that vanished (redrawn at a look change) has no paint either. */
   const WALL_GONE = `[...${POST}.querySelectorAll('.kb-graffiti-ink')].some((c) => c.width > 0 && c.height > 0) && window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
-  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, 15));
+  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, 9, false, { ...WALL_HAND, path: sprayed, length: lengthOf(sprayed) }));
   deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
   await nextLook('graffiti');
   await deck.run(0.8);
@@ -468,7 +482,7 @@ export async function take(deck) {
   const hit = await ev(`(() => { const r = ${POST}.querySelector('.dw-ac-piece .dw-ac-hit').getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
   /* How far the tape is lifted from its end, as a share of the piece: its body's mask is clear that far (e2e/autocorrect.spec.ts reads the same). */
   const LIFT = `(() => { const piece = ${POST}.querySelector('.dw-ac-piece'), body = piece.querySelector('.dw-ac-body'); const m = /linear-gradient\\(90deg, transparent 0px, transparent ([\\d.]+)px/.exec(body.style.cssText); return m ? Number(m[1]) / body.offsetWidth : 0; })()`;
-  /* The tape is taken by its right end and pulled back over itself, so the hand (and the smoke it holds off, which closes behind it) finishes over the words. */
+  /* The tape is taken by its right end and pulled back over itself. */
   await reach({ x: hit.x + hit.w - 4, y: hit.y }, 0.8);
   await cam.press();
   const pull = glide(p, { x: hit.x - 12, y: hit.y + 4 }, 1.4, { seed: 51, settle: false });
@@ -477,36 +491,21 @@ export async function take(deck) {
     p = pull.at((i + 1) / F);
     await cam.move(p.x, p.y);
     await deck.frame();
+    await seeLook();
     lifted = await ev(LIFT);
-    if (!looked && lifted >= 0.6) { await nextLook('autocorrect'); looked = true; }
+    /* Put on while the hand is still pulling: the frames that wear it are the pull's own. */
+    if (!looked && lifted >= 0.6) { await changeLook('autocorrect'); looked = true; }
   }
-  await deck.run(1.5);
+  for (let i = 0; i < F; i++) { await deck.frame(); await seeLook(); }
   lifted = await ev(LIFT);
   deck.assert(`the tape is peeked: ${Math.round(lifted * 100)}% of the piece is lifted`, looked && lifted >= 0.6);
   deck.still('the tape peeked: the words under it');
   await cam.release();
-  await deck.run(0.6);
-
-  /* One last wide wave across the whole post, over the words' height: the smoke, long since rolled back, parts again, and what a reader cannot clear shows under it. */
-  const area = await ev(`(() => { const r = ${POST}.querySelector('.kb-act-main').getBoundingClientRect(); return { x: r.left + 60, y: r.top + 60, w: r.width - 120, h: r.height - 100 }; })()`);
-  await reach({ x: area.x, y: area.y + area.h / 2 }, 0.5);
-  const back = await smoke();
-  deck.assert(`the smoke has rolled back over the words (mean alpha ${back.toFixed(0)})`, back > 60);
-  const line = await ev(`window.__pileUp.words()`);
-  let parted = back;
-  const sweep = buzz({ box: area, seed: 61, from: p, energy: 1 });
-  for (let i = 0; i < 3 * F; i++) {
-    sweep.seek({ x: area.x + area.w * Math.min(1, i / (2.6 * F)), y: Math.max(area.y, line.y + line.h / 2 + area.h * 0.25 * Math.sin((i / F) * 7)) });
-    p = sweep.step(1 / F);
-    await cam.move(p.x, p.y);
-    await deck.frame();
-    parted = Math.min(parted, await smoke());
-  }
-  deck.assert(`the last wave parts the smoke over the words again (mean alpha down to ${parted.toFixed(0)}, from ${back.toFixed(0)})`, parted < back * 0.6);
+  await deck.run(1.0);
 
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
   deck.assert('the chair and the foil, which a reader cannot clear, are still on the post', await ev(`${POST}.querySelector('.dw-chair-layer') !== null && ${POST}.querySelector('.dw-fab-foil') !== null`));
-  deck.assert(`all seven looks were worn (${deck.note.looks.map((l) => l.look).join(', ')})`, look === LOOKS.length - 1);
+  deck.assert(`all seven looks were worn (${deck.note.looks.map((l) => l.look).join(', ')})`, LOOKS.length === 7 && look === LOOKS.length - 1);
   deck.still('the end: what a reader cannot clear');
 }
