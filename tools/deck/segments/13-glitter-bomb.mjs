@@ -97,7 +97,7 @@ export async function take(deck) {
   deck.still("the drag over D-Guy's next post");
   await to(560, 420, 0.45);
   await to(900, 590, 0.7, true);
-  await endTake(deck, 0.7);
+  await endTake(deck, 0.9);
   deck.still('end: the glitter dragged down the page');
 }
 
