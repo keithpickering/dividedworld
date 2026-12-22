@@ -117,9 +117,9 @@ function firstAtLeast(xs: readonly number[], x: number): number {
 }
 
 /** The caret after what the box holds, so the next character typed is added to it. */
-const focusAtEnd = (box: HTMLInputElement | null) => {
-  box?.focus();
-  box?.setSelectionRange(box.value.length, box.value.length);
+const focusAtEnd = (box: HTMLInputElement) => {
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
 };
 
 /** The search box and Find, which the Main board's strip ends with. */
@@ -579,7 +579,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       setSearching(true);
       if (q !== undefined) setFilter((was) => ({ ...was, q }));
     });
-    focusAtEnd(boxRef.current);
+    focusAtEnd(boxRef.current!);
   };
   const closeSearch = () => {
     setSearching(false);
@@ -589,8 +589,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
      words focuses), so nothing outside it, nor a pack's reveal, which is portaled out, can reach it. */
   const typing = main && open && arc.length > 0;
   useEffect(() => {
-    const drawer = bar.current?.closest('[role="dialog"]') ?? bar.current?.parentElement;
-    if (!typing || !drawer) return;
+    if (!typing) return;
+    const drawer = bar.current!.closest('[role="dialog"]') ?? bar.current!.parentElement!;
     const onType = (event: Event) => {
       const e = event as globalThis.KeyboardEvent;
       if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.key === ' ' || e.key.length !== 1 || isEditable(e.target)) return;
