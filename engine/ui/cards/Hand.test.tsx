@@ -1255,6 +1255,19 @@ describe('typing to find a card', () => {
     expect(chip('Salty')).toHaveFocus();
   });
 
+  test('on the Phone board a letter typed on a card is left to the browser', () => {
+    document.documentElement.setAttribute('data-kb-text-size', '150');
+    (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo = vi.fn();
+    try {
+      host();
+      expect(fireEvent.keyDown(cardButton('plum'), { key: 'p' })).toBe(true);
+      expect(box()).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-kb-text-size');
+      delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+    }
+  });
+
   test('Find with text in the box keeps the text', async () => {
     host();
     await typeOn('plum', 'pl');
