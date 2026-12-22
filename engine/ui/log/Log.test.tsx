@@ -5,9 +5,6 @@
  * plainly. Out of character and true: it names the Act, what changed and how much, never who reacted
  * or anyone's class but the player's own.
  */
-import { resetSound } from '../audio/sound.ts';
-import { boardClick } from '../audio/test-sound.ts';
-import { BoardButton } from '../button/BoardButton.tsx';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -459,22 +456,6 @@ describe('My log', () => {
     expect(await screen.findByText('Your characters couldn\'t be loaded.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByText(/Nothing here yet|Nothing on these pages/u)).toBeNull();
-  });
-
-  test('Try again on the log, a glass page, makes no board click', async () => {
-    const click = boardClick();
-    const fake = buildWorld();
-    fake.signInAs(fake.seed.account('me'));
-    const read = vi.spyOn(fake, 'myCharacters').mockRejectedValue(new Error('down'));
-    renderIn(fake, <><LoadedLog /><BoardButton type="button">Control</BoardButton></>, { ...click.world, path: '/log' });
-    const again = await screen.findByRole('button', { name: 'Try again' });
-    const reads = read.mock.calls.length;
-    await userEvent.click(again);
-    expect(read.mock.calls.length).toBeGreaterThan(reads);
-    expect(await click.heard()).toBe(0);
-    await userEvent.click(screen.getByRole('button', { name: 'Control' }));
-    expect(await click.heard()).toBe(1);
-    resetSound();
   });
 
   test('with the characters unread and settlements read that show no line, it says so with Try again, not that nothing is here', async () => {

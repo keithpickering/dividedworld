@@ -267,13 +267,13 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
             </tr>
           </thead>
           <tbody>
-            {!settled && rows.length === 0 && charactersFailed && <tr><td colSpan={5}><CharactersFailed className="kb-log-empty" glass /></td></tr>}
+            {!settled && rows.length === 0 && charactersFailed && <tr><td colSpan={5}><CharactersFailed className="kb-log-empty" /></td></tr>}
             {!settled && rows.length === 0 && !charactersFailed && <NothingYet name={current?.name ?? null} pronouns={current?.pronouns ?? null} next={data.nextSettlement} now={words.now} />}
             {rows.map((r) => <Row key={r.key} entering={added.entering(r.key)} row={r} data={data} words={words} tab={current?.id ?? null} open={r.settlement !== undefined && open.has(r.settlement.id)} onToggle={onToggle} onSpin={setSpinOrigin} />)}
           </tbody>
         </table>
         {!settled && rows.length > 0 && <p className="kb-log-empty">{nothingSettled(current?.name ?? null, data.nextSettlement, words.now, current?.pronouns ?? null)}</p>}
-        {settled && rows.length === 0 && charactersFailed && <CharactersFailed className="kb-log-empty" glass />}
+        {settled && rows.length === 0 && charactersFailed && <CharactersFailed className="kb-log-empty" />}
         {settled && rows.length === 0 && !charactersFailed && <p className="kb-log-empty">Nothing on these pages is {current?.name ?? 'yours'}'s yet.</p>}
         {onOlder && data.log.before !== null && (
           <p className="kb-log-older">
