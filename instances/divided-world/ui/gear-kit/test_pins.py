@@ -88,6 +88,14 @@ def main():
     refused('a shape of two points', {**PIN, 'layers': [{'name': 'patch', 'type': 'shape', 'color': '#000000', 'points': [[0, 0], [1, 1]]}]}, 'patch', 'points')
     refused('a scribble of no passes', {**PIN, 'layers': [{'name': 'mark', 'type': 'scribble', 'color': '#000000', 'box': [0, 0, 1, 0.3], 'passes': 0}]}, 'mark', 'passes')
 
+    refused('a layer that is not an object', {**PIN, 'layers': ['word']}, 'word')
+    for key in ('level', 'wire', 'glow', 'stretch', 'tilt'):
+        refused(f'a {key} that is no number', word(**{key: 'a'}), 'word', key)
+    refused('a dome that is no number', {**PIN, 'dome': 'a'}, 'dome')
+    mark = {'name': 'mark', 'type': 'scribble', 'color': '#000000', 'box': [0, 0, 1, 0.3]}
+    refused('a scribble whose width is no number', {**PIN, 'layers': [{**mark, 'width': 'a'}]}, 'mark', 'width')
+    refused('a wire round a scribble', {**PIN, 'layers': [{**mark, 'wire': 0.02}]}, 'mark', 'wire')
+
     # The pins that ship: a color variant turns the face and nothing printed on it.
     for key in sorted(os.listdir(GEAR)):
         path = os.path.join(GEAR, key, 'spec.json')

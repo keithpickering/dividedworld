@@ -93,6 +93,7 @@ MUST = {
     'passes': ('a whole number from 3', lambda v: isinstance(v, int) and v >= 3),
     'scallops': ('a whole number from 3', lambda v: isinstance(v, int) and v >= 3),
     'color': ('"#rrggbb"', lambda v: isinstance(v, str) and re.fullmatch('#[0-9a-fA-F]{6}', v)),
+    **{key: ('a number', number) for key in ('corner', 'depth', 'glow', 'dome', 'level', 'wire', 'stretch', 'bold', 'tracking', 'tilt')},
 }
 NEEDS = {'text': ('text', 'font', 'box'), 'shape': ('points',), 'stroke': ('points', 'width'), 'scribble': ('box',)}
 
@@ -117,13 +118,15 @@ def read(params, inks):
         raise ValueError(f'a pin\'s layers must be a list, not {params["layers"]!r}')
     names = {'face', 'rim', 'pivot'}
     for layer in params.get('layers', []):
+        if not isinstance(layer, dict):
+            raise ValueError(f'every layer must be an object, not {layer!r}')
         for key in ('name', 'type'):
             if not isinstance(layer.get(key), str):
                 raise ValueError(f'every layer needs a {key}, and {layer!r} has none')
         name, kind = layer['name'], layer['type']
         if kind not in LAYERS:
             raise ValueError(f'{name}: a layer\'s type is one of {", ".join(LAYERS)}, not {kind!r}')
-        held(name, layer, EVERY | LAYERS[kind], ('color', *NEEDS[kind]))
+        held(name, layer, (EVERY | LAYERS[kind]) - ({'wire'} if kind == 'scribble' else set()), ('color', *NEEDS[kind]))
         for made in (name, f'{name}-wire') if layer.get('wire') else (name,):
             if made in names:
                 raise ValueError(f'two parts of the pin are named {made}')
@@ -134,6 +137,8 @@ def read(params, inks):
             least = 3 if kind == 'shape' else 2
             if not points(layer['points'], least):
                 raise ValueError(f'{name}: points must be {least} or more [u, v], not {layer["points"]!r}')
+        if kind == 'scribble' and not number(layer.get('width', 0.085)):
+            raise ValueError(f'{name}: width must be a number, not {layer["width"]!r}')
         if kind == 'stroke' and not (number(layer['width']) or numbers(layer['width'], len(layer['points']))):
             raise ValueError(f'{name}: width must be one number, or one for each of its {len(layer["points"])} points')
 
