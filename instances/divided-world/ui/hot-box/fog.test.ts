@@ -7,6 +7,7 @@
  *
  *   node --experimental-strip-types --no-warnings=ExperimentalWarning --test instances/divided-world/ui/hot-box/fog.test.ts
  */
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FOG, carryFog, cellOrigin, coverageOf, divergence, emptyField, fogAt, makeCloud, makeField, openFog, pageCloud, paintFog, project, rowsOf, stepField, type FogClearing, type FogField, type FogInput } from './fog.ts';
@@ -483,6 +484,7 @@ for (const [from, to] of [[5, 7], [5, 10], [7, 10], [10, 5]] as const) {
     const { field, x, y, still } = dragged(from);
     const next = makeField(W, H, to);
     carryFog(field, next);
+    assert.equal(next.busy, true, 'it is moving still, so it goes on being drawn every frame');
     assert.ok(fogAt(next, x, y).d < 0.05, `the clearing is open: ${fogAt(next, x, y).d}`);
     let d = 0, whole = 0, u = 0, flow = 0, ox = 0, carried = 0, n = 0;
     for (let py = 20; py < H - 20; py += 6) for (let px = 20; px < W - 20; px += 6) {
@@ -498,6 +500,15 @@ for (const [from, to] of [[5, 7], [5, 10], [7, 10], [10, 5]] as const) {
     for (let i = 0; i < 12; i++) { still(next); assert.ok(fogAt(next, x, y).d < 0.08, `frame ${i}: ${fogAt(next, x, y).d}`); }
   });
 }
+
+test('fog whose texture alone is still easing back is carried as that, and settles without the flow', () => {
+  const { field } = dragged(5), next = makeField(W, H, 10);
+  const idle = { clearings: [], trail: [], radius: R, target: () => 1 };
+  for (let i = 0; i < 1500 && !field.quiet; i++) stepField(field, FRAME, idle);
+  assert.ok(field.quiet && field.box, 'only its texture is moving');
+  carryFog(field, next);
+  assert.deepEqual([next.quiet, next.busy], [true, false]);
+});
 
 test('fog carried from a field at rest is at rest, and holds nothing; what was outside the disturbed box is whole fog', () => {
   const next = makeField(W, H, 10);
@@ -519,4 +530,65 @@ test('fog opened from the model holds each clearing and trail point open at once
   const none = makeField(W, H, 5);
   openFog(none, [], R, () => 1);
   assert.equal(none.store, null);
+});
+
+/** The alpha of a picture as the screen shows it at a point of the box: it is scaled up smooth, so between cell centers the four around it are blended. */
+function shownAt(field: FogField, px: Uint8ClampedArray, x: number, y: number): number {
+  const fx = x / field.cell + 0.5, fy = y / field.cell + 0.5, cx = Math.floor(fx), cy = Math.floor(fy), tx = fx - cx, ty = fy - cy;
+  const a = (i: number, j: number): number => px[(j * field.gw + i) * 4 + 3]!;
+  return (a(cx, cy) * (1 - tx) + a(cx + 1, cy) * tx) * (1 - ty) + (a(cx, cy + 1) * (1 - tx) + a(cx + 1, cy + 1) * tx) * ty;
+}
+
+/** A clearing held at a point until the fog there has settled. */
+function held(cell: number, x: number, y: number): FogField {
+  const field = makeField(W, H, cell), clearings = [at(x, y)];
+  for (let i = 0; i < 60; i++) stepField(field, FRAME, { clearings: [{ x, y }], trail: [], radius: R, target: (px, py) => covered(px, py, clearings, R, 1000, false) });
+  return field;
+}
+
+const BORDER = [['left', 0, 150], ['right', W, 150], ['top', 380, 0], ['bottom', 380, H], ['top left corner', 0, 0]] as const;
+
+for (const cell of [5, 7, 10]) {
+  test(`a clearing at the border opens all the way to it, cells of ${cell} px (#2285)`, () => {
+    for (const [name, x, y] of BORDER) {
+      const field = held(cell, x, y);
+      assert.ok(shownAt(field, picture(field), x, y) <= 2, `${name}: ${shownAt(field, picture(field), x, y)}`);
+    }
+  });
+
+  test(`a band that reaches the top or the bottom of the post is open all the way to it, cells of ${cell} px, over the field or the model (#2285)`, () => {
+    const field = makeField(W, H, cell), bands = [{ top: 0, bottom: 40, o: 1 }, { top: H - 40, bottom: H, o: 1 }];
+    for (const o of [{ bands }, { bands, direct: { target: () => 1, reach: null } }]) {
+      const px = picture(field, o);
+      assert.equal(shownAt(field, px, 380, 0), 0, 'top');
+      assert.equal(shownAt(field, px, 380, H), 0, 'bottom');
+      assert.ok(shownAt(field, px, 380, 150) > 0, 'and whole between them');
+    }
+    /* One that stops short of the border leaves the fog there. */
+    const short = picture(field, { bands: [{ top: cell, bottom: H - cell * 2, o: 1 }] });
+    assert.ok(shownAt(field, short, 380, 0) > 0 && shownAt(field, short, 380, H) > 0);
+  });
+}
+
+test('a clearing at the border stays open to it when its fog is carried to finer cells (#2285)', () => {
+  for (const [name, x, y] of BORDER) {
+    const next = makeField(W, H, 5);
+    carryFog(held(10, x, y), next);
+    assert.ok(shownAt(next, picture(next), x, y) <= 2, `${name}: ${shownAt(next, picture(next), x, y)}`);
+  }
+});
+
+test('a made fog\'s outer cells are its own: Steel Chair\'s puff is drawn as it was (#2285)', () => {
+  const field = emptyField(W, H, 10, { seed: (x) => (x < 0 ? 1 : 0) });
+  const px = picture(field);
+  assert.ok(px[(5 * field.gw) * 4 + 3]! > 0, 'the outer cell holds the puff\'s fog');
+  assert.equal(px[(5 * field.gw + 1) * 4 + 3], 0, 'and the one beside it holds none');
+});
+
+test('fog at rest is drawn exactly as it was before its border was: the same bytes at every size of cell (#2285)', () => {
+  /* Each is the picture's hash from before that change. A change to the fog's look is meant to change them. */
+  for (const [cell, was] of [[5, '9be75c9a75debc54'], [7, '21f22e34389f95a9'], [10, '8c1d001c81fa4182']] as const) {
+    const field = makeField(W, H, cell);
+    assert.equal(createHash('sha256').update(picture(field, { alpha: 0.94, t: 12345, phase: { x: 1301, y: 77 } })).digest('hex').slice(0, 16), was, `cells of ${cell} px`);
+  }
 });
