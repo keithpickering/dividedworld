@@ -187,7 +187,8 @@ to it. The mannequin is not part of the item.
 With `worn`, the builder saves a copy of it in the model as `wearer`: the head, or the head and neck. The rig draws
 `wearer` as a holdout, so wherever it is nearer than the item the picture is transparent. That is what cuts the far arm
 of a pair of glasses out from behind the lens, and the back of a hat out from under its brim. It is never counted in the
-item's size. Move or delete it by hand if a picture needs it.
+item's size. Move or delete it by hand if a picture needs it. For `"neck"` it casts no shadow (Object properties,
+Visibility): the light is high above, and the head would darken everything worn under it.
 
 ### Placing small parts
 
@@ -222,6 +223,7 @@ Nothing in the build runs Blender, so run these by hand, from `../gear-kit/`, af
 "$py" -I test_place.py     # the placement guard
 "$py" -I test_build.py     # the builder
 "$py" -I test_rig.py       # the rig: what it measures, what a preview writes, the wearer and the pivot
+"$py" -I test_pins.py      # the pin family: what a spec may say, and lettering kept clear of the rim
 ```
 
 Each prints PASS or FAIL for each case and exits 1 on a failure. They write nothing into `ui/gear`.
@@ -296,7 +298,20 @@ studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research
 `pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
 variants. `headphones` and `earpiece` are scripted from the `ears` family, each with four color variants. The headphones'
 default is `front`, the view that shows both cups; an earpiece ships `front`, `three-quarter-right` and `side-right`,
-the views that show the right ear it is worn on. `bucket-hat`, `fedora`,
-`cowboy-hat`, `top-hat` and `sun-visor` are scripted from the `brimmed` family, each with its color variants; the fedora
-and the top hat have `three-quarter-left` as their default, the side their bow is on. The other items are drawings until
-their models exist.
+the views that show the right ear it is worn on. `bucket-hat`, `fedora`, `cowboy-hat`, `top-hat` and `sun-visor` are
+scripted from the `brimmed` family, each with its color variants; the fedora and the top hat have `three-quarter-left` as
+their default, the side their bow is on.
+
+The neckwear is scripted from the `neckwear` family: `bow-tie` (black),
+`bow-tie-red` with a blue variant, `bow-tie-pink`, `necktie` (red) with blue and green variants, `necktie-yellow`,
+`bandana` (red) with three variants, `gold-chain` and `silver-chain`. Black, the pink, the yellow and each metal are
+models of their own, since no hue turn of the red reaches them.
+
+The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
+`first-pin`, each with its color variants, and worn on nothing. The pink and blue smileys turn from `smiley-pin-green`,
+which has a model of its own, since the plain one's yellow is made its own way (`bright`). Everything on a pin's face is in
+its `spec.json`, so a new slogan needs no new script: a folder with a spec and a `rig.json`, a row in `gear.ts` and its
+pictures in `licenses.json`. Keep a slogan to a few short words: worn at the Button's usual size, a pin is about 40 pixels
+wide in a postbit.
+
+`mustache` and `shades` are drawings until their models exist.

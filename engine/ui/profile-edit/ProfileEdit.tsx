@@ -51,7 +51,7 @@ export function ProfileEdit({ doc, io }: { readonly doc: ScreenDoc<MyCharactersP
 function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: PictureIo }) {
   const { api, instance } = useKayfa();
   const { characters } = page;
-  const { hudCharacter } = usePlayer();
+  const { hudCharacter, keepFace } = usePlayer();
   const location = useLocation();
   const { retry: reload } = useRouterInternals();
   const { faces, setFace } = useFaces(page);
@@ -177,7 +177,7 @@ function Editor({ page, io }: { readonly page: MyCharactersPage; readonly io?: P
         <ButtonRow><GlassButton type="submit" kind="primary" busy={busy} disabled={pronouns === null || !pronounsHold(pronouns)}>Save the profile</GlassButton></ButtonRow>
         <div role="status">{saved && <p className="kb-notice">{saved}</p>}</div>
       </CalmRegion>
-      <CalmRegion><AvatarEditor character={profile} onSaved={(c) => { setFace(c); reload(); }} io={io} /></CalmRegion>
+      <CalmRegion><AvatarEditor character={profile} onSaved={(c) => { setFace(c); keepFace(c); reload(); }} io={io} /></CalmRegion>
     </>,
     { lead: true, preview: <ProfilePreview character={profile} title={title} signature={signature} pipStyle={pip} facts={factsOf(page, profile.id)} /> },
   );

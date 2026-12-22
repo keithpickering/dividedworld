@@ -1,4 +1,4 @@
-import { act, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
@@ -907,6 +907,31 @@ describe('the hand\'s chips', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^3 of 4 shown · 2 sealed packs hidden$/u);
     await press('Salty');
     expect(document.querySelectorAll('li[data-kb-pack]')).toHaveLength(2);
+  });
+
+  test('on the phone the status holds the longest words it can say from the start, the sealed packs among them, and none of them is said', async () => {
+    phone();
+    chipHand({ sealed: sealed('p1', 'p2') });
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('data-kb-longest', '4 of 4 shown · 2 sealed packs hidden');
+    expect(status).toBeEmptyDOMElement();
+    await press('Salty');
+    expect(status).toHaveAttribute('data-kb-longest', '4 of 4 shown · 2 sealed packs hidden');
+  });
+
+  test('with one sealed pack the words say one pack, and with none they say none', async () => {
+    chipHand({ sealed: sealed('p1') });
+    await press('Salty');
+    expect(screen.getByRole('status').textContent).toBe('3 of 4 shown · 1 sealed pack hidden');
+    cleanup();
+    chipHand();
+    await press('Salty');
+    expect(screen.getByRole('status').textContent).toBe('3 of 4 shown');
+  });
+
+  test('on the Main board the status holds no such room', () => {
+    chipHand();
+    expect(screen.getByRole('status')).not.toHaveAttribute('data-kb-longest');
   });
 
   test('every chip is a small button, and a pressed one is drawn as pressed', async () => {

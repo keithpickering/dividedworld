@@ -17,6 +17,8 @@
   /* The board's link tokens are the board theme's, for the board's ground; on the glass's own ground a link takes the glass's ink (links.test.tsx). */
   --kb-link: var(--kb-glass-pale);
   --kb-link-visited: var(--kb-glass-pale);
+  /* The caret is inherited from the body, whose ink is the board's: dark on the glass's fields in the board's light mode (#2348). */
+  caret-color: var(--kb-glass-text);
 }
 
 /*

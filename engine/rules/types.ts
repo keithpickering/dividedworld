@@ -19,7 +19,7 @@ import type { HintSettings } from './hints.ts';
 import type { AlertKind } from './alerts.ts';
 import type { PhaseName, PhaseOverrides, PhaseSettings } from '../system/phases.ts';
 import type { Condition, Due } from '../system/conditions.ts';
-import type { PoolTrigger, PostingOffice } from '../system/pool.ts';
+import type { PostingOffice, SettingTrigger } from '../system/pool.ts';
 import type { PronounSet } from './pronouns.ts';
 import type { Calendar } from '../system/calendar.ts';
 
@@ -78,8 +78,11 @@ export interface PoolSettings {
   readonly notesRead: number;
   /** How many of a thread's newest public posts a pool persona is shown when it writes in it (`chatter`), each cut to `digestExcerptChars`. */
   readonly chatterThreadPosts: number;
-  /** Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. */
-  readonly strengths: Readonly<Record<PoolTrigger, number>>;
+  /**
+   * Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. `chain` alone may be left
+   * out (the staff loop's design, section 3): the engine's `CHAIN_STRENGTH` stands for it.
+   */
+  readonly strengths: Readonly<Record<SettingTrigger, number>> & { readonly chain?: number };
   /**
    * The back-off (the staff loop's design, section 1): a persona's reason to quote a post that sits on `d` staff posts in a row is kept with odds `keep` to the
    * power `d` (`keepOdds`). `keep` is above 0 and at most 1; 1 backs nothing off.
