@@ -108,6 +108,14 @@ describe('a real play replayed', () => {
     expect(seen[0]![7]).toEqual({ strokes: [] });
   });
 
+  test('a seat\'s thread card is cast on the thread its post is in, from that post', async () => {
+    const seat = Object.keys(world.seats)[0]!;
+    const [first] = await fake.acts(world.threads[0]!, 1, 1);
+    const id = await take.play({ seat, card: 'feelin-glam', post: first!.id, reach: 'thread' });
+    expect(id).toMatch(/^00000000-0000-4000-8000-/);
+    await expect(take.play({ seat, card: 'feelin-glam', seq: 1, reach: 'board' })).rejects.toThrow(/reach/);
+  });
+
   test('seedDeck keeps the key the server drew, and null where there was none', () => {
     expect(world.plays[0]!.drawn).toBeNull();
     const t = sample.threads[0]!;

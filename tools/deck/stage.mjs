@@ -39,6 +39,10 @@ export const PARTS = `(() => {
     if (!a) throw new Error('the thread has no post ' + seq);
     return a;
   };
+  const threadOfPost = async (id) => {
+    for (const t of d.threads) if ((await fake.acts(t, 1, 100000)).some((a) => a.id === id)) return t;
+    throw new Error('no thread of the world holds the post ' + id);
+  };
   window.__deckTake = {
     postOf,
     /** Spends n of the backend's ids (a spare account each): the next play's id, from which a Steel Chair's object is rolled, is then another. */
@@ -55,7 +59,8 @@ export const PARTS = `(() => {
      * \`config.seed\` (Whoops!'s ink) and \`drawn\` the key the server drew (Feelin' Fab's finish), as the next layer of its card on that post. An id an Act
      * already has is refused, naming it.
      */
-    async play({ seat, card, seq, thread = 0, config = {}, message = '', id, seed, caster, post, drawn, first }) {
+    async play({ seat, card, seq, thread = 0, config = {}, message = '', id, seed, caster, post, drawn, first, reach = 'post' }) {
+      if (reach !== 'post' && reach !== 'thread') throw new Error('a take plays on a post or on its thread, not with reach "' + reach + '"');
       const s = seat === undefined ? undefined : d.seats[seat];
       if (seat !== undefined && !s) throw new Error('there is no seat "' + seat + '": the seats are ' + Object.keys(d.seats).join(', '));
       const target = post ?? (await postOf(seq, thread)).id;
@@ -77,7 +82,10 @@ export const PARTS = `(() => {
         const hand = await fake.myCards();
         if (!hand.some((h) => h.card === card && h.held > 0)) fake.seed.cards(s.account, { ...Object.fromEntries(hand.map((h) => [h.card, h.held])), [card]: 1 });
         fake.seed.wallet(s.account, 500);
-        const done = first === undefined ? await fake.playCard(card, s.character, target, config, message) : await fake.playCard(card, s.character, target, config, message, 'post', undefined, first);
+        /* A thread card is cast on the thread the post is in, from that post (playCard's reach and fromPost). */
+        const home = reach === 'thread' ? (post === undefined ? threadAt(thread) : await threadOfPost(post)) : null;
+        const done = home !== null ? await fake.playCard(card, s.character, home, config, message, 'thread', target)
+          : first === undefined ? await fake.playCard(card, s.character, target, config, message) : await fake.playCard(card, s.character, target, config, message, 'post', undefined, first);
         if (!done.ok) throw new Error(seat + "'s " + card + ' on post ' + (seq ?? target) + ' was refused: ' + done.error);
         return done.value.id;
       } finally { fake.signInAs(back); }
