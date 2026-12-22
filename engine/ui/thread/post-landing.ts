@@ -9,10 +9,15 @@
  * appears at once, unless a stamp is ahead (it appears at that stamp) or one fell less than `leadMs` ago (it appears at once, with no
  * sound). Either way there is at most one stamp each `leadMs` window, however busy the thread.
  *
- * `land` is pure: it is given its clock and reads none, sets no timer and changes no state it is handed. The expectations are the
- * document's one set, in memory: a form that made or posted to a thread expects it, and the first page of it shown takes the expectation.
- * It is taken once, so Back, Forward and Refresh never replay a landing, and one not taken within LANDING_EXPECT_MS (15 seconds) no
- * longer counts. The engine knows the lead and nothing else of the sound: the instance names the sounds and their lead.
+ * `land` is pure: it is given its clock and reads none, sets no timer and changes no state it is handed. The clock must never run
+ * backward (`performance.now()`, not `Date.now()`): a device clock set back an hour would hold every post for an hour, for a stamp already
+ * heard. The expectations take the same clock.
+ *
+ * The expectations are the document's one set, in memory: a form that made or posted to a thread expects it, and the first page of it shown
+ * takes the expectation. It is taken once, so Back, Forward and Refresh never replay a landing, and one not taken within
+ * LANDING_EXPECT_MS (15 seconds) no longer counts.
+ *
+ * The engine knows the lead and nothing else of the sound: the instance names the sounds and their lead.
  */
 
 /** The stamp the thread last played or holds ahead: its time, in the clock `land` is given; null before any. */
