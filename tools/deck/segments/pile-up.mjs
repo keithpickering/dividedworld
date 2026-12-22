@@ -1,6 +1,7 @@
 /**
- * The pile-up (docs/plans/2026-12-21-effects-deck-plan.md, Task 15; docs/plans/2026-12-21-effects-deck-design.md, section 3): the run sheet's seven
- * cards landed on one post, one after another, each with its landing, and a reader clearing every layer that has a way out. Post 2 of the first thread,
+ * The pile-up (docs/plans/2026-12-21-effects-deck-plan.md, Task 15, and its owner's answers of 2026-12-22, which take Hot Box out of the
+ * design's eight): the run sheet's seven cards landed on one post, one after another, each with its landing, and a reader clearing every layer
+ * that has a way out. Post 2 of the first thread,
  * a reader's seat (no `as`), starting in the house theme light. The sheet's entry names no post, so the take says it by its number in the thread. No label.
  *
  * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry), Whoops!, Steel Chair,
@@ -301,7 +302,7 @@ export async function take(deck) {
   const em = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(), f = parseFloat(getComputedStyle(b).fontSize); return { w: Math.round((r.width / f) * 10) / 10, h: Math.round((r.height / f) * 10) / 10 }; })()`);
   const tag = { box: em, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: /** @type {[string, string, number, number, number, number][]} */ ([['cyan', 'stock', 0.34, 0.06, 0.7, 0.09], ['lime', 'stock', 0.66, 0.3, 0.94, 0.09]]).map((s) => wave(em, s)) }] };
   const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
-  let zs = [], chair = '', curtainZ = 0, folded = false, flocked = false;
+  let zs = [], chair = '', curtainZ = 0, folded = false, flocked = false, setClip = '';
   /* Each of the sheet's cards: who lands it, and what the page then shows. */
   const LANDINGS = {
     graffiti: async () => {
@@ -348,7 +349,8 @@ export async function take(deck) {
       }
     },
     'tune-it-out': async () => {
-      flocked = (await land('tune-it-out', { seat: 'accountant' }, 0.6, true)).card === 'adflock';
+      /* The look changes on the hit of whichever card lands last, as the plan has it, not on this card by name. */
+      flocked = (await land('tune-it-out', { seat: 'accountant' }, 0.6, deck.entry.cards.at(-1) === 'tune-it-out')).card === 'adflock';
       if (flocked) {
         deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
       } else if (!folded) {
@@ -390,6 +392,8 @@ export async function take(deck) {
     const press = (name, key) => ev(`(() => { const d = ${DIAL(name)}; if (!d) return; d.focus({ preventScroll: true }); d.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true })); })()`);
     const kept = await ev(`(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`);
     deck.assert('the set kept its station for the reader', kept?.station);
+    setClip = await ev(`document.querySelector('.dw-tune video.dw-tune-clip')?.currentSrc ?? ''`);
+    deck.assert('the set\'s channel has chosen its clip', setClip !== '');
     const dialBox = await ev(`(() => { const r = ${DIAL('Fine tuning')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await reach(dialBox, 0.8);
     const STEP = 0.008;
@@ -508,7 +512,7 @@ export async function take(deck) {
   /* ---- what is left ----------------------------------------------------------------------------------------------------------------------------------- */
   const clips = await ev(`Object.values(window.__deckScore().media).map((m) => m.src)`);
   /* Tune It Out's set plays its channel through the mixer; AdFlock, standing in for it, has no clip of its own. */
-  if (!flocked) deck.assert('the set\'s clip is in the score', clips.length > 0);
+  if (!flocked) deck.assert('the set\'s own clip is in the score', clips.includes(setClip));
   deck.assert('every clip in the score has its source', clips.every(Boolean));
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
   deck.assert('the chair and the foil, which a reader cannot clear, are still on the post', await ev(`${POST}.querySelector('.dw-chair-layer') !== null && ${POST}.querySelector('.dw-fab-foil') !== null`));
