@@ -21,7 +21,7 @@
  "hitAt": 2.333,
  "after": {
   "counts": [],
-  "line": "Reaction totals are hidden on this post until Dec 25, 6:33 AM.",
+  "line": "Reaction totals are hidden on this post until Dec 25, 7:06 PM.",
   "mark": true
  },
  "id": "12-blind-study",
@@ -29,8 +29,8 @@
  "frames": 432,
  "fps": 60,
  "length": 7.2,
- "peak": 0.6706,
- "wall": 126.1,
+ "peak": 0.6726,
+ "wall": 103.3,
  "stills": [
   {
    "n": 1,
@@ -64,9 +64,14 @@
    "t": 2
   },
   {
-   "label": "the card hits the post: the landing's flood is opening (radius 298.755px)",
+   "label": "the card hits the post: the landing's flood is opening (radius 297.211px)",
    "ok": true,
    "t": 2.333
+  },
+  {
+   "label": "the totals still show ([[\"laughing\",\"3\"],[\"fire\",\"1\"],[\"heart\",\"2\"]]) with no line hiding them until the cover shut (26 frames, to 2.450 s)",
+   "ok": true,
+   "t": 2.45
   },
   {
    "label": "the landing is over",
@@ -79,7 +84,7 @@
    "t": 4
   },
   {
-   "label": "totals-withheld: the row says they are hidden (\"Reaction totals are hidden on this post until Dec 25, 6:33 AM.\"), and the post wears the card's mark",
+   "label": "totals-withheld: the row says they are hidden (\"Reaction totals are hidden on this post until Dec 25, 7:06 PM.\"), and the post wears the card's mark",
    "ok": true,
    "t": 4
   },
