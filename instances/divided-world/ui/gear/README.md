@@ -185,7 +185,8 @@ of `../gear-kit/mannequin.py`. The mannequin is not part of the item.
 With `worn`, the builder saves a copy of it in the model as `wearer`: the head, or the head and neck. The rig draws
 `wearer` as a holdout, so wherever it is nearer than the item the picture is transparent. That is what cuts the far arm
 of a pair of glasses out from behind the lens, and the back of a hat out from under its brim. It is never counted in the
-item's size. Move or delete it by hand if a picture needs it.
+item's size. Move or delete it by hand if a picture needs it. For `"neck"` it casts no shadow (Object properties,
+Visibility): the light is high above, and the head would darken everything worn under it.
 
 ### Placing small parts
 
@@ -285,5 +286,7 @@ the owner, who placed the sprig and redrew the berries; it ships all five views 
 default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right
 Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
-studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The other items
-are drawings until their models exist.
+studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The neckwear
+is scripted, by `../gear-kit/families/neckwear.py`: `bow-tie` (black, a model of its own, since no hue turns black),
+`bow-tie-red` with blue and pink, `necktie` and `bandana` with three colors each, and `gold-chain` and `silver-chain`,
+one model for each metal. The other items are drawings until their models exist.
