@@ -6,7 +6,7 @@
       "engine/rules/instance.ts"
     ],
     "2": [
-      "supabase/migrations/0507_duel_catalog.sql"
+      "supabase/migrations/0506_duel_catalog.sql"
     ],
     "3": [
       "supabase/migrations/0508_play_bans.sql"
@@ -57,13 +57,13 @@
     },
     {
       "source": "files/supabase/migrations/0507_duel_catalog.sql",
-      "target": "supabase/migrations/0507_duel_catalog.sql",
+      "target": "supabase/migrations/0506_duel_catalog.sql",
       "task": "2",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0507-duel-catalog.acceptance.sql",
-      "target": "supabase/tests/0507-duel-catalog.acceptance.sql",
+      "target": "supabase/tests/0506-duel-catalog.acceptance.sql",
       "task": "2",
       "kind": "test"
     },

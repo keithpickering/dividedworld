@@ -88,11 +88,11 @@ Acceptance: `engine/rules/duel.acceptance.test.ts`
 Model: sonnet
 PR: 2, after 1
 
-**Files:** `supabase/migrations/0507_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
-`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0507-duel-catalog.sql`
+**Files:** `supabase/migrations/0506_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
+`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0506-duel-catalog.sql`
 and the test beside the seed.
 
-Boundary: supabase/migrations/0507_duel_catalog.sql
+Boundary: supabase/migrations/0506_duel_catalog.sql
 
 Spec:
 
@@ -105,7 +105,7 @@ Spec:
   card, a duel that does not reach a character alone, a `banDays` or `restDays` out of bounds, a stack above 1, a duel
   beside `scoresAs`. Each refusal names the card's key and `duel`.
 
-Acceptance: `supabase/tests/0507-duel-catalog.acceptance.sql`
+Acceptance: `supabase/tests/0506-duel-catalog.acceptance.sql`
 
 ## Task 3. A ban that names a play, off the ladder
 
