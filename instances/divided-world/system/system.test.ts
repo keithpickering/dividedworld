@@ -510,6 +510,47 @@ test('QC-1000 gives a submission one verdict and answers correspondence about it
   assert.doesNotMatch(prompt, /every post you meet is a submission/);
 });
 
+// Staff voices, Task 5: QC-1000, the blue one.
+const QC_CURSES = /\b(damn\w*|hell|crap\w*|ass|asses|bullshit|shit\w*|piss\w*|fuck\w*|bastard)\b/i;
+const qcStrings = (): string[] => [
+  ...Object.values(qualityControl.stockLines ?? {}).flat(),
+  ...(qualityControl.concessions ?? []),
+  qualityControl.takesTheCrowd ?? '', qualityControl.takesACard ?? '', qualityControl.temperament ?? '', qualityControl.selfPrompt ?? '', qualityControl.persuadedBy ?? '',
+];
+
+test('QC-1000 writes a short review form', () => {
+  assert.deepEqual(qualityControl.length, { usual: 'a short review form, a few clipped lines', most: 500 });
+});
+
+test('QC-1000 is blunt and three reviews from retirement, not exhausted and fair', () => {
+  assert.doesNotMatch(qualityControl.selfPrompt ?? '', /you soften/);
+  const self = qualityControl.selfPrompt ?? '';
+  assert.doesNotMatch(self, /exhausted and fair/);
+  assert.match(self, /three reviews from retirement/);
+  assert.match(self, /past caring how a decline lands/);
+  assert.match(self, /the notes are the insult/);
+  assert.match(self, /most of your posts have no curse/);
+  assert.match(self, /terrible in a memorable way/);
+});
+
+test('QC-1000 swears rarely: at most one stock line or concession in six holds a mild curse, and some hold none', () => {
+  const lines = [...Object.values(qualityControl.stockLines ?? {}).flat(), ...(qualityControl.concessions ?? [])];
+  const cursing = lines.filter((l) => QC_CURSES.test(l));
+  assert.ok(cursing.length * 6 <= lines.length, `${cursing.length} of ${lines.length} lines curse`);
+  assert.ok(lines.some((l) => !QC_CURSES.test(l)));
+});
+
+test('QC-1000 holds no slur and no joke about a body, a sexuality or who plays a character', () => {
+  for (const text of qcStrings()) assert.doesNotMatch(text, /\b(fag\w*|retard\w*|tranny|nigg\w*|dyke|whore|slut)\b|\b(fat|ugly|gay|bald)\b|who(?:'s| is) (?:behind|playing)/i, text);
+});
+
+test('what a core reads of QC-1000 says the character and the person playing it, never "mask"', () => {
+  for (const text of qcStrings()) {
+    assert.doesNotMatch(text, /\bmasks?\b/i, text);
+    assert.doesNotMatch(text, /the person behind it/i, text);
+  }
+});
+
 test('the staff board\'s titles and the Roster Report\'s words are the owner\'s, as the plan writes them (Task 8)', () => {
   assert.deepEqual(system.threadTitles, {
     renameBoard: '{board} is now {name}', nameSuccessor: 'On the matter of succession', setRule: 'New rule in {board}', conferGroup: 'Welcome to {groupName}',
