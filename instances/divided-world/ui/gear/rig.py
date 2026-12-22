@@ -269,7 +269,8 @@ def build_scene():
 
 def append_model(sc, path):
     """Append every object of the model; put its `pivot` at the origin. Returns the objects to turn (those with no
-    parent, the pivot among them) and the model's objects but for the pivot."""
+    parent, the pivot among them, but for one a Child Of constraint holds to another object) and the model's objects but
+    for the pivot."""
     with bpy.data.libraries.load(path, link=False) as (src, dst):
         dst.objects = list(src.objects)
     objs = [o for o in dst.objects if o is not None]
@@ -284,7 +285,9 @@ def append_model(sc, path):
         sc.collection.objects.link(o)
         # The pivot stays, as an empty that renders nothing: what is parented to it then moves and turns with it, its
         # place under the pivot kept, and so does a modifier or constraint that names it.
-        if o.parent is None:
+        # A Child Of constraint carries its object as a parent does, so to move or turn that object too would do it twice.
+        held = any(c.type == 'CHILD_OF' and c.target in objs and not c.mute and c.influence > 0 for c in o.constraints)
+        if o.parent is None and not held:
             o.location = o.location - where
             roots.append(o)
     bpy.context.view_layer.update()

@@ -152,7 +152,8 @@ def lens_model():
 
 
 def turn_model(key):
-    """One bar in one place: by itself (free), parented to the pivot (child), or parented keeping its place (kept)."""
+    """One bar in one place: by itself (free), parented to the pivot (child), parented keeping its place (kept), or held to
+    it by a Child Of constraint (held)."""
     empty()
     pivot = link(bpy.data.objects.new('pivot', None))
     pivot.location, pivot.rotation_euler = (0.4, 0.1, 0.3), (0, 0, 0.5)
@@ -166,6 +167,11 @@ def turn_model(key):
     elif key == 'turn-child':
         bar.parent = pivot
         bar.location = (0.2, 0, 0)
+    elif key == 'turn-held':
+        bar.matrix_world = at
+        hold = bar.constraints.new('CHILD_OF')
+        hold.target = pivot
+        hold.inverse_matrix = pivot.matrix_world.inverted()
     else:
         bar.parent = pivot
         bar.matrix_parent_inverse = pivot.matrix_world.inverted()
@@ -195,7 +201,7 @@ def same(a, b):
 
 def renders():
     lens_model()
-    turns = ('turn-free', 'turn-child', 'turn-kept')
+    turns = ('turn-free', 'turn-child', 'turn-kept', 'turn-held')
     for key in turns:
         turn_model(key)
     keys = ('lens', *turns)
@@ -229,7 +235,8 @@ def renders():
         case('what reaches past the wearer is drawn', end[3] > 250 and end[0] > end[2], str(end))
         case('a preview is never scaled up', max(h, w) <= SMALL * 0.9, f'{w}x{h}')
 
-    for key, how in (('turn-child', 'parented to the pivot'), ('turn-kept', 'parented to it keeping its place')):
+    for key, how in (('turn-child', 'parented to the pivot'), ('turn-kept', 'parented to it keeping its place'),
+                     ('turn-held', 'held to it by a Child Of constraint')):
         front, side = picture(key, 'front'), picture(key, 'side-left')
         case(f'a part {how} turns with the view', front is not None and side is not None
              and abs(front.shape[1] - side.shape[1]) > 0.15 * front.shape[1], last(ran[key]))

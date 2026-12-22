@@ -308,9 +308,10 @@ def lifts(part):
     return found
 
 
-def wrapped(scale, offset=0.02, flipped=False):
-    """A label of one size in the world, at `scale`, wrapped onto the frustum `offset` off it."""
+def wrapped(scale, offset=0.02, flipped=False, mirror=(1, 1, 1)):
+    """A label of one size in the world, at `scale`, wrapped onto the frustum (scaled by `mirror`) `offset` off it."""
     crown = fresh(n=2048, flipped=flipped)
+    crown.scale = mirror
     lb = label()
     for v in lb.data.vertices:
         v.co.x /= abs(scale[0])
@@ -323,6 +324,25 @@ def wrapped(scale, offset=0.02, flipped=False):
 
 
 def wrap_lift():
+    for mirror in ((1, -1, 1), (-1, 1, 1)):
+        for flipped in (False, True):
+            crown, lb = wrapped((1, 1, 1), flipped=flipped, mirror=mirror)
+            d = lifts(lb)
+            what = f'a surface scaled {mirror}' + (' with inward normals' if flipped else '')
+            case(f'on {what} a wrapped label stands outward', min(d) > 0.017 and max(d) < 0.021,
+                 f'{min(d):.4f} {max(d):.4f}')
+            case(f'on {what} it passes', place.check([lb], SIZE) == [], str(place.check([lb], SIZE)))
+    crown, lb = wrapped((1, 1, 1))
+    thick = lb.modifiers.new('Solidify', 'SOLIDIFY')
+    thick.thickness, thick.offset = 0.05, 1
+    with bpy.context.temp_override(object=lb, active_object=lb):
+        bpy.ops.object.modifier_apply(modifier='Wrap')
+        update()
+        case('a wrapped label whose Wrap was applied passes, thickness and all', place.check([lb], SIZE) == [],
+             str(place.check([lb], SIZE)))
+    lb.location.x += 0.1
+    update()
+    case('and is refused once it is moved off', refused(place.check([lb], SIZE), 'label'), str(place.check([lb], SIZE)))
     for scale in ((1, 1, 1), (4, 4, 4), (0.25, 0.25, 0.25), (-4, 4, 4), (4, 4, -4), (1, 1, 4)):
         crown, lb = wrapped(scale)
         d = lifts(lb)

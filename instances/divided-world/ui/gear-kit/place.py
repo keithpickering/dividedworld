@@ -150,8 +150,10 @@ def _on(part, surface, around, up, offset, wrap):
         part['on_lift'] = float(lift)
         bpy.context.view_layer.update()
         # A Shrinkwrap's offset is in the part's own units and along the surface's normal as stored, which may point in.
+        # `flipped` is judged in the world, where a mirrored surface's normals were turned round, so that is undone.
         stretch = (part.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0))).length
-        _wrap(part, surface, (-lift if flipped else lift) / stretch)
+        inward = flipped != (surface.matrix_world.determinant() < 0)
+        _wrap(part, surface, (-lift if inward else lift) / stretch)
     bpy.context.view_layer.update()
     return part
 
@@ -178,7 +180,8 @@ def check(objects, size):
     `CONTACT` of the size from the surface, or its +Z more than `TILT` degrees from the normal there. Only faces that
     look the way the recorded normal did count, so a part sunk through a thin shell is not passed by its inner face.
     Where faces meet (an edge or a corner of a flat-shaded surface) the part may stand along any of them. A wrapped part
-    is judged also by the vertices its Shrinkwrap lays down: each within `CONTACT` of its lift from the surface."""
+    is judged also by the vertices its Shrinkwrap lays down: each within `CONTACT` of its lift from the surface. Once a
+    hand has applied the Shrinkwrap those can no longer be told from its thickness, and its origin alone is judged."""
     with as_rendered():
         return _check(objects, size)
 
@@ -214,7 +217,7 @@ def _check(objects, size):
         distance = found[3]
         tilt = min(math.degrees(z.angle(_normal_at(point, facing[i], verts, faces, normals, corners)))
                    for point, _, i, _ in [found, *tree.find_nearest_range(contact, distance + TIE * size)])
-        if 'on_lift' in part:
+        if 'on_lift' in part and any(m.type == 'SHRINKWRAP' for m in part.modifiers):
             tree = BVHTree.FromPolygons(verts, faces)
             worst = _worst_lift(part, tree, normals, part['on_lift'])
             if abs(worst - part['on_lift']) > CONTACT * size:
@@ -231,7 +234,7 @@ def _worst_lift(part, tree, normals, lift):
     """Of the vertices as the part's Shrinkwrap leaves them, before what gives them thickness, the distance from the
     surface (negative under it) that is farthest from `lift`. To be called inside `as_rendered`."""
     wraps = [i for i, m in enumerate(part.modifiers) if m.type == 'SHRINKWRAP']
-    later = [m for m in part.modifiers[wraps[-1] + 1:] if m.show_viewport] if wraps else []
+    later = [m for m in part.modifiers[wraps[-1] + 1:] if m.show_viewport]
     for m in later:
         m.show_viewport = False
     try:
