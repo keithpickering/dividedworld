@@ -88,13 +88,30 @@ const colorsOf = (form: Locator, which = PARTS): Promise<Record<string, string>>
   return out;
 }, which);
 
+/** The form's three fields: the select, the title and the opening post. */
+async function fieldsOf(form: Locator): Promise<Locator[]> {
+  const fields = form.locator('.kb-input, .kb-textarea');
+  await expect(fields).toHaveCount(3);
+  return fields.all();
+}
+
+/** A form's colors with the board in light and in dark, the board's own ink shown to have moved between them. */
+async function inBothModes(page: Page, form: Locator, which = PARTS): Promise<[Record<string, string>, Record<string, string>]> {
+  const read = async (colorScheme: (typeof MODES)[number]) => {
+    await page.emulateMedia({ colorScheme });
+    return { board: await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-fg').trim()), colors: await colorsOf(form, which) };
+  };
+  const [light, dark] = [await read('light'), await read('dark')];
+  expect(light.board, 'the board has changed its mode').not.toBe(dark.board);
+  return [light.colors, dark.colors];
+}
+
 const lum = (color: string) => { const c = parseColor(color); if (c === null) throw new Error(`no color: ${color}`); return luminance(c[0], c[1], c[2]); };
 const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /** Each line of the form's words but its buttons' with its ink's contrast against the brightest pixel under it, the text itself made transparent for the photograph. */
 async function linesOf(page: Page, form: Locator): Promise<{ readonly name: string; readonly ratio: number }[]> {
   await settled(page);
-  await page.waitForFunction(() => [...document.querySelectorAll('.kb-smoke-layers')].every((el) => el.hasAttribute('data-kb-drawn')), null, { timeout: 30_000 });
   await page.addScriptTag({ content: GATHERER });
   const lines = await form.evaluate((el, parts) => {
     el.scrollIntoView({ block: 'center' });
@@ -129,6 +146,8 @@ for (const where of ['My log', 'Updates'] as const) {
       test.use({ viewport, colorScheme: 'light' });
 
       test('every line of the form reads at 4.5:1 on the glass under it', async ({ page }) => {
+        /* Two photographs of the window, and the smoke's drawing before each: 90s, as e2e/glass-text.spec.ts gives a read. */
+        test.setTimeout(90_000);
         const form = await openForm(page, where);
         const asked = await linesOf(page, form);
         await refuse(page, form);
@@ -140,21 +159,16 @@ for (const where of ['My log', 'Updates'] as const) {
 
       test('no color of the form is the board\'s: none moves with the board\'s light and dark', async ({ page }) => {
         const form = await openForm(page, where);
-        const read = async () => {
-          const seen: Record<string, string>[] = [];
-          for (const colorScheme of MODES) { await page.emulateMedia({ colorScheme }); seen.push(await colorsOf(form)); }
-          return seen as [Record<string, string>, Record<string, string>];
-        };
-        const [light, dark] = await read();
+        const [light, dark] = await inBothModes(page, form);
         expect(light).toEqual(dark);
         await refuse(page, form);
-        const [lightRefused, darkRefused] = await read();
+        const [lightRefused, darkRefused] = await inBothModes(page, form);
         expect(lightRefused).toEqual(darkRefused);
       });
 
       test('what is typed, its caret and each field\'s edge read on the field, and the buttons\' focus ring on the glass', async ({ page }) => {
         const form = await openForm(page, where);
-        for (const field of await form.locator('.kb-input, .kb-textarea').all()) {
+        for (const field of await fieldsOf(form)) {
           const s = await field.evaluate((el) => { const c = getComputedStyle(el); return { ink: c.color, ground: c.backgroundColor, caret: c.caretColor, edge: c.borderTopColor }; });
           expect(parseColor(s.ground)![3], 'the field has a ground of its own').toBe(1);
           expect(ratio(lum(s.ink), lum(s.ground)), 'the ink').toBeGreaterThanOrEqual(4.5);
@@ -204,14 +218,12 @@ test('the ban appeal the log opens takes no color from the board, its caret and 
   await form.getByRole('button', { name: /^Appeal/u }).click();
   await expect(form.locator('.kb-notice[data-kb-tone="refusal"]')).toBeVisible();
   await settled(page);
-  await page.emulateMedia({ colorScheme: 'light' });
-  const light = await colorsOf(form, '*');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  expect(light).toEqual(await colorsOf(form, '*'));
+  const [light, dark] = await inBothModes(page, form, '*');
+  expect(light).toEqual(dark);
 });
 
 for (const colorScheme of MODES) {
-  test(`on the board, in ${colorScheme} mode, the form is in the board's own colors`, async ({ page }) => {
+  test(`on the board, in ${colorScheme} mode, the form is in the board's own colors, its label's space its own`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     const form = await openForm(page, 'the board');
     /* Read on the root, where no surface has changed them. */
@@ -227,7 +239,9 @@ for (const colorScheme of MODES) {
     expect(await css(form.locator('.kb-num'), 'color')).toBe(board.muted);
     expect(await css(form.getByText(/is barred from posting/u), 'color')).toBe(board.muted);
     expect(await css(form, 'border-top-color')).toBe(board.rule);
-    for (const field of await form.locator('.kb-input, .kb-textarea').all()) {
+    /* The space beside the Board label is the glass's alone. */
+    expect(await form.getByText('Board', { exact: true }).evaluate((el) => getComputedStyle(el).marginInlineEnd)).toBe('0px');
+    for (const field of await fieldsOf(form)) {
       expect(await css(field, 'color')).toBe(board.ink);
       expect(await css(field, 'background-color')).toBe(board.ground);
       expect(await css(field, 'border-top-color')).toBe(board.rule);
