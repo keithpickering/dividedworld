@@ -68,7 +68,7 @@
   {
     "id": "04-feelin-fab",
     "card": "feelin-fab",
-    "look": "blue-steel",
+    "look": "hot-rod",
     "play": false,
     "seat": "wholesome",
     "examples": [
@@ -117,7 +117,7 @@
   {
     "id": "06-steel-chair",
     "card": "steel-chair",
-    "look": "hot-rod",
+    "look": "blue-steel",
     "play": false,
     "seat": "roboto",
     "examples": [
