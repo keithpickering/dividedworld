@@ -7,12 +7,15 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Page } from '../glass/Page.tsx';
 import type { World } from '../story.tsx';
 import { TrophiesScreen } from './Trophies.tsx';
+import { STORY_FACES } from '../story-faces.ts';
 
 const admin: World = (fake, instance) => {
   fake.signInAs(fake.seed.account('trophies-admin', { admin: true }));
   const player = fake.seed.account('trophies-player');
   const pipe = fake.seed.character(player, 'Pipewrench', instance.classes[0]!.key);
   const bones = fake.seed.character(player, 'Dr. Bones', (instance.classes[1] ?? instance.classes[0]!).key);
+  /* Pipewrench has a face and Dr. Bones none, so the To column shows both. */
+  fake.seed.avatar(pipe, { square: STORY_FACES.gold });
   const belt = instance.trophies.kinds.find((k) => k.belt)?.key;
   const kinds = instance.trophies.kinds.filter((k) => k.key !== belt);
   if (belt) fake.seed.award(pipe, belt, { by: 'boss', at: Date.parse('2026-11-02T12:00:00Z') });

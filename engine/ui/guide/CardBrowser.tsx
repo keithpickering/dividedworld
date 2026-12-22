@@ -32,6 +32,7 @@ import { SWIPE_STEP, swipeMiddle, swipeRest } from '../cards/arc.ts';
 import { CardInfo } from '../cards/CardInfo.tsx';
 import { facesOf, rarityName, saleOf, withCardEconomy, type CardFace } from '../cards/faces.ts';
 import { NO_FINDER, PLAYS_ORDER, findCards, finderFrom, finderQuery, type Findable, type Finder } from '../cards/finder.ts';
+import { Chip, Group } from '../cards/FinderChips.tsx';
 import { useMachine } from '../cards/machine.ts';
 import { CardPrice, packNames } from '../cards/priceLine.tsx';
 import { Postcard, cardLabel } from '../cards/Postcard.tsx';
@@ -62,20 +63,6 @@ const kickerOf = (item: Findable): string => `${item.face.tag} · ${item.face.ki
 
 /** The value in the list if it is not there, else the list without it. */
 const toggled = <T,>(list: readonly T[], value: T): readonly T[] => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-
-/** A chip: a toggle button, pressed while its value narrows the cards. */
-function Chip({ on, onPress, children }: { readonly on: boolean; readonly onPress: () => void; readonly children: string }) {
-  return <GlassButton size="s" kind={on ? 'primary' : 'secondary'} aria-pressed={on} onClick={onPress}>{children}</GlassButton>;
-}
-
-function Group({ name, children }: { readonly name: string; readonly children: ReactNode }) {
-  return (
-    <div className="kb-cb-group" role="group" aria-label={name}>
-      <span className="kb-cb-group-name" aria-hidden="true">{name}</span>
-      <ButtonRow>{children}</ButtonRow>
-    </div>
-  );
-}
 
 /** The page's one ref callback: a card's element, by its key (null when it goes). */
 type SetRef = (key: string, el: HTMLElement | null) => void;
@@ -397,9 +384,9 @@ function Cards() {
           />
         </label>
         <div className="kb-cb-chips">
-          <Group name="Flavor">{groups.flavors.map((f) => <Chip key={f.value} on={finder.flavors.includes(f.value)} onPress={() => write({ ...finder, flavors: toggled(finder.flavors, f.value) })}>{f.name}</Chip>)}</Group>
-          <Group name="Type">{groups.plays.map((p) => <Chip key={p.value} on={finder.plays.includes(p.value as Play)} onPress={() => write({ ...finder, plays: toggled(finder.plays, p.value as Play) })}>{p.name}</Chip>)}</Group>
-          <Group name="Rarity">{groups.rarities.map((r) => <Chip key={r} on={finder.rarities.includes(r)} onPress={() => write({ ...finder, rarities: toggled(finder.rarities, r) })}>{rarityName(r)}</Chip>)}</Group>
+          <Group className="kb-cb-group" name="Flavor">{groups.flavors.map((f) => <Chip key={f.value} on={finder.flavors.includes(f.value)} onPress={() => write({ ...finder, flavors: toggled(finder.flavors, f.value) })}>{f.name}</Chip>)}</Group>
+          <Group className="kb-cb-group" name="Type">{groups.plays.map((p) => <Chip key={p.value} on={finder.plays.includes(p.value as Play)} onPress={() => write({ ...finder, plays: toggled(finder.plays, p.value as Play) })}>{p.name}</Chip>)}</Group>
+          <Group className="kb-cb-group" name="Rarity">{groups.rarities.map((r) => <Chip key={r} on={finder.rarities.includes(r)} onPress={() => write({ ...finder, rarities: toggled(finder.rarities, r) })}>{rarityName(r)}</Chip>)}</Group>
           <div className="kb-cb-group" role="group" aria-label="Show">
             <ButtonRow>
               <Chip on={finder.onSale} onPress={() => write({ ...finder, onSale: !finder.onSale })}>On sale</Chip>
