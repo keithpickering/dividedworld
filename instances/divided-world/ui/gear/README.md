@@ -290,7 +290,7 @@ Now!" pin) was modeled in a session from the owner's reference picture and font.
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
 studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. `beanie`,
 `pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
-variants. `round-glasses`, `aviators`, `3d-glasses`, `nerd-glasses` and `monocle` are scripted from the `eyewear` family.
-They ship `front` and both three-quarters, with `front` as their default, the view that sits on a portrait's eyes. All
-but the 3D glasses have color variants, which recolor the lenses, or the frame on the taped glasses. The other items are
+variants. `round-glasses`, `aviators`, `three-d-glasses`, `nerd-glasses` and `monocle` are scripted from the `eyewear`
+family. They ship `front` and both three-quarters, with `front` as their default, the view that sits on a portrait's
+eyes. All but the 3D glasses have color variants, which recolor the lenses, or the frame on the taped glasses. The other items are
 drawings until their models exist.

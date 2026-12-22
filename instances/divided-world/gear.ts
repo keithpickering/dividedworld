@@ -49,7 +49,7 @@ export const gear: readonly GearRules[] = deepFreeze<readonly GearRules[]>([
   { key: 'aviators-amber', name: 'Amber Aviators', line: 'Makes any parking lot look like the desert level.', rarity: 'uncommon' },
   { key: 'aviators-blue', name: 'Blue Aviators', line: 'Every screen is a blue screen now.', rarity: 'uncommon' },
   { key: 'aviators-red', name: 'Red Aviators', line: 'The weak point is always the red part.', rarity: 'uncommon' },
-  { key: '3d-glasses', name: '3D Glasses', line: 'Two dimensions was enough for most of us.', rarity: 'uncommon' },
+  { key: 'three-d-glasses', name: '3D Glasses', line: 'Two dimensions was enough for most of us.', rarity: 'uncommon' },
   { key: 'nerd-glasses', name: 'Taped Glasses', line: 'The warranty covered everything but dodgeball.', rarity: 'uncommon' },
   { key: 'nerd-glasses-red', name: 'Red Taped Glasses', line: 'Broken in a disagreement about frame rates.', rarity: 'uncommon' },
   { key: 'nerd-glasses-blue', name: 'Blue Taped Glasses', line: 'Someone threw a controller. No one will say who.', rarity: 'uncommon' },

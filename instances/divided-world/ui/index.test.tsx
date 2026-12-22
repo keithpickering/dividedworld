@@ -1358,7 +1358,7 @@ describe('the cosmetics art files', () => {
 
   test('each view\'s views.json size is its picture\'s own size: a WebP\'s header, an SVG\'s viewBox', () => {
     /* What each piece ships that is not five rendered views: the button and the eyewear are lines in profile, and a drawing has a front alone. */
-    const eyewear = /^(?:round-glasses|aviators|3d-glasses|nerd-glasses|monocle)(?:-|$)/u;
+    const eyewear = /^(?:round-glasses|aviators|three-d-glasses|nerd-glasses|monocle)(?:-|$)/u;
     const other: Record<string, { webp: number; svg: number }> = { button: { webp: 3, svg: 0 }, mustache: { webp: 0, svg: 1 }, shades: { webp: 0, svg: 1 } };
     for (const key of Object.keys(gearUi)) {
       const count = { webp: 0, svg: 0 };
