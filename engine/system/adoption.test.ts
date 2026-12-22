@@ -57,6 +57,7 @@ test('the system prompt is the persona, the job and the rules', () => {
     'how many letters',
     'a letter\'s number',
   ]) assert.ok(s.includes(rule), `${rule}\n${s}`);
+  assert.ok(s.includes('the number of one letter.\n- To place the character with no one, answer nobody.\nYou also write'), s);
   assert.ok(s.endsWith('\n\nAnswer only in the structure you are asked for.'));
   assert.equal(s.split(EXCERPT_WORDS).length - 1, 1);
   assert.doesNotMatch(s, /\bmasks?\b|\bbehind\b/i);
