@@ -7037,6 +7037,58 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     });
   });
 
+  /** A backfire opens its visit as close_report and start_visit would (backfire-no-visit plan, Task 1). */
+  describe('a backfire', () => {
+    const backfireWorld = () => {
+      const w = veilWorld();
+      const mod = w.fake.seed.staff('s-mod', 'Mod Staff', 'mod');
+      w.fake.seed.wallet(w.ana, 500);
+      w.fake.seed.judging({ report: 'backfire' });
+      const file = async () => { const a = await w.fake.fileReport(w.anaFace, w.post, 'rude'); if (!a.ok) throw new Error(a.error); return a.value; };
+      /* The Mod's moves log has a row for every visit, where a thread page shows one for each post. */
+      const visitActs = async () => (await w.fake.movesLog('s-mod')).rows.filter((r) => r.kind === 'visit');
+      return { ...w, mod, file, visitActs };
+    };
+    test('visits the reporter\'s latest post by its date, not the one written last', async () => {
+      const w = backfireWorld();
+      const latest = w.fake.seed.post(w.thread, w.anaFace, 'Dated now');
+      w.fake.seed.post(w.thread, w.anaFace, 'Written after, dated before', { at: w.fake.clock.now() - DAY });
+      const a = await w.file();
+      expect((await w.fake.act(a.visit!))!.targetActId).toBe(latest);
+    });
+    test('of two posts of one instant, visits the one written second', async () => {
+      const w = backfireWorld();
+      const at = w.fake.clock.now();
+      w.fake.seed.post(w.thread, w.anaFace, 'First', { at });
+      const second = w.fake.seed.post(w.thread, w.anaFace, 'Second', { at });
+      const a = await w.file();
+      expect((await w.fake.act(a.visit!))!.targetActId).toBe(second);
+    });
+    test('an ended visit charged for a backfire under any rule is a repeat; a reversed one is not', async () => {
+      for (const [outcome, opens] of [['filed', false], ['reversed', true]] as const) {
+        const w = backfireWorld();
+        const mine = w.fake.seed.post(w.thread, w.anaFace, 'Mine');
+        const earlier = w.fake.seed.visit(w.mod, mine, { charges: [{ cause: 'report' }, { cause: 'backfire', rule: 'Another rule', ruleNumber: 7 }] });
+        w.fake.seed.visitEnd(earlier, { outcome });
+        const a = await w.file();
+        expect(a.visit !== null).toBe(opens);
+        expect(await w.visitActs()).toHaveLength(opens ? 2 : 1);
+      }
+    });
+    test('an ended backfire visit is no repeat of a report charge, and an open one does not answer a visit verdict', async () => {
+      const w = backfireWorld();
+      const ended = w.fake.seed.visit(w.mod, w.post, { charges: [{ cause: 'backfire' }] });
+      w.fake.seed.visitEnd(ended, { outcome: 'filed' });
+      const open = w.fake.seed.visit(w.mod, w.post, { charges: [{ cause: 'backfire' }] });
+      w.fake.seed.judging({ report: 'visit' });
+      const a = await w.file();
+      expect(a.refund).toBeNull();
+      expect(a.visit).not.toBeNull();
+      expect(a.visit).not.toBe(open);
+      expect(await w.visitActs()).toHaveLength(3);
+    });
+  });
+
   test('a blind post gives its tallies to its author\'s player and the caster alone, and a reaction to it answers no tally and sends none', async () => {
     const w = veilWorld();
     must(await w.fake.playCard('blind-study', w.anaFace, w.post, {}, ''));
