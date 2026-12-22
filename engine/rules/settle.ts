@@ -84,6 +84,16 @@
  *   trap whose outcome is a ride) pays its setter's character its share for each vote in the quadrant the set named, or in every quadrant,
  *   where its outcome says `every`, on the cast that sprang it, with no end. Neither pays for a cast by the post's author's player, nor the paid character's own player's votes.
  * - A character in `scoredAs` is given the named class's rules in every stretch of the window, whatever class it holds or Turns to.
+ * - A character has one player in a window, `player`, who is paid what it earns. `before` says who held it earlier (`holderAt`) and `away` when it was
+ *   in the Pound (`isAway`); both are read by the character's own list, never by a scan of the input. A character with neither settles as it always did.
+ * - Who made an Act or left a reaction is whoever held its character then. A player is the hand behind an Act where they held its character when it was
+ *   made or when they act on it (`isOwn`), and every comparison of two players here reads that: an own reaction, a card on others, a skim, a ride, a
+ *   spun thread's repliers, a debate's voices. A reaction or vote left through a character by an earlier holder is no vote its class gave or holds.
+ * - What lands while a character is away never reaches it, then or later, as if it had never landed, and everyone else's pay is unchanged. So an Act's
+ *   votes are read two ways: whole (other players' cards, what the reactors gave and hold, the room's lean), and as the Act's own character has them,
+ *   without the reactions that landed while it was away (what it received, its standings and debates, its crowd floor and flat earns, and what is
+ *   stored as paid). Another character's card on the Act reads it without what landed while that character was away. A class is scored for none of the
+ *   time away, though an away does not cut its stretch, so a give-up and reclaim never starts a per-call halving or cap again.
  * - A card's payout is a contribution with no class, so it is in no class's season total (`byClass`).
  * - A play an admin reversed before the window's end is not in the input, nor are the votes on it
  *   (settlement_input and estimate_input leave it out), so there is no filter for it here.
@@ -203,6 +213,35 @@ const tidy = (x: number) => Math.round(x * 1e6) / 1e6 || 0;
 const byVote = (xs: readonly Standing[]): Standing[] => [...xs].sort((x, y) => { for (const q of QUADRANTS) if (x[q] !== y[q]) return x[q] - y[q]; return 0; });
 const byTime = <T extends { at: number; act: string }>(a: T, b: T) => a.at - b.at || cmp(a.act, b.act);
 
+/** Who held a character at `t`: the first earlier holder whose hold had not ended, else its player. */
+function holderAt(c: InputCharacter, t: number): string {
+  const before = c.before;
+  if (!before) return c.player;
+  return before[firstWhere(before.length, (i) => before[i]!.until > t)]?.player ?? c.player;
+}
+
+/** The stay in the Pound a character was in at `t`, if it was in one. */
+function awayAt(c: InputCharacter, t: number) {
+  const away = c.away;
+  if (!away) return undefined;
+  const stay = away[firstWhere(away.length, (i) => away[i]!.from > t) - 1];
+  return stay && (stay.to === null || t < stay.to) ? stay : undefined;
+}
+const isAway = (c: InputCharacter, t: number) => awayAt(c, t) !== undefined;
+
+/** Whether player `q`, acting at `t`, is the hand behind Act `a` of character `c`: they held it when the Act was made, or they hold it then. */
+const isOwn = (c: InputCharacter, a: { readonly at: number }, q: string, t: number) => holderAt(c, a.at) === q || holderAt(c, t) === q;
+
+/** The first index from which `holds` is true, or `length`; `holds` is false and then true over the indexes. */
+function firstWhere(length: number, holds: (i: number) => boolean): number {
+  let low = 0, high = length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (holds(mid)) high = mid; else low = mid + 1;
+  }
+  return low;
+}
+
 /**
  * Whole hundredths for each part that add up to `target` exactly: each part floored, and what
  * is short shared by largest remainder, ties by key. The details and the shares both round this
@@ -243,13 +282,15 @@ export interface SettleOptions {
 export function crowdPay(input: SettlementInput, settings: Pick<Settings, 'crowdPayEach' | 'crowdPayMost'>): Settlement['crowd'] {
   if (settings.crowdPayEach <= 0) return [];
   const { window } = input;
-  const ownerOf = new Map(input.characters.map((c) => [c.id, c.player]));
-  const authorOf = new Map<string, string | undefined>();
-  for (const a of input.acts) if (a.at < window.to) authorOf.set(a.id, ownerOf.get(a.character));
+  const characters = new Map(input.characters.map((c) => [c.id, c]));
+  const actsById = new Map<string, InputAct>();
+  for (const a of input.acts) if (a.at < window.to) actsById.set(a.id, a);
   /* Each player's earliest reaction on each Act, over every reaction the input holds. */
   const first = new Map<string, Map<string, number>>();
   for (const r of input.reactions) {
-    if (!authorOf.has(r.act) || authorOf.get(r.act) === r.player) continue;
+    const act = actsById.get(r.act);
+    const of = act && characters.get(act.character);
+    if (!act || (of && isOwn(of, act, r.player, r.at))) continue;
     const mine = first.get(r.player) ?? new Map<string, number>();
     const seen = mine.get(r.act);
     if (seen === undefined || r.at < seen) mine.set(r.act, r.at);
@@ -310,11 +351,17 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     if (new Set(c.classes.map((k) => k.from)).size !== c.classes.length) throw new Error(`settle: character ${c.id} has two classes from the same instant`);
     characters.set(c.id, c);
   }
-  const playerOf = (character: string) => {
+  const characterOf = (character: string) => {
     const c = characters.get(character);
     if (!c) throw new Error(`settle: character ${character} is not in the input`);
-    return c.player;
+    return c;
   };
+  /* Who is paid: the window's player. Who did a thing is `holderOf` it. */
+  const playerOf = (character: string) => characterOf(character).player;
+  const holderOf = (x: { readonly character: string; readonly at: number }) => holderAt(characterOf(x.character), x.at);
+  /* Whether player `q`, acting at `t`, is the hand behind Act `a`; and whether whoever acted by Act `b` is, `a` the earlier of the two. */
+  const ownAct = (a: InputAct, q: string, t: number) => isOwn(characterOf(a.character), a, q, t);
+  const sameHand = (a: InputAct, b: InputAct) => ownAct(a, holderOf(b), b.at);
   const acts = new Map<string, InputAct>();
   for (const a of [...input.acts].filter((a) => a.at < window.to).sort((a, b) => a.at - b.at || cmp(a.id, b.id))) {
     playerOf(a.character);
@@ -334,7 +381,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     .map((r) => {
       const quadrant = quadrantOf.get(r.kind) ?? r.quadrant;
       if (!quadrant) throw new Error(`settle: reaction kind "${r.kind}" is not one the instance has`);
-      if (playerOf(r.character) !== r.player) throw new Error(`settle: reaction by ${r.character} names a player who does not own it`);
+      if (holderAt(characterOf(r.character), r.at) !== r.player) throw new Error(`settle: reaction by ${r.character} names a player who does not own it`);
       return { ...r, quadrant };
     });
   /* With the shared vote off, each reaction votes alone: its voter is the reaction, and who
@@ -343,33 +390,114 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const reactions = checked
     .filter((r) => !unscored.has(r.act))
     /* A player's reactions to their own characters are never counted, whichever character left them. */
-    .filter((r) => r.player !== playerOf(actOf(r.act).character))
+    .filter((r) => !ownAct(actOf(r.act), r.player, r.at))
     .map(voter);
   /* The reactions on a staff post a card landed on: counted, as any Act's are, only to judge the card against it.
      Nobody owns the post, so no reaction there is anyone's own. */
   const unscoredReactions = checked.filter((r) => unscored.has(r.act)).map(voter);
 
   /* ---- votes ---- */
-  const shared = shareVotes(reactions);
+  type Reaction = (typeof reactions)[number];
+  type Vote = Reaction & { share: number; votes: number };
+  const pairKey = (x: { player: string; act: string }) => `${x.player}\u0000${x.act}`;
   const inWindow = (at: number) => at >= window.from && at < window.to;
-  const { votes: windowVotes, paid: paidOnActs } = payVotes(reactions, window, sharedVote ? input.paid ?? [] : [], actOf, halving);
-  /* A staff post's votes are its own author's alone to halve across: each post stands for an author of its own. */
+  const push = <T>(m: Map<string, T[]>, key: string, x: T) => { const list = m.get(key); if (list) list.push(x); else m.set(key, [x]); };
+  const group = <T, K>(xs: Iterable<T>, keyOf: (x: T) => K) => {
+    const out = new Map<K, T[]>();
+    for (const x of xs) { const k = keyOf(x); const list = out.get(k); if (list) list.push(x); else out.set(k, [x]); }
+    return out;
+  };
+  /* Each Act's reactions as they came, without those that landed while its own character was away: the same list where none did. */
+  const reached = [...characters.values()].some((c) => c.away) ? reactions.filter((r) => !isAway(characterOf(actOf(r.act).character), r.at)) : reactions;
+  const missed = reached.length < reactions.length;
+  /* What earlier windows paid, which knows a vote only as its Act's character has it. Read whole, a vote with a reaction that missed the character
+     was paid on its reactions before the window instead. Only shares are read from such a row, and its weight where another player's card counts
+     the players it drew, so where none was stored it weighs a whole vote. With the shared vote off nothing was paid. */
+  const stored: readonly PaidVote[] = sharedVote ? input.paid ?? [] : [];
+  const repriced = (prior: readonly PaidVote[], lost: readonly Reaction[], kept: readonly Reaction[]): readonly PaidVote[] => {
+    if (!sharedVote || !lost.length) return prior;
+    const pairs = new Set(lost.map(pairKey));
+    const weights = new Map(prior.map((p) => [pairKey(p), p.weight]));
+    const earlier = group(kept.filter((r) => r.at < window.from && pairs.has(pairKey(r))), pairKey);
+    return [...prior.filter((p) => !pairs.has(pairKey(p))), ...[...earlier].map(([k, rs]) => {
+      const shares = Object.fromEntries(QUADRANTS.map((q) => [q, rs.filter((r) => r.quadrant === q).length / rs.length])) as Record<Quadrant, number>;
+      return { player: rs[0]!.player, act: rs[0]!.act, weight: weights.get(k) ?? 1, shares };
+    })];
+  };
+  const reachedPairs = missed ? new Set(reached) : undefined;
+  const whole = repriced(stored, reachedPairs ? reactions.filter((r) => !reachedPairs.has(r)) : [], reactions);
+  const own = payVotes(reached, window, stored, actOf, halving);
+  const all = missed ? payVotes(reactions, window, whole, actOf, halving) : own;
+  /* A staff post's votes are its own author's alone to halve across: each post stands for an author of its own. It is no character's to be away from. */
   const unscoredOf = (id: string) => ({ character: `\u0000staff\u0000${id}`, at: unscored.get(id)!.at });
-  const { votes: unscoredVotes, paid: paidOnStaff } = payVotes(unscoredReactions, window, sharedVote ? input.paid ?? [] : [], unscoredOf, halving);
-  const paid = [...paidOnActs, ...paidOnStaff];
-  const votesOn = new Map<string, number>();
-  for (const v of [...windowVotes, ...unscoredVotes]) votesOn.set(v.act, (votesOn.get(v.act) ?? 0) + v.share);
+  const staff = payVotes(unscoredReactions, window, stored, unscoredOf, halving);
+
+  /* An Act's votes as one character sees them: its own character's, without what landed while that was away; another's with a card on it, without
+     what landed while the card's was; `whole`, what landed, to everyone else. Each view is one object, made once, which readings are kept by. */
+  interface View {
+    readonly act: string;
+    /** The character whose time away the view leaves out; absent for the whole. */
+    readonly without?: InputCharacter;
+    readonly votes: readonly Vote[];
+    readonly prior: readonly PaidVote[];
+    readonly paid: readonly PaidVote[];
+  }
+  const indexed = (votes: readonly Vote[], prior: readonly PaidVote[], paid: readonly PaidVote[]) => ({
+    votes: group([...votes, ...staff.votes], (v) => v.act), prior: group(prior, (p) => p.act), paid: group([...paid, ...staff.paid], (p) => p.act),
+  });
+  const wholeBy = indexed(all.votes, whole, all.paid);
+  const ownBy = missed ? indexed(own.votes, stored, own.paid) : wholeBy;
+  const viewIn = (by: typeof wholeBy, act: string, without?: InputCharacter): View =>
+    ({ act, ...(without ? { without } : {}), votes: by.votes.get(act) ?? [], prior: by.prior.get(act) ?? [], paid: by.paid.get(act) ?? [] });
+  /* Every reaction on each Act, a staff post's included, in time order: built only where a view reads it. */
+  let onActIndex: Map<string, Reaction[]> | undefined;
+  const reactionsOn = (act: string) => (onActIndex ??= group([...reactions, ...unscoredReactions], (r) => r.act)).get(act) ?? [];
+  const seenBy = (without: InputCharacter | undefined, act: string) => (without?.away ? reactionsOn(act).filter((r) => !isAway(without, r.at)) : reactionsOn(act));
+  /* Whether any reaction on the Act landed while the character was away: each stay is searched for, so a busy post costs a search, not a scan. */
+  const misses = (c: InputCharacter | undefined, act: string) => {
+    if (!c?.away) return false;
+    const on = reactionsOn(act);
+    return c.away.some((stay) => { const r = on[firstWhere(on.length, (i) => on[i]!.at >= stay.from)]; return r !== undefined && (stay.to === null || r.at < stay.to); });
+  };
+  const views = new Map<string, View>();
+  /** The Act as `payee`'s character sees it, or as anyone does with none. */
+  const viewOf = (payee: string | null, act: string): View => {
+    const mine = payee !== null && acts.get(act)?.character === payee;
+    const without = payee === null ? undefined : characterOf(payee);
+    const k = `${mine || misses(without, act) ? payee : ''}\u0000${act}`;
+    let view = views.get(k);
+    if (view) return view;
+    if (mine) view = viewIn(ownBy, act, without);
+    else if (!misses(without, act)) view = viewIn(wholeBy, act);
+    else {
+      const kept = seenBy(without, act);
+      const prior = repriced(wholeBy.prior.get(act) ?? [], reactionsOn(act).filter((r) => isAway(without!, r.at)), kept);
+      const paidHere = payVotes(kept, window, prior, () => ({ character: act, at: 0 }), halving);
+      /* A vote weighs what it does whole: a card on it changes what counts, never a player's halving. */
+      const weight = new Map((wholeBy.paid.get(act) ?? []).map((p) => [p.player, p.weight]));
+      view = { act, without: without!, prior, votes: paidHere.votes.map((v) => ({ ...v, votes: weight.get(v.player)! * v.share })), paid: paidHere.paid.map((p) => ({ ...p, weight: weight.get(p.player)! })) };
+    }
+    views.set(k, view);
+    return view;
+  };
+  const drawOf = (view: View) => view.votes.reduce((sum, v) => sum + v.share, 0);
 
   /* Each Act's reactors by first reaction, each player's shares there and the mask that says
      each, and the Act's lean: one pass over the reactions, which are in time order. */
   const zero = (): Record<Quadrant, number> => ({ excitedPositive: 0, excitedNegative: 0, calmPositive: 0, boredNegative: 0 });
+  const shared = shareVotes(reactions);
+  /* Each voter's first reaction, the mask's player there, and the kind of their first in each quadrant, which never changes, since a reaction
+     cannot be removed. */
+  interface Arrivals { readonly first: Map<string, number>; readonly firstKind: Map<string, string>; readonly owner: Map<string, string> }
+  const arrive = (a: Arrivals, r: Reaction) => {
+    if (!a.first.has(r.player)) { a.first.set(r.player, r.at); a.owner.set(r.player, r.owner); }
+    const inQuadrant = `${r.player}\u0000${r.quadrant}`;
+    if (!a.firstKind.has(inQuadrant)) a.firstKind.set(inQuadrant, r.kind);
+  };
   const onAct = new Map<string, { first: Map<string, number>; firstKind: Map<string, string>; owner: Map<string, string>; lean: Record<Quadrant, number>; of: Map<string, { shares: Record<Quadrant, number>; voice: Partial<Record<Quadrant, { character: string; at: number }>> }> }>();
   for (const r of shared) {
     const a = onAct.get(r.act) ?? { first: new Map(), firstKind: new Map(), owner: new Map(), lean: zero(), of: new Map() };
-    if (!a.first.has(r.player)) { a.first.set(r.player, r.at); a.owner.set(r.player, r.owner); }
-    // The kind of each player's first reaction in each quadrant, which never changes, since a reaction cannot be removed.
-    const inQuadrant = `${r.player}\u0000${r.quadrant}`;
-    if (!a.firstKind.has(inQuadrant)) a.firstKind.set(inQuadrant, r.kind);
+    arrive(a, r);
     a.lean[r.quadrant] += r.share;
     const p = a.of.get(r.player) ?? { shares: zero(), voice: {} };
     p.shares[r.quadrant] += r.share;
@@ -377,6 +505,20 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     a.of.set(r.player, p);
     onAct.set(r.act, a);
   }
+  /* The same as a character sees an Act: the whole one's, unless a reaction landed while it was away. */
+  const arrivalsSeen = new Map<string, Arrivals>();
+  const arrivalsOf = (payee: string, act: string): Arrivals | undefined => {
+    const c = characterOf(payee);
+    if (!misses(c, act)) return onAct.get(act);
+    const k = `${payee}\u0000${act}`;
+    let a = arrivalsSeen.get(k);
+    if (!a) {
+      a = { first: new Map(), firstKind: new Map(), owner: new Map() };
+      for (const r of shareVotes(seenBy(c, act))) arrive(a, r);
+      arrivalsSeen.set(k, a);
+    }
+    return a;
+  };
   /* Each Act's signed lean, whole and by the player behind each vote: the positive quadrants' shares minus the negative ones', over
      every reaction up to the window's end, a staff post's as any Act's. One pass over the reactions; a play reads its target's. */
   const signed = new Map<string, { total: number; by: Map<string, number> }>();
@@ -408,15 +550,11 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
        a rank (1 + those strictly earlier) rather than being ordered by it. */
     const tiedFrom: number[] = [];
     order.forEach(([, at], i) => tiedFrom.push(i > 0 && order[i - 1]![1] === at ? tiedFrom[i - 1]! : i));
+    /* The first place in `order` at or after a time, and after it. */
+    const from = (t: number) => firstWhere(total, (i) => order[i]![1] >= t);
+    const past = (t: number) => firstWhere(total, (i) => order[i]![1] > t);
     order.forEach(([player, firstAt], i) => {
       const mine = inWindow(firstAt);
-      const othersNow = total - 1;
-      const othersBefore = beforeAll - (mine ? 0 : 1);
-      if (othersNow === othersBefore) return;
-      // The latest other arrival: the last one, or the one before it where the last is this
-      // player's own (there is another, since another player arrived). Never a scan per player.
-      const last = arrivals.at(-1)!;
-      const at = last[0] !== player ? last[1] : arrivals.at(-2)![1];
       const p = a.of.get(player)!;
       const without = zero();
       for (const q of QUADRANTS) without[q] = a.lean[q] - p.shares[q];
@@ -426,6 +564,29 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
         // never tidied, so a third of 7.5 rounds as 2.5 does.
         if (p.shares[q] <= 0) continue;
         const { character, at: reactedAt } = p.voice[q]!;
+        const mask = characterOf(character);
+        // A vote said through a mask the voter no longer holds gives that mask nothing.
+        if (mask.player !== a.owner.get(player)) continue;
+        /* Others who arrived after this player while the mask was away never reached it: counted out of each stay by search, never a scan. */
+        let lost = 0, lostBefore = 0;
+        for (const stay of mask.away ?? []) {
+          const lo = Math.max(from(stay.from), past(firstAt));
+          const hi = stay.to === null ? total : from(stay.to);
+          lost += Math.max(0, hi - lo);
+          lostBefore += Math.max(0, Math.min(hi, beforeAll) - lo);
+        }
+        const othersNow = total - 1 - lost;
+        const othersBefore = beforeAll - (mine ? 0 : 1) - lostBefore;
+        if (othersNow === othersBefore) continue;
+        // The latest other arrival that reached the mask, stepping back over this player's own and each stay whole (there is one, since one arrived).
+        let last = total - 1;
+        for (;;) {
+          const stay = order[last]![1] > firstAt ? awayAt(mask, order[last]![1]) : undefined;
+          if (stay) last = Math.max(from(stay.from), past(firstAt)) - 1;
+          else if (last === i) last -= 1;
+          else break;
+        }
+        const at = order[last]![1];
         const list = held.get(character) ?? [];
         list.push({ act, quadrant: q, at, reactedAt, share: p.shares[q], rank: (sharedVote ? i : tiedFrom[i]!) + 1, othersBefore, othersNow, endsUp });
         held.set(character, list);
@@ -453,19 +614,13 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   /* ---- what each character did and received, by time; every list indexed once, so the
      work grows with the rows read, not with their product ---- */
   const windowActs = [...acts.values()].filter((a) => inWindow(a.at));
-  const group = <T, K>(xs: Iterable<T>, keyOf: (x: T) => K) => {
-    const out = new Map<K, T[]>();
-    for (const x of xs) { const k = keyOf(x); const list = out.get(k); if (list) list.push(x); else out.set(k, [x]); }
-    return out;
-  };
   const windowActsBy = group(windowActs, (a) => a.character);
-  const windowVotesOn = group([...windowVotes, ...unscoredVotes], (v) => v.act);
   // Counts a spun thread's repliers, not card targets: a spin is deliberately not widened in here (types.ts isPost).
   const postsIn = group([...acts.values()].filter((a) => a.kind === 'post'), (a) => a.thread);
   const received = new Map<string, ReceivedReaction[]>();
   /* Who a received line is, and the share of the vote it moves, kept beside it for the crowd floor's books alone; a class is never handed either. */
   const voterOf = new WeakMap<ReceivedReaction, { readonly player: string; readonly share: number }>();
-  for (const v of windowVotes) {
+  for (const v of own.votes) {
     const target = actOf(v.act);
     const list = received.get(target.character) ?? [];
     const line: ReceivedReaction = { act: v.act, actKind: target.kind, quadrant: v.quadrant, at: v.at, actAt: target.at, kind: v.kind, votes: v.votes };
@@ -474,43 +629,43 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     received.set(target.character, list);
   }
   const given = new Map<string, GivenReaction[]>();
-  for (const v of windowVotes) {
+  for (const v of all.votes) {
+    if (v.owner !== playerOf(v.character)) continue;
     const list = given.get(v.character) ?? [];
     list.push({ act: v.act, quadrant: v.quadrant, at: v.at, share: v.share });
     given.set(v.character, list);
   }
-  /* Each Act a vote moved on in the window, with every other player's vote there at the window's start and end: one pass
-     over the window's votes and the paid votes (or earlier reactions) of every Act, indexed by Act, whole. The paid votes are
+  /* Each Act a vote moved on in the window, with every other player's vote there at the window's start and end, read once
+     for each view of it from the view's paid votes (or earlier reactions), which are indexed by Act. The paid votes are
      what earlier windows paid (weight x shares); `payVotes` returned what this window changed, which replaces them. With the shared
      vote off (the estimate) nothing is paid, so each earlier reaction is a voter of its own at a whole vote. */
   const asVote = (weight: number, shares: Readonly<Record<Quadrant, number>>): Standing => ({
     excitedPositive: weight * shares.excitedPositive, excitedNegative: weight * shares.excitedNegative, calmPositive: weight * shares.calmPositive, boredNegative: weight * shares.boredNegative,
   });
-  /* Indexed by Act, whole: an Act a vote moved on and a spark whose debate moved both read them (the input holds only those Acts'). */
-  const paidBefore = group(sharedVote ? input.paid ?? [] : [], (p) => p.act);
-  const reactedBefore = sharedVote ? new Map<string, typeof reactions>() : group(reactions.filter((r) => r.at < window.from), (r) => r.act);
-  const paidNow = group(paidOnActs, (p) => p.act);
   const standings = new Map<string, ActStanding[]>();
-  /** Each touched Act's votes now, by voter, which the cards below read for the players they drew. */
-  const nowOn = new Map<string, Map<string, Standing>>();
   const inOrder = (m: Map<string, Standing>) => byVote([...m.values()]);
-  /** Every other player's vote on an Act at the window's start and at its end, by voter. */
-  const standingMaps = (act: string) => {
-    const author = playerOf(actOf(act).character);
+  /** Every other player's vote on an Act at the window's start and at its end, by voter, as a view has it. */
+  const standingsSeen = new WeakMap<View, { before: Map<string, Standing>; now: Map<string, Standing> }>();
+  const standingMaps = (view: View) => {
+    let maps = standingsSeen.get(view);
+    if (maps) return maps;
+    const act = actOf(view.act);
+    const author = holderOf(act);
     const before = new Map<string, Standing>();
-    for (const p of paidBefore.get(act) ?? []) if (p.player !== author) before.set(p.player, asVote(p.weight, p.shares));
-    for (const r of reactedBefore.get(act) ?? []) before.set(r.player, { ...zero(), [r.quadrant]: 1 });
+    for (const p of view.prior) if (p.player !== author) before.set(p.player, asVote(p.weight, p.shares));
+    if (!sharedVote) for (const r of seenBy(view.without, view.act)) if (r.at < window.from) before.set(r.player, { ...zero(), [r.quadrant]: 1 });
     const now = new Map(before);
-    for (const p of paidNow.get(act) ?? []) now.set(p.player, asVote(p.weight, p.shares));
-    return { before, now };
+    for (const p of view.paid) now.set(p.player, asVote(p.weight, p.shares));
+    maps = { before, now };
+    standingsSeen.set(view, maps);
+    return maps;
   };
-  for (const [act, vs] of group(windowVotes, (v) => v.act)) {
+  for (const [act, vs] of group(own.votes, (v) => v.act)) {
     const target = actOf(act);
-    const { before, now } = standingMaps(act);
+    const { before, now } = standingMaps(viewOf(target.character, act));
     const list = standings.get(target.character) ?? [];
     list.push({ act, actKind: target.kind, at: vs.reduce((m, v) => Math.max(m, v.at), -Infinity), before: inOrder(before), now: inOrder(now) });
     standings.set(target.character, list);
-    nowOn.set(act, now);
   }
   const played = new Map<string, PlayedCard[]>();
   const landed = new Map<string, LandedCard[]>();
@@ -520,43 +675,43 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
      alignment, and holds nothing. Built once; the acts are already in time order. */
   /* The alignment each play reads as this window (the Autocorrect design, section 8): a Pepperoni card's by the lean of the
      votes on it here, each a share of one vote, positive quadrants against negative, tidied as every sum is; a tie stays
-     Pepperoni. They are the votes `votesOn` counts as the card's draw: other players' and staff's. A player's votes on their own
+     Pepperoni. They are the votes `drawOf` counts as the card's draw: other players' and staff's. A player's votes on their own
      Acts are never paid (payVotes), and the owner check below says so again, as `targetAfter`'s does. The room that decides is
      everyone but the two players the card is between (the core loop design, section 2, #170): the caster's player and the target
      post's author's player, so neither tips it with a second mask. A staff post (`unscored`) has no author player, and only the
      caster's is left out. In the live estimate the only owner this can recognize is the caller (estimate_input keys every other
      reaction per mask), so the estimate's lean can differ from the settled one; the settlement is exact. A play from an earlier
      window reads by this window's votes, so one the room has stopped reacting to stays Pepperoni here. */
-  const readsAsOf = new Map<string, Alignment>();
-  const readsAs = (a: { id: string; character: string; card?: string; kind?: ActKind; target?: string; by?: string }): Alignment => {
-    const own = alignmentOf.get(a.card!)!;
-    if (own !== 'pepperoni') return own;
-    let known = readsAsOf.get(a.id);
+  const readsAsOf = new WeakMap<View, Alignment>();
+  /** `payee`: the caster, reading their own play; none, what others are handed. */
+  const readsAs = (a: InputAct, payee: string | null): Alignment => {
+    const printed = alignmentOf.get(a.card!)!;
+    if (printed !== 'pepperoni') return printed;
+    const view = viewOf(payee, a.id);
+    let known = readsAsOf.get(view);
     if (known) return known;
-    const player = playerOf(a.character);
     /* The target's author, where the input holds the target. An earlier window's play is read here for the holder below, and its
        target can be absent (a staff post an earlier card landed on, or the post of an earlier card that is in the input only because
        it was reacted to): then no window play shares that target, so no window play ever looks its key up, and nothing here may
        throw on it. */
     const scored = scoredOn(a);
     const target = scored === undefined || unscored.has(scored) ? undefined : acts.get(scored);
-    const author = target ? playerOf(target.character) : undefined;
     let lean = 0;
-    for (const v of windowVotesOn.get(a.id) ?? []) if (v.owner !== player && v.owner !== author) lean += (v.quadrant === 'excitedPositive' || v.quadrant === 'calmPositive' ? 1 : -1) * v.share;
+    for (const v of view.votes) if (!ownAct(a, v.owner, v.at) && !(target && ownAct(target, v.owner, v.at))) lean += (v.quadrant === 'excitedPositive' || v.quadrant === 'calmPositive' ? 1 : -1) * v.share;
     known = tidy(lean) > 0 ? 'sweet' : tidy(lean) < 0 ? 'salty' : 'pepperoni';
-    readsAsOf.set(a.id, known);
+    readsAsOf.set(view, known);
     return known;
   };
   const holder = new Map<string, string>();
   for (const c of [...acts.values()].filter((a) => isPlay(a) && a.reach === undefined && a.target && a.card && alignmentOf.has(a.card)).sort((x, y) => x.at - y.at || cmp(x.id, y.id))) {
-    const k = `${scoredOn(c)}\u0000${playerOf(c.character)}\u0000${readsAs(c)}`;
+    const k = `${scoredOn(c)}\u0000${holderOf(c)}\u0000${readsAs(c, c.character)}`;
     if (!holder.has(k)) holder.set(k, c.id);
   }
   /* The play that holds a target for a player in the crowd it drew: their earliest play there, of any alignment, an
      earlier window's included (`holder` holds one per alignment, which the lift needs). */
   const earliest = new Map<string, string>();
   for (const c of [...acts.values()].filter((a) => isPlay(a) && a.reach === undefined && a.target && a.card && alignmentOf.has(a.card))) {
-    const k = `${scoredOn(c)}\u0000${playerOf(c.character)}`;
+    const k = `${scoredOn(c)}\u0000${holderOf(c)}`;
     if (!earliest.has(k)) earliest.set(k, c.id);
   }
   // A play beyond a post has no target post to outdraw, and lands on no post (the card mechanic's design, section 7): its own
@@ -567,25 +722,29 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     // A Reversal's spring's `by` that is no scored Act (a staff Act, a visit; an unknown one too) is read as a staff target, as `unscoredTargets` are.
     const scored = scoredOn(a)!;
     const target = unscored.has(scored) || (sprungBy(a) !== undefined && !acts.has(scored)) ? { id: scored, character: null } : actOf(scored);
-    const player = playerOf(a.character);
+    const player = holderOf(a);
+    const reads = readsAs(a, a.character);
+    const seen = viewOf(a.character, target.id);
     const after: Record<Quadrant, number> = { excitedPositive: 0, excitedNegative: 0, calmPositive: 0, boredNegative: 0 };
     // Each vote after the card counts once per player and alignment: for the earliest of that
     // player's cards of this alignment on the target (an earlier window's included), so two
     // Sweet cards pay what one would (the owner's answer 3, on #4).
-    for (const v of windowVotesOn.get(target.id) ?? []) if (v.at > a.at && v.owner !== player && holder.get(`${target.id}\u0000${player}\u0000${readsAs(a)}`) === a.id) after[v.quadrant] += v.share;
+    for (const v of seen.votes) if (v.at > a.at && !ownAct(a, v.owner, v.at) && holder.get(`${target.id}\u0000${player}\u0000${reads}`) === a.id) after[v.quadrant] += v.share;
     const alignment = alignmentOf.get(a.card!)!;
-    const onOthers = target.character === null || playerOf(target.character) !== player;
+    const onOthers = target.character === null || !sameHand(actOf(target.id), a);
     const list = played.get(a.character) ?? [];
     // Sums of share differences, tidied as the leaning is, so float dust never decides an outdraw.
     for (const q of QUADRANTS) after[q] = tidy(after[q]);
     /* The players whose first reaction to the target came after the play, neither the caster's nor the author's (onAct holds
-       no reaction of the author's own player), each at their vote now. */
+       no reaction of the author's own player), each at their vote now, as the caster's character sees it. */
     let drawnAt = -Infinity;
     const drawnNow: Standing[] = [];
     if (earliest.get(`${target.id}\u0000${player}`) === a.id) {
-      const votes = nowOn.get(target.id);
-      for (const [voterKey, firstAt] of onAct.get(target.id)?.first ?? []) {
-        if (firstAt <= a.at || onAct.get(target.id)!.owner.get(voterKey) === player || !votes?.has(voterKey)) continue;
+      const arrived = arrivalsOf(a.character, target.id);
+      // Votes now where one moved this window; a staff post has no arrivals, so none is drawn there.
+      const votes = arrived && seen.votes.length ? standingMaps(seen).now : undefined;
+      for (const [voterKey, firstAt] of arrived?.first ?? []) {
+        if (firstAt <= a.at || ownAct(a, arrived!.owner.get(voterKey)!, firstAt) || !votes?.has(voterKey)) continue;
         drawnNow.push(votes.get(voterKey)!);
         drawnAt = Math.max(drawnAt, firstAt);
       }
@@ -599,31 +758,30 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     const staffFlavor = staffCard === undefined ? undefined : alignmentOf.get(staffCard);
     const targetReadsAs = unscored.has(target.id)
       ? (staffFlavor === 'pepperoni' ? undefined : staffFlavor)
-      : targetAct && isPlay(targetAct) && targetAct.card && alignmentOf.has(targetAct.card) ? readsAs(targetAct) : undefined;
-    list.push({ act: a.id, card: a.card!, alignment, readsAs: readsAs(a), at: a.at, target: target.id, onOthers, votes: tidy(votesOn.get(a.id) ?? 0), targetVotes: tidy(votesOn.get(target.id) ?? 0), targetAfter: after, drawnAfter, targetLean, ...(targetReadsAs ? { targetReadsAs } : {}) });
+      : targetAct && isPlay(targetAct) && targetAct.card && alignmentOf.has(targetAct.card) ? readsAs(targetAct, null) : undefined;
+    list.push({ act: a.id, card: a.card!, alignment, readsAs: reads, at: a.at, target: target.id, onOthers, votes: tidy(drawOf(viewOf(a.character, a.id))), targetVotes: tidy(drawOf(seen)), targetAfter: after, drawnAfter, targetLean, ...(targetReadsAs ? { targetReadsAs } : {}) });
     played.set(a.character, list);
     if (onOthers && target.character !== null) {
       const on = landed.get(target.character) ?? [];
-      on.push({ act: a.id, card: a.card!, alignment, readsAs: readsAs(a), at: a.at, on: target.id });
+      on.push({ act: a.id, card: a.card!, alignment, readsAs: readsAs(a, null), at: a.at, on: target.id });
       landed.set(target.character, on);
     }
   }
   const spun = new Map<string, SpunThread[]>();
   for (const s of [...acts.values()].filter((a) => a.kind === 'spin')) {
-    const spinner = playerOf(s.character);
+    const spinner = characterOf(s.character);
     const firstReply = new Map<string, number>();
     for (const a of postsIn.get(s.thread) ?? []) {
-      const p = playerOf(a.character);
       // Repliers are players; with the shared vote off, characters, so masks are never grouped.
-      const replier = sharedVote ? p : a.character;
-      if (p !== spinner && !firstReply.has(replier)) firstReply.set(replier, a.at);
+      const replier = sharedVote ? holderOf(a) : a.character;
+      if (!sameHand(s, a) && !isAway(spinner, a.at) && !firstReply.has(replier)) firstReply.set(replier, a.at);
     }
     const times = [...firstReply.values()].sort((x, y) => x - y);
     const before = times.filter((t) => t < window.from).length;
     const now = times.length;
     if (!(inWindow(s.at) || now > before)) continue;
     const at = now > before ? times[now - 1]! : s.at;
-    const fromOthers = s.target !== undefined && (systemActs.has(s.target) || playerOf(actOf(s.target).character) !== spinner);
+    const fromOthers = s.target !== undefined && (systemActs.has(s.target) || !sameHand(actOf(s.target), s));
     const list = spun.get(s.character) ?? [];
     list.push({ act: s.id, thread: s.thread, at, fromOthers, repliersBefore: before, repliersNow: now });
     spun.set(s.character, list);
@@ -641,7 +799,6 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const flatsOn = new Map<string, Flat[]>();
   type Cushion = { card: string; play: string; from: number; ends: number; share: number };
   const cushionsOn = new Map<string, Cushion[]>();
-  const push = <T>(m: Map<string, T[]>, key: string, x: T) => { const list = m.get(key); if (list) list.push(x); else m.set(key, [x]); };
   for (const a of acts.values()) {
     const earn = a.kind === 'card' && a.card ? earnOf.get(a.card) : undefined;
     const cushion = a.kind === 'card' && a.card ? cushionOf.get(a.card) : undefined;
@@ -677,26 +834,38 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const spinOfThread = new Map([...acts.values()].filter((a) => a.kind === 'spin').map((a) => [a.thread, a]));
   /** The players of every post whose debate a post is in by a quote, built in time order from the posts it quotes. */
   const above = new Map<string, ReadonlySet<string>>();
+  /** The characters above each post, by the same quotes, that changed hands: whoever holds one when a post is made is its player too. */
+  const movedAbove = new Map<string, ReadonlySet<InputCharacter>>();
   for (const a of acts.values()) {
     const parents = quoting.get(a.id);
     if (!parents) continue;
     const players = new Set<string>();
-    for (const q of parents) { players.add(playerOf(actOf(q).character)); for (const x of above.get(q) ?? []) players.add(x); }
+    const moved = new Set<InputCharacter>();
+    for (const q of parents) {
+      const quoted = actOf(q);
+      const c = characterOf(quoted.character);
+      players.add(holderOf(quoted));
+      if (c.before) moved.add(c);
+      for (const x of above.get(q) ?? []) players.add(x);
+      for (const x of movedAbove.get(q) ?? []) moved.add(x);
+    }
     above.set(a.id, players);
+    if (moved.size) movedAbove.set(a.id, moved);
   }
   /** Whether a post is in the debate of an earlier post by its own player: by a quote, or by a thread another player spun from it. */
   const inOwnDebateOf = (a: InputAct) => {
-    const me = playerOf(a.character);
+    const me = holderOf(a);
     if (above.get(a.id)?.has(me)) return true;
+    for (const c of movedAbove.get(a.id) ?? []) if (holderAt(c, a.at) === me) return true;
     const spun = a.kind === 'spin' ? a : spinOfThread.get(a.thread);
     const from = spun?.target === undefined ? undefined : acts.get(spun.target);
-    return from !== undefined && isPost(from.kind) && playerOf(from.character) === me && playerOf(spun!.character) !== me;
+    return from !== undefined && isPost(from.kind) && ownAct(from, me, a.at) && !sameHand(from, spun!);
   };
   /* A post with a nonzero tallied sum stays a spark at any age while a vote moves on it in the window, so a take-back finds it. */
   const talliedOn = new Map<string, Record<string, number>>();
   for (const t of input.tallied ?? []) if (t.amount !== 0) talliedOn.set(t.act, { ...talliedOn.get(t.act), [t.reason]: t.amount });
   const sparksBy = group([...acts.values()].filter((a) => a.kind === 'post' && (quotedBy.has(a.id) || spinsOf.has(a.id))
-    && (a.at >= window.from - dayMs || (talliedOn.has(a.id) && windowVotesOn.has(a.id)))), (a) => a.character);
+    && (a.at >= window.from - dayMs || (talliedOn.has(a.id) && ownBy.votes.has(a.id)))), (a) => a.character);
   const cushionedOn = (spark: InputAct) => {
     let most = 0;
     for (const g of [...(cushionsOn.get(spark.id) ?? []), ...(cushionsOn.get(spark.character) ?? [])]) if (g.ends > spark.at && g.share > most) most = g.share;
@@ -705,7 +874,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   /** A character's sparks whose debate moved in the window, each with the time that places it: its latest member's, or the latest vote that moved on it. */
   const debatesOf = (character: string) => {
     const out: { placed: number; debate: SparkedDebate }[] = [];
-    const author = playerOf(character);
+    const mask = characterOf(character);
     for (const spark of sparksBy.get(character) ?? []) {
       const seen = new Set<string>([spark.id]);
       const members: number[] = [];
@@ -715,33 +884,32 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
         for (const q of quotedBy.get(id) ?? []) if (!seen.has(q)) { seen.add(q); members.push(order.get(q)!); down.push(q); }
       }
       for (const s of spinsOf.get(spark.id) ?? []) {
-        if (playerOf(s.character) === author) continue;
+        if (sameHand(spark, s)) continue;
         take(s.id);
         for (const t of postsIn.get(s.thread) ?? []) take(t.id);
       }
-      if (!members.length) continue;
-      members.sort((x, y) => x - y);
+      /* A member that landed while the spark's character was away was walked through, and is not listed. */
+      const listed = members.sort((x, y) => x - y).map((i) => actList[i]!).filter((m) => !isAway(mask, m.at));
+      if (!listed.length) continue;
       const voices = new Map<string, number>();
-      const posts = members.map((i) => {
-        const m = actList[i]!;
-        const p = playerOf(m.character);
-        const key = sharedVote ? p : m.character;
+      const posts = listed.map((m) => {
+        const key = sharedVote ? holderOf(m) : m.character;
         let voice = 0;
-        if (p !== author) { voice = voices.get(key) ?? voices.size + 1; voices.set(key, voice); }
+        if (!sameHand(spark, m)) { voice = voices.get(key) ?? voices.size + 1; voices.set(key, voice); }
         return { at: m.at, voice };
       });
       const latest = posts[posts.length - 1]!.at;
-      const moved = windowVotesOn.get(spark.id);
+      const moved = ownBy.votes.get(spark.id);
       if (!inWindow(latest) && !moved) continue;
       const placed = inWindow(latest) ? latest : moved!.reduce((m, v) => Math.max(m, v.at), -Infinity);
-      const { before, now } = standingMaps(spark.id);
+      const { before, now } = standingMaps(viewOf(character, spark.id));
       out.push({ placed, debate: { act: spark.id, at: spark.at, posts, inOwnDebate: inOwnDebateOf(spark), standing: { before: inOrder(before), now: inOrder(now) }, cushioned: cushionedOn(spark), paid: talliedOn.get(spark.id) ?? {}, placed: false } });
     }
     return out.sort((x, y) => x.placed - y.placed || cmp(x.debate.act, y.debate.act));
   };
   /* The net crowd floor paid so far on each player's vote on each Act, by quadrant: what earlier windows paid (`input.paid`) and this window's changes to it.
      `shares` is what the vote held before this window, the base a take-back's fraction is of. */
-  const priorPaid = new Map((sharedVote ? input.paid ?? [] : []).map((p) => [`${p.player}\u0000${p.act}`, p]));
+  const priorPaid = new Map(stored.map((p) => [pairKey(p), p]));
   const floorBooks = new Map<string, { shares: PaidVote['shares'] | undefined; floored: Partial<Record<Quadrant, number>> }>();
   const floorBook = (player: string, act: string) => {
     const k = `${player}\u0000${act}`;
@@ -755,7 +923,10 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     /* The crowd floor's lines, held apart from `own` and pushed after the boost, perk and cushion passes. */
     const floor: Contribution[] = [];
     for (const stretch of stretchesOf(c)) {
-      const inside = <T extends { at: number }>(xs: readonly T[] | undefined) => (xs ?? []).filter((x) => x.at >= stretch.from && x.at < stretch.to);
+      // A stretch spent wholly in the Pound is not scored at all.
+      const stay = awayAt(c, stretch.from);
+      if (stay && (stay.to === null || stay.to >= stretch.to)) continue;
+      const inside = <T extends { at: number }>(xs: readonly T[] | undefined) => (xs ?? []).filter((x) => x.at >= stretch.from && x.at < stretch.to && !isAway(c, x.at));
       const classInput: ClassInput = {
         character: c.id,
         from: stretch.from,
@@ -874,39 +1045,37 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     const share = a.kind === 'card' && a.card ? skimOf.get(a.card) : undefined;
     if (share === undefined || a.reach !== undefined || a.target === undefined || a.quadrant === undefined || a.ends === undefined) continue;
     const target = acts.get(a.target);
-    const caster = playerOf(a.character);
-    if (!target || playerOf(target.character) === caster) continue;
-    const first = onAct.get(a.target)?.first;
-    for (const v of windowVotesOn.get(a.target) ?? []) {
-      if (v.quadrant !== a.quadrant || !(v.at > a.at && v.at < a.ends) || v.owner === caster || !((first?.get(v.player) ?? -Infinity) > a.at)) continue;
+    if (!target || sameHand(target, a)) continue;
+    const first = arrivalsOf(a.character, a.target)?.first;
+    for (const v of viewOf(a.character, a.target).votes) {
+      if (v.quadrant !== a.quadrant || !(v.at > a.at && v.at < a.ends) || ownAct(a, v.owner, v.at) || !((first?.get(v.player) ?? -Infinity) > a.at)) continue;
       payout('card.skim', a.card!, a.character, share, v);
     }
   }
   /* Ride: the gimmicks up and the springs that rode, each indexed once, by the post and by the cast they are on. */
-  const gimmicksOn = new Map<string, { id: string; card: string; user: string; at: number; ends: number; share: number }[]>();
-  const springsBy = new Map<string, { card: string; setter: string; quadrant?: Quadrant; share: number }[]>();
+  const gimmicksOn = new Map<string, { play: InputAct; card: string; ends: number; share: number }[]>();
+  const springsBy = new Map<string, { play: InputAct; card: string; quadrant?: Quadrant; share: number }[]>();
   for (const a of acts.values()) {
     if (a.kind === 'card' && a.card && a.reach === undefined && a.target !== undefined && a.ends !== undefined && rideGimmickOf.has(a.card)) {
       const list = gimmicksOn.get(a.target) ?? [];
-      list.push({ id: a.id, card: a.card, user: a.character, at: a.at, ends: a.ends, share: rideGimmickOf.get(a.card)! });
+      list.push({ play: a, card: a.card, ends: a.ends, share: rideGimmickOf.get(a.card)! });
       gimmicksOn.set(a.target, list);
     } else if (a.kind === 'spring' && a.card && a.by !== undefined && rideTrapOf.has(a.card)) {
       const trap = rideTrapOf.get(a.card)!;
       if (!trap.every && a.quadrant === undefined) continue;
       const list = springsBy.get(a.by) ?? [];
-      list.push({ card: a.card, setter: a.character, ...(trap.every ? {} : { quadrant: a.quadrant }), share: trap.share });
+      list.push({ play: a, card: a.card, ...(trap.every ? {} : { quadrant: a.quadrant }), share: trap.share });
       springsBy.set(a.by, list);
     }
   }
   for (const cast of acts.values()) {
-    const votes = windowVotesOn.get(cast.id);
-    if (!votes || cast.kind !== 'card' || cast.reach !== undefined || cast.target === undefined) continue;
+    if (!onAct.has(cast.id) || cast.kind !== 'card' || cast.reach !== undefined || cast.target === undefined) continue;
     const post = acts.get(cast.target);
-    if (!post || playerOf(post.character) === playerOf(cast.character)) continue;
+    if (!post || sameHand(post, cast)) continue;
     // A gimmick is no cast of its own to ride, and rides only a cast made while it was up.
-    const up = (gimmicksOn.get(cast.target) ?? []).filter((g) => g.id !== cast.id && g.at <= cast.at && cast.at < g.ends);
-    for (const g of up) for (const v of votes) if (v.at < g.ends && v.owner !== playerOf(g.user)) payout('card.ride', g.card, g.user, g.share, v);
-    for (const s of springsBy.get(cast.id) ?? []) for (const v of votes) if ((s.quadrant === undefined || v.quadrant === s.quadrant) && v.owner !== playerOf(s.setter)) payout('card.ride', s.card, s.setter, s.share, v);
+    const up = (gimmicksOn.get(cast.target) ?? []).filter((g) => g.play.id !== cast.id && g.play.at <= cast.at && cast.at < g.ends);
+    for (const g of up) for (const v of viewOf(g.play.character, cast.id).votes) if (v.at < g.ends && !ownAct(g.play, v.owner, v.at)) payout('card.ride', g.card, g.play.character, g.share, v);
+    for (const s of springsBy.get(cast.id) ?? []) for (const v of viewOf(s.play.character, cast.id).votes) if ((s.quadrant === undefined || v.quadrant === s.quadrant) && !ownAct(s.play, v.owner, v.at)) payout('card.ride', s.card, s.play.character, s.share, v);
   }
 
   /* Flat earns: one pass over the window's votes, each read against the flat plays on its Act's character and on the Act, indexed once above, so
@@ -917,9 +1086,9 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
      changes, so every play applying at a take-back applied at the pay, and the character's flat boosts never sum below zero, though a smaller play
      still up can take back more than it paid after a larger one has ended. */
   if (flatsOn.size) {
-    for (const v of windowVotes) {
+    for (const v of own.votes) {
       const t = actOf(v.act);
-      const on = onAct.get(v.act)!;
+      const on = arrivalsOf(t.character, v.act)!;
       const first = on.first.get(v.player)!;
       const firstKind = on.firstKind.get(`${v.player}\u0000${v.quadrant}`)!;
       let best: Flat | undefined;
@@ -990,7 +1159,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     details,
     standings: [...standing].sort((a, b) => cmp(a[0], b[0])).map(([character, amount]) => ({ character, amount })),
     byClass,
-    paid: paid.map((p) => {
+    paid: [...own.paid, ...staff.paid].map((p) => {
       const book = floorBooks.get(`${p.player}\u0000${p.act}`);
       const floored = Object.fromEntries(Object.entries(book?.floored ?? priorPaid.get(`${p.player}\u0000${p.act}`)?.floored ?? {}).filter(([, v]) => v !== 0));
       return Object.keys(floored).length ? { ...p, floored } : p;
@@ -1108,20 +1277,22 @@ export interface EstimateLine {
  */
 export function estimateForOwner(input: SettlementInput, instance: Instance, player: string): { entries: { character: string; reason: string; amount: number; params?: Readonly<Record<string, number | string>> }[]; lines: EstimateLine[]; crowd: { acts: string[]; amount: number } | null } {
   const s = settle(input, instance, { sharedVote: false, halving: false });
-  const mine = new Set(input.characters.filter((c) => c.player === player).map((c) => c.id));
-  const playerOf = new Map(input.characters.map((c) => [c.id, c.player]));
-  const authorOf = new Map(input.acts.map((a) => [a.id, a.character]));
+  const characters = new Map(input.characters.map((c) => [c.id, c]));
+  const actsById = new Map(input.acts.map((a) => [a.id, a]));
   const quadrantOf = new Map(instance.reactions.map((r) => [r.key, r.quadrant]));
   const inWindow = (at: number) => at >= input.window.from && at < input.window.to;
   const lines: EstimateLine[] = [];
   for (const d of s.details.filter((x) => x.player === player)) {
     const { player: _who, valuing, ...line } = d;
     if (!valuing) { lines.push(line); continue; }
-    // The votes the lift counts: on the Act it values, after the time it names, neither the
-    // caller's nor the Act's author's, as settle counts them.
-    const author = playerOf.get(authorOf.get(valuing.act) ?? '');
+    // The votes the lift counts: on the Act it values, after the time it names, neither the card's own hand's nor the Act's, and none that landed
+    // while the line's character was away, as settle counts them.
+    const valued = actsById.get(valuing.act);
+    const author = valued && characters.get(valued.character);
+    const caster = characters.get(d.character)!;
     const times = input.reactions
-      .filter((r) => r.act === valuing.act && (quadrantOf.get(r.kind) ?? r.quadrant) === d.quadrant && inWindow(r.at) && r.at > valuing.from && r.player !== player && r.player !== author)
+      .filter((r) => r.act === valuing.act && (quadrantOf.get(r.kind) ?? r.quadrant) === d.quadrant && inWindow(r.at) && r.at > valuing.from
+        && !isOwn(caster, { at: valuing.from }, r.player, r.at) && !(author && isOwn(author, valued, r.player, r.at)) && !isAway(caster, r.at))
       .map((r) => r.at).sort((x, y) => x - y);
     if (!times.length) { lines.push(line); continue; }
     // Whole hundredths that add up to the line: the remainder to the earliest.
