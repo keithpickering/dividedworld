@@ -208,6 +208,25 @@ describe('a sealed pack in the hand', () => {
     expect(document.activeElement).not.toBe(document.body);
   });
 
+  test('a reveal that closes over a filter which leaves nothing gives Show every card the focus', async () => {
+    const fake = await world();
+    /* The pack's answer waits while the player presses two chips that match no card between them. */
+    const real = fake.openPack.bind(fake);
+    let answer!: () => void;
+    const waits = new Promise<void>((resolve) => { answer = resolve; });
+    fake.openPack = async (id) => { await waits; return real(id); };
+    const mixed = faces.map((f): CardFace => (f.key === 'a' ? { ...f, alignment: 'salty', tag: 'Salty', play: 'use', kind: 'Use' } : f));
+    renderIn(fake, <div role="region" aria-label="Your hand"><Hand held={holding} faces={mixed} vendingHref="/vending" onClose={() => {}} /></div>, { instance, packs: packs as never });
+    fireEvent.click(await packButton());
+    fireEvent.click(screen.getByRole('button', { name: 'Sweet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use' }));
+    answer();
+    const dialog = await screen.findByRole('dialog', { name: 'Opening a Starter Pack' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn all' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus());
+  });
+
   test('with no sealed pack the hand is the cards alone', async () => {
     const fake = await world(false);
     renderIn(fake, <Given />, { instance, packs: packs as never });

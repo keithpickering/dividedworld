@@ -932,6 +932,60 @@ describe('the hand\'s chips', () => {
     expect(cardButton('d')).toHaveFocus();
   });
 
+  /** The hand with what it holds set from outside, as a refresh sets it. */
+  const refreshing = (props: Partial<Parameters<typeof Hand>[0]> = {}) => {
+    let set!: (held: readonly { card: string; held: number }[]) => void;
+    const Host = () => {
+      const [held, setHeld] = useState<readonly { card: string; held: number }[]>(holding);
+      set = setHeld;
+      return <div role="region" aria-label="Your hand"><Hand held={held} faces={faces} vendingHref="/vending" onClose={() => {}} {...props} /></div>;
+    };
+    renderIn(buildWorld(), <Host />);
+    return (...keys: readonly string[]) => act(() => set(holding.filter((h) => keys.includes(h.card))));
+  };
+
+  test('a chip whose last card goes is let go for good: a card of its flavor coming back does not press it again', async () => {
+    const hold = refreshing();
+    await press('Sweet');
+    hold('d', 'e', 'f');
+    expect(drawn()).toEqual(['d', 'e', 'f']);
+    hold('a', 'd', 'e', 'f');
+    expect(chip('Sweet')).toHaveAttribute('aria-pressed', 'false');
+    expect(drawn()).toEqual(['a', 'd', 'e', 'f']);
+  });
+
+  test('a hand that reads as empty for a moment keeps its chips', async () => {
+    const hold = refreshing();
+    await press('Salty');
+    hold();
+    hold('a', 'd', 'e', 'f');
+    expect(chip('Salty')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a chip that holds the focus and goes gives the focus to the first card drawn', () => {
+    const hold = refreshing();
+    chip('Sweet').focus();
+    hold('d', 'e', 'f');
+    expect(cardButton('d')).toHaveFocus();
+  });
+
+  test('Show every card, focused and gone as the hand changes, gives the focus to the first card drawn', async () => {
+    const hold = refreshing();
+    await press('Sweet', 'Set');
+    showEvery().focus();
+    hold('d', 'e', 'f');
+    expect(drawn()).toEqual(['e']);
+    expect(cardButton('e')).toHaveFocus();
+  });
+
+  test('a hand that changes while the focus is elsewhere leaves the focus there', () => {
+    const hold = refreshing();
+    cardButton('a').focus();
+    chip('Set').focus();
+    hold('d', 'e', 'f');
+    expect(chip('Set')).toHaveFocus();
+  });
+
   describe('on the Phone board', () => {
     const scrollTo = vi.fn();
     beforeEach(() => {
@@ -963,6 +1017,17 @@ describe('the hand\'s chips', () => {
       expect(drawn()).toEqual(['pack:p1', 'a', 'd', 'e', 'f']);
       /* a is the second place of the row, 66px along. */
       expect(scrollTo.mock.calls.at(-1)![0]).toMatchObject({ left: 66 });
+    });
+
+    test('a chip let go by the hand itself leaves the row where it is', async () => {
+      const hold = refreshing();
+      await press('Sweet');
+      /* The focus is on a chip that stays, so no card is focused either. */
+      chip('Set').focus();
+      scrollTo.mockClear();
+      hold('d', 'e', 'f');
+      expect(drawn()).toEqual(['d', 'e', 'f']);
+      expect(scrollTo).not.toHaveBeenCalled();
     });
 
     test('the opening card stays the one brought to the middle as the hand opens with a chip on', async () => {

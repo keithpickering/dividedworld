@@ -13,7 +13,7 @@
  * cards that do not match out of the hand, and the rest are laid out again as if they were all the player held; the
  * armed card stays, the sealed packs step aside (the strip says how many), and a filter that leaves nothing says so,
  * with a button that lets every chip go. The chips are kept while the page is open, across a close and an arming, and a
- * chip whose value the hand no longer holds narrows nothing. On the Main board the strip floats above the whole hand's
+ * chip whose value the hand no longer holds is let go, so a card that brings the value back does not press it again. On the Main board the strip floats above the whole hand's
  * arc, placed by the whole hand so a press does not move it (frame.css); on the Phone board it is a row under the
  * heading, and a change of chips brings the first card drawn to the middle.
  *
@@ -26,7 +26,7 @@
  * first and the last. Tab and Shift+Tab go through the strip and the cards and wrap: from the last card to the strip's
  * first button and from the strip's last button to the first card (with no strip, the cards wrap on themselves; with
  * no card drawn, `Show every card` stands in their place), so the hand is one place to stand in and Esc, or the hand
- * button, is the way out. A card that holds the focus and leaves the drawn cards gives it to the first one left.
+ * button, is the way out. A button that holds the focus and leaves the hand gives it to the first card left.
  *
  * The Phone board's sheet draws the same cards, one for each kind held in the same order, on one row that the player
  * swipes sideways, a card standing 66px from the next (`SWIPE_STEP`) so each overlaps its neighbor, half a step more
@@ -62,7 +62,7 @@
  * Press it to play Whoops! there". With neither, pressing a card shows its rules
  * in the sheet's line.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type RefObject, type TouchEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type RefObject, type TouchEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { HeldCard, SealedPack, Unsealed } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
@@ -110,7 +110,7 @@ function firstAtLeast(xs: readonly number[], x: number): number {
  * The strip of chips: on the Main board a glass pane floating above the whole hand's arc, on the Phone board a calm row
  * of the sheet. Its status is on the page before it has anything to say, so that a screen reader hears it change.
  */
-function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, arcTop, shown, total, hidden }: {
+function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, keepFocus, arcTop, shown, total, hidden }: {
   readonly main: boolean;
   readonly open: boolean;
   readonly stripRef: RefObject<HTMLDivElement | null>;
@@ -119,6 +119,7 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, ar
   readonly filter: HandFilter;
   readonly onFilter: (filter: HandFilter) => void;
   readonly onKeys: (e: KeyboardEvent) => void;
+  readonly keepFocus: { readonly onFocus: (e: FocusEvent) => void; readonly onBlur: (e: FocusEvent) => void };
   readonly arcTop: number;
   /** The cards drawn while the filter narrows; null while it does not. */
   readonly shown: number | null;
@@ -146,7 +147,7 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, ar
       )}
     </>
   );
-  const shared = { ref: stripRef, className: 'kb-hand-finder', role: 'group', 'aria-label': 'Filter your hand', onKeyDown: onKeys };
+  const shared = { ref: stripRef, className: 'kb-hand-finder', role: 'group', 'aria-label': 'Filter your hand', onKeyDown: onKeys, ...keepFocus };
   return main
     ? <Pane {...shared} solid cut="none" live={open} style={{ '--kb-hand-arc-top': `${arcTop}px` } as CSSProperties}>{parts}</Pane>
     : <CalmRegion {...shared}>{parts}</CalmRegion>;
@@ -193,13 +194,15 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const names = useRefusalNames();
   const own = useSealedPacks(given === undefined, held);
   const sealed = given ?? own.sealed;
-  /* Every kind held, and what the chips leave of them. The chips drawn are the whole hand's, and a chip the hand no longer holds narrows nothing. */
-  const arc = handOrder(held, faces);
+  /* Every kind held, and what the chips leave of them. The chips drawn are the whole hand's. Kept between renders: a swipe on the phone draws the hand again at each card. */
+  const arc = useMemo(() => handOrder(held, faces), [held, faces]);
   const [filter, setFilter] = useState<HandFilter>(NO_HAND_FILTER);
-  const chips = handChips(arc);
-  const pruned = prunedFilter(filter, arc);
+  const chips = useMemo(() => handChips(arc), [arc]);
+  const pruned = useMemo(() => prunedFilter(filter, arc), [filter, arc]);
+  /* A chip the hand no longer holds is let go for good. An empty hand lets none go: it may only be one that is being read. */
+  if (arc.length > 0 && pruned.flavors.length + pruned.plays.length < filter.flavors.length + filter.plays.length) setFilter(pruned);
   const narrowed = filtering(pruned);
-  const drawn = filterHand(arc, pruned, armed);
+  const drawn = useMemo(() => filterHand(arc, pruned, armed), [arc, pruned, armed]);
   const stripped = chips.plays.length > 0 || chips.flavors.length > 0;
   /* The places in order: each sealed pack, then each card's kind. A filter sets the packs aside, having no type or flavor to match. */
   const packs = narrowed ? [] : sealed;
@@ -405,30 +408,33 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     };
   }, [main, open, cardsSignature]);
   /* A chip the player presses on the phone brings the first card it leaves to the middle, past the sealed packs that come back before it. It runs after the effects above have measured the new cards, and
-     only for a change of the filter itself: the sheet's opening has its own card (`opening`), and a mount or a change of board leaves the row as it is. */
-  const centeredFor = useRef(filter);
+     only for the player's own change: the sheet's opening has its own card (`opening`), and a mount, a change of board or a chip the hand lets go leaves the row as it is. */
+  const pickedChips = useRef(false);
+  const pickChips = (next: HandFilter) => {
+    pickedChips.current = true;
+    setFilter(next);
+  };
   useLayoutEffect(() => {
-    if (centeredFor.current === filter) return;
-    centeredFor.current = filter;
+    if (!pickedChips.current) return;
+    pickedChips.current = false;
     if (!main && open && order[np] !== undefined) center(order[np]);
   }, [filter]);
-  /* The key of the place that holds the focus ('none' for `Show every card`). The browser drops the focus to the body when that place leaves the hand (the
-     armed card put back while a chip leaves it out), and an open hand is a modal the focus stays in: the first card drawn takes it, else the button. */
-  const focusedPlace = useRef<string | null>(null);
+  /* The card, chip or `Show every card` that holds the focus. The browser drops the focus to the body when it leaves the page (the armed card put back while a
+     chip leaves it out, a chip whose last card goes), and an open hand is a modal the focus stays in: the first place drawn takes it, else the button. */
+  const focused = useRef<Element | null>(null);
   const none = useRef<HTMLDivElement>(null);
   const nothing = narrowed && drawn.length === 0;
+  /** The first place's button, a pack's or a card's, else `Show every card`. */
+  const firstPlace = () => list.current?.querySelector<HTMLElement>('li.kb-hand-card > button') ?? none.current?.querySelector<HTMLElement>('button');
   useLayoutEffect(() => {
-    const had = focusedPlace.current;
-    if (!open || had === null || (had === 'none' ? nothing : order.includes(had))) return;
-    focusedPlace.current = null;
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
-    const to = list.current?.querySelector<HTMLElement>('li.kb-hand-card > button') ?? none.current?.querySelector<HTMLElement>('button');
-    to?.focus(main ? undefined : { preventScroll: true });
-  }, [cardsSignature, nothing]);
+    if (!open || focused.current === null || focused.current.isConnected) return;
+    focused.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) firstPlace()?.focus(main ? undefined : { preventScroll: true });
+  });
   /* Focus that leaves for another element is not the hand's to bring back; a removed element names none. */
   const keepFocus = {
-    onFocus: (e: FocusEvent) => { focusedPlace.current = (e.target as Element).closest<HTMLElement>('li.kb-hand-card')?.dataset.kbCard ?? 'none'; },
-    onBlur: (e: FocusEvent) => { if (e.relatedTarget) focusedPlace.current = null; },
+    onFocus: (e: FocusEvent) => { focused.current = e.target; },
+    onBlur: (e: FocusEvent) => { if (e.relatedTarget) focused.current = null; },
   };
   /* The browser's word that a scroll has ended, where it gives one, settles at once; and the settle's timer goes with the sheet. */
   useLayoutEffect(() => {
@@ -486,13 +492,13 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   };
   /* Let every chip go and stand on the first card, past the sealed packs that come back before it. */
   const showEvery = () => {
-    flushSync(() => setFilter(NO_HAND_FILTER));
+    flushSync(() => pickChips(NO_HAND_FILTER));
     list.current?.querySelector<HTMLElement>('li.kb-hand-card:not([data-kb-pack]) > button')?.focus(main ? undefined : { preventScroll: true });
   };
   /* The reveal closed: read the rows again, then focus the first place (the pack that held it is gone). */
   const closeReveal = () => {
     setOpened(null);
-    void settleRows().then(() => setTimeout(() => list.current?.querySelector<HTMLElement>('li.kb-hand-card > button')?.focus({ preventScroll: true }), 0));
+    void settleRows().then(() => setTimeout(() => firstPlace()?.focus({ preventScroll: true }), 0));
   };
   const strip = useRef<HTMLDivElement>(null);
   const stripButtons = () => [...(strip.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
@@ -549,7 +555,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
         </GlassButton>
       </div>
       {stripped && <FilterStrip
-        main={main} open={open} stripRef={strip} chips={chips} filter={pruned} onFilter={setFilter} onKeys={onStripKeys}
+        main={main} open={open} stripRef={strip} chips={chips} filter={pruned} onFilter={pickChips} onKeys={onStripKeys} keepFocus={keepFocus}
         arcTop={wholeTop} shown={narrowed ? drawn.length : null} total={arc.length} hidden={narrowed ? sealed.length : 0}
       />}
       {arc.length === 0 && sealed.length === 0 ? (
