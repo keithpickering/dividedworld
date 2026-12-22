@@ -27,6 +27,36 @@ create function pg_temp.door_flag(holder uuid) returns bigint language sql as $$
   select f.id from link_flags f where f.a = holder and f.signal = 'door' and not exists (select 1 from link_flag_closes c where c.flag = f.id) order by f.id desc limit 1
 $$;
 
+-- ---- The holder and the newcomer opening their accounts at the same moment leave the one known link (#2014; driven red by dropping open_account's holder lock) ----
+-- Committed for the racers, so it runs before this file's own transaction writes anything they would wait on; both sequential orders are held below.
+do $$
+declare
+  h uuid;
+  n uuid;
+  said text[];
+  round integer;
+  unlinked integer := 0;
+  links integer;
+begin
+  perform tests.commit($sql$insert into settings (key, value) values ('registrationMode', '"open"') on conflict (key) do update set value = excluded.value$sql$);
+  for round in 1 .. 20 loop
+    h := gen_random_uuid();
+    n := gen_random_uuid();
+    perform tests.commit(format($sql$
+      insert into auth.users (id, email) values (%1$L, 'race-open-%3$s@example.org');
+      with f as (insert into link_flags (a, signal) values (%1$L, 'door') returning id)
+      insert into address_allowances (address, holder, flag) select 'race-open-%3$s+new@example.org', %1$L, f.id from f;
+      insert into auth.users (id, email) values (%2$L, 'race-open-%3$s+new@example.org');
+    $sql$, h, n, round));
+    said := tests.race(h, 'select open_account(null)', n, 'select open_account(null)');
+    if said[1] is not null or said[2] is not null then raise exception 'open race, round %: %', round, said; end if;
+    perform pg_temp.expect((select count(*) from accounts where id in (h, n)) = 2, format('open race, round %s: not both accounts opened', round));
+    select count(*) into links from known_links k where k.a = least(h, n) and k.b = greatest(h, n);
+    if links <> 1 then unlinked := unlinked + 1; end if;
+  end loop;
+  perform pg_temp.expect(unlinked = 0, format('%s of 20 rounds ended with both accounts open and not exactly one known link', unlinked));
+end $$;
+
 -- ---- The table and the functions: no client reads the table; the two writes are an admin's, checked inside ----
 do $$
 declare
@@ -83,7 +113,7 @@ begin
   perform pg_temp.expect(said like '22023|kayfabb.refusal|type the address%', 'a blank address: ' || coalesce(said, 'it went through'));
   said := pg_temp.as_admin(adm, format('select allow_door_address(%s, %L)', -1, 'j+x@corp.example'));
   perform pg_temp.expect(said like '22023|kayfabb.refusal|that flag is not open%', 'no such flag: ' || coalesce(said, 'it went through'));
-  perform pg_temp.expect(not exists (select 1 from address_allowances), 'a refusal wrote an allowance');
+  perform pg_temp.expect(not exists (select 1 from address_allowances where holder = h), 'a refusal wrote an allowance');
   perform pg_temp.expect(pg_temp.door_flag(h) = f, 'a refusal closed the flag');
 
   -- The allowance: the exact address, lowercased and trimmed; the flag closed as known by the admin.
@@ -225,6 +255,29 @@ begin
   perform pg_temp.expect(door_check('m.holder+new@example.org') = 'none', 'a free fold is none');
   insert into auth.users (email) values ('m.holder+new@example.org');
   perform pg_temp.expect(exists (select 1 from login_keys l join auth.users u on u.id = l.login where u.email = 'm.holder+new@example.org'), 'a login on a free fold holds its key');
+end $$;
+
+-- ---- The allowance never frees a fold someone else has come to hold (driven red by deleting door_check's holder test, and login_keys_hold's holder join) ----
+do $$
+declare
+  adm uuid := tests.account('ds-admin');
+  holder uuid;
+  taker uuid;
+  said text;
+begin
+  insert into admins (account) values (adm);
+  insert into auth.users (email) values ('s.holder@example.org') returning id into holder;
+  insert into accounts (id, created_at) values (holder, now());
+  perform door_check('s.holder+new@example.org');
+  said := pg_temp.as_admin(adm, format('select allow_door_address(%s, %L)', pg_temp.door_flag(holder), 's.holder+new@example.org'));
+  perform pg_temp.expect(said is null, 'the allowance was refused: ' || coalesce(said, ''));
+  update auth.users set email = 'elsewhere@example.org' where id = holder;
+  insert into auth.users (email) values ('s.holder+taker@example.org') returning id into taker;
+  perform pg_temp.expect(exists (select 1 from login_keys where login = taker), 'the new login did not take the free fold');
+  perform pg_temp.expect(door_check('s.holder+new@example.org') = 'variant', 'an allowance against the old holder let its address past the fold''s new holder at the door');
+  perform pg_temp.expect(pg_temp.door_flag(taker) is not null, 'no door flag on the new holder');
+  said := pg_temp.refusal($q$insert into auth.users (email) values ('s.holder+new@example.org')$q$);
+  perform pg_temp.expect(said like '23505|%', 'an allowance against the old holder made a login beside the new holder: ' || coalesce(said, 'it went through'));
 end $$;
 
 -- ---- An allowance whose newcomer login already exists cannot be removed: the login signs in, and its account opens as a known link ----
@@ -399,4 +452,24 @@ begin
   perform door_check('h3.holder+x@example.org');
   said := pg_temp.as_admin(adm, format('select close_link_flag(%s, %L)', pg_temp.door_flag((select id from auth.users where email = 'h3.holder@example.org')), 'dismissed'));
   perform pg_temp.expect(said is null, 'dismiss on a login with no account: ' || coalesce(said, ''));
+end $$;
+
+-- ---- remove_address_allowance's look for a login on the address is served by an index, not a scan of every login ----
+-- Read from the function's own source and planned with the sequential scan off, as 0504's guard on door_check is.
+do $$
+declare
+  q text;
+  ln record;
+  plan text := '';
+begin
+  insert into auth.users (email) select 'rm.guard' || g || '@example.org' from generate_series(1, 3000) g;
+  analyze auth.users;
+  select (regexp_match(prosrc, '(select 1 from address_allowances w join auth\.users .*?)\) then'))[1] into q from pg_proc where proname = 'remove_address_allowance' and pronamespace = 'public'::regnamespace;
+  perform pg_temp.expect(q is not null, 'the guard did not find the read of auth.users in remove_address_allowance');
+  set local enable_seqscan = off;
+  set local plan_cache_mode = force_generic_plan;
+  execute 'prepare rm_guard(bigint) as ' || replace(q, 'remove_address_allowance.allowance', '$1');
+  for ln in execute 'explain execute rm_guard(1)' loop plan := plan || E'\n' || ln."QUERY PLAN"; end loop;
+  deallocate rm_guard;
+  perform pg_temp.expect(plan !~ 'Seq Scan on users' and plan ~ 'Index Cond: \(email = ', 'the removal reads every login: ' || plan);
 end $$;

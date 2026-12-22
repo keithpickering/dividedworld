@@ -228,7 +228,8 @@ begin
   if exists (select 1 from address_allowance_uses u where u.allowance = remove_address_allowance.allowance) then
     raise exception 'that address has been used: its account is open, and the two accounts are a known link, which can be removed instead' using hint = 'kayfabb.refusal', errcode = '22023';
   end if;
-  if exists (select 1 from address_allowances w join auth.users u on lower(btrim(u.email, E' \t\r\n')) = w.address where w.id = remove_address_allowance.allowance) then
+  -- The stored address as it stands (Auth stores it lowercased and trimmed), so users_email_partial_key serves the read, as allow_door_address's does.
+  if exists (select 1 from address_allowances w join auth.users u on u.email = w.address and u.is_sso_user = false where w.id = remove_address_allowance.allowance) then
     raise exception 'a login already has that address: its account opens at its first sign-in, and the two accounts then become a known link' using hint = 'kayfabb.refusal', errcode = '22023';
   end if;
   delete from address_allowances w where w.id = remove_address_allowance.allowance;
@@ -248,6 +249,10 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtext('kayfabb.open_account'), hashtext(caller::text));
   if exists (select 1 from accounts where id = caller) then return jsonb_build_object('account', caller, 'opened', false); end if;
+  -- A newcomer on an allowed address also takes the holder's opening lock, before anything is read: otherwise, with both opening at once, neither
+  -- sees the other's row and nothing ever writes the known link. Taken before the invite row, so two logins never wait on each other in a ring.
+  perform pg_advisory_xact_lock(hashtext('kayfabb.open_account'), hashtext(w.holder::text)) from address_allowances w
+  where w.address = (select lower(btrim(u.email, E' \t\r\n')) from auth.users u where u.id = caller) and w.holder <> caller;
   if mode = 'closed' then raise exception 'registration is closed' using hint = 'kayfabb.refusal', errcode = 'P0001'; end if;
   if mode = 'invite' then
     select id into spent from invites where code_hash = invite_hash(coalesce(code, '')) and used_by is null and expires_at > now() for update;

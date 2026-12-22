@@ -284,6 +284,12 @@ declare
 begin
   insert into auth.users (email) select 'plan.guard' || g || '@example.org' from generate_series(1, 3000) g;
   analyze auth.users;
+  -- Known links enough that the third read's look from the b side has something to plan against.
+  create temp table kl_pool as select gen_random_uuid() as id, g from generate_series(1, 200) g;
+  insert into auth.users (id, email) select id, 'kl.pool' || g || '@example.org' from kl_pool;
+  insert into accounts (id) select id from kl_pool;
+  insert into known_links (a, b) select x.id, y.id from kl_pool x join kl_pool y on x.id < y.id where (x.g + y.g) % 7 = 0;
+  analyze known_links;
   select prosrc into src from pg_proc where proname = 'door_check' and pronamespace = 'public'::regnamespace;
   set local enable_seqscan = off;
   set local plan_cache_mode = force_generic_plan;
@@ -296,6 +302,9 @@ begin
     deallocate plan_guard;
     perform pg_temp.expect(plan !~ 'Seq Scan on users', 'read ' || cnt || ' of auth.users in door_check reads through an index: ' || q || plan);
     perform pg_temp.expect(plan ~ 'Index', 'read ' || cnt || ' names an index: ' || q || plan);
+    if q ~ 'known_links' then
+      perform pg_temp.expect(plan !~ 'Seq Scan on known_links' and plan ~ 'known_links_b', 'read ' || cnt || ' reads known links from the b side through known_links_b: ' || q || plan);
+    end if;
     if q !~ 'u\.id' then
       perform pg_temp.expect(plan ~ 'Index Cond: \(email = ', 'the read by email carries the address as its index condition: ' || q || plan);
     else
