@@ -237,16 +237,16 @@ end $$;
 -- ---- At most 101 rows: the first moment if it is offered, and the newest 100 others ----
 do $$
 declare
-  p uuid := pg_temp.post(); ids uuid[] := '{}'; i integer; got uuid[];
+  p uuid := pg_temp.post(); ids uuid[] := '{}'; i integer; got uuid[]; e uuid;
 begin
   for i in 1..105 loop
     ids := ids || pg_temp.play(p, pg_temp.m(5 + i * 0.25), jsonb_build_object('ends', now() - interval '1 minute'));
   end loop;
   got := pg_temp.moments(p);
   perform pg_temp.expect(got = ids[6:105], format('with 105 offered moments and no first, the newest 100: got %s rows', cardinality(got)));
-  perform pg_temp.edit(p, pg_temp.m(50));
+  e := pg_temp.edit(p, pg_temp.m(50));
   got := pg_temp.moments(p);
-  perform pg_temp.expect(got = array[p] || ids[6:105], format('with the first offered too, it and the newest 100 others: got %s rows, first %s', cardinality(got), got[1] = p));
+  perform pg_temp.expect(got = array[p] || ids[7:105] || e, format('with the first offered too, it and the newest 100 others: got %s rows, first %s', cardinality(got), got[1] = p));
   perform pg_temp.expect(rewind_point_problem(p, ids[1]) is null, format('a moment left out only by the cap is no problem: %s', rewind_point_problem(p, ids[1])));
 end $$;
 
@@ -451,9 +451,9 @@ begin
     perform pg_temp.expect(rows_seen > 0, format('a signed-in player should read %s', tbl));
     perform pg_temp.expect(why like '42501%', format('a signed-in player should not write %s: %s', tbl, why));
     perform pg_temp.expect((select c.relrowsecurity from pg_class c where c.oid = tbl::regclass), format('%s should have row security on', tbl));
-    why := pg_temp.coded(format('update %I set %I = %I', tbl, col, col));
+    why := pg_temp.coded(format('update %I set %I = %I where true', tbl, col, col));
     perform pg_temp.expect(why like '55000%', format('an update of %s should be refused with 55000: %s', tbl, why));
-    why := pg_temp.coded(format('delete from %I', tbl));
+    why := pg_temp.coded(format('delete from %I where true', tbl));
     perform pg_temp.expect(why like '55000%', format('a delete from %s should be refused with 55000: %s', tbl, why));
     why := pg_temp.coded(format('truncate %I cascade', tbl));
     perform pg_temp.expect(why like '55000%', format('a truncate of %s should be refused with 55000: %s', tbl, why));
