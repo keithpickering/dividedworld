@@ -1,6 +1,8 @@
 /** Line Cutter's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import lineCutterCanvas from './art.webp?url';
+import lineCutterCanvas324 from './art-324.webp?url';
+import lineCutterCanvas648 from './art-648.webp?url';
 import lineCutterMark from './mark.svg?url';
 import lineCutterArt from './art.json';
 
@@ -10,7 +12,7 @@ import lineCutterArt from './art.json';
  */
 export const ui: CardUi = {
   key: 'line-cutter',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: lineCutterCanvas, mark: lineCutterMark, credit: lineCutterArt.credit, tagline: 'Reply right under a post.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: lineCutterCanvas, canvasSet: [{ src: lineCutterCanvas324, width: 324 }, { src: lineCutterCanvas648, width: 648 }], mark: lineCutterMark, credit: lineCutterArt.credit, tagline: 'Reply right under a post.' },
   summary: 'Posts a reply right under a post, where it stays however long the thread grows.',
   status: 'A reply cut in under it',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

@@ -2,6 +2,8 @@
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import steelChairCanvas from './art.webp?url';
+import steelChairCanvas324 from './art-324.webp?url';
+import steelChairCanvas648 from './art-648.webp?url';
 import steelChairMark from './mark.svg?url';
 import steelChairArt from './art.json';
 import { dentedBy } from './dented.ts';
@@ -22,7 +24,7 @@ export const ui: CardUi = {
     'steel-chair.ladder-settle-1', 'steel-chair.ladder-settle-2',
     'steel-chair.extinguisher-hit', 'steel-chair.extinguisher-settle-1', 'steel-chair.extinguisher-settle-2', 'steel-chair.extinguisher-hiss',
   ],
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: steelChairCanvas, mark: steelChairMark, credit: steelChairArt.credit, tagline: 'Dent a post.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: steelChairCanvas, canvasSet: [{ src: steelChairCanvas324, width: 324 }, { src: steelChairCanvas648, width: 648 }], mark: steelChairMark, credit: steelChairArt.credit, tagline: 'Dent a post.' },
   summary: 'Hits a post with a folding chair and leaves a dent.',
   status: (plays) => dentedBy(plays),
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
