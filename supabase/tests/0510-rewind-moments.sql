@@ -203,3 +203,11 @@ begin
   perform pg_temp.expect(jsonb_array_length(v -> 'picture' -> 'layers') = 300, 'the busy view holds 300 layers');
   perform pg_temp.expect((select coalesce(seq_scan, 0) from pg_stat_xact_user_tables where relname = 'acts') = seen, 'rewind_view scanned acts sequentially');
 end $$;
+
+-- ---- The list is planned once, as every stable read a client calls is (0320-client-reads-plan-once.sql names it once a client does) ----
+do $$
+begin
+  perform pg_temp.expect((select l.lanname = 'plpgsql' and coalesce(p.proconfig, '{}') @> array['plan_cache_mode=force_generic_plan', 'jit=off']
+                          from pg_proc p join pg_language l on l.oid = p.prolang where p.oid = 'public.rewind_points(uuid)'::regprocedure),
+    'rewind_points should be plpgsql with a generic plan and no JIT');
+end $$;

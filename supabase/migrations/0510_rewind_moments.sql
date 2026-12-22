@@ -140,15 +140,22 @@ $$;
 revoke execute on function rewind_offered(uuid) from public, anon, authenticated, service_role;
 
 -- The moments a rewind of this post may name, oldest first: at most 101, the first moment if it is offered and the newest 100 others. An id that is no post gives no rows. The same for every caller.
+-- PL/pgSQL with a generic plan and no JIT, as every stable read a client calls is (supabase/tests/0320-client-reads-plan-once.sql).
 create function rewind_points(post uuid) returns table (act uuid, at timestamptz, kind text, card text)
-language sql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer
+set search_path = public, pg_temp
+set plan_cache_mode = force_generic_plan
+set jit = off
+as $$
+begin
+  return query
   with o as materialized (select * from rewind_offered(rewind_points.post))
   select u.act, u.at, u.kind, u.card
   from (select * from o where o.kind = 'first'
         union all
         (select * from o where o.kind <> 'first' order by o.at desc, o.act desc limit 100)) u
-  order by u.at, u.act
-$$;
+  order by u.at, u.act;
+end $$;
 revoke execute on function rewind_points(uuid) from public, anon;
 grant execute on function rewind_points(uuid) to authenticated, service_role;
 
