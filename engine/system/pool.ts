@@ -4,7 +4,7 @@
  *
  *   candidates(signals, roster, memories, phase, ctx)   who has a reason to post today, and about what
  *   backOff(candidates, chains, keep, day)              a reason that quotes a long run of staff posts is kept by odds, re-aimed or left out
- *   joiners(chains, roster, ctx, keep, day)             a long run of staff posts is by odds a reason for a persona outside it to post there
+ *   joiners(chains, roster, ctx, keep, day, backedOff)  a long run of staff posts is by odds a reason for a persona outside it to post there
  *   priority(tally)                                      how loudly the crowd answers a persona's posts
  *   pick(candidates, priorities, allowance, ...)         who posts, at most once each, up to the day's allowance
  *
@@ -399,15 +399,24 @@ export function joinOdds(depth: number, keep: number): number {
  * The pull on a persona outside a chain (the staff loop's design, section 3): for each thread among the chains, off The System's board, its deepest chain (a tie
  * to the lower `act`) is by `joinOdds` a `chain` reason to post there for each persona in a posting office who is not one of its authors and is not locked out of
  * the thread. No persona is marked for it. The draw is seeded on the day, the persona and the thread alone, so a rerun decides the same and the chains' order does not
- * matter, and a persona gets at most one a thread. The chains are the ones the caller has in hand (those of the posts the day's candidates quote). Pure.
+ * matter, and a persona gets at most one a thread. The chains are the ones the caller has in hand (those of the posts the day's candidates quote). A persona
+ * `backOff` dropped or re-aimed in a thread that day (`backedOff`) is not pulled back into it. Pure.
  */
-export function joiners(chains: readonly Chain[], roster: readonly Persona[], ctx: PoolContext, keep: number, day: string): Candidate[] {
+export function joiners(
+  chains: readonly Chain[],
+  roster: readonly Persona[],
+  ctx: PoolContext,
+  keep: number,
+  day: string,
+  backedOff: readonly BackedOff[] = [],
+): Candidate[] {
   const deepest = new Map<string, Chain>();
   for (const c of chains) {
     const held = deepest.get(c.thread);
     if (held === undefined || c.depth > held.depth || (c.depth === held.depth && byUnit(c.act, held.act) < 0)) deepest.set(c.thread, c);
   }
   const locked = new Set(ctx.lockouts.map((l) => JSON.stringify([l.staff, l.thread])));
+  const backed = new Set(backedOff.map((b) => JSON.stringify([b.staff, b.thread])));
   const out: Candidate[] = [];
   for (const [thread, chain] of [...deepest].sort((a, b) => byUnit(a[0], b[0]))) {
     if (ctx.systemThreads?.has(thread)) continue;
@@ -415,7 +424,7 @@ export function joiners(chains: readonly Chain[], roster: readonly Persona[], ct
     for (const { key: staff } of roster) {
       const office = ctx.offices[staff];
       if (!(POSTING_OFFICES as readonly string[]).includes(office ?? '') || chain.authors.includes(staff)) continue;
-      if (locked.has(JSON.stringify([ctx.characters[staff], thread]))) continue;
+      if (locked.has(JSON.stringify([ctx.characters[staff], thread])) || backed.has(JSON.stringify([staff, thread]))) continue;
       if (seededRng(`kayfabb-join:${day}:${staff}:${thread}`)() >= odds) continue;
       out.push({ staff, office: office as PostingOffice, trigger: 'chain', thread, quoting: chain.act, act: chain.act, subject: null, mustSpin: false });
     }
@@ -434,7 +443,7 @@ export interface PoolPick {
   readonly act: string | null;
   /** The character the trigger is about (the flame for `oldFlame`), else null. */
   readonly subject: string | null;
-  /** This post starts a thread (the day's highest scorer that is not a re-aim, while the week has a thread left). `thread` and `quoting` are its reply, should no board serve. */
+  /** This post starts a thread (the day's highest scorer that is neither a re-aim nor a `chain` pick, while the week has a thread left). `thread` and `quoting` are its reply, should no board serve. */
   readonly startThread: boolean;
   /** The post may carry a card play, which costs one more slot of the pool: set on the top scorers, as many as slots remain. */
   readonly cardSlot: boolean;
@@ -491,8 +500,9 @@ export function pick(
     const taken = new Set(fromNew);
     return [...fromNew, ...ranked.filter((s) => !taken.has(s)).slice(0, slots - fromNew.length)].sort(better);
   };
-  // The day's thread start goes to the first pick that is not a re-aim: a re-aim answers a player, so it always replies.
-  const starter = (ranked: readonly (typeof scored)[number][]) => ranked.findIndex((s) => s.c.reaimed !== true);
+  // The day's thread start goes to the first pick that is neither a re-aim nor a `chain` pick, which both always reply: a re-aim answers a player, and a chain
+  // is a reason to post in that thread.
+  const starter = (ranked: readonly (typeof scored)[number][]) => ranked.findIndex((s) => s.c.reaimed !== true && s.c.trigger !== 'chain');
   // A must-spin candidate posts only as the day's one thread start: with no thread left none can, and one that lands anywhere but that place is removed
   // and the picks made again, over the same ties, so a persona it displaced posts by its next best.
   let live = threadsLeft > 0 ? scored : scored.filter((s) => !s.c.mustSpin);
@@ -526,7 +536,7 @@ export type PickPlace =
   | { readonly kind: 'skip'; readonly why: string };
 
 /**
- * Where a pick posts: a thread start (the pick's thread-null stumble, or the day's thread-start pick (`startThread`: the top scorer that is not a re-aim), while the week has a thread left and the persona
+ * Where a pick posts: a thread start (the pick's thread-null stumble, or the day's thread-start pick (`startThread`: the top scorer that is neither a re-aim nor a `chain` pick), while the week has a thread left and the persona
  * has a voice that can give a title) is a spin of its Act where it has one, in the Act's thread and on its board; else a plain start on a beats board
  * (`beatsBoard`, null where the persona has none); else a reply in its trigger's thread. A thread on The System's board takes no reply, so a pick that
  * would reply there is skipped: a pick kept before spins were required reaches here as any other.

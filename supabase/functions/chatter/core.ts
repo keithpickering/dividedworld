@@ -7,7 +7,7 @@
  *   1. Nothing at all unless `systemEnabled`.
  *   2. The week's spend (`pool_week`), the season and offices (`pool_context`), the last day's signals (`pool_signals`) and each persona's
  *      memory: the pick's inputs.
- *   3. `candidates`, then `backOff` over their quoted posts' chains (`pool_chains`; the staff loop's design), then `pick`, seeded from the day.
+ *   3. `candidates`, then `backOff` over their quoted posts' chains (`pool_chains`; the staff loop's design) and `joiners` from the same chains, then `pick`, seeded from the day.
  *   4. For each pick: its career, memory, notes and thread; then one model call, duty `chatter` (a turn's is duty `conversation`), with `staff` set, so the call is a ledger row
  *      (models(), "Cost is a column"). A chat persona is asked in structure; a persona on the old voice writes its words in raw completion.
  *   5. The answer is repaired (repairChatter): every bound trimmed and named, and only what cannot be repaired without inventing content is rejected.
@@ -463,8 +463,8 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
   const quoted = [...new Set(cands.map((c) => c.quoting).filter((q): q is string => q !== null))];
   const chains = quoted.length ? await db.rpc<Chain[]>('pool_chains', { acts: quoted }) : [];
   const backed = backOff(cands, chains, settings.pool.backoff.keep, day);
-  // The same chains pull a persona outside them into their threads, after the back-off, which leaves those reasons be.
-  const joined = joiners(chains, roster, ctx, settings.pool.backoff.keep, day);
+  // The same chains pull a persona outside them into their threads, after the back-off, which leaves those reasons be; none into a thread it was backed off in.
+  const joined = joiners(chains, roster, ctx, settings.pool.backoff.keep, day, backed.backedOff);
   const picked = pick([...backed.kept, ...joined], priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
   const records: PickRecord[] = [];
   const kept: string[] = [];

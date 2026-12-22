@@ -531,6 +531,27 @@ test('with the week\'s thread start left, a re-aimed pick is still written as a 
   assert.equal(d.state.kept[0]!.pick.startThread, false);
 });
 
+test('with the week\'s thread start left, a chain pick is still written as a reply in its thread', async () => {
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [SIGH, MON], reaim: null }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.ok(d.state.kept.length > 0);
+  assert.deepEqual(d.state.kept.map((k) => [k.pick.trigger, k.pick.startThread]), d.state.kept.map(() => ['chain', false]));
+  assert.equal(d.count('write_staff_spin'), 0, 'never spun off the staff post');
+  assert.equal(d.count('write_staff_thread'), 0);
+  assert.ok(d.count('write_staff_act') > 0);
+  for (const a of d.of('write_staff_act')) assert.deepEqual([a.thread, a.target], [T1, Q1]);
+});
+
+test('a persona whose reason in a thread was backed off is not pulled back into it by the chain', async () => {
+  // SIGH is not among the chain's authors, so only the back-off keeps the chain from pulling it.
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 3, authors: [MON], reaim: null }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.backedOff.map((b) => [b.staff, b.thread, b.outcome]), [[SIGH, T1, 'dropped']]);
+  assert.deepEqual(d.of('keep_pick').map((a) => (a.pick as { staff: string }).staff).sort(), [CLERK, HYPE].sort());
+});
+
 test('with no thread left in the week, the top scorer replies and its Cast lands on the post it replies to', async () => {
   const d = fakeDb({ pool: { threadsWeekly: 0 } });
   const m = fakeModels((r) => ({ words: `A reply from ${r.staff}.`, card: { key: 'stick-around', on: 'reply' } }));

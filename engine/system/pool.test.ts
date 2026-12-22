@@ -453,8 +453,8 @@ test('backOff: the draw does not depend on the order of the lists', () => {
   }
 });
 
-test('backOff: a chain-trigger candidate is left alone at any depth (the trigger arrives with Task 4, so it is read as a string)', () => {
-  const c = bcand('a', 'T', 'X', { trigger: 'chain' as unknown as Candidate['trigger'] });
+test('backOff: a chain-trigger candidate is left alone at any depth', () => {
+  const c = bcand('a', 'T', 'X', { trigger: 'chain' });
   const out = backOff([c], [bchain('X', 6, { reaim: 'P' })], 0, BDAY);
   assert.deepEqual(out.kept, [c]);
   assert.deepEqual(out.backedOff, []);
@@ -529,6 +529,20 @@ test('pick: a re-aimed pick always replies: the thread start goes to the next pi
   assert.deepEqual(starts([top, bcand('b', 'U', 'Q'), bcand('c', 'V', 'R', { mustSpin: true })], 3), [['a', false], ['b', true]]);
 });
 
+test('pick: a chain pick always replies: the thread start goes to the next pick that can take it, or stays unspent', () => {
+  const s: PoolPickSettings = { strengths: DEFAULT_STRENGTHS, holdback: 0 };
+  // a outscores b, and b outscores c, so a is the day's top scorer.
+  const pr = { a: { value: 3, isNew: false }, b: { value: 2, isNew: false }, c: { value: 1, isNew: false } };
+  const starts = (cs: Candidate[], slots: number) => pick(cs, pr, slots, 1, seededRng('d'), s).picks.map((p) => [p.staff, p.startThread]);
+  const top = bcand('a', 'T', 'P', { trigger: 'chain' });
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q'), bcand('c', 'V', 'R')], 3), [['a', false], ['b', true], ['c', false]]);
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q', { reaimed: true }), bcand('c', 'V', 'R')], 3), [['a', false], ['b', false], ['c', true]]);
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q', { trigger: 'chain' })], 2), [['a', false], ['b', false]]);
+  assert.deepEqual(starts([top], 1), [['a', false]]);
+  // A must-spin pick posts only as the day's thread start, so it takes the one a chain pick above it cannot.
+  assert.deepEqual(starts([top, bcand('b', 'U', 'Q', { mustSpin: true })], 2), [['a', false], ['b', true]]);
+});
+
 // The pull on a core outside a chain (the staff loop's design, section 3).
 
 const jchain = (act: string, depth: number, o: Partial<Chain> = {}): Chain => ({ act, thread: 'T', depth, authors: ['mem1'], reaim: null, ...o });
@@ -566,6 +580,13 @@ test('joiners: one candidate a persona a thread, on the deepest chain, whatever 
   assert.equal(new Set(out.map((c) => `${c.staff}|${c.thread}`)).size, out.length);
   assert.deepEqual([...new Set(out.map((c) => `${c.thread}:${c.quoting}`))].sort(), ['T:a', 'U:z']);
   assert.deepEqual(joiners([...chains].reverse(), ROSTER, CTX, JKEEP, '2026-11-04'), out);
+});
+
+test('joiners: a persona backed off in a thread that day, dropped or re-aimed, is not pulled into it; one backed off elsewhere is', () => {
+  const pulled = (backedOff: Parameters<typeof joiners>[5]) => joiners([jchain('A', 3)], ROSTER, CTX, JKEEP, '2026-11-04', backedOff).map((c) => c.staff).sort();
+  assert.deepEqual(pulled([]), ['boss1', 'fresh', 'mod1', 'old']);
+  assert.deepEqual(pulled([{ staff: 'mod1', thread: 'T', depth: 3, outcome: 'dropped' }, { staff: 'old', thread: 'T', depth: 3, outcome: 'reaimed' }]), ['boss1', 'fresh']);
+  assert.deepEqual(pulled([{ staff: 'mod1', thread: 'U', depth: 3, outcome: 'dropped' }, { staff: 'old', thread: '', depth: 3, outcome: 'reaimed' }]), ['boss1', 'fresh', 'mod1', 'old']);
 });
 
 test('pick scores a chain candidate by the settings\' strength, and by CHAIN_STRENGTH without one', () => {
