@@ -355,9 +355,9 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     const was = refocus.current;
     if (was === null) return;
     refocus.current = null;
-    /* By identity, not by place: the same update may take an older window out from below the closed one's index (`recycled`), which would shift an index by one. The next window is the first of those that stood after it that is still open; then one made since (the hydra's spawn, when none stood after); then the last. */
+    /* By identity, not by place: the same update may take an older window out from below the closed one's index (`recycled`), which would shift an index by one. The next window is the first of those that stood after it in the page that is still open; then one made since (the hydra's spawn, when none stood after); then the last. */
     const after = was.order.slice(was.order.indexOf(was.closed) + 1);
-    const target = after.map((id) => open.find((w) => w.id === id)).find((w) => w !== undefined) ?? open.find((w) => !was.order.includes(w.id)) ?? open[open.length - 1];
+    const target = after.map((id) => open.find((w) => w.id === id)).find((w) => w !== undefined) ?? open.find((w) => !was.order.includes(w.id)) ?? inPage[inPage.length - 1]?.win;
     const bar = target ? bars.current.get(target.id) : undefined;
     if (bar) { bar.focus(); return; }
     const el = root.current;
@@ -415,12 +415,12 @@ export function AdFlock({ ads, post, plays, covered, still, moment, show, follow
     /* The pointer was released in between (no longer active): there is nothing to hold, and the release ends the drag. */
     try { el.setPointerCapture(d.pointer); } catch { /* not active */ }
   }, [wins]);
-  /** Where focus goes when the window that holds it closes: the window that closed and the windows open then, in order, so the next one is found by identity after the list changes (`useLayoutEffect` above). */
+  /** Where focus goes when the window that holds it closes: the window that closed and the windows open then, in the page's order (Tab's), so the next one is found by identity after the list changes (`useLayoutEffect` above). */
   const refocus = useRef<{ closed: number; order: readonly number[] } | null>(null);
   const keepFocus = (id: number): void => {
     const el = bars.current.get(id)?.parentElement;
     const at = open.findIndex((w) => w.id === id);
-    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? { closed: id, order: open.map((w) => w.id) } : null;
+    refocus.current = el && at >= 0 && el.contains(document.activeElement) ? { closed: id, order: inPage.map((w) => w.win.id) } : null;
   };
   const close = (id: number): void => { follow(); keepFocus(id); setWins((was) => was?.filter((w) => w.id !== id) ?? was); };
   /**
