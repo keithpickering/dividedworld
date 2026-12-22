@@ -390,7 +390,7 @@ export interface PoolPick {
   readonly act: string | null;
   /** The character the trigger is about (the flame for `oldFlame`), else null. */
   readonly subject: string | null;
-  /** This post starts a thread (the day's highest scorer, while the week has a thread left). `thread` and `quoting` are its reply, should no board serve. */
+  /** This post starts a thread (the day's highest scorer that is not a re-aim, while the week has a thread left). `thread` and `quoting` are its reply, should no board serve. */
   readonly startThread: boolean;
   /** The post may carry a card play, which costs one more slot of the pool: set on the top scorers, as many as slots remain. */
   readonly cardSlot: boolean;
@@ -447,19 +447,23 @@ export function pick(
     const taken = new Set(fromNew);
     return [...fromNew, ...ranked.filter((s) => !taken.has(s)).slice(0, slots - fromNew.length)].sort(better);
   };
-  // A must-spin candidate posts only as the day's one thread start: with no thread left none can, and one that lands past the first place is removed
+  // The day's thread start goes to the first pick that is not a re-aim: a re-aim answers a player, so it always replies.
+  const starter = (ranked: readonly (typeof scored)[number][]) => ranked.findIndex((s) => s.c.reaimed !== true);
+  // A must-spin candidate posts only as the day's one thread start: with no thread left none can, and one that lands anywhere but that place is removed
   // and the picks made again, over the same ties, so a persona it displaced posts by its next best.
   let live = threadsLeft > 0 ? scored : scored.filter((s) => !s.c.mustSpin);
   let chosen = choose(live);
-  for (let past = chosen.findIndex((s, i) => i >= 1 && s.c.mustSpin); past >= 0; past = chosen.findIndex((s, i) => i >= 1 && s.c.mustSpin)) {
+  const displaced = () => chosen.findIndex((s, i) => s.c.mustSpin && i !== starter(chosen));
+  for (let past = displaced(); past >= 0; past = displaced()) {
     const out = chosen[past]!;
     live = live.filter((s) => s !== out);
     chosen = choose(live);
   }
   const cardSlots = slots - chosen.length;
+  const start = threadsLeft > 0 ? starter(chosen) : -1;
   const picks = chosen.map((s, i): PoolPick => ({
     staff: s.c.staff, office: s.c.office, trigger: s.c.trigger, thread: s.c.thread, quoting: s.c.quoting, act: s.c.act, subject: s.c.subject,
-    startThread: i === 0 && threadsLeft > 0,
+    startThread: i === start,
     cardSlot: i < cardSlots,
     mustSpin: s.c.mustSpin,
     reaimed: s.c.reaimed === true,
@@ -478,7 +482,7 @@ export type PickPlace =
   | { readonly kind: 'skip'; readonly why: string };
 
 /**
- * Where a pick posts: a thread start (the pick's thread-null stumble, or the day's top scorer, while the week has a thread left and the persona
+ * Where a pick posts: a thread start (the pick's thread-null stumble, or the day's thread-start pick (`startThread`: the top scorer that is not a re-aim), while the week has a thread left and the persona
  * has a voice that can give a title) is a spin of its Act where it has one, in the Act's thread and on its board; else a plain start on a beats board
  * (`beatsBoard`, null where the persona has none); else a reply in its trigger's thread. A thread on The System's board takes no reply, so a pick that
  * would reply there is skipped: a pick kept before spins were required reaches here as any other.
