@@ -81,6 +81,11 @@ export interface PoolSettings {
   /** Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. */
   readonly strengths: Readonly<Record<PoolTrigger, number>>;
   /**
+   * The back-off (the staff loop's design, section 1): a persona's reason to quote a post that sits on `d` staff posts in a row is kept with odds `keep` to the
+   * power `d` (`keepOdds`). `keep` is above 0 and at most 1; 1 backs nothing off.
+   */
+  readonly backoff: { readonly keep: number };
+  /**
    * A persona's visits (the chattier staff design): the defaults a persona without `habits` takes. `perDay` visits a day (a whole number, 0 to 8), each
    * lasting a whole number of minutes from `minutes.least` to `minutes.most` (10 to 180), inside the waking span, whole UTC hours 0 to 23 that wrap
    * past midnight when `to` is below `from` (`to` is exclusive; `from` equal to `to` is the whole day).
