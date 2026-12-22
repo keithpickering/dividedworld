@@ -3530,6 +3530,14 @@ test('a paid vote that moves after one the caster missed takes back its share, a
   assert.deepEqual(of('m').cardsPlayed[0]!.drawnAfter!.now.map((v) => [v.excitedPositive, v.calmPositive]), [[0.5, 0]], 'halved, as X\'s second Act of that character');
 });
 
+test('a mask\'s card on its own post weighs a drawn vote as the post\'s own votes do, what the mask missed halving nothing', () => {
+  const acts = [made('p1', 'm', FROM - 3 * H), made('p2', 'm', FROM - 2 * H), made('card', 'm', FROM + H, { kind: 'card', card: 'splat', target: 'p2' })];
+  const { of } = run(dayOf(hands(spyMask('m', 'a', AWAY)), acts, [says('x', 'p1', NOON), says('x', 'p2', NOON, 'tea'), says('x', 'p2', NOON + 2 * H)]));
+  const card = of('m').cardsPlayed[0]!;
+  assert.equal(card.onOthers, false);
+  assert.deepEqual(card.drawnAfter!.now.map((v) => [v.excitedPositive, v.calmPositive]), [[1, 0]]);
+});
+
 test('a flat earn that names a kind reads the voter\'s first of the quadrant that reached the mask', () => {
   const flat: Instance = {
     ...pound,
