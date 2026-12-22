@@ -104,7 +104,7 @@ describe('a card may take longer than 5 s to load', () => {
     } finally { stop(); }
   }, 20_000);
 
-  /* As the toolbar's own does when a load lands: full at once, with its status, and empty after a hold. The hold here is a second, so that the settle's 100 ms are over well inside it. */
+  /* As the toolbar's meter does when a load lands: full at once, with its status, and empty after a hold. The hold here is a second, so that the settle's 100 ms are over well inside it. */
   test('a page whose loading meter is held full after a load settles only once the meter has emptied (#2296)', async () => {
     function Landing() {
       const [loaded, setLoaded] = useState(true);
