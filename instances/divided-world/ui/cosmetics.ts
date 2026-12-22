@@ -1,6 +1,6 @@
 /**
  * The art for Divided World's gear and trophy kinds (`InstanceUi.gear`, `InstanceUi.trophies`), by the rules' keys (gear.ts, trophies.ts).
- * Most gear is rendered from a model, up to five views each, by the scripts in `gear/`; every trophy is one of
+ * Most gear is rendered from a model, up to five views each (`gear/README.md`); every trophy is one of
  * the owner's pixel sprites, drawn at a whole scale (`trophies/*.png`, each with the `sprite` size its badge is drawn at). A gear is a folder,
  * `gear/<key>/`: a `views.json` (its default view, and for each view shipped its size and its pivot) and a picture for each view, a
  * `<view>.webp` or a `<view>.svg`. Every folder is read by a glob, so a new item needs no line here; each entry is built from its pictures'
