@@ -28,7 +28,7 @@ const FEELS = ['smooth', 'snappy'];
 const SIDES = ['left', 'right'];
 const names = (): string[] => [
   ...QUADRANTS.map((q) => `press-${q}`), 'undo', 'picker-open', 'picker-close', 'confirm', 'primary', 'secondary', 'quiet', 'dead',
-  'toggle-on', 'toggle-off', 'toast', 'refusal',
+  'toggle-on', 'toggle-off', 'toast', 'refusal', 'link',
   ...range(12).map((i) => `tab-${i}`), 'subtab-0', 'subtab-1', ...range(12).map((i) => `step-${i}`), ...range(3, 1).map((i) => `tick-${i}`),
   ...QUADRANTS.map((q) => `land-${q}`),
   ...['screen', 'strip'].flatMap((k) => FEELS.flatMap((f) => SIDES.map((s) => `${k}-${f}-${s}`))),

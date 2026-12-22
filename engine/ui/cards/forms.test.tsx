@@ -229,6 +229,26 @@ describe('the report form', () => {
     await waitFor(() => expect(within(a.panel).getByRole('status')).toHaveTextContent('Your report backfired: a visit is on its way to Pipewrench\'s latest post, for wasting the staff\'s time.'));
   });
 
+  test('a backfire that opens no visit says so, and the next one that opens a visit says that instead', async () => {
+    const w = world();
+    /* The reporter's latest post has been visited on a backfire and the visit filed, so a second backfire has nothing to open. */
+    const earlier = w.fake.seed.visit(w.clerk, w.mine, { at: Date.now() - 7_200_000, charges: [{ cause: 'backfire' }] });
+    w.fake.seed.visitEnd(earlier, { outcome: 'filed', line: 'Filed.', at: Date.now() - 3_600_000 });
+    const { panel } = await opened(w);
+    w.fake.seed.judging({ report: 'backfire' });
+    await userEvent.type(within(panel).getByRole('textbox'), 'rude');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    const status = within(panel).getByRole('status');
+    await waitFor(() => expect(status).toHaveTextContent('Your report backfired, but no visit opened. Your 0.25 Aura is spent. A Moderator said: '));
+    expect(status.textContent).not.toContain('on its way to Pipewrench');
+    w.fake.clock.advance(1000);
+    w.fake.seed.post(w.thread, w.pipe, 'a fresh post');
+    await userEvent.type(within(panel).getByRole('textbox'), 'again');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
+    await waitFor(() => expect(status).toHaveTextContent('Your report backfired: a visit is on its way to Pipewrench\'s latest post, for wasting the staff\'s time. Your 0.25 Aura is spent.'));
+    expect(status.textContent).not.toContain('no visit opened');
+  });
+
   test('a blank reason sends nothing, and one past 280 says so and keeps what was typed', async () => {
     const { w, panel } = await opened();
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));

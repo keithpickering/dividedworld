@@ -5305,16 +5305,28 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* A visit verdict opens no visit where the author is now hidden (`veiled`) or an earlier visit of the post carries this charge (`visited`, once it has ended not reversed; an open one is joined). The price goes back, the quota stays spent. */
       let visit: Id | null = null;
       let why: NoVisit | null = null;
-      if (verdict === 'visit') {
-        /* Mirrors start_visit (0357): the author veiled opens nothing; a repeat of the charge on a non-reversed visit of the post (ended or open) answers the post's open visit, any charge, or is `visited` when none is open; else a new one starts (the fake does not model a join). */
-        const onPost = [...acts.values()].filter((v) => v.kind === 'visit' && v.target === post).sort((x, y) => y.at - x.at);
+      type Charged = { cause?: string; rule?: string; rule_number?: number | null };
+      /* What start_visit (0437) reads of a post before it writes: its open visit, and whether a visit of it that was not reversed, ended or open, carries a charge. (The server passes over a `dropped` visit too; the fake counts it.) */
+      const visitsOn = (id: Id) => {
+        const on = [...acts.values()].filter((v) => v.kind === 'visit' && v.target === id).sort((x, y) => y.at - x.at);
         const ended = (v: ActRec) => [...acts.values()].find((e) => e.kind === 'visit_end' && e.target === v.id);
-        const open = onPost.find((v) => !ended(v));
-        const repeats = onPost.some((v) => ended(v)?.payload.outcome !== 'reversed' && ((v.payload.charges ?? []) as { cause?: string; rule?: string; rule_number?: number | null }[])
-          .some((c) => c.cause === 'report' && (c.rule_number === REPORT_CHARGE.rule_number || (c.rule_number == null && c.rule === REPORT_CHARGE.rule))));
+        return { open: on.find((v) => !ended(v)), repeats: (same: (c: Charged) => boolean) => on.some((v) => ended(v)?.payload.outcome !== 'reversed' && ((v.payload.charges ?? []) as Charged[]).some(same)) };
+      };
+      if (verdict === 'visit') {
+        /* The author veiled opens nothing; a repeat of the charge answers the post's open visit, any charge, or is `visited` when none is open; else a new one starts (the fake does not model a join). */
+        const { open, repeats } = visitsOn(post);
         if (liveVeils(post, 'author').length > 0) why = 'veiled';
-        else if (repeats) { if (open) visit = open.id; else why = 'visited'; }
+        else if (repeats((c) => c.cause === 'report' && (c.rule_number === REPORT_CHARGE.rule_number || (c.rule_number == null && c.rule === REPORT_CHARGE.rule)))) { if (open) visit = open.id; else why = 'visited'; }
         else visit = seed.visit(mod.id, post, { charges: [{ cause: 'report', rule: REPORT_CHARGE.rule, ruleNumber: REPORT_CHARGE.rule_number }] });
+      } else if (verdict === 'backfire') {
+        /* close_report (0423) visits the reporter's newest post or spin, in any thread. Where none opens there is nothing to give back: the price stays spent. */
+        const latest = [...acts.values()].filter((x) => x.character === through && (x.kind === 'post' || x.kind === 'spin')).sort((x, y) => y.at - x.at || y.order - x.order)[0];
+        if (latest && liveVeils(latest.id, 'author').length === 0) {
+          /* An open visit answers whatever it is charged with: start_visit joins the backfire to it, and the fake does not model a join. */
+          const { open, repeats } = visitsOn(latest.id);
+          if (open) visit = open.id;
+          else if (!repeats((c) => c.cause === 'backfire')) visit = seed.visit(mod.id, latest.id, { charges: [{ cause: 'backfire', rule: 'wasting the staff\'s time', ruleNumber: null }] });
+        }
       }
       let refund: ReportResult['refund'] = null;
       if (why) {

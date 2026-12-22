@@ -37,6 +37,7 @@ import g_land_boredNegative from './sounds/glass/land-boredNegative.wav?url';
 import g_land_calmPositive from './sounds/glass/land-calmPositive.wav?url';
 import g_land_excitedNegative from './sounds/glass/land-excitedNegative.wav?url';
 import g_land_excitedPositive from './sounds/glass/land-excitedPositive.wav?url';
+import g_link from './sounds/glass/link.wav?url';
 import g_menu_back from './sounds/glass/menu-back.wav?url';
 import g_pane_close_smooth from './sounds/glass/pane-close-smooth.wav?url';
 import g_pane_close_snappy from './sounds/glass/pane-close-snappy.wav?url';
@@ -130,6 +131,7 @@ export const GLASS_URLS: Readonly<Record<string, string>> = Object.freeze({
   'land-calmPositive': g_land_calmPositive,
   'land-excitedNegative': g_land_excitedNegative,
   'land-excitedPositive': g_land_excitedPositive,
+  'link': g_link,
   'menu-back': g_menu_back,
   'pane-close-smooth': g_pane_close_smooth,
   'pane-close-snappy': g_pane_close_snappy,
