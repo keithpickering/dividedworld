@@ -1,3 +1,5 @@
+Record, written 2026-12-22.
+
 # Tune It Out's reveal, before and after
 
 Stills of the set opening over a post that wears Graffiti, Whoops!, Feelin' Fab and Autocorrect, taken from the e2e build in Chromium for issue #2396. Before is main at cc24a396.

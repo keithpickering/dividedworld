@@ -654,6 +654,25 @@ describe('the next shut cover, under the one the reader is at (#2396)', () => {
     expect(covers(second)).toHaveLength(0);
   });
 
+  test('a cover in play when another lands over it stops as it did when it left the page: a fresh one stands under, and what it had begun opens nothing later', async () => {
+    const stopped = vi.fn();
+    const Busy = (p: CoverProps) => { useEffect(() => () => stopped(), []); return <button data-testid="busy" onClick={p.cover.open}>open busy</button>; };
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card', { layer: 1 });
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, cards: cards.map((c) => (c.key === 'cover-card' ? { ...c, Cover: Busy } : c)), instance, rowOrder: ['cover-b', 'cover-card'] });
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    const was = within(covers(second)[0]!).getByTestId('busy');
+    w.fake.seed.cards(w.me, { 'cover-b': 1 });
+    await act(async () => { expect((await w.fake.playCard('cover-b', w.pipe, w.ids[1]!, {}, '')).ok).toBe(true); });
+    await waitFor(() => expect(beneath(second)).toHaveLength(1));
+    expect(stopped, 'whatever it had going is stopped').toHaveBeenCalledTimes(1);
+    const now = within(beneath(second)[0]!).getByTestId('busy');
+    expect(now).not.toBe(was);
+    await userEvent.click(within(second).getByRole('button', { name: 'open b' }));
+    expect(within(covers(second)[0]!).getByTestId('busy'), 'and the fresh one is the one the reader is given').toBe(now);
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
   test('two plays of one card are the one Cover\'s to draw: none is mounted under it', async () => {
     const w = world();
     w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card', { layer: 1 });
