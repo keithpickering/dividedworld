@@ -261,3 +261,62 @@ test('a post that fails after the recorded call still counts the call made', asy
   assert.deepEqual(out.status === 'ok' && out.entries.map((e) => [e.status, e.calls]), [['failed', 1]]);
   assert.equal(d.records.length, 1);
 });
+
+// ---- A play's ban: no post to read, and its poster may be the Boss ----
+
+const DUEL = { card: 'Face Off', against: 'Birch', amount: -40, against_amount: 120, tied: false };
+const played = (over: Record<string, unknown> = {}, staff = MON) => ({ ...pend(B1, P1, staff), rule: null, duel: { ...DUEL, ...over } }) as unknown as ReturnType<typeof pend>;
+
+for (const office of ['boss', 'mod']) {
+  test(`a play's ban whose poster is the ${office} is written from the match alone: no read, no rules, the sums on the banned character's side`, async () => {
+    const d = fakeDb({ office, pending: [played()] });
+    const m = fakeModels();
+    const out = await run(d, m);
+    assert.equal(m.chats.length, 1);
+    assert.equal(d.count('pool_read'), 0);
+    assert.equal(d.count('rules_in_force'), 0);
+    const { system, messages } = m.chats[0]!;
+    assert.ok(system.startsWith(base.system.offices[office as 'boss' | 'mod'].premise), system.slice(0, 80));
+    assert.match(messages[0]!.content, /Waluigi settled at -0\.40 Aura against Birch's 1\.20, and so lost/);
+    assert.match(messages[0]!.content, /3 days by the card "Face Off"/);
+    assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: 'Next time, {banned}, read the rules.', source: 'model' }]);
+    assert.equal(out.status === 'ok' && out.entries[0]!.status, 'posted');
+  });
+}
+
+test('a tie is told as a tie', async () => {
+  const d = fakeDb({ pending: [played({ amount: 100, against_amount: 100, tied: true })] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.match(m.chats[0]!.messages[0]!.content, /Waluigi tied Birch: both settled at 1\.00 Aura\. Both are banned\./);
+});
+
+test('an old-voice Boss writes a play\'s ban by completion, from the note and no thread', async () => {
+  const d = fakeDb({ office: 'boss', pending: [played()] });
+  const m = fakeModels(() => ' Gone.');
+  await run(d, m, oldVoice);
+  assert.equal(d.count('pool_read'), 0);
+  assert.match(m.completes[0]!.prompt, /\[Moderator action: Waluigi banned for 3 days by the card "Face Off", against Birch\]\n[^\n]+:$/);
+  assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: 'Gone.', source: 'model' }]);
+});
+
+test('a play\'s ban whose poster is off staff or off the roster, over the day\'s budget, failed or blank is posted from stock', async () => {
+  const cases: [World, ((r: ChatRequest | CompletionRequest) => unknown)?][] = [
+    [{ office: null, pending: [played()] }], [{ pending: [played({}, 'nobody-at-all')] }], [{ today: perDay, pending: [played()] }],
+    [{ pending: [played()] }, () => new Error('no')], [{ pending: [played()] }, () => ({ line: ' ' })],
+  ];
+  for (const [w, reply] of cases) {
+    const d = fakeDb(w);
+    await run(d, fakeModels(reply));
+    assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: null, source: 'stock' }], JSON.stringify(w));
+    assert.equal(d.count('pool_read'), 0);
+  }
+});
+
+test('a ladder ban whose Mod is now the Boss still gets stock', async () => {
+  const d = fakeDb({ office: 'boss', pending: [{ ...pend(B1, P1), duel: null } as ReturnType<typeof pend>] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.equal(m.chats.length, 0);
+  assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: null, source: 'stock' }]);
+});

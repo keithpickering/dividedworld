@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BAN_LINE_MOST, banEntryCompletion, banEntryPrompt, repairBanLine, type BanEntryInput } from './banlist.ts';
-import { readThread, type ReadCandidate } from './read.ts';
+import { READ_WORDS, readThread, type ReadCandidate } from './read.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import { testSystem } from '../rules/test-system.ts';
 
@@ -124,4 +124,38 @@ test('a cut never lands inside {banned}, and stripping a token leaves no double 
 
 test('a ban line that is blank once its stray tokens are stripped is none, so the stock line follows', () => {
   for (const raw of ['{{}}', '{ }', ' {} {} ']) assert.equal(repairBanLine(raw).line, null, raw);
+});
+
+const duel = { card: 'Face Off', against: 'Birch', own: -40, theirs: 120, tied: false };
+const played = (over: Partial<BanEntryInput> = {}) => input({ duel, rule: undefined, read: null, ...over });
+
+test('a play\'s ban prompt says who, how many days, the card, the other side and both sums from the banned character\'s side, and shows no post', () => {
+  const p = banEntryPrompt(played());
+  assert.ok(p.message.includes('Bob (they/them) is banned for 3 days by the card "Face Off"'), p.message);
+  assert.ok(p.message.includes('Bob settled at -0.40 Aura against Birch\'s 1.20, and so lost the match.'), p.message);
+  assert.ok(p.message.includes('No rule was broken.') && p.message.includes('Season 4'), p.message);
+  assert.doesNotMatch(p.message, /Odyssey|judged|Thread:|undefined/);
+  assert.doesNotMatch(p.system, /posts you are shown|A line that says/);
+  assert.match(p.system, /280 characters/);
+  assert.match(p.system, /do not repeat/);
+  assert.match(p.system, /\{banned\}/);
+  assert.ok(!p.system.includes(READ_WORDS));
+  // A read handed in beside a duel is not shown either.
+  assert.doesNotMatch(banEntryPrompt(played({ read })).message, /Odyssey/);
+});
+
+test('a tie\'s prompt says both tied and both are banned', () => {
+  const p = banEntryPrompt(played({ duel: { ...duel, own: 100, theirs: 100, tied: true } }));
+  assert.ok(p.message.includes('Bob tied Birch: both settled at 1.00 Aura. Both are banned.'), p.message);
+});
+
+test('a ban with no duel and no rule is a programmer\'s error, and nothing is printed as undefined', () => {
+  assert.throws(() => banEntryPrompt(input({ rule: undefined })), /rule/);
+  assert.throws(() => banEntryCompletion({ name: 'Mod One', board: 'Games', title: null, read, limits: input().limits, fit: ROOMY, banned: 'Bob', days: 3 }), /rule/);
+  assert.throws(() => banEntryCompletion({ name: 'Mod One', board: 'Games', title: null, read: null, limits: input().limits, fit: ROOMY, banned: 'Bob', days: 3, rule: 'Rule 1' }), /post/);
+});
+
+test('the old voice\'s document of a play\'s ban with no post is the heading, the note and the poster\'s name', () => {
+  const c = banEntryCompletion({ name: 'Mod One', board: 'Games', title: null, read: null, limits: input().limits, fit: ROOMY, banned: 'Bob', days: 1, duel });
+  assert.deepEqual(c, { prompt: 'Welcome to the Message Boards - Thread View\nBoard: Games\n[Moderator action: Bob banned for 1 day by the card "Face Off", against Birch]\nMod One:', stop: ['\n'] });
 });

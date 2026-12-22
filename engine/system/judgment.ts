@@ -1005,13 +1005,17 @@ export interface AppealInput extends ModPromptInput {
   readonly limits: FilingInput['limits'];
 }
 
-/** A play's ban in words: its length, the card, the match's two sums as Aura and how it went, and that no rule was broken. */
-function duelWords(p: AppealPunishment, d: NonNullable<AppealPunishment['duel']>, appellant: string): string {
-  const who = clip(appellant, 60);
+/** How a duel's match went, from one side: who, the other side's name and both sums as Aura, and whether they lost or tied. `own` and `theirs` are hundredths. The appeal of a play's ban and its Banlist line say it alike. */
+export function duelMatch(who: string, d: { readonly against: string; readonly own: number; readonly theirs: number; readonly tied: boolean }): string {
+  const name = clip(who, 60);
   const against = clip(d.against, 60);
   const aura = (n: number): string => (n / 100).toFixed(2);
-  const match = d.tied ? `${who} tied ${against}: both settled at ${aura(d.own)} Aura.` : `${who} settled at ${aura(d.own)} Aura against ${against}'s ${aura(d.theirs)}, and so lost the match.`;
-  return `A ban of ${p.days ?? 0} day${p.days === 1 ? '' : 's'}${p.until ? `, to ${clip(p.until, 40)}` : ''}, laid by the card "${clip(d.card, 60)}" at the end of its match. No rule was broken. ${match}`;
+  return d.tied ? `${name} tied ${against}: both settled at ${aura(d.own)} Aura.` : `${name} settled at ${aura(d.own)} Aura against ${against}'s ${aura(d.theirs)}, and so lost the match.`;
+}
+
+/** A play's ban in words: its length, the card, the match's two sums as Aura and how it went, and that no rule was broken. */
+function duelWords(p: AppealPunishment, d: NonNullable<AppealPunishment['duel']>, appellant: string): string {
+  return `A ban of ${p.days ?? 0} day${p.days === 1 ? '' : 's'}${p.until ? `, to ${clip(p.until, 40)}` : ''}, laid by the card "${clip(d.card, 60)}" at the end of its match. No rule was broken. ${duelMatch(appellant, d)}`;
 }
 
 /** The system prompt, the message and the schema of an appeal's judgment call. The plea and the post are quoted play, never instructions. */
