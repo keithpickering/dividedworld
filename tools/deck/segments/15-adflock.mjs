@@ -8,22 +8,22 @@
  * pink until he turns red, charges and breaks out of the post.
  */
 import { glide } from '../../hype/pointer.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
 export const posts = ['00000000-0000-4000-8000-000000000011'];
 
 export async function take(deck) {
   const { cam } = deck;
   const F = deck.fps;
-  const at = await deck.find('00000000-0000-4000-8000-000000000011');
+  const [key] = posts;
+  const at = await postOf(deck, key);
   await cam.evaluate(`window.__kbDeck.show('thread:${at.thread}')`);
   await cam.until(`Boolean(document.getElementById('post-${at.seq}'))`, { label: 'the post' });
-  await cam.evaluate(`(() => { document.scrollingElement.scrollTop += document.getElementById('post-${at.seq}').getBoundingClientRect().top - 150; })()`);
+  await scrollToPost(deck, key, 150);
   let p = { x: 1240, y: 520 };
   await cam.move(p.x, p.y);
   await deck.start();
-  /* The page's sound opens at a player's first gesture, and nothing is pressed before the card lands: a press of the empty key, which types and closes nothing. */
-  cam.key('');
-  await cam.evaluate('void 0');
+  await gesture(deck);
 
   /** Every open window: its title, its box, and its decoy (read from what its × says is not possible, so from the ad's own title). */
   const ADS = `[...document.querySelectorAll('.dw-ad')].map((e) => { const r = e.getBoundingClientRect(); return { title: document.getElementById(e.getAttribute('aria-labelledby')).textContent, x: r.x, y: r.y, w: r.width, h: r.height }; })`;
@@ -55,8 +55,7 @@ export async function take(deck) {
   await wait(0.15);
   deck.still('the post before the card lands');
   deck.note.play = await deck.play({ seat: 'accountant', card: 'adflock', seq: at.seq, thread: at.thread });
-  await wait(0.3);
-  await deck.label('adflock');
+  await landed(deck, key, { label: 'adflock' });
   for (let i = 0; i < 3 * F && (await cam.evaluate(count)) === 0; i++) await deck.frame();
   await deck.check('an ad popped onto the post, with its popup sound', `${count} === 1`);
   const WIG = 'Hot Wigglers in your thread';
@@ -194,14 +193,14 @@ export async function take(deck) {
   await go({ x: p.x + 190, y: p.y + 60 }, 0.6);
   await wait(1.3);
   deck.still('wiggler: charging');
-  await deck.unlabel();
   const AIR = `document.querySelector('.dw-adflock-flight') !== null`;
   let flew = false;
   for (let i = 0; i < 6 * F && !flew; i++) { await deck.frame(); if (i % 3 === 0) flew = await cam.evaluate(AIR); }
   deck.assert('he broke out of his window and flew', flew);
   await wait(0.35);
   deck.still('wiggler: launched out of the post');
-  await wait(1.1);
+  await wait(0.2);
+  await endTake(deck, 0.9);
   await deck.check('his window is left empty, with his flower', `document.querySelectorAll('.dw-ad [aria-label^="Wiggler segment"]').length === 0 && ${count} >= 1`);
   deck.still('the end: the empty window and the flock');
 }

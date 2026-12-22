@@ -6,6 +6,7 @@
  * `deck.play` casts on a post only, so this take casts on the character through the backend's own play (the same path, `reach: 'character'`).
  */
 import { glide } from '../../hype/pointer.mjs';
+import { endTake, gesture, landed, postOf, writePost } from '../take.mjs';
 
 export const posts = ['glitter-own-1', 'glitter-own-2', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000d'];
 
@@ -20,11 +21,9 @@ export async function take(deck) {
   const F = deck.fps;
   const ev = (src) => cam.evaluate(src);
 
-  await deck.write({ seat: 'tweener', name: 'glitter-own-1', body: 'For the record, the machine is fine. You people are the ones humming.' });
-  await deck.write({ seat: 'tweener', name: 'glitter-own-2', body: 'Also I did not unplug it. Whoever keeps saying that can stop.' });
-  const [one, two, b, d] = [await deck.find('glitter-own-1'), await deck.find('glitter-own-2'), await deck.find('00000000-0000-4000-8000-00000000000b'), await deck.find('00000000-0000-4000-8000-00000000000d')];
-  /* A written post waits behind the "new posts" button on a thread already drawn, so the thread is drawn afresh. */
-  await ev(`window.__kbDeck.show('thread:0')`);
+  await writePost(deck, { seat: 'tweener', key: 'glitter-own-1', body: 'For the record, the machine is fine. You people are the ones humming.' });
+  await writePost(deck, { seat: 'tweener', key: 'glitter-own-2', body: 'Also I did not unplug it. Whoever keeps saying that can stop.' });
+  const [one, two, b, d] = [await postOf(deck, 'glitter-own-1'), await postOf(deck, 'glitter-own-2'), await postOf(deck, '00000000-0000-4000-8000-00000000000b'), await postOf(deck, '00000000-0000-4000-8000-00000000000d')];
   const post = (at) => `document.getElementById('post-${at.seq}')`;
   await cam.until(`Boolean(${post(one)} && ${post(two)}) && [...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "D-Guy's two posts on the page" });
   /* The segment's look, waited for without asking for a frame (see `stage`). */
@@ -44,9 +43,7 @@ export async function take(deck) {
   const carrying = `document.querySelector('canvas[data-kb-shine="cling"]') !== null`;
 
   await deck.start();
-  /* The page's sound opens at a player's first gesture, and nothing is pressed before the bomb lands: a key that types and closes nothing. */
-  cam.key('');
-  await cam.evaluate('void 0');
+  await gesture(deck);
   let p = { x: cam.css.width + 30, y: 420 };
   await cam.move(p.x, p.y);
   await deck.run(0.5);
@@ -70,10 +67,8 @@ export async function take(deck) {
     } finally { fake.signInAs(d.seats.tweener.account); }
   })()`);
   deck.assert(`the Glitter Bomb was played on D-Guy (${said})`, said === 'ok');
-  let landed = false;
-  for (let i = 0; i < 2 * F && !landed; i++) { await deck.frame(); landed = await ev(`document.querySelector('.kb-landing-layer') !== null`); }
-  deck.assert('the bomb is landing', landed);
-  await deck.label('glitter-bomb');
+  const hit = await landed(deck, 'glitter-own-1', { label: 'glitter-bomb' });
+  deck.assert('the bomb is landing', hit > 0);
 
   let burst = false;
   for (let i = 0; i < 3 * F && !burst; i++) { await deck.frame(); burst = await ev(flying(one)); }
@@ -112,9 +107,8 @@ export async function take(deck) {
   await deck.check("D-Guy's second post is covered in settled glitter", painted(two));
   deck.still("the drag over D-Guy's next post");
   await to(560, 420, 0.45);
-  await deck.unlabel();
   await to(900, 590, 0.7, true);
-  await deck.run(0.6);
+  await endTake(deck, 0.7);
   deck.still('end: the glitter dragged down the page');
 }
 

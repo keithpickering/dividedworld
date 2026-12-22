@@ -6,6 +6,7 @@
  * The box holds a card to give (Feelin' Fab), so what comes out of it is seen as itself.
  */
 import { glide } from '../../hype/pointer.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost, writePost } from '../take.mjs';
 
 export const posts = ['present-own-1'];
 
@@ -14,20 +15,16 @@ export async function take(deck) {
   const F = deck.fps;
   const ev = (src) => cam.evaluate(src);
 
-  await deck.write({ seat: 'wholesome', name: 'present-own-1', body: 'I sat up with the vending machine so nobody else had to. No need to thank me.' });
-  const own = await deck.find('present-own-1');
-  /* A written post waits behind the "new posts" button on a thread already drawn, so the thread is drawn afresh. */
-  await ev(`window.__kbDeck.show('thread:0')`);
+  await writePost(deck, { seat: 'wholesome', key: 'present-own-1', body: 'I sat up with the vending machine so nobody else had to. No need to thank me.' });
+  const own = await postOf(deck, 'present-own-1');
   const post = `document.getElementById('post-${own.seq}')`;
   await cam.until(`Boolean(${post}) && [...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "Chadluminum's post on the page" });
-  await ev(`(() => { document.scrollingElement.scrollTop += ${post}.getBoundingClientRect().top - 100; })()`);
+  await scrollToPost(deck, 'present-own-1', 100);
   const BOX = `${post}.querySelector('.dw-present-face')`;
   const middle = (sel) => ev(`(() => { const e = ${sel}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 
   await deck.start();
-  /* The page's sound opens at a player's first gesture, and nothing is pressed before the box lands: a key that types and closes nothing. */
-  cam.key('');
-  await cam.evaluate('void 0');
+  await gesture(deck);
   let p = { x: cam.css.width + 30, y: 500 };
   await cam.move(p.x, p.y);
   await deck.run(0.6);
@@ -47,11 +44,9 @@ export async function take(deck) {
     } finally { fake.signInAs(d.seats.wholesome.account); }
   })()`);
   deck.assert(`the present was left on the post (${said})`, said === 'ok');
-  let landed = false;
-  for (let i = 0; i < 2 * F && !landed; i++) { await deck.frame(); landed = await ev(`document.querySelector('.kb-landing-layer') !== null`); }
-  deck.assert('the present is landing', landed);
-  await deck.label('present-for-you');
-  await deck.run(1.7);
+  const hit = await landed(deck, 'present-own-1', { label: 'present-for-you' });
+  deck.assert('the present is landing', hit > 0);
+  await deck.run(1.2);
   await deck.check('the box sits on the post, under its words', `Boolean(${BOX}) && ${BOX}.getBoundingClientRect().height > 80`);
   deck.still('the box on the post');
 
@@ -91,8 +86,7 @@ export async function take(deck) {
   await deck.check('the line says what it was', `${post}.querySelector('.dw-present-said')?.textContent.includes("You got Feelin' Fab")`);
   await deck.check('the box has gone', `!(${BOX})`);
   deck.still("the gift: Feelin' Fab, and the line");
-  await deck.unlabel();
-  await deck.run(1.1);
+  await endTake(deck, 1.1);
   deck.still('end: the gift on the post');
 }
 

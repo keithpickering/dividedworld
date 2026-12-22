@@ -6,6 +6,7 @@
  * is out and the post is as written again.
  */
 import { glide } from '../../hype/pointer.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
 export const posts = ['00000000-0000-4000-8000-00000000000d'];
 
@@ -16,16 +17,15 @@ const GAPS = [13, 11, 9, 12, 7, 6, 8, 5, 4, 9, 5, 4, 3, 7, 4, 5, 3, 4, 8, 3, 5, 
 export async function take(deck) {
   const { cam } = deck;
   const F = deck.fps;
-  const at = await deck.find('00000000-0000-4000-8000-00000000000d');
+  const [key] = posts;
+  const at = await postOf(deck, key);
   await cam.evaluate(`window.__kbDeck.show('thread:${at.thread}')`);
   await cam.until(`Boolean(document.getElementById('post-${at.seq}'))`, { label: 'the post' });
-  await cam.evaluate(`(() => { document.scrollingElement.scrollTop += document.getElementById('post-${at.seq}').getBoundingClientRect().top - 150; })()`);
+  await scrollToPost(deck, key, 150);
   let p = { x: 1180, y: 560 };
   await cam.move(p.x, p.y);
   await deck.start();
-  /* The page's sound opens at a player's first gesture, and nothing is pressed before the card lands: a press of the empty key, which types and closes nothing. */
-  cam.key('');
-  await cam.evaluate('void 0');
+  await gesture(deck);
 
   const WORDS = 'Please stop humming at the machine.';
   const post = `document.getElementById('post-${at.seq}')`;
@@ -35,10 +35,10 @@ export async function take(deck) {
 
   await deck.run(0.15);
   deck.still('the post before the card lands');
+  const played = deck.t;
   deck.note.play = await deck.play({ seat: 'roboto', card: 'console-slog', seq: at.seq, thread: at.thread });
-  await deck.run(0.3);
-  await deck.label('console-slog');
-  await deck.run(1.05);
+  await landed(deck, key, { label: 'console-slog' });
+  await deck.run(Math.max(0, 1.35 - (deck.t - played)));
   await deck.check('the post is an empty prompt: nothing of it is typed', `Boolean(${post}.querySelector('[data-kb-slog-term]')) && ${OUT} === ''`);
   deck.still('the terminal: an empty prompt');
 
@@ -71,8 +71,7 @@ export async function take(deck) {
   await deck.check('the post is typed out, and is as written again', `${post}.textContent.includes(${JSON.stringify(WORDS)}) && ${post}.querySelector('[data-kb-slog-term]') === null`);
   deck.still('typed out: the post as written');
   await deck.run(0.5);
-  await deck.unlabel();
-  await deck.run(1.2);
+  await endTake(deck, 1.2);
   deck.still('the end');
 }
 
