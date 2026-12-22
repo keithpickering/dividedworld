@@ -18,11 +18,14 @@ from concurrent.futures import ThreadPoolExecutor
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 GEAR = os.path.join(os.path.dirname(HERE), 'gear')
+sys.path.insert(0, HERE)
 
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Matrix  # noqa: E402
 from PIL import Image  # noqa: E402
+
+import mannequin  # noqa: E402
 
 SMALL = 320            # the preview size the copy under test renders at, so the test stays quick
 FAILED = []
@@ -179,6 +182,20 @@ def turn_model(key):
     save(key, ['front', 'side-left'])
 
 
+def shade_model(worn):
+    """A block in front of the neck, under the chin, and the mannequin's own wearer for `worn`, or none."""
+    empty()
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.37, 0, -1.4))
+    take('block', material('red', (0.8, 0.02, 0.02))).data.transform(Matrix.Diagonal((0.1, 1.3, 0.35, 1.0)))
+    link(bpy.data.objects.new('pivot', None)).location = (0, 0, -1.45)
+    if worn:
+        ob = mannequin.wearer(worn)
+        for other in mannequin.made():
+            bpy.data.objects.remove(other)
+        ob.name = 'wearer'
+    save(f'shade-{worn}', ['front'])
+
+
 def rig_run(key, *args):
     return subprocess.run([sys.executable, '-I', RIG, '--', key, *args], capture_output=True, text=True)
 
@@ -204,7 +221,9 @@ def renders():
     turns = ('turn-free', 'turn-child', 'turn-kept', 'turn-held')
     for key in turns:
         turn_model(key)
-    keys = ('lens', *turns)
+    for worn in ('neck', None):
+        shade_model(worn)
+    keys = ('lens', *turns, 'shade-neck', 'shade-None')
     with ThreadPoolExecutor(max_workers=4) as pool:
         ran = dict(zip(keys, pool.map(lambda k: rig_run(k, '--preview', os.path.join(TMP, 'out', k, '')), keys)))
 
@@ -234,6 +253,11 @@ def renders():
         case('what is behind the wearer is cut out', behind[3] == 0, str(behind))
         case('what reaches past the wearer is drawn', end[3] > 250 and end[0] > end[2], str(end))
         case('a preview is never scaled up', max(h, w) <= SMALL * 0.9, f'{w}x{h}')
+
+    under, alone = picture('shade-neck', 'front'), picture('shade-None', 'front')
+    light = [0.0 if im is None else float(im[im[..., 3] > 250][:, :3].mean()) for im in (under, alone)]
+    case('the head casts no shadow on what the neck wears', light[1] > 0 and light[0] > 0.95 * light[1],
+         f'{light} {[im is not None and im.shape for im in (under, alone)]} {last(ran["shade-neck"])}')
 
     for key, how in (('turn-child', 'parented to the pivot'), ('turn-kept', 'parented to it keeping its place'),
                      ('turn-held', 'held to it by a Child Of constraint')):

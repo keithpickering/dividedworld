@@ -543,6 +543,7 @@ const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
   homeTurf: 'a thread or board you made has gotten hot',
   seasonTurn: 'the season turned over',
   hotOnBeat: 'a thread on one of your beats is among the hottest today',
+  chain: 'the staff have been going back and forth in this thread for a while, and you have not been part of it',
 };
 
 /** Why a re-aimed pick is posting (the staff loop's design, section 2): it says to answer the player, whatever trigger chose the persona. */

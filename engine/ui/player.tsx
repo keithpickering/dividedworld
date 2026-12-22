@@ -29,11 +29,12 @@ import { clearDrafts } from './composer/draft.ts';
 import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
 import { useKayfa } from './context.tsx';
+import { useKeptFaces, type KeptFaces } from './kept-faces.ts';
 
 /** A poke on the player's own channel is read after this long, so a trap's wallet move and its card's ledger row come as one read. */
 const SELF_DEBOUNCE_MS = 300;
 
-export interface Player {
+export interface Player extends KeptFaces {
   readonly session: Session;
   /** Whether the session has been read yet: until then `session` stands signed out without being known to be. */
   readonly sessionKnown: boolean;
@@ -166,6 +167,8 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   /* The account the screen is on now: an answer for another one (a sign-out or a switch since it was asked) is dropped. */
   const current = useRef<Id | null>(null);
   current.current = account;
+
+  const { keptFaces, keepFace, holdReadFaces } = useKeptFaces(session);
 
   /* Each call is numbered: an earlier read landing after a later one changes nothing, and answers as the later one's rows stand. */
   const calls = useRef(0);
@@ -376,9 +379,9 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   const pending = estimate ? estimate.entries.reduce((s, e) => s + e.amount, 0) + (estimate.crowd?.amount ?? 0) : 0;
 
   const value = useMemo<Player>(() => ({
-    session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen,
+    session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,
     pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }
