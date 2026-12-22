@@ -9,7 +9,7 @@
       "supabase/migrations/0506_duel_catalog.sql"
     ],
     "3": [
-      "supabase/migrations/0508_play_bans.sql"
+      "supabase/migrations/0507_play_bans.sql"
     ],
     "4": [
       "supabase/migrations/0509_play_ban_appeals.sql",
@@ -69,13 +69,13 @@
     },
     {
       "source": "files/supabase/migrations/0508_play_bans.sql",
-      "target": "supabase/migrations/0508_play_bans.sql",
+      "target": "supabase/migrations/0507_play_bans.sql",
       "task": "3",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0508-play-bans.acceptance.sql",
-      "target": "supabase/tests/0508-play-bans.acceptance.sql",
+      "target": "supabase/tests/0507-play-bans.acceptance.sql",
       "task": "3",
       "kind": "test"
     },
