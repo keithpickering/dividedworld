@@ -16,7 +16,7 @@
  * a call to action and a no-thanks line play the click; a dead no-thanks × plays the error; a dodge plays the error at `DODGE_RATE`. Every timer is cleared when the effect goes.
  *
  * The windows. Each is a `role="dialog"` labelled by its title. Its title bar is a focusable group: dragged by a pointer, or moved 20 px an arrow key, and kept inside the layer. A pressed
- * window comes to the front (its level is its place in the list, far under the row's own levels). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
+ * window comes to the front (its level is its place in the stack, far under the row's own levels; the page keeps the windows in the order they were made). Every close, real or decoy, is a button in the tab order, so a keyboard meets the same
  * decoys: a dodging × leaps to another place twice and closes on the third press (under reduced motion it jumps, where it would slide); a hydra's × closes its window and opens another
  * until the load's `adFlock.spawns` are spent (the only thing they limit), then simply closes; a no-thanks ad's × does nothing and its tiny line of words closes it. An ad's call to action (and a toy's spawn) always opens another window and spends no spawn; once a post holds `SOFT_MOST` windows the earliest-made one that is no toy's, not focused, not the one pressed and already arrived is quietly dropped, and a spawn draws only from the ads that are no toy's. Closing a window that held focus lets focus go to the page; nothing here traps it or hides a control.
  *

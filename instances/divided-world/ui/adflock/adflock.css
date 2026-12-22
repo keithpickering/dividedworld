@@ -13,7 +13,7 @@
 }
 .dw-adflock-layer {
   position: absolute;
-  /* Its own stacking context: the windows' levels (their place in the list, however many a hydra has opened) stay inside it, under the air layer. */
+  /* Its own stacking context: the windows' levels (their place in the stack, however many a hydra has opened) stay inside it, under the air layer. */
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
