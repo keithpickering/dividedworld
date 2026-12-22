@@ -1,8 +1,8 @@
 /**
- * Divided World's starting gear (`Instance.gear`): forty-eight pieces a character can wear over its portrait: the baseball cap and the
+ * Divided World's starting gear (`Instance.gear`): fifty-eight pieces a character can wear over its portrait: the baseball cap and the
  * plumber's cap, each in five colors, eighteen knit hats (four shapes in their colors), sixteen pieces of eyewear (five shapes, four of
- * them in colors), and four more. The names and lines are the owner's to change. Each piece's art is `ui/gear/` (`InstanceUi.gear`): the
- * caps, the knit hats, the eyewear, the button and the Nostalgic Hat are rendered, and the other two are placeholders.
+ * them in colors), headphones and a cell phone earpiece, each in five colors, and four more. The names and lines are the owner's to
+ * change. Each piece's art is `ui/gear/` (`InstanceUi.gear`): all but the mustache and the shades, which are placeholders, are rendered.
  * The Nostalgic Hat is event-only: it is found only in the attic (`events.ts`).
  */
 import type { GearRules } from '../../engine/rules/cosmetics.ts';
@@ -37,6 +37,16 @@ export const gear: readonly GearRules[] = deepFreeze<readonly GearRules[]>([
   { key: 'propeller-beanie-blue', name: 'Blue Propeller Beanie', line: 'Cleared for takeoff. Nobody has mentioned landing.', rarity: 'rare' },
   { key: 'propeller-beanie-green', name: 'Green Propeller Beanie', line: 'Good for one extra jump, if you believe the manual.', rarity: 'rare' },
   { key: 'propeller-beanie-purple', name: 'Purple Propeller Beanie', line: 'The top speed is a secret. The secret is zero.', rarity: 'rare' },
+  { key: 'headphones', name: 'Headphones', line: 'Nothing is playing. It just stops people from talking to you.', rarity: 'uncommon' },
+  { key: 'headphones-blue', name: 'Blue Headphones', line: 'For the water level, where the good music is.', rarity: 'uncommon' },
+  { key: 'headphones-green', name: 'Green Headphones', line: 'The sound test is under Options. See you in four hours.', rarity: 'uncommon' },
+  { key: 'headphones-purple', name: 'Purple Headphones', line: 'You liked the soundtrack before the game came out.', rarity: 'uncommon' },
+  { key: 'headphones-yellow', name: 'Yellow Headphones', line: 'Forty seconds of skip protection. Walk carefully.', rarity: 'uncommon' },
+  { key: 'earpiece', name: 'Cell Phone Earpiece', line: 'No, not you. I\'m on the phone.', rarity: 'uncommon' },
+  { key: 'earpiece-blue', name: 'Blue Cell Phone Earpiece', line: 'Free nights and weekends. It is Tuesday.', rarity: 'uncommon' },
+  { key: 'earpiece-gold', name: 'Gold Cell Phone Earpiece', line: 'For closing a very big deal in a very small food court.', rarity: 'uncommon' },
+  { key: 'earpiece-pink', name: 'Pink Cell Phone Earpiece', line: 'The ringtone cost three dollars, and everyone will hear it.', rarity: 'uncommon' },
+  { key: 'earpiece-red', name: 'Red Cell Phone Earpiece', line: 'A direct line to somebody important. They let it ring.', rarity: 'uncommon' },
   { key: 'mustache', name: 'Mustache', line: 'Not a disguise. Do not ask.', rarity: 'uncommon' },
   { key: 'shades', name: 'Shades', line: 'Indoors, at night, for no reason.', rarity: 'common' },
   { key: 'button', name: '"I Really Wish I Weren\'t Here Right Now!" Button', line: 'A pin for a long meeting.', rarity: 'rare' },

@@ -8,10 +8,11 @@ scale for an item's views. It writes only <out.png>.
 
 The portrait is the mannequin seen from the front, a band's height at the top third, the eyes near the middle and the
 front of the neck near the bottom. So an item whose spec says `worn` is placed by its default view's pivot at the
-height the pivot has in its model, and drawn as large as the model is on that head: a hat's band lands at the top
-third, glasses on the eyes and neckwear at the bottom, as long as its family set the pivot at that height. A color
-variant is placed as its base item. An item worn on nothing has no size on a head, so it is placed by its views: one
-with side views as a hat (its pivot at the top third, 62% of the portrait wide), else as a pin on the chest.
+height and side the pivot has in its model (seen from the front), and drawn as large as the model is on that head: a
+hat's band lands at the top third, glasses on the eyes, neckwear at the bottom and an earpiece on its ear, as long as
+its family set the pivot there. A color variant is placed as its base item. An item worn on nothing has no size on a
+head, so it is placed by its views: one with side views as a hat (its pivot at the top third, 62% of the portrait
+wide), else as a pin on the chest.
 """
 import json
 import math
@@ -69,7 +70,7 @@ class Item:
 
 
 def seen_width(item):
-    """(width of the default view in scene units, the pivot), from the model as the rig would see it."""
+    """(width of the default view in scene units, where the pivot is), from the model as the rig would see it."""
     bpy.ops.wm.open_mainfile(filepath=item.model, load_ui=False)
     scene = bpy.context.scene
     pivot = scene.objects['pivot'].matrix_world.translation.copy()

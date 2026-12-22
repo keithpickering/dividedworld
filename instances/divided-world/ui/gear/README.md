@@ -161,9 +161,8 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 
 - **The front is +X**, +Z is up, and +Y is the wearer's left.
 - **The pivot** is on the head's vertical axis, at the height the item is worn: a hat at `band`, glasses at `bridge`,
-  neckwear at `neck-front`. An item worn off that axis has its pivot where it sits instead (the monocle's is on its
-  lens): the pivot must be inside every picture, and turning the item must not carry it away. The sheet places a worn
-  item by it.
+  neckwear at `neck-front`. The sheet places a worn item by it. The engine needs the pivot inside every picture, so an
+  item that sits wholly to one side takes its own place instead: an earpiece's is at its ear, a monocle's on its lens.
 - **Sizes** fit the mannequin, whose head is about 1 scene unit round.
 - **Colors come from `materials`**, so the rig's `recolor` can turn them. A color variant names objects, so name them
   for what they are.
@@ -292,5 +291,7 @@ studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research
 `pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
 variants. `round-glasses`, `aviators`, `three-d-glasses`, `nerd-glasses` and `monocle` are scripted from the `eyewear`
 family. They ship `front` and both three-quarters, with `front` as their default, the view that sits on a portrait's
-eyes. All but the 3D glasses have color variants, which recolor the lenses, or the frame on the taped glasses. The other items are
-drawings until their models exist.
+eyes. All but the 3D glasses have color variants, which recolor the lenses, or the frame on the taped glasses.
+`headphones` and `earpiece` are scripted from the `ears` family, each with four color variants. The headphones'
+default is `front`, the view that shows both cups; an earpiece ships `front`, `three-quarter-right` and `side-right`,
+the views that show the right ear it is worn on. The other items are drawings until their models exist.

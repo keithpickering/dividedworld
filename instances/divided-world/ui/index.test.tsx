@@ -1357,9 +1357,10 @@ describe('the cosmetics art files', () => {
   });
 
   test('each view\'s views.json size is its picture\'s own size: a WebP\'s header, an SVG\'s viewBox', () => {
-    /* What each piece ships that is not five rendered views: the button and the eyewear are lines in profile, and a drawing has a front alone. */
-    const eyewear = /^(?:round-glasses|aviators|three-d-glasses|nerd-glasses|monocle)(?:-|$)/u;
-    const other: Record<string, { webp: number; svg: number }> = { button: { webp: 3, svg: 0 }, mustache: { webp: 0, svg: 1 }, shades: { webp: 0, svg: 1 } };
+    /* What each piece ships that is not five rendered views: the button and the eyewear are lines in profile, an earpiece has the three views
+       that show its ear, and a drawing has a front alone. */
+    const three = /^(?:button|round-glasses|aviators|three-d-glasses|nerd-glasses|monocle|earpiece)(?:-|$)/u;
+    const other: Record<string, { webp: number; svg: number }> = { mustache: { webp: 0, svg: 1 }, shades: { webp: 0, svg: 1 } };
     for (const key of Object.keys(gearUi)) {
       const count = { webp: 0, svg: 0 };
       const shipped = JSON.parse(fs.readFileSync(path.join(dir, 'gear', key, 'views.json'), 'utf8')) as { views: Record<string, { width: number; height: number }> };
@@ -1379,7 +1380,7 @@ describe('the cosmetics art files', () => {
           count.svg++;
         }
       }
-      expect(count, `${key}'s pictures`).toEqual(other[key] ?? { webp: eyewear.test(key) ? 3 : 5, svg: 0 });
+      expect(count, `${key}'s pictures`).toEqual(other[key] ?? { webp: three.test(key) ? 3 : 5, svg: 0 });
     }
     expect(fs.readdirSync(path.join(dir, 'gear')).filter((f) => f.endsWith('.svg')), 'no flat file of the old layout is left').toEqual([]);
   });
