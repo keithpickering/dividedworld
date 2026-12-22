@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * The hand arc on the Main board's moment (docs/plans/2026-11-12-hand-arc-design.md, sections 2 to 4), at 1440 by 900: the hand opens as a modal dialog
- * that holds Tab to its cards and its strip of chips (the hand-finder design, docs/plans/2026-12-18-hand-finder-design.md) and gives focus back to the hand button on Esc;
+ * that holds Tab to its cards and its strip of chips and Find (the hand-finder design, docs/plans/2026-12-18-hand-finder-design.md) and gives focus back to the hand button on Esc;
+ * typing on a card opens the strip's search box, which takes the next letters and whose own Esc leaves the hand open; a real press on a chip lands while the blank box is open;
  * a chip narrows the arc by a real press, and a filter that leaves nothing says so and focuses its way back, at once and at the next opening; a press on the board outside the cards closes it and acts on nothing under
  * it; a hovered card is the topmost thing at its own center; armed and closed, a press on the peek's part above the seam puts the card back, and a double click on the arc's rightmost card leaves it armed; under reduced motion the
  * lift is at once. The last test holds the arc's x to the hand button at a narrower window (a card measured from the fifth column, not from 944px).
@@ -29,7 +30,7 @@ async function arm(page: Page) {
   return button;
 }
 
-test('the hand opens as a dialog, Tab goes through its cards and its chips and stays inside, and Esc closes it and focuses the hand button', async ({ page }) => {
+test('the hand opens as a dialog, Tab goes through its cards, its chips and Find and stays inside, and Esc closes it and focuses the hand button', async ({ page }) => {
   const button = await open(page);
   const hand = page.getByRole('dialog', { name: 'Your hand' });
   const cards = await hand.locator('li.kb-hand-card > button').count();
@@ -42,17 +43,18 @@ test('the hand opens as a dialog, Tab goes through its cards and its chips and s
       const a = document.activeElement as HTMLElement | null;
       const drawer = document.querySelector('.kb-hand-drawer');
       const card = a?.closest('li.kb-hand-card')?.getAttribute('data-kb-card');
-      return { inside: !!a && !!drawer?.contains(a), stop: card ? `card ${card}` : a?.closest('.kb-hand-finder') ? `chip ${a.textContent}` : 'elsewhere' };
+      return { inside: !!a && !!drawer?.contains(a), stop: card ? `card ${card}` : a?.closest('.kb-hand-finder') ? `strip ${a.getAttribute('aria-label') ?? a.textContent}` : 'elsewhere' };
     });
     expect(where.inside, `focus after ${i} Tab presses is inside the hand`).toBe(true);
     seen.push(where.stop);
     await page.keyboard.press('Tab');
   }
-  expect(new Set(seen).size, 'Tab reaches every card and every chip').toBe(cards + chips);
-  /* The order: the cards, then on past the last to the first chip, and on past the last chip to the first card. */
+  expect(new Set(seen).size, 'Tab reaches every card, every chip and Find').toBe(cards + chips);
+  /* The order: the cards, then on past the last to the first chip, on past the last chip to Find, and on past Find to the first card. */
   const drawn = await hand.locator('li.kb-hand-card').evaluateAll((all) => all.map((li) => `card ${li.getAttribute('data-kb-card')}`));
-  const names = await hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button').allTextContents();
-  const cycle = [...drawn, ...names.map((n) => `chip ${n}`)];
+  const names = await hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label') ?? b.textContent));
+  expect(names.at(-1)).toBe('Find a card');
+  const cycle = [...drawn, ...names.map((n) => `strip ${n}`)];
   const from = cycle.indexOf(seen[0]!);
   expect(seen).toEqual(seen.map((_, i) => cycle[(from + i) % cycle.length]));
   await page.keyboard.press('Escape');
@@ -74,6 +76,56 @@ test('a real press on a chip narrows the arc, and pressing it again widens it', 
   await salty.click();
   await expect(cards).toHaveCount(before);
   await expect(hand).toBeVisible();
+});
+
+test('typing on a card opens the search, which takes the next letters; its Esc leaves the hand open and the next closes it', async ({ page }) => {
+  const button = await open(page);
+  const hand = page.getByRole('dialog', { name: 'Your hand' });
+  const cards = hand.locator('li.kb-hand-card');
+  const before = await cards.count();
+  await expect(cards.locator('button').first()).toBeFocused();
+  await page.keyboard.press('w');
+  const box = hand.getByRole('searchbox', { name: 'Find a card in your hand' });
+  await expect(box).toBeFocused();
+  await page.keyboard.press('h');
+  /* The first letter once, and the second after it: the caret stands at the end. */
+  await expect(box).toHaveValue('wh');
+  expect(await box.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([2, 2]);
+  await page.keyboard.type('oops');
+  await expect(box).toHaveValue('whoops');
+  await expect(cards).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(hand).toBeVisible();
+  await expect(cards).toHaveCount(before);
+  await expect(cards.locator('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(hand).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+test('a real press on a chip presses it while the blank search box is open, and the box closes after', async ({ page }) => {
+  await open(page);
+  const hand = page.getByRole('dialog', { name: 'Your hand' });
+  await hand.getByRole('button', { name: 'Find a card' }).click();
+  const box = hand.getByRole('searchbox', { name: 'Find a card in your hand' });
+  await expect(box).toBeFocused();
+  const salty = hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button', { name: 'Salty' });
+  /* A held press, so the box's blur is well behind the click that ends it. */
+  await salty.click({ delay: 100 });
+  await expect(salty).toHaveAttribute('aria-pressed', 'true');
+  await expect(box).toHaveCount(0);
+});
+
+test('Enter on the only card that matches arms it and closes the hand, which stays closed', async ({ page }) => {
+  const button = await open(page);
+  const hand = page.getByRole('dialog', { name: 'Your hand' });
+  await page.keyboard.type('whoops');
+  await expect(hand.locator('li.kb-hand-card')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(hand).toBeHidden();
+  await expect(page.locator('button.kb-hand-peek-press')).toHaveCount(1);
+  await expect(button).toBeFocused();
 });
 
 test('a filter that leaves nothing says so, Show every card can be pressed, and a hand that opens that way focuses it', async ({ page }) => {
