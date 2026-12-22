@@ -32,11 +32,13 @@ params:
                "stroke"    points [[u, v], ...] of a line, width (one number, or one for each point), smooth
                "scribble"  box [u, v, width, height], passes (how many times the marker goes across), width
 
-A word the family does not know, two parts of one name, or lettering that would run under the rim stops the build.
+What the family cannot build stops the build, naming the layer: a word it does not know, a part missing or misshapen, two
+parts of one name, or lettering that would run under the rim. The other layers may run under it (a strap does).
 Its test is ../test_pins.py.
 """
 import math
 import os
+import re
 
 import bmesh
 import bpy
@@ -70,31 +72,74 @@ LAYERS = {
 }
 
 
-def read(params):
-    """Refuse what the family does not know, by name: a misspelled word would else come out as some other pin."""
-    def known(what, given, allowed):
+def number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def numbers(x, count):
+    return isinstance(x, (list, tuple)) and len(x) == count and all(number(n) for n in x)
+
+
+def points(x, least):
+    return isinstance(x, (list, tuple)) and len(x) >= least and all(numbers(p, 2) for p in x)
+
+
+# What each of these must be: (the words for it, its test). A stroke's points and widths are held to each other below.
+MUST = {
+    'size': ('two numbers over 0', lambda v: numbers(v, 2) and min(v) > 0),
+    'box': ('[u, v, width, height], the last two over 0', lambda v: numbers(v, 4) and min(v[2:]) > 0),
+    'text': ('words', lambda v: isinstance(v, str) and v.strip()),
+    'font': (f'one of {", ".join(FACES)}', lambda v: v in FACES),
+    'passes': ('a whole number from 3', lambda v: isinstance(v, int) and v >= 3),
+    'scallops': ('a whole number from 3', lambda v: isinstance(v, int) and v >= 3),
+    'color': ('"#rrggbb"', lambda v: isinstance(v, str) and re.fullmatch('#[0-9a-fA-F]{6}', v)),
+}
+NEEDS = {'text': ('text', 'font', 'box'), 'shape': ('points',), 'stroke': ('points', 'width'), 'scribble': ('box',)}
+
+
+def read(params, inks):
+    """Refuse what the family cannot build, by name: a misspelled word would else come out as some other pin."""
+    def held(what, given, allowed, needs):
         extra = sorted(set(given) - set(allowed))
         if extra:
             raise ValueError(f'{what} has no {", ".join(extra)}; it may have {", ".join(sorted(allowed))}')
+        for key in needs:
+            if key not in given:
+                raise ValueError(f'{what} needs a {key}')
+        for key, value in given.items():
+            if key in MUST and not MUST[key][1](value):
+                raise ValueError(f'{what}: {key} must be {MUST[key][0]}, not {value!r}')
 
-    known('a pin', params, PARAMS)
-    if params.get('shape') not in SHAPES:
-        raise ValueError(f'a pin\'s shape is one of {", ".join(SHAPES)}, not {params.get("shape")!r}')
+    held('a pin', params, PARAMS, ('shape', 'size', 'color'))
+    if params['shape'] not in SHAPES:
+        raise ValueError(f'a pin\'s shape is one of {", ".join(SHAPES)}, not {params["shape"]!r}')
+    if not isinstance(params.get('layers', []), list):
+        raise ValueError(f'a pin\'s layers must be a list, not {params["layers"]!r}')
     names = {'face', 'rim', 'pivot'}
     for layer in params.get('layers', []):
-        name, kind = layer.get('name'), layer.get('type')
-        if name in names:
-            raise ValueError(f'two parts of the pin are named {name}')
-        names.add(name)
+        for key in ('name', 'type'):
+            if not isinstance(layer.get(key), str):
+                raise ValueError(f'every layer needs a {key}, and {layer!r} has none')
+        name, kind = layer['name'], layer['type']
         if kind not in LAYERS:
             raise ValueError(f'{name}: a layer\'s type is one of {", ".join(LAYERS)}, not {kind!r}')
-        known(name, layer, EVERY | LAYERS[kind])
-        if kind == 'text' and layer.get('font') not in FACES:
-            raise ValueError(f'{name}: a font is one of {", ".join(FACES)}, not {layer.get("font")!r}')
+        held(name, layer, EVERY | LAYERS[kind], ('color', *NEEDS[kind]))
+        for made in (name, f'{name}-wire') if layer.get('wire') else (name,):
+            if made in names:
+                raise ValueError(f'two parts of the pin are named {made}')
+            names.add(made)
+        if layer.get('ink', 'enamel') not in inks:
+            raise ValueError(f'{name}: an ink is one of {", ".join(inks)}, not {layer["ink"]!r}')
+        if kind in ('shape', 'stroke'):
+            least = 3 if kind == 'shape' else 2
+            if not points(layer['points'], least):
+                raise ValueError(f'{name}: points must be {least} or more [u, v], not {layer["points"]!r}')
+        if kind == 'stroke' and not (number(layer['width']) or numbers(layer['width'], len(layer['points']))):
+            raise ValueError(f'{name}: width must be one number, or one for each of its {len(layer["points"])} points')
 
 
 def clear_of_rim(name, bm, edge):
-    """Refuse lettering that reaches the rim, which would cover its ends."""
+    """Refuse lettering, or its wire, that reaches the rim, which would cover its ends."""
     pts = [Vector(p) for p in edge]
     for v in bm.verts:
         p = v.co.to_2d()
@@ -448,7 +493,7 @@ def lay(kit, face, name, bm, mat, lift):
 
 
 def build(params, kit):
-    read(params)
+    read(params, kit.materials.KINDS)
     edge = outline(params)
     made = {}
 
@@ -471,7 +516,10 @@ def build(params, kit):
             clear_of_rim(layer['name'], drawn, edge)
         lift = LIFT + STEP * layer.get('level', 0)
         if layer.get('wire'):
-            parts.append(lay(kit, face, layer['name'] + '-wire', footprint(layer, layer['wire']),
+            wire = footprint(layer, layer['wire'])
+            if layer['type'] == 'text':
+                clear_of_rim(layer['name'], wire, edge)
+            parts.append(lay(kit, face, layer['name'] + '-wire', wire,
                              mat('metal-silver', SILVER), lift))
             lift += STEP
         parts.append(lay(kit, face, layer['name'], drawn,

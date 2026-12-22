@@ -68,6 +68,26 @@ def main():
     refused('lettering wider than the face', word(box=[0, 0, 2.4, 0.9], stretch=2), 'word', 'rim')
     refused('lettering set too near one edge', word(box=[0.5, 0, 1.2, 0.5]), 'word', 'rim')
 
+    refused('lettering inside the face but under the rim', word(box=[0.41, 0, 1.1, 0.2], stretch=20), 'word', 'rim')
+    refused('a wire that reaches the rim', word(wire=0.4), 'word', 'rim')
+    refused('a layer named for the pin itself', word(name='rim'), 'rim')
+    refused('a layer named as another\'s wire', {**PIN, 'layers': [{**WORD, 'wire': 0.02}, {**WORD, 'name': 'word-wire'}]}, 'word-wire')
+
+    for key in ('size', 'color'):
+        refused(f'a pin with no {key}', {k: v for k, v in PIN.items() if k != key}, key)
+    refused('a size that is not two numbers', {**PIN, 'size': 1}, 'size')
+    refused('layers that are not a list', {**PIN, 'layers': None}, 'layers')
+    for key in ('name', 'type', 'color', 'text', 'font', 'box'):
+        refused(f'lettering with no {key}', {**PIN, 'layers': [{k: v for k, v in WORD.items() if k != key}]}, key)
+    refused('lettering that is blank', word(text=' '), 'word', 'text')
+    refused('a color that is none', word(color='white'), 'word', 'white')
+    refused('an ink the library lacks', word(ink='chrome'), 'word', 'chrome')
+    line = {'name': 'line', 'type': 'stroke', 'color': '#000000', 'points': [[-0.4, 0], [0, 0.1], [0.4, 0]], 'width': 0.1}
+    refused('a stroke of one point', {**PIN, 'layers': [{**line, 'points': [[0, 0]]}]}, 'line', 'points')
+    refused('a stroke with fewer widths than points', {**PIN, 'layers': [{**line, 'width': [0.05, 0.1]}]}, 'line', 'width')
+    refused('a shape of two points', {**PIN, 'layers': [{'name': 'patch', 'type': 'shape', 'color': '#000000', 'points': [[0, 0], [1, 1]]}]}, 'patch', 'points')
+    refused('a scribble of no passes', {**PIN, 'layers': [{'name': 'mark', 'type': 'scribble', 'color': '#000000', 'box': [0, 0, 1, 0.3], 'passes': 0}]}, 'mark', 'passes')
+
     # The pins that ship: a color variant turns the face and nothing printed on it.
     for key in sorted(os.listdir(GEAR)):
         path = os.path.join(GEAR, key, 'spec.json')

@@ -290,7 +290,8 @@ studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research
 
 The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
 `first-pin`, each with its color variants, and worn on nothing. Everything on a pin's face is in its `spec.json`, so a new
-slogan is a new folder with a spec and a `rig.json`, and no new code. Keep a slogan to a few short words: worn at the
-Button's usual size, a pin is about 40 pixels wide in a postbit.
+slogan needs no new script: a folder with a spec and a `rig.json`, a row in `gear.ts` and its pictures in
+`licenses.json`. Keep a slogan to a few short words: worn at the Button's usual size, a pin is about 40 pixels wide in a
+postbit.
 
 `mustache` and `shades` are drawings until their models exist.
