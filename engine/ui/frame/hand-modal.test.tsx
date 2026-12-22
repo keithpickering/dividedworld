@@ -929,6 +929,15 @@ describe('the hand\'s chips and the HUD\'s focus', () => {
     expect(card(STICK)).toHaveFocus();
   });
 
+  test('on the Main layout Shift+Tab from a chip goes to the chip before it', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    const chips = within(screen.getByRole('group', { name: 'Filter your hand' })).getAllByRole('button');
+    chips[1]!.focus();
+    await userEvent.tab({ shift: true });
+    expect(chips[0]).toHaveFocus();
+  });
+
   /* A press on the strip's words or the pane's lands on nothing that takes focus, so the browser gives it to the drawer. */
   test('on the Main layout Shift+Tab from the drawer itself goes to the last card, or to Show every card, and not to the page', async () => {
     const button = await holding();
@@ -936,8 +945,13 @@ describe('the hand\'s chips and the HUD\'s focus', () => {
     const drawer = screen.getByRole('dialog', { name: 'Your hand' });
     await userEvent.click(within(drawer).getByText('Type'));
     expect(drawer).toHaveFocus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     await userEvent.tab({ shift: true });
-    expect([...document.querySelectorAll('li.kb-hand-card > button')].at(-1)).toHaveFocus();
+    const last = [...document.querySelectorAll('li.kb-hand-card > button')].at(-1);
+    expect(last).toHaveFocus();
+    /* The page behind the hand is not scrolled for it. */
+    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === last)).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
     await userEvent.click(chip('Sweet'));
     await userEvent.click(within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button').at(-1)!);
     await userEvent.click(screen.getByText('No card in your hand matches.'));
