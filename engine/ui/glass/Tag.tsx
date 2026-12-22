@@ -8,6 +8,8 @@
  * the outline's (no fill, the text color, the pane's edge for a ring), so the chip is never blank. A key that could not be part of a token's name
  * (anything outside lowercase letters, digits and hyphens, which are the keys instances write) is the outline tone and says so in development.
  *
+ * A `lead` is what stands before the words, on the chip's own slant and not in the words' upright: Alerts' face (ListFace.tsx) is one.
+ *
  * The chip is a span with no role: its words are read where it stands, in the line they belong to. Forced colors tells the tones apart by a
  * system color and a ring (tabs.css).
  */
@@ -19,9 +21,9 @@ export type TagTone = 'yours' | 'outline' | { readonly class: string };
 /** What a class key may be: the shape of a token name's part, as the instances' keys are written. */
 const KEY = /^[a-z0-9-]+$/u;
 
-export function Tag({ tone, children, className }: { readonly tone: TagTone; readonly children?: ReactNode; readonly className?: string }) {
+export function Tag({ tone, lead, children, className }: { readonly tone: TagTone; readonly lead?: ReactNode; readonly children?: ReactNode; readonly className?: string }) {
   const cls = `kb-glass-tag kb-glass-skew-tag${className ? ` ${className}` : ''}`;
-  const face = <span className="kb-glass-upright">{children}</span>;
+  const face = <>{lead}<span className="kb-glass-upright">{children}</span></>;
   if (typeof tone === 'string') return <span className={cls} data-kb-tone={tone}>{face}</span>;
   if (!KEY.test(tone.class)) {
     if (import.meta.env.DEV) console.warn(`Tag: class key ${JSON.stringify(tone.class)} is not lowercase letters, digits and hyphens, so the chip is drawn as an outline.`);

@@ -14,7 +14,8 @@ hyphens), such as the `__pycache__` Python leaves: that is a tool's leavings, no
 
 - **`views.json`**, required: the item's default view and its views.
 - **One picture for each view it lists**, `<view>.webp` or `<view>.svg`, exactly one of the two, and no other picture.
-- Any other file in the folder (`model.blend`, `rig.json`) is the instance's, not a picture, and is not read.
+- Any other file in the folder (`model.blend`, `rig.json`) is the instance's, not a picture, and is not read by
+  this guard.
 
 An item is any folder with these, whether it was modeled, drawn, or made from another item's model in another color: a
 color variant is its own item with its own key, its own `views.json` and its own pictures, and the engine does not know
@@ -100,4 +101,7 @@ that lifts the recolored stops toward 1: v becomes `1 - (1 - v) * (1 - f)`) is t
 
 An instance's rendered items are made by its rig, `instances/divided-world/ui/gear/rig.py`, from a `model.blend` in the
 item's folder: the engine does not run it and does not know it. A model faces +X and has an empty named `pivot`. The
-rig's output is `views.json` and the WebP files, and the engine reads only those.
+rig's output is `views.json` and the WebP files, and the engine reads only those. An item built from a short spec also
+holds the builder's record: `tools/check-gear-builds.mjs`, whose self-test is `tools/test-gear-builds.mjs`, fails the
+build when `spec.json`, `built.json`, `model.blend` and `views.json` do not agree, and lists a model changed by hand
+since its build without failing it.

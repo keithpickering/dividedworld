@@ -3,11 +3,13 @@
     python -I build.py <key> [--force]              (from anywhere)
 
 It reads `../gear/<key>/spec.json`, beside this folder. A spec with `"family": "<f>"` builds the item with
-`families/<f>.py`; one with `"dress": {"<object>": "<kind>", ...}` gives those objects of the item's own model.blend
-the library's materials, in the colors they have now, and keeps the geometry. With `"worn": "head"` or `"neck"` the
-model also gets the mannequin as `wearer`. Before anything is written, `place.check` holds every placed part to its
-surface, judging what will be saved: a surface the model won't hold stops the build, except the mannequin's own head
-and neck, which a part may be placed against and is checked against as built. The design is docs/plans/2026-12-19-scripted-gear-design.md; the how-to is ../gear/README.md.
+`families/<f>.py`; one with `"dress": {"<object>": "<kind>", ...}` gives those objects of the item's own model.blend the
+library's materials, in the colors they have now, and keeps the geometry; `"opts": {"<kind>": {"<option>": n}}` beside
+it changes what `materials.OPTS` gives that kind (a number from 0 to 10000, a `size` at least 0.0001). With `"worn":
+"head"` or `"neck"` the model also gets the mannequin as `wearer`. Before anything is written, `place.check` holds every
+placed part to its surface, judging what will be saved: a surface the model won't hold stops the build, except the
+mannequin's own head and neck, which a part may be placed against and is checked against as built. The design is
+docs/plans/2026-12-19-scripted-gear-design.md; the how-to is ../gear/README.md.
 
 `built.json` records what was written: the spec's sha256 (of its text with every CRLF turned to LF), the model's
 sha256 and the bpy version. A model whose bytes no longer match it was changed by hand, and the builder leaves it
@@ -19,8 +21,9 @@ item's own: everything the model needs, of the types the rig reads. It also adds
 a helper) is left out of the model. A curve or text it returns is saved as a mesh, and a part named for one of the
 mannequin's objects (`head`, `neck`, `crown`) keeps its name.
 
-Two dressed objects that share a material and are given one kind share the new material, so a color variant's
-`recolor` of one still turns the other; an object the spec does not name keeps the material it had.
+Two dressed objects that share a material and are given one kind share the new material (opts are by kind, so they never
+split one), so a color variant's `recolor` of one still turns the other; an object the spec does not name keeps the
+material it had.
 """
 import hashlib
 import importlib.util
@@ -46,6 +49,7 @@ KEY = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
 FAMILY = re.compile(r'[a-z0-9]+([_-][a-z0-9]+)*')
 VIEWS = ('front', 'three-quarter-left', 'three-quarter-right', 'side-left', 'side-right')
 SAME = 1e-4             # scene units: how far a vertex may move between two evaluations of one shape
+SMALLEST, LARGEST = 0.0001, 10000      # the least size and the greatest value an opt may be
 USAGE = 'usage: python -I build.py <key> [--force]'
 
 
@@ -83,6 +87,8 @@ def read_spec(key, path):
     if 'dress' in spec and not (isinstance(dress, dict) and dress and all(isinstance(k, str) and v for k, v in dress.items())
                                 and all(isinstance(v, str) for v in dress.values())):
         bad('dress must map object names to material kinds')
+    if 'opts' in spec:
+        check_opts(spec, bad)
     views = spec.get('views')
     if not (isinstance(views, list) and views and all(v in VIEWS for v in views) and len(set(views)) == len(views)):
         bad(f'views must list distinct views among {", ".join(VIEWS)}')
@@ -93,6 +99,29 @@ def read_spec(key, path):
     if not isinstance(spec.get('params', {}), dict):
         bad('params must be an object')
     return spec, sha256(raw.replace(b'\r\n', b'\n'))
+
+
+def check_opts(spec, bad):
+    """Call `bad` with what is wrong with a spec's opts."""
+    opts = spec['opts']
+    if 'dress' not in spec:
+        bad('opts go with dress; a family takes params')
+    if not (isinstance(opts, dict) and opts):
+        bad('opts must map material kinds to their options')
+    for kind, given in opts.items():
+        if kind not in spec['dress'].values():
+            bad(f'opts names {kind}, which no dressed object takes')
+        if kind not in materials.OPTS:
+            bad(f'opts names {kind}, which is no material kind; the kinds are {", ".join(materials.KINDS)}')
+        if not (isinstance(given, dict) and given):
+            bad(f'opts for {kind} must be an object of its options')
+        for option, value in given.items():
+            if option not in materials.OPTS[kind]:
+                bad(f'opts gives {kind} the option {option}, which it does not have; its options are '
+                    f'{", ".join(materials.OPTS[kind])}')
+            least = SMALLEST if option == 'size' else 0
+            if type(value) not in (int, float) or not least <= value <= LARGEST:
+                bad(f'opts {kind} {option} must be a number from {least} to {LARGEST}')
 
 
 def refuse_tweaked(key, model, built):
@@ -314,7 +343,7 @@ def build_dress(key, spec, model):
     new, old = {}, set()
     for slot, was, kind, color in wanted:
         if (was.name, kind) not in new:
-            new[was.name, kind] = (materials.material(kind, color), kind)
+            new[was.name, kind] = (materials.material(kind, color, **spec.get('opts', {}).get(kind, {})), kind)
         old.add(was)
     for slot, was, kind, _ in wanted:
         slot.material = new[was.name, kind][0]
