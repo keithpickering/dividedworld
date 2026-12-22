@@ -307,6 +307,10 @@ The neckwear is scripted from the `neckwear` family: `bow-tie` (black),
 `bandana` (red) with three variants, `gold-chain` and `silver-chain`. Black, the pink, the yellow and each metal are
 models of their own, since no hue turn of the red reaches them.
 
+`party-cone`, `paper-crown`, `halo`, `devil-horns` and `antenna-headband` are scripted from the `party` family, each with
+its color variants; `antenna-headband-yellow` is a model of its own, for a truer yellow. The cone and the halo sit above a
+hat's band line, so their pivot is at the cone's rim and at the ring's own height: a pivot must be inside its picture.
+
 The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
 `first-pin`, each with its color variants, and worn on nothing. The pink and blue smileys turn from `smiley-pin-green`,
 which has a model of its own, since the plain one's yellow is made its own way (`bright`). Everything on a pin's face is in
