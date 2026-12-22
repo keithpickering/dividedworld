@@ -4,13 +4,15 @@
 
 - `shape`: "bucket-hat", "fedora", "cowboy-hat", "top-hat" or "sun-visor".
 - `color`: "#rrggbb", the hat's own color (a variant turns it); each shape has a default.
-- `band_color` and `bow_color`: "#rrggbb", the band and the fedora's or top hat's bow.
+- `band_color`: "#rrggbb", the fedora's, cowboy hat's or top hat's band (the sun visor's takes `color`).
+- `bow_color`: "#rrggbb", the fedora's or top hat's bow.
 - `thread_color`: "#rrggbb", the stitching on the bucket hat, the cowboy hat and the sun visor.
 - `trim_color` and `under_color`: "#rrggbb", the sun visor's binding and the piping on its band, and its bill's underside.
 
 A hat is made of parts a variant recolors by name: `hat` (the crown, absent on the visor), `brim` (the visor's bill),
-`stitching` (the thread on the brim), and `seam`/`seam-brim` (the bucket hat's piping). `band`, `bow`, `bow-knot`,
-`buckle`, `eyelet-*`, `strap` and `binding` are the accessories.
+`stitching` (the thread on the brim; on the fedora, a ridge of its own felt) and `seam`/`seam-brim` (the bucket hat's
+piping; the visor's `seam` is the trim along its band). `band`, `bow`, `bow-knot`, `buckle`, `eyelet-*`, `strap` and
+`binding` are the accessories.
 
 Everything is a surface of revolution round the head's vertical axis on an oval a little longer front to back than it
 is wide (the head is), with the angle's own profile: a crown is a wall, a rounded shoulder and a top that a shape
@@ -28,7 +30,6 @@ from mathutils import Vector
 BASE_FRONT, BASE_BACK, BASE_SIDE = 0.99, 1.02, 0.93
 SQUARE = 2.3                 # the front half's cross-section exponent (2 is an ellipse)
 AROUND = 112                 # segments round; a Subdivision modifier smooths the crown and the brim
-Z0 = 0.52                    # where the top hat's brim leaves its crown; each other shape sets its own, to clear the eyes
 
 
 def rad(d):
@@ -44,14 +45,22 @@ def gauss(x, width):
     return math.exp(-(x / width) ** 2)
 
 
+def from_front(theta):
+    """An angle as its turn from the front, -pi to pi."""
+    return (theta + math.pi) % (2 * math.pi) - math.pi
+
+
+def base(theta, scale=1.0):
+    """(x, y) on the crown's base curve at an angle from the front toward +Y."""
+    c, s = math.cos(theta), math.sin(theta)
+    k = 2 / SQUARE if c > 0 else 1.0
+    return Vector((math.copysign(abs(c) ** k, c) * (BASE_FRONT if c >= 0 else BASE_BACK) * scale,
+                   math.copysign(abs(s) ** k, s) * BASE_SIDE * scale))
+
+
 def oval(theta, scale=1.0, grow=0.0):
-    """(x, y) on the crown's base curve at an angle from the front toward +Y; `grow` offsets it along its normal."""
-    def at(t):
-        c, s = math.cos(t), math.sin(t)
-        k = 2 / SQUARE if c > 0 else 1.0
-        return Vector((math.copysign(abs(c) ** k, c) * (BASE_FRONT if c >= 0 else BASE_BACK) * scale,
-                       math.copysign(abs(s) ** k, s) * BASE_SIDE * scale))
-    p = at(theta)
+    """A point on the base curve; `grow` offsets it along the curve's normal."""
+    p = base(theta, scale)
     if grow:
         p = p + normal(theta) * grow
     return p
@@ -60,15 +69,9 @@ def oval(theta, scale=1.0, grow=0.0):
 def normal(theta):
     """The base curve's outward normal in the plane."""
     e = 1e-4
-
-    def at(t):
-        c, s = math.cos(t), math.sin(t)
-        k = 2 / SQUARE if c > 0 else 1.0
-        return Vector((math.copysign(abs(c) ** k, c) * (BASE_FRONT if c >= 0 else BASE_BACK),
-                       math.copysign(abs(s) ** k, s) * BASE_SIDE))
-    d = at(theta + e) - at(theta - e)
+    d = base(theta + e) - base(theta - e)
     n = Vector((d.y, -d.x))
-    if n.dot(at(theta)) < 0:
+    if n.dot(base(theta)) < 0:
         n = -n
     return n.normalized()
 
@@ -171,10 +174,10 @@ class Crown:
         q = p + normal(theta) * self.r * math.cos(a * math.pi / 2)
         return Vector((q.x, q.y, ztop - self.r + self.r * math.sin(a * math.pi / 2)))
 
-    def mesh(self, name, material, lip=0.07):
+    def mesh(self, name, material):
         rows = []
         # A lip turned in at the base, so no edge of the crown is ever seen as a sheet.
-        rows.append([self.wall(t, self.z0 + 0.03, -lip) for t in angles()])
+        rows.append([self.wall(t, self.z0 + 0.03, -0.07) for t in angles()])
         rows.append([self.wall(t, self.z0, -0.015) for t in angles()])
         for i in range(self.walls + 1):
             s = i / self.walls
@@ -291,8 +294,9 @@ class Brim:
         return ob if self.arc else smoothed(ob)      # a bill's closed ends would be drawn in by it
 
 
-def tube(name, path, radius, material, closed=True, sides=7, squash=1.0):
-    """A round (or flattened) cord along a path of points."""
+def tube(name, path, radius, material, closed=True):
+    """A round cord along a path of points."""
+    sides = 7
     n = len(path)
     rows = []
     for k in range(sides):
@@ -307,7 +311,7 @@ def tube(name, path, radius, material, closed=True, sides=7, squash=1.0):
             up = d.cross(out).normalized()
             if up.z < 0:
                 up = -up
-            row.append(p + out * math.cos(a) * radius + up * math.sin(a) * radius * squash)
+            row.append(p + out * math.cos(a) * radius + up * math.sin(a) * radius)
         rows.append(row)
     verts, faces = [], []
     grid(verts, faces, rows, closed_rows=True, closed_cols=closed)
@@ -364,10 +368,10 @@ def ring_path(fn, n=AROUND):
     return [fn(t) for t in angles(n)]
 
 
-def band(name, crown, z, height, material, thick=0.022, lean=0.004):
+def band(name, crown, z, height, material, thick=0.022):
     """A ribbon lying on the crown's wall from z up `height`, with rounded edges."""
-    section = [(lean, 0.0), (thick * 0.8, 0.004), (thick, 0.02), (thick, height - 0.02), (thick * 0.8, height - 0.004),
-               (lean, height)]
+    section = [(0.004, 0.0), (thick * 0.8, 0.004), (thick, 0.02), (thick, height - 0.02), (thick * 0.8, height - 0.004),
+               (0.004, height)]
     rows = [[crown.wall(t, z + dz, g) for t in angles()] for g, dz in section]
     # The inner face sits just under the wall.
     rows += [[crown.wall(t, z + dz, -0.012) for t in angles()] for dz in (height, 0.0)]
@@ -379,8 +383,9 @@ def band(name, crown, z, height, material, thick=0.022, lean=0.004):
     return ob
 
 
-def sheet(name, outline, material, thick, nx=24, ny=10):
+def sheet(name, outline, material, thick, nx=24):
     """A flat shape in its own XY plane, +Z out: `outline(u)` gives (x, y_low, y_high) for u from 0 to 1."""
+    ny = 10
     verts, faces = [], []
     for i in range(nx + 1):
         x, lo, hi = outline(i / nx)
@@ -520,7 +525,7 @@ def fedora(kit, p):
 
     def pinch(t, s):
         # The two front pinches, dents on each side of the nose that grow toward the top.
-        a = (t + math.pi) % (2 * math.pi) - math.pi
+        a = from_front(t)
         dent = gauss(abs(a) - rad(34), rad(17))
         return 1 - 0.27 * dent * smooth(s, 0.3, 0.95) + 0.02 * gauss(a, rad(14)) * smooth(s, 0.4, 1.0)
 
@@ -568,7 +573,7 @@ def cowboy_hat(kit, p):
         return 1.0 - 0.14 * s + 0.045 * math.sin(math.pi * s) - 0.01 * gauss(s - 0.12, 0.08)
 
     def pinch(t, s):
-        a = (t + math.pi) % (2 * math.pi) - math.pi
+        a = from_front(t)
         return 1 - 0.09 * gauss(abs(a) - rad(32), rad(14)) * smooth(s, 0.45, 1.0)
 
     crown = Crown(z0, top, taper=taper, pinch=pinch, radius=0.17, scale=0.99)
@@ -622,6 +627,7 @@ def buckle_part(name, metal):
 
 def top_hat(kit, p):
     mat = kit.materials.material
+    z0 = 0.52
     # The black's faint tint is at 90 degrees, so that one turn of 50 makes the hat green and its crimson band gold.
     silk = mat('twill', p.get('color', '#1b1d19'), size=0.012, bump=0.08, sheen=0.08, name='silk')
     crimson = calm(mat('twill', p.get('band_color', '#a5121f'), size=0.012, bump=0.15, sheen=0.08, name='crimson'), 0.75, 1.15)
@@ -634,20 +640,20 @@ def top_hat(kit, p):
     def taper(s):
         return 0.97 - 0.015 * math.sin(math.pi * s) + 0.008 * s ** 3
 
-    crown = Crown(Z0, top, taper=taper, radius=0.075)
+    crown = Crown(z0, top, taper=taper, radius=0.075)
     hat = crown.mesh('hat', silk)
 
     def width(t):
-        return 0.39 + 0.0 * t
+        return 0.39
 
     def tilt(t, u):
         side = math.sin(t) ** 2
         return (-4 + 128 * smooth(u, 0.2, 1.0)) * side ** 1.2 + (-8 * u + 6 * u ** 4) * (1 - side)
 
-    brim = Brim(Z0, width, tilt, thick=0.052, inset=0.07)
+    brim = Brim(z0, width, tilt, thick=0.052, inset=0.07)
     brim_ob = brim.mesh('brim', silk)
     bound = tube('binding', ring_path(lambda t: brim.at(t, 0.985, 1, -0.026), 160), 0.036, silk)
-    ribbon_ob = band('band', crown, Z0 + 0.045, 0.34, crimson, thick=0.026)
+    ribbon_ob = band('band', crown, z0 + 0.045, 0.34, crimson, thick=0.026)
     parts = [hat, brim_ob, bound, ribbon_ob]
     parts += flat_bow(kit, ribbon_ob, bright, 52, 0.5, 0.56, 0.31, deep=1.5)
     return parts
@@ -663,13 +669,13 @@ def sun_visor(kit, p):
     dark = mat('plastic-matte', '#22242a', name='closure')
 
     # The band: an open ring round the head, taller at the front, narrower at the back, and tipped so that it sits
-    # lower behind, as a visor does; the far side of the ring then hides behind the near one.
+    # lower behind, as a visor does; seen level, less of the ring's far side then shows over the near one.
     z_mid = 0.68
     tip = math.tan(rad(6))
 
     def band_height(t):
         # Tallest in the middle of the forehead, so its top edge arches.
-        a = abs((t + math.pi) % (2 * math.pi) - math.pi)
+        a = abs(from_front(t))
         return 0.21 + 0.19 * (1 - smooth(a, 0.0, rad(95)))
 
     def band_at(t, v, out):
@@ -691,11 +697,11 @@ def sun_visor(kit, p):
     half = rad(82)
 
     def width(t):
-        a = abs((t + math.pi) % (2 * math.pi) - math.pi)
+        a = abs(from_front(t))
         return 0.015 + 0.68 * max(0.0, 1 - (a / half) ** 2.6) ** 0.65
 
     def tilt(t, u):
-        a = abs((t + math.pi) % (2 * math.pi) - math.pi)
+        a = abs(from_front(t))
         return -7 - 6 * u - 8 * smooth(a, 0.2, half) * u
 
     def lift(t, u):
@@ -739,6 +745,6 @@ def build(params, kit):
         raise ValueError(f'brimmed has no shape {shape!r}; its shapes are {", ".join(SHAPES)}')
     parts = SHAPES[shape](kit, params)
     pivot = bpy.data.objects.new('pivot', None)
-    pivot.location = (0.0, 0.0, 0.42)
+    pivot.location = (0.0, 0.0, kit.mannequin.BAND_Z)
     bpy.context.scene.collection.objects.link(pivot)
     return parts
