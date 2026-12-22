@@ -3148,6 +3148,14 @@ test('a vote that landed while the caster was away, and moves the next window, t
   assert.equal(paidTo(second, 'm', 'card.skim'), 0, 'nothing was paid, so nothing is taken back');
 });
 
+test('a card on a staff post settles when a reaction there landed while the card\'s mask was away, and counts only the rest', () => {
+  const acts = [made('c', 'm', FROM + H, { kind: 'card', card: 'splat', target: 's1' })];
+  const unscoredTargets = [{ id: 's1', kind: 'post' as const, at: FROM - 48 * H, thread: 't1', staff: true as const }];
+  const { of } = run(dayOf(hands(spyMask('m', 'a', AWAY)), acts, [says('x', 's1', NOON), says('y', 's1', NOON + 2 * H)], { unscoredTargets }));
+  const card = of('m').cardsPlayed[0]!;
+  assert.deepEqual([card.targetVotes, card.targetAfter.excitedPositive, card.drawnAfter], [1, 1, null]);
+});
+
 test('a reaction that landed while a mask was away leaves the player\'s vote on it undiluted', () => {
   const { result } = run(dayOf(hands(spyMask('m', 'a', AWAY)), [made('p', 'm', FROM - H)], [says('x', 'p', NOON, 'tea'), says('x', 'p', NOON + 2 * H)]));
   assert.equal(paidTo(result, 'm', 'spy.got'), 10);

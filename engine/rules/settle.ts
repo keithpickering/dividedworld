@@ -93,7 +93,8 @@
  *   votes are read two ways: whole (other players' cards, what the reactors gave and hold, the room's lean), and as the Act's own character has them,
  *   without the reactions that landed while it was away (what it received, its standings and debates, its crowd floor and flat earns, and what is
  *   stored as paid). Another character's card on the Act reads it without what landed while that character was away. A class is scored for none of the
- *   time away, though an away does not cut its stretch, so a give-up and reclaim never starts a per-call halving or cap again.
+ *   time away, though an away does not cut its stretch, so a give-up and reclaim never starts a per-call halving or cap again. A player who
+ *   first reacted to an Act in that time has arrived there: a held vote never counts them as arriving later.
  * - A card's payout is a contribution with no class, so it is in no class's season total (`byClass`).
  * - A play an admin reversed before the window's end is not in the input, nor are the votes on it
  *   (settlement_input and estimate_input leave it out), so there is no filter for it here.
@@ -509,7 +510,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const arrivalsSeen = new Map<string, Arrivals>();
   const arrivalsOf = (payee: string, act: string): Arrivals | undefined => {
     const c = characterOf(payee);
-    if (!misses(c, act)) return onAct.get(act);
+    // A staff post's reactors are nobody's to draw: it has no arrivals, away or not.
+    if (unscored.has(act) || !misses(c, act)) return onAct.get(act);
     const k = `${payee}\u0000${act}`;
     let a = arrivalsSeen.get(k);
     if (!a) {
