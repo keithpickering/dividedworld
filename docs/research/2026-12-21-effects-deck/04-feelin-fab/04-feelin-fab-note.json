@@ -5,7 +5,7 @@
  "fps": 60,
  "length": 10.783333333333333,
  "peak": 0.595,
- "wall": 173,
+ "wall": 157.7,
  "stills": [
   {
    "n": 1,
@@ -34,6 +34,11 @@
  ],
  "asserts": [
   {
+   "label": "the post is bare: no Feelin' Fab on it yet",
+   "ok": true,
+   "t": 0.7
+  },
+  {
    "label": "the pearl foil is on the post (level 1), its landing over",
    "ok": true,
    "t": 1.883
@@ -49,7 +54,7 @@
    "t": 4.933
   },
   {
-   "label": "the holo foil shifted as the pointer crossed (94% of its sampled channels changed)",
+   "label": "the holo foil shifted as the pointer crossed (95% of its sampled channels changed)",
    "ok": true,
    "t": 6.833
   },

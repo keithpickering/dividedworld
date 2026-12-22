@@ -16,16 +16,9 @@ export const posts = [
   '00000000-0000-4000-8000-00000000000d',
 ];
 
-/*
- * The stage opens in `house` and is dressed in the segment's own look before the film starts: a stage opened with look=hot-rod hung before the take began
- * (seen on 2026-12-21; the fix is PR 14's). The take films in hot-rod throughout. Remove this and the dressing once that fix is on the branch.
- */
-export const stage = { look: 'house', mode: 'dark' };
-
 export async function take(deck) {
   const { cam } = deck;
-  await cam.evaluate(`window.__kbDeck.look('hot-rod')`);
-  await cam.until(`document.documentElement.getAttribute('data-kb-theme') === 'hot-rod' && Boolean(document.querySelector('link#kb-theme')?.sheet)`, { label: 'the hot-rod look on the page, its sheet loaded' });
+  await deck.check('the page wears the hot-rod look', `document.documentElement.getAttribute('data-kb-theme') === 'hot-rod'`);
   await deck.start();
   await gesture(deck);
   await deck.run(0.4);

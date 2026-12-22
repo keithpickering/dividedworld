@@ -22,8 +22,9 @@
 import { glide } from '../hype/pointer.mjs';
 
 const FPS = 60;
-/** The least the take's foot holds after the label starts out: the label is gone before the last frame (label.css's out ends within 0.4 s). */
-const FOOT = 0.5;
+/** The least the take's foot holds after the label starts out: label.css's out ends at 0.39 s (the back slab's 150 ms delay and 240 ms wipe), and the plan
+ * wants the label gone at least 0.5 s before the last frame, so 0.9 s. */
+const FOOT = 0.9;
 
 /**
  * Moves a score's past later by the `h1 - h0` seconds of page time that were not filmed (from `h0` to `h1`), so that each sound keeps its place in the

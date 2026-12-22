@@ -33,11 +33,11 @@
  ],
  "id": "06-steel-chair",
  "seed": "06-steel-chair",
- "frames": 1489,
+ "frames": 1488,
  "fps": 60,
- "length": 24.816666666666666,
+ "length": 24.8,
  "peak": 0.7799,
- "wall": 453.5,
+ "wall": 429.5,
  "stills": [
   {
    "n": 1,
@@ -72,11 +72,16 @@
   {
    "n": 6,
    "label": "three chairs on one post",
-   "t": 23.917,
+   "t": 23.9,
    "file": ".runs/deck/stills/06-steel-chair-6.png"
   }
  ],
  "asserts": [
+  {
+   "label": "the page wears the hot-rod look",
+   "ok": true,
+   "t": 0
+  },
   {
    "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-00000000001d rolls chair)",
    "ok": true,
@@ -135,12 +140,12 @@
   {
    "label": "chair 3 of three is on the first post",
    "ok": true,
-   "t": 21.717
+   "t": 21.7
   },
   {
    "label": "three chairs lie on the first post",
    "ok": true,
-   "t": 23.917
+   "t": 23.9
   }
  ],
  "errors": []

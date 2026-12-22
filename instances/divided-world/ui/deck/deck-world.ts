@@ -32,6 +32,8 @@ export interface DeckPlay {
   readonly seed: unknown;
   /** The key the server drew for the play where its card draws one (Feelin' Fab's finish), else null. */
   readonly drawn: string | null;
+  /** The caster's message with the play, as the play kept it (empty where it had none). */
+  readonly message: string;
 }
 
 /** What seeding made, for the stage and the takes. Every id is the fake's own. */
@@ -131,7 +133,7 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
       for (const p of page.plays) {
         if (seen.has(p.id)) continue;
         seen.add(p.id);
-        const payload = p.currentPayload as { card: string; config?: Record<string, unknown>; seed?: unknown; drawn?: string };
+        const payload = p.currentPayload as { card: string; config?: Record<string, unknown>; seed?: unknown; drawn?: string; message?: string };
         const config = payload.config ?? {};
         plays.push({
           id: p.id,
@@ -141,6 +143,7 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
           config,
           seed: payload.seed ?? config['seed'] ?? null,
           drawn: payload.drawn ?? null,
+          message: typeof payload.message === 'string' ? payload.message : '',
         });
       }
     }
