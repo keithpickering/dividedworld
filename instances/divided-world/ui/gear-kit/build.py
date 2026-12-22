@@ -5,7 +5,7 @@
 It reads `../gear/<key>/spec.json`, beside this folder. A spec with `"family": "<f>"` builds the item with
 `families/<f>.py`; one with `"dress": {"<object>": "<kind>", ...}` gives those objects of the item's own model.blend the
 library's materials, in the colors they have now, and keeps the geometry; `"opts": {"<kind>": {"<option>": n}}` beside
-it changes what `materials.OPTS` gives that kind (a number of at least 0, a `size` above it). With `"worn":
+it changes what `materials.OPTS` gives that kind (a number from 0 to 10000, a `size` at least 0.0001). With `"worn":
 "head"` or `"neck"` the model also gets the mannequin as `wearer`. Before anything is written, `place.check` holds every
 placed part to its surface, judging what will be saved: a surface the model won't hold stops the build, except the
 mannequin's own head and neck, which a part may be placed against and is checked against as built. The design is
