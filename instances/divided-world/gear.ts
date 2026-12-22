@@ -1,9 +1,7 @@
 /**
- * Divided World's starting gear (`Instance.gear`): seventy pieces a character can wear over its portrait: the baseball cap and the
- * plumber's cap, each in five colors, eighteen knit hats (four shapes in their colors), headphones and a cell phone earpiece, each in
- * five colors, fourteen pieces of neckwear (bow ties, neckties, bandanas and chains), fourteen pins (four faces in their colors), and
- * four more. The names and lines are the owner's to change. Each piece's art is `ui/gear/` (`InstanceUi.gear`): all but the mustache
- * and the shades, which are placeholders, are rendered.
+ * Divided World's starting gear (`Instance.gear`): the pieces a character can wear over its portrait, most of them a shape in several
+ * colors. The names and lines are the owner's to change. Each piece's art is `ui/gear/` (`InstanceUi.gear`): all but the mustache and
+ * the shades, which are placeholders, are rendered.
  * The Nostalgic Hat is event-only: it is found only in the attic (`events.ts`).
  */
 import type { GearRules } from '../../engine/rules/cosmetics.ts';
@@ -51,6 +49,25 @@ export const gear: readonly GearRules[] = deepFreeze<readonly GearRules[]>([
   { key: 'mustache', name: 'Mustache', line: 'Not a disguise. Do not ask.', rarity: 'uncommon' },
   { key: 'shades', name: 'Shades', line: 'Indoors, at night, for no reason.', rarity: 'common' },
   { key: 'button', name: '"I Really Wish I Weren\'t Here Right Now!" Button', line: 'A pin for a long meeting.', rarity: 'rare' },
+  { key: 'bucket-hat', name: 'Bucket Hat', line: "Holds one bucket's worth of head.", rarity: 'common' },
+  { key: 'bucket-hat-green', name: 'Green Bucket Hat', line: 'You came for the quest and stayed for the fishing minigame.', rarity: 'common' },
+  { key: 'bucket-hat-blue', name: 'Blue Bucket Hat', line: 'Every game has a water level. This is yours.', rarity: 'uncommon' },
+  { key: 'bucket-hat-pink', name: 'Pink Bucket Hat', line: 'Approved for both raves and gardening.', rarity: 'uncommon' },
+  { key: 'fedora', name: 'Fedora', line: 'Found in a temple, just ahead of the boulder.', rarity: 'common' },
+  { key: 'fedora-red', name: 'Red Fedora', line: 'Everyone asks where in the world you got it.', rarity: 'uncommon' },
+  { key: 'fedora-blue', name: 'Blue Fedora', line: 'The case went cold. So did the coffee.', rarity: 'uncommon' },
+  { key: 'fedora-purple', name: 'Purple Fedora', line: 'For a wizard on casual Friday.', rarity: 'uncommon' },
+  { key: 'cowboy-hat', name: 'Cowboy Hat', line: 'Horse sold separately.', rarity: 'common' },
+  { key: 'cowboy-hat-red', name: 'Red Cowboy Hat', line: "It's high noon in somebody's time zone.", rarity: 'uncommon' },
+  { key: 'cowboy-hat-blue', name: 'Blue Cowboy Hat', line: 'Rides off into the blue screen.', rarity: 'uncommon' },
+  { key: 'cowboy-hat-pink', name: 'Pink Cowboy Hat', line: 'The last call was hours ago. The hat stayed.', rarity: 'uncommon' },
+  { key: 'top-hat', name: 'Top Hat', line: 'Dress code: taller than everyone else.', rarity: 'common' },
+  { key: 'top-hat-purple', name: 'Purple Top Hat', line: 'For a candy maker with a lot of missing visitors.', rarity: 'uncommon' },
+  { key: 'top-hat-green', name: 'Green Top Hat', line: 'The other end of the rainbow has the gold. This end has the hat.', rarity: 'uncommon' },
+  { key: 'sun-visor', name: 'Sun Visor', line: 'All brim, no hat.', rarity: 'common' },
+  { key: 'sun-visor-green', name: 'Green Sun Visor', line: 'The house always wins.', rarity: 'common' },
+  { key: 'sun-visor-pink', name: 'Pink Sun Visor', line: 'Laps the mall before it opens.', rarity: 'uncommon' },
+  { key: 'sun-visor-yellow', name: 'Yellow Sun Visor', line: 'Beats the sun by joining it.', rarity: 'uncommon' },
   { key: 'nostalgic-hat', name: 'Nostalgic Hat', line: 'It smells like a summer that never ended.', rarity: 'rare', eventOnly: true },
   { key: 'bow-tie', name: 'Bow Tie', line: 'It is a clip-on. Do not tug.', rarity: 'uncommon' },
   { key: 'bow-tie-red', name: 'Red Bow Tie', line: 'Move it to the top of your head and it\'s a whole different maze game.', rarity: 'uncommon' },
