@@ -111,8 +111,13 @@ test('landed takes a card thrown and not yet hit when it is called', async () =>
  * written (the reader is then not at the thread's foot, and a new post waits behind the bar). `draws` says whether the written post is drawn; the page
  * shows the thread `shown`.
  */
-function writingDeck({ draws, shown = 't0' }) {
+function writingDeck({ draws, shown = 't0', band = false }) {
   const page = { scrollTop: 100, get scrollHeight() { return 4178; } };
+  /* A seat's first post has a debut band before it (a GlassBand at 2500 to 2700 px, above the view when the thread's end is in it), which plays only once its whole pane has been in view, then rests. */
+  const glass = { phase: 'waiting', matches: (sel) => sel === '.kb-glass', querySelector: () => null,
+    getBoundingClientRect: () => ({ top: 2500 - page.scrollTop, bottom: 2700 - page.scrollTop }),
+    getAttribute() { const r = this.getBoundingClientRect(); if (this.phase === 'waiting' && r.top >= 0 && r.bottom <= 810) this.phase = 'play'; else if (this.phase === 'play') this.phase = 'rest'; return this.phase; } };
+  const post = { previousElementSibling: band ? glass : null };
   const at = { endTop: null };
   const scroll = { get scrollTop() { return page.scrollTop; }, set scrollTop(y) { page.scrollTop = Math.max(0, Math.min(y, page.scrollHeight - 810)); }, get scrollHeight() { return page.scrollHeight; } };
   const end = { getBoundingClientRect: () => ({ top: 3360 - page.scrollTop }) };
@@ -121,17 +126,25 @@ function writingDeck({ draws, shown = 't0' }) {
   } } };
   const document = {
     scrollingElement: scroll,
-    getElementById: (id) => (draws && id === 'post-7' ? {} : null),
+    getElementById: (id) => (draws && id === 'post-7' ? post : null),
     querySelector: (sel) => (sel === '.kb-thread-end' ? end : sel === `.kb-thread[data-kb-thread="${shown}"]` ? {} : null),
   };
   const evaluate = async (js) => new Function('window', 'document', 'innerHeight', 'performance', `return (${js});`)(window, document, 810, { now: () => 0 });
-  return { at, page, cam: { frame: async () => {}, evaluate } };
+  return { at, page, glass, cam: { frame: async () => {}, evaluate } };
 }
 
 test('writePost writes with the thread\'s end in view, so the post is drawn at once, and puts the scroll back', async () => {
   const deck = writingDeck({ draws: true });
   assert.deepEqual(await writePost(deck, { seat: 's', key: 'k', body: 'b' }), { id: 'new', seq: 7, thread: 0 });
   assert.ok(deck.at.endTop >= 0 && deck.at.endTop < 810, `the thread's end was ${deck.at.endTop} px down the view when the post was written`);
+  assert.equal(deck.page.scrollTop, 100);
+});
+
+test('writePost leaves a seat\'s first post\'s debut band played and at rest, not waiting for a sight it never got', async () => {
+  /* At the thread's end in view the band's top is above the view, so it would wait unrevealed and be filmed blank. */
+  const deck = writingDeck({ draws: true, band: true });
+  await writePost(deck, { seat: 's', key: 'k', body: 'b' });
+  assert.equal(deck.glass.phase, 'rest');
   assert.equal(deck.page.scrollTop, 100);
 });
 
