@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FOG, cellOrigin, coverageOf, divergence, emptyField, fogAt, makeCloud, makeField, pageCloud, paintFog, project, rowsOf, stepField, type FogClearing, type FogField, type FogInput } from './fog.ts';
+import { FOG, carryFog, cellOrigin, coverageOf, divergence, emptyField, fogAt, makeCloud, makeField, openFog, pageCloud, paintFog, project, rowsOf, stepField, type FogClearing, type FogField, type FogInput } from './fog.ts';
 import { SMOKE, covered, extendTrail, fogAlpha, holeRadius, type Clearing, type TrailPoint } from './smoke.ts';
 import { mulberry32 } from '../../cards/whoops/splat.ts';
 
@@ -466,4 +466,57 @@ test('a puff field\'s store moved to rows outside the front reads no fog there, 
   const hot = makeField(W, 20000);
   stepField(hot, FRAME, { clearings: [{ x: 100, y: 8100 }], trail: [], radius: R, target: () => 1, view: { top: 8000, bottom: 8300 } });
   assert.equal(fogAt(hot, 600, 8250).d, 1, 'Hot Box rows are resting fog');
+});
+
+/** A pointer dragged right at 400 px a second for half a second and still there, its wake behind it: the field as a reader has it mid-drag. */
+function dragged(cell: number): { field: FogField; x: number; y: number; still: (field: FogField, cells?: number) => void } {
+  const field = makeField(W, H, cell), y = 150;
+  let x = 0;
+  sweep(field, { x0: 200, y, speed: 400, until: 500, total: 500, trail: true }, (_now, at) => { x = at; });
+  const held = [at(x, y)];
+  const still = (f: FogField) => { stepField(f, FRAME, { clearings: [{ x, y }], trail: [], radius: R, target: (px, py) => covered(px, py, held, R, 600, false) }); };
+  return { field, x, y, still };
+}
+
+for (const [from, to] of [[5, 7], [5, 10], [7, 10], [10, 5]] as const) {
+  test(`fog carried from cells of ${from} px to cells of ${to} is the fog it was: its thinning, its flow and its texture, with the clearing still open (#2271)`, () => {
+    const { field, x, y, still } = dragged(from);
+    const next = makeField(W, H, to);
+    carryFog(field, next);
+    assert.ok(fogAt(next, x, y).d < 0.05, `the clearing is open: ${fogAt(next, x, y).d}`);
+    let d = 0, whole = 0, u = 0, flow = 0, ox = 0, carried = 0, n = 0;
+    for (let py = 20; py < H - 20; py += 6) for (let px = 20; px < W - 20; px += 6) {
+      const a = fogAt(field, px, py), b = fogAt(next, px, py);
+      d += Math.abs(a.d - b.d); whole += Math.abs(a.d - 1); u += Math.abs(a.u - b.u); flow += Math.abs(a.u); ox += Math.abs(a.ox - b.ox); carried += Math.abs(a.ox); n++;
+    }
+    assert.ok(whole / n > 0.05 && flow / n > 1 && carried / n > 0.1, 'the drag thinned the fog, moved it and carried its texture');
+    /* Against what a field at rest differs by: the grids differ, so a point reads a cell's width away. */
+    assert.ok(d < 0.2 * whole, `thinning: off by ${(d / whole).toFixed(3)} of it`);
+    assert.ok(u < 0.25 * flow, `flow, in px a second: off by ${(u / flow).toFixed(3)} of it`);
+    assert.ok(ox < 0.25 * carried, `texture, in px: off by ${(ox / carried).toFixed(3)} of it`);
+    /* And it goes on from there: the clearing stays open through the next frames. */
+    for (let i = 0; i < 12; i++) { still(next); assert.ok(fogAt(next, x, y).d < 0.08, `frame ${i}: ${fogAt(next, x, y).d}`); }
+  });
+}
+
+test('fog carried from a field at rest is at rest, and holds nothing; what was outside the disturbed box is whole fog', () => {
+  const next = makeField(W, H, 10);
+  carryFog(makeField(W, H, 5), next);
+  assert.equal(next.store, null);
+  assert.equal(next.box, null);
+  const field = makeField(W, 2000, 5), after = makeField(W, 2000, 10);
+  sweep(field, { x0: 200, y: 150, speed: 400, until: 500, total: 500 });
+  carryFog(field, after);
+  assert.ok(after.store!.rows < after.gh, 'only the disturbed rows are stored');
+  assert.deepEqual(fogAt(after, W - 30, 1900), { d: 1, u: 0, v: 0, ox: 0, oy: 0 });
+});
+
+test('fog opened from the model holds each clearing and trail point open at once, and is whole outside their reach; with none it is at rest', () => {
+  const field = makeField(W, H, 5), c = at(300, 150), trail: TrailPoint[] = [{ x: 500, y: 100, leftAt: 0 }];
+  openFog(field, [c, ...trail], R, coverageOf([c], R, 0, false, trail));
+  for (const p of [{ x: 300, y: 150 }, { x: 500, y: 100 }]) assert.ok(fogAt(field, p.x, p.y).d < 0.05, `open at ${p.x}`);
+  assert.equal(fogAt(field, 700, 250).d, 1);
+  const none = makeField(W, H, 5);
+  openFog(none, [], R, () => 1);
+  assert.equal(none.store, null);
 });

@@ -230,6 +230,56 @@ function storeFor(field: FogField, r0: number, r1: number): FogStore {
   return next;
 }
 
+/** The box of a field's cells that covers px `left` to `right` and `top` to `bottom`, a cell over on each side, inside the cells that are stepped; null where there are none. */
+function boxOver(field: FogField, left: number, top: number, right: number, bottom: number): CellBox | null {
+  const { cell, gw, gh } = field;
+  const B = { x0: Math.max(1, Math.floor(left / cell) + PAD - 1), x1: Math.min(gw - 1, Math.ceil(right / cell) + PAD + 1), y0: Math.max(1, Math.floor(top / cell) + PAD - 1), y1: Math.min(gh - 1, Math.ceil(bottom / cell) + PAD + 1) };
+  return B.x1 > B.x0 && B.y1 > B.y0 ? B : null;
+}
+
+/**
+ * The fog of `from` in `to`, a field just made at rest with other cells (a post that steps down a rung, ladder.ts) or for a box of another size: its thinning, its flow and its carried texture, each read between
+ * `from`'s cells at the new cell's center. So a clearing the reader holds stays open and a wake goes on closing from where it was; a new field at rest is whole fog, which the clearing would have to open again
+ * (#2271). It costs the disturbed box once, and a field at rest carries nothing.
+ */
+export function carryFog(from: FogField, to: FogField): void {
+  const s = from.store, B = from.box;
+  if (!s || !B) return;
+  const box = boxOver(to, (B.x0 - PAD) * from.cell, (B.y0 - PAD) * from.cell, (B.x1 - PAD) * from.cell, (B.y1 - PAD) * from.cell);
+  if (!box) return;
+  const gw = from.gw, next = storeFor(to, box.y0 - 1, box.y1 + 1), speed = from.cell / to.cell;
+  /* A cell of `from`, or `rest` (what fog at rest holds) where it stores none. */
+  const read = (a: Float32Array, x: number, y: number, rest: number): number => (x < 0 || x >= gw || y < s.y0 || y >= s.y0 + s.rows ? rest : a[(y - s.y0) * gw + x]!);
+  for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) {
+    const fx = ((x - PAD + 0.5) * to.cell) / from.cell + PAD - 0.5, fy = ((y - PAD + 0.5) * to.cell) / from.cell + PAD - 0.5;
+    const cx = Math.floor(fx), cy = Math.floor(fy), tx = fx - cx, ty = fy - cy;
+    const mix = (a: Float32Array, rest: number): number =>
+      (read(a, cx, cy, rest) * (1 - tx) + read(a, cx + 1, cy, rest) * tx) * (1 - ty) + (read(a, cx, cy + 1, rest) * (1 - tx) + read(a, cx + 1, cy + 1, rest) * tx) * ty;
+    const i = (y - next.y0) * to.gw + x;
+    next.D[i] = mix(s.D, 1);
+    /* The flow is kept in cells a second, the texture's offset in px. */
+    next.U[i] = mix(s.U, 0) * speed; next.V[i] = mix(s.V, 0) * speed;
+    next.OX[i] = mix(s.OX, 0); next.OY[i] = mix(s.OY, 0);
+  }
+  to.box = box;
+  to.quiet = from.quiet;
+  to.busy = from.busy;
+}
+
+/** A field just made at rest, thinned to the model (`target`) within `radius` of each of `points` (the clearings and the trail): for fog that was drawn with no field, so there is none to carry, and that is open in places. */
+export function openFog(field: FogField, points: readonly { readonly x: number; readonly y: number }[], radius: number, target: (x: number, y: number) => number): void {
+  let left = Number.POSITIVE_INFINITY, top = Number.POSITIVE_INFINITY, right = Number.NEGATIVE_INFINITY, bottom = Number.NEGATIVE_INFINITY;
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    left = Math.min(left, p.x - radius); right = Math.max(right, p.x + radius); top = Math.min(top, p.y - radius); bottom = Math.max(bottom, p.y + radius);
+  }
+  const box = right > left ? boxOver(field, left, top, right, bottom) : null;
+  if (!box) return;
+  const s = storeFor(field, box.y0 - 1, box.y1 + 1);
+  for (let y = box.y0; y < box.y1; y++) for (let x = box.x0; x < box.x1; x++) s.D[(y - s.y0) * field.gw + x] = target((x - PAD + 0.5) * field.cell, (y - PAD + 0.5) * field.cell);
+  field.box = box;
+}
+
 /** Rows `r0` up to `r1` of the store hold the field's seed (a made fog's model), at their cells' centers. */
 function seedRows(field: FogField, s: FogStore, r0: number, r1: number): void {
   const seed = field.seed;

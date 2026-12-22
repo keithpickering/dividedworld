@@ -848,6 +848,59 @@ describe('what the field is given', () => {
     expect(vi.mocked(stepField).mock.calls.at(-1)![2].rounds).toBe(rounds);
   });
 
+  /* The fog's alpha at a point of the box in each of the next frames, and the cover's answers there: a press's (`at`) and the keyboard's (`reading`), which a word in the clearing is reached by. */
+  const watchFrames = (s: Setup, x: number, y: number, frames = 12) => Array.from({ length: frames }, () => {
+    pass(16, 16);
+    return { alpha: alphaAt(s, x, y)!, at: coverOf(s)!.at(x, y + BOX.top), reading: coverOf(s)!.reading!(x, y + BOX.top) };
+  });
+
+  /* Issue #2271: the field made at the new rung was at rest, so an open clearing snapped to whole fog and opened again over about five frames. From rung 4, which has no field, it is the model that says what is open. */
+  test.each([[0, 1], [0, 2], [1, 2], [2, 3], [0, 4], [2, 0], [4, 0], [4, 2]])('a clearing the reader holds stays open, to the eye and to a press, as the fog goes from rung %i to rung %i', (from, to) => {
+    forceFogLevel(from);
+    const s = setup();
+    move(s, 200, 250);
+    pass(16, 16);
+    move(s, 300, 250);
+    settle(600);
+    expect(alphaAt(s, 300, 150), 'open before').toBeLessThanOrEqual(6);
+    expect(alphaAt(s, 700, 500), 'and fog elsewhere').toBeGreaterThan(150);
+    forceFogLevel(to);
+    const seen = watchFrames(s, 300, 150);
+    expect(Math.max(...seen.map((f) => f.alpha)), seen.map((f) => f.alpha).join(' ')).toBeLessThanOrEqual(8);
+    expect(seen.some((f) => f.at), 'a press gets through all along').toBe(false);
+    expect(alphaAt(s, 700, 500)).toBeGreaterThan(150);
+  });
+
+  test('a sweep let go rests open, to the eye, a press and the keyboard, as the fog comes back up from rung 4 to rung 0', () => {
+    forceFogLevel(4);
+    const s = setup();
+    press(s);
+    pass(LINE_MS + 500, 50);
+    release(s);
+    settle(600);
+    /* Below the line's own band (240 to 300), which is clear whatever the field holds: in the disc that rests where the sweep stopped. */
+    expect(alphaAt(s, 200, 315), 'open before').toBeLessThanOrEqual(6);
+    forceFogLevel(0);
+    const seen = watchFrames(s, 200, 315);
+    expect(Math.max(...seen.map((f) => f.alpha)), seen.map((f) => f.alpha).join(' ')).toBeLessThanOrEqual(8);
+    expect(seen.some((f) => f.at || f.reading)).toBe(false);
+  });
+
+  /* Rung 2's cells are rung 4's own, so nothing but the change of drawing says its field is out of date. */
+  test.each([0, 2])('a clearing closed while the fog was drawn from the model does not show again when it has a field: rung %i, 4 and back', (rung) => {
+    forceFogLevel(rung);
+    const s = setup();
+    move(s, 300, 250);
+    settle(600);
+    forceFogLevel(4);
+    pass(100, 16);
+    leave(s);
+    pass(SMOKE.roll + SMOKE.wake + 500, 50);
+    forceFogLevel(rung);
+    const seen = watchFrames(s, 300, 150, 4);
+    expect(Math.min(...seen.map((f) => f.alpha))).toBeGreaterThan(150);
+  });
+
   test('at rung 4 the field is not stepped and the fog is drawn from the model, open at the pointer', () => {
     forceFogLevel(4);
     const s = setup();
