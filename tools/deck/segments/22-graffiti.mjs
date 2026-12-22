@@ -3,55 +3,13 @@
  * first tag, D-Guy adds to it, and the reader scrubs a patch clear with the sponge. A reader's scrub is on their own screen only (graffiti/Effect.tsx): the wall's
  * saved Acts are checked to be what they were.
  *
- * The play is made through the fake's `playCard` as stage.mjs's `play` makes it, with one thing more: a surface card is refused without its first draw ("draw
- * your tag first"), and `deck.play` passes none.
+ * The first tag goes with the play (`deck.play`'s `first`): a surface card is refused without its first draw.
  */
 import { buzz, glide } from '../../hype/pointer.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
 export const posts = ['00000000-0000-4000-8000-00000000000a'];
 const POST = posts[0];
-
-/* --- local helpers, to be swapped for tools/deck/take.mjs (PR 11) ----------------------------------------------------------------------------------------- */
-
-/** The snapshot post `key` as seeded: the fake's Act id, its number in its thread and the thread's index. */
-async function postOf(deck, key) {
-  return deck.cam.evaluate(`(async () => {
-    const d = window.__kbDeck, id = d.ids.acts[${JSON.stringify(key)}];
-    for (let thread = 0; thread < d.threads.length; thread++) {
-      const a = (await d.fake.acts(d.threads[thread], 1, 100)).find((x) => x.id === id);
-      if (a) return { id, seq: a.seq, thread };
-    }
-    throw new Error('the deck holds no post ' + ${JSON.stringify(key)});
-  })()`);
-}
-
-/** Scrolls so the post's top is `top` px from the window's (by `scrollTop`: an awaited scroll never returns under the camera's frozen time). */
-async function scrollToPost(deck, key, top = 90) {
-  const { seq } = await postOf(deck, key);
-  await deck.cam.evaluate(`(() => { const el = document.getElementById('post-${seq}'); document.scrollingElement.scrollTop += el.getBoundingClientRect().top - ${top}; })()`);
-}
-
-/**
- * The landing's hit, as an expression: the flood is mounted as the card is thrown, clipped to a circle of no radius, and opens at the hit. True once for each
- * landing, the first time it is asked after that hit.
- */
-const NEW_HIT = `(() => { const el = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); if (!el || el.dataset.kbHit) return false;
-  const m = /circle\\(([\\d.]+)px/.exec(getComputedStyle(el).clipPath); if (!m || !(Number(m[1]) > 0)) return false; el.dataset.kbHit = '1'; return true; })()`;
-
-/** Films until the play's landing hits (a cover's flood opens), with the label in on the hit when `label` is set. */
-async function landed(deck, key, { label } = {}) {
-  await postOf(deck, key);
-  let hit = await deck.cam.evaluate(NEW_HIT);
-  for (let i = 0; i < 6 * deck.fps && !hit; i++) { await deck.frame(); hit = await deck.cam.evaluate(NEW_HIT); }
-  deck.assert('the landing hit on the post', hit);
-  if (label) await deck.cam.evaluate(`window.__kbDeck.label(${JSON.stringify(label)})`);
-}
-
-/** Takes the label out and films the tail: `seconds`, at least the label's out and half a second more. */
-async function endTake(deck, seconds) {
-  await deck.cam.evaluate('window.__kbDeck.unlabel()');
-  await deck.run(Math.max(1.2, seconds));
-}
 
 /* --- the wall --------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -88,7 +46,7 @@ const SECOND = [
 export async function take(deck) {
   const { cam } = deck;
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
-  const { id, seq, thread } = await postOf(deck, POST);
+  const { seq, thread } = await postOf(deck, POST);
   const post = `document.getElementById('post-${seq}')`;
   let at = { x: 1320, y: 560 };
   const goTo = async (to, seconds, seed) => {
@@ -101,11 +59,7 @@ export async function take(deck) {
   await scrollToPost(deck, POST);
   await cam.move(24, 420);
   await deck.start();
-  /* A click on the empty margin: the page's sound is unlocked by the reader's first gesture, and without one nothing sounds. */
-  await cam.press();
-  await deck.frame();
-  await cam.release();
-  await deck.frame();
+  await gesture(deck);
   await cam.move(at.x, at.y);
   await deck.frame();
   deck.still('the start: the post before the wall');
@@ -115,15 +69,8 @@ export async function take(deck) {
   const box = await cam.evaluate(`(() => { const a = ${post}.querySelector('[data-kb-content-area]'); const em = parseFloat(getComputedStyle(a.querySelector('.kb-bbcode') ?? a).fontSize); return { w: Math.round((a.clientWidth / em) * 100) / 100, h: Math.round((a.clientHeight / em) * 100) / 100, px: { w: a.clientWidth, h: a.clientHeight, em } }; })()`);
   deck.note.box = box;
   const sent = { w: box.w, h: box.h };
-  deck.note.play = await asSeat(deck, 'snuckles', `
-    const hand = await fake.myCards();
-    if (!hand.some((h) => h.card === 'graffiti' && h.held > 0)) fake.seed.cards(s.account, { ...Object.fromEntries(hand.map((h) => [h.card, h.held])), graffiti: 1 });
-    fake.seed.wallet(s.account, 500);
-    const done = await fake.playCard('graffiti', s.character, ${JSON.stringify(id)}, {}, '', 'post', undefined, ${JSON.stringify(draw(sent, FIRST))});
-    if (!done.ok) throw new Error('graffiti was refused: ' + done.error);
-    return done.value.id;`);
-  await landed(deck, POST, { label: 'graffiti' });
-  const labeledAt = deck.t;
+  deck.note.play = await deck.play({ seat: 'snuckles', card: 'graffiti', seq, thread, first: draw(sent, FIRST) });
+  const labeledAt = await landed(deck, POST, { label: 'graffiti' });
   const IDLE = `!document.querySelector('.kb-landing-card') && !document.querySelector('.kb-landing-flood')`;
   const INK = (x0, y0, x1, y1) => `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'); if (!c || !c.width) return 0;
     const r = c.getBoundingClientRect(), k = c.width / r.width;
@@ -187,7 +134,8 @@ export async function take(deck) {
   deck.assert(`the rest of the wall is still painted (${rest} px)`, rest > (two - paintedBefore) * 0.7);
   deck.assert('the scrub is the reader\'s screen only: the saved wall is what it was', (await cam.evaluate(saved)) === before);
   deck.still('the end: a patch scrubbed clear, the words readable');
-  await endTake(deck, 0.6);
+  /* The take's last sounds are scheduled a little past 0.9 s after the still: a shorter foot ends the film before them and the score is refused. */
+  await endTake(deck, 1.2);
 }
 
 export async function after(deck, { wav }) {

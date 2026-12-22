@@ -8,25 +8,26 @@
  * The old voice's words are written by the take through the fake's `seed.text`, which stands where the server's generation does.
  */
 import { glide } from '../../hype/pointer.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost, writePost } from '../take.mjs';
 
 const OWN = 'saying-own-1';
 const SHORT = '00000000-0000-4000-8000-00000000000b';
 export const posts = [OWN, SHORT];
 
-/* --- helpers, named and shaped as tools/deck/take.mjs (PR 11) will have them, to be swapped for it ----------------------------------------------------- */
-const LABEL_HOLD = 3;
-const WRITTEN = new WeakMap();
-const LABELED = new WeakMap();
 const article = (seq) => `document.getElementById('post-${seq}')`;
 const LANDING = `document.querySelector('.kb-landing-card') !== null`;
-/* The flood's circle has opened: the landing has hit. */
-const HIT = `(() => { const f = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); if (!f) return false; const m = /circle\\(([\\d.]+)px/.exec(getComputedStyle(f).clipPath); return Boolean(m) && Number(m[1]) > 0; })()`;
+
+/* take.mjs has no label that leaves on its own partway through a take (only endTake takes one out), and these beats run long: the label is turned out
+ * after `LABEL_HOLD` s of film, by the frames the take films through these three. */
+const LABEL_HOLD = 3;
+/** When each deck's label went in, until it is turned out. */
+const LABELED = new WeakMap();
 
 /** A frame of film; a label that has held `LABEL_HOLD` s is turned to going out. */
 async function frame(deck) {
   await deck.frame();
-  const l = LABELED.get(deck);
-  if (l && !l.out && deck.t - l.at >= LABEL_HOLD) { l.out = true; await deck.cam.evaluate('window.__kbDeck.unlabel()'); }
+  const at = LABELED.get(deck);
+  if (at !== undefined && deck.t - at >= LABEL_HOLD) { LABELED.delete(deck); await deck.cam.evaluate('window.__kbDeck.unlabel()'); }
 }
 const run = async (deck, seconds) => { for (let i = Math.round(seconds * deck.fps); i > 0; i--) await frame(deck); };
 async function filmUntil(deck, label, expr, max = 8) {
@@ -35,57 +36,6 @@ async function filmUntil(deck, label, expr, max = 8) {
   deck.assert(label, ok);
 }
 
-/** `{ id, seq, thread }` of a post by its run-sheet key: one the take wrote, else the snapshot's. */
-async function postOf(deck, key) {
-  const written = WRITTEN.get(deck)?.get(key);
-  if (written) return written;
-  const found = await deck.cam.evaluate(`(async () => {
-    const d = window.__kbDeck;
-    const id = d.ids.acts[${JSON.stringify(key)}];
-    for (const [thread, t] of d.threads.entries()) { const a = (await d.fake.acts(t, 1, 100)).find((x) => x.id === id); if (a) return { id, seq: a.seq, thread }; }
-    return null;
-  })()`);
-  if (!found) throw new Error(`the stage holds no post "${key}"`);
-  return found;
-}
-/** A post the sheet marks `real: false`, written through the fake as the seat's character, and the thread drawn again with it. */
-async function writePost(deck, { seat, key, body, thread = 0 }) {
-  const made = await deck.cam.evaluate(`(async () => {
-    const d = window.__kbDeck;
-    const t = d.threads[${thread}];
-    const id = d.fake.seed.post(t, d.seats[${JSON.stringify(seat)}].character, ${JSON.stringify(body)});
-    const a = (await d.fake.acts(t, 1, 100)).find((x) => x.id === id);
-    d.show('thread:${thread}');
-    return { id, seq: a.seq, thread: ${thread} };
-  })()`);
-  if (!WRITTEN.has(deck)) WRITTEN.set(deck, new Map());
-  WRITTEN.get(deck).set(key, made);
-  await deck.cam.until(`Boolean(${article(made.seq)})`, { label: `${key} drawn` });
-  return made;
-}
-/** Puts the post `top` px under the window's top, at once (an awaited scrollTo never returns under frozen time). */
-async function scrollToPost(deck, key, top = 90) {
-  const { seq } = await postOf(deck, key);
-  await deck.cam.evaluate(`void (document.scrollingElement.scrollTop += ${article(seq)}.getBoundingClientRect().top - ${top})`);
-}
-/** Films until the play just made lands its hit on the post; with `label` (a card key), the label goes in on that frame. */
-async function landed(deck, key, { label } = {}) {
-  await filmUntil(deck, `the card is thrown at ${key}`, LANDING, 3);
-  await filmUntil(deck, `the landing hits ${key}`, HIT, 2);
-  if (label && !LABELED.has(deck)) {
-    await deck.cam.evaluate(`window.__kbDeck.label(${JSON.stringify(label)})`);
-    LABELED.set(deck, { at: deck.t, out: false });
-  }
-}
-/** The label out (if it is not yet), and `seconds` of tail; at least 0.5 s of film after the label is gone. */
-async function endTake(deck, seconds) {
-  const l = LABELED.get(deck);
-  if (l && !l.out) { l.out = true; await deck.cam.evaluate('window.__kbDeck.unlabel()'); }
-  await run(deck, seconds);
-  deck.assert('the label has been taken off before the end', await deck.cam.evaluate(`document.querySelector('.kb-deck-label') === null`));
-}
-/** The page's sound unlocks at its first gesture, and a take may make none before its first landing: one is said to the page before the film starts. */
-const unlockSound = (deck) => deck.cam.evaluate(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))`);
 /* --- the take ---------------------------------------------------------------------------------------------------------------------------------------- */
 
 const CARD = 'you-were-saying';
@@ -105,14 +55,15 @@ export async function take(deck) {
   const own = await writePost(deck, { seat: 'tweener', key: OWN, body: BODY });
   const short = await postOf(deck, SHORT);
   const real = await cam.evaluate(`window.__kbDeck.plays.filter((p) => p.card === '${CARD}' && ${JSON.stringify([own.id, short.id])}.includes(p.post)).map((p) => p.id)`);
-  if (real.length > 0) throw new Error(`a real play of ${CARD} is on a post of this segment (${real.join(', ')}): replaying a real play needs deck.play's id and seed, from PR 11`);
+  if (real.length > 0) throw new Error(`a real play of ${CARD} is on a post of this segment (${real.join(', ')}): replay it with deck.replay`);
 
   const typed = (seq, i) => `([...(${article(seq)}?.querySelectorAll('[data-kb-tail] [data-play]') ?? [])].map((s) => s.textContent)[${i}] ?? null)`;
   /* A card played live on the post, its hit, and its words arriving `wait` seconds after it: the cursor types nothing until they do. */
-  const lands = async (seat, key, post, words, steps, { wait = 0.5, label } = {}) => {
+  const lands = async (seat, key, post, words, steps, /** @type {{ wait?: number, label?: string }} */ { wait = 0.5, label } = {}) => {
     await filmUntil(deck, `no landing is left before the next card (${key})`, `!(${LANDING})`);
     const play = await deck.play({ seat, card: CARD, seq: post.seq, thread: post.thread, config: { steps } });
-    await landed(deck, key, { label });
+    const hit = await landed(deck, key, { label });
+    if (label) LABELED.set(deck, hit);
     await run(deck, wait);
     await cam.evaluate(`window.__kbDeck.fake.seed.text(${JSON.stringify(play)}, ${JSON.stringify(post.id)}, { text: ${JSON.stringify(words)} })`);
   };
@@ -130,8 +81,8 @@ export async function take(deck) {
 
   await scrollToPost(deck, OWN, 260);
   await cam.move(1250, 180);
-  await unlockSound(deck);
   await deck.start();
+  await gesture(deck);
   await run(deck, 0.5);
   deck.still('the long post, before the card');
 
@@ -177,6 +128,7 @@ export async function take(deck) {
   await cam.release();
   await filmUntil(deck, "the author's clear is saved (the post says Erased.)", `[...${article(own.seq)}.querySelectorAll('[data-kb-report]')].some((n) => n.textContent.trim() === 'Erased.')`, 3);
   await endTake(deck, 1);
+  deck.assert('the label has been taken off before the end', await cam.evaluate(`document.querySelector('.kb-deck-label') === null`));
   deck.still("erased: the post is the author's again");
 }
 
