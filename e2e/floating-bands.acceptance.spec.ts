@@ -12,6 +12,10 @@ import { expect, test, type Page } from '@playwright/test';
  * band wholly inside the viewport has finished its entrance (a band below the fold waits for a scroll to it, and a band that is only partly framed may keep
  * waiting, so neither is waited for). Frames are read inside the page, one sample for each animation frame, so no case hangs on when a Node call lands.
  *
+ * A frame's sample is read as the frame starts. The driver writes a piece's offset later in the frame, so what a frame drew is read by the next frame's sample.
+ * The two "within 100ms" cases judge by what the frames in the window drew (`drawnAfterScroll`): a later frame's arrival is the machine's pace, not the
+ * piece's (amendment 01, issues #1986 and #2173).
+ *
  * Cases that guard what holds today (nothing floats at rest, with the feel off, or after a jump) are marked [holds]; the rest fail on the base, where nothing floats.
  */
 test.use({ bypassCSP: true, viewport: { width: 1440, height: 900 } });
@@ -152,6 +156,18 @@ function afterScroll(fs: readonly Frame[], ms: number): Frame[] {
   return fs.filter((f, i) => i >= first && f.t - fs[first]!.t <= ms);
 }
 
+/**
+ * What each frame drew, from the first one the page's scroll had moved in, to `ms` after it. A sample is read as its frame starts, before the driver's
+ * write in that frame, so what a frame drew is the next frame's sample: for the frames `afterScroll` gives, these are the samples one frame on.
+ * The window is judged by the drawing frame's time; when the frame after it came is not asked. Empty when no frame followed the scroll's first.
+ */
+function drawnAfterScroll(fs: readonly Frame[], ms: number): Frame[] {
+  const y0 = fs[0]!.y;
+  const first = fs.findIndex((f) => f.y !== y0);
+  if (first < 0) return [];
+  return fs.filter((_, i) => i > first && fs[i - 1]!.t - fs[first]!.t <= ms);
+}
+
 /** The index (in document order) of the first piece of a kind seen in the viewport when the page rests at `at`. */
 async function pieceIn(page: Page, kind: '.kb-event-window' | '.kb-move-strip'): Promise<number> {
   return page.evaluate(([sel, k]) => {
@@ -194,8 +210,8 @@ for (const { story, kind, what } of STORIES) {
       const i = await pieceIn(page, kind);
       expect(i, 'a piece of the kind is in view').toBeGreaterThanOrEqual(0);
       const fs = await during(page, 400, wheel(page, 60));
-      const soon = afterScroll(fs, 100);
-      expect(soon.length, 'frames after the page began to scroll').toBeGreaterThan(0);
+      const soon = drawnAfterScroll(fs, 100);
+      expect(soon.length, 'frames drawn after the page began to scroll').toBeGreaterThan(0);
       expect(soon.some((f) => f.offset[i]! > 0 && f.offset[i]! <= 12 && f.floating[i]), `offsets ${soon.map((f) => f.offset[i]!.toFixed(2)).join(', ')}`).toBe(true);
     });
 
@@ -204,8 +220,8 @@ for (const { story, kind, what } of STORIES) {
       const i = await pieceIn(page, kind);
       expect(i).toBeGreaterThanOrEqual(0);
       const fs = await during(page, 400, wheel(page, -60));
-      const soon = afterScroll(fs, 100);
-      expect(soon.length, 'frames after the page began to scroll').toBeGreaterThan(0);
+      const soon = drawnAfterScroll(fs, 100);
+      expect(soon.length, 'frames drawn after the page began to scroll').toBeGreaterThan(0);
       expect(soon.some((f) => f.offset[i]! < 0 && f.offset[i]! >= -12 && f.floating[i]), `offsets ${soon.map((f) => f.offset[i]!.toFixed(2)).join(', ')}`).toBe(true);
     });
 

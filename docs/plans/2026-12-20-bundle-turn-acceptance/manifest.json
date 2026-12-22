@@ -1,0 +1,51 @@
+{
+  "plan": "docs/plans/2026-12-20-bundle-turn-plan.md",
+  "boundary": {
+    "1": [
+      "engine/system/meeting.ts"
+    ],
+    "2": [
+      "supabase/functions/meet/core.ts",
+      "engine/system/meeting.ts",
+      "instances/divided-world/index.ts",
+      "supabase/functions/_shared/rpc.ts"
+    ],
+    "3": [
+      "tools/rehearse/collect.ts",
+      "engine/rehearsal/report.ts",
+      "engine/system/meeting.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/system/meeting.ts.stub.patch",
+      "target": "engine/system/meeting.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/system/bundle-turn.acceptance.test.ts",
+      "target": "engine/system/bundle-turn.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/meet/meet-bundle-turn.acceptance.test.ts",
+      "target": "supabase/functions/meet/meet-bundle-turn.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/tools/rehearse/bundle-turn-collect.acceptance.test.ts",
+      "target": "tools/rehearse/bundle-turn-collect.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rehearsal/bundle-turn-report.acceptance.test.ts",
+      "target": "engine/rehearsal/bundle-turn-report.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    }
+  ]
+}
