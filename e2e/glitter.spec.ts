@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { frameArea } from './framed.ts';
 import { inBand } from './bands.ts';
+import { effectsLoaded } from './settled.ts';
 
 /**
  * Glitter Bomb's stories as a browser draws them (docs/plans/2026-11-06-shine-plan.md, Task 10): each of the Light, Dark and Still
@@ -23,7 +24,7 @@ const painted = (page: Page): Promise<number> =>
 for (const name of ['light', 'dark', 'still']) {
   test(`the ${name} story shows glitter, painted under the words, and reports its draws`, async ({ page }) => {
     await page.goto(STORY(name));
-    await expect.poll(() => page.locator(HOST).count()).toBeGreaterThan(0);
+    await effectsLoaded(page, HOST);
     await page.locator(HOST).first().scrollIntoViewIfNeeded();
     await expect.poll(() => page.evaluate(() => window.__kbShineDraws?.(0) ?? -1)).toBeGreaterThan(0);
     await expect.poll(() => painted(page)).toBeGreaterThan(0);
@@ -37,7 +38,7 @@ for (const name of ['light', 'dark', 'still']) {
  */
 test('the glitter\'s canvases fill the post\'s body', async ({ page }) => {
   await page.goto(STORY('light'));
-  await expect.poll(() => page.locator(HOST).count()).toBeGreaterThan(0);
+  await effectsLoaded(page, HOST);
   await page.locator(HOST).first().scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => window.__kbShineDraws?.(0) ?? -1)).toBeGreaterThan(0);
   const problems = await page.locator(HOST).first().evaluate((host) => {
@@ -66,7 +67,7 @@ test('the glitter\'s canvases fill the post\'s body', async ({ page }) => {
  */
 test('a mouse passing over a bombed post picks glitter up, and it drops off over what the pointer passes next', async ({ page }) => {
   await page.goto(STORY('light'));
-  await expect.poll(() => page.locator(HOST).count()).toBeGreaterThan(0);
+  await effectsLoaded(page, HOST);
   const host = page.locator(HOST).first();
   await host.scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => window.__kbShineDraws?.(0) ?? -1)).toBeGreaterThan(0);
@@ -118,8 +119,7 @@ async function readPost(page: Page): Promise<void> {
  * the first post (document y 120 to 243 at 1440 by 1120). A 6,000 px/s fling throws its flakes 280 to 660 px and carries the page 1,000 px
  * from under them, so it almost never lands one on the page (measured: none in eight flings, in CI and here). A jostle sheds from the first
  * post while it is near the top of the view and moves the page so little that the band above it is still in view where the flakes
- * come down: some come back to rest on the post's cell, some on the band, in every flick (measured, 30 flicks: 2 to 9 on the cell
- * and 7 to 19 on the page at 2,800 px/s a flick).
+ * come down: some come back to rest on the post's cell, some on the band.
  *
  * The engine reads a scroll's speed from the page's own clock: the distance between two scroll events over the time between them. So
  * the down frame scrolls `JOSTLE` times the time the frame really took, never 50 ms at most: with that cap a frame of 65 ms or more on a
@@ -129,8 +129,11 @@ async function readPost(page: Page): Promise<void> {
  * hears no shake across a gap of 100 ms anyway). The way back goes at a sixth of the pace by the same clock, at most 50 ms' worth a
  * frame, so it reads under SHAKE_SPEED however the frames fall (the cap's 23 px, heard across a 60 Hz frame, reads 1,400 px a second),
  * until the page is where it began.
+ *
+ * Thirty jostles, not ten: the cell the flakes can come down on is the 30 px date bar, so whether one does is chance, and ten shed too few. Under ten local workers 23 of 40
+ * first flicks of ten jostles left none on it, and at that rate eight in a row come about once in a hundred runs (#640, #2166, #2219).
  */
-const JOSTLE = 2800, JOSTLES = 10;
+const JOSTLE = 2800, JOSTLES = 30;
 async function flick(page: Page): Promise<void> {
   await page.evaluate(() => { window.scrollTo(0, 0); });
   await page.waitForTimeout(300);
@@ -195,7 +198,7 @@ async function seeded(page: Page, name: string, width = 1440): Promise<void> {
    * flick needs, and a short view shakes only a few flakes off it. */
   await page.setViewportSize({ width, height: 1120 });
   await page.goto(STORY(name));
-  await expect.poll(() => page.locator(HOST).count()).toBeGreaterThan(0);
+  await effectsLoaded(page, HOST);
   await expect.poll(() => page.evaluate(() => window.__kbLanding !== undefined)).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0));
 }
@@ -203,6 +206,61 @@ async function seeded(page: Page, name: string, width = 1440): Promise<void> {
 /** The pixels of a clip of the page's screenshot, as a string, to compare two shots. */
 const shot = async (page: Page, x: number, y: number): Promise<string> =>
   (await page.screenshot({ clip: { x: Math.max(0, x - 6), y: Math.max(0, y - 6), width: 12, height: 12 } })).toString('base64');
+
+/**
+ * Up to `n` points of a tile's landed flakes in view, the strongest first and 14 px apart: all of them, or with `open` only those where the surface's own ground is what a reader sees, nothing of the page's
+ * content over it. A tile lies over its surface's ground and under its content, so a flake that came to rest under the date, a cue's words, a mark or the HUD is hidden as it should be, and a sample of only such flakes said the
+ * tile did not show (#645, #2161). On a cell, the browser must find the cell itself at the point; on the page, nothing up to `body` that holds text there, is a picture or a control, or is fixed.
+ */
+const flakePoints = (tile: Locator, n: number, open: boolean): Promise<{ x: number; y: number }[]> => tile.evaluate((t: HTMLCanvasElement, [most, only]: readonly [number, boolean]) => {
+  const r = t.getBoundingClientRect();
+  if (!t.width || !t.height) return [];
+  const bare = (x: number, y: number): boolean => {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return false;
+    if (t.dataset.kbLanding === 'cell') return el === t.parentElement;
+    if (el.closest('img, svg, canvas, button, a, input, textarea')) return false;
+    for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') return false;
+    return [...el.childNodes].every((c) => {
+      if (c.nodeType !== Node.TEXT_NODE) return true;
+      const words = document.createRange();
+      words.selectNodeContents(c);
+      return [...words.getClientRects()].every((b) => x < b.left - 6 || x > b.right + 6 || y < b.top - 6 || y > b.bottom + 6);
+    });
+  };
+  const { data } = t.getContext('2d')!.getImageData(0, 0, t.width, t.height);
+  const painted: { p: number; a: number }[] = [];
+  for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) painted.push({ p: i >> 2, a: data[i]! });
+  painted.sort((u, v) => v.a - u.a);
+  const out: { x: number; y: number }[] = [];
+  for (const { p } of painted) {
+    const x = r.left + ((p % t.width) / t.width) * r.width, y = r.top + (Math.floor(p / t.width) / t.height) * r.height;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    if (out.every((o) => Math.hypot(o.x - x, o.y - y) > 14) && (!only || bare(x, y))) out.push({ x, y });
+    if (out.length >= most) break;
+  }
+  return out;
+}, [n, open] as const);
+const barePoints = (tile: Locator, n: number) => flakePoints(tile, n, true);
+
+/** Flicks on, at most `FLINGS` times, until each of these kinds has a flake at rest where nothing is over it (`barePoints`), so a sample taken next has one to read. */
+async function flingUntilBare(page: Page, kinds: readonly ('cell' | 'page')[]): Promise<void> {
+  const short = async () => {
+    const without: string[] = [];
+    for (const kind of kinds) {
+      let found = 0;
+      for (const tile of await page.locator(`canvas[data-kb-landing="${kind}"]`).all()) found += (await barePoints(tile, 1)).length;
+      if (!found) without.push(kind);
+    }
+    return without;
+  };
+  for (let i = 0; i < FLINGS; i++) {
+    await flick(page);
+    await page.waitForTimeout(3000);
+    if ((await short()).length === 0) return;
+  }
+  expect(await short(), `the kinds with no landed flake in the open after ${FLINGS} more flicks`).toEqual([]);
+}
 
 test.setTimeout(120_000);
 test('a fling shakes glitter onto a post and the page, and nothing stays in the air', async ({ page }) => {
@@ -228,14 +286,10 @@ test('leaving the thread sweeps what landed', async ({ page }) => {
 test('what landed shows, a scroll over it draws no tile, and the ground is not painted over', async ({ page }) => {
   await seeded(page, 'light');
   await flingUntilLanded(page);
-  /* A second flick, so that more than the first flake lies on each. */
-  await flick(page);
-  await page.waitForTimeout(3000);
+  await flingUntilBare(page, ['cell', 'page']);
   /* A tile out of view has no backing store, so each tile is brought into view, read once it has drawn again, and its flakes' points
-   * compared with the ground there: the same screen with every tile hidden. A flake can lie where a word's pixel is painted over it,
-   * and one at rest under the glass HUD is on the page where nothing shows it (#493), so points are pooled across the kind's tiles, the
-   * strongest of each, until there are `SAMPLES`, and at least one must differ (the page's own cells paint over the glitter under their
-   * words, as the post's do). One tile's few flakes alone could all sit where the ground already looks the same (#520). */
+   * compared with the ground there: the same screen with every tile hidden. The points are flakes with nothing over them (`barePoints`),
+   * pooled across the kind's tiles, the strongest of each, until there are `SAMPLES`, and at least one must differ. */
   const SAMPLES = 6;
   const withTiles = new Map<string, Array<{ at: { x: number; y: number; png: string }[]; scroll: number }>>();
   for (const kind of ['cell', 'page']) {
@@ -247,22 +301,7 @@ test('what landed shows, a scroll over it draws no tile, and the ground is not p
       const tile = tiles.nth(k);
       await tile.evaluate((t) => { t.scrollIntoView({ block: 'center' }); });
       await page.waitForTimeout(600);
-      const points = await tile.evaluate((t: HTMLCanvasElement, n: number) => {
-        const r = t.getBoundingClientRect();
-        if (!t.width || !t.height) return [];
-        const { data } = t.getContext('2d')!.getImageData(0, 0, t.width, t.height);
-        const painted: { p: number; a: number }[] = [];
-        for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) painted.push({ p: i >> 2, a: data[i]! });
-        painted.sort((u, v) => v.a - u.a);
-        const out: { x: number; y: number }[] = [];
-        for (const { p } of painted) {
-          const x = r.left + ((p % t.width) / t.width) * r.width, y = r.top + (Math.floor(p / t.width) / t.height) * r.height;
-          if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-          if (out.every((o) => Math.hypot(o.x - x, o.y - y) > 14)) out.push({ x, y });
-          if (out.length >= n) break;
-        }
-        return out;
-      }, SAMPLES - pooled);
+      const points = await barePoints(tile, SAMPLES - pooled);
       if (!points.length) continue;
       const at = [];
       for (const q of points) at.push({ ...q, png: await shot(page, q.x, q.y) });
@@ -299,40 +338,26 @@ for (const width of [1280, 1920]) {
   test(`at ${width} wide, glitter lands on the page, its tile shows over the window's ground, and none lies on the desktop`, async ({ page }) => {
     await seeded(page, 'light', width);
     await flingUntilLanded(page);
-    await flick(page);
-    await page.waitForTimeout(3000);
+    await flingUntilBare(page, ['page']);
     const frame = await page.locator('.kb-frame').first().boundingBox();
     expect(frame, 'the board frame').not.toBeNull();
     const tiles = page.locator('canvas[data-kb-landing="page"]');
     expect(await tiles.count(), 'page tiles').toBeGreaterThan(0);
     const SAMPLES = 6;
+    const lying: Array<{ x: number; y: number }> = [];
     const seen: Array<{ x: number; y: number; png: string; scroll: number }> = [];
     for (let k = 0; k < await tiles.count() && seen.length < SAMPLES; k++) {
       const tile = tiles.nth(k);
       await tile.evaluate((t) => { t.scrollIntoView({ block: 'center' }); });
       await page.waitForTimeout(600);
-      const points = await tile.evaluate((t: HTMLCanvasElement, n: number) => {
-        const r = t.getBoundingClientRect();
-        if (!t.width || !t.height) return [];
-        const { data } = t.getContext('2d')!.getImageData(0, 0, t.width, t.height);
-        const painted: { p: number; a: number }[] = [];
-        for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) painted.push({ p: i >> 2, a: data[i]! });
-        painted.sort((u, v) => v.a - u.a);
-        const out: { x: number; y: number }[] = [];
-        for (const { p } of painted) {
-          const x = r.left + ((p % t.width) / t.width) * r.width, y = r.top + (Math.floor(p / t.width) / t.height) * r.height;
-          if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-          if (out.every((o) => Math.hypot(o.x - x, o.y - y) > 14)) out.push({ x, y });
-          if (out.length >= n) break;
-        }
-        return out;
-      }, SAMPLES - seen.length);
+      lying.push(...await flakePoints(tile, SAMPLES, false));
+      const points = await barePoints(tile, SAMPLES - seen.length);
       const scroll = await page.evaluate(() => window.scrollY);
       for (const q of points) seen.push({ ...q, png: await shot(page, q.x, q.y), scroll });
     }
     expect(seen.length, 'painted flakes on the page tiles').toBeGreaterThan(0);
-    /* No flake lies on the desktop at either side of the frame. */
-    for (const q of seen) expect(q.x >= frame!.x - 1 && q.x <= frame!.x + frame!.width + 1, `a page flake at x ${q.x}, the frame at ${frame!.x} to ${frame!.x + frame!.width}`).toBe(true);
+    /* No flake lies on the desktop at either side of the frame: every flake read, with something over it or not. */
+    for (const q of lying) expect(q.x >= frame!.x - 1 && q.x <= frame!.x + frame!.width + 1, `a page flake at x ${q.x}, the frame at ${frame!.x} to ${frame!.x + frame!.width}`).toBe(true);
     /* The tiles show: the same screen with them hidden differs at some flake. */
     await page.evaluate(() => { document.querySelectorAll<HTMLElement>('canvas[data-kb-landing="page"]').forEach((c) => { c.style.visibility = 'hidden'; }); });
     let differ = 0;
@@ -458,7 +483,7 @@ test('a post written inside a worn-off Glitter Bomb\'s week keeps its glitter se
 
   /* The control: a live bomb on the same post does burst, so the zero above is the keeping and not an over-canvas that never wakes. */
   await page.goto(STORY('light'));
-  await expect.poll(() => page.locator(HOST).count()).toBeGreaterThan(0);
+  await effectsLoaded(page, HOST);
   const live = page.locator('article', { has: page.locator(HOST) }).first();
   await frameArea(live.locator('.kb-act-main', { has: page.locator(HOST) }).first());
   /* The burst's air time is short, so the over-canvas is watched every frame from the moment the post is in view. */
