@@ -415,7 +415,7 @@
     "maker": "Divided World",
     "terms": "layer",
     "work": "Neckwear renders",
-    "note": "Rendered by ui/gear/rig.py from the models that ui/gear-kit/families/neckwear.py builds (bow-tie, bow-tie-red, necktie, bandana, gold-chain, silver-chain)."
+    "note": "Rendered by ui/gear/rig.py from the models that ui/gear-kit/families/neckwear.py builds (bow-tie, bow-tie-red, bow-tie-pink, necktie, necktie-yellow, bandana, gold-chain, silver-chain)."
   },
   {
     "files": [

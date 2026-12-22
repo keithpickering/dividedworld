@@ -2,7 +2,9 @@
 
 `build(params, kit)` takes these params:
 - `shape`: "bow-tie", "necktie", "bandana" or "chain".
-- `color`: "#rrggbb", the cloth's color, or the chain's metal's.
+- `color`: "#rrggbb", the cloth's color, or the chain's metal's; or [r, g, b] in linear light, which may pass 1. Cloth
+  that hangs straight down catches little of the rig's overhead light, so a yellow or a pale pink no brighter than a hex
+  color renders olive or dusty.
 - `metal`: the chain's material kind, "metal-gold" (default) or "metal-silver".
 
 The neck is a plain upright cylinder (mannequin.NECK), so everything here is computed round its axis. The pivot is at

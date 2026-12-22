@@ -289,6 +289,7 @@ Now!" pin) was modeled in a session from the owner's reference picture and font.
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
 studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. `beanie`,
 `pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
-variants. The neckwear is scripted from the `neckwear` family: `bow-tie` (black, a model of its own, since no hue turns
-black), `bow-tie-red` with blue and pink, a red `necktie` and a red `bandana` with three more colors each, and
-`gold-chain` and `silver-chain`, a model for each metal. The other items are drawings until their models exist.
+variants. The neckwear is scripted from the `neckwear` family: `bow-tie` (black), `bow-tie-red` with a blue variant,
+`bow-tie-pink`, `necktie` (red) with blue and green variants, `necktie-yellow`, `bandana` (red) with three variants,
+`gold-chain` and `silver-chain`. Black, the pink, the yellow and each metal are models of their own, since no hue turn of
+the red reaches them. The other items are drawings until their models exist.
