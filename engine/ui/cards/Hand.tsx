@@ -2,10 +2,20 @@
  * What is in the hand's drawer (the HUD opens it; engine/ui/frame/Hud.tsx): the player's cards as
  * postcards, each a button by its name ("Stick Around, Sweet postcard"), and, on the Phone board's
  * sheet, the heading with the count, the line that says what the card in view does, and the
- * Vending Machine link. The Main board's layout shows only the cards, on the arc that rises through
+ * Vending Machine link. The Main board's layout shows the cards, on the arc that rises through
  * the HUD's seam (engine/ui/cards/arc.ts says where each one stands; the hand-arc design, section 2);
  * the sheet's other parts are hidden there by its stylesheet, not left out, so one drawer serves
  * both layouts.
+ *
+ * Both boards also draw a strip of chips, `Filter your hand` (the hand-finder design,
+ * docs/plans/2026-12-18-hand-finder-design.md, sections 2.1, 2.2, 2.4 and 2.5): a Type group and a Flavor group, each
+ * only where the hand holds two values or more, and so no strip at all where neither does. A pressed chip leaves the
+ * cards that do not match out of the hand, and the rest are laid out again as if they were all the player held; the
+ * armed card stays, the sealed packs step aside (the strip says how many), and a filter that leaves nothing says so,
+ * with a button that lets every chip go. The chips are kept while the page is open, across a close and an arming, and a
+ * chip whose value the hand no longer holds narrows nothing. On the Main board the strip floats above the whole hand's
+ * arc, placed by the whole hand so a press does not move it (frame.css); on the Phone board it is a row under the
+ * heading, and a change of chips brings the first card drawn to the middle.
  *
  * On the Main board one card stands for each kind held, however many copies, in the order `handOrder`
  * gives (grouped by how a card is played). A kind held more than once says how many ("Whoops!, Salty
@@ -13,8 +23,10 @@
  * row, a card overlaps the one to its left. The card under the pointer or the focus, and the armed
  * one, stands upright and rises above the rest (frame.css), so any card can be read. The keys are the
  * list's: Left and Right move focus along the cards and stop at the ends, Home and End go to the
- * first and the last, and Tab and Shift+Tab wrap at the ends, so the cards are one place to stand in
- * and Esc, or the hand button, is the way out.
+ * first and the last. Tab and Shift+Tab go through the strip and the cards and wrap: from the last card to the strip's
+ * first button and from the strip's last button to the first card (with no strip, the cards wrap on themselves; with
+ * no card drawn, `Show every card` stands in their place), so the hand is one place to stand in and Esc, or the hand
+ * button, is the way out. A card that holds the focus and leaves the drawn cards gives it to the first one left.
  *
  * The Phone board's sheet draws the same cards, one for each kind held in the same order, on one row that the player
  * swipes sideways, a card standing 66px from the next (`SWIPE_STEP`) so each overlaps its neighbor, half a step more
@@ -32,7 +44,7 @@
  * reader, whose focus has already brought the card there), is the caller's to answer, as on the Main board. Every
  * card's rules in plain words (`face.says`) are its button's description, and the one in the middle is also
  * written, in a sentence (`CardUi.summary`), in the sheet's line. Left and Right focus the neighbor, Home and End the
- * ends, none wrapping; Tab is the dialog's (Hud.tsx). The HUD keeps the Hand mounted while its drawer is hidden, where nothing has a
+ * ends, none wrapping; Tab is the dialog's (Hud.tsx), and reaches the strip. The HUD keeps the Hand mounted while its drawer is hidden, where nothing has a
  * layout, so the row is measured, the opening card (`opening`, the armed one, else the first) put in the middle at once and the pose
  * written each time `open` becomes true, in a layout effect of the commit that takes `hidden` off; while it is closed nothing is measured.
  *
@@ -50,7 +62,8 @@
  * Press it to play Whoops! there". With neither, pressing a card shows its rules
  * in the sheet's line.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type TouchEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type RefObject, type TouchEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { HeldCard, SealedPack, Unsealed } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { packHit } from '../../rules/packs.ts';
@@ -64,6 +77,8 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Postcard, cardLabel } from './Postcard.tsx';
 import { refundedFace, unknownFace, type CardFace } from './faces.ts';
 import { useSealedPacks } from './sealed.ts';
+import { Chip, Group } from './FinderChips.tsx';
+import { NO_HAND_FILTER, filterHand, filtering, handChips, prunedFilter, type HandChip, type HandChips, type HandFilter } from './hand-filter.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { SIZES } from './template.ts';
@@ -89,6 +104,52 @@ function firstAtLeast(xs: readonly number[], x: number): number {
     else hi = mid;
   }
   return lo;
+}
+
+/**
+ * The strip of chips: on the Main board a glass pane floating above the whole hand's arc, on the Phone board a calm row
+ * of the sheet. Its status is on the page before it has anything to say, so that a screen reader hears it change.
+ */
+function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, arcTop, shown, total, hidden }: {
+  readonly main: boolean;
+  readonly open: boolean;
+  readonly stripRef: RefObject<HTMLDivElement | null>;
+  readonly chips: HandChips;
+  /** The filter with what the hand no longer holds taken out, which is what the chips show as pressed. */
+  readonly filter: HandFilter;
+  readonly onFilter: (filter: HandFilter) => void;
+  readonly onKeys: (e: KeyboardEvent) => void;
+  readonly arcTop: number;
+  /** The cards drawn while the filter narrows; null while it does not. */
+  readonly shown: number | null;
+  readonly total: number;
+  /** The sealed packs set aside. */
+  readonly hidden: number;
+}) {
+  /* A list stays in the chips' own order (the canonical one), whatever order they are pressed in. */
+  const toggled = <T extends string>(all: readonly HandChip<T>[], on: readonly T[], value: T): readonly T[] =>
+    all.map((c) => c.value).filter((v) => (v === value ? !on.includes(v) : on.includes(v)));
+  const parts = (
+    <>
+      <p className="kb-hand-shown kb-num" role="status">
+        {shown !== null && <>{shown} of {total} shown{hidden > 0 && ` · ${hidden} sealed pack${hidden === 1 ? '' : 's'} hidden`}</>}
+      </p>
+      {chips.plays.length > 0 && (
+        <Group className="kb-hand-group" name="Type">
+          {chips.plays.map((c) => <Chip key={c.value} on={filter.plays.includes(c.value)} onPress={() => onFilter({ ...filter, plays: toggled(chips.plays, filter.plays, c.value) })}>{c.name}</Chip>)}
+        </Group>
+      )}
+      {chips.flavors.length > 0 && (
+        <Group className="kb-hand-group" name="Flavor">
+          {chips.flavors.map((c) => <Chip key={c.value} on={filter.flavors.includes(c.value)} onPress={() => onFilter({ ...filter, flavors: toggled(chips.flavors, filter.flavors, c.value) })}>{c.name}</Chip>)}
+        </Group>
+      )}
+    </>
+  );
+  const shared = { ref: stripRef, className: 'kb-hand-finder', role: 'group', 'aria-label': 'Filter your hand', onKeyDown: onKeys };
+  return main
+    ? <Pane {...shared} solid cut="none" live={open} style={{ '--kb-hand-arc-top': `${arcTop}px` } as CSSProperties}>{parts}</Pane>
+    : <CalmRegion {...shared}>{parts}</CalmRegion>;
 }
 
 /** A sealed pack's place is keyed apart from every card's. */
@@ -132,13 +193,25 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const names = useRefusalNames();
   const own = useSealedPacks(given === undefined, held);
   const sealed = given ?? own.sealed;
+  /* Every kind held, and what the chips leave of them. The chips drawn are the whole hand's, and a chip the hand no longer holds narrows nothing. */
   const arc = handOrder(held, faces);
-  /* The places in order: each sealed pack, then each card's kind. */
-  const np = sealed.length;
-  const groups = placesOf(np, arc.map((c) => c.group));
-  const order = [...sealed.map(packKey), ...arc.map((c) => c.face.key)];
+  const [filter, setFilter] = useState<HandFilter>(NO_HAND_FILTER);
+  const chips = handChips(arc);
+  const pruned = prunedFilter(filter, arc);
+  const narrowed = filtering(pruned);
+  const drawn = filterHand(arc, pruned, armed);
+  const stripped = chips.plays.length > 0 || chips.flavors.length > 0;
+  /* The places in order: each sealed pack, then each card's kind. A filter sets the packs aside, having no type or flavor to match. */
+  const packs = narrowed ? [] : sealed;
+  const np = packs.length;
+  const groups = placesOf(np, drawn.map((c) => c.group));
+  const order = [...packs.map(packKey), ...drawn.map((c) => c.face.key)];
   const slots = arcSlots(groups);
   const shown = order.length;
+  /* The top of the whole hand's arc, whatever is drawn, which the strip stands above on the Main board. */
+  const wholeTop = main && stripped
+    ? Math.min(...(narrowed ? arcSlots(placesOf(sealed.length, arc.map((c) => c.group))) : slots).map((s) => s.y))
+    : 0;
   /* Rows further back stand lower; within a row a card is above the one to its left. */
   const byDepth = order.map((key, i) => ({ key, i })).sort((p, q) => slots[q.i]!.row - slots[p.i]!.row || p.i - q.i);
   const stack = new Map(byDepth.map(({ key }, z) => [key, z + 1] as const));
@@ -156,7 +229,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const list = useRef<HTMLUListElement>(null);
   const middleAt = Math.max(0, order.indexOf(middle ?? ''));
   const middleKey = order[middleAt];
-  const inView = faces.find((f) => f.key === (main ? armed ?? viewed ?? arc[0]?.face.key : middleKey));
+  const inView = faces.find((f) => f.key === (main ? armed ?? viewed ?? drawn[0]?.face.key : middleKey));
   /* The pack in the middle of the phone's row, whose words the sheet's line says in a card's place. */
   const packInView = main ? undefined : sealed.find((p) => packKey(p) === middleKey);
   const lookOf = (p: SealedPack) => ui.packs?.[p.kind];
@@ -331,6 +404,32 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       animated.current = null;
     };
   }, [main, open, cardsSignature]);
+  /* A chip the player presses on the phone brings the first card it leaves to the middle. It runs after the effects above have measured the new cards, and
+     only for a change of the filter itself: the sheet's opening has its own card (`opening`), and a mount or a change of board leaves the row as it is. */
+  const centeredFor = useRef(filter);
+  useLayoutEffect(() => {
+    if (centeredFor.current === filter) return;
+    centeredFor.current = filter;
+    if (!main && open && order[0] !== undefined) center(order[0]);
+  }, [filter]);
+  /* The key of the place that holds the focus ('none' for `Show every card`). The browser drops the focus to the body when that place leaves the hand (the
+     armed card put back while a chip leaves it out), and an open hand is a modal the focus stays in: the first card drawn takes it, else the button. */
+  const focusedPlace = useRef<string | null>(null);
+  const none = useRef<HTMLDivElement>(null);
+  const nothing = narrowed && drawn.length === 0;
+  useLayoutEffect(() => {
+    const had = focusedPlace.current;
+    if (!open || had === null || (had === 'none' ? nothing : order.includes(had))) return;
+    focusedPlace.current = null;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const to = list.current?.querySelector<HTMLElement>('li.kb-hand-card > button') ?? none.current?.querySelector<HTMLElement>('button');
+    to?.focus(main ? undefined : { preventScroll: true });
+  }, [cardsSignature, nothing]);
+  /* Focus that leaves for another element is not the hand's to bring back; a removed element names none. */
+  const keepFocus = {
+    onFocus: (e: FocusEvent) => { focusedPlace.current = (e.target as Element).closest<HTMLElement>('li.kb-hand-card')?.dataset.kbCard ?? 'none'; },
+    onBlur: (e: FocusEvent) => { if (e.relatedTarget) focusedPlace.current = null; },
+  };
   /* The browser's word that a scroll has ended, where it gives one, settles at once; and the settle's timer goes with the sheet. */
   useLayoutEffect(() => {
     const ul = list.current;
@@ -348,8 +447,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     };
   }, [main, open, shown === 0]);
 
-  /* The keys: arrows and Home/End move along the cards and stop at the ends. On the Main board Tab and Shift+Tab wrap at the ends;
-     on the phone they are the dialog's own. */
+  /* The keys: arrows and Home/End move along the cards and stop at the ends. On the Main board Tab and Shift+Tab go on to the strip and wrap through it, or
+     wrap the cards on themselves where there is no strip; on the phone they are the dialog's own. */
   /* On the phone a pointer press on a side place only brings it to the middle, judged by what stood in the middle when the press began (its focus moves the row before the click); a keyboard's or a reader's click (no pointer) acts. True: the press was only that. */
   const onlyCenters = (e: { readonly detail: number }, key: string): boolean => {
     if (main || e.detail === 0) return false;
@@ -385,10 +484,36 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     await onOpened?.();
     if (given === undefined) await own.reload();
   };
+  /* Let every chip go and stand on the first card, past the sealed packs that come back before it. */
+  const showEvery = () => {
+    flushSync(() => setFilter(NO_HAND_FILTER));
+    list.current?.querySelector<HTMLElement>('li.kb-hand-card:not([data-kb-pack]) > button')?.focus(main ? undefined : { preventScroll: true });
+  };
   /* The reveal closed: read the rows again, then focus the first place (the pack that held it is gone). */
   const closeReveal = () => {
     setOpened(null);
     void settleRows().then(() => setTimeout(() => list.current?.querySelector<HTMLElement>('li.kb-hand-card > button')?.focus({ preventScroll: true }), 0));
+  };
+  const strip = useRef<HTMLDivElement>(null);
+  const stripButtons = () => [...(strip.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+  /* Tab from the end of the strip goes into what is drawn under it, and from its start to the far end of that. */
+  const onStripKeys = (e: KeyboardEvent) => {
+    if (!main || e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const buttons = stripButtons();
+    if (e.target !== buttons.at(e.shiftKey ? 0 : -1)) return;
+    const under = [...(list.current?.querySelectorAll<HTMLButtonElement>('li.kb-hand-card > button') ?? none.current?.querySelectorAll('button') ?? [])];
+    const to = under.at(e.shiftKey ? -1 : 0);
+    if (!to) return;
+    e.preventDefault();
+    to.focus();
+  };
+  /* `Show every card` stands where the cards would, so Tab goes from it round the strip. */
+  const onNoneKeys = (e: KeyboardEvent) => {
+    if (!main || e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const to = stripButtons().at(e.shiftKey ? -1 : 0);
+    if (!to) return;
+    e.preventDefault();
+    to.focus();
   };
   const onKeys = (e: KeyboardEvent<HTMLUListElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -404,6 +529,13 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
       : main && e.key === 'Tab' && e.shiftKey && at === 0 ? buttons.length - 1
       : -1;
     if (to < 0) return;
+    /* Past either end of the cards Tab goes to the strip, where one stands. */
+    if (main && e.key === 'Tab' && stripped) {
+      e.preventDefault();
+      const chipButtons = stripButtons();
+      chipButtons.at(e.shiftKey ? -1 : 0)?.focus();
+      return;
+    }
     e.preventDefault();
     /* On the phone `center()` scrolls the row; on the Main board the browser brings an off-screen card into view. */
     if (main) buttons[to]!.focus(); else buttons[to]!.focus({ preventScroll: true });
@@ -416,13 +548,23 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3 L13 13 M13 3 L3 13" /></svg>
         </GlassButton>
       </div>
-      {shown === 0 ? (
+      {stripped && <FilterStrip
+        main={main} open={open} stripRef={strip} chips={chips} filter={pruned} onFilter={setFilter} onKeys={onStripKeys}
+        arcTop={wholeTop} shown={narrowed ? drawn.length : null} total={arc.length} hidden={narrowed ? sealed.length : 0}
+      />}
+      {arc.length === 0 && sealed.length === 0 ? (
         <Pane as="p" solid cut="none" live={open} className="kb-hand-empty">No postcards in your hand. The Vending Machine sells them.</Pane>
+      ) : nothing ? (
+        <Pane ref={none} solid cut="none" live={open} className="kb-hand-empty kb-hand-none" onKeyDown={onNoneKeys} {...keepFocus}>
+          <p>No card in your hand matches.</p>
+          <GlassButton size="s" onClick={showEvery}>Show every card</GlassButton>
+        </Pane>
       ) : (
         <ul
           className="kb-hand-cards"
           ref={list}
           onKeyDown={onKeys}
+          {...keepFocus}
           style={main ? undefined : ({ '--kb-hand-step': `${SWIPE_STEP}px`, '--kb-hand-card': `${SIZES.phone}px` } as CSSProperties)}
           onScroll={main ? undefined : onScroll}
           onTouchStart={main ? undefined : onTouchStart}
@@ -430,7 +572,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
           onTouchEnd={main ? undefined : onTouchEnd}
           onTouchCancel={main ? undefined : onTouchEnd}
         >
-          {sealed.map((p, i) => {
+          {packs.map((p, i) => {
             const key = packKey(p);
             const slot = slots[i]!;
             const says = `${idBase}-${key}`;
@@ -472,7 +614,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
               </li>
             );
           })}
-          {arc.map(({ face, held: n }, i) => {
+          {drawn.map(({ face, held: n }, i) => {
             const slot = slots[np + i]!;
             const at = np + i;
             const isArmed = armed === face.key;

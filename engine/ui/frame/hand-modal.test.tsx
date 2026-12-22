@@ -50,7 +50,7 @@ const mine = (id: string, name: string): MyCharacter => ({
 let heldCards: readonly { card: string; held: number }[] = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }];
 afterEach(() => { heldCards = [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }]; });
 
-function setup(page = <p>page</p>) {
+function setup(page = <p>page</p>, moreCards: readonly unknown[] = []) {
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
@@ -76,6 +76,7 @@ function setup(page = <p>page</p>) {
       cards: [
         { key: 'whoops', name: 'Whoops!', alignment: 'salty', rarity: 'common', playPrice: () => 0 },
         { key: 'stick-around', name: 'Stick Around', alignment: 'sweet', rarity: 'common', playPrice: () => 0 },
+        ...moreCards,
       ],
       settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
@@ -889,5 +890,42 @@ describe('the hand on the Phone board', () => {
     expect(playing).toHaveTextContent('Playing · Stick Around');
     await userEvent.click(playing);
     expect(await handButton()).toBeInTheDocument();
+  });
+});
+
+/* A third card used another way, so the strip has a Type group as well as a Flavor one, and Sweet with that type matches nothing. */
+describe('the hand\'s chips and the HUD\'s focus', () => {
+  const holding = async (moreCards: readonly unknown[] = [{ key: 'keeper', name: 'Keeper', alignment: 'salty', rarity: 'common', play: 'use', playPrice: () => 0 }]) => {
+    heldCards = [{ card: 'whoops', held: 1 }, { card: 'stick-around', held: 1 }, { card: 'keeper', held: 1 }];
+    setup(<p>page</p>, moreCards);
+    return screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+  };
+  const chip = (name: string) => within(screen.getByRole('group', { name: 'Filter your hand' })).getByRole('button', { name });
+  const keys = () => [...document.querySelectorAll('li.kb-hand-card')].map((li) => li.getAttribute('data-kb-card'));
+
+  test.each(['Main', 'phone'])('on the %s layout a hand that opens matching nothing gives Show every card the focus', async (layout) => {
+    if (layout === 'phone') phone();
+    const button = await holding();
+    await userEvent.click(button);
+    await userEvent.click(chip('Sweet'));
+    const types = within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button');
+    await userEvent.click(types.at(-1)!);
+    expect(keys()).toEqual([]);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: /^Hand, 3 postcards/u }));
+    expect(screen.getByRole('button', { name: 'Show every card' })).toHaveFocus();
+  });
+
+  test('the armed card put back while a chip leaves it out takes the focus to the first card drawn', async () => {
+    const button = await holding();
+    await userEvent.click(button);
+    await userEvent.click(card(/^Whoops!/u));
+    await userEvent.click(screen.getByRole('button', { name: /^Hand, 3 postcards/u }));
+    await userEvent.click(chip('Sweet'));
+    expect(keys()).toContain('whoops');
+    card(/^Whoops!/u).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(keys()).toEqual(['stick-around']);
+    expect(card(STICK)).toHaveFocus();
   });
 });

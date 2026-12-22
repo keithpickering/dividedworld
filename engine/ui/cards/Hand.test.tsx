@@ -838,3 +838,138 @@ describe('a postcard button\'s name (Label in Name)', () => {
     expect(button.getAttribute('aria-label')!.replace(/[^\w ]/g, ' ').replace(/\s+/g, ' ')).toContain(shown.replace(/[^\w ]/g, ' ').replace(/\s+/g, ' '));
   });
 });
+
+describe('the hand\'s chips', () => {
+  const rec = (key: string, alignment: 'sweet' | 'salty', play: CardFace['play'], kind: string): CardFace => ({ ...face(key, `Card ${key}`, alignment), play, kind });
+  const a = rec('a', 'sweet', 'cast', 'Cast');
+  const d = rec('d', 'salty', 'cast', 'Cast');
+  const e = rec('e', 'salty', 'set', 'Set');
+  const f = rec('f', 'salty', 'use', 'Use');
+  const faces = [a, d, e, f];
+  const holding = faces.map((c) => ({ card: c.key, held: 1 }));
+  const sealed = (...n: readonly string[]) => n.map((pack) => ({ pack, kind: 'starter', at: '2026-12-01T00:00:00Z' }));
+  const chipHand = (props: Partial<Parameters<typeof Hand>[0]> = {}, held = holding) => hand(held, { faces, ...props });
+  const strip = () => screen.getByRole('group', { name: 'Filter your hand' });
+  const chip = (name: string) => within(strip()).getByRole('button', { name });
+  const press = async (...names: readonly string[]) => { for (const n of names) await userEvent.click(chip(n)); };
+  const drawn = () => [...document.querySelectorAll('li.kb-hand-card')].map((li) => li.getAttribute('data-kb-card'));
+  const cardButton = (key: string) => document.querySelector<HTMLElement>(`li[data-kb-card="${key}"] > button`)!;
+  const showEvery = () => screen.getByRole('button', { name: 'Show every card' });
+
+  test('on the Main board Tab goes from the last card to the strip, and Shift+Tab goes back, and from the first card to the strip\'s end', async () => {
+    chipHand();
+    const chips = within(strip()).getAllByRole('button');
+    cardButton('f').focus();
+    await userEvent.tab();
+    expect(chips[0]).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(cardButton('f')).toHaveFocus();
+    cardButton('a').focus();
+    await userEvent.tab({ shift: true });
+    expect(chips.at(-1)).toHaveFocus();
+    await userEvent.tab();
+    expect(cardButton('a')).toHaveFocus();
+  });
+
+  test('with nothing drawn Tab runs between the strip and Show every card, both ways, and stays in the hand', async () => {
+    chipHand();
+    await press('Sweet', 'Set');
+    const chips = within(strip()).getAllByRole('button');
+    chips.at(-1)!.focus();
+    await userEvent.tab();
+    expect(showEvery()).toHaveFocus();
+    await userEvent.tab();
+    expect(chips[0]).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(showEvery()).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(chips.at(-1)).toHaveFocus();
+  });
+
+  test('Show every card draws every card and focuses the first card, past a sealed pack', async () => {
+    chipHand({ sealed: sealed('p1') });
+    await press('Sweet', 'Set');
+    await userEvent.click(showEvery());
+    expect(drawn()).toEqual(['pack:p1', 'a', 'd', 'e', 'f']);
+    expect(cardButton('a')).toHaveFocus();
+  });
+
+  test('two sealed packs are set aside while a chip is pressed, and come back when it is let go', async () => {
+    chipHand({ sealed: sealed('p1', 'p2') });
+    await press('Salty');
+    expect(document.querySelectorAll('li[data-kb-pack]')).toHaveLength(0);
+    expect(screen.getByRole('status')).toHaveTextContent(/^3 of 4 shown · 2 sealed packs hidden$/u);
+    await press('Salty');
+    expect(document.querySelectorAll('li[data-kb-pack]')).toHaveLength(2);
+  });
+
+  test('the status is in the strip before any chip is pressed, and empty', () => {
+    chipHand();
+    expect(within(strip()).getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  test('the strip stands where the whole hand\'s arc puts it, whatever a chip leaves', async () => {
+    chipHand();
+    const at = () => strip().style.getPropertyValue('--kb-hand-arc-top');
+    const before = at();
+    expect(before).toMatch(/px$/u);
+    await press('Sweet');
+    expect(at()).toBe(before);
+  });
+
+  test('the card that holds the focus leaving the hand gives the focus to the first card drawn', async () => {
+    let set!: (armed: string | null) => void;
+    const Host = () => {
+      const [armed, setArmed] = useState<string | null>('a');
+      set = setArmed;
+      return <div role="region" aria-label="Your hand"><Hand held={holding} faces={faces} armed={armed} vendingHref="/vending" onClose={() => {}} /></div>;
+    };
+    renderIn(buildWorld(), <Host />);
+    await press('Salty');
+    cardButton('a').focus();
+    act(() => set(null));
+    expect(drawn()).toEqual(['d', 'e', 'f']);
+    expect(cardButton('d')).toHaveFocus();
+  });
+
+  describe('on the Phone board', () => {
+    const scrollTo = vi.fn();
+    beforeEach(() => {
+      scrollTo.mockClear();
+      (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo = scrollTo;
+      phone();
+    });
+    afterEach(() => { delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo; });
+    const behaviors = () => scrollTo.mock.calls.map((c) => (c[0] as { behavior: string }).behavior);
+    let restore: () => void;
+    beforeEach(() => { restore = stubLayout(104); });
+    afterEach(() => restore());
+
+    test.each([[false, 'smooth'], [true, 'instant']] as const)('a chip brings the first drawn card to the middle (instant: %s, %s)', async (instant, behavior) => {
+      chipHand({ instant });
+      scrollTo.mockClear();
+      await press('Salty');
+      expect(document.querySelector('ul.kb-hand-cards li[data-kb-card="d"]')).toBeInTheDocument();
+      /* The first drawn card of the narrowed row is at its start. */
+      expect(behaviors().at(-1)).toBe(behavior);
+      expect(scrollTo.mock.calls.at(-1)![0]).toMatchObject({ left: 0 });
+    });
+
+    test('the opening card stays the one brought to the middle as the hand opens with a chip on', async () => {
+      let set!: (open: boolean) => void;
+      const Host = () => {
+        const [open, setOpen] = useState(true);
+        set = setOpen;
+        return <div role="region" aria-label="Your hand"><Hand held={holding} faces={faces} opening="e" open={open} vendingHref="/vending" onClose={() => {}} /></div>;
+      };
+      renderIn(buildWorld(), <Host />);
+      await press('Salty');
+      act(() => set(false));
+      scrollTo.mockClear();
+      act(() => set(true));
+      /* e is the second card of d, e, f: 66px along, the row 104 wide, the card 104 wide. */
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo.mock.calls[0]![0]).toMatchObject({ left: 66, behavior: 'instant' });
+    });
+  });
+});
