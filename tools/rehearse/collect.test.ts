@@ -1,7 +1,7 @@
 // The collector's two pure joins: a call to the Act it produced, and a ledger row to the call that made it. No database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MEETING_PARTS } from "../../engine/system/meeting.ts";
+import { MEETING_PARTS, partSchema, successorSchema, type MeetingPartKey } from "../../engine/system/meeting.ts";
 import { meetingParts, pairLedger, takeCall } from "./collect.ts";
 import type { KeptCall } from "./models.ts";
 
@@ -50,10 +50,9 @@ test("a row far from every call in its key is unmatched", () => {
   assert.equal(r.unmatched.length, 1);
 });
 
-// A meeting's parts come from its record; each takes the kept call that asked for it, matched on the ask the call's last message ends with.
-const asks = Object.fromEntries(MEETING_PARTS.map((p) => [p.key, p.ask]));
-const meetingCall = (key: string, at: number, over: Partial<KeptCall> = {}): KeptCall =>
-  kept("meeting", null, at, { request: { system: `SYS-${key}`, messages: [{ role: "user", content: "earlier" }, { role: "user", content: `Context. ${asks[key]}` }], meeting: 1 } as unknown as KeptCall["request"], value: { answered: key }, ...over });
+// A meeting's parts come from its record; each takes the kept call that asked for it, matched on the schema the call's request asked.
+const meetingCall = (key: MeetingPartKey | "successor", at: number, over: Partial<KeptCall> = {}): KeptCall =>
+  kept("meeting", null, at, { request: { system: `SYS-${key}`, messages: [{ role: "user", content: "Context." }], schema: key === "successor" ? successorSchema() : partSchema(key), meeting: 1 } as unknown as KeptCall["request"], value: { answered: key }, ...over });
 
 test("a part the call was not kept for shows its own error, and the other parts keep their own calls", () => {
   const staff = meetingCall("staff", 2000);
@@ -89,4 +88,17 @@ test("every ok part takes its own call, whatever order the calls come in", () =>
   const parts = meetingParts(record, calls);
   assert.deepEqual(parts.map((p) => p.sent?.system), ["SYS-moves", "SYS-bundle", "SYS-staff", "SYS-self"]);
   assert.deepEqual(parts.map((p) => p.answer), [{ answered: "moves" }, { answered: "bundle" }, { answered: "staff" }, { answered: "self" }]);
+});
+
+test("a skipped bundle takes no call and shows no error, and the turns after it keep their own", () => {
+  const record = { parts: [{ part: "moves", outcome: "ok" }, { part: "bundle", outcome: "skipped", left: 1 }, { part: "staff", outcome: "ok" }] };
+  const parts = meetingParts(record, [meetingCall("moves", 1000), meetingCall("bundle", 1500), meetingCall("staff", 2000)]);
+  assert.deepEqual(parts.map((p) => p.sent?.system ?? null), ["SYS-moves", null, "SYS-staff"]);
+  assert.deepEqual([parts[1]!.outcome, parts[1]!.error, parts[1]!.answer, parts[1]!.replayed], ["skipped", null, null, null]);
+});
+
+test("a successor turn takes the call that asked for the successor alone, not one that asked for the bundle", () => {
+  const record = { parts: [{ part: "successor", outcome: "ok" }] };
+  const parts = meetingParts(record, [meetingCall("bundle", 1000), meetingCall("successor", 2000)]);
+  assert.equal(parts[0]!.sent?.system, "SYS-successor");
 });

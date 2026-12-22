@@ -11,7 +11,8 @@ const dividedWorld: WorldInstance = placeholderWorld(realInstance);
 import { AnswerRejected, LedgerWriteFailed, SchemaRefused } from '../_shared/models/index.ts';
 import { TransportFailure } from '../_shared/models/transport.ts';
 import { DIGEST_PARTS } from '../../../engine/system/digest.ts';
-import { MEETING_PARTS, movesAsk, partAsk, partRule, partSchema, type MeetingPartKey } from '../../../engine/system/meeting.ts';
+import { partOf as fakePartOf } from '../../tests/e2e/meeting-fake.ts';
+import { MEETING_PARTS, SUCCESSOR_RULE, movesAsk, partAsk, partRule, partSchema, successorSchema, type MeetingPartKey } from '../../../engine/system/meeting.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance, ServerContent } from '../../../engine/rules/types.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
@@ -2098,4 +2099,116 @@ test('the Boss\'s own bundle is sent with its place and its parts with none', as
   const bundle = d.state.applied[0]!.payload.bundles[0];
   assert.equal(bundle.place, HOT);
   assert.ok(!('place' in bundle.parts[0]), JSON.stringify(bundle.parts[0]));
+});
+
+/* ---------------------------------------------------------------- the bundle's turn, and when it is skipped ---- */
+
+const successorTurn = (r: ChatRequest) => Object.keys((r.schema as any).properties).join() === 'successor';
+const turnOf = (r: ChatRequest) => (successorTurn(r) ? 'successor' : partOf(r));
+/** A model that answers `moves` renames in the moves call (or fails it) and names a successor in the turn that may; `successorReply` replaces the successor-only turn's answer. */
+const movesModel = (moves: number | Error, successorReply?: Error) => {
+  const successor = { boss: OTHER_BOSS, why: 'Time for a change.' };
+  const whole = answer(Array.from({ length: moves instanceof Error ? 0 : moves }, (_, i) => rename(i)), { successor });
+  return fakeModels((r: ChatRequest) => {
+    if (successorTurn(r)) return successorReply ?? { successor };
+    return partOf(r) === 'moves' && moves instanceof Error ? moves : perPart(whole)(r);
+  });
+};
+const meetWith = async (bank: number, moves: number | Error, last: boolean, successorReply?: Error) => {
+  const d = fakeDb({ bank, endsIn: last ? 3 * DAY : 60 * DAY });
+  const m = movesModel(moves, successorReply);
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'ok', JSON.stringify(out));
+  const payload = d.state.applied[0]!.payload;
+  return { out, chats: m.chats, payload, parts: payload.record.parts as { part: string; outcome: string; left?: number; error?: string }[] };
+};
+
+for (const [name, bank, moves, last, calls, second] of [
+  ['a bank of 5.9 with one move runs the bundle turn', 5.9, 1, false, ['moves', 'bundle', 'staff', 'self'], { part: 'bundle', outcome: 'ok' }],
+  ['a bank of 3.86 with two moves leaves one, and the bundle turn is skipped', 3.86, 2, false, ['moves', 'staff', 'self'], { part: 'bundle', outcome: 'skipped', left: 1 }],
+  ['a bank of 1.5 with no move is offered no bundle, and the turn is skipped', 1.5, 0, false, ['moves', 'staff', 'self'], { part: 'bundle', outcome: 'skipped', left: 1 }],
+  ['a bank of 1.5 in the last week asks for the successor alone', 1.5, 0, true, ['moves', 'successor', 'staff', 'self'], { part: 'successor', outcome: 'ok' }],
+  ['a failed moves call answered no moves, so a bank of 5.9 runs the bundle turn', 5.9, new Error('upstream 500'), false, ['moves', 'bundle', 'staff', 'self'], { part: 'bundle', outcome: 'ok' }],
+] as const) {
+  test(name, async () => {
+    const { chats, parts } = await meetWith(bank, moves, last);
+    assert.deepEqual(chats.map(turnOf), calls);
+    assert.deepEqual(parts[1], second);
+    assert.equal(parts.length, 4);
+    const turn = second.outcome === 'skipped' ? 'none' : second.part;
+    for (const [c, key] of [[chats.at(-2)!, 'staff'], [chats.at(-1)!, 'self']] as const) {
+      assert.equal(c.messages.at(-1)!.content, partAsk(key, { successor: last, bundle: turn === 'bundle' }));
+    }
+    assert.equal(chats.at(-2)!.messages.length, turn === 'none' ? 3 : 5, 'no message stands for a skipped turn');
+  });
+}
+
+test('the successor-only turn has its own schema, rule, token cap and ask, and its answer is queued', async () => {
+  const { chats, payload } = await meetWith(1.5, 0, true);
+  const c = chats[1]!;
+  assert.deepEqual(c.schema, successorSchema());
+  assert.deepEqual(c.rules, SUCCESSOR_RULE);
+  assert.equal(c.maxTokens, 1000);
+  assert.equal(c.messages.at(-1)!.content, partAsk('bundle', { successor: true, bundle: false }));
+  assert.deepEqual(payload.successor, { boss: OTHER_BOSS, why: 'Time for a change.' });
+});
+
+test('a successor-only turn whose answer is rejected is recorded rejected with its error, and the later turns still run', async () => {
+  const { chats, parts, payload } = await meetWith(1.5, 0, true, new AnswerRejected('the answer failed required at successor', 'required'));
+  assert.deepEqual(parts[1], { part: 'successor', outcome: 'rejected', error: 'the answer failed required at successor' });
+  assert.deepEqual(chats.map(turnOf), ['moves', 'successor', 'staff', 'self']);
+  assert.deepEqual(chats[2]!.messages[3], { role: 'assistant', content: '(this part was not kept: the answer failed required at successor)' });
+  assert.equal(payload.successor, null);
+});
+
+test('a setting of at most one part offers no bundle, whatever the bank holds', async () => {
+  const d = fakeDb({ bank: 5 });
+  const m = movesModel(0);
+  const single: Instance = { ...quiet, settings: { ...quiet.settings, bundleMostParts: 1 } };
+  await run(d.db, m.models, single, SLOT, clock, noFeeds);
+  assert.deepEqual(m.chats.map(turnOf), ['moves', 'staff', 'self']);
+  assert.deepEqual(d.state.applied[0]!.payload.record.parts[1], { part: 'bundle', outcome: 'skipped', left: 5 });
+});
+
+test('a skipped turn is not a part kept: a meeting whose every call fails closes failed beside it', async () => {
+  const d = fakeDb({ bank: 1.5 });
+  const m = fakeModels(() => new Error('upstream 500'));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.status, 'failed', JSON.stringify(out));
+  assert.equal(d.count('apply_meeting'), 0);
+  assert.deepEqual(d.state.failed[0]!.record.parts.map((p: any) => [p.part, p.outcome]), [['moves', 'failed'], ['bundle', 'skipped'], ['staff', 'failed'], ['self', 'failed']]);
+});
+
+test('an infrastructure error in the successor-only turn closes the meeting with that turn named successor', async () => {
+  const d = fakeDb({ bank: 1.5, endsIn: 3 * DAY });
+  const m = movesModel(0, new LedgerWriteFailed('the ledger is down'));
+  await assert.rejects(run(d.db, m.models, quiet, SLOT, clock, noFeeds), /ledger is down/);
+  assert.deepEqual(d.state.failed[0]!.record.parts, [{ part: 'moves', outcome: 'ok' }, { part: 'successor', outcome: 'failed', error: 'the ledger is down' }]);
+});
+
+test('the e2e files\' fake model reads which part each turn asks for, with a bundle, without one, and for the successor alone', async () => {
+  for (const [bank, last, want] of [
+    [5.9, false, ['moves', 'bundle', 'staff', 'self']],
+    [5.9, true, ['moves', 'bundle', 'staff', 'self']],
+    [1.5, false, ['moves', 'staff', 'self']],
+    [1.5, true, ['moves', 'bundle', 'staff', 'self']],
+  ] as const) {
+    const { chats } = await meetWith(bank, 0, last);
+    assert.deepEqual(chats.map((c) => fakePartOf({ system: c.system, messages: [...c.messages] })), want, `a bank of ${bank}${last ? ' in the last week' : ''}`);
+  }
+});
+
+test('the bundle\'s turn reads the bank the Boss was told, with what the Mods did not spend', async () => {
+  // Bank 1.5 + 2 unspent = 3.5: no move leaves three, which pays for a bundle; two moves leave one, which does not.
+  for (const [moves, calls, second] of [
+    [0, ['moves', 'bundle', 'staff', 'self'], { part: 'bundle', outcome: 'ok' }],
+    [2, ['moves', 'staff', 'self'], { part: 'bundle', outcome: 'skipped', left: 1 }],
+  ] as const) {
+    const d = fakeDb(modWorld({ bank: 1.5 }));
+    const m = movesModel(moves);
+    const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+    assert.equal(out.status, 'ok', JSON.stringify(out));
+    assert.deepEqual(m.chats.map(turnOf), calls);
+    assert.deepEqual(d.state.applied[0]!.payload.record.parts[1], second);
+  }
 });

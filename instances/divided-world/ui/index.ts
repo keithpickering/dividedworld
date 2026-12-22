@@ -338,7 +338,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. */
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. coolguy2003's are owed (#2267). */
   staffAvatars: Object.freeze({
     fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
     ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),

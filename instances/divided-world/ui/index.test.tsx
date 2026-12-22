@@ -1230,9 +1230,12 @@ describe('Divided World\'s staff pictures', () => {
     expect(instanceUi.staffAvatars?.['fangame']?.square).toMatch(/fangame-square.*\.webp|^data:image\/webp/u);
     expect(instanceUi.staffAvatars?.['fangame']?.portrait).toMatch(/fangame-portrait.*\.webp|^data:image\/webp/u);
   });
-  test('every persona in the roster has both pictures', () => {
-    const missing = roster.filter((key) => instanceUi.staffAvatars?.[key]?.square === undefined || instanceUi.staffAvatars?.[key]?.portrait === undefined);
-    expect(missing).toEqual([]);
+  test('every persona in the roster has both pictures, but those whose pictures are owed', () => {
+    // coolguy2003's pictures are owed (#2267): the owner let him ship without them (#2253), and the board draws him as any character with no avatar (engine/ui/data/staff-faces.ts).
+    const owed = ['coolguy'];
+    const faces = (key: string) => instanceUi.staffAvatars?.[key];
+    expect(roster.filter((key) => faces(key) === undefined), 'the personas with no pictures are the ones owed').toEqual(owed);
+    expect(roster.filter((key) => faces(key) !== undefined && (faces(key)!.square === undefined || faces(key)!.portrait === undefined)), 'no persona has one picture of the two').toEqual([]);
   });
 });
 
