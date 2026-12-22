@@ -153,7 +153,7 @@ async function openStory(page: Page, id: string) {
  * FRAMED_MS is 300): a frame the page settles into late (the HUD's inset measured, a face loaded) starts the entrance after `settled` has passed, and its Debut tag read mid-way is text at a
  * half opacity. A moment's play lands the same way (Landing.tsx, LANDING_FRAMED_MS): its card is thrown at the post once the post is framed, and rests between its parts long enough for `settled`
  * to pass with the card still up, so axe read the words of a card in flight (#2250). So the bands' phases and the landings are read twice, longer apart than the wait before one begins: a read is
- * trusted once no band is playing, no card is landing and nothing has changed since the first.
+ * trusted once no band is playing, no card is landing at either read and no band has changed phase since the first.
  */
 async function bandsAndLandingsAtRest(page: Page) {
   const read = () => page.evaluate(() => ({
