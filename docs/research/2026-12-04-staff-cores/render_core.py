@@ -14,9 +14,9 @@ P = {
     # Cool cyan-green; a thin ring around a black center, like an inspection scope.
     'quality-control': dict(color=(0.04, 1.0, 0.55), iris='ring', cam=(-1.1, -4.95, 0.9), roll=-3.0, seed=11,
                             back=(0.010, 0.032, 0.036), glow=(-0.3, 0.2)),
-    # Hot pink, in the owner's baseball cap and a pair of sunglasses: his idea of looking human.
-    'coolguy': dict(color=(1.0, 0.045, 0.30), iris='solid', cam=(1.2, -4.95, 0.7), roll=2.0, seed=23,
-                    back=(0.050, 0.012, 0.040), glow=(0.3, 0.2), look=(-0.12, 0.0, 0.20), lens=(53, 39), dressed=True),
+    # Hot pink, in the owner's baseball cap and round sunglasses: his idea of looking human (after Bob the Ball).
+    'coolguy': dict(color=(1.0, 0.045, 0.30), iris='solid', cam=(0.85, -4.95, 0.45), roll=2.0, seed=23,
+                    back=(0.050, 0.012, 0.040), glow=(0.3, 0.2), look=(0.0, 0.0, 0.17), lens=(60, 46), dressed=True),
 }[PERSONA]
 COLOR = (*P['color'], 1.0)
 
@@ -223,10 +223,10 @@ if P.get('dressed'):
     for o in dst.objects:
         sc.collection.objects.link(o)
         o.parent = root
-    # The cap's brim faces +X in its own file and the core's eye faces -Y. It sits high and a little crooked.
-    root.scale = (1.16, 1.16, 0.974)
-    root.location = (0.0, 0.05, 1.13)
-    root.rotation_euler = (math.radians(-8), math.radians(-3), math.radians(-114))
+    # The cap's brim faces +X in its own file and the core's eye faces -Y. It faces forward and sits level, clear of the shell all round.
+    root.scale = (0.96, 0.96, 0.864)
+    root.location = (0.0, 0.02, 1.18)
+    root.rotation_euler = (0, 0, math.radians(-90))
     # The red twill turned to the gear's blue (ui/gear/baseball-cap-blue/rig.json).
     hue = 220 / 360
     for m in {m for o in dst.objects for m in o.data.materials}:
@@ -236,25 +236,43 @@ if P.get('dressed'):
                     h, sat, val = colorsys.rgb_to_hsv(*e.color[:3])
                     e.color = (*colorsys.hsv_to_rgb((h + hue) % 1, sat, 1 - (1 - val) * (1 - 0.05)), 1)
 
-    # He has one eye, so the shades are slid down his front and he looks over the top of them.
-    CZ = -0.44
+    # A white front panel between blue sides; the brim stays blue.
+    top = max(v.co.z for v in dst.objects[0].data.vertices)
+    for m in {m for o in dst.objects for m in o.data.materials}:
+        nt = m.node_tree
+        bs = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+        old = bs.inputs['Base Color'].links[0].from_socket
+        tc = nt.nodes.new('ShaderNodeTexCoord'); sp = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(tc.outputs['Object'], sp.inputs[0])
+        def mth(op, a, b=None, c=None):
+            q = nt.nodes.new('ShaderNodeMath'); q.operation = op
+            for i, x in enumerate((a, b, c)):
+                if x is None: continue
+                if hasattr(x, 'is_output'): nt.links.new(x, q.inputs[i])
+                else: q.inputs[i].default_value = x
+            return q.outputs[0]
+        x, y, z = sp.outputs[:3]
+        z = mth('SUBTRACT', z, top - 0.168)
+        front = mth('GREATER_THAN', x, mth('MULTIPLY_ADD', mth('ABSOLUTE', y), 1.0, 0.05))
+        rad = mth('SQRT', mth('ADD', mth('POWER', x, 2.0), mth('POWER', y, 2.0)))
+        dome = mth('LESS_THAN', rad, mth('MULTIPLY_ADD', z, -0.25, 0.8))
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'
+        nt.links.new(mth('MULTIPLY', front, dome), mx.inputs['Factor'])
+        nt.links.new(old, mx.inputs[6]); mx.inputs[7].default_value = (0.80, 0.80, 0.78, 1)
+        nt.links.new(mx.outputs[2], bs.inputs['Base Color'])
+    # Worn at eye height, where the bridge and the lenses hide all but a little of his one eye.
+    CZ = 0.0
     FRONT = 0.97
     KS = 0.86      # the shades' size, across and up
 
     def outline(side, grow, n=64):
-        """A wayfarer lens: wide at the top, rounder below, its outer top corner lifted. Points in the glasses' own x and z."""
+        """A round lens, in the glasses' own x and z."""
         pts = []
         for i in range(n):
             t = 2 * math.pi * i / n
             c, d = math.cos(t), math.sin(t)
-            k = 2 / 3.4
-            x = math.copysign(abs(c) ** k, c)
-            z = math.copysign(abs(d) ** k, d)
-            w = 0.300 * (1 + 0.10 * z)
-            h = 0.205
-            px = x * (w + grow)
-            pz = z * (h + grow) + 0.035 * (x + 1) * (z > 0) * z
-            pts.append((side * (0.385 + px), pz))
+            rad = 0.275 + grow * 0.45
+            pts.append((side * (0.385 + c * rad), d * rad))
         return pts
 
     def bend(x, z, off=0.0):
@@ -296,9 +314,9 @@ if P.get('dressed'):
     g = G(tint)
     out = g.new('ShaderNodeOutputMaterial')
     see = g.new('ShaderNodeBsdfTransparent')
-    see.inputs[0].default_value = (0.055, 0.05, 0.06, 1)
+    see.inputs[0].default_value = (0.010, 0.008, 0.010, 1)
     gloss = g.new('ShaderNodeBsdfGlossy')
-    gloss.inputs['Color'].default_value = (0.95, 0.92, 1.0, 1)
+    gloss.inputs['Color'].default_value = (0.34, 0.32, 0.36, 1)
     gloss.inputs['Roughness'].default_value = 0.10
     fres = g.new('ShaderNodeFresnel')
     fres.inputs['IOR'].default_value = 1.75
@@ -332,13 +350,13 @@ if P.get('dressed'):
         cu = bpy.data.curves.new('arm', 'CURVE')
         cu.dimensions = '3D'
         sp = cu.splines.new('BEZIER')
-        path = [(side * 0.735, -(FRONT) + 0.50 * 0.735 ** 2, CZ + 0.13), (side * 0.915 / KS, -0.26, CZ + 0.17), (side * 0.93 / KS, 0.35, CZ + 0.20)]
+        path = [(side * 0.685, -FRONT + 0.50 * 0.685 ** 2, CZ + 0.05), (side * 0.915 / KS, -0.26, CZ + 0.09), (side * 0.93 / KS, 0.35, CZ + 0.12)]
         sp.bezier_points.add(len(path) - 1)
         for bp, co in zip(sp.bezier_points, path):
             bp.co = co
             bp.handle_left_type = bp.handle_right_type = 'AUTO'
-        cu.extrude = 0.045
-        cu.bevel_depth = 0.022
+        cu.extrude = 0.020
+        cu.bevel_depth = 0.018
         cu.bevel_resolution = 4
         cu.materials.append(plastic)
         arm = bpy.data.objects.new('arm', cu)
@@ -356,13 +374,35 @@ if P.get('dressed'):
             f += [(a + q, a + (q + 1) % 4, c + (q + 1) % 4, c + q) for q in range(4)]
     f += [(0, 1, 2, 3), (4 * m, 4 * m + 1, 4 * m + 2, 4 * m + 3)]
     parts.append(mesh('bridge', v, f, plastic, 0.012))
-    # Worn a little crooked, the other way from the cap.
+    # Worn a little crooked.
     hold = bpy.data.objects.new('shades', None)
     hold.rotation_euler = (0, math.radians(4), 0)
     hold.scale = (KS, 1, KS)
     sc.collection.objects.link(hold)
     for o in parts:
         o.parent = hold
+
+if P.get('dressed'):
+    # The shell may not show through the cap: outward from each shell point the cap covers, the cap must be the farther surface.
+    from mathutils.bvhtree import BVHTree
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    cap = next(o for o in dst.objects if o.name.startswith('hat'))
+    ce = cap.evaluated_get(dg); cm = ce.to_mesh()
+    W = [cap.matrix_world @ v.co for v in cm.vertices]
+    tree = BVHTree.FromPolygons(W, [tuple(p.vertices) for p in cm.polygons])
+    poke = 0; near = 9
+    for n in ('Sphere', 'Sphere.002'):
+        e = bpy.data.objects[n].evaluated_get(dg); me = e.to_mesh()
+        for v in me.vertices:
+            d = v.co.normalized()
+            hit = tree.ray_cast(Vector((0, 0, 0)), d)
+            if hit[0] is None: continue
+            gap = hit[3] - v.co.length
+            near = min(near, gap); poke += gap < 0.004
+    print('shell points through the cap:', poke, 'closest gap %.3f' % near)
+    if poke:
+        sys.exit('the shell shows through the cap: raise it, widen it or level it')
 
 # ---------- Lights ----------
 key = bpy.data.objects['Light']
@@ -390,14 +430,32 @@ fill.rotation_euler = (Vector((0, 0, 0)) - fill.location).to_track_quat('-Z', 'Y
 # The iris spills its own color into the socket.
 bpy.ops.object.light_add(type='POINT', location=(0.0, -0.62, 0.0))
 spill = bpy.context.object
+if P.get('dressed'):
+    # Behind the shades: it lights the shell and the backs of the frames, so the glow leaks out round them.
+    spill.location = (0.0, -0.9, 0.0)
+    spill.visible_camera = spill.visible_glossy = spill.visible_transmission = False
 spill.data.color = P['color']
-spill.data.energy = 4.0 if P['iris'] == 'solid' else 2.5
+spill.data.energy = 18 if P.get('dressed') else 4.0 if P['iris'] == 'solid' else 2.5
 spill.data.shadow_soft_size = 0.12
 # It lights the socket walls only: on the LCD's glass it would show as a lit disc and fill the iris.
 shells = bpy.data.collections.new('SpillReceivers')
 for n in ('Sphere', 'Sphere.002'):
     shells.objects.link(bpy.data.objects[n])
+if P.get('dressed'):
+    for o in parts:
+        if 'lens' not in o.name:
+            shells.objects.link(o)
 spill.light_linking.receiver_collection = shells
+if P.get('dressed'):
+    # The eye's light, bounced off the backs of the lenses onto the shell: a faint glow behind each, so it shows round the frames.
+    for side in (-1, 1):
+        bpy.ops.object.light_add(type='POINT', location=(side * 0.35, -0.88, CZ))
+        leak = bpy.context.object
+        leak.data.color = P['color']
+        leak.data.energy = 170
+        leak.data.shadow_soft_size = 0.10
+        leak.visible_camera = leak.visible_glossy = leak.visible_transmission = False
+        leak.light_linking.receiver_collection = shells
 
 # ---------- World and backdrop: a dark room with a haze of the core's own color ----------
 w = bpy.data.worlds['World']
