@@ -10,7 +10,8 @@
  *      session it does not take is a 401.
  *   2. From here the appeal is paid, and it is either ruled on or refunded. The staff member the database names hears it (the Mod that filed an infraction; the Boss for a ban;
  *      if the filer has left, the Mod on the board's beat, or the Boss): its one light-tier call (duty `appeal`, with `staff` set so it is a ledger row) is told the punishment, the
- *      post, the thread, the board's premise, the rules in force, the appellant's public name and plea, and the persona's `persuadedBy`. Nothing about who owns anything.
+ *      post, the thread, the board's premise, the rules in force, the appellant's public name and plea, and the persona's `persuadedBy`. Nothing about who owns anything. A ban
+ *      a card's play laid (0508) is about no post and no rule: it is told the card, the other side's public name and both sums in their place, and no thread is read.
  *   3. The answer is repaired (repairAppeal): a verdict that is none of the four cannot be repaired without inventing one, a line is cut to 280. The call's record is kept
  *      (`record_staff_call`, cause the appeal), then `close_appeal` writes the ruling and its effect. **The model's words are only ever a pick from the list**: how much a
  *      reduction or an increase is, and what an overturned ban does, are the database's, bounded there; no amount, move or days in the answer is read.
@@ -19,7 +20,7 @@
  *      appeal Act stays, with no ruling, and the punishment can be appealed again. An appeal whose function died before it could refund is refunded by the filing run
  *      (`refund_stale_appeals`), so no player is left out of pocket.
  *
- * Nothing private reaches the model: the punishment, the post, the thread and the rules are public play, the board's premise is the game's, the plea and the appellant's name
+ * Nothing private reaches the model: the punishment (a play's match with it), the post, the thread and the rules are public play, the board's premise is the game's, the plea and the appellant's name
  * are a public Act's, and the hearer's order, memory, career and notes are a staff character's. No owner, class or reactor is read, and the appellant's character id is not even
  * told to the model.
  *
@@ -49,17 +50,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface Opened {
   readonly appeal: string;
   readonly punishment: string;
-  /** The post the punishment is about; null for a group move, which is about none. */
+  /** The post the punishment is about; null for a group move and for a play's ban, which are about none. */
   readonly post: string | null;
   readonly thread: string;
   /** Who hears it: the staff member the database names now. */
   readonly staff: string;
   readonly plea: string;
   readonly kind: 'infraction' | 'ban' | 'move';
-  /** An infraction or ban: its band, points and rule. A group move: the group by name, the board it bars (null: none), its length in days and end (null: none), and whether an apology ends it. */
+  /** An infraction or a ban from the bar: its band, points and rule. A play's ban (0508): the card's name, the other side's, both sums in hundredths from the appellant's side and whether they tied. A group move: the group by name, the board it bars (null: none), its length in days and end (null: none), and whether an apology ends it. */
   readonly details: {
-    readonly band?: string; readonly points?: number; readonly rule?: string; readonly filed_by: string; readonly days?: number | null; readonly until?: string | null;
+    readonly band?: string; readonly points?: number; readonly rule?: string; readonly filed_by?: string; readonly days?: number | null; readonly until?: string | null;
     readonly group?: string; readonly bars?: string | null; readonly apology?: boolean;
+    readonly card?: string; readonly against?: string; readonly amount?: number; readonly against_amount?: number; readonly tied?: boolean;
   };
   readonly board: { readonly id: string; readonly name: string; readonly premise: string };
   readonly appellant: { readonly id: string; readonly name: string };
@@ -133,16 +135,21 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   const standing = hearer.standing;
 
   const rules = await db.rpc<RuleLine[]>('rules_in_force', { board: opened.board.id });
-  // A group move is announced in the Announcements thread and is about no post: there is nothing there for the hearer to read.
+  // A group move is announced in the Announcements thread and a play's ban breaks no rule: each is about no post (`post` is null), so there is nothing there for the hearer to read.
   const heard = opened.post === null ? null : await judgedRead(db, settings, opened.thread, opened.staff, opened.post, readContext(tuned, Date.now()));
-  // A punishment of a post (an infraction or a ban) is never ruled on without the post read: nothing is judged, and the appeal is refunded as any appeal no one could hear is. A move is about no post.
-  if (opened.kind !== 'move' && !heard?.judged) throw new Error('the punished post cannot be read');
-  const fallback = instanceSet(settings);
   const d = opened.details;
+  // A play's ban is the one ban with a match in its details.
+  const duel = opened.kind === 'ban' && d.card !== undefined && d.against !== undefined && d.amount !== undefined && d.against_amount !== undefined
+    ? { card: d.card, against: d.against, own: d.amount, theirs: d.against_amount, tied: d.tied === true }
+    : undefined;
+  // A punishment of a post (an infraction or a ban from the bar) is never ruled on without the post read: nothing is judged, and the appeal is refunded as any appeal no one could hear is. A move and a play's ban are about no post.
+  if (opened.kind !== 'move' && !duel && !heard?.judged) throw new Error('the punished post cannot be read');
+  const fallback = instanceSet(settings);
   const punishment: AppealPunishment = {
     kind: opened.kind,
     ...(d.band !== undefined ? { band: d.band } : {}), ...(d.points !== undefined ? { points: d.points } : {}), ...(d.rule !== undefined ? { rule: d.rule } : {}),
     ...(d.days != null ? { days: d.days } : {}), ...(d.until != null ? { until: d.until } : {}),
+    ...(duel ? { duel } : {}),
     ...(opened.kind === 'move' ? { group: d.group ?? 'a group', ...(d.bars != null ? { bars: d.bars } : {}), apology: d.apology === true } : {}),
   };
   const frame = appealPrompt({

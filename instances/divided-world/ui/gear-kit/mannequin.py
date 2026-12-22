@@ -155,14 +155,16 @@ def _ellipsoid(verts, faces, center, radii, lat=16, lon=32):
         faces.append((south, start + (lat - 2) * lon + (j + 1) % lon, start + (lat - 2) * lon + j))
 
 
-def _neck_mesh(segments=64):
+def _neck_mesh(segments=256):
     r, x = NECK['radius'], NECK['x']
     verts = [(x + r * math.cos(2 * math.pi * j / segments), r * math.sin(2 * math.pi * j / segments), z)
              for z in (NECK['top'], NECK_BOTTOM_Z) for j in range(segments)]
     faces = [(j, segments + j, segments + (j + 1) % segments, (j + 1) % segments) for j in range(segments)]
-    faces.append(tuple(range(segments)))
-    faces.append(tuple(range(2 * segments - 1, segments - 1, -1)))
-    return verts, faces
+    # Many sides, so a normal is within a degree of straight out. The caps have their own corners, so smooth shading does
+    # not lean the sides' normals toward them.
+    faces.append(tuple(range(2 * segments, 3 * segments)))
+    faces.append(tuple(range(4 * segments - 1, 3 * segments - 1, -1)))
+    return verts + verts, faces
 
 
 def _object(name, verts, faces):
@@ -239,7 +241,8 @@ def made():
 
 
 def wearer(worn):
-    """A copy of the mannequin named `wearer`, placed as the head is: "head", or "neck" for the head and neck."""
+    """A copy of the mannequin named `wearer`, placed as the head is: "head", or "neck" for the head and neck, which casts no
+    shadow (the head would darken all that is worn under it)."""
     if worn not in ('head', 'neck'):
         raise ValueError(f'worn is "head" or "neck", not {worn!r}')
     made = build()
@@ -251,4 +254,6 @@ def wearer(worn):
         verts += nv
     ob = _object('wearer', verts, faces)
     ob.matrix_world = made.head.matrix_world.copy()
+    # The rig's light is overhead, and a portrait's own chin throws no shadow: neckwear is lit as every other item is.
+    ob.visible_shadow = worn != 'neck'
     return ob

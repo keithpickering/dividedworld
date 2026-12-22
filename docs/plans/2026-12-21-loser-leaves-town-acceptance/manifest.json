@@ -12,7 +12,7 @@
       "supabase/migrations/0507_play_bans.sql"
     ],
     "4": [
-      "supabase/migrations/0509_play_ban_appeals.sql",
+      "supabase/migrations/0508_play_ban_appeals.sql",
       "engine/system/judgment.ts"
     ],
     "5": [
@@ -87,13 +87,13 @@
     },
     {
       "source": "files/supabase/migrations/0509_play_ban_appeals.sql",
-      "target": "supabase/migrations/0509_play_ban_appeals.sql",
+      "target": "supabase/migrations/0508_play_ban_appeals.sql",
       "task": "4",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0509-play-ban-appeals.acceptance.sql",
-      "target": "supabase/tests/0509-play-ban-appeals.acceptance.sql",
+      "target": "supabase/tests/0508-play-ban-appeals.acceptance.sql",
       "task": "4",
       "kind": "test"
     },
