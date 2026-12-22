@@ -677,6 +677,8 @@ begin
   insert into admins (account) values (adm);
   insert into characters (name, staff, staff_kind, debuted_at) values ('Anonymous', 'anonymous', 'anonymous', now()) returning characters.id into stand;
   insert into character_profiles (character, title, signature) values (stand, 'Could be anyone.', '');
+  -- A's picture: its key names A as surely as A's name does, so an answer that shows the stand-in's name beside A's face shows A.
+  insert into character_profiles (character, avatar_square, square_frame) values (a, 'sq-sw-ann.webp', '{"x": 0, "y": 0, "w": 1, "h": 1}');
   insert into settings (key, value) values ('systemEnabled', 'true') on conflict (key) do update set value = 'true';
   perform pg_temp.hand(ann, 'swuse', 'swplain', 'swplain');
   perform pg_temp.hand(bob, 'swauthor', 'swauthor');
@@ -761,7 +763,7 @@ begin
         and (v #>> '{}') in (select y.id::text from acts y where y.target_act_id = on_post))
   $f$;
 
-  -- The probes, as R reads them. kind: `id` leaks if A's id or name is in the answer; `absent` if any veiled Act's id is; `absent_row` if one is a row of the answer (an object with that id); `present` if the stand-in's answer lacks P; `standname` if the stand-in is named.
+  -- The probes, as R reads them. kind: `id` leaks if A's id, name or avatar key is in the answer; `absent` if any veiled Act's id is; `absent_row` if one is a row of the answer (an object with that id); `present` if the stand-in's answer lacks P; `standname` if the stand-in is named.
   -- fires: whether the detector can go red on the unveiled fixture. pending: still leaks after the cast, and is another task's to close.
   create temp table probes (name text primary key, kind text not null, stmt text not null, fires boolean not null default true, pending boolean not null default false, as_admin boolean not null default false);
   insert into probes (name, kind, stmt, fires, pending) values
@@ -814,7 +816,7 @@ begin
   declare vs uuid[] := string_to_array(current_setting('sweep.veiled', true), ',')::uuid[]; v uuid;
   begin
     if res like 'refused %' then raise exception 'a probe was refused: %', res; end if;
-    if kind = 'id' then return res like '%' || current_setting('sweep.a') || '%' or res like '%Sw Ann%'; end if;
+    if kind = 'id' then return res like '%' || current_setting('sweep.a') || '%' or res like '%Sw Ann%' or res like '%sq-sw-ann.webp%'; end if;
     if kind = 'absent' then
       foreach v in array vs loop if res like '%' || v::text || '%' then return true; end if; end loop;
       return false;
@@ -853,6 +855,11 @@ begin
   if cardinality(missed) > 0 then
     raise exception 'the sweep''s detector found nothing before the cast in: %. A probe that cannot go red on the unveiled fixture proves nothing: fix the fixture or the probe, or mark it as one that carries no character (fires false).', missed;
   end if;
+
+  -- The avatar key's own detector: the name alone reddens the probes above, so each search that carries a face must show A's key here, or its absence after the cast would prove nothing.
+  for probe in select * from probes where name in ('search_posts', 'search_threads') loop
+    if pg_temp.read_as(ray, probe.stmt) not like '%sq-sw-ann.webp%' then raise exception '% does not show the author''s face before the cast, so the sweep cannot see one that leaks', probe.name; end if;
+  end loop;
 
   -- ---- The cast ----
   perform tests.become_service();
