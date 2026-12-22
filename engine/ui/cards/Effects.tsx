@@ -184,8 +184,9 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const owner = useOwnerOf();
   const author = writingCharacters.find((c) => c.id === owner(post)) ?? null;
   /* The totals a blind play withholds, judged as the reactions row judges them (`useTotalsWithheld`): an effect is given the post's counts only where the row shows them. */
-  const { withheld } = useTotalsWithheld(here.plays, owner(post));
-  const localKinds = useMemo(() => localKindsOf(here.plays, instance.cards), [here.plays, instance.cards]);
+  const landed = useMemo(() => drawnNow(here.plays, notYet), [here.plays, notYet]);
+  const { withheld } = useTotalsWithheld(landed, owner(post));
+  const localKinds = useMemo(() => localKindsOf(landed, instance.cards), [landed, instance.cards]);
   const staged = useStaged();
   /* The post's ink registry, one for all its effects (claims.ts). */
   const claims = useMemo(createClaims, []);

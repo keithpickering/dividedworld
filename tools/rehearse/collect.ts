@@ -109,6 +109,9 @@ export function meetingParts(record: unknown, calls: readonly KeptCall[]): LogMe
   });
 }
 
+/** Whether a filing (an infraction or a ban) came of a Mod's filing call: a ban that names a play (0507) was laid by a card, so it takes no call from an infraction beside it. */
+export const cameOfFiling = (payload: unknown): boolean => !(typeof payload === "object" && payload !== null && "play_act" in payload);
+
 export async function collect(ctx: RunContext): Promise<RehearsalLog> {
   const { conn, scenario, timeline, calls, jobs, dispatched, filler } = ctx;
   const day1 = timeline.day1;
@@ -203,7 +206,7 @@ export async function collect(ctx: RunContext): Promise<RehearsalLog> {
   }
   const filings = await conn.sql(`select ${ms("created_at")} as ms, kind, payload from acts where kind in ('infraction', 'ban') and ${range("created_at")} order by created_at, id`, params);
   for (const f of filings) {
-    const row: LogInfraction = { at: iso(f.ms), kind: String(f.kind), payload: f.payload, call: take("filing", null, Number(f.ms)) };
+    const row: LogInfraction = { at: iso(f.ms), kind: String(f.kind), payload: f.payload, call: cameOfFiling(f.payload) ? take("filing", null, Number(f.ms)) : null };
     put(Number(f.ms))?.infractions.push(row);
   }
   const patrols = await conn.sql(`select meeting, n, staff, ${ms("at")} as ms, ${ms("ran_at")} as ran, cardinality(sampled) as sampled, dropped, outcome from patrols where ${range("at")} order by id`, params);
