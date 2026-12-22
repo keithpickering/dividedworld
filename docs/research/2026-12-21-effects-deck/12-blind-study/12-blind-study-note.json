@@ -1,0 +1,98 @@
+{
+ "before": {
+  "counts": [
+   [
+    "laughing",
+    "3"
+   ],
+   [
+    "fire",
+    "1"
+   ],
+   [
+    "heart",
+    "2"
+   ]
+  ],
+  "line": null,
+  "mark": false
+ },
+ "play": "00000000-0000-4000-8000-00000000001c",
+ "hitAt": 2.333,
+ "after": {
+  "counts": [],
+  "line": "Reaction totals are hidden on this post until Dec 25, 6:33 AM.",
+  "mark": true
+ },
+ "id": "12-blind-study",
+ "seed": "12-blind-study",
+ "frames": 432,
+ "fps": 60,
+ "length": 7.2,
+ "peak": 0.6706,
+ "wall": 126.1,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: the post with its reaction totals",
+   "t": 2,
+   "file": ".runs/deck/stills/12-blind-study-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the beat: the card on the post, the label in",
+   "t": 2.583,
+   "file": ".runs/deck/stills/12-blind-study-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the totals withheld, and the line saying so",
+   "t": 4,
+   "file": ".runs/deck/stills/12-blind-study-3.png"
+  },
+  {
+   "n": 4,
+   "label": "end: settled",
+   "t": 7.2,
+   "file": ".runs/deck/stills/12-blind-study-4.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the totals show before the play ([[\"laughing\",\"3\"],[\"fire\",\"1\"],[\"heart\",\"2\"]]), with no line hiding them",
+   "ok": true,
+   "t": 2
+  },
+  {
+   "label": "the card hits the post: the landing's flood is opening (radius 298.755px)",
+   "ok": true,
+   "t": 2.333
+  },
+  {
+   "label": "the landing is over",
+   "ok": true,
+   "t": 3.2
+  },
+  {
+   "label": "totals-withheld: the row holds no kind and no number ([])",
+   "ok": true,
+   "t": 4
+  },
+  {
+   "label": "totals-withheld: the row says they are hidden (\"Reaction totals are hidden on this post until Dec 25, 6:33 AM.\"), and the post wears the card's mark",
+   "ok": true,
+   "t": 4
+  },
+  {
+   "label": "the label has gone before the last frame",
+   "ok": true,
+   "t": 7.2
+  },
+  {
+   "label": "the totals are still withheld at the end",
+   "ok": true,
+   "t": 7.2
+  }
+ ],
+ "errors": []
+}
