@@ -60,7 +60,7 @@
  "chair": "00000000-0000-4000-8000-000000000020",
  "smoke": {
   "before": 240,
-  "after": 59
+  "after": 60
  },
  "paint": {
   "before": 2904,
@@ -71,8 +71,8 @@
  "frames": 5496,
  "fps": 60,
  "length": 91.6,
- "peak": 0.7476,
- "wall": 2012.7,
+ "peak": 0.7558,
+ "wall": 1758.2,
  "stills": [
   {
    "n": 1,
@@ -339,7 +339,7 @@
    "t": 29.167
   },
   {
-   "label": "the smoke is parted over the words (mean alpha 59, from 240)",
+   "label": "the smoke is parted over the words (mean alpha 60, from 240)",
    "ok": true,
    "t": 30.817
   },
@@ -386,7 +386,7 @@
   {
    "label": "the tape is peeked: 100% of the piece is lifted",
    "ok": true,
-   "t": 86
+   "t": 87.5
   },
   {
    "label": "the smoke has rolled back over the words (mean alpha 137)",
