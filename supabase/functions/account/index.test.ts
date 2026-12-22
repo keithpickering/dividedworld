@@ -104,7 +104,7 @@ test('each variant email goes out under its own idempotency key', async () => {
       const { sent } = await run(ask, undefined, { answer: { door_check: 'variant' } });
       const mails = sent.filter((c) => c.host !== 'p.example');
       assert.equal(mails.length, 1, 'one variant email, and no code asked for');
-      ids.push(mails[0].headers.get('Idempotency-Key'));
+      ids.push(mails[0]!.headers.get('Idempotency-Key'));
     }
     assert.match(ids[0] ?? '', /^kayfabb-door-[0-9a-f-]{36}$/);
     assert.notEqual(ids[0], ids[1]);
