@@ -6,6 +6,8 @@ import { inkName } from '../../../cards/whoops/names.ts';
 import { rgbOf } from '../../../cards/whoops/splat.ts';
 import { ConfigForm as HotBoxConfigForm } from '../../hot-box/ConfigForm.tsx';
 import hotBoxCanvas from './art.webp?url';
+import hotBoxCanvas324 from './art-324.webp?url';
+import hotBoxCanvas648 from './art-648.webp?url';
 import hotBoxMark from './mark.svg?url';
 import hotBoxArt from './art.json';
 import { spanWords, afterHours } from '../words.ts';
@@ -23,7 +25,7 @@ const HotBoxEffect = lazy(() => import('../../hot-box/Effect.tsx').then((m) => (
  */
 export const ui: CardUi = {
   key: 'hot-box',
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: hotBoxCanvas, mark: hotBoxMark, credit: hotBoxArt.credit, tagline: 'Smoke out a post.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: hotBoxCanvas, canvasSet: [{ src: hotBoxCanvas324, width: 324 }, { src: hotBoxCanvas648, width: 648 }], mark: hotBoxMark, credit: hotBoxArt.credit, tagline: 'Smoke out a post.' },
   summary: 'Fills a post with smoke. Readers wave it away, and it rolls back in until the author airs it out.',
   status: 'Smoke on this post',
   cue: { words: 'Part the smoke!', gesture: 'sweep' },

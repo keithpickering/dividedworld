@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cronMinutes, decideOptions, runChatter } from './core.ts';
-import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
+import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -11,6 +11,7 @@ import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { ModelCallRow } from '../_shared/models/ledger.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
+import { parse as bbParse } from '../../../engine/bbcode/parse.ts';
 import { autocorrect as autocorrectRules } from '../../../instances/divided-world/cards/autocorrect.ts';
 import { staffOffers } from '../../../engine/rules/cards.ts';
 import { instanceProblems } from '../../../engine/rules/instance.ts';
@@ -112,6 +113,10 @@ interface World {
   moveRefused?: string;
   /** The ruling written with the turn (`write_staff_turn`'s `in_ruling`) loses its connection (a transport failure): nothing of the turn is committed. */
   ruleTransport?: boolean;
+  /** What `pool_chains` lists for the posts it is asked about; none by default, so nothing is backed off. */
+  chains?: { act: string; thread: string; depth: number; authors: string[]; reaim: string | null }[];
+  /** `pool_chains` fails with a database error. */
+  chainsFail?: boolean;
   /** The threads `on_system_board` lists as on The System's board; none by default. */
   systemThreads?: string[];
   /** `on_system_board` fails when asked about one thread (a pick's own), with a database error or a transport failure. */
@@ -119,7 +124,7 @@ interface World {
   /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
   season?: { startsAt: number; endsAt: number } | null;
   /** The staff meeting's open pitches, as `open_pitches` lists them (oldest first). A written, passed or dropped pitch leaves the list. */
-  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; at: string }[];
+  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; source_url?: string | null; at: string }[];
   /** `write_pitch_thread`, `pass_pitch` or `drop_pitch` raises this database error code (the pitch is taken: 55000). */
   pitchRaises?: Partial<Record<'write_pitch_thread' | 'pass_pitch' | 'drop_pitch', string>>;
 }
@@ -260,6 +265,9 @@ function fakeDb(w: World = {}) {
           const named = w.namedFrom && Date.parse(String(args.until)) >= Date.parse(w.namedFrom.until) ? w.namedFrom.named : (w.named ?? [SIGH, CLERK, MON]);
           return { named: named.map((s, i) => ({ staff: s, act: (w.noThread ?? []).includes(s) ? null : quotes[i], thread: (w.noThread ?? []).includes(s) ? null : threads[i], n: 1 })), quoted: [], legacy: [], reversals: [], handovers: [], hot: [], tallies: [] } as T;
         }
+        case 'pool_chains':
+          if (w.chainsFail) throw new DatabaseError('pool_chains: failed', '22000', 400);
+          return (w.chains ?? []).filter((c) => (args.acts as string[]).includes(c.act)) as T;
         case 'on_system_board':
           if (w.systemThreadsFail && (args.ids as unknown[]).length === 1) {
             if (w.systemThreadsFail === 'transport') throw new TransportError('the connection dropped');
@@ -457,6 +465,57 @@ test('a day with three picks writes three posts, one card, the notes and three s
   assert.ok(m.chats.some((c) => c.messages[0]!.content.includes('Ann (she/her) [post #1] (answering)\nHello there.')), 'the thread\'s author is written with the pronouns pool_read gave, and the post the pick replies to is marked');
   const order = d.calls.map((c) => c.fn).filter((f) => ['write_staff_spin', 'write_staff_act', 'staff_set_card', 'staff_play_card', 'write_staff_note', 'record_pool_spend'].includes(f));
   assert.deepEqual(order.slice(0, 4), ['write_staff_spin', 'staff_play_card', 'write_staff_note', 'record_pool_spend']);
+});
+
+// A chain so deep that a keep of 0.000001 backs off every reason to quote it, whatever the draw.
+const DEEP = [[Q1, T1], [Q2, T2], [Q3, T3]].map(([act, thread]) => ({ act: act!, thread: thread!, depth: 12, authors: [SIGH], reaim: null }));
+const keepLeast = { pool: { threadsWeekly: 0, backoff: { keep: 0.000001 } } };
+
+test('the first round asks pool_chains once for the quoted posts, backs off before the pick, and lists what was backed off', async () => {
+  const d = fakeDb({ ...keepLeast, chains: DEEP });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('pool_chains'), 1);
+  assert.deepEqual([...(d.of('pool_chains')[0]!.acts as string[])].sort(), [Q1, Q2, Q3]);
+  assert.equal(d.count('keep_pick'), 0);
+  assert.deepEqual(out.backedOff.map((b) => [b.staff, b.outcome]).sort(), [[CLERK, 'dropped'], [MON, 'dropped'], [SIGH, 'dropped']].sort());
+
+  const none = await run(fakeDb(), fakeModels(normal));
+  assert.ok(none.status === 'ok');
+  assert.deepEqual(none.backedOff, [], 'empty when nothing was');
+});
+
+test('no candidate quoting a post asks no chains', async () => {
+  const d = fakeDb({ noThread: [SIGH, CLERK, MON] });
+  await run(d, fakeModels(normal));
+  assert.equal(d.count('pool_chains'), 0);
+});
+
+test('a pool_chains error is thrown and keeps no pick', async () => {
+  const d = fakeDb({ chainsFail: true });
+  await assert.rejects(run(d, fakeModels(normal)), /pool_chains/);
+  assert.equal(d.count('keep_pick'), 0);
+});
+
+test('a re-aimed pick is kept, and written with the re-aim\'s reason, quoting the re-aim', async () => {
+  const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const d = fakeDb({ ...keepLeast, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const m = fakeModels(normal);
+  await run(d, m);
+  assert.equal(d.state.kept[0]!.pick.reaimed, true);
+  assert.ok(m.chats[0]!.system.includes('someone spoke up in a thread'));
+  assert.equal(d.of('write_staff_act')[0]!.target, R);
+});
+
+test('with the week\'s thread start left, a re-aimed pick is still written as a reply quoting the player\'s post', async () => {
+  const R = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+  const d = fakeDb({ pool: { threadsWeekly: 1, backoff: { keep: 0.000001 } }, named: [SIGH], chains: [{ act: Q1, thread: T1, depth: 12, authors: [SIGH], reaim: R }] });
+  const out = await run(d, fakeModels(normal));
+  assert.ok(out.status === 'ok');
+  assert.equal(d.count('write_staff_spin'), 0, 'never spun off the player\'s post');
+  assert.equal(d.count('write_staff_thread'), 0);
+  assert.deepEqual(d.of('write_staff_act').map((a) => [a.thread, a.target]), [[T1, R]]);
+  assert.equal(d.state.kept[0]!.pick.startThread, false);
 });
 
 test('with no thread left in the week, the top scorer replies and its Cast lands on the post it replies to', async () => {
@@ -2866,4 +2925,99 @@ test('a persona with no length keeps the engine\'s line and writes a long reply 
   const p = sizedReplyPick();
   await run(p, longWords(), clerkSized(undefined));
   assert.equal((p.of('write_staff_act')[0]!.payload as any).body, LONG);
+});
+
+// ---- Task 5 of the pitch source links plan: the opening post ends with the headline's link ----
+const SOURCE_URL = 'https://zz-source-host.test/unique-path-7?q=headline-token';
+const SOURCE_LINE = `Source: ${SOURCE_URL}`;
+const SOURCE_RESERVE = SOURCE_LINE.length + 2;
+const ADDS = 'The board adds the headline\'s link under your post';
+const linked = (postMaxLength: number = dividedWorld.settings.postMaxLength, template: string | null = 'Source: {url}'): Instance => {
+  const { pitchSourceLine: _was, ...system } = dividedWorld.system;
+  return { ...dividedWorld, settings: { ...dividedWorld.settings, postMaxLength }, system: { ...system, ...(template === null ? {} : { pitchSourceLine: template }) } };
+};
+const feedPitch = (o: Record<string, unknown> = {}) => aPitch(1, { source_kind: 'feed', source_text: 'A studio shuts down', source_url: SOURCE_URL, ...o });
+const pitched = async (instance: Instance, words = 'Opening.', pitch = feedPitch()) => {
+  const d = fakeDb({ pitches: [pitch], sessions: [PITCH_SESSION] });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'A title', words, reason: '' } : normal(r)));
+  const out = await run(d, m, instance);
+  assert.ok(out.status === 'ok');
+  const asked = m.chats.filter((c) => (c.schema as any).required.includes('decision'));
+  assert.equal(asked.length, 1);
+  return { status: out.pitches![0]!.status, body: d.of('write_pitch_thread')[0]?.body as string, system: asked[0]!.system, sent: `${asked[0]!.system}\n${asked[0]!.messages.map((x) => x.content).join('\n')}` };
+};
+const wordsAtMost = (n: number) => `Your words are a post on the board, in your own voice, at most ${n} characters.`;
+
+test('a feed pitch with a link on an instance with a template ends its post with the source line, and the prompt holds no part of the link', async () => {
+  const p = await pitched(linked());
+  assert.equal(p.body, `Opening.\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(ADDS));
+  for (const part of [SOURCE_URL, 'zz-source-host', 'unique-path-7', 'headline-token']) assert.ok(!p.sent.includes(part), part);
+});
+
+// #2208 F7: a tag the persona's words leave open would wrap the line, so the link would point elsewhere or sit inside a quote.
+test('words that leave a tag open are closed before the source line, which stays the post\'s last top-level link to the pitch\'s own address', async () => {
+  for (const [words, closers] of [['[url=https://b.example]x', '[/url]'], ['[quote]hm', '[/quote]'], ['[b]x', '[/b]'], ['[spoiler]x', '[/spoiler]']] as const) {
+    const p = await pitched(linked(), words);
+    assert.equal(p.status, 'written', words);
+    assert.deepEqual(bbParse(p.body).at(-1), { type: 'autolink', href: SOURCE_URL, text: SOURCE_URL }, `${words}: the parsed body ends in a top-level link to the pitch's own address`);
+    assert.equal(p.body, `${words}${closers}\n\n${SOURCE_LINE}`, words);
+  }
+});
+
+test('the closers are held to the board\'s own limit: a post they would push over it keeps its words whole and has no line', async () => {
+  // The words fill their room to the character, so the closer has nowhere to go.
+  const most = 400;
+  const words = `[b]${'x'.repeat(most - SOURCE_RESERVE - 3)}`;
+  const tight = await pitched(linked(most), words);
+  assert.equal(tight.body, words);
+  const roomy = await pitched(linked(most + 4), words);
+  assert.equal(roomy.body, `${words}[/b]\n\n${SOURCE_LINE}`);
+  assert.equal(roomy.body.length, most + 4);
+});
+
+test('where there is no line to make, the body is the words and the prompt promises no link', async () => {
+  const cases: [string, Instance, Record<string, unknown>][] = [
+    ['no template, a good link', linked(undefined, null), {}],
+    ['a link feedLink refuses', linked(), { source_url: 'javascript:alert(1)' }],
+    ['a null link', linked(), { source_url: null }],
+    ['no source_url key', linked(), { source_url: undefined }],
+    ['a day pitch', linked(), { source_kind: 'day' }],
+  ];
+  for (const [name, instance, o] of cases) {
+    const p = await pitched(instance, 'Opening.', feedPitch(o));
+    assert.equal(p.status, 'written', name);
+    assert.equal(p.body, 'Opening.', name);
+    assert.ok(!p.system.includes(ADDS), name);
+  }
+});
+
+test('the prompt states the room the line leaves, words that fill it come through whole, and longer ones are cut above a whole line', async () => {
+  for (const postMaxLength of [500, 100_000]) {
+    const most = Math.min(postMaxLength, CHATTER_WORDS_MOST);
+    const room = most - SOURCE_RESERVE;
+    const exact = `${'a'.repeat(room - 1)}.`;
+    const whole = await pitched(linked(postMaxLength), exact);
+    assert.ok(whole.system.includes(wordsAtMost(room)), `states ${room}`);
+    assert.equal(whole.body, `${exact}\n\n${SOURCE_LINE}`);
+    const cut = await pitched(linked(postMaxLength), 'Short one. '.repeat(400));
+    assert.ok(cut.body.length <= most, `${cut.body.length} of ${most}`);
+    assert.ok(cut.body.endsWith(`.\n\n${SOURCE_LINE}`));
+  }
+});
+
+test('a post too short for the line gets the words alone, and the paid answer is never refused for it', async () => {
+  for (const postMaxLength of [20, SOURCE_RESERVE]) {
+    const p = await pitched(linked(postMaxLength), 'Words. '.repeat(20));
+    assert.equal(p.status, 'written', String(postMaxLength));
+    assert.ok(p.body.length <= postMaxLength && p.body.startsWith('Words.') && !p.body.includes('Source'), p.body);
+    assert.ok(!p.system.includes(ADDS));
+    assert.ok(p.system.includes(wordsAtMost(postMaxLength)));
+  }
+});
+
+test('one character of room is room enough for the line', async () => {
+  const p = await pitched(linked(SOURCE_RESERVE + 1), 'Words.');
+  assert.equal(p.body, `W\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(wordsAtMost(1)));
 });

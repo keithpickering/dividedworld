@@ -3,6 +3,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { thickSkin } from '../../../cards/thick-skin.ts';
 import { fractionWords } from '../../../../../engine/ui/copy-words.ts';
 import thickSkinCanvas from './art.webp?url';
+import thickSkinCanvas324 from './art-324.webp?url';
+import thickSkinCanvas648 from './art-648.webp?url';
 import thickSkinMark from './mark.svg?url';
 import thickSkinArt from './art.json';
 import { spanWords } from '../words.ts';
@@ -20,7 +22,7 @@ const { half, halved } = (() => {
 
 export const ui: CardUi = {
   key: 'thick-skin',
-  art: { color: '#2ee6ff', ink: '#03141a', canvas: thickSkinCanvas, mark: thickSkinMark, credit: thickSkinArt.credit, tagline: 'Lose half as much from reactions.' },
+  art: { color: '#2ee6ff', ink: '#03141a', canvas: thickSkinCanvas, canvasSet: [{ src: thickSkinCanvas324, width: 324 }, { src: thickSkinCanvas648, width: 648 }], mark: thickSkinMark, credit: thickSkinArt.credit, tagline: 'Lose half as much from reactions.' },
   summary: () => `For ${spanWords(thickSkin.lasts!)}, the character loses ${half} as much Aura from reactions.`,
   status: 'Loses half as much from reactions',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

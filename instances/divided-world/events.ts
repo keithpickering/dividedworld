@@ -1,6 +1,6 @@
 /**
  * What Divided World's Random Events say (`Instance.events`). An event is private, plain and never Aura; a gear or card line says `{item}`
- * where the found item's name goes. The lines are placeholders the owner approves in review.
+ * where the found item's name goes, and an "a" written before it is said "an" when the name needs it. The lines are placeholders the owner approves in review.
  * An event may say its rarity (common unless it says) and name the item it gives; an event is at least as rare as its item.
  */
 import type { EventLine } from '../../engine/rules/cosmetics.ts';

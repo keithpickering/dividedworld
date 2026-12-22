@@ -1,14 +1,27 @@
 """The gear rig: renders one item's views from its model.
 
-    blender -b -P rig.py -- <key> [--views a,b,c --default b]        (run from ui/gear/, or anywhere)
+    blender -b -P rig.py -- <key> [--views a,b,c --default b] [--preview <dir>]        (run from ui/gear/, or anywhere)
+    python -I rig.py -- <key> [...]        (the same arguments, with the venv's python that has bpy)
 
 It reads `<key>/model.blend` (or, for a color variant, the `model.blend` of the base item named in `<key>/rig.json`),
 builds the scene from nothing so every item is lit alike, turns the item about its vertical axis for each view,
-and writes `<key>/<view>.webp` and `<key>/views.json`. The design is docs/plans/2026-11-23-rendered-gear-design.md
+and writes `<key>/<view>.webp` and `<key>/views.json` (or both into the `--preview` folder). The design is docs/plans/2026-11-23-rendered-gear-design.md
 (sections 4 and 5); the instance's README is README.md beside this file; the engine's contract is specs/gear-art.md.
 
-The views come from `--views` and `--default` if given, else the item's own `views.json`, else (a variant with neither)
-the base item's `views.json`. An item with none of these must be given them.
+The views come from `--views` and `--default` if given, else the item's `spec.json` (a scripted item's `views` and
+`default`), else the item's own `views.json`, else (a variant with neither) the base item's `views.json`. An item with
+none of these must be given them.
+
+`--preview <dir>` is for looking at a model while working on it. It renders at 768 pixels in place of 2048, much
+faster, and writes the views and `views.json` into `<dir>`, which it creates, and nothing into the item's folder. A
+preview is never scaled up, so its longest side is what the render holds, at most 768. It refuses a `<dir>` that is the
+item's folder or anywhere in ui/gear/. A preview's `views.json` does not feed a later run.
+
+An object named `wearer` in a model is what the item is worn on: a copy of the mannequin's head, or head and neck. The
+rig draws it as a holdout: it gives every one of its material slots a Holdout shader, so wherever it is the nearest
+surface the picture is transparent. The far temple behind a lens and the inside of a hat's back are cut out, and a
+tinted lens in front of it tints what will be behind the picture. It is never counted in the item's size, and it takes
+no recolor and no studio. A model without one (a pin) is drawn whole.
 
 An item's `rig.json` is optional, and holds any of three things. `"pitch": <degrees>` is how far below the
 horizon the camera looks, from 0 to 60; without it the camera looks 6 degrees down, as in hat.blend. A pitch other than
@@ -42,7 +55,8 @@ cap from its brim; swinging camera and light together about the vertical axis th
 +X leaves the camera at (4.9214, 0, 0.7925) and the light at (3.5735, 0.4029, 6.6764): the cap is lit exactly as in
 `hat.blend`, and the brim faces the camera. The cap's size, `SIZE0`, is its farthest vertex from the vertical axis
 through the pivot (1.4175) or its height (0.9799), whichever is larger. An item's size is measured the same way from the
-model as appended (after any recolor); distances scale with item size over `SIZE0` and the light's energy with its
+model as appended (after any recolor), over the evaluated geometry of its meshes, curves and text that render, as they
+render (`as_rendered`: render levels, not the viewport's), without `wearer`; distances scale with item size over `SIZE0` and the light's energy with its
 square, so every item is lit alike in proportion. The world is flat gray 0.154232 (hat.blend's), strength 1; the view
 transform is AgX, as in hat.blend; Eevee's other settings are Blender's defaults, which hat.blend also has.
 
@@ -51,6 +65,7 @@ are scaled by one factor so that the longest side of the largest view is 1024. `
 height and pivot (the pivot's pixel from the picture's top left corner, rounded to whole pixels).
 """
 import colorsys
+import contextlib
 import json
 import math
 import os
@@ -74,9 +89,11 @@ LIGHT_ENERGY, LIGHT_EXPOSURE, LIGHT_RADIUS = 725.63, 1.3793106, 0.1
 WORLD_GRAY = 0.15423208
 # --- the rig's own ------------------------------------------------------------------------------------------------
 RENDER_PX = 2048
+PREVIEW_PX = 768
 LONGEST = 1024
 PAD = 2
 QUALITY = 90
+READ_TYPES = ('MESH', 'EMPTY', 'CURVE', 'FONT')   # what the rig reads of a model; build.py refuses to save any other
 ANGLE = 35.5
 # The studio an item with "reflections" mirrors: softboxes as (direction toward the box, half-width, half-height, radiance),
 # the direction relative to a camera on +X (+Y is the picture's right, +Z up), the half-sizes in the plane one unit
@@ -96,11 +113,11 @@ YAWS = {'side-left': -90.0, 'three-quarter-left': -ANGLE, 'front': 0.0, 'three-q
 def args():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     if not a or a[0].startswith('--'):
-        sys.exit('usage: blender -b -P rig.py -- <key> [--views a,b,c --default b]')
-    out = {'key': a[0], 'views': None, 'default': None}
+        sys.exit('usage: blender -b -P rig.py -- <key> [--views a,b,c --default b] [--preview <dir>]')
+    out = {'key': a[0], 'views': None, 'default': None, 'preview': None}
     i = 1
     while i < len(a):
-        if a[i] in ('--views', '--default') and i + 1 < len(a):
+        if a[i] in ('--views', '--default', '--preview') and i + 1 < len(a):
             out[a[i][2:]] = a[i + 1]
             i += 2
         else:
@@ -197,15 +214,19 @@ def studio_reflections(objects, strength):
 
 
 def views_wanted(a, rig):
-    """(views, default): the arguments, else the item's views.json, else the base item's."""
+    """(views, default): the arguments, else the item's spec.json, else its views.json, else the base item's."""
     key = a['key']
     views, default = a['views'], a['default']
-    for path in [os.path.join(HERE, key, 'views.json')] + ([os.path.join(HERE, rig['model'], 'views.json')] if rig else []):
+    paths = [os.path.join(HERE, key, 'spec.json'), os.path.join(HERE, key, 'views.json')]
+    if rig:
+        paths.append(os.path.join(HERE, rig['model'], 'views.json'))
+    for path in paths:
         if views is None and os.path.exists(path):
             data = read_json(path)
-            views, default = list(data['views']), default or data['default']
+            if 'views' in data:   # a list in spec.json, an object keyed by view in views.json
+                views, default = list(data['views']), default or data.get('default')
     if views is None:
-        sys.exit(f'{key}: no views; give --views a,b,c --default b, or a views.json')
+        sys.exit(f'{key}: no views; give --views a,b,c --default b, or a spec.json or views.json')
     for v in views:
         if v not in YAWS:
             sys.exit(f'{v} is not one of the five views: {", ".join(YAWS)}')
@@ -229,7 +250,8 @@ def build_scene():
     sc.render.image_settings.color_mode = 'RGBA'
     sc.render.image_settings.color_depth = '16'
     world = bpy.data.worlds.new('World')
-    world.use_nodes = True
+    if bpy.app.version < (5, 0, 0):   # a 5.x world uses its nodes already, and Blender 6 removes the setting
+        world.use_nodes = True
     bg = world.node_tree.nodes['Background']
     bg.inputs['Color'].default_value = (WORLD_GRAY, WORLD_GRAY, WORLD_GRAY, 1.0)
     bg.inputs['Strength'].default_value = 1.0
@@ -246,27 +268,47 @@ def build_scene():
 
 
 def append_model(sc, path):
-    """Append every object of the model; put its `pivot` at the origin. Returns the objects to turn (those with no parent)."""
+    """Append every object of the model; put its `pivot` at the origin. Returns the objects to turn (those with no
+    parent, the pivot among them, but for one a Child Of constraint holds to another object) and the model's objects but
+    for the pivot."""
     with bpy.data.libraries.load(path, link=False) as (src, dst):
         dst.objects = list(src.objects)
     objs = [o for o in dst.objects if o is not None]
     pivot = next((o for o in objs if o.name == 'pivot'), None)
     if pivot is None:
         sys.exit(f'{path} has no empty named pivot')
-    where = pivot.location.copy()  # the model's objects and its pivot carry no parent, so location is where they are
+    where = pivot.location.copy()  # the pivot has no parent, so this is where it is
     # Only the mesh and its helpers are the model: a camera or light left in model.blend is not appended, so the rig's own light is the only light.
-    objs = [o for o in objs if o is pivot or o.type in {'MESH', 'EMPTY', 'CURVE', 'FONT'}]
+    objs = [o for o in objs if o is pivot or o.type in READ_TYPES]
     roots = []
     for o in objs:
-        if o is pivot:
-            continue
         sc.collection.objects.link(o)
-        if o.parent is None:
+        # The pivot stays, as an empty that renders nothing: what is parented to it then moves and turns with it, its
+        # place under the pivot kept, and so does a modifier or constraint that names it.
+        # A Child Of constraint carries its object as a parent does, so to move or turn that object too would do it twice.
+        held = any(c.type == 'CHILD_OF' and c.target in objs and not c.mute and c.influence > 0 for c in o.constraints)
+        if o.parent is None and not held:
             o.location = o.location - where
             roots.append(o)
-    bpy.data.objects.remove(pivot, do_unlink=True)
     bpy.context.view_layer.update()
     return roots, [o for o in objs if o is not pivot]
+
+
+def hold_out(o):
+    """Give every material slot of `o` a Holdout shader, so `o` renders as a hole in the picture."""
+    mat = bpy.data.materials.new('holdout')
+    if bpy.app.version < (5, 0, 0):
+        mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    nt.links.new(nt.nodes.new('ShaderNodeHoldout').outputs['Holdout'], out.inputs['Surface'])
+    o.data = o.data.copy()   # another object may share the data, and must keep its materials
+    if not o.material_slots:
+        o.data.materials.append(mat)
+    for i, slot in enumerate(o.material_slots):
+        slot.link = 'DATA'   # a slot linked to the object would override the data's
+        o.data.materials[i] = mat
 
 
 def recolor(objects, rig):
@@ -299,17 +341,71 @@ def recolor(objects, rig):
         sys.exit(f'recolor: the materials of {sorted(names)} hold no Color Ramp, so the variant would render as its base')
 
 
-def item_size(objects):
-    """max(radius from the vertical axis through the origin, height range) of the render-visible meshes."""
-    dg = bpy.context.evaluated_depsgraph_get()
+@contextlib.contextmanager
+def as_rendered():
+    """While inside, the open file evaluates as this rig renders it, so that what is measured is what the pictures show,
+    whatever the viewport is set to: every object is shown, one in a hidden or excluded collection too (the rig appends
+    them all into the scene's own), and every modifier, subdivision level, Screw step, Ocean and curve resolution takes
+    its render setting, with no Simplify. Everything is put back on the way out. Not reachable from here: a Geometry
+    Nodes "Is Viewport" switch, which stays on the viewport's side."""
+    scene, view = bpy.context.scene, bpy.context.view_layer
+    undo = []   # run backwards
+
+    def lend(owner, attr, value):
+        old = getattr(owner, attr)
+        if old != value:
+            setattr(owner, attr, value)
+            undo.append(lambda: setattr(owner, attr, old))
+
+    try:
+        lend(scene.render, 'use_simplify', False)
+        objects = list(scene.objects)
+        for o in objects:
+            if o.name not in scene.collection.objects:
+                scene.collection.objects.link(o)
+                undo.append(lambda o=o: scene.collection.objects.unlink(o))
+        view.update()
+        for o in objects:
+            lend(o, 'hide_viewport', False)
+            if o.hide_get():
+                o.hide_set(False)
+                undo.append(lambda o=o: o.hide_set(True))
+            for m in o.modifiers:
+                lend(m, 'show_viewport', m.show_render)
+                if m.type in {'SUBSURF', 'MULTIRES'}:
+                    lend(m, 'levels', m.render_levels)
+                elif m.type == 'SCREW':
+                    lend(m, 'steps', m.render_steps)
+                elif m.type == 'OCEAN':
+                    lend(m, 'viewport_resolution', m.resolution)
+            if o.type in {'CURVE', 'FONT', 'SURFACE'}:
+                for axis in ('u', 'v'):
+                    if getattr(o.data, 'render_resolution_' + axis):    # 0 is "as the viewport"
+                        lend(o.data, 'resolution_' + axis, getattr(o.data, 'render_resolution_' + axis))
+        view.update()
+        yield
+    finally:
+        for step in reversed(undo):
+            step()
+        view.update()
+
+
+def item_size(objects, origin=(0, 0, 0)):
+    """max(radius from the vertical axis through `origin`, height range) of the evaluated geometry of the
+    render-visible meshes, curves and text, as they render, leaving out the object named `wearer`."""
     pts = []
-    for o in objects:
-        if o.type == 'MESH' and not o.hide_render:
-            e = o.evaluated_get(dg)
-            me = e.to_mesh()
-            pts.extend(o.matrix_world @ v.co for v in me.vertices)
-            e.to_mesh_clear()
-    p = np.array(pts)
+    with as_rendered():
+        dg = bpy.context.evaluated_depsgraph_get()
+        for o in objects:
+            if o.type in {'MESH', 'CURVE', 'FONT'} and not o.hide_render and o.name != 'wearer':
+                e = o.evaluated_get(dg)
+                me = e.to_mesh()
+                if me is not None:
+                    pts.extend(e.matrix_world @ v.co for v in me.vertices)
+                    e.to_mesh_clear()
+    if not pts:
+        sys.exit('the item has no geometry to size: no mesh, curve or text that renders, besides wearer')
+    p = np.array(pts) - np.array(origin, float)
     return max(float(np.hypot(p[:, 0], p[:, 1]).max()), float(p[:, 2].max() - p[:, 2].min()))
 
 
@@ -364,7 +460,17 @@ def write_webp(path, img):
     bpy.data.images.remove(out)
 
 
+def preview_dir(path, item):
+    """The `--preview` folder, resolved and made; never the item's folder, nor anywhere in ui/gear."""
+    out, here = os.path.realpath(path), os.path.realpath(HERE)
+    if out == os.path.realpath(item) or os.path.commonpath([out, here]) == here:
+        sys.exit(f'--preview {path}: a preview is never written into ui/gear; give a scratch folder')
+    os.makedirs(out, exist_ok=True)
+    return out
+
+
 def main():
+    global RENDER_PX
     a = args()
     key = a['key']
     item = os.path.join(HERE, key)
@@ -379,8 +485,17 @@ def main():
     if not os.path.exists(model):
         sys.exit(f'{model} is missing')
 
+    dest = item
+    if a['preview']:
+        dest = preview_dir(a['preview'], item)
+        RENDER_PX = PREVIEW_PX
+
     sc, cam, cam_data, light, light_data = build_scene()
     roots, objects = append_model(sc, model)
+    wearer = next((o for o in objects if o.name == 'wearer' and o.type == 'MESH'), None)
+    if wearer:
+        hold_out(wearer)
+        objects = [o for o in objects if o is not wearer]   # no recolor or studio touches it; its root still turns
     if rig:
         recolor(objects, rig)
     studio = reflections_of(key, own, base)
@@ -420,6 +535,8 @@ def main():
         crops[view] = (crop, pivot_px[0] - x0, (y1 - y0) - (pivot_px[1] - y0))  # the pivot from the crop's top left
 
     f = LONGEST / max(max(c.shape[:2]) for c, _, _ in crops.values())
+    if a['preview']:
+        f = min(f, 1.0)   # a preview's crops are small, and scaling them up adds nothing to see
     data = {'default': default, 'views': {}}
     for view in views:
         crop, pxx, pyy = crops[view]
@@ -428,15 +545,16 @@ def main():
         small = resize(crop, w2, h2)
         al = np.clip(small[..., 3:4], 0.0, 1.0)
         rgb = np.where(al > 0, small[..., :3] / np.maximum(al, 1e-6), 0.0)
-        write_webp(os.path.join(item, view + '.webp'), np.concatenate([np.clip(rgb, 0, 1), al], axis=2))
+        write_webp(os.path.join(dest, view + '.webp'), np.concatenate([np.clip(rgb, 0, 1), al], axis=2))
         data['views'][view] = {
             'width': w2, 'height': h2,
             'pivot': {'x': int(min(max(round(pxx * w2 / w), 0), w2)), 'y': int(min(max(round(pyy * h2 / h), 0), h2))},
         }
-        print(f'WROTE {key}/{view}.webp {w2}x{h2} pivot {data["views"][view]["pivot"]}')
-    with open(os.path.join(item, 'views.json'), 'w') as fh:
+        print(f'WROTE {os.path.join(dest, view + ".webp") if a["preview"] else key + "/" + view + ".webp"} {w2}x{h2} pivot {data["views"][view]["pivot"]}')
+    with open(os.path.join(dest, 'views.json'), 'w') as fh:
         json.dump(data, fh, indent=2)
         fh.write('\n')
 
 
-main()
+if __name__ == '__main__':   # true under `blender -P` and `python -I`; gear-kit/build.py imports this file
+    main()

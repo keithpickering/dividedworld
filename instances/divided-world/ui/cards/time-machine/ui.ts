@@ -3,6 +3,8 @@ import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { timeMachine } from '../../../cards/time-machine.ts';
 import timeMachineCanvas from './art.webp?url';
+import timeMachineCanvas324 from './art-324.webp?url';
+import timeMachineCanvas648 from './art-648.webp?url';
 import timeMachineMark from './mark.svg?url';
 import timeMachineArt from './art.json';
 import { spanWords } from '../words.ts';
@@ -18,7 +20,7 @@ const TimeMachineEffect = lazy(() => import('../../time-machine/Effect.tsx').the
 export const ui: CardUi = {
   key: 'time-machine',
   Effect: TimeMachineEffect,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: timeMachineCanvas, mark: timeMachineMark, credit: timeMachineArt.credit, tagline: 'Go back to better days.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: timeMachineCanvas, canvasSet: [{ src: timeMachineCanvas324, width: 324 }, { src: timeMachineCanvas648, width: 648 }], mark: timeMachineMark, credit: timeMachineArt.credit, tagline: 'Go back to better days.' },
   summary: () => `For ${spanWords(timeMachine.lasts!)}, shows a post as it was at a chosen point. No card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
   status: 'Showing an earlier version',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

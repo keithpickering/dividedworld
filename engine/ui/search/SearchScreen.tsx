@@ -169,7 +169,7 @@ function Author({ hit }: { readonly hit: PostHit | ThreadHit }) {
   const name = hit.name ?? 'A character';
   return (
     <span className="kb-search-who">
-      <Mini character={undefined} name={name} />
+      <Mini character={undefined} name={name} src={hit.face} />
       <Link to={`/c/${encodeURIComponent(hit.character)}`}>{name}</Link>
     </span>
   );

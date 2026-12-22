@@ -4,6 +4,8 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { WORDS as THIS_WORDS, type ThisConfig } from '../../../cards/this.ts';
 import { ConfigForm as ThisConfigForm } from '../../this/ConfigForm.tsx';
 import thisCanvas from './art.webp?url';
+import thisCanvas324 from './art-324.webp?url';
+import thisCanvas648 from './art-648.webp?url';
 import thisMark from './mark.svg?url';
 import thisArt from './art.json';
 
@@ -19,7 +21,7 @@ const ThisEffect = lazy(() => import('../../this/Effect.tsx').then((m) => ({ def
  */
 export const ui: CardUi = {
   key: 'this',
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: thisCanvas, mark: thisMark, credit: thisArt.credit, tagline: 'Point at it.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: thisCanvas, canvasSet: [{ src: thisCanvas324, width: 324 }, { src: thisCanvas648, width: 648 }], mark: thisMark, credit: thisArt.credit, tagline: 'Point at it.' },
   summary: 'Points at words in a post with THIS, an arrow, and a note.',
   status: 'Notes on its words',
   Effect: ThisEffect,

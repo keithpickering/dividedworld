@@ -126,8 +126,8 @@ test('the system settings are the plan\'s numbers, and the System is switched on
   assert.deepEqual(defaults.warnBar, { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] });
   assert.deepEqual(defaults.apology, { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 });
   assert.deepEqual(defaults.staffRequests, { daysMost: 3, meetingMost: 10 });
-  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' });
-  assert.equal(defaults.modelTiers.steady, 'claude-sonnet-5-5');
+  assert.deepEqual(defaults.modelTiers, { strong: 'claude-opus-5-6', steady: 'claude-sonnet-5-6', light: 'claude-haiku-5-5' });
+  assert.equal(defaults.modelTiers.steady, 'claude-sonnet-5-6');
   assert.deepEqual(defaults.recap, { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 });
   assert.ok(Object.isFrozen(defaults.recap));
   assert.ok(Object.isFrozen(defaults.phases) && Object.isFrozen(defaults.phases.reign) && Object.isFrozen(defaults.modelTiers) && Object.isFrozen(defaults.warnBar.banDays) && Object.isFrozen(defaults.apology));
@@ -211,8 +211,8 @@ test('hints: the words claim no more than the threshold proves (a lead is "most"
   }
 });
 
-test('a Random Event finds a card rarely: about one in thirty', () => {
-  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 20, card: 3 });
+test('a Random Event finds a piece of gear or a card now and then: each about one in twenty-five', () => {
+  assert.deepEqual(defaults.cosmetics.events.outcomes, { line: 70, gear: 3, card: 3 });
 });
 
 test('a Random Event\'s rarity is rolled among the rarities that hold its outcome: common 80, uncommon 15, rare 4, legendary 1', () => {
