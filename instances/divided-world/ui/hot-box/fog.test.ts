@@ -578,12 +578,23 @@ test('a clearing at the border stays open to it when its fog is carried to finer
   }
 });
 
-test('a made fog\'s outer cells are its own: Steel Chair\'s puff is drawn as it was (#2285)', () => {
-  const field = emptyField(W, H, 10, { seed: (x) => (x < 0 ? 1 : 0) });
-  const px = picture(field);
-  assert.ok(px[(5 * field.gw) * 4 + 3]! > 0, 'the outer cell holds the puff\'s fog');
-  assert.equal(px[(5 * field.gw + 1) * 4 + 3], 0, 'and the one beside it holds none');
-});
+for (const cell of [5, 7, 10]) {
+  test(`a puff reaches the post's borders whole, and a clearing opens all the way to them, cells of ${cell} px (#2288)`, () => {
+    /* Made empty and filled by its steps, as a puff begins: its outer cells are never stepped, and stay empty. */
+    const filled = emptyField(W, H, cell, { seed: () => 0 });
+    filled.seed = () => 1;
+    for (let i = 0; i < 60; i++) stepField(filled, FRAME, { clearings: [], trail: [], radius: R, target: () => 1, whole: true, fill: 80 });
+    const whole = shownAt(filled, picture(filled), 380, 150);
+    assert.ok(whole > 200, `whole in the middle: ${whole}`);
+    for (const [name, x, y] of BORDER) {
+      assert.ok(shownAt(filled, picture(filled), x, y) >= whole - 3, `filled to the ${name}: ${shownAt(filled, picture(filled), x, y)} of ${whole}`);
+      /* Made again in the middle of a puff, as at another rung: its outer cells are made whole, and no clearing reaches them. */
+      const again = emptyField(W, H, cell, { seed: () => 1 }), clearings = [at(x, y)];
+      for (let i = 0; i < 60; i++) stepField(again, FRAME, { clearings: [{ x, y }], trail: [], radius: R, target: (px, py) => covered(px, py, clearings, R, 1000, false), whole: true, fill: 80 });
+      assert.ok(shownAt(again, picture(again), x, y) <= 2, `cleared at the ${name}: ${shownAt(again, picture(again), x, y)}`);
+    }
+  });
+}
 
 test('fog at rest is drawn exactly as it was before its border was: the same bytes at every size of cell (#2285)', () => {
   /* Each is the picture's hash from before that change. A change to the fog's look is meant to change them. */
@@ -662,12 +673,15 @@ const hashOf = (px: Uint8ClampedArray): string => createHash('sha256').update(px
 /** Some thinning, walls and carried texture, worked out with plain arithmetic so that every machine gives the same bytes. */
 const bumps = (x: number, y: number): number => ((Math.floor(x / 9) * 7 + Math.floor(y / 11) * 13) % 17) / 17;
 
-test('thinned fog away from the border, and a made fog to its border, are drawn exactly as they were before the border was (#2285)', () => {
+test('thinned fog and a puff, away from the border, are drawn exactly as they were before the border was (#2285)', () => {
   /* Hashes from before that change, as for fog at rest. The post is tall, so its stored rows start well below its first. */
   const field = makeField(W, 1500, 5);
   openFog(field, [{ x: 380, y: 900 }], R, bumps);
   assert.ok(field.store!.y0 > 0);
   assert.equal(hashOf(picture(field, { alpha: 0.94, t: 12345 })), '2708f0e0b8379b1f', 'a Hot Box fog');
   const made = emptyField(W, H, 10, { seed: bumps });
-  assert.equal(hashOf(picture(made, { alpha: 0.94, t: 12345 })), '2cee62563e449080', 'a puff');
+  /* Without the outer cells, and the ones beside them, whose shading looks at them. */
+  const px = picture(made, { alpha: 0.94, t: 12345 }), inside: number[] = [];
+  for (let y = 2; y < made.gh - 1; y++) inside.push(...px.subarray((y * made.gw + 2) * 4, (y * made.gw + made.gw - 1) * 4));
+  assert.equal(hashOf(Uint8ClampedArray.from(inside)), 'da5c3ce5ebff7b96', 'a puff');
 });

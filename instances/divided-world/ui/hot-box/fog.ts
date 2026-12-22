@@ -585,8 +585,6 @@ export interface FogPaint {
  */
 export function paintFog(field: FogField, cloud: FogCloud, out: Uint8ClampedArray, rows: { readonly y0: number; readonly y1: number }, o: FogPaint): void {
   const { gw, gh, cell } = field, s = o.direct ? null : field.store, direct = o.direct;
-  /* A made fog (Steel Chair's puff) keeps what its seed gave its outer cells. */
-  const made = field.seed !== undefined;
   const A = Math.round(clamp(o.alpha, 0, 1) * 255), sec = o.t / 1000;
   const S1 = FOG.sheet1.scale, S2 = FOG.sheet2.scale, px0 = o.phase?.x ?? 0, py0 = o.phase?.y ?? 0;
   const ax = sec * FOG.sheet1.dx + px0, ay = sec * FOG.sheet1.dy + py0, bx = sec * FOG.sheet2.dx + px0, by = sec * FOG.sheet2.dy + py0;
@@ -608,7 +606,7 @@ export function paintFog(field: FogField, cloud: FogCloud, out: Uint8ClampedArra
     /* A row whose center is past the box is open with the band that reaches the border there. */
     const inBox = clamp(wy, 0, Math.max(0, field.height - 0.5));
     if (o.bands) for (const b of o.bands) if (inBox >= b.top && inBox < b.bottom) band = Math.min(band, 1 - b.o);
-    const row = made ? y : inner(y, gh), up = made ? y - 1 : inner(y - 1, gh);
+    const row = inner(y, gh), up = inner(y - 1, gh);
     const stored = s !== null && row >= s.y0 && row < s.y0 + s.rows, above = s !== null && up >= s.y0 && up < s.y0 + s.rows;
     const base = s ? (row - s.y0) * gw : 0, over = s ? (up - s.y0) * gw : 0;
     const inRows = reach !== null && wy >= reach.top && wy <= reach.bottom;
@@ -620,12 +618,12 @@ export function paintFog(field: FogField, cloud: FogCloud, out: Uint8ClampedArra
       if (direct) {
         if (inRows && wx >= reach!.left && wx <= reach!.right) d = direct.target(wx, wy);
       } else if (stored) {
-        const i = base + (made ? x : inner(x, gw));
+        const i = base + inner(x, gw);
         d = s!.D[i]!;
         ox = s!.OX[i]!;
         oy = s!.OY[i]!;
         /* The walls of a clearing are lit and shaded like the fog's own billows: thicker fog toward the lower right of a point faces the light. */
-        if (x > 0) wall = d - (above ? s!.D[over + (made ? x - 1 : inner(x - 1, gw))]! : 1);
+        if (x > 0) wall = d - (above ? s!.D[over + inner(x - 1, gw)]! : 1);
       }
       if (band < d) d = band;
       if (d <= 0.002) { out[at] = 0; out[at + 1] = 0; out[at + 2] = 0; out[at + 3] = 0; continue; }
