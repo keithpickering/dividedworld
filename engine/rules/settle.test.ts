@@ -3459,8 +3459,8 @@ test('a post is in its player\'s own debate through a chain of quotes, and throu
   /* The chain: A's own post is the only thing the second quote adds to what stands above the first. */
   const chain = [made('p', 'x2', FROM + H), made('mine', 'a2', FROM + 2 * H), made('later', 'a2', FROM + 3 * H), made('end', 'y2', FROM + 4 * H)];
   assert.equal(inOwn(chain, [{ act: 'mine', quoted: 'p' }, { act: 'later', quoted: 'mine' }, { act: 'end', quoted: 'later' }], 'later'), true);
-  /* Two quoted posts, with A above the second alone. */
-  const two = [made('p', 'x2', FROM + H), made('own', 'a2', FROM + H + 1), made('q1', 'x2', FROM + 2 * H), made('q2', 'y2', FROM + 3 * H), made('both', 'a2', FROM + 4 * H), made('end', 'z2', FROM + 5 * H)];
+  /* Two quoted posts, both X's and X above the first, with A above the second alone. */
+  const two = [made('p', 'x2', FROM + H), made('own', 'a2', FROM + H + 1), made('q1', 'x2', FROM + 2 * H), made('q2', 'x2', FROM + 3 * H), made('both', 'a2', FROM + 4 * H), made('end', 'z2', FROM + 5 * H)];
   const quotes = [{ act: 'q1', quoted: 'p' }, { act: 'q2', quoted: 'own' }, { act: 'both', quoted: 'q1' }, { act: 'both', quoted: 'q2' }, { act: 'end', quoted: 'both' }];
   assert.equal(inOwn(two, quotes, 'both'), true);
 });
