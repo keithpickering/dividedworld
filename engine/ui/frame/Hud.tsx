@@ -434,7 +434,7 @@ export function Hud() {
   };
   const ignoreAside = (e: { preventDefault: () => void }) => e.preventDefault();
   /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. On the Main board the hand's strip and cards wrap themselves (Hand);
-     what is left there is Shift+Tab from the drawer itself, which a press on the strip's words focuses: it goes to the last card, or to `Show every card`, and not out to the page. */
+     what is left there is Shift+Tab from the drawer itself, which a press on the strip's words focuses (a character typed there opens the hand's search, Hand): it goes to the last card, or to `Show every card`, and not out to the page. */
   const trapTab = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (wide) {

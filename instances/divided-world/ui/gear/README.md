@@ -161,7 +161,8 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 
 - **The front is +X**, +Z is up, and +Y is the wearer's left.
 - **The pivot** is on the head's vertical axis, at the height the item is worn: a hat at `band`, glasses at `bridge`,
-  neckwear at `neck-front`. The sheet places a worn item by it.
+  neckwear at `neck-front`. The sheet places a worn item by it. The engine needs the pivot inside every picture, so an
+  item that sits wholly to one side takes its own place instead: an earpiece's is at its ear.
 - **Sizes** fit the mannequin, whose head is about 1 scene unit round.
 - **Colors come from `materials`**, so the rig's `recolor` can turn them. A color variant names objects, so name them
   for what they are.
@@ -180,7 +181,8 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 
 `kit.mannequin.build()` makes the one head every family fits its items to, with its neck, and an empty at each named
 place: `crown`, `band`, `brow`, `bridge`, `ear-left`, `ear-right` and `neck-front`. The dimensions are a table at the top
-of `../gear-kit/mannequin.py`. The mannequin is not part of the item.
+of `../gear-kit/mannequin.py`, and `kit.mannequin.skin(z, angle)` gives a point of the head's outline, for an item shaped
+to it. The mannequin is not part of the item.
 
 With `worn`, the builder saves a copy of it in the model as `wearer`: the head, or the head and neck. The rig draws
 `wearer` as a holdout, so wherever it is nearer than the item the picture is transparent. That is what cuts the far arm
@@ -285,5 +287,8 @@ the owner, who placed the sprig and redrew the berries; it ships all five views 
 default, the side its sprig is on, seen from a pitch of 25 degrees. `button` (the "I Really Wish I Weren't Here Right
 Now!" pin) was modeled in a session from the owner's reference picture and font. It ships `front` and both
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
-studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. The other items
-are drawings until their models exist.
+studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. `beanie`,
+`pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
+variants. `headphones` and `earpiece` are scripted from the `ears` family, each with four color variants. The headphones'
+default is `front`, the view that shows both cups; an earpiece ships `front`, `three-quarter-right` and `side-right`,
+the views that show the right ear it is worn on. The other items are drawings until their models exist.

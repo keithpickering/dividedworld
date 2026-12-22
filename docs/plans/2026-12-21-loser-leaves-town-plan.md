@@ -88,11 +88,11 @@ Acceptance: `engine/rules/duel.acceptance.test.ts`
 Model: sonnet
 PR: 2, after 1
 
-**Files:** `supabase/migrations/0507_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
-`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0507-duel-catalog.sql`
+**Files:** `supabase/migrations/0506_duel_catalog.sql` (new: `card_kinds.duel jsonb`, its check, `card_kinds_problem`,
+`seed_instance`), `supabase/functions/_shared/seed.ts` (each card sends its `duel`), `supabase/tests/0506-duel-catalog.sql`
 and the test beside the seed.
 
-Boundary: supabase/migrations/0507_duel_catalog.sql
+Boundary: supabase/migrations/0506_duel_catalog.sql
 
 Spec:
 
@@ -105,7 +105,7 @@ Spec:
   card, a duel that does not reach a character alone, a `banDays` or `restDays` out of bounds, a stack above 1, a duel
   beside `scoresAs`. Each refusal names the card's key and `duel`.
 
-Acceptance: `supabase/tests/0507-duel-catalog.acceptance.sql`
+Acceptance: `supabase/tests/0506-duel-catalog.acceptance.sql`
 
 ## Task 3. A ban that names a play, off the ladder
 
@@ -114,12 +114,12 @@ PR: 3, after 2
 
 A ban today is written only by `infract` and names the infraction that filled the bar.
 
-**Files:** `supabase/migrations/0508_play_bans.sql` (new: the constraint `acts_ban_payload`, `acts_warn_guard`,
+**Files:** `supabase/migrations/0507_play_bans.sql` (new: the constraint `acts_ban_payload`, `acts_warn_guard`,
 `play_ban`, `ban_from_bar`, `live_infractions`, `punishment_running`, `infract`, `my_infractions`, `my_bans`,
-`alert_line_refs`), `supabase/tests/0508-play-bans.sql`. The build greps every reader of `kind = 'ban'` and of
+`alert_line_refs`), `supabase/tests/0507-play-bans.sql`. The build greps every reader of `kind = 'ban'` and of
 `infraction_act` and says in the PR what each does with a play's ban; `tools/rehearse/collect.ts` is one.
 
-Boundary: supabase/migrations/0508_play_bans.sql
+Boundary: supabase/migrations/0507_play_bans.sql
 
 Spec:
 
@@ -158,7 +158,7 @@ The caller's own reads, as the signed-in player:
 - `my_infractions.emptied_at` is null for an infraction with only a play's ban after it, and is the ladder ban's time
   where one follows.
 
-Acceptance: `supabase/tests/0508-play-bans.acceptance.sql`
+Acceptance: `supabase/tests/0507-play-bans.acceptance.sql`
 
 ## Task 4. The appeal of a play's ban
 

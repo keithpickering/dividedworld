@@ -1,0 +1,7 @@
+{
+  "family": "ears",
+  "params": { "shape": "earpiece", "color": "#aebccb" },
+  "views": ["front", "three-quarter-right", "side-right"],
+  "default": "three-quarter-right",
+  "worn": "head"
+}

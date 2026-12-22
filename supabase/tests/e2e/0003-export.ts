@@ -114,6 +114,8 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into card_ledger (account, card, kind, price) values (ann, 'splat', 'bought', 100);
       -- Gear (0205): a kind, a copy found and a copy granted, and a piece worn, each carried across as it was.
       insert into gear_kinds (key, rarity, event_only) values ('expgear', 'uncommon', true);  -- event-only (0453): the flag travels
+      -- A duel card (0506): its two numbers travel.
+      insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('expduel', 'Exported Duel', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
       -- Random Events (0207): a gear event and a card event, each with its found row naming it, the account's last roll and the instance's event lines.
       insert into event_lines (key, outcome, text) values ('exp-line', 'line', 'Carried across.'), ('exp-gear-line', 'gear', 'Found a thing.');
       -- Event rarity and a named item (0453): a rare line naming the event-only piece.
@@ -708,6 +710,11 @@ test('an instance exported and imported into a fresh database is the same instan
       -- One more ban, laid last so that no play after it meets the ban: its entry is still owed, so the open set holds it (0451).
       perform infract(a, 'severe', tests.post(a, t, 'A post that fills the bar, its entry still owed.'), 'exp-bot');
       perform infract(a, 'severe', tests.post(a, t, 'A second post that fills the bar.'), 'exp-bot');
+      -- A ban a duel card laid (0507): it names the play and holds the match, and no infraction.
+      declare duel_post uuid := tests.post(a, t, 'A post a duel was played from.');
+      begin
+        perform play_ban(a, tests.act(b, 'card', t, jsonb_build_object('card', 'expduel', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', a, 'targetName', 'Exported A', 'ends', now() + interval '1 day'), duel_post), 3, 250, 100);
+      end;
       -- The Trading Post (0483, 0484): an open offer (a card given, a group asked for); a taken one (a card and a sealed pack given, a card and a pack taken, so a pack moves each way, and
       -- the escrow and the picks are written); and an expired one, which the sweep ends. post_offer and take_offer write the first two. An offer cannot be posted already past its end (its
       -- ends_at is posted_at plus offerHours), so the expired one is written as 0484's test writes it, and expire_trade_offers is what ends it.
