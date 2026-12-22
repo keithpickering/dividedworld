@@ -33,8 +33,11 @@ describe('a name after its article', () => {
   said('an', ['"I Really Wish" Button', '(Odd) Sock']);
   said('a', ['"Kick Me" Sign']);
   /* A vowel letter said "you" or "won". */
-  said('a', ['Unicorn Horn', 'Uniform', 'Unique Hat', 'Union Cap', 'Unit', 'Universal Remote', 'Used Sock', 'Utility Belt', 'Ukulele', 'UFO', 'Unicycle', 'European Beret', 'Ewe Mask', 'One-Hit Wonder', 'One', 'Once-Over']);
+  said('a', ['Unicorn Horn', 'Uniform', 'Unique Hat', 'Union Cap', 'Unit', 'Universal Remote', 'Used Sock', 'Utility Belt', 'Ukulele', 'UFO', 'Unicycle', 'European Beret', 'Ewe Mask', 'One-Hit Wonder', 'One', 'Once-Over', 'Onesie', 'Ouija Board', 'U-Boat']);
   said('an', ['Onerous Task']);
+  /* A letter said by its name. */
+  said('an', ['X-Ray Specs', 'L Plate', 'A-Frame']);
+  said('a', ['T-Shirt', 'Xylophone', 'Lens']);
   /* A silent h. */
   said('an', ['Hourglass', 'Honest Mistake', 'Honorary Cap', 'Heirloom Ring']);
   said('a', ['Honey Badger', 'Heist Mask', 'Hound Mask']);

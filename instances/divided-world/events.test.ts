@@ -12,10 +12,13 @@ import { instance } from './index.ts';
 type Fill = (line: string, item: string) => readonly string[];
 
 /** How a name is said, where its first letter alone does not tell: "four-dee chess", "ultra". */
-const SPOKEN: Readonly<Record<string, 'a' | 'an'>> = { '4D Chess': 'a', 'Ultra Happy Heart': 'an', THIS: 'a' };
-/** A name whose first letter does not settle its sound: a number, a u, "eu", "ew", "on" (one), a silent h, or a first word all in capitals, which may be spelled out. */
-const UNSURE = /^(?:[^a-z]|u|eu|ew|on|hou|hon|hei|her)/iu;
-const CAPITALS = /^[A-Z]{2,}(?![a-z])/u;
+const SPOKEN: Readonly<Record<string, 'a' | 'an'>> = {
+  '4D Chess': 'a', 'Ultra Happy Heart': 'an', THIS: 'a', '"I Really Wish I Weren\'t Here Right Now!" Button': 'an',
+};
+/** A name whose first letter does not settle its sound: a number, a u, "eu", "ew", "on" (one), "ou" (ouija), or a silent h. */
+const UNSURE = /^(?:[^a-z]|u|eu|ew|on|ou|hou|hon|hei|her)/iu;
+/** A name that begins with capitals, or with one letter alone, which may be spelled out (MVP, X-Ray). */
+const CAPITALS = /^[A-Z](?![a-z])/u;
 
 /** Every name an event line can be filled with: the one item it names, or any that is not found only through such a line. */
 function namesFor(line: EventLine): readonly string[] {
@@ -26,7 +29,7 @@ function namesFor(line: EventLine): readonly string[] {
 /** What is wrong with a line filled with a name: an article that does not suit it, or a name nobody has said how to say. */
 function problem(line: EventLine, name: string, fill: Fill): string | null {
   const before = fill(line.text, name)[0]!;
-  const article = /(?:^|\s)(an?) $/iu.exec(before)?.[1]?.toLowerCase();
+  const article = /(?<![\p{L}\p{N}'’-])(an?) $/iu.exec(before)?.[1]?.toLowerCase();
   if (article === undefined) return null;
   const bare = name.replace(/^["“'‘(]+/u, '');
   const said = SPOKEN[name] ?? (UNSURE.test(bare) || CAPITALS.test(bare) ? null : /^[aeio]/iu.test(bare) ? 'an' : 'a');
@@ -49,10 +52,11 @@ test('the check is red when a line keeps the article it was written with: a Oran
   assert.equal(said('park-bench', 'Orange Beanie'), 'park-bench says "You find a Orange Beanie"');
   assert.equal(said('mail', 'Autocorrect'), 'mail says "A Autocorrect"');
   assert.equal(said('park-bench', 'Beanie'), null);
+  assert.equal(problem({ key: 'quoted', outcome: 'gear', text: 'It says "a {item}".' }, 'Orange Beanie', asWritten), 'quoted says "It says "a Orange Beanie"');
   assert.notDeepEqual(problems(asWritten), []);
 });
 
 test('the check asks about a name whose letter does not settle its sound', () => {
   const line = instance.events.lines.find((l) => l.key === 'park-bench')!;
-  for (const name of ['Unicorn Horn', '8 Ball', 'Hourglass', 'MVP Jacket', 'One-Hit Wonder']) assert.match(problem(line, name, eventWords) ?? '', /say it aloud/u, name);
+  for (const name of ['Unicorn Horn', '8 Ball', 'Hourglass', 'MVP Jacket', 'X-Ray Specs', 'Ouija Board', 'One-Hit Wonder']) assert.match(problem(line, name, eventWords) ?? '', /say it aloud/u, name);
 });
