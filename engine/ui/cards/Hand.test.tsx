@@ -1123,6 +1123,17 @@ describe('typing to find a card', () => {
     }
   });
 
+  test('a letter typed on a card that then leaves the hand gives the focus to the box, and to no card on the way', async () => {
+    host();
+    cardButton('apple').focus();
+    const cards = vi.fn();
+    document.querySelector('ul.kb-hand-cards')!.addEventListener('focusin', cards);
+    await userEvent.keyboard('u');
+    expect(drawn()).toEqual(['plum']);
+    expect(box()).toHaveFocus();
+    expect(cards).not.toHaveBeenCalled();
+  });
+
   test('with no chips, Shift+Tab from the box goes to the last card', async () => {
     host({ faces: [apple], held: [holding[0]!] });
     await userEvent.click(find());
