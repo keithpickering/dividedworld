@@ -18,8 +18,13 @@
   overflow-wrap: anywhere;
 }
 
-/* The face reaches past the name's line by the smallest step above and below, so a row is as tall as its words made it (28px beside a phone's 24px line). */
+/*
+ * The face reaches past the name's line by the smallest step above and below, so a row is as tall as its words made it (28px beside a phone's 24px line).
+ * It grows with the reader's text only to a tenth of the window, so on a phone at the largest text the name keeps the column: words come before a decoration.
+ */
 .kb-list-who > .kb-list-face {
+  width: min(1.75rem, 10vw);
+  height: min(1.75rem, 10vw);
   margin-block: calc(-1 * var(--kb-glass-space-3xs));
 }
 
