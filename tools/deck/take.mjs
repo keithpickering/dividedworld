@@ -229,8 +229,8 @@ const LABEL_IN = `document.querySelector('.kb-deck-label[data-phase="in"]') !== 
 /**
  * Films until a landing on the post reaches its hit, at most `max` s; returns `deck.t` there. Call it right after the play: a card already hit when it is
  * called is an earlier landing's and is waited past. With `label` (a card key) and no label in, the label
- * goes in there and a frame or so more is filmed until it is on the page. Throws naming what it saw when no hit comes.
- * @param {any} deck @param {string} key @param {{ label?: string, max?: number }} [options]
+ * goes in there and a frame or so more is filmed until it is on the page. `each` is awaited on every frame before the hit. Throws naming what it saw when no hit comes.
+ * @param {any} deck @param {string} key @param {{ label?: string, max?: number, each?: () => Promise<void> }} [options]
  */
 export async function landed(deck, key, { label, max = 4, each } = {}) {
   const { seq } = await postOf(deck, key);
