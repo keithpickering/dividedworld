@@ -420,6 +420,19 @@ test('an ip with no secret is no ip: the count is asked with a null key and the 
   assert.ok(!JSON.stringify(w.rpcs).includes('9.9.9.9'));
 });
 
+test('an ask with no IP key is logged, naming neither the address nor the IP; one with a key is not (#2275)', async () => {
+  const seen: unknown[][] = [];
+  const real = console.warn;
+  console.warn = (...a: unknown[]) => { seen.push(a); };
+  try {
+    await door({ ip: '9.9.9.9', secret: 's' }).answer({ action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
+    assert.deepEqual(seen, []);
+    await door({ ip: '9.9.9.9' }).answer({ action: 'requestCode', email: UNKNOWN, shownFor: 5_000 });
+  } finally { console.warn = real; }
+  assert.deepEqual(seen, [['no IP key: the address limit is not counted for this ask']]);
+  assert.ok(!JSON.stringify(seen).includes(UNKNOWN) && !JSON.stringify(seen).includes('9.9.9.9'));
+});
+
 test('a count that does not say true is a 429, the same for every address, held to the floor', async () => {
   for (const attempt of [false, null]) {
     const a = await door({ attempt }).answer({ action: 'requestCode', email: KNOWN, shownFor: 5_000 });

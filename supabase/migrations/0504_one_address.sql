@@ -22,7 +22,11 @@
 --
 -- register_attempts is the door's hourly counter, one row for each key for each request, counted under one advisory
 -- lock for each key, taken in sorted order, so two requests on one key at once cannot both pass a count under the limit
--- while requests on other keys never queue behind them. door_check says which kind of address asked
+-- while requests on other keys never queue behind them. The two keys are the IP key (door.perIp, asks from one IP an
+-- hour) and the address's fold with that IP key (door.perAddress, asks for one address from one IP, an hour; #2275). An
+-- address is never counted alone, so nobody who knows it can hold its owner out from elsewhere; with no IP key it is not
+-- counted, and Auth's per-address interval and the project's email cap (#2278) bound the mail to one address.
+-- door_check says which kind of address asked
 -- and raises one door flag on the login that holds a variant's fold, whether or not its account is open (#2014: a login that signed in and never
 -- opened its account still holds its key, and the newcomer's email promises an admin can act). A door flag, like every state, ends: by an admin's close
 -- (link_flag_closes), and the next variant after it raises a new one.
@@ -168,16 +172,17 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   per_ip integer := coalesce((select (s.value ->> 'perIp')::integer from settings s where s.key = 'door' and jsonb_typeof(s.value -> 'perIp') = 'number'), 10);
   per_address integer := coalesce((select (s.value ->> 'perAddress')::integer from settings s where s.key = 'door' and jsonb_typeof(s.value -> 'perAddress') = 'number'), 3);
-  address_k text := 'address:' || address_key(address);
+  address_k text := 'address:' || address_key(address) || '|' || ip_key;
 begin
+  -- With no IP key nothing is counted: the address is counted only for one IP (#2275).
+  if ip_key is null then return true; end if;
   -- One lock for each key, taken in sorted order (so two asks cannot deadlock): two asks on one key queue and the second
   -- sees the first's row, while asks on unrelated keys never wait for each other.
-  perform pg_advisory_xact_lock(hashtext(k)) from (select distinct k from unnest(array[ip_key, address_k]) k where k is not null order by k) keys;
+  perform pg_advisory_xact_lock(hashtext(k)) from (select k from unnest(array[ip_key, address_k]) k order by k) keys;
   delete from register_attempts where at < now() - interval '1 hour';
-  if ip_key is not null and (select count(*) from register_attempts where key = ip_key) >= per_ip then return false; end if;
+  if (select count(*) from register_attempts where key = ip_key) >= per_ip then return false; end if;
   if (select count(*) from register_attempts where key = address_k) >= per_address then return false; end if;
-  if ip_key is not null then insert into register_attempts (key) values (ip_key); end if;
-  insert into register_attempts (key) values (address_k);
+  insert into register_attempts (key) values (ip_key), (address_k);
   return true;
 end $$;
 

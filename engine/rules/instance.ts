@@ -388,7 +388,7 @@ function jobGraceRule(v: unknown): string | null {
   return null;
 }
 
-/** The fields of the `door` setting (the one-account plan, Task 3): the Door's header, its per-IP and per-address counts, its minimum seconds and whether throwaway addresses are refused. */
+/** The fields of the `door` setting (the one-account plan, Task 3): the Door's header, its count of asks from one IP and of asks for one address from one IP, an hour, its minimum seconds and whether throwaway addresses are refused. */
 const DOOR_FIELDS = ['ipHeader', 'perIp', 'perAddress', 'minSeconds', 'throwaway'] as const;
 /** The fields of the `linkSignals` setting: the votes a link needs, its days, its share of the votes and its network's days. */
 const LINK_SIGNAL_FIELDS = ['votes', 'days', 'share', 'networkDays'] as const;

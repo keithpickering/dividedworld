@@ -443,7 +443,7 @@ export interface Settings {
   readonly pool: PoolSettings;
   /**
    * The Door's numbers (the one-account plan, Task 3), read through doorOf: the header a proxy sets the caller's address in (null for none), how many
-   * accounts an address or a caller may open, how many seconds a sign-in must wait, and whether throwaway addresses are refused. Optional; the default where left out.
+   * asks for a code from one IP (perIp) and for one address from one IP (perAddress), an hour, how many seconds a sign-in must wait, and whether throwaway addresses are refused. Optional; the default where left out.
    */
   readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
   /**

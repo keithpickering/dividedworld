@@ -65,11 +65,12 @@ table link_flag_closes (flag bigint primary key references link_flags (id), as_ 
 -- The door's hourly counter (PR #1494's, keyed by the fold): one row per key per request.
 table register_attempts (key text not null, at timestamptz not null default now())
 
--- Count one request against its keys. `ip_key` may be null (no trusted header): only the address is counted. The
--- address key is 'address:' || the login_keys digest of fold_address(address). Prunes rows older than an hour first.
--- False, and nothing recorded, where either key already holds its limit within the last hour: the IP key
--- `door.perIp` (default 10), the address key `door.perAddress` (default 3), read from the `door` setting. Else true,
--- and a row for each key given. One lock, so two at once cannot both pass a count under the limit.
+-- Count one request against its keys. `ip_key` may be null (no trusted header): nothing is counted, and true. The
+-- address key is 'address:' || the login_keys digest of fold_address(address) || '|' || ip_key. Prunes rows older than
+-- an hour first. False, and nothing recorded, where either key already holds its limit within the last hour: the IP key
+-- `door.perIp` (default 10, asks from one IP), the address key `door.perAddress` (default 3, asks for one address from
+-- one IP), read from the `door` setting. Else true, and a row for each key. One lock for each key, taken in sorted
+-- order, so two at once cannot both pass a count under the limit.
 register_attempt(ip_key text, address text) returns boolean
 
 -- Which kind of address asked: 'same' where a login's email equals it (case-insensitively, trimmed); else 'variant'
@@ -88,7 +89,8 @@ door_check(address text) returns text
   already held gets no row, and if both logins have accounts, a known link (`by` null) is recorded for the pair. The
   migration never fails on a collision.
 - `register_attempt` with an IP key: the 11th call within the hour from one IP is false, whatever the addresses; the
-  4th for one fold (`a+1@x.io`, `a+2@x.io`, `A@x.io`, `a+3@x.io`) is false, whatever the IPs. A false leaves no row. A
+  4th for one fold from one IP (`a+1@x.io`, `a+2@x.io`, `A@x.io`, `a+3@x.io`) is false, and another IP's ask for it
+  passes. With no IP key every ask passes and leaves no row. A false leaves no row. A
   row older than an hour counts for nothing. A `door` setting with `perIp` 2 and `perAddress` 1 (written whole, every
   field present, as Task 2's `settings_held` requires) makes those limits 2 and 1. No `door` row: the defaults.
 - `door_check`: for a login `name@gmail.com`, `'name@gmail.com'` and `'NAME@gmail.com'` are `'same'`;
@@ -107,6 +109,11 @@ exact address the newcomer replied from, lowercased and trimmed. `login_keys_hol
 (holding no key), and `door_check` answers it `'none'`, so a code is sent and no flag is raised; every other spelling is
 still a variant. The allowance binds to the holder: it works only while the holder's login holds the fold. The
 functions are Task 2's, and the screen is Task 8's.
+
+**Added after the owner's answer on #2275 (2026-12-22, amendment 09).** The limit counts an address per IP, so another
+IP's asks never hold the address's owner; with no IP key the address is not counted, and Auth's per-address interval and
+the project's email cap (#2278) bound mail to one address. The edge logs an ask with no IP key, naming neither the
+address nor the IP.
 
 **Added after the owner's answer on #2014 (amendment 08).** A door flag may name a login that has no account yet: a login
 that signed in and never opened its account still holds its key, and the newcomer's email promises an admin can act.

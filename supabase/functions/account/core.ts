@@ -39,7 +39,8 @@
  *   3. A throwaway address (400, when the instance refuses them): before anything is counted, so a refusal costs no one a
  *      try, and the same words for every such address.
  *   4. The count, `register_attempt(ip_key, address)`: the IP only as an HMAC (`ip:` and hex), never raw, and the address as
- *      given. Before the invite and the time on the page, so every ask that gets this far is counted whatever else is
+ *      given. The address is counted only for one IP (#2275): with no IP key nothing is counted and the edge logs the miss,
+ *      naming neither. Before the invite and the time on the page, so every ask that gets this far is counted whatever else is
  *      wrong with it; false is 429. A 429 is the same for every address.
  *   5. The invite, as before, deciding whether a login may be made.
  *   6. The time on the page (`shownFor`), judged only where a login may be made: too little is the ordinary 202 with no
@@ -175,7 +176,9 @@ async function answer(deps: Deps, request: unknown): Promise<AccountAnswer> {
       // The honeypot: exactly the ordinary answer, and nothing else happens.
       if (typeof r.website === 'string' && r.website !== '') return { status: 202, body: { message: SENT_CODE } };
       if (door.throwaway && isThrowaway(address)) return refused('email', NO_THROWAWAY);
-      const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key: await ipKey(deps.ip, deps.secret), address });
+      const ip_key = await ipKey(deps.ip, deps.secret);
+      if (ip_key === null) console.warn('no IP key: the address limit is not counted for this ask');
+      const counted = await deps.service.rpc<boolean>('register_attempt', { ip_key, address });
       if (counted !== true) return { status: 429, body: { error: RATE_LIMITED } };
       // An invite given is checked, a fact about the code and never the address. One that opens
       // may make a login; one that does not (spent, mistyped, longer than any code, not text)

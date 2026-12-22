@@ -30,7 +30,7 @@ export const defaults: Settings = deepFreeze<Settings>({
   charactersPerPlayer: 6,
   /**
    * The account function's door (docs/plans/2026-12-18-one-account-design.md, section 3). The IP trusted is the one in the header
-   * Cloudflare sets, as the design names for Divided World; ten asks an hour from one network, three for one address, two seconds on the
+   * Cloudflare sets, as the design names for Divided World; ten asks an hour from one IP, three for one address from one IP, two seconds on the
    * page before a new login, and throwaway addresses refused.
    */
   door: { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true },
