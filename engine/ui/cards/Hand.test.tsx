@@ -922,7 +922,10 @@ describe('the hand\'s chips', () => {
     chipHand();
     const at = () => strip().style.getPropertyValue('--kb-hand-arc-top');
     const before = at();
-    expect(before).toMatch(/px$/u);
+    /* The highest card's place, so the strip clears every one. */
+    const tops = [...document.querySelectorAll<HTMLElement>('li.kb-hand-card')].map((li) => parseFloat(li.style.getPropertyValue('--kb-fan-y')));
+    expect(new Set(tops).size).toBeGreaterThan(1);
+    expect(before).toBe(`${Math.min(...tops)}px`);
     await press('Sweet');
     expect(at()).toBe(before);
   });
