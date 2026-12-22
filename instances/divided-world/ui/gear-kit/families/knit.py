@@ -7,8 +7,8 @@
   a deep folded cuff and a pom-pom), "trapper-hat" (earflaps, a raised front flap and tasseled braids) or
   "propeller-beanie" (a skullcap of alternating wedges under a two-blade propeller).
 - `color`: "#rrggbb", the recolorable part: the crown, or the propeller cap's `panels`.
-- `trim`: "#rrggbb", the second color: the pom-pom beanie's cuff, band and pom-pom, the trapper's fuzz, the propeller
-  cap's `panels alt`.
+- `trim`: "#rrggbb", the second color: the pom-pom beanie's cuff, zigzag band, stripe and pom-pom, the trapper's
+  fuzz and tassels, the propeller cap's `panels alt` and the propeller's hub.
 
 Every shape is lofted from the mannequin's own outline at the band, so it hugs a head that is longer front to back than
 side to side. Its lower edge is lower at the back than at the front, and is open: the wearer cuts the head out of it.
@@ -157,20 +157,20 @@ def puff(s, t):
     return (max(0.0, 1 - s ** 4) * max(0.0, 1 - t ** 4)) ** 0.4
 
 
-def domed(name, crown, mats, angles=(0.0, 2 * math.pi), thickness=WALL, rows=ROWS):
+def domed(name, crown, mats, angles=(0.0, 2 * math.pi)):
     """A crown's shell, its apex one vertex. `angles` makes a wedge of it."""
     a0, a1 = angles
     full = abs(a1 - a0 - 2 * math.pi) < 1e-6
     n = SEGMENTS if full else max(8, round(SEGMENTS * (a1 - a0) / (2 * math.pi)))
     cols = n if full else n + 1
-    verts = [crown(a0 + (a1 - a0) * i / n, j / rows) for j in range(rows) for i in range(cols)]
+    verts = [crown(a0 + (a1 - a0) * i / n, j / ROWS) for j in range(ROWS) for i in range(cols)]
     apex = len(verts)
     verts.append(crown(0.0, 1.0))
     faces = [(j * cols + i, j * cols + (i + 1) % cols, (j + 1) * cols + (i + 1) % cols, (j + 1) * cols + i)
-             for j in range(rows - 1) for i in range(n)]
-    faces += [((rows - 1) * cols + i, (rows - 1) * cols + (i + 1) % cols, apex) for i in range(n)]
+             for j in range(ROWS - 1) for i in range(n)]
+    faces += [((ROWS - 1) * cols + i, (ROWS - 1) * cols + (i + 1) % cols, apex) for i in range(n)]
     ob = mesh(name, verts, faces, mats)
-    return solidify(ob, thickness)
+    return solidify(ob, WALL)
 
 
 def ring(kit, name, mat, z0, z1, k, tilt, proud, thick, ribs=0, rib_depth=0.0, round_=0.45):
@@ -261,7 +261,15 @@ def plush(ob, group):
     ragged(ob, 0.07, 0.045, group=group)
 
 
-def label(kit, surface, z, width, height, ground, accent, name='label'):
+def heights(surface):
+    """The lowest and highest z of an object as its modifiers leave it, which is the surface `place.on` measures."""
+    bpy.context.view_layer.update()
+    shape = surface.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    zs = [(surface.matrix_world @ v.co).z for v in shape.data.vertices]
+    return min(zs), max(zs)
+
+
+def label(kit, surface, z, width, height, ground, accent):
     """A woven label: a ground cloth, a stitched border and a stripe, bent onto the surface's front at height `z`."""
     nx, ny = 36, 22
     cloth = kit.materials.material('canvas', ground, size=0.014, bump=0.4, name='label cloth')
@@ -276,10 +284,8 @@ def label(kit, surface, z, width, height, ground, accent, name='label'):
                       or (edge_x in (2, 3) and 3 <= j < ny - 3 and j % 5 < 3))
             stripe = (11 <= j < 15 and 8 <= i < nx - 8) or (7 <= j < 9 and 12 <= i < nx - 12)
             slots.append(1 if stitch or stripe else 0)
-    ob = mesh(name, verts, faces, [cloth, thread], slots)
-    bpy.context.view_layer.update()
-    low = min((surface.matrix_world @ v.co).z for v in surface.data.vertices)
-    high = max((surface.matrix_world @ v.co).z for v in surface.data.vertices)
+    ob = mesh('label', verts, faces, [cloth, thread], slots)
+    low, high = heights(surface)
     kit.place.on(ob, surface, 0.0, (z - low) / (high - low), offset=0.012, wrap=True)
     solidify(ob, 0.008)
     return ob
@@ -297,12 +303,14 @@ def beanie(kit, p):
     body = domed('crown', crown, [yarn])
     # The decreases: the stitches in each furrow are darkened, so the gathered top reads even where the furrow's own
     # shadow is lost. The darkening is after the color ramp, so a variant's recolor of `crown`, lifts and all, keeps it.
+    # They start `foot` of the way up, just above where the furrows do, and widen toward the top; `phase` is 0 in a furrow.
+    foot = 0.42
     body.data.materials.append(darker(kit.materials.material('knit', color, columns=60, rows=15.0, name='decrease knit'),
                                       0.55))
     for face in body.data.polygons:
         row, i = divmod(face.index, SEGMENTS)
-        phase = ((i + 0.5) / SEGMENTS * 7 + 0.5) % 1.0 - 0.5
-        if row >= ROWS * 0.42 and abs(phase) < 0.04 + 0.06 * (row / ROWS - 0.42):
+        phase = ((i + 0.5) / SEGMENTS * crown.grooves + 0.5) % 1.0 - 0.5
+        if row >= ROWS * foot and abs(phase) < 0.04 + 0.06 * (row / ROWS - foot):
             face.material_index = 1
     hem = ring(kit, 'hem', rib, 0.21, 0.41, 1.025, 0.11, 0.035, 0.07, ribs=44, rib_depth=0.008, round_=0.5)
     tag = label(kit, hem, 0.42, 0.34, 0.175, '#e8ddc0', '#8c2f2a')
@@ -485,21 +493,20 @@ def propeller_beanie(kit, p):
         seams.append(tube(f'piping {w + 1}', points, 0.022, piping))
     band = ring(kit, 'band', rib, 0.26, 0.44, 1.03, 0.09, 0.03, 0.07, ribs=60, rib_depth=0.006, round_=0.4)
 
-    def lathed(name, profile, mat, sides=64):
+    def lathed(name, profile, mat):
         def point(i, j):
             r, z = profile[round(j * (len(profile) - 1))]
             a = 2 * math.pi * i
             return (r * math.cos(a), r * math.sin(a), z)
-        return grid(name, point, sides, len(profile) - 1, mat, wrap=True)
+        return grid(name, point, 64, len(profile) - 1, mat, wrap=True)
 
     # The button at the top and the post on it, one part about its own foot.
     post = lathed('post', [(0.001, -0.03), (0.15, -0.03), (0.15, 0.03), (0.12, 0.07), (0.055, 0.09), (0.045, 0.12),
                            (0.045, 0.32), (0.001, 0.32)], metal)
     bpy.context.view_layer.update()
     # Just under the very top of the dome, which is level there, so the post stands upright.
-    zs = [v[2] for v in (panels.matrix_world @ v.co for v in panels.evaluated_get(
-        bpy.context.evaluated_depsgraph_get()).data.vertices)]
-    kit.place.on(post, panels, 0.0, 1 - 0.00006 / (max(zs) - min(zs)))
+    low, high = heights(panels)
+    kit.place.on(post, panels, 0.0, 1 - 0.00006 / (high - low))
     bpy.context.view_layer.update()
     head = post.matrix_world @ Vector((0.0, 0.0, 0.30))
 

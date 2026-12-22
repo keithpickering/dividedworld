@@ -520,7 +520,7 @@
     ],
     "maker": "Divided World",
     "terms": "layer",
-    "work": "Gear art: the knit hats, four shapes in eighteen colors",
+    "work": "Gear art: eighteen knit hats, four shapes in their colors",
     "note": "Rendered by ui/gear/rig.py from models built by ui/gear-kit/families/knit.py (ui/gear/README.md): each shape's spec.json says how it is built, and each color's rig.json says which model it is made from and how it is recolored."
   },
   {
