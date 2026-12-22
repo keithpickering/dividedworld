@@ -2,7 +2,7 @@
  * The season page on the glass (Season.tsx), as board 04-season-news.html draws it: the heading at the Settings board's 112px with the
  * two tabs beside it (the open one filled in the neon, the other framed in the pale rule), a lede, and under it the News feed: a time
  * column of 180px and, beside it, an item headed in Anton with its words, its quotation set off by a rule, and the results' top three in
- * three chamfered panels. The Rankings tab is Rankings' own (rankings.css). The text stands in calms (calm.css).
+ * three chamfered panels, each with the character's face on its left. The Rankings tab is Rankings' own (rankings.css). The text stands in calms (calm.css).
  *
  * Sizes are the glass's type roles, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
  * reads this file). On the Phone board's layout the time stacks over the item and the podium is a column.
@@ -91,6 +91,11 @@
   color: var(--kb-glass-text-2);
 }
 
+/* On the phone a line of this list is as tall as a face, so the lines stand a little apart for their edges not to touch. */
+.kb-season-names li + li {
+  margin-top: var(--kb-glass-space-2xs);
+}
+
 .kb-season-podium-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -101,10 +106,34 @@
   list-style: none;
 }
 
-/* A place on the podium: a solid pane (it stands on the news's calm, not on the air), cut small. */
+/*
+ * A place on the podium: a solid pane (it stands on the news's calm, not on the air), cut small. Two columns: the face on the left, spanning every row,
+ * and the place, the name, the standing and Yours stacked on the right. The last row takes any spare height, so a card without Yours stretches no other.
+ * Only the content is placed: the pane's own face and edge stay where Pane puts them.
+ */
 .kb-season-podium {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: repeat(3, auto) 1fr;
+  column-gap: var(--kb-glass-space-m);
+  align-items: start;
   padding: var(--kb-glass-space-m);
   --kb-cut: var(--kb-glass-chamfer-0);
+}
+
+.kb-season-podium > .kb-list-face {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+
+.kb-season-podium > :not(.kb-list-face, .kb-glass-pane-face, .kb-glass-pane-edge) {
+  grid-column: 2;
+}
+
+/* The tag is as wide as its word, not as the column, and starts where the words above it start. */
+.kb-season-podium > .kb-rankings-yours {
+  justify-self: start;
+  margin: var(--kb-glass-space-2xs) 0 0;
 }
 
 .kb-season-place {
@@ -122,6 +151,7 @@
   font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
   text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 .kb-season-name a {
