@@ -439,7 +439,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
 
   test('the card back has its picture from its folder, one for every card', () => {
     expect(instanceUi.cardBack?.canvas, 'the back').toMatch(CANVAS_URL);
-    expect(Object.keys(instanceUi.cardBack ?? {}).sort()).toEqual(['canvas', 'mark']);
+    expect(Object.keys(instanceUi.cardBack ?? {}).sort()).toEqual(['canvas', 'canvasSet', 'mark']);
   });
 
   /* A card's name is laid out at no more than 165cqw over its longest line (engine/ui/cards/postcard.css), and a name of more than 14
