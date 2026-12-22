@@ -79,6 +79,7 @@ export const STENCILS = {
     { cap: 'stock', points: arc(0.5, 0.5, 0.24, 0.1, 0.4, 10) },
   ] },
   // The painted M of Super Mario Sunshine, traced from the owner's picture: its two dabs, then each arch laid twice, side by side, for the width of the brush.
+  // The mark is Nintendo's, and is not licensed here.
   sunshine: { strokes: [
     { cap: 'stock', points: [[0.58, 0.09], [0.56, 0.11], [0.545, 0.14], [0.535, 0.17], [0.53, 0.2], [0.53, 0.23]] },
     { cap: 'stock', points: [[0.9, 0.04], [0.87, 0.065], [0.845, 0.095], [0.825, 0.125], [0.81, 0.16], [0.8, 0.2]] },

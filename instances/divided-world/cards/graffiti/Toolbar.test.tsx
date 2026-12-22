@@ -233,7 +233,7 @@ describe('Undo and Cancel', () => {
 });
 
 describe('the Stencils tab', () => {
-  test('every stencil drawn from their strokes, each named, in a group named Stencil', () => {
+  test('every stencil drawn from its strokes, each named, in a group named Stencil', () => {
     render(<Toolbar {...propsOf({ tab: 'stencils' })} />);
     const group = screen.getByRole('radiogroup', { name: 'Stencil' });
     const stencils = within(group).getAllByRole('radio');
@@ -422,6 +422,14 @@ describe('the cans are drawn from the sheet', () => {
   test('the stylesheet lets the can alone keep its color under forced colors', () => {
     const css = readFileSync('instances/divided-world/cards/graffiti/graffiti.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
     expect(/\.kb-graffiti-canart\s*\{[^}]*forced-color-adjust:\s*none/u.test(css)).toBe(true);
+  });
+
+  test('the stylesheet lays the whole stencil pack in one row where the dock is wide, and leaves none alone on a row where it is narrow', () => {
+    const css = readFileSync('instances/divided-world/cards/graffiti/graffiti.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const columns = [...css.matchAll(/\.kb-graffiti-stencils\s*\{[^}]*grid-template-columns:\s*repeat\((\d+),/gu)].map((m) => Number(m[1]));
+    expect(columns).toHaveLength(2);
+    expect(STENCIL_KEYS.length % columns[0]!, 'the narrow rows').not.toBe(1);
+    expect(columns[1], 'the wide row').toBe(STENCIL_KEYS.length);
   });
 
   test('the stylesheet outlines the chosen can in Highlight under forced colors', () => {
