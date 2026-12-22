@@ -210,7 +210,7 @@ const shot = async (page: Page, x: number, y: number): Promise<string> =>
 /**
  * Up to `n` points of a tile's landed flakes in view, the strongest first and 14 px apart: all of them, or with `open` only those where the surface's own ground is what a reader sees, nothing of the page's
  * content over it. A tile lies over its surface's ground and under its content, so a flake that came to rest under the date, a cue's words, a mark or the HUD is hidden as it should be, and a sample of only such flakes said the
- * tile did not show (#645, #2161). On a cell, the browser must find the cell itself at the point; on the page, nothing up to `body` that holds text there, is a picture or a control, or is fixed.
+ * tile did not show (#645, #2161). On a cell, the browser must find the cell itself at the point; on the page, the element it finds must have no words of its own there, and be in no picture or control and in nothing fixed.
  */
 const flakePoints = (tile: Locator, n: number, open: boolean): Promise<{ x: number; y: number }[]> => tile.evaluate((t: HTMLCanvasElement, [most, only]: readonly [number, boolean]) => {
   const r = t.getBoundingClientRect();
@@ -356,7 +356,7 @@ for (const width of [1280, 1920]) {
       for (const q of points) seen.push({ ...q, png: await shot(page, q.x, q.y), scroll });
     }
     expect(seen.length, 'painted flakes on the page tiles').toBeGreaterThan(0);
-    /* No flake lies on the desktop at either side of the frame: every flake read, with something over it or not. */
+    /* No flake lies on the desktop at either side of the frame: up to `SAMPLES` flakes of each tile read, with something over them or not. */
     for (const q of lying) expect(q.x >= frame!.x - 1 && q.x <= frame!.x + frame!.width + 1, `a page flake at x ${q.x}, the frame at ${frame!.x} to ${frame!.x + frame!.width}`).toBe(true);
     /* The tiles show: the same screen with them hidden differs at some flake. */
     await page.evaluate(() => { document.querySelectorAll<HTMLElement>('canvas[data-kb-landing="page"]').forEach((c) => { c.style.visibility = 'hidden'; }); });
