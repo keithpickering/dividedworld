@@ -2374,6 +2374,8 @@ export interface LogReport {
   readonly mod: string | null;
   /** Why its price went back, where it did. */
   readonly refund: ReportRefund | null;
+  /** Whether the verdict opened a visit (`my_reports.visit_opened`, 0505); null until it is heard. */
+  readonly visitOpened: boolean | null;
   /** The verdict's Act (`my_reports.verdict_act`, 0422); null until it is heard. */
   readonly answer: Id | null;
 }
