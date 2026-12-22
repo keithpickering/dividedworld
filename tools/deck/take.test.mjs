@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planScore } from './score-plan.mjs';
-import { endTake, landed, retime, writePost } from './take.mjs';
+import { ARTICLE, endTake, floodLanded, landed, middleOf, playThroughForm, retime, waitFor, writePost } from './take.mjs';
 
 /** A deck that records what a helper asked of it; `labeled` is whether the page holds a label that is in. */
 function fakeDeck(labeled) {
@@ -55,6 +55,75 @@ test('retime does nothing to a score whose film has not started', () => {
   const score = { zero: 0, events: [{ t: 3, op: 'create', node: 1, args: ['gain'] }] };
   retime(score, 2, 4);
   assert.deepEqual(score, { zero: 0, events: [{ t: 3, op: 'create', node: 1, args: ['gain'] }] });
+});
+
+/**
+ * A deck whose page answers the helpers' questions: a post at seq 3, a landing that has hit, a label in, the pointer and every target at one spot,
+ * and the flood's radius from `floods` (then none). `seen(js)` hears each expression with the deck's time.
+ */
+function pageDeck({ floods = /** @type {number[]} */ ([]), seen = /** @type {(js: string, t: number) => void} */ (() => {}) } = {}) {
+  const log = [];
+  const deck = {
+    t: 0,
+    note: {},
+    frame: async () => { deck.t += 1 / 60; },
+    run: async (s, each) => { for (let i = 0, n = Math.round(s * 60); i < n; i++) { if (each) await each(i / 60, i); await deck.frame(); } },
+    still: (label) => { log.push(['still', label]); },
+    assert: (label, ok) => { log.push(['assert', label, ok]); if (!ok) throw new Error(label); },
+    cam: {
+      key() {}, async move() {}, async press() {}, async release() {}, async frame() {},
+      async evaluate(js) {
+        seen(js, deck.t);
+        if (js.includes('fake.acts')) return { id: 'a', seq: 3, thread: 0 };
+        if (js.includes('myCards')) return false;
+        if (js.includes('kb-landing-flood')) return floods.length ? floods.shift() : null;
+        if (js.includes('getAnimations')) return { card: true, hit: true };
+        if (js.includes('elementFromPoint') || js.includes('kb-hype-pointer') || js.includes('getBoundingClientRect')) return { x: 1, y: 1 };
+        if (js === 'performance.now() / 1000') return deck.t;
+        return true;
+      },
+    },
+  };
+  return { deck, log };
+}
+
+test('waitFor ticks until the page answers, and throws naming what never came', async () => {
+  const answers = [false, false, 'there'];
+  let ticks = 0;
+  const deck = { cam: { evaluate: async () => answers.shift() ?? false } };
+  assert.equal(await waitFor(deck, async () => { ticks++; }, 'x', 'the thing'), 'there');
+  assert.equal(ticks, 2);
+  await assert.rejects(waitFor(deck, async () => {}, 'x', 'the thing', 0.1), /never came to: the thing/);
+});
+
+test("playThroughForm returns `formAt`, the film's time of the form's first frame", async () => {
+  let formSeen;
+  const { deck } = pageDeck({ seen: (js, t) => { if (formSeen === undefined && js.includes('form.kb-play button[type="submit"]') && js.endsWith('!== null')) formSeen = t; } });
+  const { formAt } = await playThroughForm(deck, { card: 'whoops', key: 'k' });
+  assert.ok(formSeen !== undefined, 'the form was looked for');
+  assert.ok(deck.t - formAt >= 0.3, 'the form is filmed from there on');
+  assert.equal(formAt, formSeen);
+});
+
+test('ARTICLE and middleOf name the post\'s article', async () => {
+  assert.equal(ARTICLE(3), `document.getElementById("post-3").closest('article')`);
+  let asked = '';
+  const { deck } = pageDeck({ seen: (js) => { asked = js; } });
+  assert.deepEqual(await middleOf(deck, 3, '.x'), { x: 1, y: 1 });
+  assert.ok(asked.includes(ARTICLE(3)) && asked.includes('".x"'));
+});
+
+test("floodLanded asserts the flood opening at the hit, stills the beat, and films until the landing is over", async () => {
+  const { deck, log } = pageDeck({ floods: [120, 900, 900] });
+  await floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat' });
+  assert.deepEqual(log.map((l) => [l[0], l[2]]), [['assert', true], ['still', undefined], ['assert', true]]);
+  assert.match(log[0][1], /radius 120px/);
+  assert.ok(deck.note.hitAt >= 0);
+});
+
+test('floodLanded fails where no flood opens at the hit', async () => {
+  const { deck } = pageDeck({ floods: [0] });
+  await assert.rejects(floodLanded(deck, 'k', { label: 'whodunnit', still: 'the beat' }), /flood is opening/);
 });
 
 /** A page whose one post's landing card is what `cardAt(frame)` says, and a deck that films it: `evaluate` runs the helper's own page source. */

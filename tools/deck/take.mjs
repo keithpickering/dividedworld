@@ -9,7 +9,10 @@
  *   landed(deck, key, { label, max })       films until the landing on the post hits
  *   gesture(deck)                           the reader's first gesture, without which the page's sound is locked and a landing's sting is not scored
  *   endTake(deck, seconds)                  takes the label out and films the take's foot
- *   playThroughForm(deck, { card, key, choose })   the seat's play through the hand and the play form
+ *   playThroughForm(deck, { card, key, choose })   the seat's play through the hand and the play form; returns `formAt`, when the form is first on film
+ *   floodLanded(deck, key, { label, still })        a landing that floods the post: hit, label, the beat's still, and the film until it is over
+ *   waitFor(deck, tick, expr, label, max)           ticks (filmed or not) until the page answers
+ *   ARTICLE(seq), middleOf(deck, seq, selector)     a post's article in the page, and the middle of something in it
  *
  * and beside them `point` and `tap` (the pointer's hand-like moves, for a form's choices) and `unfilmed` (a stretch of the page's time that is cut
  * out of the film). Every pointer move is `glide` (tools/hype/pointer.mjs).
@@ -68,7 +71,7 @@ export async function unfilmed(deck, fn) {
 }
 
 /** Ticks (filmed or not) until `expr` is truthy in the page; returns its value, or throws `label` after `max` seconds. */
-async function waitFor(deck, tick, expr, label, max = 4) {
+export async function waitFor(deck, tick, expr, label, max = 4) {
   for (let i = 0; ; i++) {
     const v = await deck.cam.evaluate(expr);
     if (v) return v;
@@ -335,8 +338,10 @@ async function holdCard(deck, card) {
  * card and a wallet that covers it where it has none. Films the hand, the card, the post's mark and the form's opening; then `choose(deck, hold)`
  * drives the form's choices with `point` and `tap`, and wraps the LAST one in `await hold(async () => { … })`, which is cut from the film (inside
  * it, `point` and `tap` still move the pointer). The submit button is then brought into view under the same cut, pointed at and pressed, filmed.
- * Returns once the card is thrown at the post, a few frames after the press: film the landing with `landed`.
+ * Returns once the card is thrown at the post, a few frames after the press: film the landing with `landed`. Returns `{ formAt }`, `deck.t` at the
+ * first frame the form is on the page.
  * @param {any} deck @param {{ card: string, key: string, choose?: (deck: any, hold: (fn: () => Promise<void>) => Promise<void>) => Promise<void> }} spec
+ * @returns {Promise<{ formAt: number }>}
  */
 export async function playThroughForm(deck, { card, key, choose }) {
   const { seq } = await postOf(deck, key);
@@ -357,6 +362,7 @@ export async function playThroughForm(deck, { card, key, choose }) {
   await point(deck, mark, 0.6, 13);
   await tap(deck);
   await waitFor(deck, filmed, `${SUBMIT} !== null`, 'the play form');
+  const formAt = deck.t;
   await deck.run(0.3);
 
   /* The held part: the film stops, the page goes on. `point` and `tap` film through the deck they are given, so the hold hands them one that does not. */
@@ -388,4 +394,30 @@ export async function playThroughForm(deck, { card, key, choose }) {
     const said = await deck.cam.evaluate(`[...document.querySelectorAll('form.kb-play [data-kb-tone="refusal"], form.kb-play [role="alert"]')].map((x) => x.textContent).join(' ')`);
     throw new Error(`${e.message}${said ? `: the form says "${said}"` : ''}`);
   }
+  return { formAt };
+}
+
+/** A JS expression for the article of post `seq`. */
+export const ARTICLE = (seq) => `document.getElementById(${seqSelector(seq)}).closest('article')`;
+
+/** The middle of the first `selector` in post `seq`'s article, in the view's px. */
+export const middleOf = (deck, seq, selector) => deck.cam.evaluate(`(() => { const r = ${ARTICLE(seq)}.querySelector(${say(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+
+/** The radius of the landing's flood, in px: 0 until the hit, null where no landing is drawn. */
+const FLOOD = `(() => { const f = document.querySelector('.kb-landing-flood .kb-glass-pane-face'); if (!f) return null; return parseFloat(/circle\\(([\\d.]+)px/.exec(getComputedStyle(f).clipPath)?.[1] ?? '0'); })()`;
+
+/**
+ * Films a landing that floods the post: to the hit, where the label `label` goes in and the flood is asserted to be opening; a quarter second, stilled
+ * as `still`; then on, at most 3 s, until the landing has gone, which is asserted.
+ * @param {any} deck @param {string} key @param {{ label: string, still: string }} options
+ */
+export async function floodLanded(deck, key, { label, still }) {
+  await landed(deck, key, { label });
+  deck.note.hitAt = Number(deck.t.toFixed(3));
+  const radius = await deck.cam.evaluate(FLOOD);
+  deck.assert(`the card hits the post: the landing's flood is opening (radius ${radius}px)`, radius > 0);
+  await deck.run(0.25);
+  deck.still(still);
+  for (let i = 0; i < 3 * FPS && (await deck.cam.evaluate(FLOOD)) !== null; i++) await deck.frame();
+  deck.assert('the landing is over', (await deck.cam.evaluate(FLOOD)) === null);
 }
