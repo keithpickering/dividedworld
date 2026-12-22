@@ -192,7 +192,7 @@ function SoundToggle({ on, set }: { readonly on: boolean; readonly set: (on: boo
   const begin = () => { began.current = on; };
   return (
     <BoardButton
-      glyph="sound" type="button" aria-pressed={on}
+      glyph="sound" type="button" press="quiet" aria-pressed={on}
       onPointerDown={begin} onKeyDown={(e) => { if (!e.repeat && e.key === ' ') begin(); }} onBlur={() => { began.current = null; }}
       onClick={() => { const was = began.current ?? on; began.current = null; set(!was); }}
     >Sound: {on ? 'on' : 'off'}</BoardButton>

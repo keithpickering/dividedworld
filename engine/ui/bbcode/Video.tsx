@@ -72,7 +72,7 @@ export function Video({ video }: { readonly video: VideoData }) {
         )}
         <div className="kb-bb-video-face" data-kb-quotable="hidden">
           {video.provider !== 'youtube' && <span>▶ {name} video: {labelOf(video.url)}</span>}
-          <BoardButton glyph="play" type="button" className="kb-bb-video-play" aria-label={`Play ${name} video`} onClick={() => setPlaying(true)}>
+          <BoardButton glyph="play" type="button" press="quiet" className="kb-bb-video-play" aria-label={`Play ${name} video`} onClick={() => setPlaying(true)}>
             Play
           </BoardButton>
         </div>

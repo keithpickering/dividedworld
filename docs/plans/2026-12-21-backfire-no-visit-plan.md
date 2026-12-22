@@ -23,6 +23,9 @@ so PR 2's build starts after #1978 has merged. PRs 1 and 3 add no migration, and
 passed 0505 when PR 2's build begins, the build renumbers the migration above main's newest and lays its tests under the
 new number by an amendment, and that PR waits on the owner.
 
+**Renumbered, 2026-12-22.** #1978 is held, and it touches nothing Task 2 re-declares, so PR 2 no longer waits for it. The
+migration is `0505`, above main's newest, `0504_list_faces.sql`; the paths below say so, and #1978 renumbers above it.
+
 **The layers.** All engine, with the web client's read. **The masks.** One added value, `visit_opened`, read from a
 public Act; nothing says why a visit did not open (design, section 4). **Ways out.** No state is added.
 
@@ -69,7 +72,7 @@ Acceptance: `engine/ui/cards/report-backfire.acceptance.test.tsx`
 Model: sonnet
 PR: 2, after none
 
-**Files:** `supabase/migrations/0506_report_visit_opened.sql` (new), `supabase/tests/0506-report-visit-opened.sql` (the
+**Files:** `supabase/migrations/0505_report_visit_opened.sql` (new), `supabase/tests/0505-report-visit-opened.sql` (the
 builder's tests), `supabase/tests/0124-log-page.sql` (it compares the page's reports and appeals with fixed column
 lists), `supabase/tests/0305-veil-sweep.sql` and any other sweep that lists these columns.
 
@@ -77,7 +80,7 @@ lists), `supabase/tests/0305-veil-sweep.sql` and any other sweep that lists thes
 copied whole from `0485_trade_reads.sql`, with only its `rp` and `ap` lists changed. The build first checks that no later
 migration redefines either.
 
-Boundary: supabase/migrations/0506_report_visit_opened.sql
+Boundary: supabase/migrations/0505_report_visit_opened.sql
 
 Spec:
 
@@ -96,7 +99,7 @@ Spec:
 - A player reads only their own characters' reports, and `anon` can read neither `my_reports` nor `log_page` `[holds]`.
 - No key says why a visit did not open. `refund` is null for a backfire `[holds]`.
 
-Acceptance: `supabase/tests/0506-report-visit-opened.acceptance.sql`, `supabase/tests/0506-report-visit-opened.holds.acceptance.sql`
+Acceptance: `supabase/tests/0505-report-visit-opened.acceptance.sql`, `supabase/tests/0505-report-visit-opened.holds.acceptance.sql`
 
 ## Task 3. The log says no visit opened
 

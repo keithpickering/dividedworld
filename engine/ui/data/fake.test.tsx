@@ -2229,9 +2229,9 @@ describe('a finished season\'s results and its announcements', () => {
   test('resultsPage is the final table by place, then name, 50 to a page, with the name as it was then; a page past the end is empty', async () => {
     const { fake, boFace, anaFace, anaHeel, opener } = ended();
     expect(await fake.resultsPage(1, 1)).toEqual([
-      { character: boFace, name: 'Bo Face', place: 1, standing: 900, shown: [] },
-      { character: anaFace, name: 'Ana Face', place: 2, standing: 400, shown: [{ kind: 'reveal', act: opener, at: new Date(at(3)).toISOString(), class: 'face', was: null }] },
-      { character: anaHeel, name: 'Ana Heel (then)', place: 3, standing: 100, shown: [] },
+      { character: boFace, name: 'Bo Face', place: 1, standing: 900, face: null, shown: [] },
+      { character: anaFace, name: 'Ana Face', place: 2, standing: 400, face: null, shown: [{ kind: 'reveal', act: opener, at: new Date(at(3)).toISOString(), class: 'face', was: null }] },
+      { character: anaHeel, name: 'Ana Heel (then)', place: 3, standing: 100, face: null, shown: [] },
     ]);
     expect(await fake.resultsPage(1, 0)).toHaveLength(3);
     expect(await fake.resultsPage(1, 2)).toEqual([]);
@@ -2325,8 +2325,8 @@ describe('a finished season\'s results and its announcements', () => {
     const [later, landing] = items;
     expect(later).toMatchObject({ count: 1, season: 1, debuts: [], turns: [{ character: anaHeel, name: 'Ana Heel', class: null, was: null }] });
     expect(landing).toMatchObject({ count: 3, season: 1, thread: expect.any(String), seq: 1, at: new Date(at(5, 8)).toISOString() });
-    expect(landing!.debuts).toEqual([{ character: anaFace, name: 'Ana Face', class: 'face', was: null }, { character: anaHeel, name: 'Ana Heel', class: null, was: null }]);
-    expect(landing!.turns).toEqual([{ character: boFace, name: 'Bo Face', class: 'face', was: 'heel' }]);
+    expect(landing!.debuts).toEqual([{ character: anaFace, name: 'Ana Face', class: 'face', was: null, face: null }, { character: anaHeel, name: 'Ana Heel', class: null, was: null, face: null }]);
+    expect(landing!.turns).toEqual([{ character: boFace, name: 'Bo Face', class: 'face', was: 'heel', face: null }]);
     const crowd = world();
     const who = crowd.fake.seed.account('crowd');
     for (let i = 0; i < 25; i++) crowd.fake.seed.debutHistory(crowd.fake.seed.character(who, `D${String(i).padStart(2, '0')}`, 'face'), { at: at(7, 8) });
@@ -2352,6 +2352,21 @@ describe('a finished season\'s results and its announcements', () => {
       { act: turn, character: boFace, at: new Date(at(6, 8)).toISOString(), was: 'heel' },
       { act: quiet, character: boFace, at: new Date(at(7, 8)).toISOString(), was: null },
     ]);
+  });
+
+  test('a Roster Report entry\'s Turns and an announcement\'s names carry the face their character has when the news is read', async () => {
+    const { fake, anaFace, boFace, anaHeel, thread } = ended();
+    const boss = fake.seed.staff('roster-boss', 'Roster Boss', 'boss', { at: at(1) });
+    const post = fake.seed.staffPost(boss, thread, 'The Turns are in.', { at: at(29, 9) });
+    fake.seed.rosterEntry(post, [{ character: anaFace, name: 'Ana Face', class: 'face', was: null }, { character: boFace, name: 'Bo Face', class: null, was: null }], { at: at(29, 9), count: 2 });
+    fake.seed.announce(anaHeel, 'turn', { at: at(29, 10), was: 'face' });
+    fake.seed.avatar(anaFace, { square: 'ana.webp' });
+    const items = await fake.seasonNews();
+    expect(items.find((n) => n.kind === 'roster')?.turns.map((t) => [t.character, t.face])).toEqual([[anaFace, 'ana.webp'], [boFace, null]]);
+    expect(items.filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => [t.character, t.face])).toEqual([[anaHeel, null]]);
+    /* An avatar given after the news was last read is the face the next read gives. */
+    fake.seed.avatar(anaHeel, { square: 'heel.webp' });
+    expect((await fake.seasonNews()).filter((n) => n.kind === 'tally').flatMap((n) => n.turns).map((t) => t.face)).toEqual(['heel.webp']);
   });
 
   test('standingsCount is the number of debuted characters, as the standings list them', async () => {
@@ -7051,6 +7066,20 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
       const visitActs = async () => (await w.fake.movesLog('s-mod')).rows.filter((r) => r.kind === 'visit');
       return { ...w, mod, file, visited, visitActs };
     };
+    test('the log says whether the verdict opened a visit: false with no post to visit, true with one, null for a report not heard', async () => {
+      const w = backfireWorld();
+      const opened = async () => (await w.fake.log()).reports[0]!.visitOpened;
+      expect(await w.visited()).toBeNull();
+      expect(await opened()).toBe(false);
+      w.fake.clock.advance(1000);
+      w.fake.seed.post(w.thread, w.anaFace, 'Something to visit');
+      expect(await w.visited()).not.toBeNull();
+      expect(await opened()).toBe(true);
+      w.fake.clock.advance(1000);
+      w.fake.seed.judging({ report: 'failed' });
+      expect(await w.fake.fileReport(w.anaFace, w.post, 'rude')).toMatchObject({ ok: false });
+      expect(await opened()).toBeNull();
+    });
     test('visits the reporter\'s latest post by its date, not the one written last', async () => {
       const w = backfireWorld();
       const latest = w.fake.seed.post(w.thread, w.anaFace, 'Dated now');

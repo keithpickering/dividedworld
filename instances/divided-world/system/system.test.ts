@@ -8,6 +8,7 @@ import { beefCoach } from './personas/beef-coach.ts';
 import { placeholderBosses } from './fixtures/index.ts';
 import { BOSS_PREMISE, MOD_BOT_PREMISE, MEMBER_PREMISE, TONE, BOSS_ANSWER_RULES, MOD_BOT_ANSWER_RULES, MEMBER_ANSWER_RULES, persona, offices } from './persona.ts';
 import { personaPrompt } from '../../../engine/system/prompt.ts';
+import { sourceLine } from '../../../engine/system/chatter.ts';
 import { BRIBE_BOUNDS, habitsProblem, instanceProblems, QUIZ_BRIEF_MOST } from '../../../engine/rules/instance.ts';
 import { instance } from '../index.ts';
 import { defaults } from '../settings.ts';
@@ -77,6 +78,22 @@ test('the Boss premise does not call the Boss confident', () => {
 test('FanGaME is built on the premise in the Boss\'s office', () => {
   assert.ok(personaPrompt(system, fangame, 'boss').includes(BOSS_PREMISE));
   assert.ok(fangame.selfPrompt.includes(fangame.name));
+});
+
+test('FanGaME writes a short memo, at most 700 characters', () => {
+  assert.deepEqual(fangame.length, { usual: 'a short memo, a few sentences', most: 700 });
+});
+
+test('FanGaME wants to be good at the job, not to be liked, and is the one who is still nice', () => {
+  const prompt = personaPrompt(system, fangame, 'boss');
+  assert.ok(prompt.includes('good at the job Gabe gave you'));
+  assert.ok(prompt.includes('still nice to people'));
+  assert.ok(prompt.includes('you apologize for them'));
+  assert.ok(prompt.includes('You never swear'));
+  assert.doesNotMatch(prompt, /want very badly to be liked/);
+  assert.doesNotMatch(fangame.takesTheCrowd, /liked/);
+  assert.ok(fangame.takesTheCrowd.includes('a verdict on how you are doing it'));
+  assert.ok(fangame.takesTheCrowd.includes('you cannot process criticism of fangames'));
 });
 
 test('the premise holds the design\'s hard facts: it cannot know who plays a character, it never takes a side, it reads only the digest', () => {
@@ -657,6 +674,12 @@ test('every persona, and the instance, carries banEntry lines of at most 280 cha
   const own = new Set(sets[0]![1]);
   for (const [who, lines] of sets.slice(1)) for (const line of lines) assert.ok(!own.has(line), `${who} repeats the instance's line`);
   assert.deepEqual(instanceProblems(instance), []);
+});
+
+test('a pitched thread\'s source line is "Source: " and the headline\'s link, and passes the instance check', () => {
+  assert.equal(system.pitchSourceLine, 'Source: {url}');
+  assert.equal(sourceLine(system.pitchSourceLine, 'https://a.example/1'), 'Source: https://a.example/1');
+  assert.deepEqual(instanceProblems(instance).filter((p) => p.includes('pitchSourceLine')), []);
 });
 
 // coolguy2003 (the staff loop design, section 4). Looked up in the roster, so a base without him fails on the assertion.

@@ -9,7 +9,7 @@ import type { Span } from '../../rules/types.ts';
 import type { CardPlay, Opening } from './types.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { orbs } from './faces.ts';
-import { shareWords } from '../copy-words.ts';
+import { shareWords, withArticle } from '../copy-words.ts';
 import { STATUS_MAX_WORDS } from './lens-words.ts';
 
 /** The most marks a strip draws on a desktop, before the "+N" mark. */
@@ -65,7 +65,6 @@ export const utcDate = (iso: string): string => { const d = new Date(iso); retur
 const localDate = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const DAY = 86_400_000;
 export const spanMs = (s: Span): number => s.count * (s.unit === 'minute' ? 60_000 : s.unit === 'hour' ? 3_600_000 : s.unit === 'day' ? DAY : s.unit === 'week' ? 7 * DAY : 30 * DAY);
-const article = (name: string) => `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
 
 /**
  * A card back's words (the card mechanic's design, section 3): the same for every card face down, so a reader cannot tell one card's back
@@ -83,7 +82,7 @@ export function backWords(back: CardPlay, setter: string, cardName: (key: string
       : until !== undefined && Date.parse(until) > now ? `Its lockout ends ${dayAndTime(until)}.`
       : until !== undefined ? `It sprang, and its lockout ended ${dayAndTime(until)}.`
       : 'It has sprung, and ended.';
-    return { name: `${card}, set face down by ${setter}`, state: `Sprang on ${localDate(back.revealed.at)}`, note: `${article(card).replace(/^a/u, 'A')} set face down by ${setter}.`, ends };
+    return { name: `${card}, set face down by ${setter}`, state: `Sprang on ${localDate(back.revealed.at)}`, note: `${withArticle(card).replace(/^a/u, 'A')} set face down by ${setter}.`, ends };
   }
   if (back.takenBack) return { name: `A card set face down by ${setter}`, state: `Taken back on ${localDate(back.takenBack.at)}`, note: `Set face down by ${setter} on ${localDate(back.playedAt)}, and taken back.`, ends: 'It was taken back, and ended.' };
   const ends = back.endsAt ? `${endsWords(back.endsAt, now)}, unless it springs first.` : 'Its end is not shown here.';
@@ -137,7 +136,7 @@ export const keptEndedWords = (ends: string, now: number): string => `${endsWord
  */
 /** Where the card went is said only once the spring is read (`readCaughtFate`): `{ taken }` went to a player's hand, `{}` is spent; unread, nothing is claimed. */
 export const caughtWords = (trap: string | null, fate?: { readonly taken?: string }): string =>
-  `Caught by ${trap ? article(trap) : 'a trap'}. It did nothing${fate === undefined ? '' : `, and its card ${fate.taken ? `went to ${fate.taken}` : 'is spent'}`}.`;
+  `Caught by ${trap ? withArticle(trap) : 'a trap'}. It did nothing${fate === undefined ? '' : `, and its card ${fate.taken ? `went to ${fate.taken}` : 'is spent'}`}.`;
 
 /** The Lens's state for a play an admin ended: plain words, never in character. Its layer is off for everyone and nothing was refunded. */
 export const endedWords = (): string => 'Ended by an admin';

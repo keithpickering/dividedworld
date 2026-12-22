@@ -51,6 +51,7 @@ Wherever the picture comes from, two things about the card's face decide how it 
 
    It writes `art-324.webp` and `art-648.webp` beside the picture and updates
    `instances/divided-world/ui/art-copies.json`. Commit all of them with the picture; never edit a copy by hand.
+   A new card's `ui.ts` lists both copies in `canvasSet`, beside `canvas`, as every card's here does.
 
 ## The cards' own pictures are 3D scenes
 
@@ -155,11 +156,17 @@ Then **open a pull request** with the files in the card's folder, and `art-copie
 `art.webp`. Each card in the game already has a folder, so new art for it replaces its picture. The owner approves art
 in review.
 
-The cards' own pictures, their marks, the card back, the Booster pack's art and the scenes they came from are under
-CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or
-without credit. Each `art.json` says so, and that stays so. New art offered without other terms comes under the
-instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see `instances/divided-world/LICENSE.md`), and its `art.json`
-names the terms either way.
+The cards' own pictures, their marks, the card back and the Booster pack's art are under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or without credit. Each
+`art.json` says so, and that stays so. The `scene.py` scripts they came from are CC0 too where the "Scene scripts for
+the card art" row of `instances/divided-world/licenses.json` lists them. A script it does not list, such as
+SoVeryHappy's, is not CC0, and neither is `rig.py` or Hot Box's `scene.blend`. A new card's `scene.py` goes in that
+row, or in `NOT_GRANTED` in `instances/divided-world/ui/credits.test.tsx` with the reason it stays out. New art offered
+without other terms comes under the instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see
+`instances/divided-world/LICENSE.md`), and its `art.json` names the terms either way. The license page says every
+card's art is CC0, so art on other terms also needs that credit's words changed (`fromArt` in
+`instances/divided-world/ui/credits.ts`) and a credit of its own, and `credits.test.tsx` beside it, which holds every
+card to those words, changed with them.
 
 ## What the guard refuses
 

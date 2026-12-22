@@ -6,6 +6,8 @@
  * an icon in its kind's ink, the line, its link or way out, the character it concerns (or whose it is) and when (UTC). Cards played on one target among
  * the new rows are one row. Older reads the next page.
  *
+ * The tag of a row about one of the player's characters starts with that character's face, which boot already holds (docs/plans/2026-12-17-list-faces-design.md, section 3).
+ *
  * A followed thread's row offers Unfollow, the way out of a follow ("No player is ever stuck"); the thread page offers the same. An alert is a nudge and
  * not a state: the list is a read, and what is new falls away by opening it.
  *
@@ -22,7 +24,9 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { ListFace } from '../glass/ListFace.tsx';
 import { Tag } from '../glass/Tag.tsx';
+import { useBoot } from '../boot.tsx';
 import { usePlayer } from '../player.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
@@ -73,6 +77,7 @@ interface RowProps {
 
 function Row({ item, said, fresh, character, note, onUnfollow, entering }: RowProps) {
   const row = item.rows[0]!;
+  const face = useBoot()?.faces.find((f) => f.id === character);
   return (
     <li className="kb-alerts-row" tabIndex={-1} data-kb-kind={row.kind} data-kb-new={fresh ? '' : undefined} data-kb-key={item.key} {...(entering ? { [ENTERING]: '' } : {})}>
       <AlertIcon kind={row.kind} className="kb-alerts-ico" />
@@ -92,7 +97,7 @@ function Row({ item, said, fresh, character, note, onUnfollow, entering }: RowPr
         </p>
         {note !== undefined && <RefusalLine className="kb-alerts-note">{note}</RefusalLine>}
       </div>
-      <Tag tone="outline" className={character === null ? 'kb-alerts-who kb-alerts-who-all' : 'kb-alerts-who'}>{said.who}</Tag>
+      <Tag tone="outline" className={character === null ? 'kb-alerts-who kb-alerts-who-all' : 'kb-alerts-who'} lead={face && <ListFace src={face.avatarSquare} name={face.name} own />}>{said.who}</Tag>
       <time dateTime={row.at}>{utcWhen(row.at)} UTC</time>
     </li>
   );
