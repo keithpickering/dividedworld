@@ -40,11 +40,11 @@
  },
  "id": "06-steel-chair",
  "seed": "06-steel-chair",
- "frames": 1210,
+ "frames": 1234,
  "fps": 60,
- "length": 20.166666666666668,
- "peak": 0.8479,
- "wall": 451.6,
+ "length": 20.566666666666666,
+ "peak": 0.8164,
+ "wall": 450.6,
  "stills": [
   {
    "n": 1,
@@ -115,7 +115,7 @@
   {
    "n": 12,
    "label": "three chairs on one post",
-   "t": 19.267,
+   "t": 19.667,
    "file": ".runs/deck/stills/06-steel-chair-12.png"
   }
  ],
@@ -131,7 +131,7 @@
    "t": 0.9
   },
   {
-   "label": "the chair does not hit post 1 under its landing card (0 frames with the card and the dent)",
+   "label": "the chair does not hit post 1 under its landing card (0 of 50 frames with the card had the dent)",
    "ok": true,
    "t": 2.067
   },
@@ -151,7 +151,7 @@
    "t": 4.55
   },
   {
-   "label": "the can does not hit post 2 under its landing card (0 frames with the card and the dent)",
+   "label": "the can does not hit post 2 under its landing card (0 of 51 frames with the card had the dent)",
    "ok": true,
    "t": 5.717
   },
@@ -171,7 +171,7 @@
    "t": 8.217
   },
   {
-   "label": "the ladder does not hit post 3 under its landing card (0 frames with the card and the dent)",
+   "label": "the ladder does not hit post 3 under its landing card (0 of 51 frames with the card had the dent)",
    "ok": true,
    "t": 9.383
   },
@@ -191,7 +191,7 @@
    "t": 11.833
   },
   {
-   "label": "the extinguisher does not hit post 4 under its landing card (0 frames with the card and the dent)",
+   "label": "the extinguisher does not hit post 4 under its landing card (0 of 51 frames with the card had the dent)",
    "ok": true,
    "t": 13
   },
@@ -243,22 +243,22 @@
   {
    "label": "no landing card is shown on the first post as it comes back into view",
    "ok": true,
-   "t": 19.267
+   "t": 19.667
   },
   {
    "label": "the three chairs are thrown in turn, first to last (at 16.10, 16.47, 16.82 s)",
    "ok": true,
-   "t": 19.267
+   "t": 19.667
   },
   {
    "label": "three chairs lie on the first post, each drawn as a solid on its canvas",
    "ok": true,
-   "t": 19.267
+   "t": 19.667
   },
   {
-   "label": "the three chairs are at rest (none of their 36 pieces moved in 0.2 s)",
+   "label": "the three chairs are at rest (none of the 3 moved in 0.2 s)",
    "ok": true,
-   "t": 19.267
+   "t": 19.667
   }
  ],
  "errors": []

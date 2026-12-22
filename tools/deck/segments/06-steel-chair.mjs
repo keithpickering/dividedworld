@@ -10,8 +10,8 @@
  * are played on the first post while the camera is on the fourth and the first is out of the frame. A live play waits, withheld, for its post to be framed
  * (engine/ui/cards/landings.ts), so scrolling back would throw two landing cards at it. Under a cut the thread is drawn afresh from what the backend holds
  * (`__kbDeck.show`), which reads the post's three plays as plays already there, with no landing; the page is parked at its foot, where the first
- * post, the one that holds plays not yet thrown, is out of the frame (checked after the cut; the fourth post is framed there, and its play was thrown
- * before), so nothing is thrown under the cut. Then the first post comes into view and Steel Chair's own run throws its three chairs 0.35 s of the world's time apart.
+ * post, the one that holds plays not yet thrown, is out of the frame (both checked after the cut: the first post out of the frame, and nothing thrown
+ * under it). Then the first post comes into view and Steel Chair's own run throws its three chairs 0.35 s of the world's time apart.
  */
 import { thrownObject } from '../thrown.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost, unfilmed } from '../take.mjs';
@@ -69,9 +69,9 @@ export async function take(deck) {
     /* The hit comes after the landing (issue #2376): filmed frame by frame while the card is on the post, the object's dent, drawn at its hit, is never
        there with the card; then the object is drawn and its dent is seen with no card. */
     const UNDER = `(() => { const el = ${post(seq)}; return { card: el.querySelector('.kb-landing-card') !== null, dent: el.querySelector('.dw-chair-dent[data-play="${id}"]') !== null }; })()`;
-    let under = 0, at = await cam.evaluate(UNDER);
-    for (let n = 0; at.card && n < 5 * deck.fps; n++) { if (at.dent) under++; await deck.frame(); at = await cam.evaluate(UNDER); }
-    deck.assert(`the ${object} does not hit post ${i + 1} under its landing card (${under} frames with the card and the dent)`, under === 0 && !at.card);
+    let under = 0, carded = 0, at = await cam.evaluate(UNDER);
+    for (let n = 0; at.card && n < 5 * deck.fps; n++) { carded++; if (at.dent) under++; await deck.frame(); at = await cam.evaluate(UNDER); }
+    deck.assert(`the ${object} does not hit post ${i + 1} under its landing card (${under} of ${carded} frames with the card had the dent)`, carded > 0 && under === 0 && !at.card);
     await thrown(seq, id, `the ${object} is on post ${i + 1}, drawn as a solid`);
     const DENT = `${post(seq)}.querySelector('.dw-chair-dent[data-play="${id}"]') !== null && ${post(seq)}.querySelector('.kb-landing-card') === null`;
     for (let n = 0; n < 2 * deck.fps && !(await cam.evaluate(DENT)); n++) await deck.frame();
@@ -125,9 +125,10 @@ export async function take(deck) {
   while (!seen.has(stacked[2]) && deck.t - start < 2.5) { await watch(); await deck.frame(); }
   await deck.run(0.1, watch);
   deck.still('the chairs thrown in turn');
-  await deck.run(3.2 - (deck.t - start), watch);
-  /* At rest: the effect sets no mark for it, so every piece's transform is read twice, 0.2 s apart, and none may have moved. */
-  const POSE = `[...${post(seq)}.querySelectorAll('.dw-chair-piece')].map((p) => p.style.transform)`;
+  await deck.run(3.6 - (deck.t - start), watch);
+  /* At rest: the effect sets no mark for it, so each chair's transform (its place and turn in the world; a piece's own transform moves only with the
+     hinge) is read twice, 0.2 s apart, and none may have moved. */
+  const POSE = `[...${post(seq)}.querySelectorAll('.dw-chair-group')].map((g) => g.style.transform)`;
   const pose = await cam.evaluate(POSE);
   await deck.run(0.2, watch);
   const poseLater = await cam.evaluate(POSE);
@@ -136,7 +137,7 @@ export async function take(deck) {
   deck.assert('no landing card is shown on the first post as it comes back into view', cards.length === 0);
   deck.assert(`the three chairs are thrown in turn, first to last (at ${at.map((t) => t?.toFixed(2)).join(', ')} s)`, at.every((t) => typeof t === 'number') && at[1] - at[0] >= 0.2 && at[2] - at[1] >= 0.2);
   await deck.check('three chairs lie on the first post, each drawn as a solid on its canvas', `${post(seq)}.querySelectorAll('.dw-chair-group').length === 3 && ${stacked.map((id) => DRAWN(seq, id)).join(' && ')}`);
-  deck.assert(`the three chairs are at rest (none of their ${pose.length} pieces moved in 0.2 s)`, pose.length > 0 && pose.every((m) => m !== '') && JSON.stringify(pose) === JSON.stringify(poseLater));
+  deck.assert(`the three chairs are at rest (none of the ${pose.length} moved in 0.2 s)`, pose.length === 3 && pose.every((m) => m !== '') && JSON.stringify(pose) === JSON.stringify(poseLater));
   deck.still('three chairs on one post');
   await endTake(deck, 0.9);
 }
