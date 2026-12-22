@@ -286,6 +286,16 @@ test('As it landed for the play that folded the post folds it again at row level
   await expect(article(page).locator('.kb-act-grid[data-test-live] > .kb-postbit[data-test-live]'), "the live row's cells are the ones from before").toHaveCount(1);
 });
 
+/**
+ * Watches the row's height through its motion, write by write, into `kbFoldSeen`. Each height is read as the next write replaces it (the one that clears it takes the last): a read once a frame runs before the
+ * swing writes that frame's height, and never saw the last one when it was cleared before the next frame (#2167).
+ */
+const watchHeights = (page: Page) => body(page).evaluate((g) => {
+  const seen: number[] = [];
+  (window as unknown as { kbFoldSeen: number[] }).kbFoldSeen = seen;
+  new MutationObserver((changes) => { for (const c of changes) { const was = /(?:^|;)\s*height:\s*([\d.]+)px/u.exec(c.oldValue ?? ''); if (was) seen.push(Number(was[1])); } }).observe(g, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
+});
+
 /*
  * Issue #1880: the pictures under a fold are loaded while it is shut, so the row opens to its real height. The post is the pictured story's (e2e/fold-pictured.board.stories.tsx):
  * an avatar, a portrait, worn gear, a trophy and an `[img]`, every one drawn by the engine. The `[img]` host is answered here, a little late, as a real picture host would.
@@ -321,13 +331,8 @@ test('the pictures under a shut fold load before it opens, and the row opens to 
   await expect(body(page).locator(`img[src^="${PICTURE_HOST}"]`)).toHaveCount(1);
   /* Every picture under the shut fold has loaded and has its size. */
   await expect.poll(() => pictures.evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).complete || (i as HTMLImageElement).naturalWidth === 0).map((i) => (i as HTMLImageElement).src)), { timeout: 5000 }).toEqual([]);
-  /* The open's motion is watched write by write: the height it swings to is the height the row then rests at. Each height is read as the next write replaces it (the one that clears it takes the last), since a
-     read once a frame runs before the swing writes that frame's height, and never saw the last one when it was cleared before the next frame (#2167). */
-  await body(page).evaluate((g) => {
-    const seen: number[] = [];
-    (window as unknown as { kbFoldSeen: number[] }).kbFoldSeen = seen;
-    new MutationObserver((changes) => { for (const c of changes) { const was = /(?:^|;)\s*height:\s*([\d.]+)px/u.exec(c.oldValue ?? ''); if (was) seen.push(Number(was[1])); } }).observe(g, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
-  });
+  /* The height the open swings to is the height the row then rests at. */
+  await watchHeights(page);
   await bar(page).click();
   await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
   await settled(page, { loops: true });
@@ -360,11 +365,7 @@ test('a picture that lands while the fold opens is in the height the swing reach
   await expect(late).toHaveCount(1);
   /* Every other picture has its size; the `[img]` is still held back, so it has none at the press. */
   await expect.poll(() => pictures.evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).complete || (i as HTMLImageElement).naturalWidth === 0).map((i) => (i as HTMLImageElement).src)), { timeout: 5000 }).toEqual([`${PICTURE_HOST}/desk.png`]);
-  await body(page).evaluate((g) => {
-    const seen: number[] = [];
-    (window as unknown as { kbFoldSeen: number[] }).kbFoldSeen = seen;
-    new MutationObserver((changes) => { for (const c of changes) { const was = /(?:^|;)\s*height:\s*([\d.]+)px/u.exec(c.oldValue ?? ''); if (was) seen.push(Number(was[1])); } }).observe(g, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
-  });
+  await watchHeights(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await bar(page).click();
   await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
