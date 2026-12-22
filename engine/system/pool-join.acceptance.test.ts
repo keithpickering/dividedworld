@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import * as poolModule from './pool.ts';
 import { chatterPrompt, type ChatterInput } from './chatter.ts';
 import { settingsProblems } from '../rules/instance.ts';
-import { instance } from '../../instances/divided-world/index.ts';
 
 // The staff loop, Task 4 (docs/plans/2026-12-21-staff-loop-plan.md): the pull on a core outside a chain: `joinOdds`, `joiners`, `CHAIN_STRENGTH`, the `chain` trigger's strength in `pick`,
 // its reason in the prompt and its setting. The new exports are read through the module's namespace, so the file type-checks on a base without them (a trigger of `chain` is not a PoolTrigger
@@ -231,7 +230,119 @@ test('[holds] the other triggers keep their reasons', () => {
 
 // ---- the setting ----
 
-type Settings = typeof instance.settings;
+// The settings are the engine's own and are written out here: an acceptance test under engine/ may not import an instance (tools/check-engine-boundary.mjs), and reaches only its task's
+// boundary, so the settings below are a literal with none of Divided World's content (the one engine/rules/first-members.acceptance.test.ts writes out). Like Divided World's, they set no strengths.chain.
+const testGroups = {
+  ladder: [{ key: 'members', name: 'Members', color: '#7a7a7a', when: { kind: 'default' } }, { key: 'staff', name: 'Test Cores', color: '#d4a017', when: { kind: 'staff' } }],
+  conferred: [
+    { key: 'trialMembers', name: 'Trial Members', badge: 'Trial Member', color: '#d2691e', stripe: true, tone: 'punishment' },
+    { key: 'teachersPet', name: 'Teacher\'s Pet', color: '#c2408f', tone: 'favor' },
+  ],
+};
+const settings = {
+  walletCap: 600,
+  vote: 10,
+  halving: 0.5,
+  debateDays: 3,
+  revealPerk: 0.2,
+  reactionCap: 3,
+  postEffects: 8,
+  crowdPayEach: 2,
+  crowdFloor: 2,
+  crowdPayMost: 10,
+  charactersPerPlayer: 6,
+  settlementCron: '17 8 * * *',
+  viewCountCron: '41 * * * *',
+  invitesPerPlayer: 3,
+  inviteLifetime: { unit: 'day', count: 7 },
+  editGrace: { unit: 'minute', count: 2 },
+  seasonLength: { unit: 'month', count: 3 },
+  turnCooldown: { unit: 'day', count: 30 },
+  registrationMode: 'invite',
+  postMaxLength: 20000,
+  pollOptionsMax: 10,
+  pollQuestionMax: 200,
+  pollOptionMax: 100,
+  pollLastsMin: { unit: 'hour', count: 1 },
+  pollLastsMax: { unit: 'day', count: 14 },
+  titleMaxLength: 120,
+  postsPerPage: 20,
+  hotReplies: 10,
+  searchLanguage: 'english',
+  searchRankPool: 5000,
+  cardSettings: { 'splat.clean': 95 },
+  economy: { 'a.bonus': 5 },
+  settlementLength: { unit: 'day', count: 1 },
+  presenceWindow: { unit: 'minute', count: 5 },
+  presenceNames: 15,
+  presencePollSeconds: 30,
+  systemEnabled: false,
+  oldVoice: true,
+  startingPack: null,
+  cardWriteSettleSeconds: 30,
+  oldVoiceWindow: 1024,
+  oldVoiceTokenizer: 'gpt2',
+  oldVoicePromptFloor: 256,
+  cardWriteFullShare: 0.9,
+  cardWriteTopUps: 3,
+  pronouns: { subject: 'it', object: 'it', determiner: 'its', possessive: 'its', reflexive: 'itself', plural: false },
+  meetingCron: '23 9 * * *',
+  phases: {
+    honeymoon: { days: 14, weeklyMoves: 2, bankCap: 4, moveExpiryMostDays: 7 },
+    reign: { weeklyMoves: 5, bankCap: 10, moveExpiryMostDays: 28 },
+    meltdown: { days: 21, weeklyMoves: 8, bankCap: 14, moveExpiryMostDays: 42 },
+  },
+  inheritanceGraceDays: 3,
+  rosterRecentExcluded: 2,
+  structuralHoldHours: 24,
+  microEventDailyCalls: 20,
+  digestThreads: 10,
+  digestBoards: 30,
+  digestBoardDays: 21,
+  movedStubDays: 7,
+  bundleMostParts: 4,
+  farewellWindowHours: 36,
+  talkingPointsHours: 30,
+  meetingFloorDays: 1,
+  bundleAuthoredMostParts: 8,
+  digestExcerpts: 8,
+  digestConversations: 6,
+  digestPolls: 5, digestSpins: 5, digestPlays: 5, digestStandoutDays: 7,
+  digestExcerptChars: 280,
+  memoryOpinions: 40,
+  memoryGrudges: 20,
+  memoryWheelhouse: 30,
+  memoryRealWorld: 30,
+  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, pitchesWeekly: 2, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *', backoff: { keep: 0.5 } },
+  modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 },
+  warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
+  apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
+  owedLines: { graceMinutes: 15, perDay: 60, perRun: 20 },
+  conduct: { openReportsMost: 3, adminAddress: null },
+  staffRequests: { daysMost: 3, meetingMost: 10 },
+  boardNameMaxLength: 60,
+  moveExpiryMostDays: 42,
+  demandCheckMinutes: 5,
+  demandChecksPerTick: 40,
+  moveExpiryLeastHours: 24,
+  modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
+  recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
+  trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
+  cosmetics: {
+    gear: { wornMost: 12, reach: 0.4 },
+    trophies: { shownMost: 3 },
+    events: { windowMinutes: 15, dayMost: 4, outcomes: { line: 70, gear: 20, card: 10 }, gearRarity: { common: 80, uncommon: 17, rare: 3 }, cardRarity: { common: 80, uncommon: 17, rare: 3 }, eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 } },
+  },
+  setLasts: { unit: 'day', count: 7 },
+  reachRarity: { character: 'uncommon', thread: 'rare', board: 'legendary' },
+  reachLasts: { character: { unit: 'day', count: 7 }, thread: { unit: 'day', count: 1 }, board: { unit: 'day', count: 1 } },
+  jobGraceMinutes: { 'kayfabb-mail': 10 },
+  hints: { least: 10, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } },
+  toastDefaults: ['quote', 'cardOnYours', 'cardEnded', 'trapStruck', 'trapSprang', 'ruling', 'settlement', 'update'],
+};
+
+type Settings = Parameters<typeof settingsProblems>[0];
+const instance = { settings: settings as unknown as Settings };
 function withChain(value: unknown): Settings {
   const strengths: Record<string, unknown> = { ...instance.settings.pool.strengths };
   if (value !== undefined) strengths.chain = value;
@@ -239,7 +350,7 @@ function withChain(value: unknown): Settings {
 }
 const about = (problems: string[]) => problems.filter((p) => p.includes('strengths.chain'));
 
-test('[holds] Divided World\'s own settings, which do not set strengths.chain, raise no problem', () => {
+test('[holds] the instance\'s own settings, which do not set strengths.chain, raise no problem', () => {
   assert.equal('chain' in instance.settings.pool.strengths, false);
   assert.deepEqual(settingsProblems(instance.settings), []);
   assert.deepEqual(settingsProblems(withChain(undefined)), []);
