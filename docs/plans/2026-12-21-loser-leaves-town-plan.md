@@ -165,12 +165,12 @@ Acceptance: `supabase/tests/0507-play-bans.acceptance.sql`
 Model: sonnet
 PR: 4, after 3
 
-**Files:** `supabase/migrations/0509_play_ban_appeals.sql` (new: `open_appeal`, `spin_answer_place`),
+**Files:** `supabase/migrations/0508_play_ban_appeals.sql` (new: `open_appeal`, `spin_answer_place`),
 `engine/system/judgment.ts` (`AppealPunishment.duel`, `appealPrompt`), `supabase/functions/staff/appeal.ts` (the opened
 appeal's `details`; a ban with a duel is judged with no post read), and the tests beside them. `close_appeal` and
 `appeal_hearer` are not changed.
 
-Boundary: supabase/migrations/0509_play_ban_appeals.sql, engine/system/judgment.ts
+Boundary: supabase/migrations/0508_play_ban_appeals.sql, engine/system/judgment.ts
 
 Spec:
 
@@ -199,7 +199,7 @@ ladder ban's length are as if the play's ban had never been.
   says the four rulings of a ban and where the ruling is posted.
 - With no `duel`, the system prompt and the message are what they were, word for word `[holds]`.
 
-Acceptance: `supabase/tests/0509-play-ban-appeals.acceptance.sql`, `engine/system/appeal-duel.acceptance.test.ts`
+Acceptance: `supabase/tests/0508-play-ban-appeals.acceptance.sql`, `engine/system/appeal-duel.acceptance.test.ts`
 
 ## Task 5. The Banlist entry
 
