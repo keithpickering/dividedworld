@@ -221,6 +221,30 @@ test('a character that is not seen hides neither a quote nor a name', () => {
   for (const filler of ['\u034f', '\ufe0f', '\u3164']) stocked('noNaming', `Grub${filler}ba wins.`, ['Grubba']);
 });
 
+test('formatting tags hide neither a quote nor a name, and a word in brackets is still a word', () => {
+  stocked('noQuote(5)', 'They will water the tomatoes every day.', [], one('I will [b]water[/b] the [color=red]tomatoes[/color] every morning.'));
+  stocked('noQuote(5)', 'They will wat[i]er[/i] the [b]tomatoes[/b] every day.');
+  stocked('noQuote(5)', 'They will water the tomatoes every day.', [], one('I will [water] the tomatoes every morning.'));
+  stocked('noNaming', 'Grub[b]ba[/b] wins.', ['Grubba']);
+  stocked('noNaming', 'Grubba wins.', ['Grubba'], one('Ask Grub[i]ba[/i].'));
+  stocked('noNaming', 'Hail [Grubba] today.', ['Grubba']);
+});
+
+test('a full-width name is the same name', () => {
+  stocked('noNaming', 'Ｇｒｕｂｂａ wins.', ['Grubba']);
+  stocked('noNaming', 'Grubba wins.', ['Ｇｒｕｂｂａ']);
+});
+
+test('a line with nothing to see in it is no line, and one the database refuses is made one it takes', () => {
+  for (const line of ['\u200b\u200b', ' \u00ad \ufe0f ', '\u0000', '\ud83d']) {
+    const r = said(line);
+    assert.equal(r.line, STOCK.placed, JSON.stringify(line));
+    assert.deepEqual(r.trims.map((t) => t.predicate), ['atLeast(1)'], JSON.stringify(line));
+  }
+  assert.equal(said('Off\u0000you \ud83d go \udc4d.').line, 'Off you go .');
+  kept('Off you go 👍🏽 👩‍🍳.');
+});
+
 test('a line that quotes and names is replaced once', () => {
   stocked('noQuote(5)', 'Grubba will water the tomatoes every day.', ['Grubba']);
 });
