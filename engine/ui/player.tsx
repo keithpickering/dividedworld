@@ -24,7 +24,7 @@
  * is where the orbs' cascade runs from.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Answer, Boot, Bought, Estimate, HeldCard, Id, KayfaApi, MyCharacter, Opened, Session, Slot, Wallet } from './data/api.ts';
+import type { Answer, Boot, Bought, Character, Estimate, HeldCard, Id, KayfaApi, MyCharacter, Opened, Session, Slot, Wallet } from './data/api.ts';
 import { clearDrafts } from './composer/draft.ts';
 import { clearStamps } from './glass/stamp-seen.ts';
 import { REACH_SPREAD_MS } from './alerts/useAlertFeed.ts';
@@ -48,6 +48,12 @@ export interface Player {
    */
   readonly writingCharacters: readonly MyCharacter[];
   readonly hudCharacter: MyCharacter | null;
+  /** The public faces of the player's characters learned since boot, by id: saved here, or read because boot held none. `useOwnFaces` (own-faces.ts) reads them over boot's. */
+  readonly keptFaces: ReadonlyMap<Id, Character>;
+  /** Hold the face a save of the player's answered: it stands for the one held, boot's included. */
+  readonly keepFace: (face: Character) => void;
+  /** Hold faces a read brought, each only where none is held: a read out while a picture was saved may carry the old one. */
+  readonly holdReadFaces: (faces: readonly Character[]) => void;
   readonly setHudCharacter: (id: Id) => void;
   readonly wallet: Wallet | null;
   /** The wallet last shown on this device, when a settlement has moved it since: the cascade's start. */
@@ -110,6 +116,8 @@ interface Held {
   readonly failed: boolean;
 }
 
+const NO_FACES: ReadonlyMap<Id, Character> = new Map();
+
 /** Nothing read yet for `account`. */
 const emptyFor = (account: Id | null): Held => ({ for: account, characters: [], chosen: null, wallet: null, walletSeen: null, cards: [], loaded: false, failed: false });
 
@@ -166,6 +174,20 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   /* The account the screen is on now: an answer for another one (a sign-out or a switch since it was asked) is dropped. */
   const current = useRef<Id | null>(null);
   current.current = account;
+
+  /* The faces learned since boot, held for the account like the rows; let go with it, so signing in again starts from the boot read then. */
+  const [faces, setFaces] = useState<{ readonly for: Id | null; readonly kept: ReadonlyMap<Id, Character> }>({ for: null, kept: NO_FACES });
+  const keptFaces = faces.for === account ? faces.kept : NO_FACES;
+  useEffect(() => () => setFaces({ for: null, kept: NO_FACES }), [account]);
+  const holdFaces = useCallback((next: readonly Character[], saved: boolean) => {
+    if (!account || current.current !== account) return;
+    setFaces((was) => {
+      const held = was.for === account ? was.kept : NO_FACES;
+      return { for: account, kept: new Map([...held, ...next.filter((f) => saved || !held.has(f.id)).map((f) => [f.id, f] as const)]) };
+    });
+  }, [account]);
+  const keepFace = useCallback((face: Character) => holdFaces([face], true), [holdFaces]);
+  const holdReadFaces = useCallback((read: readonly Character[]) => holdFaces(read, false), [holdFaces]);
 
   /* Each call is numbered: an earlier read landing after a later one changes nothing, and answers as the later one's rows stand. */
   const calls = useRef(0);
@@ -376,9 +398,9 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
   const pending = estimate ? estimate.entries.reduce((s, e) => s + e.amount, 0) + (estimate.crowd?.amount ?? 0) : 0;
 
   const value = useMemo<Player>(() => ({
-    session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen,
+    session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen,
     pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, keptFaces, keepFace, holdReadFaces, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

@@ -127,6 +127,7 @@ const CONDUCT = ['/conduct'];
 const LICENSE = ['/license'];
 const SETTINGS = ['/settings'];
 const ALERTS = ['/alerts'];
+const CHARACTERS_AND_ALERTS = [...CHARACTERS, ...ALERTS];
 const TRADING = ['/trading'];
 const UPDATES = ['/updates'];
 const QUEUE = ['/admin/queue'];
@@ -135,6 +136,8 @@ const LOG = ['/log', '/log/settlement'];
 
 /** My characters at `/characters` and Edit profile at `/characters/edit`, one document, with New character at `/characters/new` beside them: the page opens at the address it is given. */
 export function LoadedCharacters({ io }: { readonly io?: PictureIo } = {}) { return <Glass paths={CHARACTERS} io={io} />; }
+/** My characters' three addresses and Alerts in one table, for a test that goes from one to the other by a move, as the app does. */
+export function LoadedCharactersAndAlerts({ io }: { readonly io?: PictureIo } = {}) { return <Glass paths={CHARACTERS_AND_ALERTS} io={io} />; }
 export function LoadedSeason() { return <Glass paths={SEASON} />; }
 export function LoadedContact() { return <Glass paths={CONTACT} />; }
 export function LoadedConduct() { return <Glass paths={CONDUCT} />; }
