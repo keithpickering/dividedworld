@@ -3,6 +3,7 @@
  *   1. the seat `tweener` plays the card through the hand and the play form; it lands and the label goes in on the hit.
  *   2. the seat changes to the reader, who scrolls the thread, stops on the post and is pulled into the full-screen view.
  *   3. the reader breaks free with a hard scroll: the wheel, turned hard past the post's end, fills the bar until it is full.
+ * Where the world holds a real play of the card on the post, it is landed in the place of 1's play through the form.
  * THE SHEET'S "SENTENCE PICKED" IS NOT FILMED: Stick Around has no settings in the play form (its CardUi has no `ConfigForm`), so no sentence can be
  * picked there. The play carries the rules' own sentence, which the reader's view shows. The take asserts the form offers no field for it, so that a
  * form that gains one turns this take red rather than leaving the pick unfilmed.
@@ -11,6 +12,7 @@
  * unseen. A finger held down stops that (stick-around/takeover.ts), so the page is told of one (`touchstart` on the window) until the film resumes.
  */
 import { endTake, gesture, landed, playThroughForm, point, postOf, scrollToPost, seatAs } from '../take.mjs';
+import { realPlays } from './real-plays.mjs';
 
 export const posts = ['00000000-0000-4000-8000-00000000000c'];
 const POST = posts[0];
@@ -25,8 +27,7 @@ export async function take(deck) {
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
   const { seq } = await postOf(deck, POST);
   const post = `document.getElementById('post-${seq}')`;
-  const real = await cam.evaluate(`window.__kbDeck.plays.filter((p) => p.card === '${CARD}' && p.post === window.__kbDeck.ids.acts['${POST}']).map((p) => p.id)`);
-  if (real.length > 0) throw new Error(`a real play of ${CARD} is on a post of this segment (${real.join(', ')}): replaying a real play needs deck.play's id and seed, from PR 11`);
+  const [real] = await realPlays(deck, CARD, posts);
 
   let labelAt = null;
   const frame = async () => {
@@ -48,15 +49,18 @@ export async function take(deck) {
   deck.still('the post before the card');
 
   /* --- 1. the play, through the form ------------------------------------------------------------------------------------------------------------------- */
-  say('the form');
-  await playThroughForm(deck, {
-    card: CARD, key: POST,
-    choose: async (d) => {
-      await d.check('the play form offers no sentence to pick (only the message)', `!/sentence|certif|release/i.test(document.querySelector('form.kb-play').textContent) && !document.querySelector('form.kb-play input[type="radio"]')`);
-      await d.run(0.3);
-      d.still('the play form');
-    },
-  });
+  if (real) await deck.replay(real.id);
+  else {
+    say('the form');
+    await playThroughForm(deck, {
+      card: CARD, key: POST,
+      choose: async (d) => {
+        await d.check('the play form offers no sentence to pick (only the message)', `!/sentence|certif|release/i.test(document.querySelector('form.kb-play').textContent) && !document.querySelector('form.kb-play input[type="radio"]')`);
+        await d.run(0.3);
+        d.still('the play form');
+      },
+    });
+  }
   say('thrown');
   labelAt = await landed(deck, POST, { label: CARD });
   say(`hit at ${labelAt.toFixed(2)}`);
@@ -86,7 +90,7 @@ export async function take(deck) {
   await until('the reader is pulled into the takeover', `${VIEW} !== null && ${post}.querySelector('[data-kb-hold="lifted"]') !== null`, 5);
   say('pulled in');
   await run(0.9);
-  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I have been told I hum too.') && ${VIEW}.textContent.includes('I legally certify')`);
+  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I have been told I hum too.') && ${VIEW}.textContent.includes(${JSON.stringify(real?.config.sentence ?? 'I legally certify')})`);
   deck.still('the takeover');
 
   /* --- 3. a hard scroll breaks free --------------------------------------------------------------------------------------------------------------------- */

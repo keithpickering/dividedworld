@@ -7,6 +7,7 @@
  */
 import { buzz, glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
+import { realPlays } from './real-plays.mjs';
 
 export const posts = ['00000000-0000-4000-8000-00000000000a'];
 const POST = posts[0];
@@ -69,7 +70,9 @@ export async function take(deck) {
   const box = await cam.evaluate(`(() => { const a = ${post}.querySelector('[data-kb-content-area]'); const em = parseFloat(getComputedStyle(a.querySelector('.kb-bbcode') ?? a).fontSize); return { w: Math.round((a.clientWidth / em) * 100) / 100, h: Math.round((a.clientHeight / em) * 100) / 100, px: { w: a.clientWidth, h: a.clientHeight, em } }; })()`);
   deck.note.box = box;
   const sent = { w: box.w, h: box.h };
-  deck.note.play = await deck.play({ seat: 'snuckles', card: 'graffiti', seq, thread, first: draw(sent, FIRST) });
+  /* A real play of the card on the post is landed in the place of the take's own. Its replay carries no strokes: the first tag is drawn on it as Snuckles once it has landed. */
+  const [real] = await realPlays(deck, 'graffiti', posts);
+  deck.note.play = real ? await deck.replay(real.id) : await deck.play({ seat: 'snuckles', card: 'graffiti', seq, thread, first: draw(sent, FIRST) });
   const labeledAt = await landed(deck, POST, { label: 'graffiti' });
   const IDLE = `!document.querySelector('.kb-landing-card') && !document.querySelector('.kb-landing-flood')`;
   const INK = (x0, y0, x1, y1) => `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'); if (!c || !c.width) return 0;
@@ -78,6 +81,10 @@ export async function take(deck) {
     let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   const ALL = `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   for (let i = 0; i < 4 * deck.fps && !(await cam.evaluate(IDLE)); i++) await deck.frame();
+  if (real) await asSeat(deck, 'snuckles', `
+    const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(draw(sent, FIRST))});
+    if (!done.ok) throw new Error('the first tag was refused: ' + done.error);
+    return true;`);
   await deck.run(0.4);
   const one = await cam.evaluate(ALL);
   await deck.check(`the landing is over and the post is a wall with the first tag on it (${one} painted px)`, `${IDLE} && ${one} > 2000`);

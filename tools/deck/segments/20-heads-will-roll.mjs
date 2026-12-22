@@ -6,6 +6,7 @@
  */
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
+import { realPlays } from './real-plays.mjs';
 
 const POST = '00000000-0000-4000-8000-000000000010';
 export const posts = [POST];
@@ -44,8 +45,8 @@ export async function take(deck) {
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
 
   const post = await postOf(deck, POST);
-  const real = await cam.evaluate(`window.__kbDeck.plays.filter((p) => p.card === '${CARD}' && p.post === ${JSON.stringify(post.id)}).map((p) => p.id)`);
-  if (real.length > 0) throw new Error(`a real play of ${CARD} is on a post of this segment (${real.join(', ')}): replay it with deck.replay`);
+  /* A real play of the card on the post is landed in the place of the take's own. */
+  const [real] = await realPlays(deck, CARD, posts);
   await cam.evaluate(`(() => {
     const d = window.__kbDeck;
     for (const [seat, kinds] of Object.entries(${JSON.stringify(LEFT)})) for (const kind of kinds) d.fake.seed.react(d.seats[seat].account, d.seats[seat].character, ${JSON.stringify(post.id)}, kind);
@@ -61,7 +62,8 @@ export async function take(deck) {
 
   /* --- 1. the orbit -------------------------------------------------------------------------------------------------------------------------------------- */
   say('the card');
-  await deck.play({ seat: 'tweener', card: CARD, seq: post.seq, thread: post.thread });
+  if (real) await deck.replay(real.id);
+  else await deck.play({ seat: 'tweener', card: CARD, seq: post.seq, thread: post.thread });
   LABELED.set(deck, await landed(deck, POST, { label: CARD }));
   const HEAD = `[...(${article(post.seq)}?.querySelectorAll('.dw-hwr-head') ?? [])]`;
   await filmUntil(deck, 'the reactions are loose heads in the post (five kinds and React)', `${HEAD}.length === 6`, 4);

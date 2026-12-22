@@ -3,8 +3,12 @@
  *   1. the seat `wholesome` plays the card through the hand and the play form, picking Purple; it lands and the label goes in on the hit.
  *   2. two more seats hang Gold and then Red on the same post, live, at once: the engine lands each after the one before. Three deep, Red outermost.
  *   3. the seat changes to the reader, who moves over each curtain (drumroll, spotlights) and clicks it (crash, whoosh, ta-da, confetti): Red, Gold, Purple.
+ * Where the world holds a real play of the card on the post, it is landed in the place of 1's play through the form, and its fabric is the innermost.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { endTake, gesture, landed, playThroughForm, point, postOf, scrollToPost, seatAs, tap } from '../take.mjs';
+import { realPlays } from './real-plays.mjs';
 
 export const stage = { view: 'thread:1' };
 export const posts = ['00000000-0000-4000-8000-000000000011'];
@@ -16,7 +20,9 @@ const CURTAIN = `document.querySelector('[data-dw-curtain]')`;
 const FRONT = `(document.querySelector('[data-dw-curtain] button[data-dw-fabric]')?.getAttribute('data-dw-fabric') ?? null)`;
 const WORDS = `(document.querySelector('[data-dw-curtain] .dw-curtain-label')?.textContent ?? null)`;
 const SPOT_LIGHT = `Number(document.querySelector('[data-dw-curtain] .dw-curtain-spot')?.style.getPropertyValue('--dw-spot-a') ?? 0)`;
-const CONFETTI = `[...document.querySelectorAll('canvas')].some((c) => c.className.includes('confetti') || c.parentElement?.className.includes?.('confetti'))`;
+const CONFETTI = `document.querySelector('canvas.dw-confetti') !== null`;
+/** The score names a decoded file by its bytes' hash. */
+const shaOf = (name) => createHash('sha256').update(readFileSync(new URL(`../../../instances/divided-world/ui/sounds/its-curtains-${name}.mp3`, import.meta.url))).digest('hex');
 
 const spans = [];
 
@@ -25,8 +31,7 @@ export async function take(deck) {
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
   const { seq, thread } = await postOf(deck, POST);
   const post = `document.getElementById('post-${seq}')`;
-  const real = await cam.evaluate(`window.__kbDeck.plays.filter((p) => p.card === '${CARD}' && p.post === window.__kbDeck.ids.acts['${POST}']).map((p) => p.id)`);
-  if (real.length > 0) throw new Error(`a real play of ${CARD} is on a post of this segment (${real.join(', ')}): replaying a real play needs deck.play's id and seed, from PR 11`);
+  const [real] = await realPlays(deck, CARD, posts);
 
   let labelAt = null;
   const frame = async () => {
@@ -51,16 +56,19 @@ export async function take(deck) {
   deck.still('the post before the card');
 
   /* --- 1. the play, through the form ------------------------------------------------------------------------------------------------------------------- */
-  say('the form');
-  const swatch = `document.querySelector('form.kb-play label.kb-whoops-swatch[title="Purple"]')`;
-  await playThroughForm(deck, {
-    card: CARD, key: POST,
-    choose: async (d, hold) => {
-      await point(d, swatch, 0.45, 5);
-      d.still('the play form: the fabric');
-      await hold(async () => { await tap(d); await d.check('the fabric picked in the form is Purple', `${swatch}.querySelector('input').checked`); });
-    },
-  });
+  if (real) await deck.replay(real.id);
+  else {
+    say('the form');
+    const swatch = `document.querySelector('form.kb-play label.kb-whoops-swatch[title="Purple"]')`;
+    await playThroughForm(deck, {
+      card: CARD, key: POST,
+      choose: async (d, hold) => {
+        await point(d, swatch, 0.45, 5);
+        d.still('the play form: the fabric');
+        await hold(async () => { await tap(d); await d.check('the fabric picked in the form is Purple', `${swatch}.querySelector('input').checked`); });
+      },
+    });
+  }
   say('thrown');
   labelAt = await landed(deck, POST, { label: CARD });
   await cam.evaluate(NEW_HIT);
@@ -89,7 +97,7 @@ export async function take(deck) {
   await until("the curtains are shut for the reader", `${FRONT} === 'red' && ${WORDS} === 'Open the curtain, 1 of 3'`);
   await cam.move(1180, 640);
   await run(0.3);
-  const fabrics = ['red', 'gold', 'purple'];
+  const fabrics = ['red', 'gold', real ? real.config.fabric ?? 'red' : 'purple'];
   for (const [i, fabric] of fabrics.entries()) {
     const box = await cam.evaluate(`(() => { const r = ${CURTAIN}.getBoundingClientRect(); return { l: r.left, t: Math.max(0, r.top), w: r.width, b: Math.min(innerHeight, r.bottom) }; })()`);
     const at = { x: box.l + box.w * [0.56, 0.46, 0.53][i], y: box.t + (box.b - box.t) * [0.6, 0.66, 0.56][i] };
@@ -101,8 +109,11 @@ export async function take(deck) {
     deck.assert(`the drumroll's spotlights come up on the ${fabric} curtain (${rest.toFixed(2)} to ${lit.toFixed(2)})`, lit > rest);
     if (i === 0) deck.still('the drumroll on the outermost curtain');
     spans.push({ fabric, from, to: deck.t });
+    /* The page's confetti canvas stays while earlier paper falls, so only before the first press is it sure to be absent. */
+    if (i === 0) await deck.check('no confetti before the first curtain is pressed', `!(${CONFETTI})`);
     await tap(deck);
     await until(`the ${fabric} curtain is opening`, `Boolean(document.querySelector('[data-dw-curtain] button[data-dw-fabric="${fabric}"][data-dw-opening]'))`, 1);
+    await until(`confetti is on the page as the ${fabric} curtain opens`, CONFETTI, 1);
     await run(i === 0 ? 0.55 : 0.45);
     if (i === 0) deck.still('the halves part with confetti, the next curtain under');
     const next = fabrics[i + 1];
@@ -117,7 +128,14 @@ export async function take(deck) {
   deck.note.drumrolls = spans;
 }
 
-export async function after(deck, { wav }) {
+export async function after(deck, { score, wav }) {
   deck.assert(`the take has sound (peak ${wav.peak.toFixed(3)})`, wav.peak > 0.02);
   for (const s of spans) deck.assert(`the ${s.fabric} curtain's drumroll is heard (rms ${wav.rms(s.from, s.to).toFixed(4)})`, wav.rms(s.from, s.to) > 0.002);
+  for (const name of ['whoosh', 'tada']) {
+    const sha = shaOf(name);
+    const sources = new Set(score.events.filter((e) => e.op === 'set' && e.args[0] === 'buffer' && score.buffers[e.args[1]]?.sha256 === sha).map((e) => e.node));
+    const starts = score.events.filter((e) => e.op === 'start' && sources.has(e.node)).map((e) => e.args[0] - score.zero);
+    /* Each opening's own: `to` is where its curtain was pressed. */
+    for (const s of spans) deck.assert(`the score holds the ${name} of the ${s.fabric} curtain's opening (starts at ${starts.map((t) => t.toFixed(2)).join(', ') || 'none'}; pressed at ${s.to.toFixed(2)})`, starts.some((t) => t > s.to - 0.1 && t < s.to + 1));
+  }
 }

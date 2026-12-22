@@ -9,6 +9,7 @@
  */
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost, writePost } from '../take.mjs';
+import { realPlays } from './real-plays.mjs';
 
 const OWN = 'saying-own-1';
 const SHORT = '00000000-0000-4000-8000-00000000000b';
@@ -54,14 +55,15 @@ export async function take(deck) {
 
   const own = await writePost(deck, { seat: 'tweener', key: OWN, body: BODY });
   const short = await postOf(deck, SHORT);
-  const real = await cam.evaluate(`window.__kbDeck.plays.filter((p) => p.card === '${CARD}' && ${JSON.stringify([own.id, short.id])}.includes(p.post)).map((p) => p.id)`);
-  if (real.length > 0) throw new Error(`a real play of ${CARD} is on a post of this segment (${real.join(', ')}): replay it with deck.replay`);
+  /* A real play of the card on one of the posts is landed in the place of the take's first play on that post. */
+  const real = await realPlays(deck, CARD, posts);
+  const realOn = (key) => real.find((p) => p.key === key)?.id;
 
   const typed = (seq, i) => `([...(${article(seq)}?.querySelectorAll('[data-kb-tail] [data-play]') ?? [])].map((s) => s.textContent)[${i}] ?? null)`;
   /* A card played live on the post, its hit, and its words arriving `wait` seconds after it: the cursor types nothing until they do. */
-  const lands = async (seat, key, post, words, steps, /** @type {{ wait?: number, label?: string }} */ { wait = 0.5, label } = {}) => {
+  const lands = async (seat, key, post, words, steps, /** @type {{ wait?: number, label?: string, replay?: string }} */ { wait = 0.5, label, replay } = {}) => {
     await filmUntil(deck, `no landing is left before the next card (${key})`, `!(${LANDING})`);
-    const play = await deck.play({ seat, card: CARD, seq: post.seq, thread: post.thread, config: { steps } });
+    const play = replay ? await deck.replay(replay) : await deck.play({ seat, card: CARD, seq: post.seq, thread: post.thread, config: { steps } });
     const hit = await landed(deck, key, { label });
     if (label) LABELED.set(deck, hit);
     await run(deck, wait);
@@ -88,7 +90,7 @@ export async function take(deck) {
 
   /* --- 1. a short tail on a long post ------------------------------------------------------------------------------------------------------------------- */
   say('example 1');
-  await lands('accountant', OWN, own, TAILS.own, 0, { label: CARD });
+  await lands('accountant', OWN, own, TAILS.own, 0, { label: CARD, replay: realOn(OWN) });
   await filmUntil(deck, 'example 1: the short tail has typed after the long post', `${typed(own.seq, 0)} === ${JSON.stringify(TAILS.own)}`);
   await run(deck, 0.7);
   deck.still('a short tail on a long post');
@@ -96,7 +98,7 @@ export async function take(deck) {
   /* --- 2. a long tail on a short post ------------------------------------------------------------------------------------------------------------------- */
   say('example 2');
   await scroll(SHORT, 130, 0.7);
-  await lands('snuckles', SHORT, short, TAILS.long, 4);
+  await lands('snuckles', SHORT, short, TAILS.long, 4, { replay: realOn(SHORT) });
   await filmUntil(deck, 'example 2: the long tail has typed after the short post', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.long)}`);
   await run(deck, 0.3);
   deck.still('a long tail on a short post');
@@ -126,7 +128,8 @@ export async function take(deck) {
   deck.still("the author's hold, part way through");
   await filmUntil(deck, 'the tail is erased entirely and gone from the post', `${article(own.seq)}.querySelector('[data-kb-tail]') === null`, 8);
   await cam.release();
-  await filmUntil(deck, "the author's clear is saved (the post says Erased.)", `[...${article(own.seq)}.querySelectorAll('[data-kb-report]')].some((n) => n.textContent.trim() === 'Erased.')`, 3);
+  /* "Erased." is the post's spoken status (visually hidden, for a screen reader): the picture shows the tail gone. */
+  await filmUntil(deck, "the author's clear is saved (the post's status says Erased.)", `[...${article(own.seq)}.querySelectorAll('[data-kb-report]')].some((n) => n.textContent.trim() === 'Erased.')`, 3);
   await endTake(deck, 1);
   deck.assert('the label has been taken off before the end', await cam.evaluate(`document.querySelector('.kb-deck-label') === null`));
   deck.still("erased: the post is the author's again");

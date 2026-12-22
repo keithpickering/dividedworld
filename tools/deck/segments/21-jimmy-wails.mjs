@@ -5,6 +5,7 @@
  */
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
+import { realPlays } from './real-plays.mjs';
 
 export const stage = { view: 'thread:1' };
 export const posts = ['00000000-0000-4000-8000-00000000000f'];
@@ -50,8 +51,11 @@ export async function take(deck) {
   await deck.run(0.3);
 
   /* --- three plays, one drive ----------------------------------------------------------------------------------------------------------------------------- */
-  const [first, ...more] = APPEALS;
-  const plays = [await deck.play({ seat: first[0], card: 'jimmy-wails', seq, thread, message: first[1], drawn: first[2] })];
+  const [first, ...rest] = APPEALS;
+  /* A real play of the card on the post is landed in the place of the first appeal; a later one that would show the real one's photograph takes the first's. */
+  const [real] = await realPlays(deck, 'jimmy-wails', posts);
+  const more = rest.map(([seat, message, drawn]) => [seat, message, real && drawn === real.drawn ? first[2] : drawn]);
+  const plays = [real ? await deck.replay(real.id) : await deck.play({ seat: first[0], card: 'jimmy-wails', seq, thread, message: first[1], drawn: first[2] })];
   const labeledAt = await landed(deck, POST, { label: 'jimmy-wails' });
   /* The first flood is marked as counted, so the count below starts at the second. */
   for (let i = 0; !(await cam.evaluate(NEW_HIT)); i++) { if (i > deck.fps) throw new Error('the first landing opened no flood'); await deck.frame(); }
