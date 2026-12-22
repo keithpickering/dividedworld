@@ -122,6 +122,7 @@ export async function take(deck) {
   await point(deck, { x: first.right - 10, y: first.y }, 0.6, 25);
   await cam.release();
   await deck.run(0.8);
+  await until('the strip the reader let go has laid back down', `${post(own.seq)}.querySelector('.dw-ac-flap') === null`, 1);
 
   /* --- 5. the author peels one ------------------------------------------------------------------------------------------------------------------ */
   await seatAs(deck, 'accountant');
