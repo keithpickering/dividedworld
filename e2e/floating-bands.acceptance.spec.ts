@@ -99,7 +99,8 @@ const AT = { [BANDS]: 850, [MET]: 200 } as const;
  *
  * Each frame is read in a task its callback posts, after every callback of that frame. Read in the callback itself, which was asked for a frame before, the
  * page is seen before the driver's callback has written: the frame that scrolls always read 0, and where the next came over 100ms later (a loaded runner, whose
- * browser draws in software) it was the only frame in the window. The time is the document's, the latest frame's, so a late task never dates a sample early.
+ * browser draws in software) it was the only frame in the window. The time is the document's, the latest frame's, so a slow draw is not taken for a late piece. A
+ * task that holds the page between a frame and its reading is not seen as late either.
  */
 async function record(page: Page): Promise<void> {
   await page.evaluate((sel) => {
