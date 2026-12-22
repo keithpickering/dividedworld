@@ -670,7 +670,12 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
   async function frame(shoot) {
     if (virtual) {
       const done = cdp.once('Emulation.virtualTimeBudgetExpired', sessionId);
-      await S('Emulation.setVirtualTimePolicy', { policy: 'advance', budget: dt });
+      /*
+       * Not 'advance': under it, a frame in which the page starts a load (a fetch, a picture) runs up to 10 ms past its budget, and the overshoots
+       * add up, so the page's time runs ahead of the film's and a take's last sounds are stamped past its end. Under this policy each frame moves it
+       * by exactly dt.
+       */
+      await S('Emulation.setVirtualTimePolicy', { policy: 'pauseIfNetworkFetchesPending', budget: dt });
       await done;
       if (pageNow !== null) pageNow += dt;
     }

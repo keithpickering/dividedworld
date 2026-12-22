@@ -251,7 +251,7 @@ function rendererDouble() {
       /* The clocks' gap (freeze) is 0; the videos' step is null: the page holds none. */
       const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
       emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
-      if (params.policy === 'advance') emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+      if (params.budget !== undefined) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
     },
   };
   const profile = mkdtempSync(join(tmpdir(), 'kb-camera-test-'));
@@ -340,7 +340,7 @@ test('a frame nobody films, before the film starts, asks for no display update; 
       if (method === 'HeadlessExperimental.beginFrame') asked.push(params.noDisplayUpdates);
       const value = params.expression?.includes('requestAnimationFrame') ? 0 : null;
       emit({ id, result: { targetId: 't', sessionId: 's', result: { value } } });
-      if (params.policy === 'advance') emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
+      if (params.budget !== undefined) emit({ method: 'Emulation.virtualTimeBudgetExpired', sessionId, params: {} });
     },
   };
   const cam = await openCamera({ url: 'about:blank', launch: /** @type {any} */ (async () => ({ chrome: { exitCode: 0, kill() {} }, cdp: new Cdp(ws), profile: mkdtempSync(join(tmpdir(), 'kb-ndu-')) })) });

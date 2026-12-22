@@ -128,6 +128,15 @@ describe('a real play replayed', () => {
     expect(act.payload).toMatchObject({ message: PLAY.currentPayload.message });
   });
 
+  test('a seat\'s Use (Kick Me, on its own post) goes through the backend\'s use path', async () => {
+    const seat = Object.keys(world.seats)[0]!;
+    const own = fake.seed.post(world.threads[0]!, world.seats[seat]!.character, 'Mine.');
+    const id = await take.play({ seat, card: 'kick-me', post: own, use: true });
+    const act = (await onPost(own, id))!;
+    expect(act.payload).toMatchObject({ card: 'kick-me' });
+    expect(act.character).toBe(world.seats[seat]!.character);
+  });
+
   test('seedDeck keeps the key the server drew, and null where there was none', () => {
     expect(world.plays[0]!.drawn).toBeNull();
     const t = sample.threads[0]!;
