@@ -161,8 +161,8 @@ CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): anyone m
 without credit. Each `art.json` says so, and that stays so. New art offered without other terms comes under the
 instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see `instances/divided-world/LICENSE.md`), and its `art.json`
 names the terms either way. The license page says every card's art is CC0, so art on other terms also needs that
-credit's words changed (`fromArt` in `instances/divided-world/ui/credits.ts`) and a credit of its own; `credits.test.tsx`
-beside it fails while an `art.json` and those words disagree.
+credit's words changed (`fromArt` in `instances/divided-world/ui/credits.ts`) and a credit of its own, and
+`credits.test.tsx` beside it, which holds every card to those words, changed with them.
 
 ## What the guard refuses
 
