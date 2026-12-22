@@ -3705,6 +3705,9 @@ describe('a play that lands live', () => {
       settled();
       expect(busyNow()).toBe(false);
       expect(held()).toBe(false);
+      act(() => { (lastView().controls[0] as { run: () => void }).run(); });
+      settled();
+      expect(made.hold.mock.calls, 'taken once and let go once, and a later run says nothing').toEqual([[true], [false]]);
     });
 
     test.each([
@@ -3747,7 +3750,7 @@ describe('a play that lands live', () => {
       run();
       act(() => { (lastView().controls[0] as { run: () => void }).run(); });
       settled();
-      expect(made.hold.mock.calls.filter((c) => c[0])).toEqual([]);
+      expect(made.hold).not.toHaveBeenCalled();
     });
   });
 });
