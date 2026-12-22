@@ -229,6 +229,15 @@ describe('an entrance behind a cover is owed', () => {
     expect(given['entering']!.landing).toBeUndefined();
   });
 
+  test('with nothing owed it asks for no frame, so a post at rest wakes nothing', () => {
+    const asked = vi.spyOn(window, 'requestAnimationFrame');
+    const w = covered(false);
+    act(() => { w.store.add([play('a', 'entering')]); });
+    expect(given['entering'], 'the effect is drawn').toBeDefined();
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
   test('opening the cover gives the owed play opened', () => {
     const w = covered(true);
     reachOpened(w, 'a', 'entering');

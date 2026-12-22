@@ -54,9 +54,15 @@
  * scrolls down to see them, which the owner wants as a gag. A post that only creeps in from a screen edge starts nothing, and one scrolled out
  * of frame inside the 300 ms starts the wait again. While a run is up a second observer, without a margin, watches for the departure, and a size
  * observer watches the box; out of view a post holds only the arming watch. A play that lands while the run stands is thrown alone into the
- * standing world, and one that ends (`useAt`) loses its chair and dent while the others stay where they lie. Reduced motion has no flight, no
+ * standing world (after its landing: below), and one that ends (`useAt`) loses its chair and dent while the others stay where they lie. Reduced motion has no flight, no
  * shake and no wait (there is nothing to time): the world is built, run to rest and drawn at once, without sound, and on any sight of the content
  * area (plain `watchInView`, no margin), so the pile is not seen popping in while the reader looks.
+ *
+ * A live landing (issue #2376). The card has `CardUi.entrance`, so while the engine's landing of a play covers the post (`EffectProps.landing` at `covered`) that play waits:
+ * the room it needs is made under the cover, the chairs already there lie where they are, and nothing of it is thrown, so its hit is never hidden. It is thrown the moment it no longer
+ * waits, which is the landing's end however it ends (`opened`, a press, a beat that came under a curtain, whose opening starts a run of every play). The post's next landing is held back
+ * (`holdLandings`) from under that cover until the run it was thrown into is at rest, so the next card's flood never covers this one's hit; a run that is cleared or never starts
+ * lets it go at once. With motion off or reduced no phase is given and nothing waits. A run started by a scroll or by Throw again holds nothing.
  *
  * Frames. The loop runs on `requestAnimationFrame` only while a body is awake, a dent is growing or a throw is still due, runs at most 4
  * steps a frame (a slow frame or a tab coming back drops the rest of the time it owes), and sets each chair's and each piece's style straight on the DOM nodes
@@ -324,7 +330,7 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
 
 function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number }) {
   const { chance } = useKayfa();
-  const { live, show, settling, children, now, covered, place } = props;
+  const { live, show, settling, children, now, covered, place, landing, holdLandings } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
   const forced = useForcedColors();
@@ -340,10 +346,23 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
    * growing or in flight. A post that is not in view, is covered, or has no box to throw in moves nothing and says so; every way a run ends (asleep, left the view, a curtain, the post going away) says it.
    */
   const why = useRef(new Set<'room' | 'run'>());
+  /* The play whose landing covers the post now: drawn (it has its room), and not thrown until the landing has ended. */
+  const waiting = landing?.phase === 'covered' && live.some((p) => p.id === landing.play) ? landing.play : null;
+  const ready = useMemo(() => (waiting === null ? live : live.filter((p) => p.id !== waiting)), [live, waiting]);
+  /* Whether this effect holds the post's next landing back: from a play's wait until the run it is thrown into is at rest. */
+  const hold = useRef<{ on: boolean; waiting: string | null; say: (held: boolean) => void }>({ on: false, waiting, say: holdLandings });
+  hold.current.waiting = waiting;
+  hold.current.say = holdLandings;
+  const letGo = useCallback((): void => {
+    if (!hold.current.on) return;
+    hold.current.on = false;
+    hold.current.say(false);
+  }, []);
   const say = useCallback((reason: 'room' | 'run', on: boolean): void => {
     if (on) why.current.add(reason); else why.current.delete(reason);
     settling(why.current.size > 0);
-  }, [settling]);
+    if (reason === 'run' && !on && hold.current.waiting === null) letGo();
+  }, [settling, letGo]);
   const layer = useRef<HTMLDivElement>(null);
   /* The chairs and the solids' tiles are one piece of the effect's band `thrown`, and the extinguisher's smoke is a piece of `air` (docs/plans/2026-12-18-effect-bands-design.md, section 2; engine/ui/cards/effect-bands.ts).
      One effect draws all of a post's chairs in one world, so the chairs are in one slot shared by all its plays (`useSharedBand`, design section 3.2), placed by the earliest of them as this effect first drew it and kept
@@ -386,8 +405,8 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     return drawingOf({ gpu: piecesForced() ? 'none' : page.gpu, art: page.art, forced: isForced, software: softwareAllowed() });
   };
   const drawing = decide(forced);
-  const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; bend: Bend | null; drawing: Drawing; forced: boolean; decide: (forced: boolean) => Drawing }>({ live, sound, bend: null, drawing, forced, decide });
-  latest.current = { live, sound, bend: latest.current.bend, drawing, forced, decide };
+  const latest = useRef<{ live: readonly CardPlay[]; ready: readonly CardPlay[]; sound: typeof sound; bend: Bend | null; drawing: Drawing; forced: boolean; decide: (forced: boolean) => Drawing }>({ live, ready, sound, bend: null, drawing, forced, decide });
+  latest.current = { live, ready, sound, bend: latest.current.bend, drawing, forced, decide };
   /* The room's height now, from the live plays' objects. */
   const roomNow = useCallback((): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id))), []);
 
@@ -947,7 +966,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       soundRand = rng(seedOfIds([String(seed), 'settle']));
       world = createWorld(box.w - 2 * INSET, box.h - INSET, box.h - INSET);
       syncTiles();
-      const plays = latest.current.live;
+      const plays = latest.current.ready;
       startWatching();
       if (reduced) { placeAll(plays); say('run', false); return; }
       steps = 0;
@@ -983,7 +1002,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       /* Plays that came or went while the run stands: the gone lose their chair and dent, the new are thrown alone into the world. */
       sync: () => {
         if (!running || !world) return;
-        const plays = latest.current.live;
+        const plays = latest.current.ready;
         const ids = new Set(plays.map((p) => p.id));
         for (const [play, id] of [...bodyOfPlay]) {
           if (ids.has(play)) continue;
@@ -1042,8 +1061,18 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     };
   }, [inMoment, reduced, covered, say, place, thrown]);
 
-  /* Plays that came or went, after the run's own effect has run. */
-  useEffect(() => { control.current?.sync(); }, [key]);
+  /* Held in the commit that sees the cover shut, so no landing starts between this one's end and the throw. */
+  useLayoutEffect(() => {
+    if (waiting === null) return;
+    hold.current.on = true;
+    hold.current.say(true);
+  }, [waiting]);
+  /* Plays that came, went or have waited out their landing, after the run's own effect has run. */
+  const readyKey = ready.map((p) => p.id).join('|');
+  useEffect(() => { control.current?.sync(); }, [readyKey]);
+  /* A landing that ended with no run standing or about to start (the post is out of the frame, or covered) has nothing to wait for. */
+  useEffect(() => { if (waiting === null && !why.current.has('run')) letGo(); }, [waiting, letGo]);
+  useEffect(() => letGo, [letGo]);
   /* A chair or a dent that was just rendered is placed at once, never waiting for a frame. */
   useLayoutEffect(() => { paintNow.current(); }, [chairs, dents]);
 

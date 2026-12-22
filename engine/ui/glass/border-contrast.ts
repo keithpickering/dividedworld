@@ -171,6 +171,7 @@ export const FIELD_RULES = [
   ['engine/ui/frame/frame.css', '.kb-hand-finder .kb-hand-search'],
   ['engine/ui/frame/frame.css', ":where(:root[data-kb-layout='phone']) .kb-hud-select"],
   ['engine/ui/cards/play.css', '.kb-play-input'],
+  ['engine/ui/spin/spin.css', '.kb-glass .kb-spin-form :is(.kb-input, .kb-textarea)'],
   ['engine/ui/trading/trading.css', '.kb-trade-field'],
   ['engine/ui/cards/play.css', '.kb-play-reply .kb-editor-box'],
 ] as const;

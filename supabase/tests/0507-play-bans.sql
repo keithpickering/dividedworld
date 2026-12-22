@@ -79,7 +79,7 @@ end $$;
 -- ---- The Act's shape ----
 do $$
 declare
-  a uuid := pg_temp.fresh('Pb Shape A'); b uuid := pg_temp.fresh('Pb Shape B'); c uuid := pg_temp.fresh('Pb Shape C'); play uuid := pg_temp.play(a, b); t uuid; plain uuid;
+  a uuid := pg_temp.fresh('Pb Shape A'); b uuid := pg_temp.fresh('Pb Shape B'); c uuid := pg_temp.fresh('Pb Shape C'); play uuid := pg_temp.play(a, b); t uuid; plain uuid; posing uuid;
   good jsonb; bad record; got text; own constant text := 'a ban that names a play is of one of its two characters, names its card and both, and is in its thread';
 begin
   t := (select thread from acts where id = play);
@@ -90,9 +90,12 @@ begin
   got := pg_temp.try_ban(jsonb_set(good, '{character}', to_jsonb(a::text)), t);
   perform pg_temp.expect(got is null, format('the caster''s own ban was refused: %s', got));
   plain := tests.post(b, t);
+  -- The caster's own post in the play's thread, carrying the card and the other side as a card Act's payload does: all a play_act is asked for but its kind.
+  posing := tests.act(a, 'post', t, jsonb_build_object('body', 'A card, honest.', 'card', 'pbduel', 'character', b));
   for bad in select * from (values
       ('a character on neither side', jsonb_set(good, '{character}', to_jsonb(c::text)), own),
       ('a play_act that is a post', jsonb_set(good, '{play_act}', to_jsonb(plain::text)), own),
+      ('a play_act that is a post with the play''s card and target', jsonb_set(good, '{play_act}', to_jsonb(posing::text)), own),
       ('another key beside the duel', good || '{"rule": 1}', 'acts_ban_payload'),
       ('another key in the duel', jsonb_set(good, '{duel,winner}', '"x"'), 'acts_ban_payload'),
       ('no caster_amount', good #- '{duel,caster_amount}', 'acts_ban_payload'),
