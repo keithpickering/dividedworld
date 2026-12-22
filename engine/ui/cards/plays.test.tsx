@@ -1393,7 +1393,7 @@ describe('a rewind in the store', () => {
     const r = rewindPlay();
     plays.add([before, between, r]);
     plays.setRewinds([viewOf(r)]);
-    const got = rewoundOf(plays.get(POST), NOW, new Set())!;
+    const got = rewoundOf(plays.get(POST), NOW, new Set(), new Set())!;
     expect(got.rewind.play).toBe(r.id);
     expect(got.shown.map((p) => p.id)).toEqual([before.id, r.id]);
     expect(got.hidden.map((p) => p.id)).toEqual([between.id]);
@@ -1404,12 +1404,12 @@ describe('a rewind in the store', () => {
     const r = rewindPlay();
     plays.add([r]);
     plays.setRewinds([viewOf(r)]);
-    expect(rewoundOf(plays.get(POST), Date.parse('2026-11-17T11:00:00.001Z'), new Set())).toBeNull();
+    expect(rewoundOf(plays.get(POST), Date.parse('2026-11-17T11:00:00.001Z'), new Set(), new Set())).toBeNull();
     const stray = createPlays();
     stray.setRewinds([viewOf(r)]);
-    expect(rewoundOf(stray.get(POST), NOW, new Set())).toBeNull();
+    expect(rewoundOf(stray.get(POST), NOW, new Set(), new Set())).toBeNull();
     plays.setEnded([r.id]);
-    expect(rewoundOf(plays.get(POST), NOW, new Set())).toBeNull();
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set())).toBeNull();
   });
 
   test('where two are live, the latest played is the one drawn', () => {
@@ -1418,7 +1418,18 @@ describe('a rewind in the store', () => {
     const greater = card({ createdAt: '2026-11-14T11:30:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:30:00.000Z' } });
     plays.add([lesser, greater]);
     plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
-    expect(rewoundOf(plays.get(POST), NOW, new Set())!.rewind.play).toBe(greater.id);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set())!.rewind.play).toBe(greater.id);
+  });
+
+  test('a rewind still landing is not live: none is drawn, or the lesser one already up is', () => {
+    const plays = createPlays();
+    const lesser = rewindPlay();
+    const greater = card({ createdAt: '2026-11-14T11:30:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:30:00.000Z' } });
+    plays.add([greater]);
+    plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set([greater.id]))).toBeNull();
+    plays.add([lesser]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set([greater.id]))!.rewind.play).toBe(lesser.id);
   });
 
   test('readRewinds does not read a view the page already delivered, when its play arrives live', async () => {
