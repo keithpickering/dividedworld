@@ -249,6 +249,25 @@ test('a media element: its currentSrc is kept, and play, pause, seeked and volum
   assert.throws(() => m.start, /"start"/);
 });
 
+test('an element given before it has settled its source is named by the source it takes, on its first event that has one', () => {
+  const p = page();
+  const el: any = new EventTarget();
+  Object.assign(el, { currentSrc: '', currentTime: 0, volume: 1, paused: true });
+  p.ctx().createMediaElementSource(el);
+  const id = events(p.score(), 'create')[0]!.node!;
+  assert.deepEqual(p.score().media[id], { src: '' });
+  el.currentSrc = 'http://x/late.mp4'; el.dispatchEvent(new Event('loadstart'));
+  assert.deepEqual(p.score().media[id], { src: 'http://x/late.mp4' });
+  el.currentSrc = 'http://x/other.mp4'; el.dispatchEvent(new Event('play'));
+  assert.deepEqual(p.score().media[id], { src: 'http://x/late.mp4' });
+  const el2: any = new EventTarget();
+  Object.assign(el2, { currentSrc: '', currentTime: 0, volume: 1, paused: true });
+  p.ctx().createMediaElementSource(el2);
+  const id2 = events(p.score(), 'create')[1]!.node!;
+  el2.currentSrc = 'http://x/v2.mp4'; el2.dispatchEvent(new Event('play'));
+  assert.deepEqual(p.score().media[id2], { src: 'http://x/v2.mp4' });
+});
+
 test('a muted element sounds nothing: its volume is written as 0 while muted, and an unmute writes its own volume', () => {
   const p = page();
   const el: any = new EventTarget();
