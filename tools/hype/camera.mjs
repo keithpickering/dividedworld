@@ -285,7 +285,7 @@ function installFilm(stepped) {
   }
 
   /* The page's videos whose source the browser has not shown a picture of yet: `freeze` waits for them (see there). */
-  const unshown = new Set();
+  const unshown = new WeakSet();
   window.addEventListener('loadstart', (e) => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement)) return;
@@ -372,7 +372,7 @@ function installFilm(stepped) {
 
   /** @type {any} */ (window).__kbFilm = {
     /** How many videos in the document have a picture loaded that the browser has not shown yet (a sound file in a <video> has none to show). */
-    unshown: () => [...unshown].filter((v) => v.isConnected && v.readyState >= 2 && v.videoWidth > 0).length,
+    unshown: () => [...document.querySelectorAll('video')].filter((v) => unshown.has(v) && v.readyState >= 2 && v.videoWidth > 0).length,
     clip(url, fps, frames) { clipOf.set(url, { fps, frames }); for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = clipOf.get(url); } },
     step(virtual) {
       const now = performance.now();

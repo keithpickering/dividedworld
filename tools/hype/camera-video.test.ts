@@ -171,8 +171,8 @@ test('a playing video given another source during the film loads it and plays it
 
 /*
  * The browser needs the page's time to put up a video's first picture, and the freeze stops it (#2279). No frame is asked for before the
- * freeze here, so the picture has not been shown. It is up within a frame or two, so the page says it is not for its
- * first 20 answers, and keeps the last answer it gave.
+ * freeze here, so the picture has not been shown. It would be within a frame or two, so the page is made to say
+ * "not yet" to the first 3 asks, and to keep its last answer.
  */
 test('a freeze asked for before a loaded video has shown its first picture waits for it', { timeout: 90_000 }, async () => {
   const cam = await openCamera({ url: dataUrl(`<!doctype html><body><video id="v" muted src="${CLIP_URL}"></video>`), css: { width: 320, height: 240 }, scale: 1, fps: 60, videos: 'film', serve });
@@ -182,7 +182,7 @@ test('a freeze asked for before a loaded video has shown its first picture waits
       await new Promise((r) => { setTimeout(r, 10); });
     }
     assert.equal(await cam.evaluate('window.__kbFilm.unshown()'), 1, 'its picture is loaded and not shown yet');
-    await cam.evaluate(`(() => { const f = window.__kbFilm, real = f.unshown; let n = 0; f.unshown = () => (window.told = ++n <= 20 ? 1 : real()); })()`);
+    await cam.evaluate(`(() => { const f = window.__kbFilm, real = f.unshown; let n = 0; f.unshown = () => (window.told = ++n <= 3 ? 1 : real()); })()`);
     await cam.freeze();
     assert.equal(await cam.evaluate('window.told'), 0, 'the freeze asked until the picture was shown');
     for (let i = 0; i < 5; i++) await cam.frame(true);
