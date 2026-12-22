@@ -206,14 +206,23 @@ test('every board story the route serves is one the axe case reads', async ({ pa
   expect(routeStoryIds(await page.locator('body').innerText())).toEqual(STORIES);
 });
 
-/* A card thrown just as axe starts, after the last look at the page, with words too faint to pass; it is gone when that read ends, as a landing's is. `stays` leaves the same words on the page for good. */
-for (const stays of [false, true]) {
-  test(`words too faint to read are ${stays ? 'reported when they stay on the page' : 'not held against a story when they are a card landing while axe reads (#2337)'}`, async ({ page }) => {
+/*
+ * Words too faint to pass, thrown just as axe starts, after the last look at the page: on a card landing or in an event band playing, gone when that read ends, as a landing's are; or left on the page for good.
+ * `every` throws them in each read there is.
+ */
+for (const [title, thrown] of [
+  ['not held against a story when they are a card landing while axe reads (#2337)', { className: 'kb-landing-layer' }],
+  ['not held against a story when they are in an event band playing while axe reads (#2349)', { className: 'kb-event-window', phase: 'play' }],
+  ['an error, not a pass, when a card lands in every read (#2349)', { className: 'kb-landing-layer', every: true }],
+  ['reported when they stay on the page', { className: 'too-faint', stays: true }],
+] as [string, { className: string; phase?: string; every?: boolean; stays?: boolean }][]) {
+  test(`words too faint to read are ${title}`, async ({ page }) => {
     await openStory(page, 'boards-01-marks--spent');
-    await page.evaluate((keep) => {
+    await page.evaluate(({ className, phase, every, stays }) => {
       /* The style axe's helper adds just before a read and takes away just after it (axe.ts, OBSTACLE) says when. */
       const card = document.createElement('div');
-      card.className = keep ? 'too-faint' : 'kb-landing-layer too-faint';
+      card.className = className;
+      if (phase) card.dataset.kbPhase = phase;
       card.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9999; background: #fff; color: #ddd;';
       card.textContent = 'Move';
       const start = new MutationObserver(() => {
@@ -222,16 +231,19 @@ for (const stays of [false, true]) {
         if (reading) {
           document.body.append(card);
           document.documentElement.setAttribute('data-thrown', '');
-          if (!keep) return;
-        } else card.remove();
+          if (!stays) return;
+        } else {
+          card.remove();
+          if (every) return;
+        }
         start.disconnect();
       });
       start.observe(document, { subtree: true, childList: true });
-    }, stays);
-    const found = await storyViolations(page);
-    await expect(page.locator('html[data-thrown]'), 'the card was thrown').toHaveCount(1);
-    if (stays) expect(found.join()).toContain('color-contrast');
-    else expect(found).toEqual([]);
+    }, thrown);
+    if (thrown.every) await expect(storyViolations(page)).rejects.toThrow('something was landing during every one of 5 reads of the story');
+    else if (thrown.stays) expect((await storyViolations(page)).join()).toContain('color-contrast');
+    else expect(await storyViolations(page)).toEqual([]);
+    await expect(page.locator('html[data-thrown]'), 'the words were thrown').toHaveCount(1);
   });
 }
 
