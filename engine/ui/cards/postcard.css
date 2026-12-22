@@ -262,9 +262,10 @@ button.kb-postcard {
 .kb-postcard[data-size='slot'][data-lines='2'] .kb-postcard-name { font-size: max(7px, min(13cqw, calc(165cqw / var(--kb-name-chars, 8)))); }
 .kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-plate { height: 22cqw; }
 .kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-name { font-size: max(7px, min(11cqw, calc(165cqw / var(--kb-name-chars, 8)))); }
-/* At the phone the first line's capitals would stand on the plate's top edge, with the room all under the second: both are let down half a pixel, and no more,
-   since a baseline is rounded to a whole pixel and a zoomed card's falls lower. The slot's stand clear without it. */
-.kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-name { position: relative; top: 0.04em; }
+/* At the phone the first line's capitals would stand on the plate's top edge, with the room all under the second, so both are let down a quarter of a pixel.
+   No more: a baseline is rounded to a whole pixel, so a card the board's scale zooms has its lines up to half a pixel higher or lower, and this is the
+   let-down that keeps them nearest the plate at every scale. The slot needs none at its own size or at the Vending Machine's two zooms. */
+.kb-postcard[data-size='phone'][data-lines='2'] .kb-postcard-name { position: relative; top: 0.02em; }
 .kb-postcard-name-line { display: block; white-space: nowrap; }
 
 /* The text plate, chamfered at two corners by the glass's cut. */
