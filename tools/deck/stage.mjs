@@ -17,14 +17,15 @@ import { seededScript } from './seeded.mjs';
 export const OUT = '.runs/deck';
 export { flag, SERVE };
 
-/** The address of the deck's story, with the stage's own parameters (the story's header names them). @param {{ port?: number, look?: string, mode?: string, as?: string, view?: string, world?: string }} [options] */
-export function deckUrl({ port = 4319, look, mode, as, view, world } = {}) {
+/** The address of the deck's story, with the stage's own parameters (the story's header names them). @param {{ port?: number, look?: string, mode?: string, as?: string, view?: string, world?: string, chance?: string }} [options] */
+export function deckUrl({ port = 4319, look, mode, as, view, world, chance } = {}) {
   const q = new URLSearchParams({ fixture: 'boards', story: 'boards-deck--stage' });
   if (look) q.set('look', look);
   if (mode) q.set('mode', mode);
   if (as) q.set('as', as);
   if (view) q.set('view', view);
   if (world) q.set('world', world);
+  if (chance) q.set('seed', chance);
   return `http://localhost:${port}/?${q}`;
 }
 
@@ -108,14 +109,15 @@ export const PARTS = `(() => {
 
 /**
  * Opens the deck's stage for a take. `look`, `mode`, `as`, `view` and `world` are the story's own address parameters; `seed` seeds every source of chance (a segment's id).
- * `quiet` names what is taken out of frame: `toasts` and `host` (the address in the banner, which is the preview server's).
- * @param {{ open?: typeof openCamera, look?: string, mode?: string, as?: string | null, view?: string | null, seed: string, world?: string, css?: { width: number, height: number }, scale?: number, quiet?: string[], port?: number }} options
+ * `chance` seeds the screens' own dice (the e2e build's `?seed=`, engine/ui/chance.ts), which `seed` does not reach: a card
+ * that deals a reader something (Tune It Out's station and dials) deals it from those. `quiet` names what is taken out of frame: `toasts` and `host` (the address in the banner, which is the preview server's).
+ * @param {{ open?: typeof openCamera, look?: string, mode?: string, as?: string | null, view?: string | null, seed: string, world?: string, chance?: string, css?: { width: number, height: number }, scale?: number, quiet?: string[], port?: number }} options
  */
-export async function openDeck({ look, mode, as = null, view = null, seed, world, css, scale = 2, quiet = ['toasts', 'host'], port = Number(flag('port', 4319)), open = openCamera }) {
+export async function openDeck({ look, mode, as = null, view = null, seed, world, chance, css, scale = 2, quiet = ['toasts', 'host'], port = Number(flag('port', 4319)), open = openCamera }) {
   if (seed === undefined || seed === null || seed === '') throw new Error('openDeck needs a seed: a take is the same take each time it is shot');
   mkdirSync(OUT, { recursive: true });
   const cam = await open({
-    url: deckUrl({ port, look, mode, as: as ?? undefined, view: view ?? undefined, world }),
+    url: deckUrl({ port, look, mode, as: as ?? undefined, view: view ?? undefined, world, chance }),
     css, scale, serve: SERVE, init: [seededScript(seed)], score: true, pointer: 'mouse', videos: 'film',
   });
   try {

@@ -1,0 +1,150 @@
+{
+ "play": "00000000-0000-4000-8000-00000000001c",
+ "labelAt": 0.85,
+ "opened": {
+  "snow": 1,
+  "x": 0.104,
+  "y": 0.321
+ },
+ "set": {
+  "station": {
+   "x": 0.7436803678050637,
+   "y": 0.5935697130858898
+  },
+  "channels": [
+   {
+    "x": 0.3264709210488945,
+    "y": 0.6164623408112675
+   },
+   {
+    "x": 0.6051859599538147,
+    "y": 0.1571472487412393
+   },
+   {
+    "x": 0.9291537140961736,
+    "y": 0.8095730289351195
+   }
+  ],
+  "deal": [
+   "border-1",
+   "island-1",
+   "island-2"
+  ]
+ },
+ "clips": [
+  "http://localhost:4319/assets/border-1-D4z0ZTau.webm",
+  "http://localhost:4319/assets/island-1-Bk-wVais.webm"
+ ],
+ "id": "08-tune-it-out",
+ "seed": "08-tune-it-out",
+ "frames": 728,
+ "fps": 60,
+ "length": 12.133333333333333,
+ "peak": 0.6248,
+ "wall": 213.9,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: the post before the card",
+   "t": 0.017,
+   "file": ".runs/deck/stills/08-tune-it-out-1.png"
+  },
+  {
+   "n": 2,
+   "label": "static: the set covers the post",
+   "t": 2.867,
+   "file": ".runs/deck/stills/08-tune-it-out-2.png"
+  },
+  {
+   "n": 3,
+   "label": "false channel 1: a clip playing",
+   "t": 4.95,
+   "file": ".runs/deck/stills/08-tune-it-out-3.png"
+  },
+  {
+   "n": 4,
+   "label": "false channel 2: a clip playing",
+   "t": 7.483,
+   "file": ".runs/deck/stills/08-tune-it-out-4.png"
+  },
+  {
+   "n": 5,
+   "label": "end: the post, tuned in",
+   "t": 12.133,
+   "file": ".runs/deck/stills/08-tune-it-out-5.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the set is on the post: both dials are drawn",
+   "ok": true,
+   "t": 1.267
+  },
+  {
+   "label": "the set opens on static: the first frame it is drawn has the snow at 1",
+   "ok": true,
+   "t": 1.267
+  },
+  {
+   "label": "the set kept the reader's station and channels",
+   "ok": true,
+   "t": 2.067
+  },
+  {
+   "label": "the static covers the post: the set is over the whole of the post's row, still tuning",
+   "ok": true,
+   "t": 2.867
+  },
+  {
+   "label": "the screen is mostly static (the snow is at 1)",
+   "ok": true,
+   "t": 2.867
+  },
+  {
+   "label": "a clip plays on false channel 1 (border-1: paused false)",
+   "ok": true,
+   "t": 4.033
+  },
+  {
+   "label": "false channel 1's picture shows through the snow (the snow is at 0.0828457641489339)",
+   "ok": true,
+   "t": 4.033
+  },
+  {
+   "label": "a clip plays on false channel 2 (island-1: paused false)",
+   "ok": true,
+   "t": 6.483
+  },
+  {
+   "label": "false channel 2's picture shows through the snow (the snow is at 0.0817551371941893)",
+   "ok": true,
+   "t": 6.483
+  },
+  {
+   "label": "the two false channels play different clips (border-1-D4z0ZTau.webm, island-1-Bk-wVais.webm)",
+   "ok": true,
+   "t": 7.483
+  },
+  {
+   "label": "both dials have moved before the lock: Fine tuning 0.104 to 0.6, Vertical hold 0.321 to 0.161",
+   "ok": true,
+   "t": 7.483
+  },
+  {
+   "label": "the set locked: its phase left `tuning` while it was on the page",
+   "ok": true,
+   "t": 10.133
+  },
+  {
+   "label": "the set has gone: the post is the reader's",
+   "ok": true,
+   "t": 10.133
+  },
+  {
+   "label": "the label has gone before the last frame",
+   "ok": true,
+   "t": 12.133
+  }
+ ],
+ "errors": []
+}
