@@ -140,7 +140,7 @@ test('[holds] partAsk with no bundle: the moves ask is as it is today', () => {
 test('partAsk with no bundle: the bundle turn is the successor alone', () => {
   assert.equal(
     partAsk('bundle', { successor: true, bundle: false }),
-    'Your moves stand as you answered them. They leave fewer than two moves in your bank, so there is no bundle this meeting. This turn is your successor: answer successor if you name one, and leave it out if you do not.',
+    'Your moves stand as you answered them. There is no bundle this meeting. This turn is your successor: answer successor if you name one, and leave it out if you do not.',
   );
 });
 

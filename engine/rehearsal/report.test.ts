@@ -176,7 +176,7 @@ test('a skipped part says why it was not asked, with no error, and is not counte
   const log = clean();
   const html = reportHtml({ ...log, days: [{ ...log.days[0]!, meetings: [{ ...meeting, parts: [skipped, withCall] }] }] });
   assert.match(html, /Part bundle: skipped</);
-  assert.match(html, /Skipped: the bank could not pay for a bundle, so the turn was not asked\./);
+  assert.match(html, /Skipped: no bundle could be offered, so the turn was not asked\./);
   assert.doesNotMatch(html, /No call was kept for this part\./);
   assert.doesNotMatch(html, /no call was kept for/);
 });

@@ -126,7 +126,7 @@ function table(head: readonly string[], rows: readonly (readonly unknown[])[], e
 function partHtml(p: LogMeetingPart): string {
   const skipped = p.outcome === 'skipped';
   const error = p.outcome === 'ok' || skipped ? '' : ` Error: ${esc(p.error ?? 'none recorded')}`;
-  const uncalled = skipped ? 'Skipped: the bank could not pay for a bundle, so the turn was not asked.' : 'No call was kept for this part.';
+  const uncalled = skipped ? 'Skipped: no bundle could be offered, so the turn was not asked.' : 'No call was kept for this part.';
   return `<div class="part"><h4>Part ${esc(p.part)}: ${esc(p.outcome)}${p.replayed ? ' (replayed)' : ''}${error}</h4>
 ${p.sent === null ? `<p class="none">${uncalled}</p>` : `<details><summary>What the Boss was sent</summary>${pre(p.sent.system)}${p.sent.messages.map((x) => `<p class="role">${esc(x.role)}</p>${pre(x.content)}`).join('')}</details>
 <details open><summary>The answer</summary>${pre(p.answer)}</details>`}</div>`;

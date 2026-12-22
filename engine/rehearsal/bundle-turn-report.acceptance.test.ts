@@ -46,7 +46,7 @@ test('[holds] every other outcome renders as it does today', () => {
   assert.match(heading(html, 'self'), /Part self: unknown.*Error: none recorded/);
 });
 
-const SKIPPED_NOTE = '<p class="none">Skipped: the bank could not pay for a bundle, so the turn was not asked.</p>';
+const SKIPPED_NOTE = '<p class="none">Skipped: no bundle could be offered, so the turn was not asked.</p>';
 
 test('a skipped part shows the skipped note in place of "No call was kept for this part."', () => {
   const html = reportHtml(logOf([part('moves', 'ok', null), part('bundle', 'skipped', null, false), part('staff', 'ok', null)]));

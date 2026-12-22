@@ -343,8 +343,8 @@ const SELF_ASK = 'This last turn is yourself: answer the minutes of the meeting 
  * The meeting is a few structured calls (provider schemas design, section 4), because the whole answer cannot compile as one schema: the moves
  * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line and place, is 39 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own minutes,
  * with the beats it plays, its farewell and its handoff. Each part names the fields it answers and the user message
- * that asks for it; the first's ends the first message, and the others say which part is next and that the earlier answers stand. The bundle turn runs only where the bank can
- * pay for a bundle after the moves (`bundleTurn`): else it asks for the successor alone, or is no turn at all (the bundle turn design). `MEETING_RULE`
+ * that asks for it; the first's ends the first message, and the others say which part is next and that the earlier answers stand. The bundle turn runs only where a bundle
+ * is offered and the moves leave enough in the bank to pay for one (`bundleTurn`): else it asks for the successor alone, or is no turn at all (the bundle turn design). `MEETING_RULE`
  * is built from this list, so a field in no part or in two is red in meeting.test.ts ("Two lists that must agree are one list").
  */
 export const MEETING_PARTS = [
@@ -377,7 +377,7 @@ export function partAsk(key: (typeof MEETING_PARTS)[number]['key'], o: { readonl
   if (o.bundle === false) {
     if (key === 'bundle') {
       if (!o.successor) throw new Error('partAsk: there is no bundle turn without a bundle or a successor');
-      return 'Your moves stand as you answered them. They leave fewer than two moves in your bank, so there is no bundle this meeting. This turn is your successor: answer successor if you name one, and leave it out if you do not.';
+      return 'Your moves stand as you answered them. There is no bundle this meeting. This turn is your successor: answer successor if you name one, and leave it out if you do not.';
     }
     const stands = 'What you answered stands, and there is no bundle this meeting.';
     return key === 'staff' ? `${stands} ${STAFF_ASK}, and pitch if a persona has a thread worth pitching.` : `${stands} ${SELF_ASK}`;

@@ -1616,7 +1616,7 @@ test('a turn for the successor alone asks the bundle part\'s successor field and
 });
 
 test('where there is no bundle, each later ask says so, and the bundle turn without a successor is no turn', () => {
-  assert.match(partAsk('bundle', { successor: true, bundle: false }), /there is no bundle this meeting\. This turn is your successor/);
+  assert.match(partAsk('bundle', { successor: true, bundle: false }), /stand as you answered them\. There is no bundle this meeting\. This turn is your successor/);
   assert.throws(() => partAsk('bundle', { successor: false, bundle: false }), /no bundle turn/);
   assert.equal(partAsk('moves', { successor: false, bundle: false }), MEETING_PARTS[0].ask);
   for (const key of ['staff', 'self'] as const) {

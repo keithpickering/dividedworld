@@ -2101,7 +2101,7 @@ test('the Boss\'s own bundle is sent with its place and its parts with none', as
   assert.ok(!('place' in bundle.parts[0]), JSON.stringify(bundle.parts[0]));
 });
 
-/* ---------------------------------------------------------------- the bundle turn it cannot pay for ---- */
+/* ---------------------------------------------------------------- the bundle's turn, and when it is skipped ---- */
 
 const successorTurn = (r: ChatRequest) => Object.keys((r.schema as any).properties).join() === 'successor';
 const turnOf = (r: ChatRequest) => (successorTurn(r) ? 'successor' : partOf(r));

@@ -20,7 +20,7 @@
  * **The window.** The digest runs from where the previous meeting's window ended (its slot) to this slot, so no play falls
  * between two meetings: the previous meeting's finish time would skip what happened between its slot and its close.
  *
- * **Cost does not grow with the instance.** At most one strong-tier call per part of the meeting (moves, bundle, staff, self; the bundle's turn asks for the successor alone, or is skipped, where the bank cannot pay for a bundle), a digest bounded by the settings' ceilings
+ * **Cost does not grow with the instance.** At most one strong-tier call per part of the meeting (moves, bundle, staff, self; the bundle's turn asks for the successor alone, or is skipped, where no bundle is offered or the moves leave too little to pay for one), a digest bounded by the settings' ceilings
  * (engine/system/digest.ts), a memory bounded by its caps, and one fetch per configured feed with a short timeout. Nothing here reads a row per player, character or Act.
  *
  * Nothing private reaches the model: the digest is built by a role that reads public relations only, and the characters the
