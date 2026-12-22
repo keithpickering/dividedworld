@@ -185,6 +185,16 @@
   width: 100%;
 }
 
+/* The Board select stands beside its label; the space is the label's, so a select that wraps under it starts at the edge (#2363). */
+.kb-spin-form .kb-field > label {
+  margin-inline-end: 0.5em;
+}
+
+/* A select is as wide as its longest option, and a barred board's says until when: it ends at the form's edge at most. */
+.kb-spin-form select {
+  max-width: 100%;
+}
+
 /* A row of the post's foot of its own, under the action buttons, at the foot's fine size and muted color. */
 .kb-act-foot .kb-spun {
   flex-basis: 100%;
@@ -250,7 +260,11 @@
   border-color: var(--kb-glass-neon);
 }
 
-/* The Board select stands beside its label; the space is the label's, so a select that wraps under it starts at the edge. */
 .kb-glass .kb-spin-form .kb-field > label {
   margin-inline-end: var(--kb-glass-space-xs);
+}
+
+/* The glass's own notice has no room under it (characters.css), and here the buttons are next. */
+.kb-glass .kb-spin-form .kb-notice[data-kb-tone='refusal'] {
+  margin-block-end: var(--kb-glass-space-s);
 }

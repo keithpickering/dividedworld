@@ -200,15 +200,41 @@ for (const where of ['My log', 'Updates'] as const) {
         expect(ring.style).toBe('solid');
         expect(contrastOn(ring.color, ground), 'the ring').toBeGreaterThanOrEqual(3);
       });
+    });
+  }
+}
 
-      test('the Board label stands clear of its select', async ({ page }) => {
+/* The form's spacing, on every surface it is on (#2363). */
+for (const where of ['My log', 'Updates', 'the board'] as const) {
+  for (const [label, viewport] of SIZES) {
+    test.describe(`the form's spacing on ${where}, at ${label}`, () => {
+      test.use({ viewport, colorScheme: 'light' });
+
+      const boxOf = async (l: Locator) => { const b = await l.boundingBox(); if (b === null) throw new Error('not drawn'); return b; };
+
+      test('the Board label stands clear of its select, and the select ends inside the form\'s edge', async ({ page }) => {
         const form = await openForm(page, where);
-        await form.getByLabel('Board').selectOption({ index: 2 });
-        const [name, select] = await Promise.all([form.getByText('Board', { exact: true }).boundingBox(), form.getByLabel('Board').boundingBox()]);
-        /* Beside it, or on the line above it where the select has no room on the label's. */
-        const beside = select!.x - (name!.x + name!.width);
-        const above = select!.y - (name!.y + name!.height);
-        expect(Math.max(beside, above)).toBeGreaterThanOrEqual(above >= 0 ? 0 : 6);
+        const select = form.getByLabel('Board');
+        /* A barred board's option is the longest, and a select is as wide as its longest. */
+        await expect(select.locator('option', { hasText: 'barred until' })).not.toHaveCount(0);
+        const clear = async () => {
+          const [name, box, title] = await Promise.all([boxOf(form.getByText('Board', { exact: true })), boxOf(select), boxOf(form.getByLabel('Thread title'))]);
+          /* Beside it, or on the line above it where the select has no room on the label's. */
+          const above = box.y - (name.y + name.height);
+          if (above < 0) expect(box.x - (name.x + name.width), 'the space beside the label').toBeGreaterThanOrEqual(5);
+          /* The title field is as wide as the form's own room. */
+          expect(box.x + box.width, 'the select\'s end').toBeLessThanOrEqual(title.x + title.width + 0.5);
+        };
+        await clear();
+        await select.selectOption({ index: 2 });
+        await clear();
+      });
+
+      test('a refusal stands clear of the buttons under it', async ({ page }) => {
+        const form = await openForm(page, where);
+        await refuse(page, form);
+        const [refusal, button] = await Promise.all([boxOf(form.locator('.kb-notice[data-kb-tone="refusal"]')), boxOf(form.getByRole('button', { name: 'Spin thread' }))]);
+        expect(button.y - (refusal.y + refusal.height)).toBeGreaterThanOrEqual(6);
       });
     });
   }
@@ -240,7 +266,7 @@ test('the ban appeal the log opens takes no color from the board, its caret and 
 });
 
 for (const colorScheme of MODES) {
-  test(`on the board, in ${colorScheme} mode, the form is in the board's own colors, its label's space its own`, async ({ page }) => {
+  test(`on the board, in ${colorScheme} mode, the form is in the board's own colors`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     const form = await openForm(page, 'the board');
     /* Read on the root, where no surface has changed them. */
@@ -256,8 +282,6 @@ for (const colorScheme of MODES) {
     expect(await css(form.locator('.kb-num'), 'color')).toBe(board.muted);
     expect(await css(form.getByText(/is barred from posting/u), 'color')).toBe(board.muted);
     expect(await css(form, 'border-top-color')).toBe(board.rule);
-    /* The space beside the Board label is the glass's alone. */
-    expect(await form.getByText('Board', { exact: true }).evaluate((el) => getComputedStyle(el).marginInlineEnd)).toBe('0px');
     for (const field of await fieldsOf(form)) {
       expect(await css(field, 'color')).toBe(board.ink);
       expect(await css(field, 'background-color')).toBe(board.ground);
