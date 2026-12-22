@@ -29,6 +29,7 @@ import { readMeshes } from './mesh.ts';
 import { DENT_SCALE, FULL_DENT } from './dent.ts';
 import { LATE_MS, SteelChairEffect, VOICES } from './Effect.tsx';
 import { LID_SECONDS } from './lid.ts';
+import { ui } from '../cards/steel-chair/ui.ts';
 
 const hub = vi.hoisted(() => ({
   trusted: true,
@@ -39,6 +40,8 @@ const hub = vi.hoisted(() => ({
   sound: { play: undefined as unknown as ReturnType<typeof import('vitest').vi.fn>, loop: undefined as unknown, caption: undefined as unknown },
   setPlays: (() => {}) as (plays: CardPlay[]) => void,
   setCovered: (() => {}) as (covered: boolean) => void,
+  /** The post's landing run, as the engine tells the effect (`EffectProps.landing`). */
+  setLanding: (() => {}) as (landing: import('../../../../engine/ui/cards/types.ts').EffectProps['landing']) => void,
   /* What the mocked body.ts saw: the steps run, and the world the last run built. */
   steps: 0,
   world: null as import('./body.ts').World | null,
@@ -217,22 +220,24 @@ const arm = () => { aim(true); act(() => { vi.advanceTimersByTime(300); }); };
 /** The post's middle comes into view; a run begins and the world goes on to rest. */
 const run = () => { see(true); arm(); settled(); };
 
-interface Options { plays?: CardPlay[]; moment?: EffectProps['moment']; still?: boolean; covered?: boolean; place?: 'thread' | 'origin'; reader?: EffectProps['reader']; wrapped?: boolean | 'area' | 'beside' }
+interface Options { plays?: CardPlay[]; moment?: EffectProps['moment']; still?: boolean; covered?: boolean; landing?: EffectProps['landing']; place?: 'thread' | 'origin'; reader?: EffectProps['reader']; wrapped?: boolean | 'area' | 'beside' }
 /** What the effect told the engine through `settling`, in order. */
 const says: boolean[] = [];
 /** Stable, as the engine's own is for the pair (EffectProps.settling): the effect lists it in its dependencies. */
 const tellSettling = (busy: boolean): void => { says.push(busy); };
 const busyNow = () => says.at(-1);
-const made = { show: vi.fn<(view: CardView | null) => void>(), followed: vi.fn(), save: vi.fn(), release: vi.fn() };
+const made = { show: vi.fn<(view: CardView | null) => void>(), followed: vi.fn(), save: vi.fn(), release: vi.fn(), hold: vi.fn<(held: boolean) => void>() };
 function Host({ o }: { o: Options }) {
   const [plays, setPlays] = useState(o.plays ?? [play(1)]);
   hub.setPlays = setPlays;
   const [covered, setCovered] = useState(o.covered ?? false);
   hub.setCovered = setCovered;
+  const [landing, setLanding] = useState(o.landing);
+  hub.setLanding = setLanding;
   const props: EffectProps = {
     covered, settling: tellSettling, obscure: () => {},
     post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
-    show: made.show, followed: made.followed, ink: NO_INK, holdScreen: () => {}, holdLandings: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show: made.show, followed: made.followed, ink: NO_INK, holdScreen: () => {}, holdLandings: made.hold, ...(landing ? { landing } : {}), marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,
   };
   const inner = <SteelChairEffect {...props} />;
@@ -375,7 +380,7 @@ beforeEach(() => {
   hub.hits = []; hub.built = [];
   hub.set = vi.fn();
   hub.sound = { play: vi.fn(async () => null), loop: vi.fn(), caption: vi.fn() };
-  made.show.mockClear(); made.followed.mockClear(); made.save.mockClear(); made.release.mockClear();
+  made.show.mockClear(); made.followed.mockClear(); made.save.mockClear(); made.release.mockClear(); made.hold.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -3543,5 +3548,196 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     for (let i = 0; i < 6; i++) frame();
     expect(calls.length, 'and holds it').toBe(drawn);
     expect(queue.size, 'no frame is asked for').toBe(0);
+  });
+});
+
+/*
+ * A play that lands live is thrown at its beat (issue #2376): the engine's landing covers the post while `landing` is `covered`, so an object thrown then is never seen to hit. The room it needs
+ * is made under that cover, and the object enters once the landing has ended, however it ended.
+ */
+describe('a play that lands live', () => {
+  const heard = () => (hub.sound.play.mock.calls as unknown as [string][]).map((c) => c[0]);
+  const at = (id: string, phase: 'covered' | 'opened') => ({ play: id, phase });
+  const land = (id: string, phase: 'covered' | 'opened' | null) => act(() => { hub.setLanding(phase === null ? undefined : at(id, phase)); });
+  /** Whether the post's landings are held now: the last thing the effect said. */
+  const held = () => made.hold.mock.calls.at(-1)?.[0] ?? false;
+  /** The play arrives on the standing post, its cover shut, in one commit as the engine gives it. */
+  const arrive = (plays: CardPlay[], id: string) => act(() => { hub.setPlays(plays); hub.setLanding(at(id, 'covered')); });
+  const frames = (ms: number) => { for (let t = 0; t < ms; t += 16) frame(); };
+
+  test('the card draws its own arrival', () => {
+    expect(ui.entrance).toBe(true);
+    expect(ui.foldsRow).toBeUndefined();
+  });
+
+  test.each([['chair', 'play-0'], ['can', 'play-6'], ['ladder', 'play-2'], ['extinguisher', 'play-93']] as const)('a %s is not thrown under the cover, however long it is shut, and is thrown and heard once it has opened', (object, id) => {
+    expect(objectOf(id)).toBe(object);
+    mount({ plays: [{ ...play(1), id }], landing: at(id, 'covered') });
+    see(true); arm();
+    frames(2000);
+    expect(groups(), 'nothing is thrown under the cover').toHaveLength(0);
+    expect(dents()).toHaveLength(0);
+    expect(heard()).toEqual([]);
+    expect(areaEl().style.getPropertyValue('--dw-chair-room'), 'its room is made under the cover').toBe(`${roomHeightOf([object])}px`);
+    land(id, 'opened');
+    expect(groups(), 'it enters at the beat, with no second wait').toHaveLength(1);
+    expect(dents(), 'and has not hit yet').toHaveLength(0);
+    land(id, null);
+    settled();
+    expect(groups()).toHaveLength(1);
+    expect(dents()).toHaveLength(1);
+    expect(heard().filter((k) => /hit$/u.test(k))).toHaveLength(1);
+  });
+
+  test('its throw is the one its seed gives any run: the same dent and the same rest', () => {
+    pin(PINNED_SEED);
+    mount();
+    run();
+    const plain = { dent: dentAt(), rest: groups()[0]!.style.transform };
+    cleanup();
+    mount({ landing: at(chairId(1), 'covered') });
+    see(true); arm();
+    frames(700);
+    land(chairId(1), 'opened');
+    land(chairId(1), null);
+    settled();
+    expect({ dent: dentAt(), rest: groups()[0]!.style.transform }).toEqual(plain);
+  });
+
+  test('the chairs already on the post stay where they lie while the new one waits, and it alone is thrown', () => {
+    pin(PINNED_SEED);
+    mount({ plays: [play(1)] });
+    run();
+    const lay = groups()[0]!.style.transform, dent = dentAt();
+    hub.sound.play.mockClear();
+    arrive([play(1), play(2)], chairId(2));
+    frames(1000);
+    expect(groups().map((g) => g.dataset.play)).toEqual([chairId(1)]);
+    expect(groups()[0]!.style.transform).toBe(lay);
+    expect(heard()).toEqual([]);
+    land(chairId(2), 'opened');
+    expect(groups().map((g) => g.dataset.play)).toEqual([chairId(1), chairId(2)]);
+    land(chairId(2), null);
+    settled();
+    expect(dentAt()[0]).toEqual(dent[0]);
+    expect(dents()).toHaveLength(2);
+    expect(heard().filter((k) => k === 'steel-chair.hit'), 'one hit: the new one').toHaveLength(1);
+  });
+
+  test('a landing a press ended early, with no opened beat given, still throws it, once', () => {
+    mount({ landing: at(chairId(1), 'covered') });
+    see(true); arm();
+    expect(groups()).toHaveLength(0);
+    land(chairId(1), null);
+    expect(groups()).toHaveLength(1);
+    settled();
+    expect(groups()).toHaveLength(1);
+    expect(heard().filter((k) => k === 'steel-chair.hit')).toHaveLength(1);
+  });
+
+  test('a beat that comes before the post has been framed for its wait throws it when the wait ends, once', () => {
+    mount({ landing: at(chairId(1), 'covered') });
+    see(true); aim(true);
+    act(() => { vi.advanceTimersByTime(100); });
+    land(chairId(1), 'opened');
+    land(chairId(1), null);
+    expect(groups()).toHaveLength(0);
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(groups()).toHaveLength(1);
+    settled();
+    expect(heard().filter((k) => k === 'steel-chair.hit')).toHaveLength(1);
+  });
+
+  test('two that land in a row are each thrown at their own beat', () => {
+    mount({ plays: [play(1)], landing: at(chairId(1), 'covered') });
+    see(true); arm();
+    land(chairId(1), 'opened');
+    land(chairId(1), null);
+    settled();
+    arrive([play(1), play(2)], chairId(2));
+    frames(500);
+    expect(groups()).toHaveLength(1);
+    land(chairId(2), 'opened');
+    expect(groups()).toHaveLength(2);
+    settled();
+    expect(heard().filter((k) => k === 'steel-chair.hit')).toHaveLength(2);
+  });
+
+  test('a beat that came under a curtain throws it once the curtain opens', () => {
+    mount({ covered: true, landing: at(chairId(1), 'covered') });
+    see(true); aim(true);
+    land(chairId(1), null);
+    frames(1000);
+    expect(groups()).toHaveLength(0);
+    act(() => { hub.setCovered(false); hub.setLanding(at(chairId(1), 'opened')); });
+    land(chairId(1), null);
+    see(true); arm();
+    expect(groups()).toHaveLength(1);
+    settled();
+    expect(heard().filter((k) => k === 'steel-chair.hit')).toHaveLength(1);
+  });
+
+  test('Throw again under the cover throws the standing chairs and leaves the new one to its beat', () => {
+    mount({ plays: [play(1)] });
+    run();
+    arrive([play(1), play(2)], chairId(2));
+    act(() => { (lastView().controls[0] as { run: () => void }).run(); });
+    frames(1000);
+    expect(groups().map((g) => g.dataset.play)).toEqual([chairId(1)]);
+    land(chairId(2), 'opened');
+    expect(groups()).toHaveLength(2);
+  });
+
+  describe("the post's next landing is held back until the throw has ended", () => {
+    test('from under the cover until every body is asleep', () => {
+      mount({ landing: at(chairId(1), 'covered') });
+      see(true); arm();
+      expect(held(), 'held before the beat, so none starts as this one ends').toBe(true);
+      frames(500);
+      expect(held(), 'a run with nothing in it yet lets nothing go').toBe(true);
+      land(chairId(1), 'opened');
+      land(chairId(1), null);
+      frames(480);
+      expect(dents(), 'it has hit').toHaveLength(1);
+      expect(held(), 'and is still falling').toBe(true);
+      settled();
+      expect(busyNow()).toBe(false);
+      expect(held()).toBe(false);
+    });
+
+    test.each([
+      ['the post leaves the view mid-throw', () => { see(false); }],
+      ['a curtain shuts mid-throw', () => { act(() => { hub.setCovered(true); }); }],
+      ['the play is gone mid-throw', () => { act(() => { hub.setPlays([]); }); }],
+    ])('let go when %s', (_what, end) => {
+      mount({ landing: at(chairId(1), 'covered') });
+      see(true); arm();
+      land(chairId(1), 'opened');
+      land(chairId(1), null);
+      frames(100);
+      expect(held()).toBe(true);
+      end();
+      expect(held()).toBe(false);
+    });
+
+    test('let go as the landing ends where nothing is thrown: the post is out of the frame, or under a curtain', () => {
+      mount({ landing: at(chairId(1), 'covered') });
+      expect(held()).toBe(true);
+      land(chairId(1), null);
+      expect(held(), 'out of the frame').toBe(false);
+      cleanup(); made.hold.mockClear();
+      mount({ covered: true, landing: at(chairId(1), 'covered') });
+      expect(held()).toBe(true);
+      land(chairId(1), null);
+      expect(held(), 'under a curtain').toBe(false);
+    });
+
+    test('never held by a run a scroll or Throw again started', () => {
+      mount({ plays: [play(1), play(2)] });
+      run();
+      act(() => { (lastView().controls[0] as { run: () => void }).run(); });
+      settled();
+      expect(made.hold.mock.calls.filter((c) => c[0])).toEqual([]);
+    });
   });
 });
