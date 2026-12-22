@@ -152,8 +152,8 @@ async function openStory(page: Page, id: string) {
  * An event band (a reveal, a Turn, a debut) waits for its first sight and begins its entrance a moment after the page has framed it (`data-kb-phase` "waiting", then "play", EventBand.tsx;
  * FRAMED_MS is 300): a frame the page settles into late (the HUD's inset measured, a face loaded) starts the entrance after `settled` has passed, and its Debut tag read mid-way is text at a
  * half opacity. A moment's play lands the same way (Landing.tsx, LANDING_FRAMED_MS): its card is thrown at the post once the post is framed, and rests between its parts long enough for `settled`
- * to pass with the card still up, so axe could read the words of a card in flight (likely #2250). So the bands' phases and the landings are read twice, longer apart than the wait before one begins: a read is
- * trusted once no band is playing, no card is landing at either read and no band has changed phase since the first.
+ * to pass with the card still up, so axe could read the words of a card in flight (likely #2250). So the bands' phases and the landings are looked at twice, longer apart than the wait before one begins: the page
+ * is at rest once no band is playing, no card is landing at either look and no band has changed phase since the first. What begins after the last look is `storyViolations`'s to see.
  */
 async function bandsAndLandingsAtRest(page: Page) {
   const read = () => page.evaluate(() => ({
@@ -206,22 +206,25 @@ test('every board story the route serves is one the axe case reads', async ({ pa
   expect(routeStoryIds(await page.locator('body').innerText())).toEqual(STORIES);
 });
 
-/* A card thrown just as axe starts, after the last look at the page, with words too faint to pass; it is gone three seconds later, as a landing's is. `stays` leaves the same words on the page for good. */
+/* A card thrown just as axe starts, after the last look at the page, with words too faint to pass; it is gone when that read ends, as a landing's is. `stays` leaves the same words on the page for good. */
 for (const stays of [false, true]) {
   test(`words too faint to read are ${stays ? 'reported when they stay on the page' : 'not held against a story when they are a card landing while axe reads (#2337)'}`, async ({ page }) => {
     await openStory(page, 'boards-01-marks--spent');
     await page.evaluate((keep) => {
-      /* The style axe's helper adds just before it reads (axe.ts, OBSTACLE) is the moment. */
+      /* The style axe's helper adds just before a read and takes away just after it (axe.ts, OBSTACLE) says when. */
+      const card = document.createElement('div');
+      card.className = keep ? 'too-faint' : 'kb-landing-layer too-faint';
+      card.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9999; background: #fff; color: #ddd;';
+      card.textContent = 'Move';
       const start = new MutationObserver(() => {
-        if (![...document.querySelectorAll('style')].some((el) => el.textContent?.startsWith('[data-kb-obstacle]'))) return;
+        const reading = [...document.querySelectorAll('style')].some((el) => el.textContent?.startsWith('[data-kb-obstacle]'));
+        if (reading === card.isConnected) return;
+        if (reading) {
+          document.body.append(card);
+          document.documentElement.setAttribute('data-thrown', '');
+          if (!keep) return;
+        } else card.remove();
         start.disconnect();
-        const card = document.createElement('div');
-        card.className = keep ? 'too-faint' : 'kb-landing-layer too-faint';
-        card.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9999; background: #fff; color: #ddd;';
-        card.textContent = 'Move';
-        document.body.append(card);
-        document.documentElement.setAttribute('data-thrown', '');
-        if (!keep) setTimeout(() => card.remove(), 3000);
       });
       start.observe(document, { subtree: true, childList: true });
     }, stays);
