@@ -1,6 +1,7 @@
 /**
  * A veil's own play lands in full on the page that hears it (issue #2225). The play changes the byline of the post it lands on: the page reads the post again, and on the fake that
- * read answers at once, so the post is drawn under the stand-in while the card is still in the air. The landing's host is the real one, on a real thread over the fake; the card is
+ * read answers at once. The post keeps its byline until the cover has shut (issue #2368) and is drawn under the stand-in from then, with the landing still running, so its host rejoins under
+ * the new character. The landing's host is the real one, on a real thread over the fake; the card is
  * the engine's own test card.
  */
 import { act, cleanup, screen } from '@testing-library/react';
@@ -38,7 +39,7 @@ afterEach(() => {
   delete (Element.prototype as { animate?: unknown }).animate;
 });
 
-test('the post is read again under the stand-in while the card is in the air, and the landing plays to its end', async () => {
+test('the post is read again under the stand-in while the card is in the air, is drawn under it once the cover has shut, and the landing plays to its end', async () => {
   const fake = buildWorld({}, instance);
   vi.useFakeTimers({ shouldAdvanceTime: true, now: fake.clock.now() });
   const me = fake.seed.account('me');
@@ -52,9 +53,12 @@ test('the post is read again under the stand-in while the card is in the air, an
   await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
   expect(layers()).toHaveLength(0);
 
+  const read = vi.spyOn(fake, 'threadPage');
   await act(async () => { expect((await fake.playCard('veil', pipe, post, {}, '')).ok).toBe(true); });
-  expect(await screen.findByRole('article', { name: /^Post 1 by Nobody$/u })).toBeInTheDocument();
-  /* The byline has changed and the card and its flood are still up; the effect waits under them. */
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  /* The post has been read again, and the byline and the effect wait under the card and its flood. */
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('article', { name: /^Post 1 by Gloomba$/u })).toBeInTheDocument();
   const drawn = layers();
   expect(drawn).toHaveLength(2);
   expect(cancel).not.toHaveBeenCalled();
@@ -63,6 +67,7 @@ test('the post is read again under the stand-in while the card is in the air, an
   const beats = landingBeats('cover', feelTokens('smooth').pace);
   await act(async () => { await vi.advanceTimersByTimeAsync(beats.shutAt); });
   expect(layers()).toEqual(drawn);
+  expect(screen.getByRole('article', { name: /^Post 1 by Nobody$/u })).toBeInTheDocument();
   expect(screen.getByTestId('veiled')).toBeInTheDocument();
   await act(async () => { await vi.advanceTimersByTimeAsync(beats.endsAt + 500); });
   expect(layers()).toHaveLength(0);
