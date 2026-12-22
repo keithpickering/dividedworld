@@ -110,7 +110,8 @@ import { READ_WINDOW } from '../../../engine/system/read.ts';
 import { pacer, planTurns, roundShare, type AwakeSession, type OpenThread, type PlannedTurn } from '../../../engine/system/turns.ts';
 import {
   allowance,
-  backOff, joiners,
+  backOff,
+  joiners,
   candidates,
   dayOf,
   dayRng,
