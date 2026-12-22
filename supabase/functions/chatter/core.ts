@@ -84,6 +84,9 @@ import {
   PITCH_RULE,
   pitchSchema,
   repairPitch,
+  sourceLine,
+  withSourceLine,
+  CHATTER_WORDS_MOST,
   repairChatter,
   rulingWords,
   type ChatterAnswer,
@@ -1101,6 +1104,8 @@ interface OpenPitch {
   readonly subject: string;
   readonly source_kind: string | null;
   readonly source_text: string | null;
+  /** A feed pitch's headline link; null or absent on a row with none. */
+  readonly source_url?: string | null;
   readonly at: string;
 }
 
@@ -1162,10 +1167,17 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     const boss = bossName(tuned, context.boss);
     const standing = await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: pitch.staff, at: new Date(now).toISOString() });
     const points = standing && boss !== undefined ? { ...standing, boss } : standing;
+    // The board's source line is settled before the model is asked (design 2026-12-21 pitch source links, section 1): the words get the room it leaves, and a post with no room for both has no line, so a paid answer is never refused for it.
+    const found = pitch.source_kind === 'feed' ? sourceLine(tuned.system.pitchSourceLine, pitch.source_url) : null;
+    const room = found === null ? 0 : Math.min(settings.postMaxLength, CHATTER_WORDS_MOST) - (found.length + 2);
+    const line = room >= 1 ? found : null;
+    const reserve = line === null ? 0 : line.length + 2;
+    // The link is handed to the prompt only where the board will add it.
     const source: PitchFacts['source'] = pitch.source_kind !== null && pitch.source_text !== null && pitch.source_text.trim() !== ''
-      ? { kind: pitch.source_kind === 'feed' ? 'feed' : 'day', text: pitch.source_text } : null;
+      ? { kind: pitch.source_kind === 'feed' ? 'feed' : 'day', text: pitch.source_text, ...(line === null ? {} : { url: pitch.source_url }) } : null;
     const facts: PitchFacts = { subject: pitch.subject, source, board: boardNames.get(slug) ?? slug };
-    const limits = limitsOf(settings);
+    // The prompt states the bound the repair cuts to.
+    const limits = line === null ? limitsOf(settings) : { ...limitsOf(settings), postMaxLength: room };
     const office = (context.offices[pitch.staff] ?? 'member') as PostingOffice;
     const frame = chatterPrompt({
       premise: POOL_PREMISE, persona, callerKey: persona.key, office: isPosting(office) ? office : 'member', offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds,
@@ -1183,7 +1195,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
       if (stopsTheRun(e)) throw e;
       return { ...base, status: e instanceof AnswerRejected ? 'rejected' : 'failed', why: said(e) };
     }
-    const repaired = repairPitch(raw, { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength });
+    const repaired = repairPitch(raw, { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength, reserve });
     if (!repaired.ok) return { ...base, status: 'rejected', why: repaired.why };
     const { answer } = repaired;
     if (answer.decision === 'pass') {
@@ -1194,7 +1206,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     }
     let wrote: { status: string; board?: string; why?: string; act?: { id: string } };
     try {
-      wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: answer.words, fallback });
+      wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: line === null ? answer.words : withSourceLine(answer.words, line, settings.postMaxLength), fallback });
     } catch (e) { return answered(e); }
     if (wrote.status === 'dropped') return { ...base, status: 'dropped', ...(wrote.why !== undefined ? { why: wrote.why } : {}) };
     if (wrote.status !== 'written' || !wrote.act) return { ...base, status: 'failed', why: 'the database answered no post' };

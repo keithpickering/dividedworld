@@ -51,14 +51,44 @@
 .dw-hwr-words {
   position: relative;
   z-index: 1;
-  color: #f2f5ff;
-  text-shadow: 0 1px 2px #000000, 0 0 6px rgba(0, 0, 0, 0.85);
+  color: var(--dw-hwr-ink, #f2f5ff);
+  text-shadow: var(--dw-hwr-halo, 0 1px 2px #000000, 0 0 6px rgba(0, 0, 0, 0.85));
 }
 .dw-hwr-words a {
-  color: #9fd3ff;
+  color: var(--dw-hwr-link, #9fd3ff);
 }
 .dw-hwr[data-kb-bleed] > .dw-hwr-words {
   z-index: 0;
+}
+
+/*
+ * With Feelin' Fab on the post too, its opaque foil lies over the sky (Effect.tsx, `beneath`), so the words wear the ink the foil is made for and not space's (#2204): the board's, with
+ * a halo in the board's ground, or the bright ink and its outline under Brighter effects (feelin-fab/fab.css draws the same two). Each content area answers for itself, by the
+ * foil in its own `ground` band, so an ORIGIN box with space alone keeps space's ink inside a post that wears a foil. Where there is no area (Stick Around's view) the foil is
+ * in its own host, which answers for the words in it; the bands order nothing between two hosts, so a sky inside the foil's host is hidden there.
+ */
+[data-kb-content-area] {
+  --dw-hwr-ink: initial;
+  --dw-hwr-link: initial;
+  --dw-hwr-halo: initial;
+}
+:is([data-kb-content-area], .dw-fab):has(> [data-kb-band="ground"] .dw-fab-foil) {
+  --dw-hwr-ink: var(--kb-fg);
+  --dw-hwr-link: var(--kb-link);
+  --dw-hwr-halo: 0 0 2px var(--kb-bg), 0 0 6px var(--kb-bg);
+}
+:root[data-kb-effects="bright"] :is([data-kb-content-area], .dw-fab):has(> [data-kb-band="ground"] .dw-fab-foil) {
+  --dw-hwr-ink: var(--kb-bright-ink);
+  --dw-hwr-link: var(--kb-bright-ink);
+  --dw-hwr-halo: -1px -1px 0 var(--kb-bright-outline), 1px -1px 0 var(--kb-bright-outline), -1px 1px 0 var(--kb-bright-outline), 1px 1px 0 var(--kb-bright-outline), 0 0 3px var(--kb-bright-outline);
+}
+.dw-fab:has(> [data-kb-band="ground"] .dw-fab-foil) .dw-hwr-ground {
+  visibility: hidden;
+}
+/* The foil's host inside this card's words: they take the ink from it, not from the words' box around it. */
+.dw-hwr-words .dw-fab:has(> [data-kb-band="ground"] .dw-fab-foil) {
+  color: var(--dw-hwr-ink);
+  text-shadow: var(--dw-hwr-halo);
 }
 
 /*
@@ -196,7 +226,8 @@
     display: none;
   }
   .dw-hwr-words,
-  .dw-hwr-words a {
+  .dw-hwr-words a,
+  .dw-hwr-words .dw-fab:has(> [data-kb-band="ground"] .dw-fab-foil) {
     color: CanvasText;
     text-shadow: none;
   }

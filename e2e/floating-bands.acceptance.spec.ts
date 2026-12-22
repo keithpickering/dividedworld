@@ -11,7 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
  * for Off. The body is given room to scroll. Before a case measures, the page is scrolled to a place where two bands are framed and let to rest, and every
  * band wholly inside the viewport has finished its entrance (a band below the fold waits for a scroll to it, and a band that is only partly framed may keep
  * waiting, so neither is waited for). Frames are read inside the page, one sample for each animation frame, so no case hangs on when a Node call lands. A sample is
- * read once the frame's callbacks have run, so it is what that frame paints, whichever of them was asked for first (amendment 01).
+ * read once the frame's callbacks have run, so it is what that frame paints, whichever of them was asked for first (amendment 02).
  *
  * Cases that guard what holds today (nothing floats at rest, with the feel off, or after a jump) are marked [holds]; the rest fail on the base, where nothing floats.
  */

@@ -10,8 +10,11 @@ import { expect, test, type Page } from '@playwright/test';
  * the feel on the root itself once the page has loaded: `data-kb-motion="full"` (and `data-kb-motion-feel="snappy"` for Snappy), or `data-kb-motion="reduce"`
  * for Off. The body is given room to scroll. Before a case measures, the page is scrolled to a place where two bands are framed and let to rest, and every
  * band wholly inside the viewport has finished its entrance (a band below the fold waits for a scroll to it, and a band that is only partly framed may keep
- * waiting, so neither is waited for). Frames are read inside the page, one sample for each animation frame, so no case hangs on when a Node call lands. A sample is
- * read once the frame's callbacks have run, so it is what that frame paints, whichever of them was asked for first (amendment 01).
+ * waiting, so neither is waited for). Frames are read inside the page, one sample for each animation frame, so no case hangs on when a Node call lands.
+ *
+ * A frame's sample is read as the frame starts. The driver writes a piece's offset later in the frame, so what a frame drew is read by the next frame's sample.
+ * The two "within 100ms" cases judge by what the frames in the window drew (`drawnAfterScroll`): a later frame's arrival is the machine's pace, not the
+ * piece's (amendment 01, issues #1986 and #2173).
  *
  * Cases that guard what holds today (nothing floats at rest, with the feel off, or after a jump) are marked [holds]; the rest fail on the base, where nothing floats.
  */
@@ -96,10 +99,6 @@ const AT = { [BANDS]: 850, [MET]: 200 } as const;
 
 /**
  * Starts reading every frame inside the page into `window.__frames`. `stop` ends it and returns what was read.
- *
- * Each frame is read in a task its callback posts, after every callback of that frame. Read in the callback itself, which was asked for a frame before, the
- * page is seen before the driver's callback has written: the frame that scrolls always read 0, and where the next came over 100ms later (a loaded runner, whose
- * browser draws in software) it was the only frame in the window. The time is the document's, the latest frame's, so a late task never dates a sample early.
  */
 async function record(page: Page): Promise<void> {
   await page.evaluate((sel) => {
@@ -111,13 +110,12 @@ async function record(page: Page): Promise<void> {
       const parts = tr === 'none' ? [] : tr.split(' ');
       return parts.length > 1 ? parseFloat(parts[1]!) : 0;
     };
-    const after = new MessageChannel();
-    after.port1.onmessage = () => {
+    const tick = (t: number) => {
       if (!w.__recording) return;
       const els = [...document.querySelectorAll<HTMLElement>(sel)];
       const rects = els.map((e) => e.getBoundingClientRect());
       w.__frames.push({
-        t: Number(document.timeline.currentTime),
+        t,
         y: window.scrollY,
         offset: els.map(read),
         inline: els.map((e) => e.style.translate),
@@ -126,10 +124,6 @@ async function record(page: Page): Promise<void> {
         /* The box as laid out (the translate takes at most a few px off these distances, far inside what is asked). */
         far: rects.map((r) => r.top - innerHeight > innerHeight || -r.bottom > innerHeight),
       });
-    };
-    const tick = () => {
-      if (!w.__recording) return;
-      after.port2.postMessage(null);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -160,6 +154,18 @@ function afterScroll(fs: readonly Frame[], ms: number): Frame[] {
   const first = fs.findIndex((f) => f.y !== y0);
   if (first < 0) return [];
   return fs.filter((f, i) => i >= first && f.t - fs[first]!.t <= ms);
+}
+
+/**
+ * What each frame drew, from the first one the page's scroll had moved in, to `ms` after it. A sample is read as its frame starts, before the driver's
+ * write in that frame, so what a frame drew is the next frame's sample: for the frames `afterScroll` gives, these are the samples one frame on.
+ * The window is judged by the drawing frame's time; when the frame after it came is not asked. Empty when no frame followed the scroll's first.
+ */
+function drawnAfterScroll(fs: readonly Frame[], ms: number): Frame[] {
+  const y0 = fs[0]!.y;
+  const first = fs.findIndex((f) => f.y !== y0);
+  if (first < 0) return [];
+  return fs.filter((_, i) => i > first && fs[i - 1]!.t - fs[first]!.t <= ms);
 }
 
 /** The index (in document order) of the first piece of a kind seen in the viewport when the page rests at `at`. */
@@ -204,8 +210,8 @@ for (const { story, kind, what } of STORIES) {
       const i = await pieceIn(page, kind);
       expect(i, 'a piece of the kind is in view').toBeGreaterThanOrEqual(0);
       const fs = await during(page, 400, wheel(page, 60));
-      const soon = afterScroll(fs, 100);
-      expect(soon.length, 'frames after the page began to scroll').toBeGreaterThan(0);
+      const soon = drawnAfterScroll(fs, 100);
+      expect(soon.length, 'frames drawn after the page began to scroll').toBeGreaterThan(0);
       expect(soon.some((f) => f.offset[i]! > 0 && f.offset[i]! <= 12 && f.floating[i]), `offsets ${soon.map((f) => f.offset[i]!.toFixed(2)).join(', ')}`).toBe(true);
     });
 
@@ -214,8 +220,8 @@ for (const { story, kind, what } of STORIES) {
       const i = await pieceIn(page, kind);
       expect(i).toBeGreaterThanOrEqual(0);
       const fs = await during(page, 400, wheel(page, -60));
-      const soon = afterScroll(fs, 100);
-      expect(soon.length, 'frames after the page began to scroll').toBeGreaterThan(0);
+      const soon = drawnAfterScroll(fs, 100);
+      expect(soon.length, 'frames drawn after the page began to scroll').toBeGreaterThan(0);
       expect(soon.some((f) => f.offset[i]! < 0 && f.offset[i]! >= -12 && f.floating[i]), `offsets ${soon.map((f) => f.offset[i]!.toFixed(2)).join(', ')}`).toBe(true);
     });
 
