@@ -158,7 +158,7 @@ const wordPoint = (page: Page, word: string) => wordsBox(page).evaluate((root, w
 }, word);
 
 /**
- * Whether the piece that holds the first `word` is left out of a selection. The piece is found by its word and not by a point on the screen: once a selection stands, the Quote button is offered beside it, and it can
+ * Whether the piece that holds `word` (which the words hold once) is left out of a selection. The piece is found by its word and not by a point on the screen: once a selection stands, the Quote button is offered beside it, and it can
  * lie over the word asked about (#2093).
  */
 const leftOut = (page: Page, word: string) => wordsBox(page).evaluate((root, word) => {
