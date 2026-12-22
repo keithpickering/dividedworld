@@ -1268,6 +1268,41 @@ describe('typing to find a card', () => {
     }
   });
 
+  test('a press on a chip while the focus is on a card, with text in the box, takes the focus as any button does', async () => {
+    host();
+    await typeOn('plum', 'p');
+    act(() => cardButton('plum').focus());
+    expect(box()).toHaveValue('p');
+    expect(fireEvent.mouseDown(chip('Salty'))).toBe(true);
+  });
+
+  test('a blank box that loses the focus to nothing closes, and the first card takes the focus', async () => {
+    host();
+    await userEvent.click(find());
+    act(() => box()!.blur());
+    expect(box()).toBeNull();
+    expect(cardButton('apple')).toHaveFocus();
+  });
+
+  test('on the Phone board Show every card focuses the first card without scrolling the page', async () => {
+    document.documentElement.setAttribute('data-kb-text-size', '150');
+    (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo = vi.fn();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      host();
+      await userEvent.click(chip('Set'));
+      await userEvent.click(chip('Sweet'));
+      focus.mockClear();
+      await userEvent.click(screen.getByRole('button', { name: 'Show every card' }));
+      expect(cardButton('apple')).toHaveFocus();
+      expect(focus.mock.calls[focus.mock.contexts.lastIndexOf(cardButton('apple'))]).toEqual([{ preventScroll: true }]);
+    } finally {
+      focus.mockRestore();
+      document.documentElement.removeAttribute('data-kb-text-size');
+      delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo;
+    }
+  });
+
   test('Find with text in the box keeps the text', async () => {
     host();
     await typeOn('plum', 'pl');
