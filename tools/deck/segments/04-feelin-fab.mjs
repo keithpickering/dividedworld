@@ -20,6 +20,7 @@ export async function take(deck) {
   let pointer = await at(0.9, 0.95);
   await cam.move(pointer.x, pointer.y);
   await deck.run(0.7);
+  await deck.check('the post is bare: no Feelin\' Fab on it yet', `${post}.querySelector('.dw-fab') === null`);
   deck.still('the post bare, before any Feelin\' Fab');
 
   const sweep = async (to, seconds, seed) => {

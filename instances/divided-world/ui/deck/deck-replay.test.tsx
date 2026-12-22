@@ -116,6 +116,18 @@ describe('a real play replayed', () => {
     await expect(take.play({ seat, card: 'feelin-glam', seq: 1, reach: 'board' })).rejects.toThrow(/reach/);
   });
 
+  test('a seed with no id is refused, since only a play written as the server wrote it carries one', async () => {
+    const seat = Object.keys(world.seats)[0]!;
+    await expect(take.play({ seat, card: 'whoops', seq: 1, config: { color: '#00ffaa' }, seed: 7 })).rejects.toThrow(/seed/);
+  });
+
+  test('a replay keeps the play\'s own message', async () => {
+    expect(world.plays[0]!.message).toBe(PLAY.currentPayload.message);
+    await take.replay(PLAY.id);
+    const act = (await onPost(world.plays[0]!.post, PLAY.id))!;
+    expect(act.payload).toMatchObject({ message: PLAY.currentPayload.message });
+  });
+
   test('seedDeck keeps the key the server drew, and null where there was none', () => {
     expect(world.plays[0]!.drawn).toBeNull();
     const t = sample.threads[0]!;

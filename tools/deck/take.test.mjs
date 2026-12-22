@@ -10,20 +10,20 @@ function fakeDeck(labeled) {
   return { asked, run: async (s) => { asked.push(['run', s]); }, cam: { evaluate: async (js) => { asked.push(['evaluate', js]); return js.includes('unlabel') ? undefined : labeled; } } };
 }
 
-test('endTake refuses less than 0.5 s, and films nothing', async () => {
-  for (const seconds of [0.4, 0, undefined, Number.NaN]) {
+test('endTake refuses less than 0.9 s (the label\'s out of 0.39 s, then 0.5 s with it gone), and films nothing', async () => {
+  for (const seconds of [0.5, 0.85, 0, undefined, Number.NaN]) {
     const deck = fakeDeck(true);
-    await assert.rejects(endTake(deck, seconds), /at least 0\.5 s/);
+    await assert.rejects(endTake(deck, seconds), /at least 0\.9 s/);
     assert.deepEqual(deck.asked, []);
   }
 });
 
 test('endTake takes a label that is in out before it films', async () => {
   const deck = fakeDeck(true);
-  await endTake(deck, 0.5);
+  await endTake(deck, 0.9);
   assert.deepEqual(deck.asked.map((a) => a[0]), ['evaluate', 'evaluate', 'run']);
   assert.match(deck.asked[1][1], /__kbDeck\.unlabel\(\)/);
-  assert.deepEqual(deck.asked[2], ['run', 0.5]);
+  assert.deepEqual(deck.asked[2], ['run', 0.9]);
 });
 
 test('endTake with no label in only films', async () => {

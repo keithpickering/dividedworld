@@ -65,7 +65,9 @@ export const PARTS = `(() => {
       if (seat !== undefined && !s) throw new Error('there is no seat "' + seat + '": the seats are ' + Object.keys(d.seats).join(', '));
       const target = post ?? (await postOf(seq, thread)).id;
       /* A play with an id (a real play replayed) or a drawn key (the fake's play path draws none) is written as the server wrote it; a fresh one takes the backend's own id. */
-      if (id !== undefined || (drawn !== undefined && drawn !== null)) {
+      const written = id !== undefined || (drawn !== undefined && drawn !== null);
+      if (!written && seed !== undefined && seed !== null) throw new Error('a seed is carried only by a play written as the server wrote it: give its id (or drawn) with it, since the play path of the backend keeps none');
+      if (written) {
         const character = s ? s.character : caster;
         if (!character) throw new Error('a replay names its caster: give caster or seat');
         /* The layer counts every play of the card that landed on the post: the count of its kind, or the newest layer read where that is more. */
@@ -90,12 +92,12 @@ export const PARTS = `(() => {
         return done.value.id;
       } finally { fake.signInAs(back); }
     },
-    /** A play of the snapshot (\`__kbDeck.plays\`, by its own id) landed again as it was: its caster, post, card, config, seed, drawn key and id. */
+    /** A play of the snapshot (\`__kbDeck.plays\`, by its own id) landed again as it was: its caster, post, card, config, seed, drawn key, message and id. */
     async replay(playId) {
       const kept = d.plays.find((p) => p.id === playId);
       if (!kept) throw new Error('the snapshot holds no play "' + playId + '": it holds ' + (d.plays.map((p) => p.id).join(', ') || 'none'));
-      const { id, caster, post, card, config, seed, drawn } = kept;
-      return window.__deckTake.play({ id, caster, post, card, config, seed, drawn });
+      const { id, caster, post, card, config, seed, drawn, message } = kept;
+      return window.__deckTake.play({ id, caster, post, card, config, seed, drawn, message });
     },
   };
 })()`;
