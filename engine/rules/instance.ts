@@ -992,6 +992,7 @@ function playProblems(c: CardRules, reactionKeys: ReadonlySet<string> = new Set(
       if (!(Array.isArray(c.reaches) && c.reaches.length === 1 && c.reaches[0] === 'character')) out.push(`${who} scores as a class, and a card that does reaches a character alone`);
     }
   }
+  if (c.duel !== undefined) out.push(...duelProblems(c, who, play));
   if (c.writes !== undefined && (typeof c.writes !== 'object' || c.writes === null || typeof c.writes.tokens !== 'function' || typeof c.writes.frame !== 'function')) out.push(`${who} has writes that are not a tokens function and a frame function`);
   else if (c.writes !== undefined && Array.isArray(c.reaches) && c.reaches.some((r) => r !== 'post')) out.push(`${who} writes, and a card that writes reaches a post alone`);
   // A card that writes is a cast card, cast face up: never a set card, which springs later, nor a use card; and decideSet refuses to set it face down.
@@ -1087,6 +1088,32 @@ function cutsProblems(c: CardRules, who: string, play: string): string[] {
   }
   const other = NOT_WITH_CUTS.find(([field]) => c[field] !== undefined);
   if (other) out.push(`${who} has cuts and ${other[1]}; a card that cuts has no other effect`);
+  return out;
+}
+
+/** The effects a duel card holds apart from, as `who` names them. */
+const NOT_WITH_DUEL: readonly [keyof CardRules, string][] = [
+  ['scoresAs', 'scoresAs'], ['skim', 'a skim'], ['gimmick', 'a gimmick'], ['discipline', 'a discipline'], ['cuts', 'cuts'], ['writes', 'writes'], ['replies', 'replies'],
+  ['keeps', 'keeps'], ['draws', 'draws'], ['needsMessage', 'needsMessage'],
+];
+
+/** A duel: a cast card that reaches a character alone, with a stack of 1 and no other effect, and two whole numbers of days. */
+function duelProblems(c: CardRules, who: string, play: string): string[] {
+  const d = c.duel as unknown;
+  if (typeof d !== 'object' || d === null || Array.isArray(d)) return [`${who} has a duel of ${JSON.stringify(d)}; a duel is an object of banDays and restDays`];
+  const out: string[] = [];
+  if (play !== 'cast') out.push(`${who} has a duel, and only a cast card does`);
+  const reaches: unknown = c.reaches;
+  if (!(Array.isArray(reaches) && reaches.length === 1 && reaches[0] === 'character')) out.push(`${who} has a duel, and a duel reaches a character alone`);
+  for (const field of ['banDays', 'restDays'] as const) {
+    const days = (d as Record<string, unknown>)[field];
+    if (!(isWhole(days, 1) && days <= 365)) out.push(`${who} has a duel with ${field} of ${JSON.stringify(days) ?? 'none'}; ${field} is a whole number from 1 to 365`);
+  }
+  const extra = Object.keys(d).filter((k) => k !== 'banDays' && k !== 'restDays');
+  if (extra.length) out.push(`${who} has a duel with ${extra.join(' and ')}; a duel is an object of banDays and restDays alone`);
+  // A stack below 1 has its own problem.
+  if (c.stack !== undefined && c.stack > 1) out.push(`${who} has a duel and a stack of ${JSON.stringify(c.stack)}; a duel has a stack of 1`);
+  for (const [field, said] of NOT_WITH_DUEL) if (c[field] !== undefined) out.push(`${who} has a duel and ${said}; a duel has no other effect`);
   return out;
 }
 

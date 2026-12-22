@@ -1525,10 +1525,34 @@ test('extinguisher: no puff tile or fog in the air; the first one is drawn with 
   await atRest(page, 1, OBJECT_REST_MS);
 });
 
+/**
+ * The page's clock, held: `Date.now`, which the puff reads its age and the pointer's clearings by (Puff.tsx, `api.now()`), stands still from `hold` on and moves only by `pass`, a frame's time at a time with
+ * two frames drawn after each. Frames and timers run on. The sweep then costs the puff the same short time on every machine, where in real time a slow one took the whole fade to send seven moves (#2260).
+ */
+async function holdable(page: Page): Promise<{ hold: () => Promise<void>; release: () => Promise<void>; pass: (ms: number) => Promise<void> }> {
+  await page.addInitScript(() => {
+    const now = Date.now.bind(Date), w = window as unknown as { __kbHeld: number | null };
+    w.__kbHeld = null;
+    Date.now = () => w.__kbHeld ?? now();
+  });
+  return {
+    hold: () => page.evaluate(() => { (window as unknown as { __kbHeld: number | null }).__kbHeld = Date.now(); }),
+    release: () => page.evaluate(() => { (window as unknown as { __kbHeld: number | null }).__kbHeld = null; }),
+    pass: (ms) => page.evaluate(async (total) => {
+      const w = window as unknown as { __kbHeld: number };
+      for (let left = total; left > 0; left -= 16) {
+        w.__kbHeld += Math.min(16, left);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }
+    }, ms),
+  };
+}
+
 test('extinguisher: a pointer swept across the puff leaves the words under its path readable sooner than the fade alone', async ({ page }) => {
   test.setTimeout(PUFF_TEST_MS);
   /* Poison `noclear`: the pointer's events are stopped in the capture phase, before the content area (and so the puff) hears them. */
   if (POISON === 'noclear') await page.addInitScript(() => { for (const t of ['pointermove', 'pointerdown', 'mousemove', 'touchmove']) window.addEventListener(t, (e) => e.stopImmediatePropagation(), true); });
+  const clock = await holdable(page);
   await openPuff(page);
   await expect.poll(async () => (await puffBox(page)).tiles, { timeout: OBJECT_REST_MS, intervals: [20] }).toBeGreaterThan(0);
   const b = await puffBox(page);
@@ -1538,15 +1562,22 @@ test('extinguisher: a pointer swept across the puff leaves the words under its p
      it what it does to the swept point, so the two read in one moment differ only by what the pointer did (#1361). */
   const controlX = Math.min(b.area.right - 30, pathX + 220);
   expect(controlX - pathX, 'the content area is wide enough for an unswept control point').toBeGreaterThan(150);
-  await expect.poll(async () => Math.min(...((await puffAlphasAt(page, y, [pathX, controlX])) ?? [0])), { timeout: 8_000, intervals: [20], message: 'the puff is whole at both points' }).toBeGreaterThan(100);
+  /* The clock is held before each look and let go where the puff is not whole yet, so it stands where the puff was seen whole. */
+  await expect.poll(async () => {
+    await clock.hold();
+    const least = Math.min(...((await puffAlphasAt(page, y, [pathX, controlX])) ?? [0]));
+    if (!(least > 100)) await clock.release();
+    return least;
+  }, { timeout: 8_000, intervals: [20], message: 'the puff is whole at both points' }).toBeGreaterThan(100);
   await page.mouse.move(x0, y);
-  /* Few, long moves: a page busy painting the puff takes a frame to hear each one, so each costs the fade time. */
-  for (let i = 1; i <= 6; i++) await page.mouse.move(x0 + i * 50, y);
+  /* A frame's time for each move, then time for the clearing under the last to open. */
+  for (let i = 1; i <= 6; i++) { await page.mouse.move(x0 + i * 50, y); await clock.pass(16); }
+  await clock.pass(160);
   const read = await puffAlphasAt(page, y, [pathX, controlX]);
   /* A puff that ended during the sweep, or faded too far at the control, cannot judge it either way: that is said, and never counted as a pass. */
-  if (read === null) throw new Error('the puff ended before the sweep could be judged: rerun under less load');
+  if (read === null) throw new Error('the puff ended before the sweep could be judged');
   const [swept, control] = read as [number, number];
-  if (control < 40) throw new Error(`the puff had faded to ${control.toFixed(0)} of 255 at the control before the sweep could be judged: rerun under less load`);
+  if (control < 40) throw new Error(`the puff had faded to ${control.toFixed(0)} of 255 at the control before the sweep could be judged`);
   console.log(`puff sweep: the swept point ${swept.toFixed(0)}, the unswept control ${control.toFixed(0)}, of 255, read in one moment`);
   expect(swept, 'the point the pointer swept is under half the unswept control').toBeLessThan(control * 0.5);
 });
