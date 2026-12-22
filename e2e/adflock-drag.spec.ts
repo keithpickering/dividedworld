@@ -5,7 +5,7 @@ import type { E2eWindow } from './glass-screens.ts';
  * A fast drag of an ad's title bar (issue #2127): the owner's mouse, pressed on a title bar and moved fast, left the window behind partway, the button still down.
  * The cause: pressing a window that is not the top one raises it, and the raise reorders the layer's windows, which moves the pressed window's element in the page. A move
  * takes an element out and puts it back, and the browser drops the pointer capture the title bar had just taken, so the moves after it reached the bar only while the
- * pointer was still over it: a slow drag kept up, a fast one outran it. A drag in progress now takes the pointer again once the windows are laid out (Effect.tsx, after `raise`).
+ * pointer was still over it: a slow drag kept up, a fast one outran it. A raise now moves no element (issue #2247), and a drag whose capture is lost all the same takes the pointer again (Effect.tsx, after `raise`).
  * Each case presses a bar and moves the mouse in a few large steps, and the window must end where the pointer was released.
  */
 const TAG = 'THE-WORDS-OF-THE-FAST-DRAG-POST';
@@ -49,7 +49,7 @@ async function clearPoint(win: Locator): Promise<{ x: number; y: number } | null
   });
 }
 
-/** Presses the title bar of the `index`th window and drags it in two large steps. The window is read again through a handle on its element, which a raise moves but keeps. */
+/** Presses the title bar of the `index`th window and drags it in two large steps. The window is read again through a handle on its element, which a raise keeps. */
 async function fastDrag(page: Page, index: number): Promise<{ win: ElementHandle; moved: { x: number; y: number }; by: { x: number; y: number } }> {
   const at = article(page).locator('.dw-ad').nth(index);
   const win = (await at.elementHandle())!;
@@ -90,6 +90,7 @@ test('a fast drag of a lower window\'s title bar raises it and ends where the po
   expect(Math.abs(by.x) + Math.abs(by.y), 'the drag is a long one').toBeGreaterThan(100);
   expect(moved.x, 'the window followed the pointer across').toBeCloseTo(by.x, 0);
   expect(moved.y, 'and down').toBeCloseTo(by.y, 0);
-  /* The press raised it: it is the last window, drawn over the rest. */
-  expect(await win.evaluate((el) => el === el.parentElement?.lastElementChild), 'the dragged window is on top').toBe(true);
+  /* The press raised it: its level is the highest, so it is drawn over the rest. */
+  const [level, highest] = await win.evaluate((el) => { const levels = [...el.parentElement!.children].map((w) => Number((w as HTMLElement).style.zIndex)); return [Number((el as HTMLElement).style.zIndex), Math.max(...levels)]; });
+  expect(level, 'the dragged window is on top').toBe(highest);
 });
