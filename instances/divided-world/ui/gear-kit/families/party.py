@@ -3,7 +3,8 @@
 `params`:
 - `shape`: "cone", "crown", "halo", "horns" or "antennae".
 - `color`: "#rrggbb" for the part a color variant turns: the cone's card, the crown's card, the halo's ring, the horns,
-  or the antennae's balls and band.
+  or the antennae's balls and band. Or [r, g, b] in linear light, which may pass 1: a yellow no brighter than a hex color
+  renders as gold.
 - `trim` (cone): the rim's color; `pom` (cone): the pom-pom's color.
 - `band` (horns): the alice band's color.
 
@@ -521,6 +522,8 @@ def antennae(params, kit):
         bpy.context.view_layer.update()
         at = coil.matrix_world @ (tip + Vector((0, -0.02, BALL * 0.82)))
         objects += [coil, socket, ball(f'{side} ball', BALL, plastic, at)]
+    for ob in objects[1:]:
+        ob.visible_shadow = False       # the light is overhead: a ball's hard shadow would cut the band's side in two
     pivot(kit.mannequin.places()['band'][2])
     return objects
 
