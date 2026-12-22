@@ -32,6 +32,9 @@ async function setup(o: { on?: boolean } = {}) {
   const me = fake.seed.account('me');
   fake.seed.character(me, 'Pipewrench', 'heel');
   fake.signInAs(me);
+  /* The server answers after a moment, as a real one does: the press's mark is gone by then, so only `clicked` keeps the move quiet. */
+  const start = fake.startThread.bind(fake);
+  fake.startThread = async (...args) => { await new Promise<void>((resolve) => setTimeout(resolve, 30)); return start(...args); };
   const boardId = (await fake.boot()).boards.find((b) => b.slug === 'general')!.id;
   renderIn(fake, <><NavClick isGlass={() => false} /><At boardId={boardId} /></>, { ...sound.world, path: '/b/general' });
   await screen.findByRole('button', { name: 'Start a thread' });

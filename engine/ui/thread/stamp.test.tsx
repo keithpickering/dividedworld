@@ -40,6 +40,13 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); resetSound(); document.documentElement.removeAttribute('data-kb-motion'); });
 
+/** The server answers after a moment, as a real one does: the press's mark is gone by then, so only `clicked` keeps the move quiet. */
+const SERVER_MS = 30;
+function slow<K extends 'post'>(fake: ReturnType<typeof world>['fake'], name: K) {
+  const real = fake[name].bind(fake);
+  fake[name] = (async (...args: Parameters<typeof real>) => { await new Promise<void>((resolve) => setTimeout(resolve, SERVER_MS)); return real(...args); }) as typeof real;
+}
+
 /** A thread of `posts` posts, the player's character and another's; the reader at the foot of the page opened, the page's sound unlocked, the clock faked. */
 async function setup(o: { posts?: number; page?: number; on?: boolean; named?: boolean; before?: (w: ReturnType<typeof world>) => void } = {}) {
   const sound = keyedSound(o);
@@ -317,7 +324,9 @@ describe('a reply of the reader\'s own', () => {
 
   test('on a page not loaded: the Send press is the one click, and the still stamp plays when the page shows', async () => {
     const w = await setup({ posts: 45 });
+    slow(w.fake, 'post');
     await write('mine');
+    await at(SERVER_MS);
     await at(LEAD);
     expect(post(46)).not.toBeNull();
     expect(w.heard).toEqual(['board.navigate', 'board.land-still']);
@@ -325,9 +334,11 @@ describe('a reply of the reader\'s own', () => {
 
   test('on a page not loaded, sent by Ctrl+Enter: the move clicks once', async () => {
     const w = await setup({ posts: 45 });
+    slow(w.fake, 'post');
     const box = screen.getByRole('textbox', { name: 'Your reply' });
     fireEvent.change(box, { target: { value: 'mine' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    await at(SERVER_MS);
     await at(LEAD);
     expect(post(46)).not.toBeNull();
     expect(w.heard).toEqual(['board.navigate', 'board.land-still']);

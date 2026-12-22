@@ -27,6 +27,9 @@ describe('spinning a thread', () => {
   test('the Spin thread press is the one click, and the still stamp plays when the new thread shows', async () => {
     const sound = keyedSound();
     const w = threadWorld(3);
+    /* The server answers after a moment, as a real one does: the press's mark is gone by then, so only `clicked` keeps the move quiet. */
+    const spin = w.fake.spin.bind(w.fake);
+    w.fake.spin = async (...args) => { await new Promise<void>((resolve) => setTimeout(resolve, 30)); return spin(...args); };
     renderIn(w.fake, <><NavClick isGlass={() => false} /><At first={w.thread} /></>, { ...sound.world, path: `/t/${w.thread}` });
     const article = await screen.findByRole('article', { name: /^Post 2 /u });
     await sound.unlock();
