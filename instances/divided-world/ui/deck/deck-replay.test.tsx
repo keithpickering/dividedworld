@@ -121,11 +121,28 @@ describe('a real play replayed', () => {
     await expect(take.play({ seat, card: 'whoops', seq: 1, config: { color: '#00ffaa' }, seed: 7 })).rejects.toThrow(/seed/);
   });
 
+  test('a written play (with an id or a drawn key) given use, reach thread or first is refused, naming them', async () => {
+    const seat = Object.keys(world.seats)[0]!;
+    const written = { seat, card: 'whoops', seq: 1, config: { color: '#00ffaa' } };
+    await expect(take.play({ ...written, drawn: 'gold', use: true })).rejects.toThrow(/written.*\buse\b/);
+    await expect(take.play({ ...written, drawn: 'gold', reach: 'thread' })).rejects.toThrow(/written.*reach: 'thread'/);
+    await expect(take.play({ ...written, id: 'aaaaaaaa-0000-4000-8000-000000000004', first: { strokes: [] } })).rejects.toThrow(/written.*\bfirst\b/);
+  });
+
   test('a replay keeps the play\'s own message', async () => {
     expect(world.plays[0]!.message).toBe(PLAY.currentPayload.message);
     await take.replay(PLAY.id);
     const act = (await onPost(world.plays[0]!.post, PLAY.id))!;
     expect(act.payload).toMatchObject({ message: PLAY.currentPayload.message });
+  });
+
+  test('a seat\'s Use (Kick Me, on its own post) goes through the backend\'s use path', async () => {
+    const seat = Object.keys(world.seats)[0]!;
+    const own = fake.seed.post(world.threads[0]!, world.seats[seat]!.character, 'Mine.');
+    const id = await take.play({ seat, card: 'kick-me', post: own, use: true });
+    const act = (await onPost(own, id))!;
+    expect(act.payload).toMatchObject({ card: 'kick-me' });
+    expect(act.character).toBe(world.seats[seat]!.character);
   });
 
   test('seedDeck keeps the key the server drew, and null where there was none', () => {
