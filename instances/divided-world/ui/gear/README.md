@@ -161,7 +161,8 @@ A family is a module with `build(params, kit)`. It works in an empty file, makes
 
 - **The front is +X**, +Z is up, and +Y is the wearer's left.
 - **The pivot** is on the head's vertical axis, at the height the item is worn: a hat at `band`, glasses at `bridge`,
-  neckwear at `neck-front`. The sheet places a worn item by it.
+  neckwear at `neck-front`. The sheet places a worn item by it. The engine needs the pivot inside every picture, so an
+  item that sits wholly to one side takes its own place instead: an earpiece's is at its ear.
 - **Sizes** fit the mannequin, whose head is about 1 scene unit round.
 - **Colors come from `materials`**, so the rig's `recolor` can turn them. A color variant names objects, so name them
   for what they are.
@@ -289,14 +290,15 @@ Now!" pin) was modeled in a session from the owner's reference picture and font.
 three-quarters, with `front` as its default, since a button seen in profile is a line, and it is the first item with a
 studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research/2026-12-17-button/`. `beanie`,
 `pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
-variants.
+variants. `headphones` and `earpiece` are scripted from the `ears` family, each with four color variants. The headphones'
+default is `front`, the view that shows both cups; an earpiece ships `front`, `three-quarter-right` and `side-right`,
+the views that show the right ear it is worn on.
 
 The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
-`first-pin`, each with its color variants, and worn on nothing. The pink
-and blue smileys turn from `smiley-pin-green`, which has a model of its own, since the plain one's yellow takes less glow
-than they do. Everything on a pin's face is in its `spec.json`, so a new
-slogan needs no new script: a folder with a spec and a `rig.json`, a row in `gear.ts` and its pictures in
-`licenses.json`. Keep a slogan to a few short words: worn at the Button's usual size, a pin is about 40 pixels wide in a
-postbit.
+`first-pin`, each with its color variants, and worn on nothing. The pink and blue smileys turn from `smiley-pin-green`,
+which has a model of its own, since the plain one's yellow takes less glow than they do. Everything on a pin's face is in
+its `spec.json`, so a new slogan needs no new script: a folder with a spec and a `rig.json`, a row in `gear.ts` and its
+pictures in `licenses.json`. Keep a slogan to a few short words: worn at the Button's usual size, a pin is about 40 pixels
+wide in a postbit.
 
 `mustache` and `shades` are drawings until their models exist.
