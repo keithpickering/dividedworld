@@ -20,13 +20,17 @@ import { thrownObject } from '../thrown.mjs';
 export const stage = { look: 'house', mode: 'light' };
 
 /** The sheet's seven looks, in its order of first appearance. */
+/** @type {[string, string?][]} */
 const LOOKS = [['house', 'light'], ['fan-site'], ['midnight'], ['blue-steel'], ['house', 'dark'], ['hot-rod'], ['minimal-green']];
 const SEQ = 2;
 const BODY = 'It is not B flat. It is closer to a B.';
 const POST = `document.getElementById('post-${SEQ}')`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** A wave of paint across a box of `em` (the drawer's box in ems), about height `y` from `x0` to `x1`, as e2e/graffiti.spec.ts draws them. */
+/**
+ * A wave of paint across a box of `em` (the drawer's box in ems), about height `y` from `x0` to `x1`, as e2e/graffiti.spec.ts draws them.
+ * @param {{ w: number, h: number }} em @param {[string, string, number, number, number, number]} stroke
+ */
 const wave = (em, [can, cap, y, x0, x1, amp]) => ({
   can, cap,
   points: Array.from({ length: 25 }, (_, i) => [
@@ -160,12 +164,12 @@ export async function take(deck) {
   deck.note.order = { landed: [], cleared: [] };
 
   /* A look put on in place, as the stage's `look` sets the player's own preference. The page draws it with a frame, so it is asked for on the frame a layer clears and the next filmed frames wear it. */
-  const worn = ([key, mode]) => `(() => {
+  const worn = (/** @type {[string, string?]} */ [key, mode]) => `(() => {
     const root = document.documentElement, link = document.querySelector('link#kb-theme');
     return root.getAttribute('data-kb-theme') === ${JSON.stringify(key)}${mode ? ` && root.getAttribute('data-kb-mode') === ${JSON.stringify(mode)}` : ''}
       && Boolean(link?.sheet) && link.sheet.href.endsWith(link.getAttribute('href'));
   })()`;
-  const putOn = ([key, mode]) => ev(`(() => { void window.__kbDeck.look(${JSON.stringify(key)}${mode ? `, ${JSON.stringify(mode)}` : ''}); })()`);
+  const putOn = (/** @type {[string, string?]} */ [key, mode]) => ev(`(() => { void window.__kbDeck.look(${JSON.stringify(key)}${mode ? `, ${JSON.stringify(mode)}` : ''}); })()`);
   let look = 0;
   const nextLook = async (cleared) => {
     const to = LOOKS[++look], name = to.join(' ');
@@ -226,7 +230,7 @@ export async function take(deck) {
   };
 
   const em = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(), f = parseFloat(getComputedStyle(b).fontSize); return { w: Math.round((r.width / f) * 10) / 10, h: Math.round((r.height / f) * 10) / 10 }; })()`);
-  const tag = { box: em, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: [['cyan', 'stock', 0.34, 0.06, 0.7, 0.09], ['lime', 'stock', 0.66, 0.3, 0.94, 0.09]].map((s) => wave(em, s)) }] };
+  const tag = { box: em, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: /** @type {[string, string, number, number, number, number][]} */ ([['cyan', 'stock', 0.34, 0.06, 0.7, 0.09], ['lime', 'stock', 0.66, 0.3, 0.94, 0.09]]).map((s) => wave(em, s)) }] };
   await land('graffiti', { seat: 'snuckles', first: tag });
   await layer("Graffiti's wall", '.kb-graffiti-ink', 'surface');
   deck.assert('the wall has paint on it', (await ev(`window.__pileUp.paint('.kb-graffiti-ink')`)) > 100);

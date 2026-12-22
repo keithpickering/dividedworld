@@ -13,7 +13,7 @@ const SEGMENT_IDS = ['pile-up', 'end'];
 /** A post's id as the run sheet writes one: a snapshot's UUID, or a take's own `<card>-own-<n>`. */
 const POST_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[a-z]+-own-\d+\b/g;
 
-const sheet = readSheet(new URL('../../instances/divided-world/ui/deck/run-sheet.json', import.meta.url));
+const sheet = readSheet(new URL('../../instances/divided-world/ui/deck/run-sheet.json', import.meta.url).pathname);
 
 for (const id of SEGMENT_IDS) {
   test(`${id}: its module exists, exports \`take\`, and names only posts of its run-sheet entry`, async () => {
