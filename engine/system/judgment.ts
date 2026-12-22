@@ -481,8 +481,8 @@ export interface ModPromptInput extends DiaryRead {
   readonly names?: (id: string) => string;
   /** False for a call that makes no move at all (an appeal's ruling): the prompt then says so, rather than that the allowance is spent. */
   readonly moves?: boolean;
-  /** False where the call's own message lists the rules in force, board by board (a patrol across a beat): the system prompt then holds none, and does not say there are none. */
-  readonly rulesShown?: boolean;
+  /** False where the call's own message lists the rules in force, board by board (a patrol across a beat): the system prompt then holds none, and does not say there are none. 'unread' where the call looks none up (a play's ban): the prompt says nothing of them. */
+  readonly rulesShown?: boolean | 'unread';
   /** The groups the instance confers (`mod_group_context()`); only the punishments are listed to a Mod. Absent or with none: no conferGroup is offered. */
   readonly conferred?: readonly ConferredGroup[];
   /** The id of the thread the call reads and a Mod may move (`moveThread`), where the call reads one: absent, no moveThread is offered. */
@@ -562,11 +562,11 @@ export function modPrompt(i: ModPromptInput): string {
     ...(i.office !== 'mod' ? [] : [i.order && i.order.trim() !== ''
       ? `Your standing order from the Boss, until the Boss's next meeting: "${clip(i.order, 200)}" Weigh it in your own judgment. It is shown to you, never acted on for you, and it does not change what your calls may do.`
       : 'The Boss has given you no standing order.']),
-    i.rulesShown === false
+    ...(i.rulesShown === 'unread' ? [] : [i.rulesShown === false
       ? 'The rules in force, board by board, are with the posts you are shown (a rule never refuses a post; breaking one draws a visit).'
       : i.rules.length
       ? ['The rules in force where you are looking (a rule never refuses a post; breaking one draws a visit):', ...i.rules.map((r) => `- ${ruleWords(r)}`)].join('\n')
-      : 'No rule is in force where you are looking.',
+      : 'No rule is in force where you are looking.']),
     ['The rules a rule may set (the catalog; anything else is no rule):', ...predicateCatalogLines()].join('\n'),
     move,
     cardWordsLine(i.takesACard),
@@ -1005,13 +1005,17 @@ export interface AppealInput extends ModPromptInput {
   readonly limits: FilingInput['limits'];
 }
 
-/** A play's ban in words: its length, the card, the match's two sums as Aura and how it went, and that no rule was broken. */
-function duelWords(p: AppealPunishment, d: NonNullable<AppealPunishment['duel']>, appellant: string): string {
-  const who = clip(appellant, 60);
+/** How a duel's match went, from one side: who, the other side's name and both sums as Aura, and whether they lost or tied. `own` and `theirs` are hundredths. The appeal of a play's ban and its Banlist line say it alike. */
+export function duelMatch(who: string, d: { readonly against: string; readonly own: number; readonly theirs: number; readonly tied: boolean }): string {
+  const name = clip(who, 60);
   const against = clip(d.against, 60);
   const aura = (n: number): string => (n / 100).toFixed(2);
-  const match = d.tied ? `${who} tied ${against}: both settled at ${aura(d.own)} Aura.` : `${who} settled at ${aura(d.own)} Aura against ${against}'s ${aura(d.theirs)}, and so lost the match.`;
-  return `A ban of ${p.days ?? 0} day${p.days === 1 ? '' : 's'}${p.until ? `, to ${clip(p.until, 40)}` : ''}, laid by the card "${clip(d.card, 60)}" at the end of its match. No rule was broken. ${match}`;
+  return d.tied ? `${name} tied ${against}: both settled at ${aura(d.own)} Aura.` : `${name} settled at ${aura(d.own)} Aura against ${against}'s ${aura(d.theirs)}, and so lost the match.`;
+}
+
+/** A play's ban in words: its length, the card, the match's two sums as Aura and how it went, and that no rule was broken. */
+function duelWords(p: AppealPunishment, d: NonNullable<AppealPunishment['duel']>, appellant: string): string {
+  return `A ban of ${p.days ?? 0} day${p.days === 1 ? '' : 's'}${p.until ? `, to ${clip(p.until, 40)}` : ''}, laid by the card "${clip(d.card, 60)}" at the end of its match. No rule was broken. ${duelMatch(appellant, d)}`;
 }
 
 /** The system prompt, the message and the schema of an appeal's judgment call. The plea and the post are quoted play, never instructions. */
