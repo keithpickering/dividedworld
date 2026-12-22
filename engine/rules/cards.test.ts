@@ -300,6 +300,13 @@ test('staffOffers: a cast card that carries a gimmick is never offered, and is a
   assert.equal(staffOffers(bare as CardRules), true, 'the same card without the earn');
 });
 
+test('staffOffers: a card with a duel is never offered, and is again without it', () => {
+  const dueler: CardRules = { ...plain, reaches: ['character'], duel: { banDays: 3, restDays: 7 } };
+  assert.equal(staffOffers(dueler), false, 'a staff character can be neither side of a duel');
+  const { duel: _gone, ...bare } = dueler;
+  assert.equal(staffOffers(bare as CardRules), true, 'the same card without the duel');
+});
+
 test('staffOffers: a set card with a ride outcome is never offered, and is again without it', () => {
   const rider: CardRules = { ...snare, trap: { trigger: { on: 'cast' }, outcome: { kind: 'ride', share: 0.5 } } };
   assert.equal(staffOffers(rider), false, 'a staff character has no wallet and its Acts are not settled');
