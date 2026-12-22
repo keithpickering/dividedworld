@@ -138,7 +138,7 @@ def paints():
         felt, ribbon = cloth('felt', 0.2, 0.4, 0.6), cloth('ribbon', 0.2, 0.4, 0.6)
         for o, mat in ((hat, felt), (bow, ribbon), (knot, ribbon)):
             o.data.materials.append(mat)
-        return hat, bow, knot
+        return hat, bow, knot, triangle('plain', 1.0)
 
     def refused(name, paint, why):
         try:
@@ -149,7 +149,7 @@ def paints():
             return case(name, False, repr(e))
         case(name, False, 'accepted')
 
-    hat, bow, knot = pieces()
+    hat, bow, knot, _ = pieces()
     before = stops(hat)
     try:
         rig.paint((hat, bow, knot), {'paint': {'bow': '#808080', 'knot': '#808080'}})
@@ -160,7 +160,7 @@ def paints():
     case('paint gives a part its color at the middle of its ramp, and keeps the shading round it',
          all(abs(g - w) < 0.001 for p, q in zip(got, want) for g, w in zip(p, q)), got)
     case('and leaves every other part as it was', stops(hat) == before, stops(hat))
-    hat, bow, knot = pieces()
+    hat, bow, knot, _ = pieces()
     try:
         rig.paint((hat, bow, knot), {})
     except Exception as e:
@@ -169,6 +169,7 @@ def paints():
     refused('paint on a part that is not there is refused', {'bwo': '#808080'}, 'bwo')
     refused('paint that would spread to a part not named is refused', {'bow': '#808080'}, 'knot')
     refused('two colors on one shared material are refused', {'bow': '#808080', 'knot': '#101010'}, 'share')
+    refused('paint on a part with no material is refused', {'plain': '#808080'}, 'plain')
     refused('a paint that is not #rrggbb is refused', {'bow': 'black', 'knot': 'black'}, '#rrggbb')
 
 
@@ -279,6 +280,23 @@ def same(a, b):
     return a is not None and b is not None and a.shape == b.shape and float(np.abs(a - b).mean()) < 2.0
 
 
+def paint_model():
+    """A red bar whose color comes from a Color Ramp, and a variant of it painted green."""
+    empty()
+    link(bpy.data.objects.new('pivot', None))
+    bpy.ops.mesh.primitive_cube_add(size=1.0)
+    mat = cloth('cloth', 0.2, 0.4, 0.6)
+    tree = mat.node_tree
+    ramp = next(n for n in tree.nodes if n.type == 'VALTORGB')
+    tree.links.new(ramp.outputs['Color'], tree.nodes['Principled BSDF'].inputs['Base Color'])
+    take('bar', mat)
+    save('paint-base', ['front'])
+    folder = os.path.join(TMP, 'gear', 'paint-green')
+    os.makedirs(folder)
+    with open(os.path.join(folder, 'rig.json'), 'w') as f:
+        json.dump({'model': 'paint-base', 'hue': 0, 'recolor': ['bar'], 'paint': {'bar': '#10a020'}}, f)
+
+
 def renders():
     lens_model()
     turns = ('turn-free', 'turn-child', 'turn-kept', 'turn-held')
@@ -286,9 +304,16 @@ def renders():
         turn_model(key)
     for worn in ('neck', None):
         shade_model(worn)
+    paint_model()
     keys = ('lens', *turns, 'shade-neck', 'shade-None')
     with ThreadPoolExecutor(max_workers=4) as pool:
         ran = dict(zip(keys, pool.map(lambda k: rig_run(k, '--preview', os.path.join(TMP, 'out', k, '')), keys)))
+
+    painted = rig_run('paint-green', '--views', 'front', '--default', 'front', '--preview',
+                      os.path.join(TMP, 'out', 'paint-green', ''))
+    im = picture('paint-green', 'front')
+    red, green = (0, 0) if im is None else im[im.shape[0] // 2, im.shape[1] // 2, :2]
+    case('a variant renders in the paint its rig.json gives', green > red + 40, f'{red} {green} {last(painted)}')
 
     case('a preview renders, taking its views from spec.json', ran['lens'].returncode == 0, last(ran['lens']))
     folder = os.path.join(TMP, 'gear', 'lens')

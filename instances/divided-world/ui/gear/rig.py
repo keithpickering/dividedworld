@@ -357,7 +357,10 @@ def paint(objects, rig):
         if not (isinstance(color, str) and re.fullmatch('#[0-9a-fA-F]{6}', color)):
             sys.exit(f'paint: {name} is {color!r}; a color is "#rrggbb"')
         o = next(o for o in objects if o.name == name)
-        for mat in {slot.material for slot in o.material_slots if slot.material and slot.material.node_tree}:
+        own = {slot.material for slot in o.material_slots if slot.material and slot.material.node_tree}
+        if not own:
+            sys.exit(f'paint: {name} has no material with nodes, so it would render as its base')
+        for mat in own:
             if mats.setdefault(mat, color.lower()) != color.lower():
                 sys.exit(f'paint: {name} and another named object share a material, so they take one color')
     for o in objects:
