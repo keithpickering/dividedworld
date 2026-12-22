@@ -3,7 +3,7 @@ import { swipePose } from '../engine/ui/cards/arc.ts';
 
 /**
  * The hand on the phone's moment (docs/plans/2026-11-13-phone-hand-design.md, sections 3 and 4), at 390 by 844: the hand is a modal dialog that holds Tab to its
- * cards, the close button and the Vending Machine button and gives focus back to the hand button on Esc; a press above the sheet closes it and goes nowhere;
+ * close button, its chips, its cards and the Vending Machine button and gives focus back to the hand button on Esc; a press above the sheet closes it and goes nowhere;
  * a tap on a side card only brings it to the middle, a tap on the middle card arms it and closes the hand; the arrow keys move the middle; crossing to the phone layout
  * under reduced motion with the hand open and a card armed shows that card in the middle, with no smooth scroll; the first card is in the window and no card is clipped at the row's bottom; and a
  * deal stopped by a close leaves no inline transform on any card.
@@ -41,12 +41,13 @@ const centerOf = async (page: Page, nth: number) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
-test('the hand opens as a dialog, Tab cycles through the cards, the close button and the Vending Machine button only, and Esc focuses the hand button', async ({ page }) => {
+test('the hand opens as a dialog, Tab cycles through the close button, the chips, the cards and the Vending Machine button only, and Esc focuses the hand button', async ({ page }) => {
   const { button, hand } = await open(page);
   const cards = await page.locator(CARDS).count();
   expect(cards).toBeGreaterThan(1);
+  const chips = await hand.getByRole('group', { name: 'Filter your hand' }).getByRole('button').count();
   const stops = new Set<string>();
-  for (let i = 0; i < cards + 6; i++) {
+  for (let i = 0; i < cards + chips + 4; i++) {
     const where = await page.evaluate(() => {
       const a = document.activeElement as HTMLElement | null;
       const drawer = document.querySelector('.kb-hand-drawer');
@@ -56,8 +57,8 @@ test('the hand opens as a dialog, Tab cycles through the cards, the close button
     stops.add(where.label);
     await page.keyboard.press('Tab');
   }
-  /* Every card, the ×, and the Vending Machine button: nothing else. */
-  expect(stops.size, `stops ${[...stops].join(' | ')}`).toBe(cards + 2);
+  /* Every card and chip, the ×, and the Vending Machine button: nothing else. */
+  expect(stops.size, `stops ${[...stops].join(' | ')}`).toBe(cards + chips + 2);
   expect(stops).toContain('Close the hand');
   expect(stops).toContain('Vending Machine');
   await page.keyboard.press('Escape');
