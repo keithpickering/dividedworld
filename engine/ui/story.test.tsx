@@ -1,7 +1,5 @@
 import { expect, test } from 'vitest';
-import type { CardRules, Play } from '../rules/cards.ts';
-import type { Alignment } from '../rules/types.ts';
-import { bigHand, cardOf, classOf } from './story.tsx';
+import { BIG_HAND, bigHand, cardOf, classOf } from './story.tsx';
 import { buildWorld, testInstance } from './test-world.tsx';
 
 const rules = [{ key: 'whoops', rarity: 'common' }, { key: 'stick-around', rarity: 'rare' }];
@@ -23,13 +21,21 @@ test('classOf throws, naming the key, when the list has no such class', () => {
   expect(() => classOf([{ key: 'a' }], 'nope')).toThrow('the instance has no class "nope", which this story names');
 });
 
-test('bigHand signs in a player who holds the last four cards of each type and flavor, or all of a pair with fewer, one to three copies each', async () => {
-  const card = (key: string, alignment: Alignment, play?: Play): CardRules => ({ ...testInstance.cards[0]!, key, alignment, ...(play ? { play } : {}) });
-  const cards = [card('a', 'sweet'), card('b', 'sweet', 'set'), card('c', 'sweet'), card('d', 'salty', 'use'), card('e', 'sweet'), card('f', 'sweet'), card('g', 'sweet', 'cast'), card('h', 'pepperoni')];
-  const instance = { ...testInstance, cards };
+const cards = BIG_HAND.map((key) => ({ ...testInstance.cards[0]!, key }));
+
+test('bigHand signs in a player who holds each of its cards, one to three copies, with two masks, a wallet and no tip still to see', async () => {
+  const instance = { ...testInstance, cards: [...cards, { ...testInstance.cards[0]!, key: 'another' }] };
   const fake = buildWorld({}, instance);
   bigHand(fake, instance);
-  const held = await fake.myCards();
-  /* The five sweet Moves are `a`, `c`, `e`, `f` and `g` (a card with no play is a Move): the first of them, `a`, is left out. */
-  expect(Object.fromEntries(held.map((c) => [c.card, c.held]))).toEqual({ b: 1, c: 2, d: 3, e: 1, f: 2, g: 3, h: 1 });
+  const held = Object.fromEntries((await fake.myCards()).map((c) => [c.card, c.held]));
+  expect(Object.keys(held).sort()).toEqual([...BIG_HAND].sort());
+  expect(BIG_HAND.slice(0, 4).map((key) => held[key])).toEqual([1, 2, 3, 1]);
+  expect((await fake.myCharacters()).map((c) => [c.name, c.class])).toEqual([['Mrs. Hooligan', 'heel'], ['Pipewrench', 'face']]);
+  expect((await fake.wallet()).balance).toBe(240);
+  expect((await fake.preferences()).tipsSeen.length).toBeGreaterThan(0);
+});
+
+test('bigHand throws, naming the key, when the instance has dropped one of its cards', () => {
+  const instance = { ...testInstance, cards: cards.slice(1) };
+  expect(() => bigHand(buildWorld({}, instance), instance)).toThrow(`the instance has no card "${BIG_HAND[0]}"`);
 });

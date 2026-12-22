@@ -5,7 +5,6 @@
  * The preview makes a fake backend from the instance, runs the seed, and renders the story inside
  * the router, the context and the player, as the app does.
  */
-import { playOf } from '../rules/cards.ts';
 import type { Instance } from '../rules/types.ts';
 import type { Fake } from './data/fake.ts';
 
@@ -59,13 +58,17 @@ export const playerWorld: World = (fake, instance) => {
   fake.signInAs(me);
 };
 
-/** The most cards the big hand takes of one type and flavor. */
-const OF_EACH = 4;
+/** The big hand's cards, by key: up to four of every type and flavor, in the instance's order. */
+export const BIG_HAND = [
+  '4d-chess', 'card-collector', 'cheap-shot', 'front-row', 'hall-pass', 'heat-magnet', 'kick-me', 'last-word', 'pay-it-forward', 'pop-steal',
+  'publicity-tour', 'required-reading', 'rope-break', 'so-very-happy', 'steel-chair', 'stick-around', 'sugar-coat', 'super-happy-heart',
+  'sweet-heat', 'take-the-fall', 'tattle-tale', 'thick-skin', 'this', 'time-machine', 'toll', 'tune-it-out', 'ultra-happy-heart', 'whodunnit',
+  'whoopee-cushion', 'whoops', 'you-were-saying',
+] as const;
 
 /**
- * A player with a big hand, for the hand's finder (docs/plans/2026-12-18-hand-finder-design.md): of every type and flavor the instance has, the last four
- * cards in the instance's order, or all of a pair with fewer, one to three copies each. So every chip the finder can draw is drawn and the arc has its back
- * rows, and the hand grows with the pairs and not with every card the instance gains.
+ * A player with a big hand, for the hand's finder (docs/plans/2026-12-18-hand-finder-design.md): `BIG_HAND`, one to three copies each. Every chip the
+ * finder has is drawn over it, and the arc has its back row.
  */
 export const bigHand: World = (fake, instance) => {
   const [a, b] = instance.classes;
@@ -73,8 +76,6 @@ export const bigHand: World = (fake, instance) => {
   fake.seed.character(me, 'Pipewrench', a!.key);
   fake.seed.character(me, 'Mrs. Hooligan', (b ?? a)!.key);
   fake.seed.settle({ wallet: { [me]: 240 } });
-  const pair = (c: Instance['cards'][number]) => `${playOf(c)} ${c.alignment}`;
-  const held = instance.cards.filter((c, i) => instance.cards.slice(i + 1).filter((later) => pair(later) === pair(c)).length < OF_EACH);
-  fake.seed.cards(me, Object.fromEntries(held.map((c, i) => [c.key, (i % 3) + 1])));
+  fake.seed.cards(me, Object.fromEntries(BIG_HAND.map((key, i) => [cardOf(instance.cards, key).key, (i % 3) + 1])));
   fake.signInAs(me);
 };
