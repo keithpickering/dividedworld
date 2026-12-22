@@ -1,0 +1,38 @@
+/*
+ * The faces in the lists (ListFace.tsx; docs/plans/2026-12-17-list-faces-design.md, section 2): a line's face at 1.75rem, inside the height its row
+ * already had, and the season podium's at 4.5rem. The edge is the neon on the player's own characters and muted on everyone else's.
+ */
+/* world: glass */
+
+.kb-list-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.kb-list-face {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
+}
+
+.kb-list-face[data-kb-own] {
+  border-color: var(--kb-glass-neon);
+}
+
+.kb-list-face .kb-avatar-none {
+  font-size: var(--kb-glass-type-label-size);
+}
+
+.kb-list-face[data-kb-size='card'] {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-width: var(--kb-glass-line-frame);
+}
+
+.kb-list-face[data-kb-size='card'] .kb-avatar-none {
+  font-size: 2rem;
+}
