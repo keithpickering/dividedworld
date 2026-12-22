@@ -942,10 +942,10 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     ladder.rungs.add(rung);
     return () => { ladder.rungs.delete(rung); };
   }, [loop, setLevel]);
-  /* A post that has left the view has its rungs back for the next time it is seen. */
+  /* A post that has left the view has its rungs back for the next time it is seen, and its fog is made then from what is open then: the wake it left with would be drawn open where the model has closed. */
   const wasInView = useRef(false);
   useEffect(() => {
-    if (wasInView.current && !inView) setLevel(0);
+    if (wasInView.current && !inView) { setLevel(0); painter.current.field = null; }
     wasInView.current = inView;
   }, [inView, setLevel]);
 

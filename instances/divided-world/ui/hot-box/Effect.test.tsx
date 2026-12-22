@@ -901,6 +901,54 @@ describe('what the field is given', () => {
     expect(Math.min(...seen.map((f) => f.alpha))).toBeGreaterThan(150);
   });
 
+  test('a wake drawn from the model stays open as it was when the fog comes back up from rung 4 to rung 0', () => {
+    forceFogLevel(4);
+    const s = setup();
+    for (let x = 100; x <= 500; x += 20) { move(s, x, 250); pass(16, 16); }
+    /* Behind the pointer, out of its own clearing's reach: only the trail holds it open. */
+    const before = alphaAt(s, 340, 150)!;
+    expect(before, 'open before').toBeLessThanOrEqual(60);
+    forceFogLevel(0);
+    pass(16, 16);
+    expect(alphaAt(s, 340, 150)!).toBeLessThanOrEqual(before + 30);
+  });
+
+  test.each([['width', 780, 600], ['height', 800, 580]])('a clearing the reader holds stays open when the post\'s %s changes, in a field of the new size', (_name, width, height) => {
+    const s = setup();
+    move(s, 300, 250);
+    settle(600);
+    expect(alphaAt(s, 300, 150), 'open before').toBeLessThanOrEqual(6);
+    AREA = { ...BOX, width, height };
+    act(() => { for (const cb of sizeWatchers) cb(); });
+    const seen = watchFrames(s, 300, 150);
+    expect(vi.mocked(makeField).mock.calls.at(-1)!.slice(0, 2)).toEqual([width, height]);
+    expect(Math.max(...seen.map((f) => f.alpha)), seen.map((f) => f.alpha).join(' ')).toBeLessThanOrEqual(8);
+    expect(seen.some((f) => f.at)).toBe(false);
+  });
+
+  test.each([0, 2])('a wake that closed while the post was out of view is not drawn when it comes back: rung %i', (rung) => {
+    stubObserver();
+    const inView = (s: Setup, on: boolean) => act(() => { watch!([{ target: area(s), isIntersecting: on, intersectionRatio: on ? 1 : 0 }]); });
+    forceFogLevel(rung);
+    const s = setup();
+    /* The tiled layer's own observer, which says which tiles are near the window. */
+    const near = (on: boolean) => act(() => { bandsWatch!(bandEls.map((target) => ({ target, isIntersecting: on, intersectionRatio: on ? 1 : 0 }))); runFrame(); });
+    near(true);
+    inView(s, true);
+    move(s, 300, 250);
+    settle(600);
+    leave(s);
+    /* Its tiles go with it, so nothing steps its fog while the wake closes. */
+    near(false);
+    inView(s, false);
+    expect(tiles(s)).toHaveLength(0);
+    pass(SMOKE.roll + SMOKE.wake + 500, 50);
+    near(true);
+    inView(s, true);
+    const seen = watchFrames(s, 300, 150, 4);
+    expect(Math.min(...seen.map((f) => f.alpha)), seen.map((f) => f.alpha).join(' ')).toBeGreaterThan(150);
+  });
+
   test('at rung 4 the field is not stepped and the fog is drawn from the model, open at the pointer', () => {
     forceFogLevel(4);
     const s = setup();
