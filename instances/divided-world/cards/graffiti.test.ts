@@ -277,14 +277,27 @@ test('Graffiti: Horns and Kilroy have left the pack: no new draw or play of eith
   }
 });
 
-test('Graffiti: the pack is drawn by a hand: no stroke holds a long straight run, and no ring closes on its own start', () => {
-  for (const key of STENCIL_KEYS) for (const [i, { points }] of STENCILS[key].strokes.entries()) {
-    for (let n = 1; n < points.length; n++) {
-      const [dx, dy] = [Math.abs(points[n]![0] - points[n - 1]![0]), Math.abs(points[n]![1] - points[n - 1]![1])];
-      assert.ok(Math.max(dx, dy) < 0.3, `${key}, stroke ${i + 1}, point ${n + 1}: a run of ${Math.max(dx, dy).toFixed(2)} is a ruler's`);
-    }
-    if (points.length > 2) assert.notDeepEqual(points[0], points.at(-1), `${key}, stroke ${i + 1} closes on its start`);
+/** How far a run of points strays from the straight line between its ends. */
+const bend = (run: readonly (readonly [number, number])[]) => {
+  const [[ax, ay], [bx, by]] = [run[0]!, run.at(-1)!];
+  return Math.max(...run.map(([x, y]) => Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay)));
+};
+/** The first fault of a ruler or a compass in a stroke, or null: half the box or more in a straight line, or a ring that ends where it began. */
+function ruled(points: readonly (readonly [number, number])[]): string | null {
+  const apart = (a: number, b: number) => Math.hypot(points[a]![0] - points[b]![0], points[a]![1] - points[b]![1]);
+  for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
+    if (apart(a, b) >= 0.5 && bend(points.slice(a, b + 1)) < 0.005) return `straight from point ${a + 1} to ${b + 1}`;
   }
+  return points.length > 2 && apart(0, points.length - 1) < 0.05 ? 'closes on its own start' : null;
+}
+
+test('Graffiti: the pack is drawn by a hand: no stroke runs straight for half the box, and no ring closes on its own start', () => {
+  for (const key of STENCIL_KEYS) for (const [i, { points }] of STENCILS[key].strokes.entries()) assert.equal(ruled(points), null, `${key}, stroke ${i + 1}`);
+  // The pack as it was: a slash of the X, the same cut into short pieces, the crown's outline and the smiley's ring.
+  assert.match(ruled([[0.1, 0.1], [0.9, 0.9]])!, /^straight/);
+  assert.match(ruled(Array.from({ length: 9 }, (_, i) => [0.1 + i / 10, 0.1 + i / 10] as const))!, /^straight/);
+  assert.match(ruled([[0.1, 0.85], [0.1, 0.3], [0.3, 0.55], [0.5, 0.2], [0.7, 0.55], [0.9, 0.3], [0.9, 0.85], [0.1, 0.85]])!, /^straight/);
+  assert.equal(ruled(Array.from({ length: 25 }, (_, i) => [0.5 + 0.4 * Math.cos((i / 24) * 2 * Math.PI), 0.5 + 0.4 * Math.sin((i / 24) * 2 * Math.PI)] as const)), 'closes on its own start');
 });
 
 test('Graffiti: a wash cuts draws it is given, names the draw\'s radius and aspect, and frames presses as a draw\'s points are', () => {
