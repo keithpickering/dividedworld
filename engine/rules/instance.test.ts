@@ -2060,6 +2060,32 @@ test('a card that cuts is a cast card on a post or a character, with no time up 
   }
 });
 
+test('a duel is a cast card that reaches a character alone, with its two day counts and no other effect', () => {
+  const duel = { banDays: 3, restDays: 7 };
+  const card = { rarity: 'legendary', reaches: ['character'], lasts: { unit: 'day', count: 2 }, duel };
+  const bad = (over: Record<string, unknown>) => instanceProblems(withCards({ ...card, ...over })).filter((p) => /\bduel\b/.test(p));
+  assert.deepEqual(instanceProblems(withCards(card)), [], 'a well-formed duel');
+  assert.deepEqual(bad({ stack: 1 }), []);
+  for (const days of [1, 365]) assert.deepEqual(bad({ duel: { banDays: days, restDays: days } }), [], `${days} is in bounds`);
+  for (const [days, said] of [[0, '0'], [366, '366'], [1.5, '1.5'], ['3', '"3"'], [undefined, 'none']] as const) {
+    assert.deepEqual(bad({ duel: { banDays: days, restDays: 7 } }), [`card "splat" has a duel with banDays of ${said}; banDays is a whole number from 1 to 365`]);
+    assert.deepEqual(bad({ duel: { banDays: 3, restDays: days } }), [`card "splat" has a duel with restDays of ${said}; restDays is a whole number from 1 to 365`]);
+  }
+  for (const [value, said] of [[null, 'null'], [true, 'true'], [[3, 7], '[3,7]']] as const) {
+    assert.deepEqual(bad({ duel: value, stack: 2 }), [`card "splat" has a duel of ${said}; a duel is an object of banDays and restDays`], 'nothing else is checked');
+  }
+  assert.deepEqual(bad({ play: 'use' }), ['card "splat" has a duel, and only a cast card does']);
+  for (const reaches of [undefined, ['post'], ['post', 'character']]) assert.deepEqual(bad({ reaches }), ['card "splat" has a duel, and a duel reaches a character alone'], String(reaches));
+  assert.deepEqual(bad({ stack: 2 }), ['card "splat" has a duel and a stack of 2; a duel has a stack of 1']);
+  assert.deepEqual(bad({ stack: 0 }), [], 'a stack that is no whole number of at least 1 has its own problem');
+  const held: [string, Record<string, unknown>][] = [
+    ['scoresAs', { scoresAs: true }], ['a skim', { skim: { share: 0.1 } }], ['a gimmick', { gimmick: { kind: 'earn', by: 1.2 } }], ['a discipline', { discipline: { kind: 'unban' } }],
+    ['cuts', { cuts: { upTo: 'common' } }], ['writes', { writes: true }], ['replies', { replies: true }], ['keeps', { keeps: true }], ['needsMessage', { needsMessage: 'say why' }],
+  ];
+  for (const [what, over] of held) assert.deepEqual(bad(over), [`card "splat" has a duel and ${what}; a duel has no other effect`], what);
+  assert.equal(bad({ play: 'use', stack: 2 }).length, 2, 'two faults, two problems');
+});
+
 // Fixed packs and the starting pack (docs/plans/2026-11-18-starter-pack-plan.md, Task 1).
 test('a fixed pack and a starting pack that agree have no problems', () => {
   const fixed = { key: 'starter', contents: ['a', 'a', 'c'] };
