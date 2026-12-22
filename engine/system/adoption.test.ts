@@ -235,6 +235,7 @@ test('a full-width name is the same name', () => {
   stocked('noNaming', 'Grubba wins.', ['Ｇｒｕｂｂａ']);
   /* Compatibility folding spells ™ as two letters, which would make a longer word of the name beside it. */
   stocked('noNaming', 'Grubba™ wins.', ['Grubba']);
+  stocked('noNaming', 'Ｇｒｕｂｂａ™ wins.', ['Ｇｒｕｂｂａ'], one('Ask Ｇｒｕｂｂａ.'));
   stocked('noNaming', 'Grubba wins.', ['Grubba'], one('Ask Grubba™.'));
 });
 
