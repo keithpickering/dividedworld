@@ -1,0 +1,69 @@
+{
+ "glam": "00000000-0000-4000-8000-00000000001c",
+ "id": "05-feelin-glam",
+ "seed": "05-feelin-glam",
+ "frames": 502,
+ "fps": 60,
+ "length": 8.366666666666667,
+ "peak": 0.595,
+ "wall": 142.9,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the thread bare",
+   "t": 0.8,
+   "file": ".runs/deck/stills/05-feelin-glam-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the play landed: the first post in pearl",
+   "t": 2.967,
+   "file": ".runs/deck/stills/05-feelin-glam-2.png"
+  },
+  {
+   "n": 3,
+   "label": "down the thread: the third post in pearl",
+   "t": 5.967,
+   "file": ".runs/deck/stills/05-feelin-glam-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the foot of the thread",
+   "t": 7.467,
+   "file": ".runs/deck/stills/05-feelin-glam-4.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "no post of the thread wears a rainbow before the play",
+   "ok": true,
+   "t": 0.8
+  },
+  {
+   "label": "the first post stepped up to level 1, its landing over",
+   "ok": true,
+   "t": 1.967
+  },
+  {
+   "label": "post 2 of 4 stepped up to level 1, its foil drawn",
+   "ok": true,
+   "t": 4.467
+  },
+  {
+   "label": "post 3 of 4 stepped up to level 1, its foil drawn",
+   "ok": true,
+   "t": 5.967
+  },
+  {
+   "label": "post 4 of 4 stepped up to level 1, its foil drawn",
+   "ok": true,
+   "t": 7.467
+  },
+  {
+   "label": "every post of the thread is at level 1",
+   "ok": true,
+   "t": 7.467
+  }
+ ],
+ "errors": []
+}
