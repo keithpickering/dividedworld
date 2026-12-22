@@ -8,10 +8,16 @@
  *
  * The first reaction is pressed on the page as the reader presses it (the React tile, the picker); its 5 s grace is mostly cut from the film. The others
  * are the seats' own reactions through the fake's `react`, broadcast live.
+ *
+ * THE POINTER stays off the post's words: its only moves are to the React tile, to the picker, and then to a rest in the post's empty band between its
+ * header and its words, all placed from the words' box as measured on the page. The picker opens over the post with its boo on the words' line, and it
+ * shuts on the press, so the boo is pressed on its upper part, clear of the words, and the pointer goes up from there to rest, never down across them.
+ * Each rest is checked against the words' box.
  */
 import { endTake, gesture, landed, point, postOf, scrollToPost, seatAs, tap, unfilmed, writePost } from '../take.mjs';
 
 export const posts = ['00000000-0000-4000-8000-00000000000c', 'kick-me-own-1'];
+const BODY = 'Ranking every water level I have ever played. The best one is all of them. No further questions.';
 
 export async function take(deck) {
   const [thread, own] = posts;
@@ -19,7 +25,7 @@ export async function take(deck) {
   const around = await postOf(deck, thread);
   const mine = await writePost(deck, {
     seat: 'roboto', key: 'kick-me-own-1', thread: around.thread,
-    body: 'Ranking every water level I have ever played. The best one is all of them. No further questions.',
+    body: BODY,
   });
   await deck.start();
   await gesture(deck);
@@ -52,6 +58,45 @@ export async function take(deck) {
     for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - window.__kbClean[i]) + Math.abs(d[i + 1] - window.__kbClean[i + 1]) > 16) n++;
     return n;
   })()`;
+  /* The post's own words, as laid out now: the union of the rects of the body's text, leaving out what the effects and the reactions draw. */
+  const WORDS = `(() => {
+    const main = ${post}?.querySelector('.kb-act-main'), want = ${JSON.stringify(BODY)};
+    if (!main) return null;
+    const w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    let box = null;
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const t = n.textContent.trim();
+      if (t.length < 3 || !want.includes(t) || n.parentElement.closest('button, .kb-reactions, .kb-picker, .dw-kick-frame')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const r of rg.getClientRects()) {
+        if (!r.width) continue;
+        box = box ? { left: Math.min(box.left, r.left), top: Math.min(box.top, r.top), right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      }
+    }
+    return box;
+  })()`;
+  /* The drawn pointer's tip (camera.mjs's `drawPointer`); the arrow hangs down and right of it, so the words' box is grown up and left by its size. */
+  const OFF_WORDS = `(() => {
+    const b = ${WORDS};
+    const m = /translate\\((-?[\\d.]+)px,\\s*(-?[\\d.]+)px\\)/.exec(document.getElementById('kb-hype-pointer')?.style.transform ?? '');
+    if (!b || !m) return false;
+    const x = Number(m[1]), y = Number(m[2]);
+    return x < b.left - 16 || x > b.right + 4 || y < b.top - 24 || y > b.bottom + 6;
+  })()`;
+  /* A rest in the post's empty band under its header and above its words, left of the sign. */
+  const REST = `(() => {
+    const b = ${WORDS}, meta = ${post}.querySelector('.kb-act-meta').getBoundingClientRect();
+    return { x: b.left + (b.right - b.left) * 0.38, y: Math.round((meta.bottom + b.top - 24) / 2) };
+  })()`;
+  /* The boo in the picker, pressed on its upper part, so that the pointer drawn there sits clear of the words under the picker when it shuts. */
+  const BOO = `document.querySelector('.kb-picker button[data-kb-reaction="tomato"]')`;
+  const BOO_AIM = `(() => {
+    const b = ${WORDS}, e = ${BOO}, r = e.getBoundingClientRect();
+    const at = { x: r.left + r.width / 2, y: Math.max(r.top + 4, Math.min(r.top + r.height * 0.45, b.top - 26)) };
+    const top = document.elementFromPoint(at.x, at.y);
+    return { ...at, on: Boolean(top && (top === e || e.contains(top))) };
+  })()`;
+  const rest = async (where) => deck.check(`the pointer rests off the post's words: ${where}`, OFF_WORDS);
   const LEFT = (n) => `((${FRAME})?.getAttribute('aria-label') ?? '').includes('${n} of 3')`;
 
   /* Kick Me is a Use: played through the backend's use path. */
@@ -73,8 +118,17 @@ export async function take(deck) {
   await deck.run(0.3);
   await point(deck, `${post}.querySelector('.kb-react-button')`, 0.6, 21);
   await tap(deck);
-  await point(deck, `document.querySelector('.kb-picker button[data-kb-reaction="tomato"]')`, 0.7, 22);
+  await until('the picker is open with its boo', `${BOO} !== null`);
+  const boo = await cam.evaluate(BOO_AIM);
+  deck.assert('the boo is pressed on the button, above the words\' line', boo.on);
+  await point(deck, boo, 0.7, 22);
+  await deck.check('the pointer is on the boo as it presses', `(() => { const e = ${BOO}, t = document.elementFromPoint(${boo.x}, ${boo.y}); return Boolean(e && t && (t === e || e.contains(t))); })()`);
   await tap(deck);
+  /* Up off the picker to the post's empty band above the words, where it stays for the rest of the take. */
+  const spot = await cam.evaluate(REST);
+  deck.note.pointer = { words: await cam.evaluate(WORDS), boo, rest: spot };
+  await point(deck, spot, 0.6, 23);
+  await rest('after the boo is pressed');
   const HELD = `${post}.querySelector('.kb-reaction[data-kb-reaction="tomato"][data-kb-pending]') !== null`;
   await until('the boo is held in its grace on the post', HELD);
   await deck.run(0.7);
@@ -101,6 +155,7 @@ export async function take(deck) {
   await until('their splotches are on the sign', `${DIRT}.then((n) => n > ${2.5 * one} && ${RESTS(0)})`, 6);
   deck.note.splotched = { one, all: await cam.evaluate(DIRT) };
   await deck.run(1);
+  await rest('as the sign is splotched');
   deck.still('booed and groaned: the sign splotched');
 
   /* The kicks: each Salty Move lands, goes back to its caster's hand, and stamps a boot print. */
@@ -111,10 +166,12 @@ export async function take(deck) {
     await landed(deck, own);
     await until(`boot print ${stage} is on the sign, ${3 - stage} of 3 Salty Moves left`, `${LEFT(3 - stage)} && ${RESTS(stage)}`, 6);
     await deck.run(stage === 3 ? 1.2 : 0.7);
+    await rest(`at boot print ${stage}`);
     deck.still(`boot print ${stage}`);
   }
   await until('the landing is over', `${post}.querySelector('.kb-landing-card') === null`);
   await deck.run(0.6);
+  await rest('with three boot prints');
   deck.still('the sign with three boot prints');
   await endTake(deck, 0.9);
 }

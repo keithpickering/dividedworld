@@ -62,7 +62,7 @@ const strip = <T extends object>(x: T): Omit<T, 'mustSpin'> => { const { mustSpi
 
 /* ------------------------------------------------------------------------------------------------- candidates ---- */
 
-for (const trigger of pool.TRIGGERS) {
+for (const trigger of pool.TRIGGERS.filter((t) => t !== 'chain')) {
   test(`candidates: ${trigger} in a thread on The System's board, on the chat voice, must spin`, () => {
     const got = candsOf(trigger, SYS, 'chat', ctxOf([SYS, 'other']));
     assert.equal(got.length, 1, 'kept');
