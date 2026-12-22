@@ -28,7 +28,7 @@
  */
 import type { Instance } from '../../../engine/rules/types.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
-import { REPORT_RULE, repairReport, reportPrompt, type RuleLine } from '../../../engine/system/judgment.ts';
+import { REPORT_RULE, repairReport, reportPrompt, sendableMove, type RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
@@ -128,7 +128,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   const groups = await readModGroups(db, standing);
   const context = {
     allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, rules,
-    threadBoards: new Map([[opened.thread.toLowerCase(), opened.board.id.toLowerCase()]]),
+    threadBoards: new Map([[opened.thread.toLowerCase(), opened.board.id.toLowerCase()]]), here: opened.thread,
     ...(groups ? { groups: groups.facts } : {}),
   };
   const frame = reportPrompt({
@@ -173,7 +173,7 @@ async function judge(db: Db, getModels: () => Promise<Models>, instance: Instanc
   let move: unknown;
   if (repaired.move && closed.closed) {
     try {
-      move = await db.rpc('apply_mod_move', { staff: opened.staff, move: repaired.move, cause_act: opened.report });
+      move = await db.rpc('apply_mod_move', { staff: opened.staff, move: sendableMove(repaired.move), cause_act: opened.report });
     } catch (e) {
       console.warn('a report\'s move was not queued', opened.report, said(e));
     }

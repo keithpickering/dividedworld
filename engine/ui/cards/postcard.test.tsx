@@ -7,10 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from '@testing-library/react';
+import type { CSSProperties } from 'react';
 import { describe, expect, test } from 'vitest';
 import type { CardRules } from '../../rules/cards.ts';
 import type { Settings } from '../../rules/types.ts';
-import { faceOf, type CardFace } from './faces.ts';
+import { faceOf, unknownFace, type CardFace } from './faces.ts';
 import { Postcard, PostcardBack } from './Postcard.tsx';
 import { SIZES, templateVars, type PostcardSize } from './template.ts';
 import type { CardUi } from './types.ts';
@@ -253,6 +254,46 @@ describe('the back', () => {
     expect(rule![1]).toMatch(/background-image:\s*none/u);
   });
 
+  /* Art with smaller copies (docs/plans/2026-12-19-art-copies-plan.md, Task 3). */
+  const copies = [{ src: '/b3.webp', width: 324 }] as const;
+
+  test('a width sets the card\'s own width and its art\'s sizes, and the caller\'s style still wins', () => {
+    const given = { '--kb-pc-w': '31px' } as CSSProperties;
+    const drawn = [
+      render(<Postcard face={face({ canvas: '/a.webp', canvasSet: copies })} size="slot" width={200} />).container,
+      render(<PostcardBack size="slot" width={200} canvas="/a.webp" canvasSet={copies} />).container,
+    ];
+    for (const container of drawn) {
+      const card = container.firstElementChild as HTMLElement;
+      expect(card.style.getPropertyValue('--kb-pc-w')).toBe('200px');
+      expect(card.querySelector('img')!.getAttribute('sizes')).toBe('200px');
+      /* A press that moves is the card's own gesture, never the browser's drag of the picture. */
+      expect(card.querySelector('img')).toHaveAttribute('draggable', 'false');
+      /* Neither prop reaches the element. */
+      expect(card.hasAttribute('width')).toBe(false);
+      expect(card.hasAttribute('canvasset')).toBe(false);
+    }
+    for (const container of [
+      render(<Postcard face={face()} size="slot" width={200} style={given} />).container,
+      render(<PostcardBack size="slot" width={200} style={given} />).container,
+    ]) expect((container.firstElementChild as HTMLElement).style.getPropertyValue('--kb-pc-w')).toBe('31px');
+  });
+
+  test('a card is armed, and its picture waits to load, only where the caller says so', () => {
+    const plain = render(<Postcard face={face({ canvas: '/a.webp' })} size="slot" />).container.firstElementChild!;
+    expect(plain).not.toHaveAttribute('data-armed');
+    expect(plain.querySelector('img')).not.toHaveAttribute('loading');
+    const said = render(<Postcard face={face({ canvas: '/a.webp' })} size="slot" armed lazy />).container.firstElementChild!;
+    expect(said).toHaveAttribute('data-armed');
+    expect(said.querySelector('img')).toHaveAttribute('loading', 'lazy');
+  });
+
+  test('a face of a card the instance no longer has draws the back\'s copies', () => {
+    const img = render(<Postcard face={unknownFace('ghost', { canvas: '/back.webp', canvasSet: copies })} size="phone" />).container.querySelector('img.kb-postcard-art')!;
+    expect(img.getAttribute('srcset')).toBe('/b3.webp 324w, /back.webp 1080w');
+    expect(img.getAttribute('sizes')).toBe('104px');
+  });
+
   test('the caller names it', () => {
     const { container } = render(<PostcardBack size="fan" aria-label="A face-down postcard" />);
     expect(container.firstElementChild!.getAttribute('aria-label')).toBe('A face-down postcard');
@@ -284,8 +325,8 @@ describe('the back', () => {
   });
 
   test('lends its cloud to a post\'s face-down mark by the same rules, filling the whole tile', () => {
-    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud,\s*\.kb-postcard-back\s+\.kb-postcard-canvas\s*\{[^}]*background-image:\s*var\(--kb-back-tint\)/u);
-    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\],\s*\.kb-postcard-back\s*\{[^}]*--kb-back-tint:/u);
+    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud,\s*\.kb-lens-tab\[data-kb-back='down'\] > \.kb-mark-cloud,\s*\.kb-postcard-back\s+\.kb-postcard-canvas\s*\{[^}]*background-image:\s*var\(--kb-back-tint\)/u);
+    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\],\s*\.kb-lens-tab\[data-kb-back='down'\],\s*\.kb-postcard-back\s*\{[^}]*--kb-back-tint:/u);
     const marks = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'marks.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
     const layer = /\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud\s*\{([^}]*)\}/u.exec(marks)?.[1] ?? '';
     expect(layer).toMatch(/inset:\s*0/u);

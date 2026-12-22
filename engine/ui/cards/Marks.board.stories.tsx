@@ -123,7 +123,7 @@ function Look() {
 
 /**
  * Opens #41's Lens from its first mark, unfolds Who and presses the first play's As it landed, as a reader would: #41's body is then
- * that play's moment, in its frame, over the post's live layer as it stands.
+ * that play's moment, under its plate, over the post's live layer as it stands.
  */
 function Landed() {
   useStoryMove((run) => {
@@ -333,7 +333,7 @@ export const Armed: Story = { args: { kinds: 1, armed: true, quiet: true } };
 export const OnePlayPhone: Story = { args: { kinds: 1, armed: false, quiet: true }, ...phone };
 export const SixKindsPhone: Story = { args: { kinds: 6, armed: false, quiet: true }, ...phone };
 export const ArmedPhone: Story = { args: { kinds: 1, armed: true, quiet: true }, ...phone };
-/** As it landed (docs/plans/2026-11-03-effect-history-plan.md, Task 5): #41's play's moment in its frame and tag, the Lens open beside it. */
+/** As it landed (docs/plans/2026-11-03-effect-history-plan.md, Task 5): #41's play's moment in its plate and edge, the Lens open beside it. */
 export const AsItLanded: Story = { args: { kinds: 1, armed: false, quiet: true, landed: true } };
 export const AsItLandedPhone: Story = { args: { kinds: 1, armed: false, quiet: true, landed: true }, ...phone };
 /** An admin's Lens on #41's play: Who unfolded, and "End this card" on the live play. */

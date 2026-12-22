@@ -52,18 +52,40 @@ export const TABS_Y = 10;
 export const CLOSE_Y = 14;
 /** Close stands 8px left of the board's, 4px further than it did: the same side room. */
 export const CLOSE_X = -8;
-export const HEADLINE_Y = -8;
-export const ENDS_Y = -21;
+/*
+ * The Lens's name is now its first line, an h2 (`.kb-lens-title`, Lens.tsx; docs/plans/2026-12-19-lens-marks-plan.md, Task 3), which the board does not draw: the heading step's one line and
+ * its margin, so the state's headline and the sentence under it stand 48px lower than they did (the heading's 44px line, the glass's heading step, and the `xs` margin over it less what the bar gave back).
+ * The numbers are the tree's measure, as every shift here is: -8 and -21 before, 40 and 27 now.
+ */
+export const HEADLINE_Y = 40;
+export const ENDS_Y = 27;
+/*
+ * The state and the controls stand in the Controls box (`fieldset.kb-lens-controls`, Lens.tsx and lens.css; docs/plans/2026-12-19-lens-marks-plan.md, Task 4) on a card whose tab has controls,
+ * which the board does not draw: its margin, border and padding stand the state's lines 15px right of the board's and 36px lower (the legend's line and the box's top margin), and what stands
+ * under the box (the fold) 17px lower under the hold (the box's padding, border and margin) and, since it is outside the box, 15px left of it. The numbers are the tree's measure, as every shift here is.
+ * Used as `HEADLINE_Y + CONTROLS_Y` and `x: CONTROLS_X` on the parts inside the box; a part held from another part inside it (the hold, the tools) moves with it and has no shift of its own.
+ * On the phone the legend is at the phone's label size, so the box takes 31.16px lower and 13px right.
+ */
+export const CONTROLS_X = 15;
+export const CONTROLS_Y = 36;
+export const CONTROLS_FOOT = 17;
+export const CONTROLS_PHONE_X = 13;
+export const CONTROLS_PHONE_Y = 31.16;
 /*
  * The card's icon on its tab (docs/plans/2026-11-20-spent-marks-design.md, section 5) is why the Whoops! tab is wider than the record's, and why the tab after it stands further right:
  * the icon and the 8px gap lens.css sets between it and the name. Each was first measured while base.css's inline-block on the tab's upright beat
  * lens.css's inline-flex, with no gap, and is 8px more now that the tab lays its icon out as lens.css says.
  */
 /* Each tab is 4px wider than before: its padding is the `m` step, 16px where the board draws 14 (and where it was 14), and the label tracking 0.09em (1.8px at 20px) where the board draws 1.5px, which is 2.1px more across the name (docs/plans/2026-12-03-glass-language-design.md section 10). */
-export const TAB_ICON_WIDTH = 39.25;
-export const TAB_ICON_SHIFT = 47.77;
+/*
+ * The tabs are now marks, larger (docs/plans/2026-12-19-lens-marks-design.md, section 1): the kind's icon in a 44px by 52px tile and no words, where the board draws the name in caps.
+ * So the Whoops! tab is 38.9px narrower than the board's (the board's 117.4px, the tile's 78.5px: it had the icon and the name, 39.25px wider than the board's name), and the tab after it stands 30.4px left of the board's.
+ */
+export const TAB_ICON_WIDTH = -38.94;
+export const TAB_ICON_SHIFT = -30.42;
 /* On the phone the Lens's words are the `label` role's phone size, 16px (the rule has no phone size of its own and takes its role's; it was 20px), so the first tab is 15.3px narrower than it was and the next stands that much nearer: 18.6px right of where its tab stood by the board's. */
-export const TAB_ICON_PHONE_SHIFT = 18.6;
+/* The same on the phone, from the first tab's edge: the tile's width against the board's name at 19px (8 + the shift was 26.6; the tile stands 34px nearer than the board's tab, so 8 + shift = -34.0). */
+export const TAB_ICON_PHONE_SHIFT = -42.0;
 
 /** A part of the Lens, held by its place from the dialog's corner. */
 export const part = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'dialog', origin: 'dialog', box: 'position', type: false, ...more });
@@ -84,10 +106,10 @@ const manifest: BoardManifest = {
     part('tab-whoops', 'tab', 'WHOOPS!', { box: 'full', within: 'tabs', buildShift: { y: CHAMFER_CLEAR, width: TAB_ICON_WIDTH } }),
     part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', within: 'tabs', buildShift: { x: TAB_ICON_SHIFT, y: CHAMFER_CLEAR } }),
     part('close', 'button', 'Close', { box: 'position', buildShift: { x: CLOSE_X, y: CLOSE_Y } }),
-    part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { y: HEADLINE_Y } }),
-    part('ends', 'text', 'Ends on your screen when you scrub every layer off.', { box: 'position', buildShift: { y: ENDS_Y } }),
+    part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { x: CONTROLS_X, y: HEADLINE_Y + CONTROLS_Y } }),
+    part('ends', 'text', 'Ends on your screen when you scrub every layer off.', { box: 'position', buildShift: { x: CONTROLS_X, y: ENDS_Y + CONTROLS_Y } }),
     part('hold', 'button', 'HOLD TO SCRUB', { buildName: 'Hold to scrub', ...under('ends'), box: 'position' }),
-    part('fold', 'button', '3 plays · Gloomba, Pipewrench, Mrs. Hooligan', { ...under('hold'), box: 'position', buildShift: { y: -14 } }),
+    part('fold', 'button', '3 plays · Gloomba, Pipewrench, Mrs. Hooligan', { ...under('hold'), box: 'position', buildShift: { x: -CONTROLS_X, y: -14 + CONTROLS_FOOT } }),
     part('note', 'text', 'LAYER 3 OF 3, ON TOP · 41% WASHED', { buildName: 'Layer 3 of 3, on top · 97% washed', ...under('fold'), box: 'position', buildShift: { y: -11 } }),
     part('who', 'text', 'GLOOMBA', { ...under('note'), box: 'position', buildShift: { x: 52 } }),
     part('message', 'text', '“fine, I\'ll do it myself”', { buildName: '“fine, I\'ll do it myself”', ...under('who'), box: 'position', buildShift: { x: -52 } }),
@@ -152,9 +174,10 @@ export const phone: BoardManifest = {
      *  - The hold's -52.0 was -34.8 until the Lens's card line came in (the lens-fit-and-about plan): the sentence under the state lost its second sentence, which the card's summary says above it, and
      *    is one line where it was two, so the hold stands 17.2px higher. The board's own sheet draws the one sentence.
      * The tab row is narrower, 2px further right of the first tab's edge (the `l` side room).
+     * The Lens's name (the h2, above) is a line more over both: the headline's -1.5 is 34.5 now and the hold's -52.0 is -18.0 (36.0px and 34.0px lower: the heading's line at the phone's heading step and its margin).
      */
-    sheet('headline', 'text', "3 layers · top: Gloomba's yellow, 41% washed", { x: 11.9, y: -1.5 }, { buildName: '33% washed for you' }),
-    sheet('hold', 'text', 'HOLD TO SCRUB', { x: 8.9, y: -52.0 }, { buildName: 'Hold to scrub' }),
+    sheet('headline', 'text', "3 layers · top: Gloomba's yellow, 41% washed", { x: 11.9 + CONTROLS_PHONE_X, y: 34.5 + CONTROLS_PHONE_Y }, { buildName: '33% washed for you' }),
+    sheet('hold', 'text', 'HOLD TO SCRUB', { x: 8.9 + CONTROLS_PHONE_X, y: -18.0 + CONTROLS_PHONE_Y }, { buildName: 'Hold to scrub' }),
     sheet('fold', 'text', '⌄ 3 plays · Gloomba, Pipewrench, Mrs. Hooligan', {}, { box: 'none', buildName: '3 plays · Gloomba, Pipewrench, Mrs. Hooligan' }),
   ],
   also: [

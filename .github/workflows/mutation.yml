@@ -13,7 +13,7 @@
 # a problem or was cancelled) and the answers run is a full run. Any other event is a full run. tools/test-mutants.mjs
 # fails if `edited` is dropped, if the body or the head reaches a `run:` line, if the answers path installs, if the
 # artifact's name lacks the head sha or its retention is not 14 days, if a body edit shares a concurrency group with full
-# runs, or if the timeout is under the cap plus 5.
+# runs, or if the timeout is under the largest raised limit plus 10.
 # The lookup accepts only an artifact whose producing run was on the PR's head (`.workflow_run.head_sha` is the head):
 # a fork PR may change this file and upload `mutation-survivors-<another PR's sha>` with no survivors, and the name alone
 # would let it pass that PR's answers run. A failed lookup, download or unzip leaves `found` unset and the job runs in
@@ -29,8 +29,12 @@
 # Steps run under `bash -euo pipefail` (defaults.run.shell), as in acceptance.yml, so a failed `git merge-base` inside
 # `$( )` fails the step.
 #
-# The check is capped at 30 minutes in all (CHECK_LIMIT_MINUTES in tools/check-mutants.mjs), dry runs included; the job's
-# 40 leave 10 for checkout and npm ci, so the limit ends a hang and never a run that was working.
+# The check is capped at 30 minutes in all (CHECK_LIMIT_MINUTES in tools/check-mutants.mjs), dry runs included. A PR's
+# description may raise its own limit to 45 at most (MAX_LIMIT_MINUTES) with a line `Mutation limit: <N> minutes
+# (<reason>)` citing the issue or PR where the owner approved it; the check reads it from the body it is given, so the
+# body still never reaches a `run:` line, and the line must be in the description before the push it is for (an edit
+# runs only the answers). The job's 55 leave 10 for checkout and npm ci past the largest limit, so the limit ends a hang
+# and never a run that was working.
 # A run the cap ends leaves its picks untested: the build splits the PR along its plan's tasks; a one-task PR that still
 # runs past the cap is the owner's question.
 name: Mutation
@@ -51,7 +55,7 @@ jobs:
   mutation:
     if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: Look for the saved result of this head
         id: saved

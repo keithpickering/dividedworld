@@ -191,7 +191,8 @@ test.describe('the desktop, windowed at 1920 by 1080', () => {
   test('the haze is drawn on the desktop outside the window, and the window\'s ground covers it inside', async ({ page }) => {
     await page.goto('/b/general');
     await expect(page.locator('.kb-desktop')).toHaveCount(1);
-    expect(await page.locator('.kb-desktop').getAttribute('aria-hidden')).toBe('true');
+    /* The haze is hidden paint; the desktop's own buttons, drawn only while the window is away, are outside it (Desktop.tsx). */
+    expect(await page.locator('.kb-desktop > .kb-desktop-paint').getAttribute('aria-hidden')).toBe('true');
     await expect.poll(() => hazeDrawn(page), { timeout: 15_000 }).toBeGreaterThan(0);
     const place = windowPlace(1920, null);
     const ground = await resolved(page, 'var(--kb-glass-ground)');
@@ -513,8 +514,8 @@ test.describe('the window, moving about', () => {
       return seen;
     };
     const maximized = await order(1280);
-    /* The disabled buttons (Minimize, and Back, Forward and Stop with nothing to go to or stop) are passed by Tab; the first stop is the title bar's and the toolbar follows. */
-    expect(maximized.slice(0, 3)).toEqual(['Maximize', 'Refresh', 'Address']);
+    /* The disabled buttons (Back, Forward and Stop with nothing to go to or stop) are passed by Tab; the first stop is the title bar's, which starts at Minimize, and the toolbar follows. */
+    expect(maximized.slice(0, 3)).toEqual(['Minimize', 'Refresh', 'Address']);
     expect(await order(1920)).toEqual(maximized);
     /* The comparison goes red when the window's toolbar has a stop the maximized one does not. */
     expect(await order(1920, true)).not.toEqual(maximized);

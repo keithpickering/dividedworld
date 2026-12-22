@@ -17,23 +17,23 @@
  * smoke can be neither cut by a column's clip nor painted over content, so those two refusals the
  * text-element calm needed are gone with it. The sixth is a leaning or sunken upright, in four poisons: the counter-skew dropped
  * (a lean of -0.176, tan of -10 degrees), an upright 6px higher than centered in its face, one poking past its face's content box,
- * and its parts disagreeing (the Lens tab as found: the icon's middle at 80.5 and the name's at 87); two parts on different lines
+ * and its parts disagreeing (an icon beside its count: the icon's middle at 80.5 and the count's at 87); two parts on different lines
  * are not compared.
  */
 import { describe, expect, test } from 'vitest';
 import { judgeLayout, lineCount, type LayoutFacts, type UprightFact } from './glass-layout.ts';
 
-const TAB = 'main:nth-child(1) > nav:nth-child(5) > button.kb-lens-tab:nth-child(1)';
+const TAB = 'main:nth-child(1) > nav:nth-child(5) > button.kb-lens-all:nth-child(2)';
 
-/** A Lens-like tab whose upright stands upright and centered: the face's content box runs y 60..104, the upright is 24px tall in the middle, and its icon and name share one middle. */
+/** A synthetic skewed face whose upright stands upright and centered: the face's content box runs y 60..104, the upright is 24px tall in the middle, and its icon and count share one middle. The path borrows the Lens's All button, a real skewed face, but its upright holds only words; the icon and count here are planted to test the shared middle. (A Lens tab is a mark, `button.kb-lens-tab > span.kb-meta-tile-in`, with no skewed face and no upright.) */
 const upright: UprightFact = {
   path: `${TAB} > span.kb-glass-upright:nth-child(1)`, face: TAB,
   content: { x: 20, y: 60, width: 120, height: 44 },
   rect: { x: 30, y: 70, width: 100, height: 24 },
   lean: 0,
   parts: [
-    { path: `${TAB} > span.kb-glass-upright:nth-child(1) > img.kb-lens-tab-icon:nth-child(1)`, rect: { x: 30, y: 70, width: 24, height: 24 } },
-    { path: `${TAB} > span.kb-glass-upright:nth-child(1) > span.kb-lens-tab-name:nth-child(2)`, rect: { x: 62, y: 72, width: 68, height: 20 } },
+    { path: `${TAB} > span.kb-glass-upright:nth-child(1) > img.kb-mark-icon:nth-child(1)`, rect: { x: 30, y: 70, width: 24, height: 24 } },
+    { path: `${TAB} > span.kb-glass-upright:nth-child(1) > span.kb-mark-count:nth-child(2)`, rect: { x: 62, y: 72, width: 68, height: 20 } },
   ],
 };
 
@@ -342,13 +342,13 @@ describe('the layout judgment', () => {
     expect(out[0]).toContain('padding');
   });
 
-  test('refuses an upright whose parts sit on one line with middles 6.5px apart: the Lens tab as found', () => {
+  test('refuses an upright whose parts sit on one line with middles 6.5px apart: an icon beside its count', () => {
     const [icon, name] = upright.parts;
     const out = refusals({ uprights: [{ ...upright, rect: { ...upright.rect, y: 69, height: 26 }, parts: [{ ...icon!, rect: { x: 30, y: 69, width: 24, height: 23 } }, { ...name!, rect: { x: 62, y: 79, width: 68, height: 16 } }] }] });
     expect(out).toHaveLength(1);
     expect(out[0]).toContain('sunken upright');
-    expect(out[0]).toContain('kb-lens-tab-icon');
-    expect(out[0]).toContain('kb-lens-tab-name');
+    expect(out[0]).toContain('kb-mark-icon');
+    expect(out[0]).toContain('kb-mark-count');
     expect(out[0]).toContain('6.5px');
   });
 

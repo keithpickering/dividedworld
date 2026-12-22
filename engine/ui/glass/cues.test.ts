@@ -13,13 +13,30 @@ import {
 } from './cues.ts';
 
 test('every cue has a voice, and the event voice is the four captioned cues', () => {
-  assert.equal(GLASS_CUES.length, 26);
-  assert.deepEqual(GLASS_CUES.slice(-3), ['refusal', 'pane.open', 'pane.close']);
+  assert.equal(GLASS_CUES.length, 28);
+  assert.deepEqual(GLASS_CUES.slice(-5), ['refusal', 'pane.open', 'pane.close', 'card.arm', 'card.disarm']);
   const events = GLASS_CUES.filter((c) => voiceOf(c) === 'event');
   assert.deepEqual(events, ['react.tick', 'react.land', 'toast', 'refusal']);
   assert.deepEqual(GLASS_CUES.filter((c) => voiceOf(c) === 'pane'), ['menu.back', 'pane.screen', 'pane.strip', 'dialog.close', 'pane.close']);
   assert.equal(voiceOf('menu.open'), 'hand');
   assert.equal(voiceOf('dialog.open'), 'hand');
+});
+
+test('the card cues play in the hand voice and card.arm reads a flavor, nothing else', () => {
+  const flavored = (f: string) => ({ flavor: f }) as CueVariant;
+  assert.equal(voiceOf('card.arm'), 'hand');
+  assert.equal(voiceOf('card.disarm'), 'hand');
+  assert.equal(cueName('card.arm', flavored('pepperoni')), 'card.arm:pepperoni');
+  assert.equal(cueName('card.arm', { step: 3, quadrant: 'q' }), 'card.arm');
+  assert.equal(cueName('card.arm'), 'card.arm');
+  assert.equal(cueName('card.arm', {}), 'card.arm');
+  assert.equal(cueName('card.arm', flavored('')), 'card.arm');
+  assert.equal(cueName('card.disarm', flavored('sweet')), 'card.disarm');
+  assert.equal(cueName('react.press', { ...flavored('sweet'), quadrant: 'q' }), 'react.press:q');
+  const map = { 'card.arm:salty': 'a', 'card.arm': 'b', 'card.disarm': 'c' };
+  assert.deepEqual(cuePlay(map, 'card.arm', flavored('salty')), { key: 'a', group: 'glass.hand', voices: 1, fadeMs: 40, lateMs: 120, captioned: false });
+  assert.equal(cuePlay(map, 'card.arm', flavored('sweet'))?.key, 'b');
+  assert.equal(cuePlay(map, 'card.disarm', flavored('salty'))?.key, 'c');
 });
 
 test('cuePlay carries its voice row, and captioned only on events', () => {

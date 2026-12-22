@@ -25,6 +25,8 @@ const cues: Record<string, string> = {
   ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`fill.set:${i}`, `glass.fill-set-${i}`])),
   ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`fill.count:${i}`, `glass.fill-count-${i}`])),
   'react.undo': 'glass.undo',
+  'card.arm:sweet': 'glass.arm-sweet', 'card.arm:salty': 'glass.arm-salty', 'card.arm:pepperoni': 'glass.arm-pepperoni',
+  'card.disarm': 'glass.undo',
   'picker.open': 'glass.picker-open',
   'picker.close': 'glass.picker-close',
   'menu.open': 'glass.menu-open',

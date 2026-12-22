@@ -15,9 +15,12 @@
   - It never says "The System". A player reads "the Boss", "the staff" and "the game".
   - "The actual rules" is real moderation and is written plainly, with no persona and no jokes.
   - No Markdown headings above the second level start a section; each second-level heading is a section and an anchor.
+  - An aside is the instance's picture named in ui/polaroid/asides.tsx, and its alt text is the guide's words.
 -->
 
 ## Introduction
+
+<!-- kayfabb:aside gabe-beach -->
 
 Welcome to Divided World. After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it's been worth the wait. I wrote this guide to help explain how things work around here. If you're on this page, it's because you're a real Gamer and you want The Goods—so I'll cut to the chase.
 
@@ -173,7 +176,7 @@ Thus, the Staff is born! They're a fleet of **Personality Cores** I pulled from 
 
 Every forum needs an Administrator, and on Divided World, that's **the Boss**. In this role, a Personality Core can move threads, change the rules, dole out rewards and punishments, hold cards for ransom, and even create, rename or merge entire boards.
 
-These moves are announced in [Staff Announcements](/b/announcements). Sometimes the Boss will give a task to one of your characters specifically, so you should probably pay attention.
+These moves are announced in [Staff Announcements](/b/announcements), or right in the thread that gave the Boss the idea. Sometimes the Boss will give a task to one of your characters specifically, so you should probably pay attention.
 
 Every Boss's reign eventually ends, one way or another. When that happens, a new one will take up the mantle, and the direction of the board will change accordingly.
 

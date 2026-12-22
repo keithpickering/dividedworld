@@ -19,6 +19,11 @@
  *   is decoration and has no words: the page draws the instance's picture hidden from a screen reader, and a list item that opens with
  *   one wears it in place of its bullet. `iconNames` lists the names a tree uses, so the instance's checks can refuse one it lacks.
  *
+ * - An aside, `<!-- kayfabb:aside <name> -->` alone on a line, is a picture the instance draws (`GuideUi.asides`) and the page places: floated
+ *   beside the prose on a wide layout, standing on its own lines on a phone. It is a block of its own, not a marker, and its name is
+ *   lowercase words and hyphens, as an icon's. An aside line with no name or a name that is not one is read as a marker the engine does not
+ *   know (`aside`, `aside Bad_Name`), so the check refuses it. `asideNames` lists the names a tree uses, so the instance's checks can refuse one it lacks.
+ *
  * A conditional passage, `<!-- kayfabb:if system-on -->` (or `system-off`) alone on a line, then lines of Markdown, then `<!-- kayfabb:end -->`
  * alone on a line, is a `when` block holding the blocks between them: the page draws it only while The System is switched on (or off), and a
  * letter draws none of it (CONDITIONS). The reader is lenient and never throws, so the check can name each fault: an `if` with a condition
@@ -55,6 +60,7 @@ export type Block =
   | { readonly t: 'table'; readonly head: readonly (readonly Inline[])[]; readonly rows: readonly (readonly (readonly Inline[])[])[] }
   | { readonly t: 'hr' }
   | { readonly t: 'marker'; readonly name: string }
+  | { readonly t: 'aside'; readonly name: string }
   | { readonly t: 'when'; readonly system: 'on' | 'off'; readonly blocks: readonly Block[] };
 
 /** The markers the engine fills (tools/check-guide.mjs refuses any other name). */
@@ -193,6 +199,19 @@ export function iconNames(blocks: readonly Block[]): Set<string> {
   return names;
 }
 
+/** Every aside a tree names, inside passages and quotes too, once each: for the instance's checks, which refuse a name its `guide.asides` lack. */
+export function asideNames(blocks: readonly Block[]): Set<string> {
+  const names = new Set<string>();
+  const walk = (bs: readonly Block[]): void => {
+    for (const b of bs) {
+      if (b.t === 'aside') names.add(b.name);
+      else if (b.t === 'quote' || b.t === 'when') walk(b.blocks);
+    }
+  };
+  walk(blocks);
+  return names;
+}
+
 /** An anchor for a heading: lowercase words joined by hyphens. */
 export function slug(text: string): string {
   return text.normalize('NFKD').replace(/[̀-ͯ]/gu, '').toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '');
@@ -227,6 +246,8 @@ export function sectionsOf(blocks: readonly Block[], say: (path: string) => stri
 /* ----------------------------------------------------------------------- blocks ---- */
 
 const MARKER_LINE = /^<!--\s*kayfabb:([A-Za-z][\w-]*)\s*-->$/u;
+/** An aside line with something after `aside`: the name is held to the icon's pattern by the block reader, and a line that fails it is a marker. */
+const ASIDE_LINE = /^<!--\s*kayfabb:aside\s+(.+?)\s*-->$/u;
 const IF_LINE = /^<!--\s*kayfabb:if(?:\s+([^\s>]+(?:\s+[^\s>]+)*?))?\s*-->$/u;
 const END_LINE = /^<!--\s*kayfabb:end\s*-->$/u;
 const HEADING = /^(#{1,4})\s+(.+?)(?:\s+#+)?\s*$/u;
@@ -290,6 +311,8 @@ function blocks(lines: readonly string[]): Block[] {
         continue;
       }
       if (END_LINE.test(t)) { out.push({ t: 'marker', name: 'end' }); i++; continue; }
+      const aside = ASIDE_LINE.exec(t);
+      if (aside) { out.push(ICON.test(aside[1]!) ? { t: 'aside', name: aside[1]! } : { t: 'marker', name: `aside ${aside[1]!}` }); i++; continue; }
       const marker = MARKER_LINE.exec(t);
       if (marker) { out.push({ t: 'marker', name: marker[1]! }); i++; continue; }
       let j = i;

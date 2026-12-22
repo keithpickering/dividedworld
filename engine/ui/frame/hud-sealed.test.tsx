@@ -112,3 +112,29 @@ describe('the dot follows the rows', () => {
     await waitFor(() => expect(dot()).toBeNull());
   });
 });
+
+/*
+ * The phone's unseen hold of the Hand's words (issue #2018, frame.css's `.kb-hud-side`): it keeps the cluster's last column at the default hand's width
+ * while a card is armed. It says what the button says, is hidden from a screen reader, and is drawn only on the Phone board.
+ */
+describe('the Hand\'s hold', () => {
+  const hold = () => document.querySelector('.kb-hud-hand-hold');
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-text-size'); });
+
+  test('on the Phone board it holds the button\'s own words, the count included, and is hidden from a screen reader', async () => {
+    /* 150% text draws the Phone board in jsdom's window, as hud-seam.test.tsx does. */
+    document.documentElement.setAttribute('data-kb-text-size', '150');
+    setup();
+    const button = await screen.findByRole('button', { name: 'Hand, 3 postcards' });
+    expect(hold()).not.toBeNull();
+    expect(hold()).toHaveAttribute('aria-hidden', 'true');
+    expect(hold()!.textContent).toBe(button.textContent);
+  });
+
+  test('on the Main board there is none', async () => {
+    setup();
+    await screen.findByRole('button', { name: 'Hand, 3 postcards' });
+    expect(document.documentElement.getAttribute('data-kb-layout') ?? 'main').not.toBe('phone');
+    expect(hold()).toBeNull();
+  });
+});

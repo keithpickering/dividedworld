@@ -5,7 +5,8 @@
  *
  * A tool run by hand after a sound is added or replaced, outside the build: the build needs no decoder, and
  * tools/check-sounds.mjs only holds that the numbers are true to the file's bytes. For every
- * `instances/*\/ui/sounds/` folder, for every entry of `sounds.json`, it runs
+ * `instances/*\/ui/sounds/` folder, for every entry of `sounds.json` (a top-level file, a generated folder's WAV or a
+ * `music/<name>.mp3`: the manifest names them all alike), it runs
  * `ffmpeg -hide_banner -nostats -i <file> -af ebur128=peak=true -f null -`, reads the summary's `I:` (integrated
  * loudness, LUFS) and `Peak:` (true peak, dBFS), and writes `lufs` and `peak` (one decimal) and `sha256` (hex, of
  * the file's bytes) into the entry, keeping every other field and the file's order and formatting. It says which

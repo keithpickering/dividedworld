@@ -140,16 +140,20 @@
   --kb-titlebar-idle-from: #808080;
   --kb-titlebar-idle-to: #c0c0c0;
   --kb-titlebar-idle-words: #c0c0c0;
-  /* The browser toolbar's icons and throbber (frame/Toolbar.tsx, Throbber.tsx): the 2003 look, flat saturated fills with a darker edge
-     of the same hue (Back, Forward, Go and Done's green; Stop's red; Refresh's blue; the house's and magnifier handle's gold; the pale
-     blue of a window or lens; the page's paper), the zone's Earth in ocean blue, and the engine's own throbber globe, meridian and ring.
+  /* The browser toolbar's icons and throbber (frame/Toolbar.tsx, Throbber.tsx): IE5's look, flat saturated fills with a darker edge
+     of the same hue and a lighter one at the top left (Back, Forward, Go and Done's green; Stop's red; Refresh's blue and green; the
+     house's red roof, pale wall and brown door; the magnifier handle's gold; the pale blue of a lens; the page's paper), the zone's Earth in ocean blue, and the engine's own throbber globe, meridian and ring.
      They are a game piece's own colors and hold in either mode, so one value serves both. --kb-tb-white is the glyphs' highlight, the
      paper, the Address well's and the recent list's ground, and the text on a selected row; --kb-tb-black is the toolbar's words and its
      focus ring. */
   --kb-tb-green: #2f9e3a;
   --kb-tb-green-edge: #1b5e20;
+  --kb-tb-green-hi: #7ed36f;
   --kb-tb-red: #d23a2a;
   --kb-tb-red-edge: #7a1a10;
+  --kb-tb-red-hi: #f28a74;
+  --kb-tb-roof: #c8452f;
+  --kb-tb-wall: #f4e7b8;
   --kb-tb-blue: #2a7ad2;
   --kb-tb-blue-edge: #2a5a92;
   --kb-tb-glass: #cfe6ff;

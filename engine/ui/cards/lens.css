@@ -67,6 +67,13 @@
   initial-value: 0px;
 }
 
+/* A form's name in the bar, where the tabs would stand: the heading step, no margin, and free to shrink so a long name wraps rather than push the close out. */
+.kb-lens-form-title {
+  font: var(--kb-glass-type-heading);
+  margin: 0;
+  min-width: 0;
+}
+
 .kb-lens-tabstrip {
   position: relative;
   flex: 1 1 auto;
@@ -107,26 +114,135 @@
 :root[data-kb-motion='reduce'] .kb-lens-tabs { transition: none; }
 
 /*
- * A tab is the glass's tab face (`.kb-glass-tab`, glass/tabs.css), skewed and lit by the glass's lit state, and the open one is its current mark: the card's ink on its words
- * and the bar along its lower edge (`.kb-glass-tab-bar`, Lens.tsx), never a fill. The Lens keeps its own keys and its own busy state (Lens.tsx), so it does not draw its tabs with `Tabs`.
- * The face gives the tab its look (its edge, its fill, its lit state); the Lens keeps its own size and type for the words (the bar's 44px, the `m` pad, the label step in the Lens's tracking), and its row scrolls, so a tab does not shrink and its name does not wrap.
+ * A tab is its kind's mark, larger (mark-face.tsx, Lens.tsx `PreparedTab`; docs/plans/2026-12-19-lens-marks-design.md, section 1): the meta tile a mark is, 44px tall and at least 52px wide, with a 1.75rem icon, and no words.
+ * Its border, fill, spent look and forced-colors rules follow marks.css's for a mark, which this file's tie them in specificity and win by coming later (mark-face.tsx loads marks.css first). The open tab is filled with the soft step (14%) of
+ * its ink over the field (an open mark's is 22%: the glass's strengths have no step between soft and mid), and keeps the glass tab's bar along its lower edge. It is never a `.kb-mark` (the strip and a takeback find marks by that class); its name is visually hidden, and the count
+ * and the ending are its description. It stands on the glass, so its focus ring is the glass's alone, with no ring of the board's ink (`--kb-fg`) beside it.
  */
-/* The Lens's tabs are the bar's 44px, a step under the glass's tab face (the strip stands in the bar's height, and the body under it must not be covered): the face's other sizes stand. */
-.kb-glass-tab.kb-lens-tab {
+.kb-lens-tab.kb-meta-tile {
+  --kb-mark-line: var(--kb-glass-sweet);
+  --kb-meta-line: var(--kb-mark-ink, var(--kb-mark-line));
+  position: relative;
   flex: none;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 var(--kb-glass-space-m);
-  font: inherit;
-  font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-strong);
-  line-height: var(--kb-glass-leading-snug);
-  letter-spacing: var(--kb-lens-caps);
+  height: 44px;
+  min-width: 52px;
+  padding: 0 var(--kb-glass-space-xs);
   white-space: nowrap;
 }
 
+.kb-lens-tab[data-kb-alignment="salty"] {
+  --kb-mark-line: var(--kb-glass-salty);
+}
+
 .kb-lens-tab[aria-selected="true"] {
-  color: var(--kb-lens-ink-text);
+  background: color-mix(in srgb, var(--kb-mark-ink, var(--kb-mark-line)) var(--kb-glass-strength-soft), var(--kb-glass-field));
+}
+
+.kb-lens-tab .kb-mark-icon,
+.kb-lens-tab .kb-mark-swatch,
+.kb-lens-tab .kb-card-back,
+.kb-lens-tab .kb-visit-watch {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* The bar along the open tab's lower edge is in the tab's ink, as its border is. */
+.kb-lens-tab .kb-glass-tab-bar {
+  background: var(--kb-mark-ink, var(--kb-mark-line));
+}
+
+/* The glass's own ring: the board's ink beside it (the meta tile's, for a tile on a post) is no part of a tab on the glass. */
+.kb-lens-tab.kb-meta-tile:focus-visible,
+.kb-lens-tab.kb-meta-tile.kb-glass-lit:focus-visible {
+  box-shadow: none;
+}
+
+/* A face-down back's tab is the face-down card, as its mark is (marks.css): its cloud lies under the border, and the icon-sized space and the count stand over it. */
+.kb-lens-tab[data-kb-back='down'] {
+  --kb-mark-line: var(--kb-glass-text-hi);
+}
+.kb-lens-tab[data-kb-back='down'] > .kb-mark-cloud {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  pointer-events: none;
+  background-size: 100% 100%, 5rem 7.8rem, 5rem 7.8rem;
+  background-position: center;
+}
+.kb-lens-tab[data-kb-back='down'][aria-selected="true"] > .kb-mark-cloud {
+  filter: brightness(1.3);
+}
+.kb-lens-tab[data-kb-back='down']:focus-visible > .kb-mark-cloud {
+  filter: brightness(1.2);
+}
+@media (hover: hover) {
+  .kb-lens-tab[data-kb-back='down']:hover > .kb-mark-cloud {
+    filter: brightness(1.2);
+  }
+}
+.kb-lens-tab[data-kb-back='down']:active > .kb-mark-cloud {
+  filter: brightness(1.45);
+}
+/* A reader who asks for more contrast gets no lit tint on the cloud; the open tab's own brightening (above) stays. */
+:root[data-kb-contrast='high'] .kb-lens-tab[data-kb-back='down']:not([aria-selected="true"]) > .kb-mark-cloud {
+  filter: none;
+}
+.kb-lens-tab[data-kb-back='down'] > .kb-meta-tile-in {
+  position: relative;
+  color: var(--kb-glass-text-hi);
+}
+
+/* A spent kind: unlit, a gray solid border, the ground under it and the icon grayed, as its mark's. An open one is a faint fill. */
+.kb-lens-tab.kb-meta-tile[data-kb-spent='true'] {
+  --kb-meta-line: color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-strong), transparent);
+  background: var(--kb-glass-ground);
+}
+.kb-lens-tab[data-kb-spent='true'] .kb-mark-icon,
+.kb-lens-tab[data-kb-spent='true'] .kb-mark-swatch {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.kb-lens-tab[data-kb-spent='true']:is(:focus-visible, :active) :is(.kb-mark-icon, .kb-mark-swatch) {
+  filter: grayscale(1) brightness(1.6);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .kb-lens-tab[data-kb-spent='true']:hover :is(.kb-mark-icon, .kb-mark-swatch) {
+    filter: grayscale(1) brightness(1.6);
+    opacity: 1;
+  }
+}
+.kb-lens-tab.kb-meta-tile[data-kb-spent='true'][aria-selected="true"] {
+  background: color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-soft), var(--kb-glass-ground));
+}
+
+@media (forced-colors: active) {
+  .kb-lens-tab .kb-glass-tab-bar {
+    background: Highlight;
+  }
+
+  /* Open is a double border, which a lit tab's one solid outline never is, as for a mark. */
+  .kb-lens-tab[aria-selected="true"] {
+    border-style: double;
+    border-width: var(--kb-glass-line-mark);
+    border-color: Highlight;
+  }
+
+  .kb-lens-tab.kb-meta-tile[data-kb-spent='true'] {
+    border-color: GrayText;
+  }
+
+  .kb-lens-tab.kb-meta-tile[data-kb-spent='true'][aria-selected="true"] {
+    border-style: double;
+    border-width: var(--kb-glass-line-mark);
+    border-color: Highlight;
+  }
+}
+
+/* The open card's name, the panel's first line (Lens.tsx): the heading step in the display face. */
+.kb-lens-title {
+  font: var(--kb-glass-type-heading);
+  margin: var(--kb-glass-space-xs) 0 0;
 }
 
 /*
@@ -591,6 +707,9 @@
   .kb-lens-fade-top { display: none; }
 
   .kb-lens-tabs { mask-image: none; }
+
+  /* The box's edge is a plain frame, so it takes the page's text color, not a button's. */
+  .kb-lens-controls { border-color: CanvasText; }
 }
 
 /*
@@ -618,6 +737,26 @@
   margin-bottom: var(--kb-glass-space-xs);
 }
 
+/*
+ * The card's state and its controls stand in one box (Lens.tsx), its legend "Controls" breaking the border. The `s` step of padding at the
+ * sides is the room a skewed tile's slant (about 4px at 44px) and its focus ring need, and nothing here clips, so neither is cut. No
+ * top padding: the legend is the top. Browsers give a fieldset a min-content width, so it is let shrink to the body.
+ */
+.kb-lens-controls {
+  min-width: 0;
+  margin: var(--kb-glass-space-s) 0;
+  padding: 0 var(--kb-glass-space-s) var(--kb-glass-space-s);
+  border: var(--kb-glass-line-edge) solid;
+  border-color: var(--kb-glass-control-edge);
+}
+
+/* Its legend is in the display face and capitals by `.kb-glass-display` (glass/base.css), at the label step. */
+.kb-lens-controls > legend {
+  padding-inline: var(--kb-glass-space-xs);
+  font-size: var(--kb-glass-type-label-size);
+  color: var(--kb-glass-text-2);
+}
+
 /* An admin's End this card: the confirm stands over the page, its words plain and its two controls the Lens's own tiles. */
 .kb-lens-end-body {
   display: flex;
@@ -636,20 +775,28 @@
 
 .kb-lens-end { width: min(100%, 560px); }
 
-/* A tab or an action that reads before it shows: its spinner stands beside its label (glass/prepared.ts). */
-.kb-lens-action[aria-busy='true'] {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5em;
+/* An action that reads before it shows holds its label and its loader in one grid cell of the tile, as the glass button does (parts.css): the width is the label's
+   busy or not, the label fades out and the loader in, centered where the label was. The loader moves only while busy. */
+.kb-lens-action:has(> .kb-spinner) { display: inline-grid; align-items: center; justify-items: center; }
+.kb-lens-action > .kb-kit-tile-label { grid-area: 1 / 1; opacity: 1; transition: opacity 180ms ease-in-out; }
+.kb-lens-action > .kb-spinner { grid-area: 1 / 1; opacity: 0; transition: opacity 180ms ease-in-out; }
+.kb-lens-action[aria-busy='true'] { cursor: progress; }
+.kb-lens-action[aria-busy='true'] > .kb-kit-tile-label { opacity: 0; }
+.kb-lens-action[aria-busy='true'] > .kb-spinner { opacity: 1; }
+.kb-lens-action:not([aria-busy='true']) > .kb-spinner > i { animation: none; }
+:root[data-kb-motion='reduce'] .kb-lens-action > .kb-kit-tile-label,
+:root[data-kb-motion='reduce'] .kb-lens-action > .kb-spinner { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-lens-action > .kb-kit-tile-label,
+  :root:not([data-kb-motion='full']) .kb-lens-action > .kb-spinner { transition: none; }
 }
+/* A tab that reads before it shows: its spinner stands beside its label (glass/prepared.ts). An action's loader is sized to its label's line. */
 .kb-lens-tab .kb-spinner,
 .kb-lens-action .kb-spinner { height: 1em; }
 
-/* A card's icon on its tab and on its entry in the kinds grid (spent-marks design, section 5): always in color, spent or not. Its dark outline is the glass's keyline (`.kb-glass-keyline`, TabIcon), which keeps it off its own face. */
-.kb-lens-tab .kb-glass-upright { display: inline-flex; align-items: center; gap: var(--kb-glass-space-xs); }
+/* A card's icon on its entry in the kinds grid (spent-marks design, section 5): always in color, spent or not. Its dark outline is the glass's keyline (`.kb-glass-keyline`, TabIcon), which keeps it off its own face. */
 /* The icon centers on the name's capitals, not its line box: the labels are all caps, and a line box sits its caps below its middle by however
    the face splits ascent and descent, which left the icon riding high. Trimmed to cap height and baseline, the name's box is its letters. */
-.kb-lens-tab-name,
 .kb-lens-kind-name,
 .kb-lens-kind-count { text-box: trim-both cap alphabetic; }
 /* A browser that cannot trim: the display face's caps sit about a twentieth of an em under the line's middle, so the icon follows them down. */
@@ -929,4 +1076,18 @@
   .kb-lens-kind-up { background: Highlight; forced-color-adjust: none; }
   /* The entry's outline and field are backgrounds, which forced colors drop: a real border keeps each a visible button. */
   .kb-lens-kind { border: var(--kb-glass-line-edge) solid ButtonText; }
+}
+
+/* What a read moment says of the post then, under the pressed As it landed: a line of its own across the foot's two columns. */
+.kb-lens-then {
+  grid-column: 1 / -1;
+}
+
+.kb-lens-then > .kb-lens-note {
+  margin: 0;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-lens-then > .kb-lens-note + .kb-lens-note {
+  margin-top: var(--kb-glass-space-2xs);
 }

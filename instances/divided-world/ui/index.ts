@@ -57,6 +57,7 @@ import { frontDoor } from './front-door.ts';
 import { proseIcons } from './prose-icons/icons.tsx';
 import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
+import { guideAsides, preloadGuide } from './polaroid/asides.tsx';
 import { conduct } from './conduct.ts';
 import { defaults } from '../settings.ts';
 import { credits } from './credits.ts';
@@ -371,7 +372,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   /* The pictures the note and the guide name with {{icon:<name>}}; instanceUiProblems refuses a name missing here. */
   proseIcons,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
-  guide: Object.freeze({ markdown: strategyGuide, hints }),
+  guide: Object.freeze({ markdown: strategyGuide, hints, asides: guideAsides, preload: preloadGuide }),
   /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
   conduct,
   /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */

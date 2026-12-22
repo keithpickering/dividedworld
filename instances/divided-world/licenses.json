@@ -3,12 +3,13 @@
     "files": [
       "ui/front-door/wiggler-sheet.gif",
       "ui/front-door/wiggler-sheet-dropshadow.gif",
-      "ui/hype/wiggler-sheet.gif"
+      "ui/hype/wiggler-sheet.gif",
+      "ui/adflock/toys/wiggler/wiggler-sprites.png"
     ],
     "maker": "Keith Pickering",
     "terms": "layer",
     "work": "Wiggler sprite sheet",
-    "note": "Drawn by Keith Pickering, first published on MFGG on 2005-04-17. Wiggler is a character and trademark of Nintendo and is not licensed here."
+    "note": "Drawn by Keith Pickering, first published on MFGG on 2005-04-17. The toy's wiggler-sprites.png is the same sheet with its white background made transparent by make-sprites.py. Wiggler is a character and trademark of Nintendo and is not licensed here."
   },
   {
     "files": [

@@ -63,9 +63,14 @@ interface Props {
   readonly marks: ReactNode;
   /** Told the element the post's words are moved into, and null when it goes (they are drawn once, by the effect, and never here). */
   readonly words: RefCallback<HTMLDivElement>;
+  /**
+   * Told the elements of the view's post box a moment's slot is made of (engine/ui/cards/moment-slot.tsx): the div the plate is portaled into, and the box the edge surrounds,
+   * each null when it goes. The view gives them, and the effect gives the moment's frame the slot they make.
+   */
+  readonly slot: { readonly plate: RefCallback<HTMLDivElement>; readonly frame: RefCallback<HTMLElement> };
 }
 
-export function HoldView({ post, play, stage, release, onBreakFree, marks, words }: Props) {
+export function HoldView({ post, play, stage, release, onBreakFree, marks, words, slot }: Props) {
   const { api } = useKayfa();
   const frozen = stage.mode === 'view';
   const [level, setLevel] = useState(stage.mode === 'view' ? stage.level : 0);
@@ -231,6 +236,7 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
   const heading = `Held post: ${names.author}${post.seq === null ? '' : `, #${post.seq}`}`;
   const sentence = sentenceOf(play);
   const why = `${id}-why`;
+  /* A moment carried into the view wears its plate on the view's post box (docs/plans/2026-12-19-moment-plate-design.md, section 2.7): the box gives the slot first in it, and the edge that surrounds it while the moment shows. */
   return (
     <Overlay
       title="Stick Around" label="Stick Around" className="kb-hold-view" onBeside={setLensHost} surface="effect" closeAt="none" onClose={onClose}
@@ -239,7 +245,9 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
       <LensHost host={lensHost}>
       <div ref={inner} className="kb-hold-inner">
         <div ref={scroller} className="kb-hold-scroll" tabIndex={0} role="region" aria-label="The held post, and how to be released from it">
-          <article className="kb-hold-post" aria-label={heading}>
+          <article ref={slot.frame} className="kb-hold-post" aria-label={heading}>
+            <div ref={slot.plate} className="kb-moment-plate-slot" />
+            <div className="kb-moment-edge" aria-hidden="true" />
             <header className="kb-hold-post-line">
               <b>{names.author}</b>
               <span><time dateTime={post.createdAt}>{when(post.createdAt)}</time> {post.seq !== null && ` · #${post.seq}`}</span>

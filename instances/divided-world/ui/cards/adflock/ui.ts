@@ -27,6 +27,6 @@ export const ui: CardUi = {
   status: 'Pop-up ads on this post',
   cue: { words: 'Close the ads!', gesture: 'tap' },
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
-  effect: () => 'Cover a post with pop-up ads, which can be dragged and/or closed. Some close buttons are false. Every reader gets ads, the author included, and a fresh load always brings them back.',
+  effect: () => 'Cover a post with pop-up ads, which can be dragged and/or closed. Some close buttons are false. Some ads have minigames, and some play music. Every reader gets ads, the author included, and a fresh load always brings them back.',
   lasts: () => 'No limit',
 };

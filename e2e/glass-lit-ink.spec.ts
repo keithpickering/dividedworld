@@ -359,6 +359,11 @@ test.describe('a touch screen', () => {
  * colors on the tint. Every word inside one, and the tab's bar, is held to 4.5:1 against the opaque stops of the fill, with the pointer on it, and again with the keys on it.
  */
 const LENS_CONTROLS_LIT = '.kb-lens [role="tab"][aria-selected="true"], .kb-lens .kb-lens-all[aria-expanded], .kb-lens .kb-lens-fold, .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile[data-kb-lit], .kb-lens .kb-kit-tile[aria-pressed="true"], .kb-lens .kb-lens-kind, .kb-ghost-mark, .kb-visit-mark';
+/** The Lens stories' tabs are marks now, and a few fit the dock, so All is not offered; a strip held narrower than two tabs brings it, as a post with many kinds does. */
+const narrowTabs = async (page: Page) => {
+  await page.addStyleTag({ content: '.kb-lens-tabstrip { max-width: 90px; }' });
+  await page.locator('.kb-lens .kb-lens-all').first().waitFor();
+};
 const LENS_SCREENS = [
   { name: 'The Lens with five kinds, its tabs one row that scrolls, in its story' },
   { name: 'The Lens on Whoops!, Who unfolded, in its story' },
@@ -389,8 +394,13 @@ const readLens = (page: Page, how: 'hover' | 'focus', controls: string = LENS_CO
     }
     words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
   }
-  for (const bar of el.querySelectorAll<HTMLElement>('.kb-glass-tab-bar')) words.push({ text: 'the bar', color: getComputedStyle(bar).backgroundColor, ground: null, where: 'span.kb-glass-tab-bar' });
   const icons: { color: string; where: string }[] = [];
+  /* A tab's bar is a word's color on the lit state's glass tabs; the Lens's tab is a mark's twin, so its bar is a graphic that carries a meaning (which tab is open), held as a mark's edge is. */
+  for (const bar of el.querySelectorAll<HTMLElement>('.kb-glass-tab-bar')) {
+    const color = getComputedStyle(bar).backgroundColor;
+    if (el.closest('.kb-lens')) icons.push({ color, where: 'span.kb-glass-tab-bar' });
+    else words.push({ text: 'the bar', color, ground: null, where: 'span.kb-glass-tab-bar' });
+  }
   for (const part of el.querySelectorAll<SVGElement>('svg *')) {
     const cs = getComputedStyle(part);
     const where = `${part.localName}.${part.getAttribute('class') ?? ''}`;
@@ -414,9 +424,12 @@ for (const how of ['hover', 'focus'] as const) {
     for (const s of LENS_SCREENS) {
       await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
       await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-      /* The five-kinds story opens All once its tabs overflow; press it so the open state is read. */
+      /* The five-kinds story opens All once its tabs overflow (`narrowTabs`); press it so the open state is read. */
       const all = page.locator('.kb-lens .kb-lens-all');
-      if (s.name.includes('five kinds') && (await all.count())) await all.first().click();
+      if (s.name.includes('five kinds')) {
+        await narrowTabs(page);
+        await all.first().click();
+      }
       /* A visit story opens its Lens on its own; it is closed so the mark in the post's row can be reached. */
       if (s.name.startsWith("A visit")) await page.keyboard.press('Escape');
       const controls = page.locator(LENS_CONTROLS_LIT);
@@ -555,31 +568,32 @@ for (const how of ['hover', 'focus'] as const) {
 }
 
 /*
- * The open tab is the card's ink at rest, its bar the same color, and the lit control's own neon text when it has the keys (the lit state's own words are the neon's, on the tint); a kit tile that is pressed does not move under the press. Read by computed style
- * on the Lens's own story: the tab's words and its bar are the Lens's ink text token (`--kb-lens-ink-text`) at rest and the neon text (`--kb-glass-neon-text`) focused, and the tile's box is the same before
- * the mouse goes down on it, while it is down and after it is up.
+ * The open tab is a mark, larger (docs/plans/2026-12-19-lens-marks-design.md, section 1): its border and its bar are the card's ink at rest, its border is the lit state's neon when it has the keys (as a lit mark's is) and its bar keeps the ink, and
+ * it is filled with a tint of that ink; a kit tile that is pressed does not move under the press. Read by computed style on the Lens's own story: the tab's border and its bar are the same color, the
+ * fill is not the plain field, and the tile's box is the same before the mouse goes down on it, while it is down and after it is up.
  */
-test("the Lens's open tab and its bar are the card's ink at rest and the neon text when focused, and a press moves no tile", async ({ page }) => {
+test("the Lens's open tab is a mark in the card's ink: its border and bar the same at rest, the lit neon on its border when focused, and a press moves no tile", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page, STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
   const tab = page.locator('.kb-lens [role="tab"][aria-selected="true"]');
   await expect(tab).toBeVisible();
   const colors = () => tab.evaluate((el) => {
-    const probe = (name: string, host: Element) => { const s = document.createElement('span'); s.style.color = `var(${name})`; host.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
-    return { words: getComputedStyle(el).color, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor, ink: probe('--kb-lens-ink-text', el.closest('.kb-lens')!), lit: probe('--kb-glass-neon-text', el) };
+    const probe = (name: string, host: Element) => { const s = document.createElement('span'); s.style.backgroundColor = `var(${name})`; host.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c; };
+    const own = getComputedStyle(el);
+    return { border: own.borderTopColor, fill: own.backgroundColor, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor, field: probe('--kb-glass-field', el), neon: probe('--kb-glass-neon', el) };
   });
   await page.mouse.move(0, 0);
   /* The open tab holds the focus when the Lens opens; at rest it is not focused. */
   await tab.evaluate((el) => (el as HTMLElement).blur());
   const rest = await colors();
-  expect(rest.words, 'the open tab is the card\'s ink text at rest').toBe(rest.ink);
-  expect(rest.bar, 'its bar is the same color').toBe(rest.ink);
+  expect(rest.bar, 'its bar is the same color as its border, the card\'s ink').toBe(rest.border);
+  expect(rest.fill, 'it is filled with a tint of its ink, not the plain field').not.toBe(rest.field);
   await page.keyboard.press('Shift');
   await tab.focus();
   const lit = await colors();
-  expect(lit.words, 'focused, its words are the lit control\'s neon text').toBe(lit.lit);
-  expect(lit.bar, 'and its bar is too').toBe(lit.lit);
+  expect(lit.border, 'focused, its border is the lit state\'s neon, as a lit mark\'s is').toBe(lit.neon);
+  expect(lit.bar, 'and its bar keeps the card\'s ink').toBe(rest.bar);
 
   const tile = page.locator('.kb-lens .kb-kit-tile[aria-pressed="true"]').first();
   await expect(tile).toBeVisible();
@@ -600,7 +614,7 @@ test("the Lens's open tab and its bar are the card's ink at rest and the neon te
  * Their ring stands inside the box (a negative offset), in the lit ink on the fill, and is still a solid line of the focus ring's width.
  */
 for (const [name, story, open_, selector] of [
-  ['a kind in the kinds grid', 'boards-01-lens--five-kinds', async (p: Page) => { await p.locator('.kb-lens .kb-lens-all').click(); }, '.kb-lens .kb-lens-kind'],
+  ['a kind in the kinds grid', 'boards-01-lens--five-kinds', async (p: Page) => { await narrowTabs(p); await p.locator('.kb-lens .kb-lens-all').click(); }, '.kb-lens .kb-lens-kind'],
   ["an ended row's compact button", 'boards-01-lens--ended-row', async () => {}, '.kb-lens .kb-lens-compact'],
 ] as const) {
   test(`${name} has its focus ring inside its cut, solid and dark on the lit fill`, async ({ page }) => {
@@ -788,6 +802,7 @@ test.describe('forced colors, the words', () => {
         test.setTimeout(120_000);
         await open(page, c.probe);
         await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+        if (c.sel === '.kb-lens .kb-lens-all') await narrowTabs(page);
         const el = page.locator(c.sel).first();
         await expect(el).toBeVisible();
         await el.scrollIntoViewIfNeeded();

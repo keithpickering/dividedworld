@@ -1,0 +1,45 @@
+.pol{--a:3.5deg;--b:16px;--bb:62px;--img:357px;--w:calc(var(--img) + 2*var(--b));--h:calc(var(--img) + var(--b) + var(--bb));
+  float:right;position:relative;width:var(--w);height:var(--h);margin:8px 8px 28px 44px;shape-outside:margin-box}
+.pol .paper{position:absolute;inset:0;transform:rotate(var(--a));border-radius:1.5px;
+  background:
+    radial-gradient(60% 45% at 100% 100%, rgba(0,0,0,.07), rgba(0,0,0,0) 70%),
+    linear-gradient(135deg, rgba(255,255,255,0) 86%, rgba(255,255,255,.6) 93%, rgba(0,0,0,.06) 100%),
+    var(--grain),
+    #f3efe6;
+  background-blend-mode:normal,normal,multiply,normal;
+  box-shadow:0 1px 1px rgba(0,0,0,.45),0 3px 6px rgba(0,0,0,.35)}
+/* the lifted corner: a deeper, offset shadow that only the bottom-right casts */
+.pol .lift{position:absolute;inset:0;transform:rotate(var(--a))}
+.pol .lift::before{content:"";position:absolute;right:2px;bottom:4px;width:42%;height:34%;
+  transform:translate(9px,11px) skew(-4deg,4deg);background:rgba(0,0,0,.6);filter:blur(10px);border-radius:30% 10% 45% 30%}
+.pol .win{position:absolute;left:var(--b);top:var(--b);width:var(--img);height:var(--img);background:#111;overflow:hidden;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.pol .win img,.pol .win object{display:block;width:100%;height:100%}
+.pol .win::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,0) 40%);box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
+.pol.pre .win img{visibility:hidden}
+.pol .preimg{position:absolute;pointer-events:none;width:378px;height:378px;
+  left:calc(var(--w)/2 - 189px + (var(--bb) - var(--b))/2*sin(var(--a)) * -1 * -1);
+  top:calc(var(--h)/2 - 189px - (var(--bb) - var(--b))/2*cos(var(--a)))}
+/* thumbtack, lit from the top left like everything else on the page */
+.pol .tack{position:absolute;left:50%;top:-6px;width:30px;height:30px;margin-left:-15px;border-radius:50%;z-index:2;
+  background:radial-gradient(circle at 36% 32%,#ffd9d3 0,#ff6a55 14%,#d8291b 46%,#8e1208 78%,#5a0803 100%);
+  box-shadow:inset -2px -3px 4px rgba(0,0,0,.35),inset 1px 1px 2px rgba(255,255,255,.35);
+  filter:drop-shadow(4px 6px 3px rgba(0,0,0,.45))}
+.pol .tack::after{content:"";position:absolute;left:7px;top:6px;width:9px;height:6px;border-radius:50%;background:rgba(255,255,255,.75);filter:blur(1px);transform:rotate(-30deg)}
+.pol .tack::before{content:"";position:absolute;left:9px;top:9px;width:12px;height:12px;border-radius:50%;
+  background:radial-gradient(circle at 40% 35%,#ff8a78,#b51c10 70%);box-shadow:0 0 0 1px rgba(80,0,0,.25)}
+.pol figcaption{position:absolute;left:0;right:0;bottom:-26px;text-align:center;font:600 13px/1 monospace;color:#9fe8ff;transform:none}
+/* the sheet stays square; near the corner its two edges bow in a little, as an edge foreshortens when it lifts toward the viewer, and meet in a sharp tip */
+.pol .paper{background:none!important;box-shadow:none!important;border-radius:0!important;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.45)) drop-shadow(0 3px 5px rgba(0,0,0,.35))}
+.pol .face{position:absolute;inset:0;background:inherit;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0) 86%, rgba(255,255,255,.6) 93%, rgba(0,0,0,.06) 100%),
+    var(--grain),#f3efe6;background-blend-mode:normal,multiply,normal;
+  clip-path:path('M0 0H389V330C389 378 388 412 382.5 429.5C366 434.5 330 435 274 435H0Z');
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2)}
+.pol .face::after{content:"";position:absolute;right:0;bottom:0;width:36%;height:30%;pointer-events:none;
+  background:linear-gradient(135deg,rgba(0,0,0,0) 50%,rgba(0,0,0,.06) 62%,rgba(255,255,255,.6) 80%,rgba(255,255,255,.25) 88%,rgba(0,0,0,.22) 100%)}
+.pol .face::before{content:"";position:absolute;inset:0;outline:.5px solid rgba(255,255,255,.18);outline-offset:-.5px;pointer-events:none}
+.pol .lift::before{background:rgba(0,0,0,.85);right:-2px;bottom:-2px;transform:translate(12px,16px) skew(-4deg,4deg)}

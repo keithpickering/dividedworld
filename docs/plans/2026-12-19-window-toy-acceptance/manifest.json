@@ -1,0 +1,58 @@
+{
+  "plan": "docs/plans/2026-12-19-window-toy-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/frame/TitleBar.tsx",
+      "engine/ui/frame/titlebar.css",
+      "engine/ui/frame/frame.css"
+    ],
+    "2": [
+      "engine/ui/frame/window-state.ts"
+    ],
+    "3": [
+      "engine/ui/frame/Frame.tsx",
+      "engine/ui/frame/Desktop.tsx",
+      "engine/ui/frame/TitleBar.tsx",
+      "engine/ui/frame/frame.css",
+      "engine/ui/frame/window-state.ts"
+    ],
+    "4": [
+      "engine/ui/frame/Frame.tsx",
+      "engine/ui/frame/Desktop.tsx",
+      "engine/ui/frame/frame.css",
+      "engine/ui/frame/window-state.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/e2e/titlebar-look.acceptance.spec.ts",
+      "target": "e2e/titlebar-look.acceptance.spec.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/frame/window-state.ts",
+      "target": "engine/ui/frame/window-state.ts",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/frame/window-state.acceptance.test.ts",
+      "target": "engine/ui/frame/window-state.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/e2e/window-toy.acceptance.spec.ts",
+      "target": "e2e/window-toy.acceptance.spec.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/e2e/window-toy-back.acceptance.spec.ts",
+      "target": "e2e/window-toy-back.acceptance.spec.ts",
+      "task": "4",
+      "kind": "test"
+    }
+  ]
+}

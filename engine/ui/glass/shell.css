@@ -734,19 +734,31 @@
 
 /*
  * On the phone the bar is two rows, so the title has the dialog's whole width and not what the close
- * button leaves: the kicker beside Close, the title under both. The titles' box dissolves into the grid.
+ * button leaves: the kicker at Close's top, the title right under it. The titles' box dissolves into the grid. Close spans both rows,
+ * so the kicker's row is only the kicker's line and the pair reads as one block level with Close; the title's own float (a spacer as
+ * wide as Close and its gap, as tall as Close reaches below the kicker) keeps its first line clear of Close, and any line under Close
+ * has the whole width. Close stands above the title's box, which runs under it.
  */
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar:has(> .kb-glass-dialog-titles) {
+  --kb-dialog-kicker-line: calc(var(--kb-glass-type-label-size) * var(--kb-glass-leading-snug));
+  --kb-dialog-kicker-gap: var(--kb-glass-space-2xs);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--kb-glass-space-s);
+  row-gap: var(--kb-dialog-kicker-gap);
   align-items: start;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles { display: contents; }
-:where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-kicker { grid-column: 1; grid-row: 1; align-self: center; }
+:where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-kicker { grid-column: 1; grid-row: 1; line-height: var(--kb-glass-leading-snug); }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar > .kb-glass-dialog-titles > .kb-glass-dialog-head { grid-column: 1 / -1; grid-row: 2; }
-:where(:root[data-kb-layout='phone']) :is(.kb-glass-dialog, .kb-glass-dialog-scroll) > .kb-glass-dialog-bar > .kb-glass-dialog-close { grid-column: 2; grid-row: 1; }
+:where(:root[data-kb-layout='phone']) .kb-glass-dialog-bar:has(> .kb-glass-dialog-close) > .kb-glass-dialog-titles > .kb-glass-dialog-head::before {
+  content: '';
+  float: right;
+  width: calc(52px + var(--kb-glass-space-s));
+  height: calc(52px - var(--kb-dialog-kicker-line) - var(--kb-dialog-kicker-gap));
+}
+:where(:root[data-kb-layout='phone']) :is(.kb-glass-dialog, .kb-glass-dialog-scroll) > .kb-glass-dialog-bar:has(> .kb-glass-dialog-titles) > .kb-glass-dialog-close { grid-column: 2; grid-row: 1 / span 2; z-index: 2; }
 :where(:root[data-kb-layout='phone']) .kb-glass-dialog-kicker { font-size: var(--kb-glass-type-label-size); letter-spacing: var(--kb-glass-tracking-wide); }
 
 /* An overlay opened by an anchor (Overlay.tsx places it): out of the middle of the window, at the anchor on the Main board's layout, a sheet on the HUD on the Phone board's. */

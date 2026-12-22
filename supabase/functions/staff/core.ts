@@ -51,6 +51,7 @@ import {
   filingPrompt,
   repairFiling,
   repairMoveAnswer,
+  sendableMove,
   type Dropped,
   type FilingInput,
   type ModMove,
@@ -277,7 +278,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
       }
       const moveContext = (): ModMoveContext => ({
         allowance: standing.allowance, beat: standing.beat.map((b) => b.id), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours,
-        threadBoards: new Map([[v.thread.toLowerCase(), v.board.id.toLowerCase()]]),
+        threadBoards: new Map([[v.thread.toLowerCase(), v.board.id.toLowerCase()]]), here: v.thread,
         ...(groups ? { groups: groups.facts } : {}),
       });
       const input = (): FilingInput => ({
@@ -346,7 +347,7 @@ export async function runFilings(db: Db, models: Models, instance: Instance, slo
     // The move first (see the header): the database's guard decides it, and a refusal costs the filing nothing.
     let queued: FilingRecord['move'];
     if (move) {
-      queued = await db.rpc<NonNullable<FilingRecord['move']>>('apply_mod_move', { staff: v.staff, move, cause_act: v.visit });
+      queued = await db.rpc<NonNullable<FilingRecord['move']>>('apply_mod_move', { staff: v.staff, move: sendableMove(move), cause_act: v.visit });
       if (queued.queued) groupsOf.clear();
       if (queued.queued && mod.standing) mod.standing.allowance = Math.max(0, mod.standing.allowance - 1);
     }

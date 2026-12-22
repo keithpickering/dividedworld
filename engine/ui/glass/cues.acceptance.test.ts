@@ -1,5 +1,5 @@
 /**
- * Acceptance (the glass sounds plan, Task 1): the cue table. The names of the 26 cues, the voice of each, what a cue varies by
+ * Acceptance (the glass sounds plan, Task 1): the cue table. The names of the first 26 cues, the voice of each, what a cue varies by
  * and its varied name, the lookup in an instance's map, the grace ticks of a held reaction and the landing sound's delay.
  *
  *   node --experimental-strip-types --no-warnings=ExperimentalWarning --test engine/ui/glass/cues.acceptance.test.ts
@@ -25,9 +25,9 @@ const M: Record<string, string> = {
   'toast': 'g.toast', 'dead': '',
 };
 
-test('GLASS_CUES is the 26 names in order, no two alike, and the constants are as named', () => {
-  assert.deepEqual([...GLASS_CUES], NAMES);
-  assert.equal(new Set(GLASS_CUES).size, 26);
+test('GLASS_CUES starts with the first 26 names in order, no two alike, and the constants are as named', () => {
+  assert.deepEqual(GLASS_CUES.slice(0, 26), NAMES);
+  assert.equal(new Set(GLASS_CUES).size, GLASS_CUES.length);
   assert.deepEqual({ ...STAMP_MS }, { smooth: 720, snappy: 480 });
   assert.equal(STAMP_IMPACT, 0.32);
   assert.equal(LAND_LEAD_MS, 150);
@@ -186,7 +186,7 @@ test('a key inherited from a prototype is never named; with a map {} every cue i
   for (const cue of GLASS_CUES) {
     for (const v of variants) assert.equal(cuePlay({}, cue, v), null, `${cue}`);
   }
-  assert.equal(GLASS_CUES.length, 26);
+  assert.ok(GLASS_CUES.length >= 26);
   const inherited = Object.create({ 'btn.primary': 'inherited', 'tab.major:0': 'inherited' }) as Record<string, string>;
   assert.equal(cuePlay(inherited, 'btn.primary'), null);
   assert.equal(cuePlay(inherited, 'tab.major', { step: 5 }), null);

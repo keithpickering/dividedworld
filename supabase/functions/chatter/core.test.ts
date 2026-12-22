@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cronMinutes, decideOptions, runChatter } from './core.ts';
-import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
+import { CHATTER_TOKENS, CHATTER_WORDS_MOST } from '../../../engine/system/chatter.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
@@ -119,7 +119,7 @@ interface World {
   /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
   season?: { startsAt: number; endsAt: number } | null;
   /** The staff meeting's open pitches, as `open_pitches` lists them (oldest first). A written, passed or dropped pitch leaves the list. */
-  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; at: string }[];
+  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; source_url?: string | null; at: string }[];
   /** `write_pitch_thread`, `pass_pitch` or `drop_pitch` raises this database error code (the pitch is taken: 55000). */
   pitchRaises?: Partial<Record<'write_pitch_thread' | 'pass_pitch' | 'drop_pitch', string>>;
 }
@@ -2388,6 +2388,7 @@ test('a Mod\'s turn that grants a thread move hands the ruling to write_staff_tu
   const asked = d.of('write_staff_turn')[0]!.in_ruling;
   assert.deepEqual([asked.reply, asked.ruling], [R1, 'fulfill']);
   assert.equal((asked.move as any).kind, 'moveThread');
+  assert.equal('place' in (asked.move as object), false, 'a move that lands on the staff board sends no place key');
   assert.ok(!('weekly_moves' in asked), 'a Mod passes no phase numbers');
   assert.equal(d.state.requests[0]!.turn, d.state.turns[0]!.post, 'the ruling is tied to the turn\'s post');
   assert.deepEqual(d.state.requests.map((x) => [x.ruling, x.move]), [['fulfill', { queued: true, structural: false }]]);
@@ -2771,4 +2772,172 @@ test('a transport failure asking on_system_board about a pick\'s thread stops th
   const d = fakeDb({ systemThreadsFail: 'transport', sessions: [SIGH_NOW], kept: [keptPick(SIGH, T1, Q1)] });
   await assert.rejects(() => run(d, fakeModels(normal)), TransportError);
   assert.equal(d.count('write_staff_act'), 0);
+});
+
+// ---- Task 2 of the staff voices plan: the pool's calls carry the persona's size ----
+const SIZE = { usual: 'a line or two', most: 300 };
+/** The instance with the placeholder Clerk given a `length` (or left without one). */
+const clerkSized = (length: { usual: string; most: number } | undefined): Instance => ({
+  ...dividedWorld,
+  system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === CLERK ? ({ ...p, ...(length ? { length } : {}) } as typeof p) : p)) },
+});
+const LONG = 'Aaaa bbbb cccc. '.repeat(57).slice(0, 900).trim();
+const U_REPLY = 'You usually write a line or two, and a reply of yours is never more than 300 characters.';
+const U_OPENING = 'You usually write a line or two; an opening post may run longer';
+const longWords = () => fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'A title', words: LONG, reason: '' } : (r.schema as any).required.includes('title') ? { words: LONG, title: 'A title' } : { words: LONG }));
+const mineOf = (m: { chats: ChatRequest[] }) => m.chats.filter((c) => c.staff === CLERK);
+
+const sizedTurn = () => fakeDb({ sessions: [CLERK_NOW], waiting: [{ staff: CLERK, thread: T1, replies: [reply(R1)] }] });
+const sizedReplyPick = () => fakeDb({ sessions: [CLERK_NOW], kept: [keptPick(CLERK, T1, Q1)] });
+
+test('a turn\'s prompt carries the persona\'s size and the room\'s line for the reply', async () => {
+  const m = longWords();
+  await run(sizedTurn(), m, clerkSized(SIZE));
+  const system = mineOf(m)[0]!.system;
+  assert.ok(system.includes(U_REPLY), system);
+  assert.ok(system.includes('A short post gets a short answer.'));
+  assert.ok(!system.includes(U_OPENING));
+});
+
+test('a turn\'s long answer is cut at a sentence to the persona\'s most', async () => {
+  const d = sizedTurn();
+  await run(d, longWords(), clerkSized(SIZE));
+  const body = String(d.of('write_staff_turn')[0]!.body);
+  assert.ok(body.length <= 300 && body.length >= 60, String(body.length));
+  assert.ok(body.endsWith('.'));
+  assert.ok(LONG.startsWith(body));
+});
+
+test('a turn whose answer is within the persona\'s most is written whole', async () => {
+  const d = sizedTurn();
+  await run(d, longWords(), clerkSized({ usual: 'a line or two', most: 2_000 }));
+  assert.equal(d.of('write_staff_turn')[0]!.body, LONG);
+});
+
+test('a pick that replies: the prompt carries the persona\'s size and the room\'s line', async () => {
+  const m = longWords();
+  await run(sizedReplyPick(), m, clerkSized(SIZE));
+  const system = mineOf(m)[0]!.system;
+  assert.ok(system.includes(U_REPLY), system);
+  assert.ok(system.includes('A short post gets a short answer.'));
+});
+
+test('a pick that replies: a long answer is cut at a sentence to the persona\'s most', async () => {
+  const d = sizedReplyPick();
+  await run(d, longWords(), clerkSized(SIZE));
+  const body = String((d.of('write_staff_act')[0]!.payload as any).body);
+  assert.ok(body.length <= 300 && body.length >= 60, String(body.length));
+  assert.ok(body.endsWith('.'));
+  assert.ok(LONG.startsWith(body));
+});
+
+for (const [what, kept, write] of [
+  ['a pick that spins a thread off a post', () => keptPick(CLERK, T1, Q1, { startThread: true }), 'write_staff_spin'],
+  ['a pick that starts a thread on a board', () => keptPick(CLERK, null as any, null as any, { startThread: true, act: null }), 'write_staff_thread'],
+] as const) {
+  test(`${what}: the prompt tells the size as an opening post's and the answer is written whole`, async () => {
+    const d = fakeDb({ sessions: [CLERK_NOW], kept: [kept()] });
+    const m = longWords();
+    await run(d, m, clerkSized(SIZE));
+    const system = mineOf(m)[0]!.system;
+    assert.ok(system.includes(U_OPENING), system);
+    assert.ok(!system.includes('never more than 300 characters'));
+    assert.equal(d.of(write)[0]!.body, LONG);
+  });
+}
+
+test('a pitch: the prompt tells the size as an opening post\'s and the pitch is written whole', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const m = longWords();
+  await run(d, m, clerkSized(SIZE));
+  const pitchCall = mineOf(m).find((c) => (c.schema as any).required.includes('decision'))!;
+  assert.ok(pitchCall.system.includes(U_OPENING), pitchCall.system);
+  assert.ok(!pitchCall.system.includes('never more than 300 characters'));
+  assert.equal(d.of('write_pitch_thread')[0]!.body, LONG);
+});
+
+test('a persona with no length keeps the engine\'s line and writes a long reply whole, in a turn and in a pick', async () => {
+  const t = sizedTurn();
+  const mt = longWords();
+  await run(t, mt, clerkSized(undefined));
+  assert.ok(mineOf(mt)[0]!.system.includes('at most'), 'the engine\'s own line');
+  assert.ok(!mineOf(mt)[0]!.system.includes('You usually write'));
+  assert.equal(t.of('write_staff_turn')[0]!.body, LONG);
+  const p = sizedReplyPick();
+  await run(p, longWords(), clerkSized(undefined));
+  assert.equal((p.of('write_staff_act')[0]!.payload as any).body, LONG);
+});
+
+// ---- Task 5 of the pitch source links plan: the opening post ends with the headline's link ----
+const SOURCE_URL = 'https://zz-source-host.test/unique-path-7?q=headline-token';
+const SOURCE_LINE = `Source: ${SOURCE_URL}`;
+const SOURCE_RESERVE = SOURCE_LINE.length + 2;
+const ADDS = 'The board adds the headline\'s link under your post';
+const linked = (postMaxLength: number = dividedWorld.settings.postMaxLength, template: string | null = 'Source: {url}'): Instance => {
+  const { pitchSourceLine: _was, ...system } = dividedWorld.system;
+  return { ...dividedWorld, settings: { ...dividedWorld.settings, postMaxLength }, system: { ...system, ...(template === null ? {} : { pitchSourceLine: template }) } };
+};
+const feedPitch = (o: Record<string, unknown> = {}) => aPitch(1, { source_kind: 'feed', source_text: 'A studio shuts down', source_url: SOURCE_URL, ...o });
+const pitched = async (instance: Instance, words = 'Opening.', pitch = feedPitch()) => {
+  const d = fakeDb({ pitches: [pitch], sessions: [PITCH_SESSION] });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'A title', words, reason: '' } : normal(r)));
+  const out = await run(d, m, instance);
+  assert.ok(out.status === 'ok');
+  const asked = m.chats.filter((c) => (c.schema as any).required.includes('decision'));
+  assert.equal(asked.length, 1);
+  return { status: out.pitches![0]!.status, body: d.of('write_pitch_thread')[0]?.body as string, system: asked[0]!.system, sent: `${asked[0]!.system}\n${asked[0]!.messages.map((x) => x.content).join('\n')}` };
+};
+const wordsAtMost = (n: number) => `Your words are a post on the board, in your own voice, at most ${n} characters.`;
+
+test('a feed pitch with a link on an instance with a template ends its post with the source line, and the prompt holds no part of the link', async () => {
+  const p = await pitched(linked());
+  assert.equal(p.body, `Opening.\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(ADDS));
+  for (const part of [SOURCE_URL, 'zz-source-host', 'unique-path-7', 'headline-token']) assert.ok(!p.sent.includes(part), part);
+});
+
+test('where there is no line to make, the body is the words and the prompt promises no link', async () => {
+  const cases: [string, Instance, Record<string, unknown>][] = [
+    ['no template, a good link', linked(undefined, null), {}],
+    ['a link feedLink refuses', linked(), { source_url: 'javascript:alert(1)' }],
+    ['a null link', linked(), { source_url: null }],
+    ['no source_url key', linked(), { source_url: undefined }],
+    ['a day pitch', linked(), { source_kind: 'day' }],
+  ];
+  for (const [name, instance, o] of cases) {
+    const p = await pitched(instance, 'Opening.', feedPitch(o));
+    assert.equal(p.status, 'written', name);
+    assert.equal(p.body, 'Opening.', name);
+    assert.ok(!p.system.includes(ADDS), name);
+  }
+});
+
+test('the prompt states the room the line leaves, words that fill it come through whole, and longer ones are cut above a whole line', async () => {
+  for (const postMaxLength of [500, 100_000]) {
+    const most = Math.min(postMaxLength, CHATTER_WORDS_MOST);
+    const room = most - SOURCE_RESERVE;
+    const exact = `${'a'.repeat(room - 1)}.`;
+    const whole = await pitched(linked(postMaxLength), exact);
+    assert.ok(whole.system.includes(wordsAtMost(room)), `states ${room}`);
+    assert.equal(whole.body, `${exact}\n\n${SOURCE_LINE}`);
+    const cut = await pitched(linked(postMaxLength), 'Short one. '.repeat(400));
+    assert.ok(cut.body.length <= most, `${cut.body.length} of ${most}`);
+    assert.ok(cut.body.endsWith(`.\n\n${SOURCE_LINE}`));
+  }
+});
+
+test('a post too short for the line gets the words alone, and the paid answer is never refused for it', async () => {
+  for (const postMaxLength of [20, SOURCE_RESERVE]) {
+    const p = await pitched(linked(postMaxLength), 'Words. '.repeat(20));
+    assert.equal(p.status, 'written', String(postMaxLength));
+    assert.ok(p.body.length <= postMaxLength && p.body.startsWith('Words.') && !p.body.includes('Source'), p.body);
+    assert.ok(!p.system.includes(ADDS));
+    assert.ok(p.system.includes(wordsAtMost(postMaxLength)));
+  }
+});
+
+test('one character of room is room enough for the line', async () => {
+  const p = await pitched(linked(SOURCE_RESERVE + 1), 'Words.');
+  assert.equal(p.body, `W\n\n${SOURCE_LINE}`);
+  assert.ok(p.system.includes(wordsAtMost(1)));
 });

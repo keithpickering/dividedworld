@@ -161,15 +161,15 @@ describe('the toolbar', () => {
     expect(screen.getByRole('status').textContent).toBe('');
   });
 
-  test('the zone says Internet, and Working Offline after an offline event', () => {
+  test('the zone says Internet zone, and Working Offline after an offline event', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     view();
     const zone = () => document.querySelector('.kb-tb-zone')!.textContent;
-    expect(zone()).toBe('Internet');
+    expect(zone()).toBe('Internet zone');
     act(() => { window.dispatchEvent(new Event('offline')); });
     expect(zone()).toBe('Working Offline');
     act(() => { window.dispatchEvent(new Event('online')); });
-    expect(zone()).toBe('Internet');
+    expect(zone()).toBe('Internet zone');
   });
 
   test('a button the width hides is skipped by the arrows and never the tab stop', () => {

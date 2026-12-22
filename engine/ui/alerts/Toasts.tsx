@@ -197,7 +197,7 @@ export function Toasts({ arrivals, hold, mark, returnFocus }: ToastsProps) {
 
   return (
     <>
-      <div className="kb-visually-hidden" role="status" aria-live="polite" aria-label="New alerts">
+      <div className="kb-visually-hidden kb-toasts-live" role="status" aria-live="polite" aria-label="New alerts">
         {said.map((e) => <p key={e.id}>{e.text}</p>)}
       </div>
       <div ref={column} className="kb-toasts">

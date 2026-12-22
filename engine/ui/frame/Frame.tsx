@@ -15,7 +15,8 @@
  * hand is open and for which post, and the play form, so the HUD's hand and every post's own buttons read
  * one state. It also holds the page's one tip (engine/ui/tips/Tips.tsx), above the HUD and the page both so a spotlight can cut out either.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useIsPresent } from 'motion/react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { signInHref } from '../account/next.ts';
 import { useMotionReduced, useThemeKey } from '../appearance.ts';
 import { useBoot } from '../boot.tsx';
@@ -23,14 +24,15 @@ import { useKayfa } from '../context.tsx';
 import type { BoardSummary } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { Icon, type IconName } from '../board/Icons.tsx';
-import { Link, searchOf, useLocation, useNavigation } from '../router.tsx';
+import { Link, searchOf, useLocation, useNavigate, useNavigation } from '../router.tsx';
 import { Wobble } from '../bbcode/Wobble.tsx';
 import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
-import { TipsProvider } from '../tips/Tips.tsx';
+import { TipsProvider, useTipsStore } from '../tips/Tips.tsx';
 import { restoringOn } from '../glass/back.ts';
 import { BannerToy } from './BannerToy.tsx';
 import { Desktop } from './Desktop.tsx';
+import { Zoom, awayFrom, noteBar } from './Zoom.tsx';
 import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
@@ -39,7 +41,8 @@ import { WindowScrollbar } from './WindowScrollbar.tsx';
 import { documentSource } from './scroll-source.ts';
 import { TitleBar } from './TitleBar.tsx';
 import { useFullScreen } from './fullscreen.ts';
-import { useOpenMenu } from './open-menu.ts';
+import { WindowCtx, useWindow, useWindowStore } from './window.tsx';
+import { isAway } from './window-state.ts';
 import { useWindowActive } from './window-active.ts';
 import { useShownTitle } from '../title.ts';
 import './frame.css';
@@ -52,6 +55,21 @@ import { BoardButton } from '../button/BoardButton.tsx';
  */
 function logoWords(name: string): ReactNode[] {
   return name.split(/(\s+)/u).map((part, i) => (part.trim() === '' ? part : <span key={i} className="kb-logo-word" data-kb-text={part}>{part}</span>));
+}
+
+/**
+ * The tips are held while the window is away (tips/store.ts, `hold`): a spotlight measures its target as the page moves, and a target in a page
+ * that is not laid out is a zero box at the screen's corner. A tip cannot be showing as the window goes away (its modal makes the title bar
+ * inert), so the hold stops only one decided while away, which waits for the next load as one under any hold does. Let go when the window is back.
+ */
+function HoldTipsWhileAway() {
+  const tips = useTipsStore();
+  const away = isAway(useWindow().state);
+  useLayoutEffect(() => {
+    tips.hold('window', away);
+    return () => tips.hold('window', false);
+  }, [tips, away]);
+  return null;
 }
 
 export function Frame({ children }: { readonly children: ReactNode }) {
@@ -76,7 +94,10 @@ export function Frame({ children }: { readonly children: ReactNode }) {
    * keyboard and a screen reader begin there, as after a load. An address with a fragment is the
    * page's to scroll to (a permalink), and a change of query alone is the same page.
    */
-  const { path, query, hash, popped } = useLocation();
+  const { path, query, hash, popped, state: landed } = useLocation();
+  const win = useWindowStore();
+  const { state: windowState, send } = win;
+  const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => {
@@ -96,6 +117,88 @@ export function Frame({ children }: { readonly children: ReactNode }) {
     if (there && there !== main.current && main.current?.contains(there)) return;
     main.current?.focus({ preventScroll: true });
   }, [path]);
+
+  /*
+   * The window's state follows the moves (window-state.ts): every landed move after the first page sends `moved`, and it closes the window exactly
+   * when it is the move Close made (its entry's state is `{ closes: true }`) and not a Back or Forward onto that entry. A query's change counts as a
+   * move too, so Close from an Index with a query lands. It is told when the move lands, so a move a guard holds closes nothing.
+   */
+  const movedFirst = useRef(true);
+  const movedWhileAway = useRef(false);
+  const addressKey = `${path}?${query.toString()}`;
+  /*
+   * A layout effect: the router puts a Back's scroll back in a layout effect of its own, which runs after this child's, and the window must be open
+   * (the root's attribute gone, which `send` does at once) and the page laid out by then, or the browser clamps that scroll to the top.
+   */
+  useLayoutEffect(() => {
+    if (movedFirst.current) { movedFirst.current = false; return; }
+    const closes = !popped && typeof landed === 'object' && landed !== null && Object.keys(landed).length === 1 && (landed as { closes?: unknown }).closes === true;
+    if (windowState !== 'open') movedWhileAway.current = true;
+    send({ type: 'moved', closes });
+  }, [addressKey]);
+
+  /*
+   * A frame held for the glass's exit (web/src/App.tsx, Leaving) and then present again is the same element, not a fresh frame, and the router it
+   * read while held is the one it reads now, so no move reaches it: the window it was left in would stay away over a board the player came back to.
+   * A return from the glass shows the window open, as a fresh mount does.
+   */
+  const present = useIsPresent();
+  const wasPresent = useRef(present);
+  useLayoutEffect(() => {
+    const was = wasPresent.current;
+    wasPresent.current = present;
+    if (present && !was) { movedWhileAway.current = true; send({ type: 'open' }); }
+  }, [present]);
+
+  /* The caption button last pressed, which the window's return puts focus back on; the scroll the window had when it was minimized. */
+  const lastCaption = useRef<'Minimize' | 'Close'>('Minimize');
+  const keptScroll = useRef(0);
+  const wasWindow = useRef(windowState);
+  /*
+   * The return from minimized with no move between puts the scroll back before paint, after the page is laid out again (window.tsx sets the root's
+   * attribute in a layout effect declared earlier, so it is gone by now). A return by a move is the move's to scroll, and a closed window keeps nothing.
+   */
+  useLayoutEffect(() => {
+    const was = wasWindow.current;
+    wasWindow.current = windowState;
+    if (was === 'open' && windowState !== 'open') movedWhileAway.current = false;
+    if (windowState === 'open' && was === 'minimized' && !movedWhileAway.current) globalThis.scrollTo?.(0, keptScroll.current);
+  }, [windowState]);
+  /* Back from the item or the icon, focus returns to the caption button that was pressed; a move's own focus (the page) and a card's (the hand) are left. */
+  const returned = useRef(windowState);
+  useEffect(() => {
+    const was = returned.current;
+    returned.current = windowState;
+    if (windowState !== 'open' || was === 'open') return;
+    const moved = movedWhileAway.current;
+    movedWhileAway.current = false;
+    if (moved || (document.activeElement && document.activeElement !== document.body)) return;
+    document.querySelector<HTMLElement>(`.kb-titlebar [aria-label="${lastCaption.current}"]`)?.focus({ preventScroll: true });
+  }, [windowState]);
+  /*
+   * The title bar's box is read while the window is open, so the zoom back has where the bar will be laid out (Zoom.tsx `barPlace`); a resize reads it again.
+   * Minimize takes the window away at once and the caption zooms to the item after, which the desktop lays out (Desktop.tsx); Close does not zoom.
+   */
+  const readBar = () => { const bar = document.querySelector('.kb-titlebar'); if (bar) noteBar(bar.getBoundingClientRect()); };
+  useEffect(() => {
+    if (windowState !== 'open') return;
+    readBar();
+    window.addEventListener('resize', readBar);
+    return () => window.removeEventListener('resize', readBar);
+  }, [windowState]);
+  const minimize = () => {
+    lastCaption.current = 'Minimize';
+    keptScroll.current = globalThis.scrollY;
+    const bar = document.querySelector('.kb-titlebar');
+    if (bar) { const rect = bar.getBoundingClientRect(); noteBar(rect); awayFrom(rect); }
+    win.send({ type: 'minimize' });
+  };
+  /* Close asks the router for the Index, through its guard as every move is; the window closes when the move lands. On the Index itself there is no move to wait for. */
+  const close = () => {
+    lastCaption.current = 'Close';
+    if (path === '/' && query.toString() === '') send({ type: 'moved', closes: true });
+    else navigate('/', { state: { closes: true } });
+  };
 
   /*
    * The boards come from boot, which the first load read once for the frame and the HUD; a session that changed after boot (a sign-in on
@@ -127,28 +230,30 @@ export function Frame({ children }: { readonly children: ReactNode }) {
    */
   const onSearch = path === '/search';
   const box = session.signedIn && !onSearch;
-  /* The window's title bar (TitleBar.tsx): the page's title, in front unless the window has lost focus or a modal is open. Maximize is Full Screen (it moved from the toolbar); Close is the HUD's Menu, drawn only where the HUD's Menu is (signed in). It has no Minimize. */
+  /* The window's title bar (TitleBar.tsx): the page's title, in front unless the window has lost focus or a modal is open. Maximize is Full Screen (it moved from the toolbar). Minimize and Close are the window's own (window.tsx): Minimize takes the page to the taskbar item and Close takes it to the desktop, at the Index; the HUD's Menu is the pause menu's, not Close's. All three are drawn signed out too. */
   const title = useShownTitle();
   const active = useWindowActive();
   const fullScreen = useFullScreen();
-  const { open: openMenu } = useOpenMenu();
   /* The window's drawn scrollbar reads the document's scroll (WindowScrollbar.tsx); it is drawn only while the board is windowed. */
   const scroll = useMemo(() => documentSource(), []);
 
   return (
+    <WindowCtx.Provider value={win}>
     <TipsProvider>
+      <HoldTipsWhileAway />
       {/* The open thread is read by the play form (a board card is played in a thread on its board, defaulting to this one), which PlayProvider draws: so the thread is provided outside it. */}
       <OpenThreadProvider>
         <PlayProvider>
         <GlassHostCtx.Provider value={host}>
         {/* The glass's haze behind the board's window, drawn only while windowed (Desktop.tsx). A sibling before the frame, so it is under the frame's own ground by tree order (frame.css). */}
         <Desktop />
+        <Zoom />
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           {/* The window's ground (frame.css, .kb-frame-ground), first: at z -1 in the page's own stacking order, so every layer inside the frame at the same z,
               the page's landed glitter and the posts paint over it by tree order. An element, since axe cannot read a pseudo-element's background and reports every
               text over one as unreadable. It is hidden from the tree and takes no press. */}
           <div className="kb-frame-ground" aria-hidden="true" />
-          <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onClose={session.signedIn ? openMenu : undefined} />
+          <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onMinimize={minimize} onClose={close} />
           <Toolbar />
           {/* Outside every jolted part, so a jolt never shakes the bar the reader holds. */}
           <WindowScrollbar source={scroll} />
@@ -214,10 +319,13 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           {/* The glass's violet laid toward the window's edges (frame.css); it is paint, so it is out of the reading order. */}
           <div className="kb-vignette" aria-hidden="true" />
           <Hud />
+          {/* Says in plain words what the title bar's Minimize and Close did, since the page they were on is no longer laid out. */}
+          <div className="kb-window-status kb-visually-hidden" role="status">{windowState === 'minimized' ? 'Window minimized.' : windowState === 'closed' ? 'Window closed.' : ''}</div>
         </div>
         </GlassHostCtx.Provider>
         </PlayProvider>
       </OpenThreadProvider>
     </TipsProvider>
+    </WindowCtx.Provider>
   );
 }

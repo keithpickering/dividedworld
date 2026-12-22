@@ -367,8 +367,9 @@ button.kb-postcard {
  * multiplied over them, so the clouds take the colors and the field between them stays dark (the card template design's
  * amendment of 2026-11-07, drawn on the booster packs' boards). The noise's only literals are inside url().
  * A post's face-down mark (Marks.tsx) is the face-down card itself: its whole tile is filled with this same cloud by these same
- * rules, on an element of its own under its border (`.kb-mark-cloud`, marks.css), never a copy (the amendment of 2026-11-07, "The mark's back"). */
+ * rules, on an element of its own under its border (`.kb-mark-cloud`, marks.css), never a copy (the amendment of 2026-11-07, "The mark's back"). The Lens's tab of a live back wears the same cloud (lens.css). */
 .kb-mark[data-kb-back='down'],
+.kb-lens-tab[data-kb-back='down'],
 .kb-postcard-back {
   --kb-back-tint: linear-gradient(160deg, var(--kb-glass-violet) 0%, var(--kb-glass-neon) 45%, var(--kb-glass-violet) 72%, var(--kb-glass-salty) 100%);
   --kb-back-glow: var(--kb-glass-neon);
@@ -379,6 +380,7 @@ button.kb-postcard {
 }
 
 .kb-mark[data-kb-back='down'] > .kb-mark-cloud,
+.kb-lens-tab[data-kb-back='down'] > .kb-mark-cloud,
 .kb-postcard-back .kb-postcard-canvas {
   background-image:
     var(--kb-back-tint),

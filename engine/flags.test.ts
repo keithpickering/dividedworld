@@ -14,6 +14,8 @@ test('a registry is frozen, so no caller can add a flag or light one past the fa
   assert.equal(r.lit('a', 'deployed'), false);
 });
 
-test('the engine\'s registry is empty until a plan names a flag', () => {
+test('the engine\'s registry holds the flags its plans name, each dark where deployed', () => {
   assert.deepEqual([...engineFlags.names], []);
+  assert.throws(() => engineFlags.planOf('moment-plate' as never), /not in this registry/);
+  assert.throws(() => engineFlags.planOf('window-toy' as never), /not in this registry/);
 });

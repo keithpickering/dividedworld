@@ -5,132 +5,25 @@ import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { AccountListener, Boot, Character, KayfaApi, MyCharacter } from '../data/api.ts';
+import type { Boot, KayfaApi } from '../data/api.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
-import { BootProvider } from '../boot.tsx';
 import { seededChance } from '../chance.ts';
 import { PlayerProvider, hudKey, usePlayer } from '../player.tsx';
 import { RouterProvider, useRouterInternals } from '../router.tsx';
 import { Routes } from '../routes.tsx';
 import { buildWorld, renderIn, testGlass } from '../test-world.tsx';
-import { boardPlace, forgetBoard, keepBoardPlace } from '../glass/back.ts';
+import { boardPlace, forgetBoard } from '../glass/back.ts';
 import { boardSwitch } from '../glass/board.ts';
 import { Link, useLocation } from '../router.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { tokensOf } from '../contrast.ts';
 import { Frame } from './Frame.tsx';
-import { PageTitle } from '../title.ts';
 import { LoadedThread } from '../loaded.tsx';
-import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
-import type { JobRow } from '../../rules/jobs.ts';
+import { alerts, drawn, here, hud, mine, pub, resetFrame, restoreFrame, settledAt, setup, width } from './test-frame.tsx';
 
-const mine = (id: string, name: string, cls = 'heel'): MyCharacter => ({
-  id, name, pronouns: ENGINE_DEFAULT_PRONOUNS, class: cls, classSince: '2026-10-01T00:00:00Z', classShownAt: null, classDueAt: null, turnOpensAt: null, debutedAt: '2026-10-01T00:00:00Z',
-  retiredAt: null, pendingTurn: null, presenceHidden: false,
-});
-const pub = (id: string, name: string): Character => ({
-  id, name, title: '', signature: '', avatarSquare: `data:image/webp;base64,${id}`, avatarPortrait: null, squareFrame: null, portraitFrame: null, portraitTallness: null, outfit: [], trophies: [], pipStyle: 'default', pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-10-01', group: 'members',
-});
-
-/* The glass routes as the app names them (web/src/App.tsx): the router's moves into them keep the board's place. */
-const GLASS = new Set(['/alerts', '/characters', '/characters/new', '/characters/edit', '/invites', '/settings', '/sign-in', '/register', '/log', '/log/settlement']);
-const isGlass = (path: string) => GLASS.has(path);
-
-/* What the backend says of the player's alerts: the count, and the channel the player's account hears (the test sends on it). */
-const alerts: { unread: number; account: AccountListener | null; subscribed: number; reads: number } = { unread: 0, account: null, subscribed: 0, reads: 0 };
-
-/** What `job_status` reads in these tests: every job's run just now (running) unless a test sets `settleLastOk` to an old time (stopped). */
-let settleLastOk: string | null = null;
-const jobRows = (): JobRow[] => {
-  const now = new Date().toISOString();
-  return [{ job: 'kayfabb-settle', schedule: '* * * * *', active: true, firstSeen: now, lastOkAt: settleLastOk ?? now, grace: null }];
-};
-
-const accountListeners = new Set<AccountListener>();
-
-function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600, boot: Boot | null = null) {
-  const api = {
-    now: () => Date.now(),
-    session: async () => ({ signedIn, account: signedIn ? 'acc' : null }),
-    onSession: () => () => {},
-    myCharacters: async () => { if (characters === 'fails') throw new Error('down'); return characters; },
-    wallet: async () => ({ balance, cap: 600 }),
-    myCards: async () => [{ card: 'whoops', held: 2 }, { card: 'stick-around', held: 1 }],
-    estimate: async () => ({ entries: [{ character: 'a', reason: 'face.cheered', amount: 85 }], lines: [], asOf: null, freshAfter: null }),
-    characters: vi.fn(async (ids: readonly string[]) => ids.map((id) => face(id))),
-    boards: async () => {
-      if (!signedIn) throw new Error('reads answer only for a session');
-      return [{ id: 'g', slug: 'general', name: 'General' }, { id: 's', slug: 'announcements', name: 'The System' }];
-    },
-    nextSettlementAt: async () => '2026-10-31T08:17:00Z',
-    jobStatus: async () => jobRows(),
-    /* The frame holds the page's tips (engine/ui/tips/Tips.tsx), which read the account's state; these have them off. */
-    preferences: async () => ({ tips: 'off', tipsSeen: [] }),
-    alertsUnread: async () => { alerts.reads += 1; return alerts.unread; },
-    /* The real client shares one channel per topic (web/src/data/supabase.ts's join), so the HUD's alerts and the player's own `self` listener hear
-       one `account:<id>` channel: a channel is counted when its first listener joins, and `alerts.account` calls every listener. */
-    subscribeAccount: (l: AccountListener) => {
-      accountListeners.add(l);
-      if (accountListeners.size === 1) alerts.subscribed += 1;
-      alerts.account = { onAlert: (a) => accountListeners.forEach((x) => x.onAlert?.(a)), onSelf: () => accountListeners.forEach((x) => x.onSelf?.()) };
-      return () => { accountListeners.delete(l); if (accountListeners.size === 0) alerts.account = null; };
-    },
-    subscribeReach: () => () => {},
-    actsById: async () => [],
-    thread: async () => null,
-    suggest: vi.fn(async () => ({
-      threads: [{ id: 't-1', title: 'Wario Ware tier list', board: 'g', boardName: 'General' }],
-      characters: [{ id: 'c-9', name: 'Waribob' }],
-      boards: [{ id: 'g', slug: 'general', name: 'General' }],
-    })),
-  } as unknown as KayfaApi;
-  const kayfa = {
-    api,
-    instance: {
-      /* Rules enough for the hand to price and draw each card (engine/ui/cards/faces.ts). */
-      cards: [
-        { key: 'whoops', name: 'Whoops!', alignment: 'salty', rarity: 'common', playPrice: () => 0 },
-        { key: 'stick-around', name: 'Stick Around', alignment: 'sweet', rarity: 'common', playPrice: () => 0 },
-      ],
-      settings: { economy: { 'whoops.price': 100, 'stick.price': 100 } },
-      classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
-    },
-    ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game, played in masks.' } } },
-    settings: { walletCap: settingsCap, registrationMode },
-  } as unknown as Kayfa;
-  const view = render(
-    <RouterProvider onMove={keepBoardPlace(isGlass)}>
-      <KayfaProvider value={kayfa}>
-        <PlayerProvider api={api}>
-          <BootProvider boot={boot}><Frame>{page}</Frame></BootProvider>
-        </PlayerProvider>
-      </KayfaProvider>
-    </RouterProvider>,
-  );
-  return { api, unmount: view.unmount };
-}
-
-const here = () => window.location.pathname + window.location.search + window.location.hash;
-const hud = () => screen.findByRole('region', { name: 'Game HUD' });
-
-/** A window this wide, as matchMedia answers it (jsdom has none). */
-function width(px: number) {
-  vi.stubGlobal('matchMedia', (q: string) => {
-    const m = /\((min|max)-width:\s*([\d.]+)px\)/.exec(q);
-    const matches = m ? (m[1] === 'min' ? px >= Number(m[2]) : px <= Number(m[2])) : false;
-    return { matches, media: q, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList;
-  });
-  vi.stubGlobal('innerWidth', px);
-  Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, get: () => px });
-}
-
-/* These tests look at the page the moment the hand drawer closes (it stays mounted and plays its exit imperatively, glass/play.ts), as under Off; its exit at full motion is the one test that sets it. */
-beforeEach(() => { accountListeners.clear(); settleLastOk = null; document.documentElement.setAttribute('data-kb-motion', 'reduce'); alerts.unread = 0; alerts.account = null; alerts.subscribed = 0; alerts.reads = 0; localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/'); });
-afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete (document.documentElement as { clientWidth?: number }).clientWidth; });
-
-/** The frame's children a reader meets, in order: the window's ground (aria-hidden, drawn under them all) is none of them. */
-const drawn = (): Element[] => [...document.querySelector('.kb-frame')!.children].filter((c) => !c.classList.contains('kb-frame-ground'));
+beforeEach(resetFrame);
+afterEach(restoreFrame);
 
 describe('the counterfeit quote\'s filter', () => {
   test('is drawn once by the frame, hidden from the reading order, for every post on the page to use', () => {
@@ -235,10 +128,13 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(decl(at('.kb-hud-aura'), 'grid-row')).toBe('1');
     expect(decl(at('.kb-hud-aura'), 'grid-column')).toBe('1 / -1');
     expect(decl(at('.kb-hud-aura'), 'justify-self')).toBe('center');
-    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    /* The bell, Menu and Hand are the buttons' cluster's (`.kb-hud-side`, issue #2018), in its one row; the cluster is in the bar's controls row. */
+    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-side']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in the cluster's row`).toBe('1');
     expect(decl(at('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 1)');
     expect(decl(at('.kb-hud-orbs-note'), 'grid-column')).toBe('1 / -1');
-    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} one row lower at larger text`).toBe('var(--kb-hud-buttons-row, 3)');
+    expect(decl(big('.kb-hud-side'), 'grid-row'), 'the buttons\' cluster one row lower at larger text').toBe('var(--kb-hud-buttons-row, 3)');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} keeps the cluster's row at larger text`).toBeUndefined();
     expect(decl(big('.kb-hud-swap'), 'grid-row')).toBeUndefined();
     expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 2)');
     expect(big('.kb-hud-aura')).toEqual([]);
@@ -301,6 +197,8 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(toolbar).toMatch(/\.kb-tb\s*\{[^}]*height:\s*1\.875rem/u);
     expect(toolbar).not.toMatch(/height:\s*var\(--kb-toolbar-height/u);
     expect(css('engine/ui/frame/titlebar.css').replace(/\/\*[\s\S]*?\*\//gu, '')).not.toMatch(/--kb-titlebar-height:\s*1\.125rem/u);
+    /* On a phone the bar is 1.25rem (20px) and the toolbar's own height is unchanged. */
+    expect(/@media \(max-width: 560px\) \{[^@]*?:root:has\(\.kb-tb\)\s*\{[^}]*\}\s*:root:has\(\.kb-tb\)\s*\{([^}]*)\}/u.exec(frame.replace(/\/\*[\s\S]*?\*\//gu, ''))?.[1]).toMatch(/--kb-titlebar-height:\s*1\.25rem/u);
     expect(zOf(frame, '.kb-titlebar')).toBe(tb());
   });
 
@@ -723,7 +621,7 @@ describe('the HUD: the glass, docked at the bottom', () => {
     await within(running).findByText('Next settle');
     expect(within(running).queryByRole('note')).toBeNull();
     cleanup();
-    settleLastOk = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    settledAt(new Date(Date.now() - 3 * 3_600_000).toISOString());
     setup();
     const note = await within(await hud()).findByRole('note');
     expect(note).toHaveTextContent(/^Settlement is late: it was due at .+ and has not run\. Nothing is lost: every missed window settles when it runs\. The admins can see this\.$/u);
@@ -941,11 +839,13 @@ describe('the hand', () => {
     setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Hand, 3 postcards' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: 'Stick Around, Sweet, Cast, common postcard' }));
-    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Stick Around is armed. Press Play Stick Around on a post, the dashed + mark beside its date, to play it there, or Esc to put it back.');
+    expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('Stick Around is armed. Press Play Stick Around on a post, the dashed + mark beside its date, to play it there, or press the armed card or Esc to put it back.');
     /* Arming put the hand away (the Main board's modal); the button keeps its words, and the armed card stands over it as the peek. */
     expect(screen.getByRole('button', { name: 'Hand, 3 postcards' })).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelector('.kb-hand-peek')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: /^Armed/u })).toBeNull();
+    /* The only button named Armed is the peek's: the hand button is not renamed. */
+    expect(screen.getAllByRole('button', { name: 'Armed · Stick Around, press to put it back' })).toHaveLength(1);
+    expect(document.querySelector('.kb-hand-peek')!.contains(screen.getByRole('button', { name: 'Armed · Stick Around, press to put it back' }))).toBe(true);
   });
   test('Close the hand closes it', async () => {
     width(390);
@@ -1695,93 +1595,5 @@ describe('the HUD opens the Reveal, and says when a class is public', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/characters'));
     expect((window.history.state as { state: unknown }).state).toEqual({ thread: { id: w.thread, title: 'The tea thread', board: await generalId(w) } });
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-});
-
-describe('the title bar: the frame wears it', () => {
-  const group = () => screen.getByRole('group', { name: 'Window' });
-
-  test('is drawn first, with the document\'s title in it', () => {
-    setup(true, undefined, <PageTitle page="General" />);
-    const bar = document.querySelector('.kb-titlebar')!;
-    expect(bar).toBe(drawn()[0]);
-    expect(bar).toHaveTextContent('General - Divided World');
-    expect(document.title).toBe('General - Divided World');
-  });
-
-  test('signed in, its Window group holds Close, and pressing Close opens My characters keeping the board\'s place', async () => {
-    window.history.replaceState(null, '', '/b/general?page=2');
-    setup();
-    await hud();
-    await userEvent.click(await within(group()).findByRole('button', { name: 'Close' }));
-    expect(here()).toBe('/characters');
-    expect(boardPlace()).toMatchObject({ href: '/b/general?page=2' });
-  });
-
-  test('signed out, there is no Close (nor a Menu to stand for)', async () => {
-    setup(false);
-    await hud();
-    expect(within(group()).queryByRole('button', { name: 'Close' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
-  });
-
-  test('draws Minimize, disabled, since there is no window to minimize', () => {
-    setup();
-    expect(within(group()).getByRole('button', { name: 'Minimize' })).toHaveAttribute('aria-disabled', 'true');
-  });
-
-  test('the toolbar has no Full Screen button, wherever full screen is supported', () => {
-    Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
-    setup();
-    expect(within(screen.getByRole('toolbar', { name: 'Browser' })).queryByRole('button', { name: /Full Screen/u })).toBeNull();
-    Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
-  });
-
-  describe('Maximize', () => {
-    let element: Element | null = null;
-    const request = vi.fn(async () => {});
-    const exit = vi.fn(async () => {});
-    const change = (to: Element | null) => act(() => { element = to; document.dispatchEvent(new Event('fullscreenchange')); });
-    beforeEach(() => {
-      element = null;
-      request.mockClear(); exit.mockClear();
-      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
-      Object.defineProperty(document, 'fullscreenElement', { get: () => element, configurable: true });
-      Object.defineProperty(document.documentElement, 'requestFullscreen', { value: request, configurable: true });
-      Object.defineProperty(document, 'exitFullscreen', { value: exit, configurable: true });
-    });
-    afterEach(() => { Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }); });
-
-    test('is not drawn where full screen is unsupported', () => {
-      Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
-      setup();
-      expect(within(group()).queryByRole('button', { name: /Maximize|Restore/u })).toBeNull();
-    });
-
-    test('sits between Minimize and Close, requests full screen, and becomes Restore, which exits', async () => {
-      setup();
-      await hud();
-      await within(group()).findByRole('button', { name: 'Close' });
-      const names = Array.from(group().querySelectorAll('button')).map((b) => b.getAttribute('aria-label'));
-      expect(names).toEqual(['Minimize', 'Maximize', 'Close']);
-      fireEvent.click(within(group()).getByRole('button', { name: 'Maximize' }));
-      await act(async () => { await Promise.resolve(); });
-      expect(request).toHaveBeenCalledTimes(1);
-      change(document.documentElement);
-      fireEvent.click(within(group()).getByRole('button', { name: 'Restore' }));
-      await act(async () => { await Promise.resolve(); });
-      expect(exit).toHaveBeenCalledTimes(1);
-      change(null);
-      expect(within(group()).getByRole('button', { name: 'Maximize' })).toBeInTheDocument();
-    });
-  });
-
-  test('is drawn in the inactive gray while the window has no focus', () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    setup();
-    const bar = document.querySelector('.kb-titlebar')!;
-    expect(bar).toHaveAttribute('data-kb-active', 'true');
-    act(() => { vi.spyOn(document, 'hasFocus').mockReturnValue(false); window.dispatchEvent(new Event('blur')); });
-    expect(bar).toHaveAttribute('data-kb-active', 'false');
   });
 });

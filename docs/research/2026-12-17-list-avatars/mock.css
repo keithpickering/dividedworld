@@ -1,0 +1,50 @@
+/* The list-avatar mockups' sheet (mock.cjs): the glass Avatar's sizes and edges as the Lens already draws them (lens.css), laid beside names. */
+
+.mock-face { flex: none; }
+.mock-face .kb-avatar-none { font-size: var(--kb-glass-type-label-size); }
+
+/* A: inline. The Lens's draw-row face (1.75rem, the edge's weight), before the name; the row keeps its height. */
+.kb-rankings-name:has(.mock-face--inline) { white-space: nowrap; }
+.mock-face--inline {
+  display: inline-block; vertical-align: middle;
+  width: 1.75rem; height: 1.75rem; margin-inline-end: 0.6rem;
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
+}
+[data-kb-own] .mock-face--inline, [data-kb-own] .mock-face--column { border-color: var(--kb-glass-neon); }
+tr:not([data-kb-own]) .mock-face--inline, tr:not([data-kb-own]) .mock-face--column { border-color: var(--kb-glass-text-2); }
+
+/* B: column. The Lens's play-row face (2.75rem, the frame's weight); the row grows to hold it. */
+.mock-face--column {
+  display: inline-block; vertical-align: middle;
+  width: 2.75rem; height: 2.75rem; margin-inline-end: 0.85rem;
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
+}
+.kb-rankings-name:has(.mock-face--column) { white-space: nowrap; }
+
+/* C: the News podium. A large face holds the card's left; place, name and standing stack beside it. */
+.mock-podium {
+  display: grid !important; grid-template-columns: 4.5rem 1fr; column-gap: 1rem; align-items: start;
+}
+.mock-podium > :not(.mock-face--podium, .kb-glass-pane-face, .kb-glass-pane-edge) { grid-column: 2; }
+.mock-face--podium {
+  grid-row: 1 / span 4; width: 4.5rem; height: 4.5rem;
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
+}
+.mock-face--podium .kb-avatar-none { font-size: 2rem; }
+.mock-face--news {
+  display: inline-block; vertical-align: middle; width: 1.5rem; height: 1.5rem; margin-inline-end: 0.4rem;
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
+}
+
+/* D: Alerts. The character tag carries its face at its start, inside the tag's own edge. */
+.kb-alerts-who:has(.mock-face--tag) { display: inline-flex; align-items: center; gap: 0.45rem; padding-inline-start: 0.2rem; }
+.mock-face--tag { width: 1.35rem; height: 1.35rem; }
+
+/* E: admin Trophies, Recent awards' To. */
+.mock-to { white-space: nowrap; }
+.mock-face--cell {
+  display: inline-block; vertical-align: middle; width: 1.5rem; height: 1.5rem; margin-inline-end: 0.4rem;
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
+}
+
+.mock-nowrap { white-space: nowrap; }

@@ -244,10 +244,10 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
       const key = [a.top, a.left, a.right, a.bottom, b.offsetWidth, b.scrollHeight, sheet, low, viewport[0], viewport[1], hudTopOf(viewport[1]!)].join(',');
       if (key === lastKey) return;
       lastKey = key;
-      /* Unplaced for the measuring, what scrolls inside the box (the box, the Lens's body) is as tall as its content and cannot be scrolled, so where each was scrolled to is put back after. */
-      const scrolled = [b, ...b.querySelectorAll<HTMLElement>('*')].filter((el) => el.scrollTop > 0).map((el) => [el, el.scrollTop] as const);
+      /* Unplaced for the measuring, what scrolls inside the box (the box, the Lens's body down, its tab row across) is as tall and as wide as its content and cannot be scrolled, so where each was scrolled to, down and across, is put back after. */
+      const scrolled = [b, ...b.querySelectorAll<HTMLElement>('*')].filter((el) => el.scrollTop > 0 || el.scrollLeft > 0).map((el) => [el, el.scrollTop, el.scrollLeft] as const);
       const placed = placeFloat(w, b, target, sheet, latest.current.keep?.() ?? null, low);
-      for (const [el, top] of scrolled) el.scrollTop = top;
+      for (const [el, top, left] of scrolled) { el.scrollTop = top; el.scrollLeft = left; }
       /* The page gives up the room, and where that moved the post (a narrower column is a taller one) it is brought back into the window. */
       publishRoom(placed);
       const room = `${placed.room.right},${placed.room.bottom}`;

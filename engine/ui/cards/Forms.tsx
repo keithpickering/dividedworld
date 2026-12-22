@@ -1,5 +1,5 @@
 /**
- * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): each one tab of the Lens's glass panel, opened from
+ * The report form and the appeal form (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/03-report.png): each the one view of the Lens's glass panel (its name the bar's heading, no tabs), opened from
  * "Report" in a post's foot links and from "Appeal" in a filed visit's tab (Post.tsx, Visit.tsx's `AppealCtx`).
  *
  * The words are the glass's own, plain and true, out of character: who judges, what the verdicts are, what it costs and what comes back. What the Mod says in answer is quoted as
@@ -38,8 +38,8 @@ export type LensForm =
   | { readonly kind: typeof REPORT_KIND; readonly post: Id; readonly seq: number }
   | { readonly kind: typeof APPEAL_KIND; readonly infraction: Id; readonly visit: Visit | undefined };
 
-/** The tab's name. */
-export const formTabName = (f: LensForm): string => (f.kind === REPORT_KIND ? `Report post #${f.seq}` : 'Appeal');
+/** The form's name: the heading the panel's bar holds while it is open on the form. */
+export const formName = (f: LensForm): string => (f.kind === REPORT_KIND ? `Report post #${f.seq}` : 'Appeal');
 
 const REASON_MAX = 280;
 const PLEA_MAX = 1000;

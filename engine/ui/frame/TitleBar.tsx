@@ -3,13 +3,15 @@
  * drawn from props alone, so the frame and plan 2's windows draw the same component. At the left the document's own icon
  * (read once, on mount, from `link[rel~="icon"]`), then the title in an `aria-hidden` span (the browser's tab and a screen
  * reader already say it), then the caption buttons: Minimize (drawn, and `aria-disabled` while there is no `onMinimize`),
- * Maximize or Restore (not drawn while `canMaximize` is false) and Close (not drawn without `onClose`). A double click on
- * the bar outside the buttons does what Maximize does, when it is drawn.
+ * Maximize or Restore (always drawn, and `aria-disabled` while `canMaximize` is false, as Minimize is) and Close (not drawn
+ * without `onClose`). The three buttons touch. A double click on the bar outside the buttons does what Maximize does, when
+ * it is usable.
  *
  * The buttons are one `role="group"` named Window with one tab stop, moved by Left, Right, Home and End over the buttons
  * that are not disabled, as Toolbar.tsx's group is.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useFavicon } from './favicon.ts';
 import './titlebar.css';
 
 export type TitleBarProps = {
@@ -26,24 +28,15 @@ export type TitleBarProps = {
 
 const svg = (children: ReactNode) => <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">{children}</svg>;
 
-/* Black glyphs on a 16-unit grid: a bar on the floor, one box, two boxes, a cross. */
+/* Black glyphs on a 16-unit grid: a bar on the floor, one box, two outlined windows (the back one showing above and right of the front), a cross. */
 const GLYPH = {
   minimize: svg(<path d="M4 11h6v2H4z" fill="currentColor" />),
   maximize: svg(<path d="M3 2h10v10H3zm1 2v7h8V4z" fill="currentColor" fillRule="evenodd" />),
-  restore: svg(<path d="M6 1h8v8h-2V8H8V6H6zm1 1v1h6v5h-1V2zM2 5h8v8H2zm1 2v5h6V7z" fill="currentColor" fillRule="evenodd" />),
+  restore: svg(<path d="M5 1h8v7h-2V7h1V3H6v2H5zM2 5h8v7H2zm1 2v4h6V7z" fill="currentColor" fillRule="evenodd" />),
   close: svg(<path d="M3 3h2l3 3 3-3h2v1l-3 3 3 3v1h-2L8 8l-3 3H3v-1l3-3-3-3z" fill="currentColor" />),
 };
 
 const usable = (b: HTMLButtonElement) => b.getAttribute('aria-disabled') !== 'true' && !b.disabled;
-
-/* The site's icon as the document gives it: read once, on mount. */
-function useFavicon(): string | null {
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => {
-    setHref(document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.getAttribute('href') ?? null);
-  }, []);
-  return href;
-}
 
 export function TitleBar({ title, active, onMaximize, maximized = false, canMaximize = false, onClose, onMinimize }: TitleBarProps) {
   const icon = useFavicon();
@@ -84,13 +77,12 @@ export function TitleBar({ title, active, onMaximize, maximized = false, canMaxi
         <button className="kb-titlebar-btn" type="button" aria-label="Minimize" aria-disabled={onMinimize ? undefined : 'true'} onClick={() => onMinimize?.()}>
           {GLYPH.minimize}
         </button>
-        {canMaximize && (
-          <button className="kb-titlebar-btn" type="button" aria-label={maximized ? 'Restore' : 'Maximize'} onClick={() => onMaximize?.()}>
-            {maximized ? GLYPH.restore : GLYPH.maximize}
-          </button>
-        )}
+        <button className="kb-titlebar-btn" type="button" aria-label={maximized ? 'Restore' : 'Maximize'} aria-disabled={canMaximize ? undefined : 'true'}
+          onClick={() => { if (canMaximize) onMaximize?.(); }}>
+          {maximized ? GLYPH.restore : GLYPH.maximize}
+        </button>
         {onClose && (
-          <button className="kb-titlebar-btn kb-titlebar-close" type="button" aria-label="Close" onClick={onClose}>
+          <button className="kb-titlebar-btn" type="button" aria-label="Close" onClick={onClose}>
             {GLYPH.close}
           </button>
         )}

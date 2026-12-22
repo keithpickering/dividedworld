@@ -33,7 +33,7 @@ import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPron
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { calendarDay, type CalendarEntry } from '../../../engine/system/calendar.ts';
-import { feedTitles } from '../../../engine/system/feed.ts';
+import { feedItems, type FeedItem } from '../../../engine/system/feed.ts';
 import { stockLinesOf } from '../../../engine/system/stock.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import {
@@ -421,7 +421,7 @@ export async function runMeeting(
       posting.push({ key: p.key, name: p.name, pronouns: personaSet(p.pronouns), office: offices[p.key]!, temperament: p.temperament, day, mood, word: answers[p.key] ?? null });
     }
 
-    const { titles, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
+    const { titles, links, skipped } = await readFeeds(tuned.system.feeds, fetchFeed);
     const notes = skipped.map((f) => `The feed "${f.name}" could not be read today (${f.why}).`);
 
     // The pitch (the staff pitches plan, Task 5): the room left in the week and the boards a pitch may name. A database error in either read costs the meeting its pitch only; a transport failure is thrown, as everywhere here.
@@ -663,11 +663,15 @@ export async function runMeeting(
           why: m.why,
           // The post the move lands with (null: the speaker's stock line stands in; the SQL write takes either).
           line: m.line,
+          // Where the move lands (the move places design): a thread the meeting was shown; none (the staff board) leaves the key out.
+          ...(m.place !== null ? { place: m.place } : {}),
         })),
         // The bundles: a beat's (authored: named by its beat, at no cost, played with the bundle) and the Boss's own (at one move a part). Parts are in dependency order; a role names an earlier part.
         bundles: repaired.bundles.map((b) => ({
           name: b.name,
           beat: b.beat,
+          // Where the bundle lands (the move places design): on the bundle, never on a part; none leaves the key out.
+          ...(b.place !== null ? { place: b.place } : {}),
           parts: b.parts.map((p) => ({
             role: p.role,
             kind: p.kind,
@@ -694,9 +698,10 @@ export async function runMeeting(
         // The talking points: one line for each persona that posts, kept by the database beside the orders, in the same transaction.
         points: repaired.points.map((p) => ({ staff: p.staff, line: p.line })),
         // The rulings on the requests that were shown: the database rules each once, queues a fulfill's move under this meeting and charges the bank for it.
-        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: r.move } : {}) })) } : {}),
+        // A fulfill's place rides inside its move (the move places design): the repair made "here" the request's thread, and none leaves the key out.
+        ...(requests.length ? { requests: requests.map((r) => ({ id: r.id, ruling: r.ruling, line: r.line, ...(r.move ? { move: { ...r.move, ...(r.place !== null ? { place: r.place } : {}) } } : {}) })) } : {}),
         // The pitch, with its source as the item showed it (a feed title, or a day's year and line); none: the key is left out.
-        ...(repaired.pitch ? { pitch: { staff: repaired.pitch.staff, board: repaired.pitch.board, subject: repaired.pitch.subject, interest: repaired.pitch.interest, ...pitchSource(repaired.pitch.source, titles, days) } } : {}),
+        ...(repaired.pitch ? { pitch: { staff: repaired.pitch.staff, board: repaired.pitch.board, subject: repaired.pitch.subject, interest: repaired.pitch.interest, ...pitchSource(repaired.pitch.source, titles, links, days) } } : {}),
         orders: repaired.orders.map((o) => ({ mod: o.mod, boards: o.boards, order: o.order, allowance: o.allowance })),
         // The database computes the bank itself, in the transaction, from these numbers, so a delayed apply debits the true balance.
         weekly_moves: phase.numbers.weeklyMoves,
@@ -737,10 +742,16 @@ export async function runMeeting(
 /** A line as the digest shows it: whitespace folded to single spaces, at most one item's length. */
 const shownLine = (s: string): string => clip(s.replace(/\s+/g, ' ').trim(), CLIPS.feedItem);
 
-/** A pitch's source as the apply is told it: `fN` is the Nth feed title as shown, `dN` the Nth day's year and line; none is both null. */
-function pitchSource(source: string | null, titles: readonly string[], days: readonly CalendarEntry[] | undefined): { source_kind: 'feed' | 'day' | null; source_text: string | null } {
+/**
+ * A pitch's source as the apply is told it: `fN` is the Nth feed title as shown, with its link (`source_url`) where that item has one, `dN` the Nth day's year and line; none is both null.
+ * `links` runs beside `titles`. Where there is no link the key is absent.
+ */
+function pitchSource(source: string | null, titles: readonly string[], links: readonly (string | null)[], days: readonly CalendarEntry[] | undefined): { source_kind: 'feed' | 'day' | null; source_text: string | null; source_url?: string } {
   const n = source === null ? 0 : Number(source.slice(1));
-  if (source?.[0] === 'f' && titles[n - 1] !== undefined) return { source_kind: 'feed', source_text: shownLine(titles[n - 1]!) };
+  if (source?.[0] === 'f' && titles[n - 1] !== undefined) {
+    const url = links[n - 1];
+    return { source_kind: 'feed', source_text: shownLine(titles[n - 1]!), ...(url ? { source_url: url } : {}) };
+  }
   const day = source?.[0] === 'd' ? days?.[n - 1] : undefined;
   if (day) return { source_kind: 'day', source_text: `${Math.trunc(day.year)}: ${shownLine(day.line)}` };
   return { source_kind: null, source_text: null };
@@ -772,31 +783,37 @@ function withDescription<M extends { readonly kind: string; readonly params: Rea
 }
 
 /**
- * Each feed's item titles, fetched by plain code with a short timeout and read with a few patterns (engine/system/feed.ts). A feed
- * that fails is skipped and said so; the titles of the rest are taken one from each in turn, up to the digest's ceiling.
+ * Each feed's items (a title and its link, if any), fetched by plain code with a short timeout and read with a few patterns (engine/system/feed.ts). A feed
+ * that fails is skipped and said so; the items of the rest are taken one from each in turn, up to the digest's ceiling. `links` runs beside `titles`; the model is shown titles only.
  */
-async function readFeeds(feeds: Instance['system']['feeds'], fetchFeed: typeof globalThis.fetch): Promise<{ titles: string[]; skipped: SkippedFeed[] }> {
+async function readFeeds(feeds: Instance['system']['feeds'], fetchFeed: typeof globalThis.fetch): Promise<{ titles: string[]; links: (string | null)[]; skipped: SkippedFeed[] }> {
   const read = await Promise.all(
-    feeds.map(async (f): Promise<{ name: string; titles: string[] } | SkippedFeed> => {
+    feeds.map(async (f): Promise<{ name: string; items: FeedItem[] } | SkippedFeed> => {
       try {
         const response = await fetchFeed(f.url, { signal: AbortSignal.timeout(FEED_TIMEOUT_MS), headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml' } });
         if (!response.ok) {
           await response.body?.cancel();
           return { name: f.name, why: `HTTP ${response.status}` };
         }
-        return { name: f.name, titles: feedTitles(await readCapped(response, FEED_BYTES), DIGEST_MOST.feed) };
+        return { name: f.name, items: feedItems(await readCapped(response, FEED_BYTES), DIGEST_MOST.feed) };
       } catch (e) {
         return { name: f.name, why: e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : 'unreachable' };
       }
     }),
   );
   const skipped = read.filter((r): r is SkippedFeed => 'why' in r);
-  const lists = read.filter((r): r is { name: string; titles: string[] } => 'titles' in r).map((r) => r.titles);
+  const lists = read.filter((r): r is { name: string; items: FeedItem[] } => 'items' in r).map((r) => r.items);
   const titles: string[] = [];
+  const links: (string | null)[] = [];
   for (let i = 0; titles.length < DIGEST_MOST.feed && lists.some((l) => i < l.length); i++) {
-    for (const l of lists) if (i < l.length && titles.length < DIGEST_MOST.feed) titles.push(l[i]!);
+    for (const l of lists) {
+      if (i < l.length && titles.length < DIGEST_MOST.feed) {
+        titles.push(l[i]!.title);
+        links.push(l[i]!.link);
+      }
+    }
   }
-  return { titles, skipped };
+  return { titles, links, skipped };
 }
 
 /** A response's body read through its stream and stopped at `max` bytes (the rest cancelled), so a huge feed cannot fill memory. */

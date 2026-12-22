@@ -3377,7 +3377,7 @@ export interface KayfaApi {
   exchange(origin: Id): Promise<Exchange>;
   /**
    * One try to talk a visit down, through this character (`intercept`): a quiz's `answer` is one of its choices; a bribe and a distraction take none.
-   * Refused in the server's words (a character that has tried, a visit that is over, a short wallet).
+   * Refused in the server's words (a character that has tried, a quiz another of the player's characters has answered, a visit that is over, a short wallet).
    */
   intercept(through: Id, visit: Id, answer: string | null): Promise<Answer<InterceptResult>>;
   /**
