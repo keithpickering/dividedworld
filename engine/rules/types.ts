@@ -958,6 +958,14 @@ export interface Copy {
    * `{post}` (the post's link target, once, inside a `[url=…]`). A persona's own line goes under it. Comes with `banlistThreadTitle`, or neither.
    */
   readonly banlistEntry?: string;
+  /**
+   * The code line of the Banlist entry of a ban a card's match laid, for the side that lost it: `{character}` (the banned character's name), `{days}`, `{card}` (the card's name), `{against}` (the other side's name),
+   * `{amount}` and `{againstAmount}` (what each settled at, as Aura with two decimals) and `{post}` (the post the card was played from, once, inside a `[url=…]`). Needed, with `banlistDuelTied`, where the instance
+   * has a Banlist and a card with a `duel`. A persona's own line goes under it.
+   */
+  readonly banlistDuelLost?: string;
+  /** The same line for a match that ended in a tie, which bans both sides; the same tokens. */
+  readonly banlistDuelTied?: string;
 }
 
 /**

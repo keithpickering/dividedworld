@@ -41,7 +41,8 @@ export const DUTY_SPECS: Readonly<Record<Duty, DutySpec>> = {
   // A visit's concession (the outcome posts design, section 5): one chat call written after the talk-down, by the visit's Mod, from the thread and the facts of the talk-down. As `filing` is, a chat call
   // for a persona on the chat voice and a raw completion (`concessionCompletion`) for one on the old voice, which its caller chooses by `persona.voice`; no spec field says so. Always the light tier.
   concession: { mode: 'chat', tier: 'light' },
-  // A ban's entry in the season's Banlist (the outcome posts design, section 8): one short line, written after the ban by the Mod whose infraction filled the bar, from the thread of the post that tipped it. As `filing`
+  // A ban's entry in the season's Banlist (the outcome posts design, section 8): one short line, written after the ban by the Mod whose infraction filled the bar, from the thread of the post that tipped it; for a ban a card's
+  // match laid, by whoever hears its appeal (the Boss or a Mod), from the match alone. As `filing`
   // is, a chat call, and a raw completion (`banEntryCompletion`) for a persona on the old voice. Always the light tier.
   banEntry: { mode: 'chat', tier: 'light' },
   // A persona's recap (the staff recap design, sections 1 and 7): one chat call a day for each posting persona, the Boss included, that writes its diary, loose ends, stance, memory changes and profile from the day's record. The steady tier by

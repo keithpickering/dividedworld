@@ -269,6 +269,11 @@ lift keeps the order of the stops, so a dark stop stays darker than a light one 
 use it: `{ "model": "baseball-cap", "hue": 55, "value": 0.9, "saturation": 1, "recolor": ["hat"] }`. If a color looks
 wrong, change `hue`, `value` or `saturation` and render again rather than touching the model.
 
+One turn moves every part it names, and a lift never darkens. A part that needs a color of its own takes `"paint"`, an
+object's name to a `"#rrggbb"`: the colored fedoras have black bows this way, with
+`"paint": { "bow": "#2b2829", "bow-knot": "#2b2829" }`. The part keeps its material's shading. Name every object that
+shares the material, with the same color, or the rig stops.
+
 ## A drawn item
 
 An item that is not modeled yet is a drawing: one `front.svg` and a `views.json` you write by hand,
@@ -293,10 +298,18 @@ studio (`{ "reflections": 1 }`). The scripts that built it are in `docs/research
 `pom-pom-beanie`, `trapper-hat` and `propeller-beanie` are scripted from the `knit` family, each with its color
 variants. `headphones` and `earpiece` are scripted from the `ears` family, each with four color variants. The headphones'
 default is `front`, the view that shows both cups; an earpiece ships `front`, `three-quarter-right` and `side-right`,
-the views that show the right ear it is worn on. The neckwear is scripted from the `neckwear` family: `bow-tie` (black),
+the views that show the right ear it is worn on. `bucket-hat`, `fedora`, `cowboy-hat`, `top-hat` and `sun-visor` are
+scripted from the `brimmed` family, each with its color variants; the fedora and the top hat have `three-quarter-left` as
+their default, the side their bow is on.
+
+The neckwear is scripted from the `neckwear` family: `bow-tie` (black),
 `bow-tie-red` with a blue variant, `bow-tie-pink`, `necktie` (red) with blue and green variants, `necktie-yellow`,
 `bandana` (red) with three variants, `gold-chain` and `silver-chain`. Black, the pink, the yellow and each metal are
 models of their own, since no hue turn of the red reaches them.
+
+`party-cone`, `paper-crown`, `halo`, `devil-horns` and `antenna-headband` are scripted from the `party` family, each with
+its color variants; `antenna-headband-yellow` is a model of its own, for a truer yellow. The cone and the halo sit above a
+hat's band line, so their pivot is at the cone's rim and at the ring's own height: a pivot must be inside its picture.
 
 The pins and badges are scripted, by `../gear-kit/families/pins.py`: `name-tag`, `smiley-pin`, `not-my-main-pin` and
 `first-pin`, each with its color variants, and worn on nothing. The pink and blue smileys turn from `smiley-pin-green`,

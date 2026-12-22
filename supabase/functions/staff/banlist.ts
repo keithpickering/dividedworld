@@ -1,6 +1,6 @@
 /**
  * The Banlist's entries, as a job of the staff run (the outcome posts design, section 8; its plan, Task 3). A ban is posted to its season's Banlist thread by `post_ban_entry`: a code line the database fills from the
- * ban, and under it one short line in the voice of the Mod whose infraction filled the bar. This run writes that line. The engine's side (the prompt, the old voice's document, the repair) is engine/system/banlist.ts;
+ * ban, and under it one short line in the voice of the Mod whose infraction filled the bar, or, for a ban a card's match laid (`duel`), of whoever hears its appeal. This run writes that line. The engine's side (the prompt, the old voice's document, the repair) is engine/system/banlist.ts;
  * the database's is `pending_ban_entries()` and `post_ban_entry()`, and the tick's grace posts the stock for what this run does not reach. The handler runs it after the filings (a filing that bans in this run owes its
  * entry by then) and before the patrols, on its own terms: its failure costs the filings nothing.
  *
@@ -9,13 +9,16 @@
  * a Mod not on the roster or no longer a Mod, a day that has reached `owedLines.perDay` (shared with the owed lines: a ban's entry is a line owed for an act that has happened, counted from the same ledger,
  * `standing_order_line_calls_today`), a thread that cannot be read, a call that failed, an answer rejected, a blank line. With The System off nothing is done: the tick's grace posts the stock.
  *
- * The thread is the post that tipped the bar's, read as the filing run reads it (`judgedRead`, that post the judged one), and the Mod is learned as a filing's is (`learnMod`). The banned character's name is the
+ * **A play's ban** has no post that tipped a bar: its poster is learned in either office, the Mod's or the Boss's, no thread is read and no rules are asked for, and the call is told the match. Its stock is the head
+ * alone (`post_ban_entry` adds no line, since every stock line says a bar was full). Everything else is as for a ban from the bar, which only a Mod writes.
+ *
+ * For a ban from the bar, the thread is the post that tipped the bar's, read as the filing run reads it (`judgedRead`, that post the judged one), and the Mod is learned as a filing's is (`learnMod`). The banned character's name is the
  * ban's own, told with their own pronouns from `character_faces` (the instance's default where they have no profile row); the board's premise is the row's.
  *
  * Retries: a transport failure is retried inside models.chat; here one call is made. A transport or ledger failure stops the run (stopsTheRun); a database error on one entry is recorded and the run goes on, the
  * entry staying owed for the next run or the tick's grace.
  *
- * Masks: the facts are the ban's own, a public Act: the character, the days, the rule's words and the season. Never an owner, a class or another of the player's characters.
+ * Masks: the facts are the ban's own, a public Act: the character, the days, the season, and the rule's words or the match's card, other side and sums. Never an owner, a class or another of the player's characters.
  *
  * Cost does not grow with the instance: one call per ban, at most `perRun` a run and `perDay` a day with the owed lines.
  */
@@ -26,6 +29,7 @@ import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import type { RuleLine } from '../../../engine/system/judgment.ts';
 import type { Models } from '../../../engine/system/model.ts';
+import type { ThreadReadResult } from '../../../engine/system/read.ts';
 import { tokenCounter } from '../../../engine/system/tokens.ts';
 import type { Trim } from '../../../engine/system/validate.ts';
 import { seeOf } from '../_shared/diary-reads.ts';
@@ -43,7 +47,10 @@ export interface PendingBan {
   readonly banned_id: string;
   readonly banned: string;
   readonly days: number;
-  readonly rule: string;
+  /** The rule's words; null for a play's ban, which broke none. */
+  readonly rule: string | null;
+  /** A play's ban's match from the banned character's side, sums in hundredths of Aura; null (or absent, from a database before 0509) for a ban from the bar. */
+  readonly duel?: { readonly card: string; readonly against: string; readonly amount: number; readonly against_amount: number; readonly tied: boolean } | null;
   readonly season: number;
   readonly post_act: string;
   readonly thread: string;
@@ -114,23 +121,35 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
       const reason = why ?? (status === 'none' ? out?.error : undefined);
       return { ban: b.ban_act, staff: b.staff, status, source, ...(reason ? { why: reason } : {}), trims, calls };
     };
+    const duel = b.duel ? { card: b.duel.card, against: b.duel.against, own: b.duel.amount, theirs: b.duel.against_amount, tied: b.duel.tied } : undefined;
+    // A ban from the bar is written by the Mod who filled it; a play's ban by whoever hears its appeal, the Boss too. Learned with both offices, and held to the ones this ban takes.
     let mod = known.get(b.staff);
-    if (!mod) { mod = await learnMod(db, roster, settings, b.staff, seeOf(tuned, clock())); known.set(b.staff, mod); }
+    if (!mod) { mod = await learnMod(db, roster, settings, b.staff, seeOf(tuned, clock()), ['mod', 'boss']); known.set(b.staff, mod); }
     const persona = mod.persona;
     if (!persona) return posted(null, 'the Mod is not on the roster', [], 0);
-    if (mod.standing?.office !== 'mod' || !mod.career) return posted(null, 'the persona is not a Mod now', [], 0);
+    const standing = mod.standing;
+    const office = standing?.office;
+    if (!standing || !mod.career || !(office === 'mod' || (duel && office === 'boss'))) return posted(null, duel ? 'the persona is not on staff now' : 'the persona is not a Mod now', [], 0);
     if (used >= perDay) return posted(null, 'the day has reached owedLines.perDay', [], 0);
 
-    let heard: Awaited<ReturnType<typeof judgedRead>>;
-    try {
-      heard = await judgedRead(db, settings, b.thread, b.staff, b.post_act, readContext(tuned, clock()));
-    } catch (e) {
-      if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
-      return posted(null, `the read failed: ${said(e)}`, [], 0);
+    // A play's ban has no post to judge and broke no rule: nothing of the thread is read.
+    let title: string | null = null;
+    let read: ThreadReadResult | null = null;
+    let rules: readonly RuleLine[] = [];
+    if (!duel) {
+      let heard: Awaited<ReturnType<typeof judgedRead>>;
+      try {
+        heard = await judgedRead(db, settings, b.thread, b.staff, b.post_act, readContext(tuned, clock()));
+      } catch (e) {
+        if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
+        return posted(null, `the read failed: ${said(e)}`, [], 0);
+      }
+      if (!heard.judged) return posted(null, 'the post that tipped the bar cannot be read', [], 0);
+      ({ title, read } = heard);
+      rules = rulesOf.get(b.board) ?? await db.rpc<RuleLine[]>('rules_in_force', { board: b.board });
+      rulesOf.set(b.board, rules);
     }
-    if (!heard.judged) return posted(null, 'the post that tipped the bar cannot be read', [], 0);
-    const rules = rulesOf.get(b.board) ?? await db.rpc<RuleLine[]>('rules_in_force', { board: b.board });
-    rulesOf.set(b.board, rules);
+    const rule = b.rule ?? undefined;
 
     // A character with no profile row reads the instance's default. A database error here is the entry's, before any call is billed.
     const pronouns = await pronounsOfCharacter(db, b.banned_id, instanceSet(settings));
@@ -144,18 +163,18 @@ export async function runBanEntries(db: Db, models: Models, instance: Instance, 
       if (persona.voice === 'oldVoice') {
         const maxTokens = Math.min(OLD_VOICE_LINE_TOKENS, writeTokensMost(settings));
         const frame = banEntryCompletion({
-          name: persona.name, board: b.board_name, title: heard.title, read: heard.read, limits: { titleMaxLength: settings.titleMaxLength },
-          fit: { budget: settings.oldVoiceWindow - maxTokens, count: tokenCounter(settings.oldVoiceTokenizer) }, banned: b.banned, days: b.days, rule: b.rule,
+          name: persona.name, board: b.board_name, title, read, limits: { titleMaxLength: settings.titleMaxLength },
+          fit: { budget: settings.oldVoiceWindow - maxTokens, count: tokenCounter(settings.oldVoiceTokenizer) }, banned: b.banned, days: b.days, rule, duel,
         });
         const out = await models.complete({ duty: 'banEntry', staff: b.staff, prompt: frame.prompt, temperature: 0.9, topP: 0.95, stop: frame.stop, maxTokens, maxChars: BAN_LINE_MOST });
         ({ line, trims } = repairBanLine(out.value));
       } else {
         const frame = banEntryPrompt({
-          persona, office: 'mod', offices: tuned.system.offices, pronouns: mod.pronouns, order: mod.standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
-          allowance: mod.standing.allowance, beat: mod.standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
-          board: { name: b.board_name, premise: b.board_premise ?? '' }, thread: b.thread, title: heard.title, read: heard.read,
+          persona, office, offices: tuned.system.offices, pronouns: mod.pronouns, order: standing.order, career: mod.career, memory: mod.memory, notes: mod.notes, ...mod.read, rules,
+          allowance: standing.allowance, beat: standing.beat, ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, names: (id) => mod.names[id] ?? 'a character',
+          board: { name: b.board_name, premise: b.board_premise ?? '' }, thread: b.thread, title, read,
           limits: { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength },
-          banned: { name: b.banned, pronouns }, days: b.days, rule: b.rule, season: b.season,
+          banned: { name: b.banned, pronouns }, days: b.days, rule, duel, season: b.season,
         });
         const out = await models.chat({
           duty: 'banEntry', tier: DUTY_SPECS.banEntry.tier, staff: b.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }], schema: frame.schema, maxTokens: CHATTER_TOKENS,

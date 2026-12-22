@@ -2506,3 +2506,17 @@ test('a persona\'s length is held to the engine\'s bound, whatever the instance\
   const problems = instanceProblems({ ...good, settings: { ...good.settings, postMaxLength: 150 }, system: { ...good.system, roster: [{ ...boss, length: { usual: 'a memo', most: 700 } } as never, bot] } });
   assert.deepEqual(problems.filter((p) => p.includes('length')), []);
 });
+
+test('the Banlist\'s two lines for a duel are needed where a duel card and a Banlist meet, and are held to their tokens and their one linked post wherever they are', () => {
+  const banlist = { banlistThreadTitle: 'Season {season}: Banlist', banlistEntry: '{character} {days} {rule} [url={post}]The post[/url]' };
+  const lost = '{character} {days} {card} {against} {amount} {againstAmount} [url={post}]The post[/url]';
+  const duelCard = { ...good.cards[0]!, key: 'face-off', duel: { banDays: 3, restDays: 7 } };
+  const said2 = (copy: Record<string, unknown>, duels: boolean) => instanceProblems({ ...good, cards: duels ? [...good.cards, duelCard] : good.cards, copy: { ...good.copy, ...banlist, ...copy } } as unknown as Instance).filter((p) => p.includes('banlist')).join('\n');
+  assert.equal(said2({ banlistDuelLost: lost, banlistDuelTied: lost }, true), '');
+  assert.match(said2({}, true), /no copy for banlistDuelLost[\s\S]*no copy for banlistDuelTied/);
+  assert.equal(said2({}, false), '', 'no duel card needs neither');
+  // Present is checked, duel card or not.
+  assert.match(said2({ banlistDuelTied: '{rule} [url={post}]x[/url]' }, false), /banlistDuelTied uses \{rule\}[\s\S]*may use \{character\}, \{days\}, \{card\}, \{against\}, \{amount\}, \{againstAmount\} and \{post\}/);
+  assert.match(said2({ banlistDuelLost: ' ' }, false), /no copy for banlistDuelLost/);
+  assert.match(said2({ banlistDuelLost: '{post}' }, false), /banlistDuelLost does not link the post/);
+});
