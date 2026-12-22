@@ -235,10 +235,13 @@ export async function take(deck) {
   /* ---- the landings ----------------------------------------------------------------------------------------------------------------------------------- */
   /* Tune It Out's channels hold a still copy of the post, which can carry a landing card caught mid-flight, so what is inside the set is not counted. */
   const LANDING = `[...document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')].some((e) => !e.closest('.dw-tune'))`;
+  const SHUT_FOLD = `${POST}.querySelector('.kb-fold-toggle[aria-expanded="false"]') !== null`;
   const band = (sel) => `(${POST}.querySelector(${JSON.stringify(sel)})?.closest('div[data-kb-band]')?.getAttribute('data-kb-band') ?? null)`;
   const z = (sel) => `Number(${POST}.querySelector(${JSON.stringify(sel)})?.closest('[data-kb-row-layer]')?.style.zIndex ?? NaN)`;
   const land = async (wanted, spec, settle = 0.5) => {
     let card = wanted, id;
+    /* Under Below the Fold's shut bar the engine has no words to land on: the play is at rest at once, and the reader meets it on unfolding. */
+    const unseen = await ev(SHUT_FOLD);
     deck.assert(`no landing is under way before ${card} is played`, !(await ev(LANDING)));
     try { id = await deck.play({ card, seq: SEQ, ...spec }); } catch (e) {
       const alt = alternateFor(deck.entry, wanted, e);
@@ -248,8 +251,12 @@ export async function take(deck) {
       card = alt.card;
       id = await deck.play({ card, seq: SEQ, seat: spec.seat });
     }
-    deck.assert(`${card}'s landing is drawn`, await until(LANDING, 3));
-    deck.assert(`${card}'s landing is over`, await until(`!(${LANDING})`, 8));
+    if (unseen) {
+      (deck.note.unlanded ??= []).push(card);
+    } else {
+      deck.assert(`${card}'s landing is drawn`, await until(LANDING, 3));
+      deck.assert(`${card}'s landing is over`, await until(`!(${LANDING})`, 8));
+    }
     await deck.run(settle);
     deck.note.order.landed.push(card);
     say(`${card} landed`);
@@ -291,7 +298,6 @@ export async function take(deck) {
   const smokeZ = await ev(z('.dw-hotbox'));
   deck.assert(`Hot Box fills the post's row, over the bands (a row layer at z ${smokeZ}), at its finest rung`, smokeZ > zs[2] && (await ev(`${POST}.querySelector('.dw-hotbox').getAttribute('data-dw-fog-level') === '0'`)));
 
-  const SHUT_FOLD = `${POST}.querySelector('.kb-fold-toggle[aria-expanded="false"]') !== null`;
   const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
   const curtain = await land('its-curtains', { seat: 'wholesome', config: { fabric: 'red' } }, 1.0);
   const folded = curtain.card === 'below-the-fold';
