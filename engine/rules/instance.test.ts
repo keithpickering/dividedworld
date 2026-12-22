@@ -2074,6 +2074,7 @@ test('a duel is a cast card that reaches a character alone, with its two day cou
   for (const [value, said] of [[null, 'null'], [true, 'true'], [[3, 7], '[3,7]']] as const) {
     assert.deepEqual(bad({ duel: value, stack: 2 }), [`card "splat" has a duel of ${said}; a duel is an object of banDays and restDays`], 'nothing else is checked');
   }
+  assert.deepEqual(bad({ duel: { ...duel, tie: 1, odds: 2 } }), ['card "splat" has a duel with tie and odds; a duel is an object of banDays and restDays alone']);
   assert.deepEqual(bad({ play: 'use' }), ['card "splat" has a duel, and only a cast card does']);
   for (const reaches of [undefined, ['post'], ['post', 'character'], ['character', 'thread']]) assert.deepEqual(bad({ reaches }), ['card "splat" has a duel, and a duel reaches a character alone'], String(reaches));
   assert.deepEqual(bad({ stack: 2 }), ['card "splat" has a duel and a stack of 2; a duel has a stack of 1']);
@@ -2081,7 +2082,7 @@ test('a duel is a cast card that reaches a character alone, with its two day cou
   assert.deepEqual(bad({ stack: 0 }), [], 'a stack below 1 has its own problem');
   const held: [string, Record<string, unknown>][] = [
     ['scoresAs', { scoresAs: true }], ['a skim', { skim: { share: 0.1 } }], ['a gimmick', { gimmick: { kind: 'earn', by: 1.2 } }], ['a discipline', { discipline: { kind: 'unban' } }],
-    ['cuts', { cuts: { upTo: 'common' } }], ['writes', { writes: true }], ['replies', { replies: true }], ['keeps', { keeps: true }], ['needsMessage', { needsMessage: 'say why' }],
+    ['cuts', { cuts: { upTo: 'common' } }], ['writes', { writes: true }], ['replies', { replies: true }], ['keeps', { keeps: true }], ['needsMessage', { needsMessage: 'say why' }], ['draws', { draws: ['a'] }],
   ];
   for (const [what, over] of held) assert.deepEqual(bad(over), [`card "splat" has a duel and ${what}; a duel has no other effect`], what);
   assert.equal(bad({ play: 'use', stack: 2 }).length, 2, 'two faults, two problems');
