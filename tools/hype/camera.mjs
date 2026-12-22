@@ -503,6 +503,11 @@ export function decodeClip(url, serve = {}) {
  * Chromium's launch flags for a profile folder; --no-sandbox is always among them (see the header). With `pointer: 'mouse'` the device
  * is a mouse: hover and a fine pointer match. It is a launch setting because Emulation.setEmulatedMedia ignores hover and pointer in
  * this Chromium (primaryHoverType 2 is hover, primaryPointerType 4 is fine, and the available types are the same).
+ *
+ * WaitForLateScrollEvents is off: with it, a frame begun while the page scrolls (a wheel on the frame before and on this one) has the
+ * renderer's compositor hold the frame for the scroll event until a deadline a third of a frame on. The deadline is a timer, the page's
+ * time is paused once its budget is spent, so it never comes and `beginFrame` is never answered. It happens only when the frame is begun
+ * before the event reaches the compositor, so it hung some takes and not others.
  */
 export function chromiumArgs(profile, { pointer = undefined } = {}) {
   return [
@@ -511,6 +516,7 @@ export function chromiumArgs(profile, { pointer = undefined } = {}) {
     ...(pointer === 'mouse' ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []),
     '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
     '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging',
+    '--disable-features=WaitForLateScrollEvents',
     '--font-render-hinting=none', '--force-color-profile=srgb', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     'about:blank',
   ];
@@ -635,7 +641,8 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
    * moved a frame with each frame. Once the page's time is the film's, every input event is stamped with it as it is sent (CDP's `timestamp`, seconds
    * since the epoch), since an unstamped event is stamped with the wall clock: code that measures a gesture by its events' times (glitter's pickup,
    * engine/ui/shine/flakes.ts) would see moves one frame apart as a quarter second apart on a heavy page, and lift nothing. Before the freeze the
-   * page's time is the wall's, and the browser's own stamp is right.
+   * page's time is the wall's, and the browser's own stamp is right. Input made before `freeze()` and held into its frames (a key, say) is sent
+   * while `pageNow` is still unread and keeps the browser's stamp too: it lands before the film's first frame, where no gesture is measured.
    */
   let pageNow = null;
   const input = (method, params, waits = true) => {

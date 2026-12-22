@@ -1,0 +1,71 @@
+{
+ "play": "00000000-0000-4000-8000-00000000001c",
+ "presses": 16,
+ "id": "17-console-slog",
+ "seed": "17-console-slog",
+ "frames": 379,
+ "fps": 60,
+ "length": 6.316666666666666,
+ "peak": 0.6262,
+ "wall": 89.9,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the card lands",
+   "t": 0.15,
+   "file": ".runs/deck/stills/17-console-slog-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the terminal: an empty prompt",
+   "t": 1.5,
+   "file": ".runs/deck/stills/17-console-slog-2.png"
+  },
+  {
+   "n": 3,
+   "label": "keys mashed: half typed",
+   "t": 3.85,
+   "file": ".runs/deck/stills/17-console-slog-3.png"
+  },
+  {
+   "n": 4,
+   "label": "typed out: the post as written",
+   "t": 4.617,
+   "file": ".runs/deck/stills/17-console-slog-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the end",
+   "t": 6.317,
+   "file": ".runs/deck/stills/17-console-slog-5.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the post is an empty prompt: nothing of it is typed",
+   "ok": true,
+   "t": 1.5
+  },
+  {
+   "label": "the press is on the prompt, which holds the keyboard",
+   "ok": true,
+   "t": 2.45
+  },
+  {
+   "label": "the keys type the post out: \"Please stop hummin\" so far",
+   "ok": true,
+   "t": 3.85
+  },
+  {
+   "label": "the post is typed out, and is as written again",
+   "ok": true,
+   "t": 4.617
+  },
+  {
+   "label": "the landing's sting is heard (RMS 0.0869 over the first 1.6 s)",
+   "ok": true,
+   "t": 6.317
+  }
+ ],
+ "errors": []
+}
