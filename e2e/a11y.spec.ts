@@ -145,25 +145,32 @@ async function openStory(page: Page, id: string) {
   /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and so does the dialog a story's press opens, which may come after a seed in which nothing
      animates; contrast read mid-entrance is of text the player sees only for a moment, so it is read once the story's moves are done and it has settled. */
   await settled(page, { loops: true });
-  await eventBandsAtRest(page);
+  await bandsAndLandingsAtRest(page);
 }
 
 /**
  * An event band (a reveal, a Turn, a debut) waits for its first sight and begins its entrance a moment after the page has framed it (`data-kb-phase` "waiting", then "play", EventBand.tsx;
  * FRAMED_MS is 300): a frame the page settles into late (the HUD's inset measured, a face loaded) starts the entrance after `settled` has passed, and its Debut tag read mid-way is text at a
- * half opacity. So the bands' phases are read twice, longer apart than the wait before an entrance begins: a read is trusted once no band is playing and none has changed phase since the first.
+ * half opacity. A moment's play lands the same way (Landing.tsx, LANDING_FRAMED_MS): its card is thrown at the post once the post is framed, and rests between its parts long enough for `settled`
+ * to pass with the card still up, so axe could read the words of a card in flight (likely #2250). So the bands' phases and the landings are read twice, longer apart than the wait before one begins: a read is
+ * trusted once no band is playing, no card is landing at either read and no band has changed phase since the first.
  */
-async function eventBandsAtRest(page: Page) {
-  const phases = () => page.evaluate(() => [...document.querySelectorAll('.kb-event-window')].map((b) => b.getAttribute('data-kb-phase')).join());
-  /* A story with no band is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
-  if ((await phases()) === '') return;
+async function bandsAndLandingsAtRest(page: Page) {
+  const read = () => page.evaluate(() => ({
+    phases: [...document.querySelectorAll('.kb-event-window')].map((b) => b.getAttribute('data-kb-phase')).join(),
+    landing: document.querySelector('.kb-landing-layer') !== null,
+    moment: document.querySelector('.kb-moment-plate') !== null,
+  }));
+  /* A story with no band, no card and no moment's plate is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
+  const first = await read();
+  if (first.phases === '' && !first.landing && !first.moment) return;
   for (let tries = 0; ; tries++) {
-    const before = await phases();
+    const before = await read();
     await page.waitForTimeout(400);
-    const after = await phases();
+    const after = await read();
     /* Settled again after the wait, so what began in it is done before the read. */
-    if (before === after && !after.split(',').includes('play')) { await settled(page, { loops: true }); return; }
-    if (tries >= 20) throw new Error(`an event band never came to rest: ${after}`);
+    if (before.phases === after.phases && !after.phases.split(',').includes('play') && !before.landing && !after.landing) { await settled(page, { loops: true }); return; }
+    if (tries >= 20) throw new Error(`an event band or a landing never came to rest: ${JSON.stringify(after)}`);
     await settled(page, { loops: true });
   }
 }
