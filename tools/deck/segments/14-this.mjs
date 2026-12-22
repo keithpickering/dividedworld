@@ -85,7 +85,7 @@ export async function take(deck) {
   }
   await deck.check('the words field holds the typed words', `[...document.querySelectorAll('.kb-play-dialog input')][1].value === 'so true'`);
   deck.still('phrase selected and words typed');
-  /* The button is below the fold of the form: the wheel brings it up. */
+  /* The button is below the fold of the form. */
   const SUBMIT = '.kb-play-dialog button[type="submit"]';
   /* The form is scrolled by assigning its scrolling element's `scrollTop`, eased over the frames (a wheel is not answered under the frozen clock). */
   const SCROLLER = `(() => { let el = document.querySelector('${SUBMIT}').parentElement; while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement; return el; })()`;
