@@ -19,7 +19,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const hit = (n: number, o: Partial<PostHit> = {}): PostHit => ({
   act: `act-${n}`, thread: `thread-${n}`, title: `Thread ${n}`, board: 'b-general', boardSlug: 'general', boardName: 'General', seq: 3, page: 2,
-  character: 'c-spritey', name: 'Spritey', createdAt: '2026-10-06T19:00:00Z', snippet: 'I throw a <<green shell>> at whoever did it', cards: [], ...o,
+  character: 'c-spritey', face: null, name: 'Spritey', createdAt: '2026-10-06T19:00:00Z', snippet: 'I throw a <<green shell>> at whoever did it', cards: [], ...o,
 });
 const thit = (n: number, o: Partial<ThreadHit> = {}): ThreadHit => ({ ...hit(n), matches: 3, matchesMore: false, ...o });
 const page = <T,>(results: readonly T[], o: Partial<SearchPage<T>> = {}): SearchPage<T> => ({ count: results.length, more: false, pooled: false, results, next: null, ...o });

@@ -26,7 +26,7 @@ says which rows are theirs. Nothing is computed from a private fact.
 
 Model: sonnet
 
-Files: `supabase/migrations/0492_list_faces.sql`, new. Each function below is redefined from its latest definition
+Files: `supabase/migrations/0504_list_faces.sql`, new. Each function below is redefined from its latest definition
 (the highest-numbered migration that defines it; `admin_awards` and `season_page` keep the settings 0368 gave them:
 `plan_cache_mode`, `jit`), with one key added and nothing else changed. Each keeps its security (definer or invoker)
 and volatility. A screen function stays one under `supabase/tests/e2e/screen-functions.ts`'s guard.
@@ -49,7 +49,7 @@ the character's face now, though the row's name is the one frozen at the season'
 join moves a measured value past its budget, re-measure on Postgres 17 as the file's own header says, and put the old
 and new values in the PR.
 
-Boundary: supabase/migrations/0492_list_faces.sql
+Boundary: supabase/migrations/0504_list_faces.sql
 
 Spec:
 - For a character with an avatar (`character_profiles.avatar_square` set) and one with none:
@@ -67,7 +67,7 @@ Spec:
   still the frozen one.
 - `[holds]` Every key each read returned before is still returned, with the same value.
 
-Acceptance: `supabase/tests/0492-list-faces.acceptance.sql`, `supabase/tests/0492-list-faces.holds.acceptance.sql` (the
+Acceptance: `supabase/tests/0504-list-faces.acceptance.sql`, `supabase/tests/0504-list-faces.holds.acceptance.sql` (the
 holds case: a SQL test file is one case)
 
 ## Task 2. The face in the API, the fake and the adapter
