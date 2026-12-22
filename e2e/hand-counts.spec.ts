@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * The hand's two counts, on the big hand (`bigHand`, engine/ui/story.tsx: 31 kinds, one to three copies each). How many of a kind the hand holds (`×3`) stands on the
  * Main board's card under the rarity gem, clear of the gem, the badges and the name, however the card stands (issue #2342). How many cards a chip leaves ("11 of 31
- * shown") stands, on a phone held sideways, on the chips' line where they take one line and leave it room, and on its own line under them everywhere else; either
+ * shown") stands, on a phone held sideways, on the chips' last line where that leaves it room, and on its own line under them everywhere else; either
  * way its room is kept before it speaks, so the cards do not move as it does (issue #2358).
  */
 const BIG_HAND = '/?fixture=boards&story=boards-05-cards--phone-salty';
@@ -113,32 +113,43 @@ const strip = (page: Page) => page.evaluate(() => {
   };
 });
 type Strip = Awaited<ReturnType<typeof strip>>;
-const beside = (s: Strip) => s.chips.every((c) => c.top < s.count.bottom && c.bottom > s.count.top && c.right <= s.count.left);
+/** The chips of the last line they take, and how many lines they take. */
+const lastLine = (s: Strip) => { const foot = Math.max(...s.chips.map((c) => c.bottom)); return s.chips.filter((c) => c.bottom > foot - 5); };
+const lines = (s: Strip) => new Set(s.chips.map((c) => Math.round((c.top + c.bottom) / 2))).size;
+const beside = (s: Strip) => lastLine(s).every((c) => c.top < s.count.bottom && c.bottom > s.count.top && c.right <= s.count.left)
+  && s.chips.filter((c) => !lastLine(s).includes(c)).every((c) => c.bottom <= s.count.top);
 const below = (s: Strip) => s.chips.every((c) => c.bottom <= s.count.top);
 
 /** With no chip pressed, then with Salty: where the count is, and that the press moved nothing under it. */
 async function rested(page: Page) {
+  const status = page.locator('.kb-hand-shown');
   const rest = await strip(page);
+  expect(await status.ariaSnapshot(), 'what a screen reader hears before it speaks').toBe('- status');
   await page.getByRole('dialog', { name: 'Your hand' }).getByRole('button', { name: 'Salty', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'shown' })).toHaveText(/^\d+ of 31 shown/u);
   const pressed = await strip(page);
+  /* The longest words are drawn unseen, and must be unheard too: neither textContent nor toHaveText reads generated content. */
+  expect(await status.ariaSnapshot(), 'what a screen reader hears once it speaks').toMatch(/^- status: \d+ of 31 shown$/u);
   expect(pressed.cards, 'the cards, once the count speaks').toBeCloseTo(rest.cards, 0);
   expect(pressed.words!.right, 'the count\'s words end inside the strip').toBeLessThanOrEqual(pressed.finder.right);
   return { rest, pressed };
 }
 
-for (const [width, height, text] of [[844, 390, 100], [932, 430, 100], [956, 440, 125]] as const) {
-  test(`sideways at ${width} by ${height} and ${text}% text the count stands on the chips' one line, pressed or not`, async ({ page }) => {
+for (const [width, height, text, of] of [[844, 390, 100, 1], [932, 430, 100, 1], [956, 440, 125, 1], [667, 375, 100, 2], [667, 375, 125, 2]] as const) {
+  test(`sideways at ${width} by ${height} and ${text}% text the count stands on the last of the chips' ${of} line(s), pressed or not`, async ({ page }) => {
     await open(page, width, height, text);
     const { rest, pressed } = await rested(page);
+    expect(lines(rest), 'lines of chips').toBe(of);
     expect(beside(rest), 'its place before it speaks').toBe(true);
     expect(beside(pressed), 'the count').toBe(true);
     expect(pressed.words!.bottom - pressed.words!.top, 'one line of words').toBeLessThan(40);
+    const middle = (b: { top: number; bottom: number }) => (b.top + b.bottom) / 2;
+    expect(Math.abs(middle(pressed.words!) - middle(lastLine(pressed)[0]!)), 'the words level with the chips').toBeLessThan(2);
   });
 }
 
 for (const [width, height, text, why] of [
-  [844, 390, 125, 'the chips leave no room'], [667, 375, 100, 'the chips take two lines'], [667, 375, 125, 'the chips take two lines'],
+  [844, 390, 125, 'the chips leave no room'],
   [390, 844, 100, 'the phone is upright'], [390, 844, 125, 'the phone is upright'], [360, 740, 100, 'the phone is upright'], [360, 740, 125, 'the phone is upright'],
 ] as const) {
   test(`at ${width} by ${height} and ${text}% text the count keeps its own line under the chips: ${why}`, async ({ page }) => {
@@ -149,11 +160,11 @@ for (const [width, height, text, why] of [
   });
 }
 
-test('sideways, no press of any chip moves the cards, at the widths where the chips\' line has the least room to spare', async ({ page }) => {
-  await open(page, 928, 430, 125);
+for (const [from, to, of] of [[928, 940, 1], [544, 556, 2]] as const) test(`sideways, no press of any chip moves the cards, at the widths where the last of the chips' ${of} line(s) has the least room to spare`, async ({ page }) => {
+  await open(page, from, 430, 125);
   const seen = new Set<boolean>();
   /* From a line with no room for the count to one with room, four pixels at a time: at each, every chip is pressed in turn, then let go. */
-  for (let width = 928; width <= 952; width += 4) {
+  for (let width = from; width <= to; width += 4) {
     await page.setViewportSize({ width, height: 430 });
     seen.add(beside(await strip(page)));
     const tops = await page.evaluate(async () => {
@@ -175,12 +186,12 @@ for (const [width, text] of [[700, 100], [804, 125]] as const) {
   test(`sideways at ${width} wide and ${text}% text, where the chips only just fit one line, they keep it, pressed or not`, async ({ page }) => {
     await open(page, width, 390, text);
     const { rest, pressed } = await rested(page);
-    for (const s of [rest, pressed]) expect(new Set(s.chips.map((c) => Math.round((c.top + c.bottom) / 2))).size, 'lines of chips').toBe(1);
+    for (const s of [rest, pressed]) expect(lines(s), 'lines of chips').toBe(1);
   });
 }
 
-test('sideways, a count too long for the chips\' line has its own line from the start, so it does not move there as it speaks', async ({ page }) => {
-  await open(page, 844, 390, 100);
+for (const width of [844, 600]) test(`sideways at ${width} wide, a count too long for the chips' last line has its own line from the start, so it does not move there as it speaks`, async ({ page }) => {
+  await open(page, width, 390, 100);
   /* The words a hand with sealed packs would say (Hand.test.tsx holds that it writes them here). */
   await page.locator('.kb-hand-shown').evaluate((e) => e.setAttribute('data-kb-longest', '31 of 31 shown · 2 sealed packs hidden'));
   const { rest, pressed } = await rested(page);

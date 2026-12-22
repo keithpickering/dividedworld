@@ -1960,11 +1960,6 @@ button.kb-hud-secret:hover {
   stroke-linecap: round;
 }
 
-/* The chips' groups. On the Main board they are the strip's own parts; on the phone they are one part of it, so the status can be set beside them all or under them all. */
-.kb-hand-groups {
-  display: contents;
-}
-
 .kb-hand-group {
   display: flex;
   align-items: center;
@@ -1992,17 +1987,14 @@ button.kb-hud-secret:hover {
   position: absolute;
 }
 
-/* The phone's row, under the sheet's heading: the groups wrap, and the status has its line kept below them, so the sheet does not grow when it speaks. */
+/* The phone's row, under the sheet's heading: the groups wrap, and upright the status has its line kept below them, so the sheet does not grow when it speaks. */
 :where(:root[data-kb-layout='phone']) .kb-hand-finder {
   position: relative;
   z-index: 2;
-  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
-}
-
-:where(:root[data-kb-layout='phone']) :is(.kb-hand-finder, .kb-hand-groups) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--kb-glass-space-xs) var(--kb-glass-space-m);
+  margin: var(--kb-glass-space-s) var(--kb-glass-space-m) 0;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hand-shown {
@@ -2012,13 +2004,13 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * A phone held sideways has little height and a wide line: where the chips stand on one line and leave it room, the status stands on it beside them. The
- * groups' width is what they take on one line, and the status's is what its longest words take (Hand.tsx writes them on it; drawn unseen, and with no
- * height), so the wrap itself decides, for any hand and any text size, and decides the same before the status speaks and after.
+ * A phone held sideways has little height and a wide line: where the last group of chips leaves its line room, the status stands on it beside them. The
+ * status is as wide as its longest words (Hand.tsx writes them on it; drawn unseen, and with no height), so the wrap itself decides, and decides the
+ * same before the status speaks and after. A group too wide for one line wraps inside itself and takes the whole width, so the status goes below it.
  */
 @media (orientation: landscape) {
   /* A pressed chip's border is the frame's weight and an unpressed one's the edge's (parts.css), 1px more a side: it is taken from the gaps beside the chip, so a press never widens the line past what it holds. */
-  :where(:root[data-kb-layout='phone']) .kb-hand-groups .kb-glass-button[data-kb-kind='primary'] {
+  :where(:root[data-kb-layout='phone']) .kb-hand-group .kb-glass-button[data-kb-kind='primary'] {
     margin-inline: -1px;
   }
 

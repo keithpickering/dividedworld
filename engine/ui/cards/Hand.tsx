@@ -169,18 +169,16 @@ function FilterStrip({ main, open, stripRef, chips, filter, onFilter, onKeys, on
       <p className="kb-hand-shown kb-num" role="status" data-kb-longest={main ? undefined : statusWords(total, total, sealed)}>
         {shown !== null && statusWords(shown, total, sealed)}
       </p>
-      <div className="kb-hand-groups">
-        {chips.plays.length > 0 && (
-          <Group className="kb-hand-group" name="Type">
-            {chips.plays.map((c) => <Chip key={c.value} on={filter.plays.includes(c.value)} onPress={() => onFilter({ ...filter, plays: toggled(chips.plays, filter.plays, c.value) })}>{c.name}</Chip>)}
-          </Group>
-        )}
-        {chips.flavors.length > 0 && (
-          <Group className="kb-hand-group" name="Flavor">
-            {chips.flavors.map((c) => <Chip key={c.value} on={filter.flavors.includes(c.value)} onPress={() => onFilter({ ...filter, flavors: toggled(chips.flavors, filter.flavors, c.value) })}>{c.name}</Chip>)}
-          </Group>
-        )}
-      </div>
+      {chips.plays.length > 0 && (
+        <Group className="kb-hand-group" name="Type">
+          {chips.plays.map((c) => <Chip key={c.value} on={filter.plays.includes(c.value)} onPress={() => onFilter({ ...filter, plays: toggled(chips.plays, filter.plays, c.value) })}>{c.name}</Chip>)}
+        </Group>
+      )}
+      {chips.flavors.length > 0 && (
+        <Group className="kb-hand-group" name="Flavor">
+          {chips.flavors.map((c) => <Chip key={c.value} on={filter.flavors.includes(c.value)} onPress={() => onFilter({ ...filter, flavors: toggled(chips.flavors, filter.flavors, c.value) })}>{c.name}</Chip>)}
+        </Group>
+      )}
       {main && search.searching && (
         <input
           ref={search.boxRef}
