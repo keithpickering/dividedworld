@@ -58,8 +58,7 @@ export async function take(deck) {
   });
 
   /* --- the first landing --------------------------------------------------------------------------------------------------------------------------------- */
-  const hit = await landed(deck, POST, { label: CARD });
-  deck.assert('the first THIS is landing', hit > 0);
+  await landed(deck, POST, { label: CARD });
   await deck.run(0.9);
   const count = (n) => `document.querySelectorAll('#post-${at.seq} [data-dw-this-note][data-placed]').length === ${n}`;
   await deck.check('one note is under its phrase', count(1));

@@ -25,7 +25,7 @@ export async function take(deck) {
   await deck.start();
   await gesture(deck);
 
-  /** Every open window: its title, its box, and its decoy (read from what its × says is not possible, so from the ad's own title). */
+  /** Every open window, as `{ title, x, y, w, h }`: its title and its box on the screen. */
   const ADS = `[...document.querySelectorAll('.dw-ad')].map((e) => { const r = e.getBoundingClientRect(); return { title: document.getElementById(e.getAttribute('aria-labelledby')).textContent, x: r.x, y: r.y, w: r.width, h: r.height }; })`;
   const ads = () => cam.evaluate(ADS);
   const count = `document.querySelectorAll('.dw-ad').length`;
@@ -200,13 +200,13 @@ export async function take(deck) {
   await wait(0.35);
   deck.still('wiggler: launched out of the post');
   await wait(0.2);
+  await deck.check('his window is left empty, with his flower', `(() => { const a = [...document.querySelectorAll('.dw-ad')].find((e) => document.getElementById(e.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(WIG)}); return Boolean(a) && a.querySelector('[aria-label^="Wiggler segment"]') === null && a.querySelector('[data-wig-flower]') !== null; })()`);
   await endTake(deck, 0.9);
-  await deck.check('his window is left empty, with his flower', `document.querySelectorAll('.dw-ad [aria-label^="Wiggler segment"]').length === 0 && ${count} >= 1`);
   deck.still('the end: the empty window and the flock');
 }
 
-/** The score has sound where the card lands. */
+/** The score has sound where the card lands (the span holds the sting and the first popup; the level does not tell them apart). */
 export function after(deck, { wav }) {
   const rms = wav.rms(0.15, 1.6);
-  deck.assert(`the landing's sting and the first ad's popup sound are heard (RMS ${rms.toFixed(4)} over the first 1.6 s)`, rms > 0.002);
+  deck.assert(`the first 1.6 s are not silent (RMS ${rms.toFixed(4)})`, rms > 0.002);
 }

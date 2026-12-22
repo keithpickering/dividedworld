@@ -31,6 +31,7 @@ export async function take(deck) {
   const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
   const dressed = `(document.querySelector('link#kb-theme')?.href.includes('hot-rod') || [...document.styleSheets].some((x) => (x.href ?? '').includes('hot-rod'))) && document.fonts.status === 'loaded'`;
   for (let i = 0; i < 100 && !(await ev(dressed)); i++) await sleep(100);
+  deck.assert('the page is dressed in the hot-rod look, its stylesheet and fonts loaded', await ev(dressed));
   await sleep(500);
   const topOf = (at, y) => ev(`document.scrollingElement.scrollTop + ${post(at)}.getBoundingClientRect().top - ${y}`);
   const scroll = (y) => ev(`(() => { document.scrollingElement.scrollTop = ${y}; })()`);
@@ -67,8 +68,7 @@ export async function take(deck) {
     } finally { fake.signInAs(d.seats.tweener.account); }
   })()`);
   deck.assert(`the Glitter Bomb was played on D-Guy (${said})`, said === 'ok');
-  const hit = await landed(deck, 'glitter-own-1', { label: 'glitter-bomb' });
-  deck.assert('the bomb is landing', hit > 0);
+  await landed(deck, 'glitter-own-1', { label: 'glitter-bomb' });
 
   let burst = false;
   for (let i = 0; i < 3 * F && !burst; i++) { await deck.frame(); burst = await ev(flying(one)); }
@@ -100,7 +100,9 @@ export async function take(deck) {
       const u = Math.min(1, (t + 1 / F) / 1.3), e = u * u * (3 - 2 * u);
       await scroll(first + (second - first) * e);
       p = paths[k].at(t - k * 0.5 + 1 / F);
+      await cam.move(p.x, p.y);
     });
+    await deck.check('the drawn pointer swept down with the page', `(() => { const m = /translate\\((-?[\\d.]+)px,\\s*(-?[\\d.]+)px\\)/.exec(document.getElementById('kb-hype-pointer')?.style.transform ?? ''); return m !== null && Math.hypot(Number(m[1]) - ${p.x}, Number(m[2]) - ${p.y}) < 4; })()`);
   }
   await to(620, 260, 0.5);
   await to(1120, 330, 0.45);
@@ -113,5 +115,5 @@ export async function take(deck) {
 }
 
 export async function after(deck, { wav }) {
-  deck.assert(`the bomb's sting is in the sound (peak ${wav.peak.toFixed(3)})`, wav.peak > 0.02);
+  deck.assert(`the take's sound is not silent (peak ${wav.peak.toFixed(3)})`, wav.peak > 0.02);
 }

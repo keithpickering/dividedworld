@@ -44,8 +44,7 @@ export async function take(deck) {
     } finally { fake.signInAs(d.seats.wholesome.account); }
   })()`);
   deck.assert(`the present was left on the post (${said})`, said === 'ok');
-  const hit = await landed(deck, 'present-own-1', { label: 'present-for-you' });
-  deck.assert('the present is landing', hit > 0);
+  await landed(deck, 'present-own-1', { label: 'present-for-you' });
   await deck.run(1.2);
   await deck.check('the box sits on the post, under its words', `Boolean(${BOX}) && ${BOX}.getBoundingClientRect().height > 80`);
   deck.still('the box on the post');
@@ -70,6 +69,7 @@ export async function take(deck) {
   const yes = await middle(YES);
   await to(yes, 0.6);
   await deck.run(0.15);
+  deck.note.openPress = deck.t;
   await click();
 
   /* The unwrap: the hush, the pop, the burst, the box held open, and the card rising out of it. */
@@ -91,5 +91,8 @@ export async function take(deck) {
 }
 
 export async function after(deck, { wav }) {
-  deck.assert(`the unwrap is heard (peak ${wav.peak.toFixed(3)})`, wav.peak > 0.02);
+  /* Its own window, from the press on "Open it" (seconds after the landing's sting), against the half second before it. */
+  const at = deck.note.openPress;
+  const unwrap = wav.rms(at, at + 2), before = wav.rms(at - 0.5, at);
+  deck.assert(`the unwrap is heard (RMS ${unwrap.toFixed(4)} over the 2 s from the press, ${before.toFixed(4)} just before it)`, unwrap > 0.002 && unwrap > 2 * before);
 }

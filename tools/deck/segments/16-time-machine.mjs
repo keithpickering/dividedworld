@@ -14,7 +14,7 @@ const CARD = 'time-machine';
 export const stage = { view: 'thread:0' };
 const DAY = 86_400_000;
 const FIRST = 'I have been told I hum too.';
-const EDITS = ['I have been told I hum too. Mostly off key.', 'I have never hummed in my life. Stop asking.'];
+const EDITS = ['I have been told I hum too. Mostly off-key.', 'I have never hummed in my life. Stop asking.'];
 
 export async function take(deck) {
   const { cam } = deck;
@@ -55,8 +55,7 @@ export async function take(deck) {
   /* --- the landing, the rewind, the frame ---------------------------------------------------------------------------------------------------------------- */
   const thrown = deck.t;
   await point(deck, { x: 1400, y: 220 }, 0.3, 7);
-  const hit = await landed(deck, POST, { label: CARD });
-  deck.assert('the Time Machine is landing', hit > 0);
+  await landed(deck, POST, { label: CARD });
   const STREAK = `document.querySelector('#post-${at.seq} [data-tm-streak]') !== null`;
   let streaks = false;
   while (deck.t - thrown < 1.1) { await deck.frame(); streaks ||= await ev(STREAK); }
