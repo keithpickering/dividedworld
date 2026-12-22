@@ -149,7 +149,7 @@ declare
                            'beat_mod_name(uuid)', 'punishment_words(uuid)', 'infraction_relief(uuid)',
                            -- What the discipline cards took off an infraction and when a ban ends (0361): the log's views and the bar call them (a view's functions run as its reader); public facts about any id.
                            'card_relief(uuid)', 'ban_ends(uuid)', 'fall_spent(uuid)',
-                           -- Which kind of ban a payload is (0507): my_infractions calls it, as its reader. Pure, reading no table.
+                           -- Which kind of ban a payload is (0507): my_infractions, and since 0508 my_appeals and moves_log, call it as their reader. Pure, reading no table.
                            'ban_from_bar(jsonb)',
                            -- Pure predicates a CHECK calls, granted to PUBLIC by 0080 so a direct writer is not refused (each reads no table).
                            'tip_keys_ok(text[])', 'update_payload_problem(jsonb)', 'reaches_hold(text[])', 'pronouns_hold(jsonb)',
@@ -223,6 +223,8 @@ declare
                            'kind_plays(uuid,text,timestampwithtimezone,uuid,integer)'];
   -- What a visitor (anon) may execute, on purpose; each is also in the list above.
   visitor_callable text[] := array['move_progress(uuid)', 'staff_career(text)', 'staff_days_crowd(text)',
+                           -- Which kind of ban a payload is (0508): moves_log calls it for an appeal's post, and a visitor reads moves_log. Pure, reading no table.
+                           'ban_from_bar(jsonb)',
                            -- A move's end and a request's days to wait (0461): moves_log and bars_now, which a visitor reads, call them, and each answers what those views already show, the same for every caller.
                            'move_expires_at(uuid)', 'staff_request_days()',
                            -- A visit's outcome posts (0451): a visitor reads the thread and its Lens, and the answer is public posts' ids, the same for every caller; and the page's join thread_page reads for them.

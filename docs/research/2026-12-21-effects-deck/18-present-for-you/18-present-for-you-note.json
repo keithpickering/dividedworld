@@ -1,0 +1,96 @@
+{
+ "openPress": 4.433333333333334,
+ "id": "18-present-for-you",
+ "seed": "18-present-for-you",
+ "frames": 489,
+ "fps": 60,
+ "length": 8.15,
+ "peak": 0.7604,
+ "wall": 131.5,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: the author's post",
+   "t": 0.6,
+   "file": ".runs/deck/stills/18-present-for-you-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the box on the post",
+   "t": 2.133,
+   "file": ".runs/deck/stills/18-present-for-you-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the question: OPEN IT?",
+   "t": 3.683,
+   "file": ".runs/deck/stills/18-present-for-you-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the unwrap: the lid off, the confetti out",
+   "t": 5.317,
+   "file": ".runs/deck/stills/18-present-for-you-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the gift: Feelin' Fab, and the line",
+   "t": 7.05,
+   "file": ".runs/deck/stills/18-present-for-you-5.png"
+  },
+  {
+   "n": 6,
+   "label": "end: the gift on the post",
+   "t": 8.15,
+   "file": ".runs/deck/stills/18-present-for-you-6.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "Chadluminum's post stands with no present on it",
+   "ok": true,
+   "t": 0.6
+  },
+  {
+   "label": "the present was left on the post (ok)",
+   "ok": true,
+   "t": 0.6
+  },
+  {
+   "label": "the box sits on the post, under its words",
+   "ok": true,
+   "t": 2.133
+  },
+  {
+   "label": "the author is asked before the box is opened",
+   "ok": true,
+   "t": 3.683
+  },
+  {
+   "label": "the lid is off the box",
+   "ok": true,
+   "t": 4.767
+  },
+  {
+   "label": "the card inside has risen out of the box (Feelin' Fab's face)",
+   "ok": true,
+   "t": 7.05
+  },
+  {
+   "label": "the line says what it was",
+   "ok": true,
+   "t": 7.05
+  },
+  {
+   "label": "the box has gone",
+   "ok": true,
+   "t": 7.05
+  },
+  {
+   "label": "the unwrap is heard (RMS 0.0540 over the 2 s from the press, 0.0000 just before it)",
+   "ok": true,
+   "t": 8.15
+  }
+ ],
+ "errors": []
+}

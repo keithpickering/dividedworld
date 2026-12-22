@@ -1,0 +1,7 @@
+{
+  "family": "brimmed",
+  "params": { "shape": "cowboy-hat" },
+  "views": ["front", "three-quarter-left", "three-quarter-right", "side-left", "side-right"],
+  "default": "three-quarter-right",
+  "worn": "head"
+}

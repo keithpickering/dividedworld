@@ -1,0 +1,14 @@
+diff --git a/web/src/data/supabase.ts b/web/src/data/supabase.ts
+index 9c417c574..8e46c06ba 100644
+--- a/web/src/data/supabase.ts
++++ b/web/src/data/supabase.ts
+@@ -1894,6 +1894,9 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
+       if (!idOk(play)) return null;
+       return momentOf(() => client.rpc('play_moment', { play }));
+     },
++    async rewindPoints() {
++      return [];
++    },
+     async rewindView(play) {
+       /* One read of the rewind's view (rewind_view, 0412); an id that is no rewind play on a post is null, or refused in words, which is null here. */
+       if (!idOk(play)) return null;

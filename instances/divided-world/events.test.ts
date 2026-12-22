@@ -14,6 +14,7 @@ type Fill = (line: string, item: string) => readonly string[];
 /** How a name is said, where its first letter alone does not tell: "three-dee glasses", "four-dee chess", "ultra". */
 const SPOKEN: Readonly<Record<string, 'a' | 'an'>> = {
   '3D Glasses': 'a', '4D Chess': 'a', 'Ultra Happy Heart': 'an', THIS: 'a', '"I Really Wish I Weren\'t Here Right Now!" Button': 'an',
+  '"FIRST!" Pin': 'a',
 };
 /** A name whose first letter does not settle its sound: a number, a u, "eu", "ew", "on" (one), "ou" (ouija), or a silent h. */
 const UNSURE = /^(?:[^a-z]|u|eu|ew|on|ou|hou|hon|hei|her)/iu;
