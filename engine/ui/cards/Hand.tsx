@@ -585,12 +585,12 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     setSearching(false);
     setFilter((was) => ({ ...was, q: '' }));
   };
-  /* A character typed anywhere in the drawer opens the box with it. The listener stands on the drawer itself (the HUD's dialog, which a press on the strip's
+  /* A character typed anywhere in the drawer opens the box with it. The listener stands on the drawer itself (the HUD's, which a press on the strip's
      words focuses), so nothing outside it, nor a pack's reveal, which is portaled out, can reach it. */
   const typing = main && open && arc.length > 0;
   useEffect(() => {
     if (!typing) return;
-    const drawer = bar.current!.closest('[role="dialog"]') ?? bar.current!.parentElement!;
+    const drawer = bar.current!.closest('.kb-hand-drawer') ?? bar.current!.parentElement!;
     const onType = (event: Event) => {
       const e = event as globalThis.KeyboardEvent;
       if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.key === ' ' || e.key.length !== 1 || isEditable(e.target)) return;

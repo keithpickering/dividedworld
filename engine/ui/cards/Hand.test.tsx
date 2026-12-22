@@ -1092,7 +1092,7 @@ describe('typing to find a card', () => {
       return (
         <>
           <input aria-label="Elsewhere" />
-          <div role="dialog" aria-label="Your hand" tabIndex={-1}>
+          <div className="kb-hand-drawer" role="dialog" aria-label="Your hand" tabIndex={-1}>
             <div><Hand held={holding} faces={faces} vendingHref="/vending" onClose={() => {}} {...props} /></div>
           </div>
         </>
@@ -1303,12 +1303,15 @@ describe('typing to find a card', () => {
     }
   });
 
-  test('Find with text in the box keeps the text', async () => {
+  test('Find with text in the box keeps the text, and puts the caret at its end', async () => {
     host();
     await typeOn('plum', 'pl');
+    box()!.setSelectionRange(0, 0);
+    act(() => cardButton('plum').focus());
     await userEvent.click(find());
     expect(box()).toHaveValue('pl');
     expect(box()).toHaveFocus();
+    expect(box()!.selectionStart).toBe(2);
   });
 
   test('Down with no name matching focuses the first drawn card, and with none drawn Show every card', async () => {
