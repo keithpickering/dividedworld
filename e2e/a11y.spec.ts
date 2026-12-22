@@ -152,7 +152,7 @@ async function openStory(page: Page, id: string) {
  * An event band (a reveal, a Turn, a debut) waits for its first sight and begins its entrance a moment after the page has framed it (`data-kb-phase` "waiting", then "play", EventBand.tsx;
  * FRAMED_MS is 300): a frame the page settles into late (the HUD's inset measured, a face loaded) starts the entrance after `settled` has passed, and its Debut tag read mid-way is text at a
  * half opacity. A moment's play lands the same way (Landing.tsx, LANDING_FRAMED_MS): its card is thrown at the post once the post is framed, and rests between its parts long enough for `settled`
- * to pass with the card still up, so axe read the words of a card in flight (#2250). So the bands' phases and the landings are read twice, longer apart than the wait before one begins: a read is
+ * to pass with the card still up, so axe could read the words of a card in flight (likely #2250). So the bands' phases and the landings are read twice, longer apart than the wait before one begins: a read is
  * trusted once no band is playing, no card is landing at either read and no band has changed phase since the first.
  */
 async function bandsAndLandingsAtRest(page: Page) {
@@ -161,7 +161,7 @@ async function bandsAndLandingsAtRest(page: Page) {
     landing: document.querySelector('.kb-landing-layer') !== null,
     moment: document.querySelector('.kb-moment-plate') !== null,
   }));
-  /* A story with neither is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
+  /* A story with no band, no card and no moment's plate is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
   const first = await read();
   if (first.phases === '' && !first.landing && !first.moment) return;
   for (let tries = 0; ; tries++) {
