@@ -1,7 +1,8 @@
 /**
  * The credits /license lists (docs/plans/2026-11-25-licensing-plan.md, Task 5) are held to the manifests they are built from: every
  * `licenses.json` row that qualifies appears, the sounds are one credit, the card, back and pack art that share terms are one credit, and
- * Hot Debate's fire and each Jimmy Wails plate are credited.
+ * Hot Debate's fire and each Jimmy Wails plate are credited. The art credit speaks for every card, so every `art.json` it speaks for is held to
+ * its terms.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,19 @@ import { instanceUi } from './index.ts';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const rows = JSON.parse(fs.readFileSync(path.join(here, '..', 'licenses.json'), 'utf8')) as { files: string[]; maker: string; terms: unknown; work?: string; note?: string }[];
 const qualifies = (r: (typeof rows)[number]) => r.terms !== 'layer' || r.maker !== 'Divided World' || r.note !== undefined;
+
+type Credit = Pick<(typeof credits)[number], 'work' | 'terms' | 'termsUrl'>;
+/** Each art.json whose terms are not those of a credit that speaks for "every card", one line apiece. `art` is each file's `license` by its path. */
+const artFaults = (listed: readonly Credit[], art: Readonly<Record<string, string>>): string[] =>
+  listed.filter((c) => c.work.includes('every card')).flatMap((c) => {
+    const claimed = `${c.terms}: ${c.termsUrl}`;
+    return Object.entries(art).filter(([, license]) => license !== claimed).map(([file, license]) => `${file} says "${license}", and /license says every card is "${claimed}"`);
+  });
+/** The license of every art.json the credit's words cover: the cards', the card back's and the packs'. */
+const artLicenses = (): Record<string, string> => Object.fromEntries(
+  fs.globSync(['cards/*/art.json', 'card-back/art.json', 'packs/*/art.json'], { cwd: here }).sort()
+    .map((file) => [file, (JSON.parse(fs.readFileSync(path.join(here, file), 'utf8')) as { license: string }).license]),
+);
 
 describe('Divided World\'s credits', () => {
   test('are what the instance hands /license', () => {
@@ -87,6 +101,23 @@ describe('Divided World\'s credits', () => {
     const art = credits.filter((c) => c.work.startsWith('Card art'));
     expect(art).toHaveLength(1);
     expect(art[0]).toMatchObject({ work: 'Card art: every card\'s picture and mark, the card back, the pack art', maker: 'Divided World', terms: 'CC0 1.0 Universal', termsUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' });
+  });
+
+  /* credits.ts skips an art.json whose license names no URL, so without this a card on other terms is told to players as CC0 (#2291). */
+  test('the credit that speaks for every card is true of every card\'s art.json, the card back\'s and the packs\'', () => {
+    const art = artLicenses();
+    for (const file of ['cards/front-row/art.json', 'card-back/art.json', 'packs/booster/art.json']) expect(Object.keys(art)).toContain(file);
+    expect(artFaults(credits, art)).toEqual([]);
+  });
+
+  test('an art.json on other terms is a fault while a credit says every card, whether or not its terms name a URL', () => {
+    const cc0 = { work: 'Card art: every card\'s picture', terms: 'CC0', termsUrl: 'https://example.com/cc0' };
+    const art = { 'cards/a/art.json': 'CC0: https://example.com/cc0', 'cards/b/art.json': 'Our own terms', 'cards/c/art.json': 'CC BY: https://example.com/by' };
+    expect(artFaults([cc0], art)).toEqual([
+      'cards/b/art.json says "Our own terms", and /license says every card is "CC0: https://example.com/cc0"',
+      'cards/c/art.json says "CC BY: https://example.com/by", and /license says every card is "CC0: https://example.com/cc0"',
+    ]);
+    expect(artFaults([{ ...cc0, work: 'Card art' }], art), 'a credit that does not say every card claims nothing').toEqual([]);
   });
 
   test('Hot Debate\'s fire and each Jimmy Wails plate are credited', () => {

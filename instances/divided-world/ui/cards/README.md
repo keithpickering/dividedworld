@@ -160,7 +160,8 @@ The cards' own pictures, their marks, the card back, the Booster pack's art and 
 CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/): anyone may use them for any purpose, with or
 without credit. Each `art.json` says so, and that stays so. New art offered without other terms comes under the
 instance's dual offer (AGPL-3.0-or-later or CC BY 4.0, see `instances/divided-world/LICENSE.md`), and its `art.json`
-names the terms either way.
+names the terms either way. The license page says every card's art is CC0, so art on other terms also needs that line
+changed, in `instances/divided-world/ui/credits.ts`; `credits.test.tsx` beside it fails until the two agree.
 
 ## What the guard refuses
 
