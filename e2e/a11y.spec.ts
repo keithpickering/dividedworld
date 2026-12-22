@@ -175,11 +175,62 @@ async function bandsAndLandingsAtRest(page: Page) {
   }
 }
 
+/**
+ * A settled story's violations, from a read in which nothing was landing. A page does not say that a landing is still to come (a gift's waits for the gift to open), so a card may be thrown after the
+ * last look at it, while axe reads (#2337). A read with a card up or a band playing at any moment of it is of the landing, not of the story: whatever it found, it is dropped, and the story is read
+ * again once it is at rest.
+ */
+async function storyViolations(page: Page): Promise<string[]> {
+  for (let tries = 0; ; tries++) {
+    const watch = await page.evaluateHandle(() => {
+      const w = { moved: false, stop: () => { look(); seen.disconnect(); } };
+      const look = () => { if (document.querySelector('.kb-landing-layer, .kb-event-window[data-kb-phase="play"]')) w.moved = true; };
+      const seen = new MutationObserver(look);
+      seen.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-kb-phase'] });
+      look();
+      return w;
+    });
+    const found = await violations(page);
+    const moved = await watch.evaluate((w) => { w.stop(); return w.moved; });
+    await watch.dispose();
+    if (!moved) return found;
+    if (tries >= 4) throw new Error('something was landing during every one of 5 reads of the story');
+    await settled(page, { loops: true });
+    await bandsAndLandingsAtRest(page);
+  }
+}
+
 test('every board story the route serves is one the axe case reads', async ({ page }) => {
   await page.goto('/?fixture=boards&story=boards-none--listed');
   await expect(page.getByRole('heading', { name: 'This site could not start' })).toBeVisible();
   expect(routeStoryIds(await page.locator('body').innerText())).toEqual(STORIES);
 });
+
+/* A card thrown just as axe starts, after the last look at the page, with words too faint to pass; it is gone three seconds later, as a landing's is. `stays` leaves the same words on the page for good. */
+for (const stays of [false, true]) {
+  test(`words too faint to read are ${stays ? 'reported when they stay on the page' : 'not held against a story when they are a card landing while axe reads (#2337)'}`, async ({ page }) => {
+    await openStory(page, 'boards-01-marks--spent');
+    await page.evaluate((keep) => {
+      /* The style axe's helper adds just before it reads (axe.ts, OBSTACLE) is the moment. */
+      const start = new MutationObserver(() => {
+        if (![...document.querySelectorAll('style')].some((el) => el.textContent?.startsWith('[data-kb-obstacle]'))) return;
+        start.disconnect();
+        const card = document.createElement('div');
+        card.className = keep ? 'too-faint' : 'kb-landing-layer too-faint';
+        card.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 9999; background: #fff; color: #ddd;';
+        card.textContent = 'Move';
+        document.body.append(card);
+        document.documentElement.setAttribute('data-thrown', '');
+        if (!keep) setTimeout(() => card.remove(), 3000);
+      });
+      start.observe(document, { subtree: true, childList: true });
+    }, stays);
+    const found = await storyViolations(page);
+    await expect(page.locator('html[data-thrown]'), 'the card was thrown').toHaveCount(1);
+    if (stays) expect(found.join()).toContain('color-contrast');
+    else expect(found).toEqual([]);
+  });
+}
 
 for (const scheme of ['light', 'dark'] as const) {
   for (const [name, width] of [['phone layout, wide', 1000], ['Main board layout, just above the switch', ABOVE_SWITCH], ['phone layout, narrow', 360]] as const) {
@@ -217,7 +268,7 @@ for (const scheme of ['light', 'dark'] as const) {
       for (const id of STORIES) {
         test(`the board story ${id} has no axe violation, color contrast included`, async ({ page }) => {
           await openStory(page, id);
-          expect(await violations(page)).toEqual([]);
+          expect(await storyViolations(page)).toEqual([]);
         });
       }
 
