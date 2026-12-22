@@ -1,4 +1,4 @@
-"""The rig's test: what item_size measures, what a preview writes, and how the wearer and the pivot render.
+"""The rig's test: what item_size measures, what paint changes, what a preview writes, and how the wearer and the pivot render.
 
     python -I test_rig.py [<a rig.py to test in place of ../gear/rig.py>]
 
@@ -104,6 +104,69 @@ def sizes():
     a.modifiers.clear()
     a.hide_viewport = True
     size('item_size counts an object the viewport hides', about(1), [a])
+
+
+# --- paint --------------------------------------------------------------------------------------------------------
+
+def cloth(name, *grays):
+    """A material with a Color Ramp of these grays, spread evenly."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    ramp = mat.node_tree.nodes.new('ShaderNodeValToRGB').color_ramp
+    while len(ramp.elements) < len(grays):
+        ramp.elements.new(0.5)
+    for i, g in enumerate(grays):
+        ramp.elements[i].position = i / (len(grays) - 1)
+        ramp.elements[i].color = (g, g * 0.5, g * 0.25, 1.0)
+    return mat
+
+
+def stops(o):
+    node = next(n for n in o.data.materials[0].node_tree.nodes if n.type == 'VALTORGB')
+    return [tuple(round(c, 4) for c in e.color[:3]) for e in node.color_ramp.elements]
+
+
+def paints():
+    rig, _ = load()
+
+    def pieces():
+        empty()
+        hat, bow, knot = (triangle(n, 1.0) for n in ('hat', 'bow', 'knot'))
+        felt, ribbon = cloth('felt', 0.2, 0.4, 0.6), cloth('ribbon', 0.2, 0.4, 0.6)
+        for o, mat in ((hat, felt), (bow, ribbon), (knot, ribbon)):
+            o.data.materials.append(mat)
+        return hat, bow, knot
+
+    def refused(name, paint, why):
+        try:
+            rig.paint(pieces(), {'paint': paint})
+        except SystemExit as e:
+            return case(name, why in str(e), str(e))
+        except Exception as e:
+            return case(name, False, repr(e))
+        case(name, False, 'accepted')
+
+    hat, bow, knot = pieces()
+    before = stops(hat)
+    try:
+        rig.paint((hat, bow, knot), {'paint': {'bow': '#808080', 'knot': '#808080'}})
+    except Exception as e:
+        case('paint runs', False, repr(e))
+    want = [(round(0.21586 * k, 4),) * 3 for k in (0.5, 1.0, 1.5)]
+    got = stops(bow)
+    case('paint gives a part its color at the middle of its ramp, and keeps the shading round it',
+         all(abs(g - w) < 0.001 for p, q in zip(got, want) for g, w in zip(p, q)), got)
+    case('and leaves every other part as it was', stops(hat) == before, stops(hat))
+    hat, bow, knot = pieces()
+    try:
+        rig.paint((hat, bow, knot), {})
+    except Exception as e:
+        case('no paint runs', False, repr(e))
+    case('a rig.json with no paint changes nothing', stops(bow) == stops(hat) == before, stops(bow))
+    refused('paint on a part that is not there is refused', {'bwo': '#808080'}, 'bwo')
+    refused('paint that would spread to a part not named is refused', {'bow': '#808080'}, 'knot')
+    refused('two colors on one shared material are refused', {'bow': '#808080', 'knot': '#101010'}, 'share')
+    refused('a paint that is not #rrggbb is refused', {'bow': 'black', 'knot': 'black'}, '#rrggbb')
 
 
 # --- renders ------------------------------------------------------------------------------------------------------
@@ -255,6 +318,7 @@ def main(argv):
                     .replace(clear, clear + '    sc.eevee.taa_render_samples = 4\n'))
     try:
         sizes()
+        paints()
         renders()
     finally:
         shutil.rmtree(TMP, ignore_errors=True)

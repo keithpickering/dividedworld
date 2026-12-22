@@ -267,6 +267,11 @@ lift keeps the order of the stops, so a dark stop stays darker than a light one 
 use it: `{ "model": "baseball-cap", "hue": 55, "value": 0.9, "saturation": 1, "recolor": ["hat"] }`. If a color looks
 wrong, change `hue`, `value` or `saturation` and render again rather than touching the model.
 
+One turn moves every part it names, and a lift never darkens. A part that needs a color of its own takes `"paint"`, an
+object's name to a `"#rrggbb"`: the colored fedoras have black bows this way, with
+`"paint": { "bow": "#2b2829", "bow-knot": "#2b2829" }`. The part keeps its material's shading. Name every object that
+shares the material, with the same color, or the rig stops.
+
 ## A drawn item
 
 An item that is not modeled yet is a drawing: one `front.svg` and a `views.json` you write by hand,

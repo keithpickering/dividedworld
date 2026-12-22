@@ -1,1 +1,1 @@
-{ "model": "fedora", "hue": 206, "value": 0.35, "recolor": ["hat", "brim", "stitching"] }
+{ "model": "fedora", "hue": 206, "value": 0.35, "recolor": ["hat", "brim", "stitching"], "paint": { "bow": "#2b2829", "bow-knot": "#2b2829" } }
