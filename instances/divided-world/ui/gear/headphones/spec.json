@@ -1,0 +1,7 @@
+{
+  "family": "ears",
+  "params": { "shape": "headphones", "color": "#c81e28" },
+  "views": ["front", "three-quarter-left", "three-quarter-right", "side-left", "side-right"],
+  "default": "three-quarter-right",
+  "worn": "head"
+}
