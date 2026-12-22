@@ -52,7 +52,7 @@ describe('the story route', () => {
     expect(BOARD_STORY_IDS).toContain('boards-04-orbs--board');
     /* The board match's stories are all `boards-`; the end-to-end build's own test-only stories (e2e/*.board.stories.tsx) are `e2e-` and are no board. */
     expect(BOARD_STORY_IDS.every((id) => id.startsWith('boards-') || id.startsWith('e2e-'))).toBe(true);
-    expect(BOARD_STORY_IDS.filter((id) => id.startsWith('e2e-'))).toEqual(['e2e-axe-obstacle--crowded', 'e2e-float-over-the-page--docked', 'e2e-fold-pictured--folded', 'e2e-late-room--grows']);
+    expect(BOARD_STORY_IDS.filter((id) => id.startsWith('e2e-'))).toEqual(['e2e-axe-obstacle--crowded', 'e2e-card-names--every', 'e2e-float-over-the-page--docked', 'e2e-fold-pictured--folded', 'e2e-late-room--grows']);
   });
 
   it('renders a story with its args and the preview around it, as Storybook does', async () => {
@@ -62,13 +62,20 @@ describe('the story route', () => {
     expect(screen.getByText(/Daily at 08:17 UTC/)).toBeInTheDocument();
   });
 
+  /** A cell's words as a reader hears them: a face is decoration, and its letter is not the name's. */
+  const spoken = (cell: Element) => {
+    const copy = cell.cloneNode(true) as Element;
+    copy.querySelectorAll('[aria-hidden="true"]').forEach((e) => e.remove());
+    return copy.textContent;
+  };
+
   it('renders Rankings\' story for the owner: the season in its order, the player\'s own rows marked, a stranger\'s class only as revealed', async () => {
     const Story = boardStory('boards-13-rankings--season');
     render(<Story />);
     await screen.findAllByRole('row');
     /* The player's own rows are the provider's, and mark the table once they have been read. */
     await waitFor(() => {
-      expect(screen.getAllByRole('row').map((r) => r.querySelector('th[scope="row"]')?.textContent ?? null).filter(Boolean)).toEqual([
+      expect(screen.getAllByRole('row').map((r) => r.querySelector('th[scope="row"]')).filter((th) => th !== null).map(spoken)).toEqual([
         'Spritey Yours', 'Mrs. Hooligan Yours', 'Pipewrench Yours', 'Gloomba', 'Thwompson', 'Ringside 1', 'Ringside 2', 'Ringside 3', 'Ringside 4',
       ]);
     });

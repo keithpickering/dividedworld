@@ -169,6 +169,42 @@ test('a playing video given another source during the film loads it and plays it
   } finally { await cam.close(); }
 });
 
+/*
+ * The browser needs the page's time to put up a video's first picture, and the freeze stops it (#2279). No frame is asked for before the
+ * freeze here, so the picture has not been shown. It would be within a frame or two, so the page is made to say
+ * "not yet" to the first 3 asks, and to keep its last answer.
+ */
+test('a freeze asked for before a loaded video has shown its first picture waits for it', { timeout: 90_000 }, async () => {
+  const cam = await openCamera({ url: dataUrl(`<!doctype html><body><video id="v" muted src="${CLIP_URL}"></video>`), css: { width: 320, height: 240 }, scale: 1, fps: 60, videos: 'film', serve });
+  try {
+    for (const end = Date.now() + 30_000; !(await cam.evaluate("typeof v !== 'undefined' && v.readyState >= 2").catch(() => false));) {
+      assert.ok(Date.now() < end, 'the video never loaded');
+      await new Promise((r) => { setTimeout(r, 10); });
+    }
+    assert.equal(await cam.evaluate('window.__kbFilm.unshown()'), 1, 'its picture is loaded and not shown yet');
+    await cam.evaluate(`(() => { const f = window.__kbFilm, real = f.unshown; let n = 0; f.unshown = () => (window.told = ++n <= 3 ? 1 : real()); })()`);
+    await cam.freeze();
+    assert.equal(await cam.evaluate('window.told'), 0, 'the freeze asked until the picture was shown');
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+  } finally { await cam.close(); }
+});
+
+test('a freeze does not wait for a picture from a sound file in a <video>, which has none', { timeout: 90_000 }, async () => {
+  /* Half a second of silence: a WAV header (8 kHz, 8-bit, mono) and its samples. */
+  const wav = Buffer.alloc(44 + 4000, 128);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + 4000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(4000, 40);
+  await held(`<!doctype html><body><video id="v" muted preload="auto" src="data:audio/wav;base64,${wav.toString('base64')}"></video>`, 'v.readyState >= 2', async (cam) => {
+    assert.equal(await cam.evaluate('v.videoWidth'), 0, 'the file has no picture');
+    for (let i = 0; i < 5; i++) await cam.frame(true);
+  });
+});
+
+test("a freeze that fails says why, not that the browser's socket closed", { timeout: 90_000 }, async () => {
+  const cam = await openCamera({ url: dataUrl('<!doctype html><body>'), css: { width: 320, height: 240 }, scale: 1, fps: 60, init: ['window.requestAnimationFrame = () => 0;'] });
+  try { await assert.rejects(cam.freeze(), /the page ran no animation frame in 600 frames/); } finally { await cam.close(); }
+});
+
 test('no loop: a clip played into its end reports ended, paused, a pause and an ended event once each, and stays put', { timeout: 90_000 }, async () => {
   const page = `<!doctype html><body><video id="v" muted src="${CLIP_URL}"></video><script>
     window.ev = [];

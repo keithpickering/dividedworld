@@ -41,12 +41,12 @@
  * On both layouts the hand is a modal dialog, "Your hand" (the hand-arc design, sections 3 and 4; the phone-hand design, section 3): while
  * it is open the plate, the aura, Alerts and Menu are inert and fade to 40% (frame.css; the HUD root
  * carries data-kb-hand-open), and the hand button stays live as the way to close it. Opening puts
- * focus on the armed card, else the first. A press anywhere else lands on the backdrop, a
+ * focus on the armed card, else the first (on `Show every card` where the hand's chips leave none). A press anywhere else lands on the backdrop, a
  * transparent div between the board and the cards (on the phone, the sheet), or on the HUD's own faded parts, which are inert and sit above it: either closes the hand on the press, and the click
  * that ends the press is swallowed, since by then the backdrop is gone and the click would land on
  * whatever lay beneath it, a link or a post's button the player only meant to dismiss the hand from.
  * Every close (that press, Esc, the Close the hand button, the hand button, arming a card) returns focus to the hand button. On the phone Tab and Shift+Tab
- * wrap inside the dialog (the cards, the Close button and the Vending Machine button), since the Hand leaves Tab alone there.
+ * wrap inside the dialog (the Close button, the chips, the cards and the Vending Machine button), since the Hand leaves Tab alone there.
  * Arming a card closes the hand and, on the Main board, leaves the armed card's postcard peeking from behind
  * the HUD above the hand button (the peek: its top 90px and its tag above the seam), so the player can see what is in hand while they pick a post; the peek is
  * a button, and a press on it puts the card back and focuses the hand button; the phone
@@ -408,11 +408,11 @@ export function Hud() {
     return () => watch.disconnect();
   }, [wide, shownName, board, scale, size]);
 
-  /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
+  /* The opened hand takes focus, so the keyboard is in it at once (a focus after a mouse press does not lift the card: the lift follows :focus-visible, frame.css): the armed card's button, else the first card's; with no card, `Show every card` where the hand's chips leave none (Hand), and with no card held, the sheet. On the phone the card's focus brings it to the middle (Hand), and the page is not scrolled for it. */
   useEffect(() => {
     if (!handOpen) return;
     const at = drawer.current?.querySelector<HTMLElement>('li.kb-hand-card[data-armed] > button') ?? drawer.current?.querySelector<HTMLElement>('li.kb-hand-card > button');
-    (at ?? drawer.current)?.focus({ preventScroll: true });
+    (at ?? drawer.current?.querySelector<HTMLElement>('.kb-hand-none button') ?? drawer.current)?.focus({ preventScroll: true });
   // Only the opening moves focus: arming a card closes the hand, and a card put back leaves it where it is.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handOpen]);
@@ -445,9 +445,16 @@ export function Hud() {
     handButton.current?.focus();
   };
   const ignoreAside = (e: { preventDefault: () => void }) => e.preventDefault();
-  /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. The Main board's cards wrap themselves (Hand). */
+  /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. On the Main board the hand's strip and cards wrap themselves (Hand);
+     what is left there is Shift+Tab from the drawer itself, which a press on the strip's words focuses (a character typed there opens the hand's search, Hand): it goes to the last card, or to `Show every card`, and not out to the page. */
   const trapTab = (e: ReactKeyboardEvent) => {
-    if (wide || e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (wide) {
+      if (!e.shiftKey || document.activeElement !== drawer.current) return;
+      const end = [...(drawer.current?.querySelectorAll<HTMLElement>('li.kb-hand-card > button, .kb-hand-none button') ?? [])].at(-1);
+      if (end) { e.preventDefault(); end.focus({ preventScroll: true }); }
+      return;
+    }
     const live = [...(drawer.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]') ?? [])];
     const first = live[0];
     const last = live[live.length - 1];

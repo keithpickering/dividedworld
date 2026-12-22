@@ -1,0 +1,215 @@
+{
+  "plan": "docs/plans/2026-12-21-loser-leaves-town-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/cards.ts",
+      "engine/rules/instance.ts"
+    ],
+    "2": [
+      "supabase/migrations/0506_duel_catalog.sql"
+    ],
+    "3": [
+      "supabase/migrations/0508_play_bans.sql"
+    ],
+    "4": [
+      "supabase/migrations/0509_play_ban_appeals.sql",
+      "engine/system/judgment.ts"
+    ],
+    "5": [
+      "supabase/migrations/0510_play_ban_entries.sql",
+      "engine/system/banlist.ts",
+      "engine/rules/instance.ts"
+    ],
+    "6": [
+      "supabase/migrations/0511_duel_cast.sql"
+    ],
+    "7": [
+      "supabase/migrations/0512_duel_face_down.sql"
+    ],
+    "8": [
+      "supabase/migrations/0513_duel_settled.sql"
+    ],
+    "9": [
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts"
+    ],
+    "10": [
+      "engine/ui/cards/duel.ts",
+      "engine/ui/cards/plays.ts",
+      "engine/ui/log/lines.ts",
+      "engine/ui/alerts/words.ts",
+      "engine/ui/data/api.ts"
+    ],
+    "12": [
+      "instances/divided-world/index.ts",
+      "instances/divided-world/cards/loser-leaves-town.ts",
+      "instances/divided-world/ui/cards.ts",
+      "engine/rules/instance.ts",
+      "engine/rules/cards.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/rules/duel.acceptance.test.ts",
+      "target": "engine/rules/duel.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0507_duel_catalog.sql",
+      "target": "supabase/migrations/0506_duel_catalog.sql",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0507-duel-catalog.acceptance.sql",
+      "target": "supabase/tests/0506-duel-catalog.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0508_play_bans.sql",
+      "target": "supabase/migrations/0508_play_bans.sql",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0508-play-bans.acceptance.sql",
+      "target": "supabase/tests/0508-play-bans.acceptance.sql",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/appeal-duel.acceptance.test.ts",
+      "target": "engine/system/appeal-duel.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0509_play_ban_appeals.sql",
+      "target": "supabase/migrations/0509_play_ban_appeals.sql",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0509-play-ban-appeals.acceptance.sql",
+      "target": "supabase/tests/0509-play-ban-appeals.acceptance.sql",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/duel-copy.acceptance.test.ts",
+      "target": "engine/rules/duel-copy.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/system/banlist-duel.acceptance.test.ts",
+      "target": "engine/system/banlist-duel.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0510_play_ban_entries.sql",
+      "target": "supabase/migrations/0510_play_ban_entries.sql",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0510-play-ban-entries.acceptance.sql",
+      "target": "supabase/tests/0510-play-ban-entries.acceptance.sql",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0511_duel_cast.sql",
+      "target": "supabase/migrations/0511_duel_cast.sql",
+      "task": "6",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0511-duel-cast.acceptance.sql",
+      "target": "supabase/tests/0511-duel-cast.acceptance.sql",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0512_duel_face_down.sql",
+      "target": "supabase/migrations/0512_duel_face_down.sql",
+      "task": "7",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0512-duel-face-down.acceptance.sql",
+      "target": "supabase/tests/0512-duel-face-down.acceptance.sql",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/migrations/0513_duel_settled.sql",
+      "target": "supabase/migrations/0513_duel_settled.sql",
+      "task": "8",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0513-duel-settled.acceptance.sql",
+      "target": "supabase/tests/0513-duel-settled.acceptance.sql",
+      "task": "8",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.stub.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "9",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/fake-duel.acceptance.test.tsx",
+      "target": "engine/ui/data/fake-duel.acceptance.test.tsx",
+      "task": "9",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/alerts/duel-words.acceptance.test.tsx",
+      "target": "engine/ui/alerts/duel-words.acceptance.test.tsx",
+      "task": "10",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/duel-note.acceptance.test.ts",
+      "target": "engine/ui/cards/duel-note.acceptance.test.ts",
+      "task": "10",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/duel.ts",
+      "target": "engine/ui/cards/duel.ts",
+      "task": "10",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/cards/plays.ts.stub.patch",
+      "target": "engine/ui/cards/plays.ts",
+      "task": "10",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/log/duel-lines.acceptance.test.tsx",
+      "target": "engine/ui/log/duel-lines.acceptance.test.tsx",
+      "task": "10",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/cards/loser-leaves-town.acceptance.test.ts",
+      "target": "instances/divided-world/cards/loser-leaves-town.acceptance.test.ts",
+      "task": "12",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/loser-leaves-town.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/loser-leaves-town.acceptance.test.tsx",
+      "task": "12",
+      "kind": "test"
+    }
+  ]
+}

@@ -86,7 +86,7 @@ const settings: Settings = {
   memoryGrudges: 20,
   memoryWheelhouse: 30,
   memoryRealWorld: 30,
-  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, pitchesWeekly: 2, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *' },
+  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, pitchesWeekly: 2, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *', backoff: { keep: 0.5 } },
   modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 },
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
@@ -735,6 +735,13 @@ test('the pool\'s settings are checked: whole numbers, a holdback from 0 to 0.5,
   assert.match(bad({ strengths: { ...pool.strengths, shouting: 5 } }), /strengths.shouting/);
   assert.match(bad({ stray: 1 }), /stray/);
   assert.match(settingsProblems({ ...settings, pool: [] } as unknown as Settings).join('\n'), /setting "pool"/);
+});
+
+test('the pool\'s backoff is an object of exactly keep, above 0 and at most 1 (the staff loop\'s design, section 1)', () => {
+  const run = (backoff: unknown) => settingsProblems({ ...settings, pool: { ...settings.pool, backoff } } as unknown as Settings).join('\n');
+  for (const keep of [0.001, 0.5, 1]) assert.equal(run({ keep }), '', `keep ${keep}`);
+  for (const v of [undefined, null, 0.5, [], {}, { keep: 0 }, { keep: -0.1 }, { keep: 1.5 }, { keep: '0.5' }, { keep: 0.5, more: 1 }]) assert.match(run(v), /"backoff" is not/, JSON.stringify(v) ?? 'absent');
+  assert.match(run({ keep: 0 }), /sessions \(perDay, a whole number from 0 to 8; .* and backoff \(an object of exactly keep, a number above 0 and at most 1\); "backoff" is not$/, 'the shape words name backoff');
 });
 
 test('the pool\'s sessions and turns are checked at each edge (chattier staff design, Task 1)', () => {
@@ -2058,6 +2065,34 @@ test('a card that cuts is a cast card on a post or a character, with no time up 
   for (const [field, said] of [['stack', 'a stack'], ['pins', 'pins']] as const) {
     assert.match(bad({ [field]: field === 'pins' ? true : 1 }), new RegExp(`card "splat" has cuts and ${said}; a card that cuts is over when it lands and has none`), field);
   }
+});
+
+test('a duel is a cast card that reaches a character alone, with its two day counts and no other effect', () => {
+  const duel = { banDays: 3, restDays: 7 };
+  const card = { rarity: 'legendary', reaches: ['character'], lasts: { unit: 'day', count: 2 }, duel };
+  const bad = (over: Record<string, unknown>) => instanceProblems(withCards({ ...card, ...over })).filter((p) => /\bduel\b/.test(p));
+  assert.deepEqual(instanceProblems(withCards(card)), [], 'a well-formed duel');
+  assert.deepEqual(bad({ stack: 1 }), []);
+  for (const days of [1, 365]) assert.deepEqual(bad({ duel: { banDays: days, restDays: days } }), [], `${days} is in bounds`);
+  for (const [days, said] of [[0, '0'], [366, '366'], [1.5, '1.5'], ['3', '"3"'], [undefined, 'none']] as const) {
+    assert.deepEqual(bad({ duel: { banDays: days, restDays: 7 } }), [`card "splat" has a duel with banDays of ${said}; banDays is a whole number from 1 to 365`]);
+    assert.deepEqual(bad({ duel: { banDays: 3, restDays: days } }), [`card "splat" has a duel with restDays of ${said}; restDays is a whole number from 1 to 365`]);
+  }
+  for (const [value, said] of [[null, 'null'], [true, 'true'], [[3, 7], '[3,7]']] as const) {
+    assert.deepEqual(bad({ duel: value, stack: 2 }), [`card "splat" has a duel of ${said}; a duel is an object of banDays and restDays`], 'nothing else is checked');
+  }
+  assert.deepEqual(bad({ duel: { ...duel, tie: 1, odds: 2 } }), ['card "splat" has a duel with tie and odds; a duel is an object of banDays and restDays alone']);
+  assert.deepEqual(bad({ play: 'use' }), ['card "splat" has a duel, and only a cast card does']);
+  for (const reaches of [undefined, ['post'], ['post', 'character'], ['character', 'thread']]) assert.deepEqual(bad({ reaches }), ['card "splat" has a duel, and a duel reaches a character alone'], String(reaches));
+  assert.deepEqual(bad({ stack: 2 }), ['card "splat" has a duel and a stack of 2; a duel has a stack of 1']);
+  assert.deepEqual(bad({ stack: 2.5 }), ['card "splat" has a duel and a stack of 2.5; a duel has a stack of 1'], 'any stack above 1');
+  assert.deepEqual(bad({ stack: 0 }), [], 'a stack below 1 has its own problem');
+  const held: [string, Record<string, unknown>][] = [
+    ['scoresAs', { scoresAs: true }], ['a skim', { skim: { share: 0.1 } }], ['a gimmick', { gimmick: { kind: 'earn', by: 1.2 } }], ['a discipline', { discipline: { kind: 'unban' } }],
+    ['cuts', { cuts: { upTo: 'common' } }], ['writes', { writes: true }], ['replies', { replies: true }], ['keeps', { keeps: true }], ['needsMessage', { needsMessage: 'say why' }], ['draws', { draws: ['a'] }],
+  ];
+  for (const [what, over] of held) assert.deepEqual(bad(over), [`card "splat" has a duel and ${what}; a duel has no other effect`], what);
+  assert.equal(bad({ play: 'use', stack: 2 }).length, 2, 'two faults, two problems');
 });
 
 // Fixed packs and the starting pack (docs/plans/2026-11-18-starter-pack-plan.md, Task 1).

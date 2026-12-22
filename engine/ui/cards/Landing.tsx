@@ -119,7 +119,10 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
   const homesKey = homes.join('\n');
   const rank = Date.parse(post.createdAt);
 
-  useLayoutEffect(() => landings.join(post.id, { homes, rank: Number.isFinite(rank) ? rank : 0 }), [landings, post.id, homesKey, rank]);
+  /* The host joins once for its post and leaves with it. Drawn again under another character (a veil's own play changes the byline of the post it lands on), it rejoins, which keeps the landing that is running. */
+  const spec = { homes, rank: Number.isFinite(rank) ? rank : 0 };
+  useLayoutEffect(() => landings.join(post.id, spec), [landings, post.id]);
+  useLayoutEffect(() => { landings.rejoin(post.id, spec); }, [landings, post.id, homesKey, rank]);
 
   /* Framed: the post's content area has been in view for `LANDING_FRAMED_MS` without a break. A post with no area to watch is told framed, so a play is never held for a post that cannot be looked at. */
   useEffect(() => {
@@ -136,7 +139,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     });
     watching = true;
     return () => { stop(); if (timer !== null) clearTimeout(timer); landings.framed(post.id, false); };
-  }, [landings, post.id, homesKey, rank, seat]);
+  }, [landings, post.id, seat]);
 
   /* The play the run is of, by the homes it may have been played on. */
   const flying = run !== null && run.phase === 'flying' ? run : null;
@@ -170,7 +173,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, place, z: z + 3, floodZ: z + 2, entrance: cardUi?.entrance === true });
   }, [runKey]);
 
-  /* The store dropped the run the view draws (the host rejoined, its homes or rank changed): the view goes with it, and its layers, timers and sounds are undone below.
+  /* The store dropped the run the view draws (its host was replaced, or something else ended it): the view goes with it, and its layers, timers and sounds are undone below.
    * The test is made on the view as it will stand, not as this render saw it: where one run ends and the next starts in one notification, the effect above has
    * just set the next run's view, and that view is kept. */
   useLayoutEffect(() => {
@@ -321,14 +324,14 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
 
   if (view === null) return null;
   const { face, place: { card }, z, floodZ } = view;
-  const placed = { left: card.left, top: card.top, '--kb-pc-w': `${card.width}px` } as CSSProperties;
+  const placed: CSSProperties = { left: card.left, top: card.top };
   return (
     <>
       {createPortal(
         <div className="kb-landing-layer" aria-hidden="true" style={{ zIndex: z }}>
           {face !== null
-            ? <Postcard ref={cardEl} face={face} size="fan" className="kb-landing-card" style={placed} />
-            : <PostcardBack ref={cardEl} size="fan" {...(ui.cardBack ?? {})} className="kb-landing-card" style={placed} />}
+            ? <Postcard ref={cardEl} face={face} size="fan" className="kb-landing-card" width={card.width} style={placed} />
+            : <PostcardBack ref={cardEl} size="fan" {...(ui.cardBack ?? {})} className="kb-landing-card" width={card.width} style={placed} />}
         </div>,
         view.row,
       )}

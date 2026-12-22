@@ -102,6 +102,8 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
       // What a cast card's play pays its caster for votes on its post, and whether it names a class its target is scored as
       // for a window (0151); a trap's outcome travels inside the trap. One left out travels as none.
       skim: c.skim, scoresAs: c.scoresAs,
+      // What a duel card bans for and rests for (0506): the SQL reads these two numbers, never which card. A card with no duel travels as none.
+      duel: c.duel,
       // Where it reaches and whether a thread play of it pins (0055), which seed_instance checks against reachRarity and reachLasts.
       reaches: c.reaches ?? ['post'], pins: c.pins === true,
       // Whether its text is generated after it lands (0149): the SQL knows only this flag, never which card.
@@ -181,6 +183,8 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
           arc: arcOf(p), aftermath: aftermathOf(p), holdsBack: (p.holdsBack ?? []).map((h) => ({ kind: h.kind, until: h.until })), phaseDays: phaseDaysOf(p) })),
       ],
       firstStaff: [...instance.system.firstStaff],
+      // The roster keys seated as members at seed time (0503); none when the instance gives none.
+      firstMembers: [...(instance.system.firstMembers ?? [])],
       // The first season's Boss, set on an open season that has none (0047).
       firstBoss: instance.system.firstBoss,
       // The engine's catalogs of moves and demands (0046), so SQL and TypeScript read one list. This file is the composition

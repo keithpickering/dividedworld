@@ -116,7 +116,10 @@ const times = (text: string, part: string): number => text.split(part).length - 
 
 test('the prompt includes the words about a move\'s place once, at every meeting', () => {
   assert.equal(times(promptOf(), WORDS), 1);
-  assert.equal(times(promptOf({ bank: 0, requestsWaiting: 3 }), WORDS), 1);
+  // A bank that cannot pay for a bundle is offered none, so its prompt has the words without the bundle's sentence (docs/plans/2026-12-20-bundle-turn-plan.md, Task 1).
+  const poor = promptOf({ bank: 0, requestsWaiting: 3 });
+  assert.equal(times(poor, WORDS.replace('Your bundle lands in one place, which you name in "bundle_place" with your staff. ', '')), 1);
+  assert.ok(!poor.includes('bundle_place'));
   assert.equal(times(promptOf({ pitchesLeft: 2, pitchBoards: [{ slug: 'general', name: 'General' }], sources: ['f1'] }), WORDS), 1);
 });
 

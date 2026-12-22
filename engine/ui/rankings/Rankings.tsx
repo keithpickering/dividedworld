@@ -6,6 +6,11 @@
  * public (`class_reveals`), with its date, and none once an announced Turn came after it. A
  * character with no reveal shows no class. Nothing else about anyone's class is read here.
  *
+ * Each row's name has its character's face before it (`ListWho`; the list faces design,
+ * docs/plans/2026-12-17-list-faces-design.md): the avatar the character has now, or the first
+ * letter of the name the row shows, which in a finished season is the name frozen at its end. Its
+ * neon edge marks the player's own rows, as "Yours" does, from the same rows.
+ *
  * `Rankings` is the view: it is handed what `standingsPage`, `classReveals` and `turnsAnnounced`
  * return and the player's own rows (`myCharacters`), and draws them. Its order is the standings'
  * order, whoever is signed in; the marks and the classes of the player's own rows are drawn on the
@@ -28,6 +33,7 @@ import { rankIndex } from '../../rules/ranks.ts';
 import { dayAndTime, figure } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
 import type { ClassReveal, Id, MyCharacter, Season, SeasonFinished, SeasonPage, SeasonResultRow, Standing, TurnAnnounced } from '../data/api.ts';
+import { ListWho } from '../glass/ListFace.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { Tag } from '../glass/Tag.tsx';
@@ -212,7 +218,9 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
                     <tr key={s.character} role="row" onClick={openFromRow} data-kb-lit-host="" data-kb-own={mineHere ? '' : undefined} data-kb-highlight={marked ? '' : undefined} aria-current={marked ? 'true' : undefined}>
                       <td role="cell" className="kb-rankings-place kb-num"><PlaceCell place={s.place} /></td>
                       <th scope="row" role="rowheader" className="kb-rankings-name">
-                        <Link className="kb-glass-lit kb-rankings-link" to={`/c/${encodeURIComponent(s.character)}`}>{s.name}</Link>
+                        <ListWho src={s.face} name={s.name} own={mineHere !== undefined}>
+                          <Link className="kb-glass-lit kb-rankings-link" to={`/c/${encodeURIComponent(s.character)}`}>{s.name}</Link>
+                        </ListWho>
                         {marked && <span className="kb-visually-hidden"> (the character you followed)</span>}
                         {mineHere && <> <Tag tone="yours" className="kb-rankings-yours">Yours</Tag></>}
                       </th>

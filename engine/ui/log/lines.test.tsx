@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { Act, Log, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import { createFake } from '../data/fake.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
 import { actsFollowed, actsNamed, endingSentence, lockoutEnd, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
 import { around, mergeLogs } from './useLog.ts';
@@ -401,7 +402,8 @@ describe('cards set face down, traps and catches', () => {
   });
 
   test('a card back that ended says nothing sprang it', () => {
-    const log = { ...empty, setEnds: [{ play: 'set1', card: 'dud', post: 'post3', spring: null, endedAt: later, endedBy: 'time' as const }] };
+    const log = { ...empty, setEnds: [{ play: 'set1', card: 'dud', post: 'post3', spring: null, endedAt: later, endedBy: 'time' as const }],
+      cards: [{ card: 'dud', kind: 'returned' as const, act: null, price: 0, at: later }] };
     const [row] = logRows(data({ log, mine, acts: new Map(posts.map((a) => [a.id, a])), names }), w, 600, null);
     expect(row!.kind).toBe('setEnded');
     expect(text(row!)).toBe('Dud on your post #3 ended; nothing sprang it, and it came back to your hand.');
@@ -986,7 +988,7 @@ describe('the Mod Bots\' lines', () => {
     ({ settlement: null, kind, change, overflow: 0, floored: 0, balanceAfter: 100, ref, at: '2099-10-29T17:00:00.000Z' });
 
   test('a report says the verdict, what it cost and that it is public; an unanswered one says what happens next; a refunded one says its Aura came back', () => {
-    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, answer: null } as const;
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, visitOpened: null, answer: null } as const;
     const dismissed = rowsOf({ wallet: [paid('report', 'r1', -25)], reports: [{ ...base, verdict: 'dismissed', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk' }] })[0]!;
     expect(dismissed).toMatchObject({ kind: 'report', aura: -25, characters: ['q'] });
     expect(said(dismissed)).toBe('Pipewrench reported post #42, for 0.25 Aura. The report is public. The Clerk dismissed it. The 0.25 Aura was spent.');
@@ -999,7 +1001,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('a visit verdict that opened no visit says why, that the Aura came back and that it still counts for the day; a free one has no amount; a visit with no refund says it sent one', () => {
-    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'visit', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null, answer: null } as const;
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'visit', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null, visitOpened: null, answer: null } as const;
     const wallet = [paid('refund', 'r1', 25), paid('report', 'r1', -25)];
     const veiled = rowsOf({ wallet, reports: [{ ...base, refund: 'veiled' }] })[0]!;
     expect(veiled.aura).toBe(0);
@@ -1011,6 +1013,18 @@ describe('the Mod Bots\' lines', () => {
     expect(free).toContain('no visit opened: the post\'s author was hidden when it was judged. Your Aura came back. It still');
     expect(free).not.toMatch(/\(/u);
     expect(said(rowsOf({ wallet: [paid('report', 'r1', -25)], reports: [base] })[0]!)).toContain('The Clerk judged it and sent a visit.');
+  });
+
+  test('a backfire or an unrefunded visit that opened no visit says so, without why, and that the Aura was spent; an opened or unknown one reads as before', () => {
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null, answer: null } as const;
+    const line = (verdict: 'visit' | 'backfire', visitOpened: boolean | null) => said(rowsOf({ wallet: [paid('report', 'r1', -25)], reports: [{ ...base, verdict, visitOpened }] })[0]!).split('The report is public. ')[1];
+    expect(line('backfire', false)).toBe('The Clerk judged it a backfire, but no visit opened. The 0.25 Aura was spent.');
+    expect(line('visit', false)).toBe('The Clerk judged it a visit, but no visit opened. The 0.25 Aura was spent.');
+    for (const opened of [true, null]) {
+      expect(line('backfire', opened)).toBe('The Clerk judged it a backfire: a visit went to Pipewrench\'s latest post. The 0.25 Aura was spent.');
+      expect(line('visit', opened)).toBe('The Clerk judged it and sent a visit.');
+    }
+    expect(said(rowsOf({ reports: [{ ...base, mod: null, verdict: 'backfire', visitOpened: false }] })[0]!)).toMatch(/The Mod judged it a backfire, but no visit opened\.$/u);
   });
 
   test('an appeal says what it was of, the ruling, the points and the price', () => {
@@ -1027,7 +1041,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('the Aura is what the wallet\'s events say was paid, never today\'s price (the settings now say 25 and 50)', () => {
-    const report = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'dismissed', verdictAt: null, mod: 'The Clerk', refund: null, answer: null } as const;
+    const report = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'dismissed', verdictAt: null, mod: 'The Clerk', refund: null, visitOpened: null, answer: null } as const;
     const row = rowsOf({ wallet: [paid('report', 'r1', -10)], reports: [report] })[0]!;
     expect(row.aura).toBe(-10);
     expect(said(row)).toContain('for 0.10 Aura. The report is public. The Clerk dismissed it. The 0.10 Aura was spent.');
@@ -1052,7 +1066,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('each is in the tab of its own character, and in All; one character\'s lines are not in another\'s tab', () => {
-    const log = { infractions: [inf()], reports: [{ report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, answer: null }] } satisfies Partial<Log>;
+    const log = { infractions: [inf()], reports: [{ report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, visitOpened: null, answer: null }] } satisfies Partial<Log>;
     expect(rowsOf(log, 'p').map((r) => r.kind)).toEqual(['infraction']);
     expect(rowsOf(log, 'q').map((r) => r.kind)).toEqual(['report']);
     expect(rowsOf(log, null).map((r) => r.kind).sort()).toEqual(['infraction', 'report']);
@@ -2108,6 +2122,91 @@ describe('cards that left the game', () => {
     const found = (item: string) => logRows(data({ log: { ...empty, cosmetics: [{ id: 'e1', character: 'p', at, kind: 'found', outcome: 'card', item } as unknown as Log['cosmetics'][number]] }, mine: [char('p', 'Pipewrench', 'heel')] }), w, 600, null).find((r) => r.kind === 'found')!;
     expect(text(found('bluff'))).toBe('Something happened to Pipewrench: you found a Bluff.');
     expect(text(found('trap-card'))).toBe('Something happened to Pipewrench: you found a Trap Card.');
+    expect(text(found('never-a-card'))).toBe('Something happened to Pipewrench: you found a card.');
+  });
+
+  describe('a face-down card that ends after its card left the game', () => {
+    const ended = '2026-11-25T10:00:00.000Z';
+    const post = { id: 'post3', kind: 'post', character: 'c', thread: 't', seq: 3, targetActId: null, payload: {}, currentPayload: {}, createdAt: at, editedAt: null, shownEditedAt: null } as Act;
+    const backLine = (card: string, cards: Log['cards'], over: Partial<Log['setEnds'][number]> = {}, instance = w.instance) => logRows(data({
+      log: { ...empty, cards, setEnds: [{ play: 'set1', card, post: 'post3', spring: null, endedAt: ended, endedBy: 'time', ...over }] },
+      mine: [char('c', 'Spritey', 'heel')], acts: new Map([[post.id, post]]),
+    }), { ...w, instance }, 600, null).find((r) => r.key === 'setEnded:set1')!;
+
+    test('a renamed one says what its copy became, and never that it came back', () => {
+      const row = backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('collector', 'renamedIn')]);
+      expect(row.what).toBe('Trap Card ended');
+      expect(text(row)).toBe('Trap Card on your post #3 ended; nothing sprang it. Its copy had already become a Card Collector in your hand, when Trap Card was renamed.');
+    });
+
+    test('a withdrawn one says its copy was refunded, and never that it came back', () => {
+      const row = backLine('bluff', [ev('bluff', 'withdrawn', { act: 'set1', price: 100 })]);
+      expect(row.what).toBe('Bluff ended');
+      expect(text(row)).toBe('Bluff on your post #3 ended; nothing sprang it. Its copy had already been refunded, when Bluff was withdrawn from the game.');
+    });
+
+    test('one renamed twice says the card its copy became at the first rename, not the card that is now', () => {
+      const twice = { ...w.instance, cards: [...testInstance.cards, { ...collector, key: 'hoarder', name: 'Hoarder', formerly: [{ key: 'trap-card', name: 'Trap Card' }, { key: 'collector', name: 'Card Collector' }] }] };
+      const row = backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('collector', 'renamedIn'), ev('collector', 'renamedOut', { at: ended }), ev('hoarder', 'renamedIn', { at: ended })], {}, twice);
+      expect(text(row)).toContain('Its copy had already become a Card Collector in your hand');
+    });
+
+    test('where several cards took copies at the seed, the one that lists the old key is named, and none is guessed', () => {
+      const other = { ...base, key: 'other', name: 'Other' };
+      const moved = [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('other', 'renamedIn'), ev('collector', 'renamedIn')];
+      expect(text(backLine('trap-card', moved, {}, { ...w.instance, cards: [...w.instance.cards, other] }))).toContain('become a Card Collector in your hand');
+      const unlisted = { ...w.instance, cards: [...testInstance.cards, other, { ...collector, formerly: [] }], withdrawn: [{ key: 'trap-card', name: 'Trap Card', refund: 100 }] };
+      expect(text(backLine('trap-card', moved, {}, unlisted))).toContain('become another card in your hand');
+    });
+
+    test('a card that later took over another card of the same seed is not named as what the copy became', () => {
+      /* At the seed the old card became Middle and another card became Heir; a later seed renamed Middle to Heir, which lists both. */
+      const heir = { ...base, key: 'heir', name: 'Heir', formerly: [{ key: 'trap-card', name: 'Trap Card' }, { key: 'middle', name: 'Middle' }] };
+      const row = backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('middle', 'renamedIn'), ev('heir', 'renamedIn')], {}, { ...w.instance, cards: [...testInstance.cards, heir] });
+      expect(text(row)).toContain('become another card in your hand');
+    });
+
+    test('with the seed on an older page, it says only what is known, and never that it came back', () => {
+      expect(text(backLine('trap-card', []))).toBe('Trap Card on your post #3 ended; nothing sprang it. Its copy had already become another card in your hand, when Trap Card was renamed.');
+      expect(text(backLine('bluff', []))).toBe('Bluff on your post #3 ended; nothing sprang it. Its copy had already become another card or been refunded, when Bluff left the game.');
+      expect(text(backLine('nobody-knows', []))).toBe('a card on your post #3 ended; nothing sprang it.');
+      /* Another back's move, and a copy of the same card that came back at another time, say nothing of this one. */
+      expect(text(backLine('bluff', [ev('bluff', 'withdrawn', { act: 'set2', price: 100 }), { card: 'bluff', kind: 'returned', act: null, price: 0, at }]))).toContain('Its copy had already become another card or been refunded');
+    });
+
+    test('another row of the card at the instant the back ended does not say this copy came back', () => {
+      expect(text(backLine('bluff', [ev('bluff', 'pulled', { at: ended })]))).toContain('Its copy had already become another card or been refunded');
+      expect(text(backLine('bluff', [{ card: 'trap-card', kind: 'returned', act: null, price: 0, at: ended }]))).toContain('Its copy had already become another card or been refunded');
+      expect(text(backLine('bluff', [{ card: 'bluff', kind: 'returned', act: 'other', price: 0, at: ended }]))).toContain('Its copy had already become another card or been refunded');
+      /* Where a row names this back's own move, it is the one believed. */
+      expect(text(backLine('trap-card', [ev('trap-card', 'renamedOut', { act: 'set1' }), ev('collector', 'renamedIn'), { card: 'trap-card', kind: 'returned', act: null, price: 0, at: ended }]))).toContain('become a Card Collector in your hand');
+    });
+
+    test('one that ended before its card left did come back, and is named by its old name', () => {
+      for (const [key, name] of [['trap-card', 'Trap Card'], ['bluff', 'Bluff']] as const) {
+        expect(text(backLine(key, [{ card: key, kind: 'returned', act: null, price: 0, at: ended }]))).toBe(`${name} on your post #3 ended; nothing sprang it, and it came back to your hand.`);
+      }
+    });
+
+    test('one taken back before its card left is named by its old name', () => {
+      expect(text(backLine('bluff', [], { endedBy: 'taken back' }))).toBe('You took back Bluff from your post #3.');
+    });
+
+    test('from the seed to its end, a moved back\'s own log never says it came back', async () => {
+      const fake = createFake({ instance: w.instance });
+      const ana = fake.seed.account('ana');
+      fake.signInAs(ana);
+      const ranked = fake.seed.character(ana, 'Spritey', 'heel');
+      const { act: on } = fake.seed.thread('general', ranked, 'Hello', 'First post');
+      const renamed = fake.seed.set(ranked, on, 'trap-card', {});
+      const gone = fake.seed.set(ranked, on, 'bluff', {});
+      fake.seed.retireCards();
+      fake.clock.advance(400 * 86_400_000);
+      const rows = logRows(data({ log: await fake.log(null), mine: [char(ranked, 'Spritey', 'heel')] }), w, 600, null);
+      expect(text(rows.find((r) => r.key === `setEnded:${renamed}`)!)).toContain('Its copy had already become a Card Collector in your hand, when Trap Card was renamed.');
+      expect(text(rows.find((r) => r.key === `setEnded:${gone}`)!)).toContain('Its copy had already been refunded, when Bluff was withdrawn from the game.');
+      expect(rows.map(text).join(' ')).not.toContain('came back');
+    });
   });
 
   test('a play from before the seed names the card by its old name, never "a card"', () => {

@@ -201,9 +201,10 @@ export function Puff({ host, place, spout, done, fadeMs = PUFF.fadeMs }: PuffPro
     } else {
       const m = model.current, cuts = openClearings(m, t, false);
       const floor = puffTarget(at, size, ms), cover = coverageOf(cuts, radius, t, false, m.trail);
+      /* The model is asked about the cells just outside the box too: they are blended into its borders, and would be whole there under a clearing (#2288). */
       paintFog(field, pageCloud(), sc.img.data, rows, {
         color: COLOR, alpha, t: ms, phase: { x: 1301, y: 2477 },
-        ...(direct ? { direct: { target: (x: number, y: number) => Math.min(floor(x, y), cover(x, y)), reach: { left: 0, top: 0, right: w, bottom: h } } } : {}),
+        ...(direct ? { direct: { target: (x: number, y: number) => Math.min(floor(x, y), cover(x, y)), reach: { left: -rung.cell, top: -rung.cell, right: w + rung.cell, bottom: h + rung.cell } } } : {}),
       });
       sc.ctx.putImageData(sc.img, 0, 0);
       const o = cellOrigin(field, 0, rows.y0);

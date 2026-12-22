@@ -20,7 +20,7 @@
  * **The window.** The digest runs from where the previous meeting's window ended (its slot) to this slot, so no play falls
  * between two meetings: the previous meeting's finish time would skip what happened between its slot and its close.
  *
- * **Cost does not grow with the instance.** One strong-tier call per part of the meeting (moves, bundle, staff, self), a digest bounded by the settings' ceilings
+ * **Cost does not grow with the instance.** At most one strong-tier call per part of the meeting (moves, bundle, staff, self; the bundle's turn asks for the successor alone, or is skipped, where no bundle is offered or the moves leave too little to pay for one), a digest bounded by the settings' ceilings
  * (engine/system/digest.ts), a memory bounded by its caps, and one fetch per configured feed with a short timeout. Nothing here reads a row per player, character or Act.
  *
  * Nothing private reaches the model: the digest is built by a role that reads public relations only, and the characters the
@@ -37,10 +37,15 @@ import { feedItems, type FeedItem } from '../../../engine/system/feed.ts';
 import { stockLinesOf } from '../../../engine/system/stock.ts';
 import type { Memory } from '../../../engine/system/memory.ts';
 import {
+  bundleLeft,
+  bundleOffered,
+  bundleTurn,
   MEETING_PARTS,
+  movesAnswered,
   movesAsk,
   partAsk,
   REFERENCE_MOST,
+  SUCCESSOR_RULE,
   SUCCESSOR_WINDOW_MS,
   farewellFactsText,
   inFarewellWindow,
@@ -52,6 +57,8 @@ import {
   partRule,
   partSchema,
   repairAnswer,
+  successorSchema,
+  type BundleTurn,
   type HandoffFacts,
   type InheritedMove,
   type MachineSlotFacts,
@@ -178,8 +185,8 @@ const FEED_BYTES = 400_000;
 
 const DAY = 86_400_000;
 const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n));
-/** One part's result: a part that was not kept always says why. */
-type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 'rejected' | 'failed'; error: string };
+/** One turn's result: a turn that was not kept always says why, and a bundle's turn that was skipped says how many moves the bank had left for it. */
+type PartResult = { part: string; outcome: 'ok' } | { part: string; outcome: 'rejected' | 'failed'; error: string } | { part: string; outcome: 'skipped'; left: number };
 
 const said = (e: unknown): string => clip(e instanceof Error ? e.message : String(e), 500);
 
@@ -255,6 +262,8 @@ export async function readDigest(db: Db, since: string, until: string): Promise<
 
 /** The most tokens each part of the meeting may answer with, by the part's key (the moves are the long one). */
 const PART_TOKENS = { moves: 6_000, bundle: 4_000, staff: 3_000, self: 4_800 } as const;
+/** The most tokens the turn that asks for the successor alone may answer with. */
+const SUCCESSOR_TOKENS = 1_000;
 
 export async function runMeeting(
   db: Db,
@@ -530,10 +539,26 @@ export async function runMeeting(
     ].join('\n');
 
     // One call for each part, in order, each shown the earlier answers as prior turns; a part that fails is recorded and the next still runs, shown that it was not kept.
+    // The bundle's turn alone depends on the moves answered (`bundleTurn`): it asks for the bundle, for the successor alone, or is skipped, with no call and no message.
     const messages: { role: 'user' | 'assistant'; content: string }[] = [{ role: 'user', content: message }];
     const merged: Record<string, unknown> = {};
+    const offered = bundleOffered({ bank, bundleMostParts: settings.bundleMostParts });
+    // Decided at the bundle's turn, after the moves; the asks that follow it say whether a bundle was asked for.
+    let turn: BundleTurn = 'none';
     for (const [i, p] of MEETING_PARTS.entries()) {
-      if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed }) });
+      if (p.key === 'bundle') {
+        // `merged` holds only the moves part's kept fields here, or nothing where it was not kept.
+        const answeredMoves = movesAnswered(merged);
+        turn = bundleTurn({ offered, bank, movesAnswered: answeredMoves, successor: successorAllowed });
+        if (turn === 'none') {
+          parts.push({ part: p.key, outcome: 'skipped', left: bundleLeft({ bank, movesAnswered: answeredMoves }) });
+          continue;
+        }
+      }
+      const asked = p.key === 'bundle' && turn === 'successor'
+        ? { part: 'successor', fields: ['successor'], schema: successorSchema(), rules: SUCCESSOR_RULE, maxTokens: SUCCESSOR_TOKENS }
+        : { part: p.key, fields: p.fields, schema: partSchema(p.key), rules: partRule(p.key), maxTokens: PART_TOKENS[p.key] };
+      if (i > 0) messages.push({ role: 'user', content: partAsk(p.key, { successor: successorAllowed, bundle: turn === 'bundle' }) });
       let shown: string;
       try {
         const answered = await models.chat({
@@ -543,27 +568,27 @@ export async function runMeeting(
           meeting,
           system,
           messages: [...messages],
-          schema: partSchema(p.key),
-          rules: partRule(p.key),
-          maxTokens: PART_TOKENS[p.key],
+          schema: asked.schema,
+          rules: asked.rules,
+          maxTokens: asked.maxTokens,
         });
         // The value is the part's own fields, repaired against its rule by the model layer: that is what is kept and what the next call is shown.
         const value = answered.value !== null && typeof answered.value === 'object' ? (answered.value as Record<string, unknown>) : {};
-        const own = Object.fromEntries(p.fields.filter((f) => value[f] !== undefined).map((f) => [f, value[f]]));
+        const own = Object.fromEntries(asked.fields.filter((f) => value[f] !== undefined).map((f) => [f, value[f]]));
         Object.assign(merged, own);
-        parts.push({ part: p.key, outcome: 'ok' });
+        parts.push({ part: asked.part, outcome: 'ok' });
         shown = JSON.stringify(own);
       } catch (e) {
         if (isInfrastructure(e)) {
           // The run stops here, but the closed row keeps the parts already run and this one as failed with its error.
-          parts.push({ part: p.key, outcome: 'failed', error: said(e) });
+          parts.push({ part: asked.part, outcome: 'failed', error: said(e) });
           throw e;
         }
         // A model's TransportFailure (retries exhausted) lands here too: a failed part, and the later parts still run.
         // As the ledger writes it: a refused schema was never asked ('failed'); an answer that could not be used is 'rejected'.
         const outcome = e instanceof AnswerRejected && !(e instanceof SchemaRefused) ? 'rejected' : 'failed';
         const error = said(e);
-        parts.push({ part: p.key, outcome, error });
+        parts.push({ part: asked.part, outcome, error });
         // The next call is shown only the start of it: an error can carry a provider's response body. The record keeps it whole.
         shown = `(this part was not kept: ${clip(error, 200)})`;
       }
@@ -571,7 +596,8 @@ export async function runMeeting(
     }
     if (!parts.some((p) => p.outcome === 'ok')) {
       const first = parts[0]!;
-      if (first.outcome === 'ok') throw new Error('meet: no part was kept, yet the first is ok');
+      // The first part is the moves, which is never skipped.
+      if (first.outcome === 'ok' || first.outcome === 'skipped') throw new Error('meet: no part was kept, yet the first is ok or skipped');
       await close(first.outcome, first.error, { phase: phase.phase, feedsSkipped: skipped, parts });
       return { status: first.outcome, meeting, error: first.error };
     }
@@ -642,7 +668,7 @@ export async function runMeeting(
       patrols: repaired.patrols,
       // The due beats the answer left out, played with their defaults.
       beatsDefaulted: repaired.defaulted,
-      // Each part's outcome: a part that was not kept left its fields out of the answer.
+      // Each turn's outcome: a part that was not kept, or a skipped turn, left its fields out of the answer.
       parts,
       ...digestRecord(),
       // Each persona's recap before the meeting: its weight, its outcome and, for a failed one, why.

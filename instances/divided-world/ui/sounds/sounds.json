@@ -783,6 +783,15 @@
     "sha256": "7dee35c5d762a0745df9f9f339b7782dc3b522aade8ceb05f67f8c1775acd855"
   },
   {
+    "file": "glass/link.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -32.4,
+    "sha256": "8ceebdc824cccd82c4b86a012dbef22f71131c55792d5acef781286b6d3c9d2f"
+  },
+  {
     "file": "glass/menu-back.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
@@ -1627,6 +1636,24 @@
     "lufs": -70,
     "peak": -1.4,
     "sha256": "8fcafcec06b0884bc5c8466b4c64bb16905fbbded09a76161dc68985cef1b2c6"
+  },
+  {
+    "file": "board/board-land.wav",
+    "source": "Synthesized by ui/sounds/board/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -21.9,
+    "peak": -2.6,
+    "sha256": "13ab518d9626d6fe599a893dce54cebbe9edc3d8b84e174fdd06c1cd02ea70b5"
+  },
+  {
+    "file": "board/board-land-still.wav",
+    "source": "Synthesized by ui/sounds/board/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -2.5,
+    "sha256": "8ef9d5b7c0be9d2591a73b93dc1ac24a7f2fe7afc7d993b87f4be75cb753b7b0"
   },
   {
     "file": "landing/landing-throw-sweet.wav",

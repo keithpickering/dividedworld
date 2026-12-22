@@ -154,9 +154,9 @@ begin
   if doc -> 'sources' -> 'falls' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select infraction, character, at, post, post_seq, thread, rule, points, mod_name, taker_name from my_falls_taken order by at desc, infraction limit 200) r)) then raise exception 'falls: %', doc -> 'sources' -> 'falls'; end if;
   if doc -> 'sources' -> 'reports' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select report, character, at, post, post_seq, thread, verdict, verdict_at, mod_name, refund from my_reports order by at desc, report limit 200) r)) then raise exception 'reports: %', doc -> 'sources' -> 'reports'; end if;
+       select report, character, at, post, post_seq, thread, verdict, verdict_at, mod_name, refund, verdict_act, visit_opened from my_reports order by at desc, report limit 200) r)) then raise exception 'reports: %', doc -> 'sources' -> 'reports'; end if;
   if doc -> 'sources' -> 'appeals' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select appeal, character, at, punishment, punishment_kind, post_seq, thread, verdict, ruled_at, points_delta, hearer_name, refund from my_appeals order by at desc, appeal limit 200) r)) then raise exception 'appeals: %', doc -> 'sources' -> 'appeals'; end if;
+       select appeal, character, at, punishment, punishment_kind, post_seq, thread, verdict, ruled_at, points_delta, hearer_name, refund, ruling_act from my_appeals order by at desc, appeal limit 200) r)) then raise exception 'appeals: %', doc -> 'sources' -> 'appeals'; end if;
   if doc -> 'sources' -> 'groupMoves' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select move, character, at, thread, seq, "group", board, board_name, expires_at, landed_until, check_at, demand, office, ended_why, ended_by, ended_at, ruling, ruled_at, ruled_until, ruled_office
        from my_group_moves order by at desc, move limit 200) r)) then raise exception 'groupMoves: %', doc -> 'sources' -> 'groupMoves'; end if;

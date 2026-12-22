@@ -238,12 +238,13 @@ means committing it unchanged as its first commit (`node tools/acceptance.mjs la
 where the plan has no `PR:` lines).
 
 `tools/check-acceptance.mjs` fails the build if a laid test differs from its pack or from its newest amendment. A build
-that finds a test wrong writes an amendment, `amendments/<NN>-<test file's base name>`, with a README line
-`<NN> <target> (Task <n>): <reason>`. It lists each amendment in the PR, which then waits on the owner. Deleting a laid
-test takes an empty amendment, or the acceptance workflow fails. A visual task says `Acceptance: by eye:` and what the
-owner checks. Plans dated from 2026-12-11 carry these lines, one task to a `## Task` section; earlier plans are
-unchanged. A plan lands in the PRs it marks: each task's `PR:` line names its PR, and the build of a PR lays only its
-own tasks' tests, proved red on its merge base.
+that finds a test wrong writes an amendment, `amendments/<NN>-<test file's base name>`, with a README line `<NN>
+<target> (Task <n>): <reason>`. It lists each amendment in the PR, which then waits on the owner, unless every
+amendment in it only renumbers a migration (Merging, below). Deleting a laid test takes an empty amendment, or the
+acceptance workflow fails. A visual task says `Acceptance: by eye:` and what the owner checks. Plans dated from
+2026-12-11 carry these lines, one task to a `## Task` section; earlier plans are unchanged. A plan lands in the PRs it
+marks: each task's `PR:` line names its PR, and the build of a PR lays only its own tasks' tests, proved red on its
+merge base.
 
 The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds a sample of the
 lines a PR changes, one mutant on each and at most 50 for a PR, to a test that notices it changing. Module-level
@@ -373,16 +374,18 @@ one plan, or one PR of it, reviews it and owns its PR. The owner merges, except 
 - **Secrets** are never printed, pasted or asked for.
 - **Tidying.** A change may tidy what it passes through, and leaves it cleaner than it found it.
 - **Merging.** While no instance has players (a test instance the owner runs does not count), a session that dispatches
-  build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to merge, once the
-  PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question to the owner
-  waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's go-ahead each
-  time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner was asked to
-  clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that adds an
-  acceptance amendment, including an empty one that removes a laid test ("Built means the plan's tests pass"). A PR that
-  builds the owner's recorded answer to a question about applying a rule is merged like any other. A dark PR, one whose
-  plan's flag still covers what it changes, merges without waiting on its by-eye or by-ear checks; its plan's lifting PR
-  waits until every such check of the plan is answered. This bullet is rewritten when the owner says the game has
-  players.
+  build sessions merges their PRs, its own design and plan PRs, and the owner's PRs the owner asks it to merge, once
+  the PR's head is green in CI, it has no merge conflict, its review findings are answered, and no question to the
+  owner waits on it. Merging changes no deployed database: applying migrations to an instance stays the owner's
+  go-ahead each time. A PR that changes this file, or whose work waits on a rule that fights the product (one the owner
+  was asked to clarify, whose answer is not yet written into the rule), still waits on the owner, and so does a PR that
+  adds an acceptance amendment, including an empty one that removes a laid test ("Built means the plan's tests pass").
+  One kind of amendment does not wait: one that changes only a migration's number, because main took the old one, in
+  the laid test's or its migration's file name and wherever either file names that number. The session that merges it
+  reads the difference first, and an amendment that changes anything a test checks waits as before. A PR that builds
+  the owner's recorded answer to a question about applying a rule is merged like any other. A dark PR, one whose plan's
+  flag still covers what it changes, merges without waiting on its by-eye or by-ear checks; its plan's lifting PR waits
+  until every such check of the plan is answered. This bullet is rewritten when the owner says the game has players.
 - **Ticking the license box.** A session that opens a PR ticks the template's license box, "I license this
   contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
   PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the

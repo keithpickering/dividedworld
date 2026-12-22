@@ -189,7 +189,7 @@ function installFilm(stepped) {
   let nextId = 0;
   const raf = window.requestAnimationFrame.bind(window);
   const mediaProto = HTMLMediaElement.prototype, proto = HTMLVideoElement.prototype;
-  const nativePause = mediaProto.pause;
+  const nativePause = mediaProto.pause, nativeFrame = proto.requestVideoFrameCallback;
   const origBitmap = window.createImageBitmap.bind(window);
   const define = (target, name, descriptor) => Object.defineProperty(target, name, { configurable: true, ...descriptor });
 
@@ -284,6 +284,15 @@ function installFilm(stepped) {
     }, true);
   }
 
+  /* The page's videos whose source the browser has not shown a picture of yet: `freeze` waits for them (see there). */
+  const unshown = new WeakSet();
+  window.addEventListener('loadstart', (e) => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement)) return;
+    unshown.add(v);
+    nativeFrame.call(v, () => { unshown.delete(v); });
+  }, true);
+
   /* Where the page draws a held video that has a picture, it draws the picture. */
   const swap = (args) => args.map((x) => { if (x instanceof HTMLVideoElement) { const r = held.get(x); if (r && r.hasFrame) return r.canvas; } return x; });
   const hook = (target, name) => {
@@ -362,6 +371,8 @@ function installFilm(stepped) {
   };
 
   /** @type {any} */ (window).__kbFilm = {
+    /** How many videos in the document have a picture loaded that the browser has not shown yet (a sound file in a <video> has none to show). */
+    unshown: () => [...document.querySelectorAll('video')].filter((v) => unshown.has(v) && v.readyState >= 2 && v.videoWidth > 0).length,
     clip(url, fps, frames) { clipOf.set(url, { fps, frames }); for (const v of all) { const r = held.get(v); if (r.src === url) r.clip = clipOf.get(url); } },
     step(virtual) {
       const now = performance.now();
@@ -739,6 +750,11 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
     } : {}),
     /** From here the page's time is the film's: it moves only when a frame is asked for. */
     async freeze() {
+      /*
+       * The browser needs the page's time to put up a video's first picture. With the clock stopped before it has, a frame asked for is
+       * never answered, or the page runs no animation frame (#2279), so the clock runs until each loaded video has shown one.
+       */
+      if (videos === 'film') await until('window.__kbFilm.unshown() === 0', { label: 'the first picture of each loaded video' });
       await S('Emulation.setVirtualTimePolicy', { policy: 'pause' });
       virtual = true;
       /*
@@ -752,6 +768,8 @@ export async function openCamera({ url, css = { width: 1440, height: 810 }, scal
         /* Frames until the callback has run: a frame asked for before the page has heard the request runs no callback, and the answer would never come. */
         let got;
         const asked = evaluate('new Promise((r) => { requestAnimationFrame((t) => r(performance.now() - t)); })').then((v) => { got = v; });
+        /* Marked handled: if this throws first, the browser's closing rejects it, and that would be reported in place of the real error. */
+        asked.catch(() => {});
         for (let i = 0; got === undefined && i < 600; i++) { await frame(false); if (got === undefined) await sleep(4); }
         if (got === undefined) throw new Error('the page ran no animation frame in 600 frames');
         await asked;

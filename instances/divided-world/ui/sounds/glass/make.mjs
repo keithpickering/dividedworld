@@ -41,6 +41,9 @@
  * The arming of a card (docs/plans/2026-12-19-hand-sounds-plan.md, Task 2; docs/research/2026-12-19-hand-sounds/candidates.mjs, A): `arm-sweet`, `arm-salty` and `arm-pepperoni`, a latch's
  * click and the few notes of the flavor's own chord, cut short. Salty and pepperoni open on `steel`, the play landing's struck steel (sounds/landing/make.mjs), which the glass had no voice for.
  * They are quieter than the loudest file, so they do not move the one constant, and no other file's bytes change.
+ *
+ * The link's tap (docs/plans/2026-12-20-press-and-landing-sounds-plan.md, Task 2; docs/research/2026-12-20-link-and-post-sounds/candidates.mjs, E, Chit):
+ * a click lower and longer than a fingertip, quieter than the loudest file, so it does not move the one constant and no other file's bytes change.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -338,6 +341,7 @@ add('confirm', (s) => { primary(s); s.ping(0.09, S[5], 0.55, 0.1); });
 add('primary', primary);
 add('secondary', (s) => { s.click(0, 2400, 5, 0.2, 0.02); s.ping(0, S[2], 0.16, 0.08); });
 add('quiet', (s) => s.click(0, 1900, 5, 0.16, 0.02));
+add('link', (s) => s.click(0, 2800, 7, 0.12, 0.016));
 add('dead', (s) => s.click(0, 900, 3, 0.16, 0.03));
 add('toggle-on', (s) => { s.click(0, 2600, 6, 0.16, 0.02); s.ping(0, S[0], 0.12, 0.1); s.ping(0.06, S[3], 0.22, 0.11); });
 add('toggle-off', (s) => { s.click(0, 1900, 6, 0.14, 0.02); s.ping(0, S[3], 0.1, 0.08); s.ping(0.06, S[0], 0.18, 0.08); });
