@@ -2,7 +2,8 @@
  * Segment 3, Autocorrect on `midnight` (the run sheet's `03-autocorrect`), in the second sample thread ("Rate my sandwich"):
  *   1. The accountant plays it through the hand and the play form on the real post: one word taped ("chip"), the label in on the hit.
  *   2. A long post the accountant wrote (`autocorrect-own-1`) is taped by another seat: its phrase everywhere it occurs.
- *   3. Two more corrections land on the real post, one after the other, each over the first: three stacked.
+ *   3. Two more corrections land on the real post, one after the other, each phrase holding the last whole, so each tape covers the one
+ *      before it and the stack reads as its top tape's words: three stacked.
  *   4. A reader peeks under a strip: drags it by one end, holds it up, lets it lay back.
  *   5. The author peels one. Autocorrect's tape is stuck on for the author for `autocorrect.holdHours` (24) after it lands, so the long post's play
  *      is stamped 25 hours old by the fake's clock as it lands (live, with its landing), and the hold has ended when the accountant takes the seat.
@@ -87,15 +88,42 @@ export async function take(deck) {
   deck.still('a phrase taped everywhere in a long post');
 
   /* --- 3. three corrections stacked ------------------------------------------------------------------------------------------------------------- */
+  /* Each correction's phrase holds the one before it whole, so each tape lies wholly over the last and the stack reads as its top
+   * tape's words. Tape is layered as real tape is (the tape design, section 8): a phrase that only overlaps the one before leaves the
+   * lower tape's uncovered end showing beside the top one, and the line reads garbled. */
+  const STACK = [
+    { seat: 'tweener', phrase: 'chip is a bold choice', replacement: 'soup was a cry for help' },
+    { seat: 'wholesome', phrase: 'The chip is a bold choice', replacement: 'A single pickle is the real hero' },
+  ];
   await scrollToPost(deck, REAL, 90);
   await deck.run(0.3);
-  await deck.play({ seat: 'tweener', card: 'autocorrect', seq: real.seq, thread: 1, config: { phrase: 'The chip', replacement: 'A single pickle' } });
-  await landed(deck, REAL);
-  await deck.run(0.8);
-  await deck.play({ seat: 'wholesome', card: 'autocorrect', seq: real.seq, thread: 1, config: { phrase: 'chip is a bold choice', replacement: 'soup was a cry for help' } });
-  await landed(deck, REAL);
+  for (const [i, c] of STACK.entries()) {
+    await deck.play({ seat: c.seat, card: 'autocorrect', seq: real.seq, thread: 1, config: { phrase: c.phrase, replacement: c.replacement } });
+    await landed(deck, REAL);
+    if (i < STACK.length - 1) await deck.run(0.8);
+  }
   await until('three corrections are stacked on the post', `${post(real.seq)}?.querySelectorAll('[data-kb-ac-anchor]').length === 3`);
   await deck.run(1.3);
+  /* The stack reads as one correction: wherever a lower strip lies (inset past its tilt), the strip on top is the last one played. */
+  const TOP = STACK.at(-1).replacement;
+  const covered = `(() => {
+    const p = ${post(real.seq)}; const pieces = [...p.querySelectorAll('.dw-ac-piece')];
+    const top = pieces.reduce((t, x) => (Number(getComputedStyle(x).zIndex) > Number(getComputedStyle(t).zIndex) ? x : t));
+    const key = top.getAttribute('data-kb-ac-piece'); let seen = 0;
+    for (const lo of pieces.filter((x) => x.getAttribute('data-kb-ac-piece') !== key)) {
+      const r = lo.getBoundingClientRect();
+      for (let fx = 0; fx <= 1; fx += 0.1) for (const fy of [0.3, 0.5, 0.7]) {
+        const x = r.left + 4 + (r.width - 8) * fx, y = r.top + r.height * fy;
+        const hit = document.elementsFromPoint(x, y).map((e) => e.closest('.dw-ac-piece')).find(Boolean);
+        if (hit?.getAttribute('data-kb-ac-piece') !== key) return false;
+        seen++;
+      }
+    }
+    const label = p.querySelector('[data-kb-ac-anchor]')?.getAttribute('aria-label') ?? '';
+    return seen > 0 && label.includes(${Q(TOP)});
+  })()`;
+  deck.note.stack = await cam.evaluate(`(() => { const p = ${post(real.seq)}; return [...p.querySelectorAll('.dw-ac-piece')].map((x) => { const r = x.getBoundingClientRect(); return { key: x.getAttribute('data-kb-ac-piece'), z: getComputedStyle(x).zIndex, left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; }); })()`);
+  await deck.check(`the stack reads as its top correction's words alone: "${TOP}"`, covered);
   deck.still('three corrections stacked');
 
   /* A change of seat must leave one tree of the thread on the page. */

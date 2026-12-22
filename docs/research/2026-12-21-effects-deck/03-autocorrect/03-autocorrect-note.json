@@ -3,6 +3,32 @@
   "seconds": 1.78,
   "submitScrollPx": 322
  },
+ "stack": [
+  {
+   "key": "00000000-0000-4000-8000-00000000001c:0",
+   "z": "1",
+   "left": 492,
+   "right": 567,
+   "top": 134,
+   "bottom": 153
+  },
+  {
+   "key": "00000000-0000-4000-8000-00000000001f:0",
+   "z": "2",
+   "left": 492,
+   "right": 717,
+   "top": 134,
+   "bottom": 155
+  },
+  {
+   "key": "00000000-0000-4000-8000-000000000020:0",
+   "z": "3",
+   "left": 460,
+   "right": 717,
+   "top": 134,
+   "bottom": 153
+  }
+ ],
  "strip": {
   "left": 333.859375,
   "right": 420.109375,
@@ -19,8 +45,8 @@
  "frames": 1385,
  "fps": 60,
  "length": 23.083333333333332,
- "peak": 0.673,
- "wall": 412.3,
+ "peak": 0.6932,
+ "wall": 515.6,
  "stills": [
   {
    "n": 1,
@@ -74,6 +100,11 @@
    "label": "three corrections are stacked on the post",
    "ok": true,
    "t": 10.583
+  },
+  {
+   "label": "the stack reads as its top correction's words alone: \"A single pickle is the real hero\"",
+   "ok": true,
+   "t": 11.883
   },
   {
    "label": "post 2 is on the page once",
