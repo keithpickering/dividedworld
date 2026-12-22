@@ -19,8 +19,8 @@
  "frames": 1385,
  "fps": 60,
  "length": 23.083333333333332,
- "peak": 0.7508,
- "wall": 368.4,
+ "peak": 0.673,
+ "wall": 412.3,
  "stills": [
   {
    "n": 1,
@@ -94,6 +94,11 @@
    "label": "the reader lifts a strip and the words under it show",
    "ok": true,
    "t": 14.083
+  },
+  {
+   "label": "the strip the reader let go has laid back down",
+   "ok": true,
+   "t": 16.283
   },
   {
    "label": "post 2 is on the page once",

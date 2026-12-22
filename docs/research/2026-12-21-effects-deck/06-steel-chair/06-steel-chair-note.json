@@ -33,11 +33,11 @@
  ],
  "id": "06-steel-chair",
  "seed": "06-steel-chair",
- "frames": 1488,
+ "frames": 1494,
  "fps": 60,
- "length": 24.8,
- "peak": 0.7799,
- "wall": 429.5,
+ "length": 24.9,
+ "peak": 0.7566,
+ "wall": 451.8,
  "stills": [
   {
    "n": 1,
@@ -48,31 +48,31 @@
   {
    "n": 2,
    "label": "the chair, landed",
-   "t": 4.25,
+   "t": 4.267,
    "file": ".runs/deck/stills/06-steel-chair-2.png"
   },
   {
    "n": 3,
    "label": "the can, landed",
-   "t": 8.1,
+   "t": 8.133,
    "file": ".runs/deck/stills/06-steel-chair-3.png"
   },
   {
    "n": 4,
    "label": "the ladder, landed",
-   "t": 11.95,
+   "t": 12,
    "file": ".runs/deck/stills/06-steel-chair-4.png"
   },
   {
    "n": 5,
    "label": "the extinguisher, landed",
-   "t": 15.8,
+   "t": 15.867,
    "file": ".runs/deck/stills/06-steel-chair-5.png"
   },
   {
    "n": 6,
    "label": "three chairs on one post",
-   "t": 23.9,
+   "t": 24,
    "file": ".runs/deck/stills/06-steel-chair-6.png"
   }
  ],
@@ -90,62 +90,62 @@
   {
    "label": "the chair is on post 1, drawn as a solid",
    "ok": true,
-   "t": 2.65
+   "t": 2.667
   },
   {
    "label": "the play on post 2 throws the can (00000000-0000-4000-8000-000000000030 rolls can)",
    "ok": true,
-   "t": 4.75
+   "t": 4.767
   },
   {
    "label": "the can is on post 2, drawn as a solid",
    "ok": true,
-   "t": 6.5
+   "t": 6.533
   },
   {
    "label": "the play on post 3 throws the ladder (00000000-0000-4000-8000-000000000047 rolls ladder)",
    "ok": true,
-   "t": 8.6
+   "t": 8.633
   },
   {
    "label": "the ladder is on post 3, drawn as a solid",
    "ok": true,
-   "t": 10.35
+   "t": 10.4
   },
   {
    "label": "the play on post 4 throws the extinguisher (00000000-0000-4000-8000-0000000000ef rolls extinguisher)",
    "ok": true,
-   "t": 12.45
+   "t": 12.5
   },
   {
    "label": "the extinguisher is on post 4, drawn as a solid",
    "ok": true,
-   "t": 14.2
+   "t": 14.267
   },
   {
    "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-0000000000f1 rolls chair)",
    "ok": true,
-   "t": 17.4
+   "t": 17.467
   },
   {
    "label": "chair 2 of three is on the first post",
    "ok": true,
-   "t": 19.15
+   "t": 19.233
   },
   {
    "label": "the play on post 1 throws the chair (00000000-0000-4000-8000-0000000000f3 rolls chair)",
    "ok": true,
-   "t": 19.95
+   "t": 20.033
   },
   {
    "label": "chair 3 of three is on the first post",
    "ok": true,
-   "t": 21.7
+   "t": 21.8
   },
   {
    "label": "three chairs lie on the first post",
    "ok": true,
-   "t": 23.9
+   "t": 24
   }
  ],
  "errors": []
