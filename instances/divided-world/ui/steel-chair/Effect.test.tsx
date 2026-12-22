@@ -3732,6 +3732,14 @@ describe('a play that lands live', () => {
       expect(held(), 'under a curtain').toBe(false);
     });
 
+    test.each([['in view', false], ['under a curtain', true]])('let go when the play is gone while its landing still covers the post, %s', (_where, covered) => {
+      mount({ covered, landing: at(chairId(1), 'covered') });
+      see(true); arm();
+      expect(held()).toBe(true);
+      act(() => { hub.setPlays([]); });
+      expect(held()).toBe(false);
+    });
+
     test('never held by a run a scroll or Throw again started', () => {
       mount({ plays: [play(1), play(2)] });
       run();
