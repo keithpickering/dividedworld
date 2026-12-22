@@ -47,3 +47,55 @@ Photographs of the built faces, from the board stories with the same kind of dra
 `deviceScaleFactor: 2`, 1440 wide or the phone's 390 (`-phone`): `rankings-standings.png`, `rankings-standings-phone.png`, `rankings-results.png`,
 `rankings-results-phone.png`, `season-news.png`, `season-news-phone.png`, `alerts.png`,
 `alerts-phone.png`, `alerts-rulings.png`, `admin-trophies.png`, `admin-trophies-phone.png`.
+
+**The live standings, on a phone**
+
+![The live standings, on a phone](built/rankings-standings-phone.png)
+
+**A finished season, on a phone**
+
+![A finished season, on a phone](built/rankings-results-phone.png)
+
+**Season news, on a phone**
+
+![Season news, on a phone](built/season-news-phone.png)
+
+**Alerts, on a phone**
+
+![Alerts, on a phone](built/alerts-phone.png)
+
+**Admin Trophies, on a phone**
+
+![Admin Trophies, on a phone](built/admin-trophies-phone.png)
+
+**The live standings, wide**
+
+![The live standings, wide](built/rankings-standings.png)
+
+**A finished season, wide**
+
+![A finished season, wide](built/rankings-results.png)
+
+**Season news, wide**
+
+![Season news, wide](built/season-news.png)
+
+**Alerts, wide**
+
+![Alerts, wide](built/alerts.png)
+
+**Alerts with every kind of row, wide**
+
+![Alerts with every kind of row, wide](built/alerts-rulings.png)
+
+**Admin Trophies, wide**
+
+![Admin Trophies, wide](built/admin-trophies.png)
+
+To compare with: the results before the faces, and the mockups of the rows and the podium.
+
+![The results before the faces](0-results-today.png)
+
+![Mock A, the face in the name's line](a-results-inline.png)
+
+![Mock C, the podium](c-news-podium.png)
