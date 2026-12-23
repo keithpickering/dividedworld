@@ -495,14 +495,16 @@ begin
   insert into acts (id, character, kind, thread, payload, target_act_id, created_at, seq) select play, mask, 'card', t, '{"card": "sweetie"}', said, now() - g * interval '1 minute', 200000 + g from bsp;
   insert into acts (character, kind, thread, payload, target_act_id, created_at, seq) select null, 'card_end', t, '{"by": "admin", "why": "reversed"}', play, now(), 300000 + g from bsp;
   insert into acts (character, kind, thread, payload, target_act_id, created_at, seq) select mask, 'ballot', t, '{"picks": [0]}', said, now() - g * interval '1 minute', 400000 + g from bsp;
+  insert into acts (character, kind, thread, payload, target_act_id, created_at, seq) select mask, 'appeal', t, '{"plea": "No."}', play, now() - g * interval '1 minute', 500000 + g from bsp;
   post := pg_temp.act(mine, 'post', now() - interval '2 days', '{"body": "mine"}', null, t);
   x := pg_temp.act(mine, 'card', now() - interval '2 days', '{"card": "sweetie"}', post, t);
   perform pg_temp.ended(x);
   perform pg_temp.act(mine, 'ballot', now() - interval '2 days', '{"picks": [0]}', post, t);
+  perform pg_temp.act(mine, 'appeal', now() - interval '2 days', '{"plea": "No."}', x, t);
   perform set_config('session_replication_role', 'origin', true);
   analyze acts; analyze character_owners; analyze play_reach;
 
-  foreach read in array array['my_cards_ended', 'my_ballots'] loop
+  foreach read in array array['my_cards_ended', 'my_ballots', 'my_appeals'] loop
     select coalesce(sum(entries + fetched), 0) into rows0 from tests.xstats() where rel = 'acts';
     perform tests.become(p);
     execute format('select count(*) from %I', read) into seen;

@@ -18,9 +18,11 @@
  * What it reads: each migration in name order is parsed with Postgres's own parser, and the newest definition of each
  * view, policy and function is kept, through replacements, renames and drops; a policy is named `table.policy`. A
  * definition reads the owner when its text, comments left out, names `owner` and either `characters` or a trigger's
- * `new.owner` / `old.owner`. That is wider than a read of the column, on purpose: a definition it takes in by mistake
+ * `new.owner` / `old.owner`. A view, a policy or a `my_` function also reads it by naming `my_characters` or
+ * `played_by`, which answer for the owner now; any other function that names one is taken to act as a mask, which is
+ * the owner's now to do. That is wider than a read of the column, on purpose: a definition it takes in by mistake
  * costs one line here, and one it missed would cost a mask. It reads the text of the definition only: a view that reads
- * another view is held by the one it reads, and SQL built as a string by a DO block is not seen.
+ * any other view is held by the one it reads, and SQL built as a string by a DO block is not seen.
  *
  * `ownerReadProblems` takes `[{ path, text }]` in order, so tools/test-owner-reads.mjs drives it red without the
  * repository; the command's exit status is what the build reads: 0 clean, 1 problems.
@@ -39,6 +41,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** Whose the mask is as this runs. */
 const NOW = {
   my_characters: 'the masks a player can play now',
+  my_characters_page: 'the page of the masks a player can play now',
   'characters.own': 'a player reads the whole row of a mask that is theirs now',
   'pending_turns.own': 'a Turn waiting to happen is the act of whoever holds the mask when it lands',
   my_wardrobe: 'what a mask can wear is in its wardrobe, which goes with the mask',
@@ -129,7 +132,8 @@ export function withoutComments(sql) {
   return sql.replace(/'(?:[^']|'')*'|"[^"]*"|--[^\n]*|\/\*[\s\S]*?\*\//g, (m) => (m[0] === "'" || m[0] === '"' ? m : ' '));
 }
 
-const readsOwner = (text) => /\bowner\b/i.test(text) && (/\bcharacters\b/i.test(text) || /\b(new|old)\s*\.\s*owner\b/i.test(text));
+/** Whether a definition reads the owner; `record` where it is a view, a policy or a `my_` function, which show a player rows. */
+const readsOwner = ({ text, record }) => (record && /\bmy_characters\b|\bplayed_by\s*\(/i.test(text)) || (/\bowner\b/i.test(text) && (/\bcharacters\b/i.test(text) || /\b(new|old)\s*\.\s*owner\b/i.test(text)));
 const calls = (text, name) => new RegExp(`\\b${name}\\s*\\(`, 'i').test(text);
 
 /** A relation's name without a public schema. */
@@ -181,14 +185,15 @@ function definitions(files) {
         if (ROUTINES.includes(type)) moveFunctions(functions, stmt.RenameStmt.object.ObjectWithArgs, () => to);
         if (type === 'OBJECT_VIEW' || type === 'OBJECT_MATVIEW') move(views, relation(rel), to);
         if (type === 'OBJECT_POLICY') move(policies, `${relation(rel)}.${subname}`, `${relation(rel)}.${to}`);
+        if (type === 'OBJECT_TABLE') move(views, relation(rel), to); // Postgres lets ALTER TABLE rename a view
         if (type === 'OBJECT_TABLE') for (const k of [...policies.keys()]) if (k.startsWith(`${relation(rel)}.`)) move(policies, k, to + k.slice(relation(rel).length));
       }
     }
   }
   const found = new Map();
   const add = (name, entry) => found.set(name, [...(found.get(name) ?? []), entry]);
-  for (const [key, entry] of functions) add(key.slice(0, key.indexOf('(')), entry);
-  for (const map of [views, policies]) for (const [name, entry] of map) add(name, entry);
+  for (const [key, entry] of functions) add(key.slice(0, key.indexOf('(')), { ...entry, record: key.startsWith('my_') });
+  for (const map of [views, policies]) for (const [name, entry] of map) add(name, { ...entry, record: true });
   return { found, unread };
 }
 
@@ -204,7 +209,7 @@ export function ownerReadProblems(files, lists) {
   const problems = [...unread];
   const all = [...lists.now, ...lists.then, ...lists.payer];
   for (const [name, entries] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
-    const reading = entries.find((e) => readsOwner(e.text));
+    const reading = entries.find((e) => readsOwner(e));
     if (reading && !all.includes(name)) {
       problems.push(`${name}, as ${reading.file} defines it, reads who owns a character and is in no list: a mask can move, so say whether it means the owner now, the one who held the mask at the row's moment (held_by, stretches_of), or the payer`);
     }

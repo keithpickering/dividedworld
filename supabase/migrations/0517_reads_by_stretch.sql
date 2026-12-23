@@ -19,13 +19,14 @@
 --
 -- "Not mine" is asked at the same moment as "mine": a play, a mark, a wash or a post by a mask the caller held then is the caller's own then, whoever holds the mask now.
 -- Each test of a moment is written `(at >= from_at and at < until) is true`. The `is true` changes no answer; it keeps the planner from taking the two bounds as an index range. A stretch is
--- nearly always the whole of time, so a range on created_at reads every row of its kind in the instance: my_cards_ended took six times as long over 45,000 plays without it.
+-- nearly always the whole of time, so a range on created_at can read every row of its kind in the instance: over 368,000 Acts, my_appeals took five times as long without it and my_group_moves twice.
 -- my_cards_ended finds the caller's posts, and the plays on them, each in a lateral of its own (offset 0, as my_posts_written_on does), for the same reason: joined flat, the test of the moment alone tied a play to
 -- a stretch, and log_page's plan began at every play in the instance.
 -- What stays on the owner now, and why, is in tools/check-owner-reads.mjs, which holds every read of a character's owner to a list.
 -- Grants: my_stretches to authenticated and service_role, as the views that call it. Nothing else is granted; a replaced view or function keeps the grants it had.
 -- Masks: my_stretches says when the caller's own hold of a mask began and ended, which a public Act says as well, and nothing of who held it before or after.
--- Busy instance: a caller's stretches are found by character_owners_owner, one row for each mask the player has ever held, and every other table is then read by the character's index as before.
+-- Busy instance: a caller's stretches are found by character_owners_owner, one row for each mask the player has ever held. Every other table is then read as it was before, by the
+-- character's index in nearly every read (my_posts_played_on and my_latest_ballots read every play and every latest ballot, as they did).
 -- Cost: no model call.
 
 create function my_stretches() returns table ("character" uuid, from_at timestamptz, until timestamptz)

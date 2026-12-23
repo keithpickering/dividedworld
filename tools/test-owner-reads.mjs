@@ -48,6 +48,10 @@ says('a trigger\'s new.owner is a read', run({}, fn('g', '', 'return new.owner i
 says('a quoted column is a read', run({}, 'create view my_a as select c.id from characters c where c."owner" = auth.uid();'), 'my_a,');
 says('an owner in a comment is no read', run({}, fn('f', '', '-- the owner of characters\n  return true;') + 'create view v as /* owner */ select id from characters;'), null);
 check('a `--` inside a string is no comment', withoutComments("select '--', owner -- characters\n, \"--\"").trim() === "select '--', owner  \n, \"--\"", withoutComments("select '--', owner -- characters\n, \"--\""));
+says('a view through my_characters is a read', run({}, 'create view my_a as select b.id from ballots b join my_characters m on m.id = b.character;'), 'my_a,');
+says('a policy through played_by is a read', run({}, 'create policy own on acts using (played_by(acts.character, auth.uid()));'), 'acts.own,');
+says('a my_ function through played_by is a read', run({}, fn('my_f', '', 'return played_by(null, null);')), 'my_f,');
+says('a function that acts as a mask is not', run({}, fn('f', '', 'return played_by(null, null);')), null);
 says('the owner of something else is no read', run({}, 'create view v as select owner from offers;'), null);
 
 // The newest definition of a name is the one judged.
@@ -56,6 +60,7 @@ says('a dropped function is not judged', run({}, fn('f', 'a uuid', owned), 'drop
 says('a drop of another overload leaves the reading one', run({}, fn('f', 'a uuid', owned) + fn('f', 'a text', 'return true;'), 'drop function f(text);'), 'f,');
 says('one overload reading the owner is enough', run({}, fn('f', 'a uuid', owned) + fn('f', 'a text', 'return true;')), 'f,');
 says('a renamed view is judged by its new name', run({}, view('my_a'), 'alter view my_a rename to my_b;'), 'my_b,');
+says('a view renamed as a table is judged by its new name', run({}, view('my_a'), 'alter table my_a rename to my_b;'), 'my_b,');
 says('a renamed function is judged by its new name', run({}, fn('f', '', owned), 'alter function f() rename to h;'), 'h,');
 const policy = (rest) => `create policy own on acts for select using (${rest});`;
 const reads = 'exists (select 1 from characters c where c.owner = auth.uid())';

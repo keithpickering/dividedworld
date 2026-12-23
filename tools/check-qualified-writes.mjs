@@ -57,7 +57,7 @@ function typeKey(t) {
 }
 
 /** A function's name without a public schema. */
-export function nameKey(list) {
+function nameKey(list) {
   const names = (list ?? []).map((n) => n.String?.sval ?? '?');
   if (names.length > 1 && names[0] === 'public') names.shift();
   return names.join('.');
