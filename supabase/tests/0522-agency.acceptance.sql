@@ -71,7 +71,7 @@ begin
   -- ---- With no agency, the judge is the season's Boss ----
   n := (select count(*) from characters where staff is not null);
   perform pg_temp.seed(null);
-  if (select count(*) from characters where staff is not null) <> n then raise exception 'a seed with no agency made a staff character'; end if;
+  if (select count(*) from characters where staff is not null) is distinct from n then raise exception 'a seed with no agency made a staff character'; end if;
   if adoption_judge() is distinct from 'ag-boss' then raise exception 'adoption_judge with no agency is not the Boss: %', adoption_judge(); end if;
 
   -- ---- The seed makes the agency once, debuted, and renames it ----
@@ -79,7 +79,7 @@ begin
   select * into made from characters where staff = 'ag-agency';
   if made.id is null or made.name is distinct from 'Ag Agency' or made.debuted_at is null or made.owner is not null then raise exception 'the seeded agency: %', to_jsonb(made); end if;
   perform pg_temp.seed(agency || '{"name": "Ag Renamed"}');
-  if (select count(*) from characters where staff = 'ag-agency') <> 1 or (select name from characters where id = made.id) is distinct from 'Ag Renamed' then raise exception 'a second seed did not rename the one agency'; end if;
+  if (select count(*) from characters where staff = 'ag-agency') is distinct from 1 or (select name from characters where id = made.id) is distinct from 'Ag Renamed' then raise exception 'a second seed did not rename the one agency'; end if;
   if adoption_judge() is distinct from 'ag-agency' then raise exception 'adoption_judge is not the agency: %', adoption_judge(); end if;
 
   -- ---- adoption_character ----
