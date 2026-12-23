@@ -35,7 +35,7 @@
 import { createPortal } from 'react-dom';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { Act, DriveGifts, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct, SurfaceActs } from '../data/api.ts';
+import type { Act, DriveGifts, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct, SurfaceThen } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { useWarmSounds } from '../audio/sound.ts';
 import { usePlay, type Composing, type PlayControls } from './play.tsx';
@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
@@ -133,6 +133,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const pastIds = useMemo(() => new Set(pastPlays.map((p) => p.id)), [pastPlays]);
   /* The picture's walls and drives as they stood (`PlayMoment`'s `past`). */
   const pasts = useMemo(() => (picture === null ? NO_PASTS : pastsOf(picture)), [picture]);
+  const nearThen = useNearWalls(plays, post.id, rewound?.rewind.play);
   /* The version whose words are drawn in place of the post's now (null where none); the effects are given its body (`EffectProps.body`) so one that reads the words reads these. */
   const rewoundTo = rewound && bodyOf && !presenting ? rewound.rewind.version : null;
   const words = rewoundTo && bodyOf ? bodyOf(rewoundTo) : children;
@@ -361,7 +362,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       const id = past ? `${PAST_SLOT}${key}` : `${reach}:${key}`;
       const bound = past ? (
         <MomentEffect
-          key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} onView={pastView} covers={covering} settles={settles}
+          key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
           post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
           written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
           {...(card.readsTally ? { ...(tallies && !withheld ? { tallies } : {}), localKinds } : {})}
@@ -869,18 +870,18 @@ const momentRelease: EffectProps['release'] = async () => ({ ok: false, error: N
 const momentGive: EffectProps['give'] = async () => ({ ok: false, error: NOTHING_SAVED });
 const momentMore: EffectProps['moreGifts'] = async () => {};
 /**
- * A surface in a moment: nothing is drawn or washed and `near` reads nothing. It holds the wall as the moment has it (a rewind's picture's `past`), and no cells and no acts (null, never read) where it has
- * none, as on a History version.
+ * A surface in a moment: nothing is drawn or washed. It holds the wall as the moment has it (a rewind's picture's `past`), whose strokes `near` asks for where the page left them out, and no cells and no acts
+ * (null, never read) where it has none, as on a History version.
  */
-const momentSurface = (most: number, past?: SurfaceActs): NonNullable<EffectProps['surface']> => ({
-  covered: past?.covered ?? 0, most, acts: past?.acts ?? null, near: nothing,
+const momentSurface = (most: number, past?: SurfaceThen, near: () => void = nothing): NonNullable<EffectProps['surface']> => ({
+  covered: past?.covered ?? 0, most, acts: past?.acts ?? null, near,
   draw: async () => ({ ok: false, error: NOTHING_SAVED }), wash: async () => ({ ok: false, error: NOTHING_SAVED }),
 });
 /**
  * The drives of a moment's plays, from the pasts they carry: one closed drive for each drive named (every play of it carries the same one), with its plays in play order. A moment reads no further
  * gifts, so none says there are more.
  */
-function momentDrives(plays: readonly CardPlay[], pasts: ReadonlyMap<Id, SurfaceActs | DriveGifts>, lasts: Span): readonly Drive[] {
+function momentDrives(plays: readonly CardPlay[], pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>, lasts: Span): readonly Drive[] {
   const grouped = new Map<Id, { readonly past: DriveGifts; readonly own: CardPlay[] }>();
   for (const p of plays) {
     const past = pasts.get(p.id);
@@ -891,10 +892,10 @@ function momentDrives(plays: readonly CardPlay[], pasts: ReadonlyMap<Id, Surface
   });
 }
 /** Each play's past in a moment, by play (`PlayMoment.layers`); empty where the moment holds none. */
-const pastsOf = (moment: PlayMoment): ReadonlyMap<Id, SurfaceActs | DriveGifts> => new Map(moment.layers.flatMap((l) => (l.past == null ? [] : [[l.act.id, l.past] as const])));
+const pastsOf = (moment: PlayMoment): ReadonlyMap<Id, SurfaceThen | DriveGifts> => new Map(moment.layers.flatMap((l) => (l.past == null ? [] : [[l.act.id, l.past] as const])));
 const nothing = () => {};
 const NONE_RELEASED: ReadonlySet<Id> = new Set();
-const NO_PASTS: ReadonlyMap<Id, SurfaceActs | DriveGifts> = new Map();
+const NO_PASTS: ReadonlyMap<Id, SurfaceThen | DriveGifts> = new Map();
 const NO_PLAYS: readonly CardPlay[] = [];
 /** Nobody in particular reads a moment: the same for every reader, and one object so an effect may list it in its dependencies. */
 const MOMENT_READER: EffectProps['reader'] = Object.freeze({ author: false, caster: false });
@@ -1056,10 +1057,12 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, store, card, at, pasts, onView, covers, settles, slot, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
-  readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; /** The moment's walls and drives as they stood, by play (`pastsOf`). */ readonly pasts: ReadonlyMap<Id, SurfaceActs | DriveGifts>; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
+function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
+  readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; /** The moment's walls and drives as they stood, by play (`pastsOf`). */ readonly pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
   /** The name its covers and its busy marks go under, where it is not the card's own on its reach: a picture's card under a rewind, beside the same card played live. */
   readonly slot?: string;
+  /** Read the strokes of a rewind's pictured walls, which its page left out (`readRewindWalls`). None in a moment, which has no walls. */
+  readonly near?: () => void;
   /** The thread's tallies, for a picture's card that reads them (`CardUi.readsTally`): the present's counts, as a live effect is given. None in a moment. */
   readonly tallies?: Tallies;
 }) {
@@ -1069,7 +1072,7 @@ function MomentEffect({ Effect, store, card, at, pasts, onView, covers, settles,
   /* A surface card has a stack of 1, so its first play's past is the wall's. */
   const held = pasts.get(props.plays[0]?.id ?? '');
   const wall = rules?.surface && held && 'acts' in held ? held : undefined;
-  const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings), wall) : undefined), [rules, card, instance.settings, wall]);
+  const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings), wall, near) : undefined), [rules, card, instance.settings, wall, near]);
   /* By the plays' ids: a live post hands a picture's card a new array of the same plays on every draw, and the effect is handed the same drives. */
   const played = props.plays.map((p) => p.id).join(' ');
   const drives = useMemo(() => (rules?.drive ? momentDrives(props.plays, pasts, rules.drive.lasts) : undefined), [rules, played, pasts]); // eslint-disable-line react-hooks/exhaustive-deps -- `played` says when the plays changed

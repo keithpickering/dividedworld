@@ -265,7 +265,7 @@ end $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['surface_replay(uuid,timestamptz)', 'surface_places_for(uuid,uuid)', 'surface_standing(uuid,timestamptz)', 'post_version_at(uuid,timestamptz)', 'rewind_past(uuid,text,timestamptz,uuid)', 'rewind_past_shown(jsonb)', 'lock_rewind_walls_on_act()'] loop
+  foreach f in array array['surface_replay(uuid,timestamptz)', 'surface_places_for(uuid,uuid)', 'surface_standing(uuid,timestamptz)', 'post_version_at(uuid,timestamptz)', 'rewind_past(uuid,text,timestamptz,uuid)', 'rewind_past_shown(jsonb,boolean)', 'lock_rewind_walls_on_act()'] loop
     perform pg_temp.expect(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute') and not has_function_privilege('service_role', f, 'execute'),
       format('%s is granted to an API role', f));
   end loop;
@@ -313,4 +313,26 @@ begin
   v := rewind_view(rw);
   perform pg_temp.expect(jsonb_array_length(pg_temp.layer(v, w) -> 'past' -> 'acts') > 0, 'the busy view holds the wall''s Acts');
   perform pg_temp.expect((select coalesce(seq_scan, 0) from pg_stat_xact_user_tables where relname = 'acts') = seen, 'rewind_view scanned acts sequentially');
+end $$;
+
+-- ---- A thread's page says what the rewound wall counts and never its strokes: a reader's browser reads those, by rewind_view, as the post comes near ----
+do $$
+declare
+  p uuid := pg_temp.post(); w uuid; dr uuid; d uuid; rw uuid; page jsonb; got jsonb; whole jsonb;
+begin
+  w := pg_temp.wall(p, pg_temp.m(10));
+  dr := pg_temp.drive(p, pg_temp.m(11));
+  perform pg_temp.gift(dr, 5, pg_temp.m(12));
+  d := pg_temp.draw(w, pg_temp.coats(0, 100));
+  perform pg_temp.wash(w, d, pg_temp.coats(0, 50, 'E'));
+  rw := pg_temp.rewind(p, clock_timestamp());
+  whole := rewind_view(rw);
+  perform tests.become(pg_temp.fix('ann'));
+  page := thread_page(pg_temp.fix('t'), null, (select a.seq from acts_public a where a.id = p), 25, '{}');
+  perform tests.unbecome();
+  select e into got from jsonb_array_elements(page -> 'rewinds') e where e ->> 'play' = rw::text;
+  perform pg_temp.expect(jsonb_array_length(pg_temp.layer(whole, w) -> 'past' -> 'acts') = 2, 'rewind_view holds the wall''s drawing and wash');
+  perform pg_temp.expect(pg_temp.layer(got, w) -> 'past' = (pg_temp.layer(whole, w) -> 'past') - 'acts', format('the page''s wall should be its counts alone: %s', pg_temp.layer(got, w) -> 'past'));
+  -- Everything else on the page is what rewind_view answers, the drive's gifts too.
+  perform pg_temp.expect(pg_temp.layer(got, dr) = pg_temp.layer(whole, dr) and got - 'picture' = whole - 'picture', format('the rest of the page''s view should be rewind_view''s: %s', got));
 end $$;

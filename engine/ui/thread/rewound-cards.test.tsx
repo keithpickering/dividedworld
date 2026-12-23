@@ -69,7 +69,7 @@ let nears = true;
 function NearWall(p: EffectProps) {
   const near = nears ? p.surface?.near : undefined;
   useEffect(() => near?.(), [near]);
-  return <div {...mark('wall', p)}>{p.children}</div>;
+  return <div {...mark('wall', p)} data-acts={p.surface?.acts?.length ?? 'unread'}>{p.children}</div>;
 }
 const cards: CardUi[] = [
   ui('bend', Wrap('bend'), { foldsRow: true }), ui('shade', Wrap('shade'), { coversRow: true, Cover }), ui('paint', Wrap('paint'), { fillsRow: true }),
@@ -484,6 +484,36 @@ describe('a wall and a drive worn off since the point', () => {
     expect(first).not.toBe(later);
     expect(surfaces).not.toHaveBeenCalled();
     expect(gifts).not.toHaveBeenCalled();
+  });
+});
+
+describe('the strokes of a wall under a rewind', () => {
+  const dab = { strokes: [{ width: 0.04, aspect: 1, points: [[0.1, 0.5]] }] };
+  afterEach(() => { nears = true; });
+  const drawn = () => world(['wall'], [], 10, [], async (fake, old, bo, boFace) => { fake.signInAs(bo); expect((await fake.draw(old.wall!, boFace, dab)).ok).toBe(true); });
+  const strokes = async () => (await post1()).querySelector('[data-kb-wrap="wall"]')!.getAttribute('data-acts');
+
+  test('are not in the page, and are read once, as the post comes near', async () => {
+    const w = await drawn();
+    const read = vi.spyOn(w.fake, 'rewindView');
+    await open(w);
+    await waitFor(async () => expect(await strokes()).toBe('1'));
+    expect((await w.fake.threadPage(w.thread, {}, 20, KEYS))!.rewinds[0]!.picture!.layers[0]!.past).toMatchObject({ acts: null, older: 0 });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  test('are not read for a post that is not near, until its Lens lists them', async () => {
+    nears = false;
+    const w = await drawn();
+    const read = vi.spyOn(w.fake, 'rewindView');
+    await open(w);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'wall')).toEqual(['then']));
+    expect(await strokes()).toBe('unread');
+    expect(read).not.toHaveBeenCalled();
+    await userEvent.click(within(post).getByRole('button', { name: /^Wall, /u }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Cards on this post' }).querySelectorAll('.kb-lens-draw')).toHaveLength(1));
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -9,7 +9,7 @@
  * (`readPlays`), never one per post ("Weigh a design at the scale of a busy instance"), and a play
  * that arrives live is added to the post it names whichever page that post is on.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Act, ActKind, EffectState, Id, KayfaApi, KindCount, PlayMoment, PostPlaysRead, Rewind, SurfaceAct, SurfaceNow } from '../data/api.ts';
 import type { InstanceUi } from '../types.ts';
 import { useKayfa } from '../context.tsx';
@@ -553,7 +553,7 @@ export interface Plays {
   /** Keep the server's count of each kind (`postPlays`' `counts`, a page's), by post: a post named has exactly the kinds given, and is woken when any changed. */
   setCounts(counts: readonly KindCount[]): void;
   /**
-   * Keep each rewind play's view (`Rewind`, the page's `rewinds` or `api.rewindView`), by its play: a view kept again replaces the one held. A post draws it only while its play is held and up (`rewoundOf`), so a
+   * Keep each rewind play's view (`Rewind`, the page's `rewinds` or `api.rewindView`), by its play: a view kept again replaces the one held, but for the strokes of a wall it leaves out (`withStrokes`). A post draws it only while its play is held and up (`rewoundOf`), so a
    * view that outlives its play changes nothing. True when any was new or changed.
    */
   setRewinds(rewinds: readonly Rewind[]): boolean;
@@ -561,6 +561,10 @@ export interface Plays {
   wantRewind(play: Id): boolean;
   /** Take the want back, where the read failed, so the next ask reads again. */
   unwantRewind(play: Id): void;
+  /** Say the strokes of a rewind's pictured walls are wanted (read once, `readRewindWalls`): true the first time. */
+  wantRewindWalls(play: Id): boolean;
+  /** Take the want back, where the read failed, so the next ask reads again. */
+  unwantRewindWalls(play: Id): void;
   /** The post's plays in billing order: as last set, then each play added since, in the order it arrived. */
   billing(post: Id): readonly Id[];
   /** Set the post's billing, when its page is read (a new read, even in the same order); a play it leaves out keeps its place after the ones it names. */
@@ -574,6 +578,17 @@ export interface Plays {
    */
   setView(post: Id, card: string, view: CardView | null): void;
   subscribe(post: Id, listener: () => void): () => void;
+}
+
+/** Whether a picture's layer is a wall whose strokes have not been read (a thread's page sends its counts alone). */
+const unread = (past: PlayMoment['layers'][number]['past']): boolean => past != null && 'acts' in past && past.acts === null;
+/** `view`, each of its walls with no strokes taking the ones `from` holds; every other layer is the same object, and so is the view where nothing is taken. A picture is fixed, so the strokes are the same whenever read. */
+function withStrokes(view: Rewind, from: Rewind): Rewind {
+  const { picture } = view;
+  if (picture === null || !picture.layers.some((l) => unread(l.past))) return view;
+  const read = new Map((from.picture?.layers ?? []).flatMap((l) => (l.past != null && !unread(l.past) ? [[l.act.id, l.past] as const] : [])));
+  if (!picture.layers.some((l) => unread(l.past) && read.has(l.act.id))) return view;
+  return { ...view, picture: { ...picture, layers: picture.layers.map((l) => (unread(l.past) && read.has(l.act.id) ? { ...l, past: read.get(l.act.id)! } : l)) } };
 }
 
 export function createPlays(): Plays {
@@ -594,6 +609,7 @@ export function createPlays(): Plays {
   const rewinds = new Map<Id, Rewind>();
   const rewindsByPost = new Map<Id, Rewind[]>();
   const wantedRewinds = new Set<Id>();
+  const wantedWalls = new Set<Id>();
   const issued = new Map<Id, number>();
   const taken = new Map<Id, number>();
   /* A spring that arrived before the back it reveals, kept for when it does. */
@@ -921,8 +937,9 @@ export function createPlays(): Plays {
       const touched = new Set<Id>();
       /* The picture's cards are kept with the post's plays, so what reads a play finds one the page did not send, which is over (`CardPlay.gone`). As a paged-in older play, none is billed or counted again. */
       self.add(next.flatMap((r) => r.picture?.layers.map((l) => l.act).filter((a) => a.kind === 'card') ?? []), { pictured: true });
-      for (const r of next) {
-        const was = rewinds.get(r.play);
+      for (const given of next) {
+        const was = rewinds.get(given.play);
+        const r = was ? withStrokes(given, was) : given;
         /* A picture is fixed as the rewind lands, so a view kept with none keeps none; one that has a picture takes it as read again, since an admin's end or a refund takes a card out of it. */
         if (was && was.post === r.post && was.at === r.at && was.standIn === r.standIn && JSON.stringify(was.version) === JSON.stringify(r.version) && (was.picture === null || JSON.stringify(was.picture) === JSON.stringify(r.picture))) continue;
         rewinds.set(r.play, r);
@@ -936,6 +953,8 @@ export function createPlays(): Plays {
     },
     wantRewind(play) { if (wantedRewinds.has(play) || rewinds.has(play)) return false; wantedRewinds.add(play); return true; },
     unwantRewind(play) { wantedRewinds.delete(play); },
+    wantRewindWalls(play) { if (wantedWalls.has(play)) return false; wantedWalls.add(play); return true; },
+    unwantRewindWalls(play) { wantedWalls.delete(play); },
     wantSurface(play) { if (wanted.has(play)) return false; wanted.add(play); return true; },
     wantsSurface: (play) => wanted.has(play),
     unwantSurface(play) { wanted.delete(play); },
@@ -1061,6 +1080,29 @@ export async function readRewinds(api: KayfaApi, plays: Plays, acts: readonly Ac
       else failed?.();
     }
   }));
+}
+
+/**
+ * Read the strokes of a rewind's pictured walls (`KayfaApi.rewindView`) into the view held, once: a thread's page carries a wall's counts alone, so this is asked as the post comes near or its Lens lists the wall. Nothing is
+ * asked where the view is not held or holds them already. A read that fails is tried again as `readSurface`'s is, and after the last try the next ask reads again.
+ */
+export async function readRewindWalls(api: KayfaApi, plays: Plays, post: Id, play: Id, attempt = 0): Promise<void> {
+  const held = () => plays.get(post).rewinds.find((r) => r.play === play);
+  if (held()?.picture?.layers.some((l) => unread(l.past)) !== true || (attempt === 0 && !plays.wantRewindWalls(play))) return;
+  try {
+    const read = await api.rewindView(play);
+    const now = held();
+    if (read !== null && now !== undefined) plays.setRewinds([withStrokes(now, read)]);
+  } catch {
+    if (attempt + 1 < REPEAT_TRIES) setTimeout(() => { void readRewindWalls(api, plays, post, play, attempt + 1); }, backoff(attempt));
+    else plays.unwantRewindWalls(play);
+  }
+}
+
+/** `readRewindWalls` for the post's drawn rewind, for an effect or the Lens to ask; the same function while the rewind is the same, and nothing where there is none. */
+export function useNearWalls(plays: Plays, post: Id, rewind: Id | undefined): () => void {
+  const { api } = useKayfa();
+  return useCallback(() => { if (rewind !== undefined) void readRewindWalls(api, plays, post, rewind); }, [api, plays, post, rewind]);
 }
 
 /** The keys of the cards whose rules have a rewind. */

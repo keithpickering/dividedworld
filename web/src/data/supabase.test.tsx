@@ -2889,11 +2889,14 @@ describe('reads by many ids', () => {
       layer({ covered: 40, older: 2, acts: [{ ...ACT_ROW, id: B, kind: 'draw', share: 40, places: [{ grp: 0, place: null }] }] }),
       layer({ drive: D, total: 100, count: 1, gifts: [{ id: B, character: C, name: 'Toad', amount: 100, at: '2026-10-01T09:01:00+00:00' }] }),
       layer(),
+      layer({ covered: 40, older: 2 }),
     ] } })));
-    const [wall, drive, plain] = (await h.api.rewindView(A))!.picture!.layers;
+    const [wall, drive, plain, unread] = (await h.api.rewindView(A))!.picture!.layers;
     expect(wall!.past).toMatchObject({ covered: 40, older: 2, acts: [{ id: B, kind: 'draw', targetActId: null, currentPayload: { body: 'hello' }, share: 40, places: [{ grp: 0, place: null }] }] });
     expect(drive!.past).toEqual({ id: D, total: 100, count: 1, gifts: [{ id: B, character: C, name: 'Toad', amount: 100, at: '2026-10-01T09:01:00+00:00' }] });
     expect(plain).not.toHaveProperty('past');
+    /* As a thread's page carries a wall: its counts, its strokes not read. */
+    expect(unread!.past).toEqual({ covered: 40, older: 2, acts: null });
   });
 
   it('spinMoment asks spin_moment once, reads what playMoment reads and its time, and reads a refusal as null', async () => {

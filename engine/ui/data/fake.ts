@@ -63,7 +63,7 @@ import type {
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
   Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
-  SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
+  SurfaceActs, SurfaceNow, SurfaceThen, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, TrophySprite, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
   AppealResult, AppealVerdict, LogAppeal, LogBan, LogDuel, DuelFacts, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
@@ -2375,10 +2375,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const given = giftsOf(drive).filter((a) => a.at <= point);
     return { drive, total: given.reduce((n, a) => n + Number(a.payload.amount), 0), count: given.length, gifts: given.slice(0, GIFTS_SHOWN).map((a) => a.id) };
   }
-  /** A layer's past as a reader is answered it: the Acts through the public projection, the givers named as they are now. */
-  const pastShown = (past: Past): SurfaceActs | DriveGifts => ('drive' in past
+  /** A layer's past as a reader is answered it: the Acts through the public projection, the givers named as they are now; without `strokes`, a wall's counts alone. */
+  const pastShown = (past: Past, strokes: boolean): SurfaceThen | DriveGifts => ('drive' in past
     ? { id: past.drive, total: past.total, count: past.count, gifts: past.gifts.map((id) => giftOf(acts.get(id)!)) }
-    : { covered: past.covered, older: past.older, acts: past.acts.map((a): SurfaceAct => ({ ...withoutKeys(publicAct(acts.get(a.id)!)), ...(a.share === undefined ? {} : { share: a.share, places: a.places! }) })) });
+    : { covered: past.covered, older: past.older, acts: !strokes ? null : past.acts.map((a): SurfaceAct => ({ ...withoutKeys(publicAct(acts.get(a.id)!)), ...(a.share === undefined ? {} : { share: a.share, places: a.places! }) })) });
   function takeRewindPicture(rewind: ActRec) {
     const point = Date.parse(rewind.payload.rewind_at as string);
     const up = momentPlays(acts.get(rewind.target!)!).filter((p) => p.eligible && Date.parse(p.at) <= point && (p.end === null || Date.parse(p.end) > point))
@@ -2434,8 +2434,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       shownEditedAt: edited && edited.at > post.at + span(settings.editGrace) ? iso(edited.at) : null,
     };
   }
-  /** rewind_view (0413): a rewind play's post as it stood at the point the play names, the latest version saved at or before it; null for an Act that is no rewind play on a post. */
-  function rewindView(id: Id): Rewind | null {
+  /** rewind_view (0413): a rewind play's post as it stood at the point the play names, the latest version saved at or before it; null for an Act that is no rewind play on a post. Without `strokes`, as a thread's page carries it (rewind_view_of, 0518). */
+  function rewindView(id: Id, strokes = true): Rewind | null {
     const k = acts.get(id);
     if (!k || k.kind !== 'card' || k.target === null || k.payload.caught !== undefined || !onPost(k) || instance.cards.find((c) => c.key === k.payload.card)?.rewind === undefined || typeof k.payload.rewind_at !== 'string') return null;
     const post = acts.get(k.target);
@@ -2446,7 +2446,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const layers = pictures.get(k.id)?.filter((l) => !untakenPlays.has(l.layer) && !adminEnded(l.layer));
     const picture: PlayMoment | null = layers === undefined ? null : {
       version, above: [], recorded: true, at: iso(point),
-      layers: layers.map((l) => ({ act: publicAct(acts.get(l.layer)!), state: l.saved ? { state: l.saved.state, savedAt: iso(l.saved.at) } : null, ...(l.past === undefined ? {} : { past: pastShown(l.past) }) })),
+      layers: layers.map((l) => ({ act: publicAct(acts.get(l.layer)!), state: l.saved ? { state: l.saved.state, savedAt: iso(l.saved.at) } : null, ...(l.past === undefined ? {} : { past: pastShown(l.past, strokes) }) })),
     };
     const veiled = layers?.some((l) => instance.cards.find((c) => c.key === acts.get(l.layer)!.payload.card)?.veil === 'author') === true;
     return { play: k.id, post: post.id, at: iso(point), version, picture, standIn: veiled ? standIn().id : null };
@@ -2487,7 +2487,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function rewindsOf(posts: readonly Id[]): Rewind[] {
     return playRows(new Set(posts)).filter((r) => r.kind !== '' && instance.cards.find((c) => c.key === r.kind)?.rewind !== undefined && onPost(r.act) && holdsPlace(r, now()))
       .sort((a, b) => b.act.at - a.act.at || (a.act.id < b.act.id ? 1 : a.act.id > b.act.id ? -1 : 0))
-      .flatMap((r) => rewindView(r.act.id) ?? []);
+      .flatMap((r) => rewindView(r.act.id, false) ?? []);
   }
   /** The plays an account has released itself from, as "account play". */
   const releases = new Map<string, number>();
@@ -5750,7 +5750,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return gives.length === 0 ? page : { ...page, gives };
     },
     playMoment,
-    rewindView,
+    rewindView: (id: Id) => rewindView(id),
     rewindPoints,
     spinMoment,
     myReleases: (plays) => plays.filter((play) => me() !== null && releases.has(`${me()!.id} ${play}`)),

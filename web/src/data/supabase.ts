@@ -47,7 +47,7 @@ import { RARITIES, type Rarity } from '../../../engine/rules/cards.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
-  SurfaceAct, SurfaceActs, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
+  SurfaceAct, SurfaceActs, SurfaceNow, SurfaceThen, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, RewindMoment, Refusal, ScreenSettings, Season, Session, Standing,
@@ -296,9 +296,11 @@ function toThread(r: Row): ThreadSummary {
 }
 
 const toDriveGifts = (v: unknown): DriveGift[] => (Array.isArray(v) ? (v as Row[]) : []).map((g): DriveGift => ({ id: String(g['id']), character: typeof g['character'] === 'string' ? g['character'] : null, name: typeof g['name'] === 'string' ? g['name'] : null, amount: num(g['amount']), at: String(g['at']) }));
-/** A drive's row (`drive_gifts`, and a picture's `past`) and a wall's answer (`surface_acts`, and a picture's `past`). */
+/** A drive's row (`drive_gifts`, and a picture's `past`) and a wall's answer (`surface_acts`, and a picture's `past` as rewind_view answers it). */
 const toDrive = (d: Row): DriveGifts => ({ id: String(d['drive']), total: num(d['total']), count: num(d['count']), gifts: toDriveGifts(d['gifts']) });
 const toWall = (d: Row): SurfaceActs => ({ covered: num(d['covered']), acts: rowsOf(d['acts']).map(toSurfaceAct), older: num(d['older']) });
+/** A wall in a picture: a page's has no `acts`, which reads as not read yet. */
+const toWallThen = (d: Row): SurfaceThen => (Array.isArray(d['acts']) ? toWall(d) : { ...toWall(d), acts: null });
 /** The picked option numbers of a ballot; anything else reads as none. */
 const toPicks = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : []);
 /** A poll's live numbers (`poll_counts`'s columns, as the `poll` event and cast_ballot's answer carry them). */
@@ -1050,7 +1052,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** A layer of a moment or of a rewind's picture: the play and what it had saved; in a picture, a wall's or a drive's past (0518), mapped as the live reads map it, its key absent where the server sends none. */
   const toLayer = (l: Row) => {
     const past = l['past'];
-    return { act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] }, ...(isObject(past) ? { past: typeof past['drive'] === 'string' ? toDrive(past as Row) : toWall(past as Row) } : {}) };
+    return { act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] }, ...(isObject(past) ? { past: typeof past['drive'] === 'string' ? toDrive(past as Row) : toWallThen(past as Row) } : {}) };
   };
   /** A moment as play_moment and spin_moment answer it, and as a thread's page carries it in `origin.moment`; null for none. */
   function toMoment(data: unknown): PlayMoment | null {
