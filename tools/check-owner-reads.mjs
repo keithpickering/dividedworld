@@ -8,7 +8,8 @@
  *
  *   now     whose the mask is as this runs: who may play it, who is poked, what a screen lists as theirs.
  *   then    whose it was at the moment of the row being read: a player's own record. It asks `held_by`, `holder_at` or
- *           `stretches_of` (or `my_stretches`, the caller's own stretches, which is how a view asks `stretches_of`).
+ *           `stretches_of` (or `my_stretches`, the caller's own stretches, which is how a view asks `stretches_of`), or reads
+ *           `character_owners` by `from_at` itself.
  *   payer   the account a thing came from, whoever holds the mask: a refund goes there.
  *
  * A read added with `c.owner = auth.uid()` out of habit answers `now`, and a mask's next player then reads the last
@@ -72,16 +73,13 @@ const NOW = {
   move_mask: 'moves the owner itself, and writes the new stretch beside it',
   character_owner_agrees: 'holds the owner now to the newest stretch',
   characters_first_owner: 'writes a new mask\'s first stretch from its owner',
+  link_party: 'an admin\'s links page names the masks each account holds now, to judge whether two accounts are one person now',
   take_back: 'a back is taken only through a setter that is the caller\'s now; the refusal for one that is not asks the same',
-  // These should ask who held the mask at the Act's moment and do not yet: docs/plans/2026-12-21-the-pound-plan.md moves each to its list, in the task named, before any mask can move.
-  settlement_input: 'Task 6: becomes who held each mask at each Act\'s moment',
-  estimate_input: 'Task 6: becomes who held each mask at each Act\'s moment',
-  apply_settlement: 'Task 6: becomes who held the mask the settlement pays for',
-  react: 'Task 6: the author becomes who held the mask when the post was made',
 };
 
 /** Whose the mask was at the moment of the row read. */
 const THEN = {
+  flag_vote_feeding: 'a vote is for who held the mask when the post was made: the Act\'s created_at',
   'class_history.own': 'the class a mask had is told to the player who had it: started_at',
   my_ballots: 'the ballot\'s created_at',
   my_latest_ballots: 'the ballot\'s created_at',
@@ -124,6 +122,10 @@ const THEN = {
   acts_self: 'pokes who held the mask at the changed Act\'s moment and, where the mask\'s state changes, the holder now; the poke says nothing itself',
   ban_lifts_self: 'pokes who held the mask when the ban was written, and the holder now; the poke says nothing itself',
   warn_reliefs_self: 'pokes who held the mask when the infraction was written, and the holder now; the poke says nothing itself',
+  settlement_input: 'who held each mask at the last instant before the window\'s end, its earlier holders, and who held a reactor\'s mask when it reacted',
+  estimate_input: 'the caller\'s own stretches of the masks they have held, and no one else\'s',
+  apply_settlement: 'who held an entry\'s mask at the last instant before the window\'s end, and a crowd-paid Act\'s and its reactor\'s when each was made',
+  react: 'who held the Act\'s mask when it was made; and the holder now, who may not react to it either and who alone reacts through a mask',
 };
 
 /** The account a thing came from. */
@@ -232,9 +234,11 @@ export function ownerReadProblems(files, lists) {
   // holder_at answers only while it reads who held the mask; one that read characters.owner would answer for the owner now.
   if (found.get('holder_at')?.every((e) => /\bcharacter_owners\b/i.test(e.text))) answers.push('holder_at');
   if (found.get('my_stretches')?.every((e) => calls(e.text, 'stretches_of'))) answers.push('my_stretches');
+  // A function that reads the stretches themselves, by when each began, asks as they do (one join for every row where a call each would be too slow).
+  const asks = (e) => answers.some((a) => calls(e.text, a)) || (/\bcharacter_owners\b/i.test(e.text) && /\bfrom_at\b/i.test(e.text));
   for (const name of new Set(lists.then)) {
-    const wrong = found.get(name)?.find((e) => !answers.some((a) => calls(e.text, a)));
-    if (wrong) problems.push(`${name}, as ${wrong.file} defines it, is listed as reading who held the mask at the row's moment, and calls none of ${answers.join(', ')}`);
+    const wrong = found.get(name)?.find((e) => !asks(e));
+    if (wrong) problems.push(`${name}, as ${wrong.file} defines it, is listed as reading who held the mask at the row's moment, and calls none of ${answers.join(', ')}, nor reads character_owners by from_at`);
   }
   return problems;
 }

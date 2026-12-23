@@ -449,6 +449,16 @@ export interface Settings {
    * for, how a day's pick is made, and the numbers the pool's other readers share (notes, cards, priority). A starting point each.
    */
   readonly pool: PoolSettings;
+  /**
+   * The Door's numbers (the one-account plan, Task 3), read through doorOf: the header a proxy sets the caller's address in (null for none), how many
+   * asks for a code from one IP (perIp) and for one address from one IP (perAddress), an hour, how many seconds a sign-in must wait, and whether throwaway addresses are refused. Optional; the default where left out.
+   */
+  readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
+  /**
+   * The link signals' numbers (the one-account plan, Task 3), read through linkSignalsOf: the votes a link needs, its days, the share of them that must agree,
+   * and the days a network is counted over. Optional; the default where left out.
+   */
+  readonly linkSignals?: { readonly votes: number; readonly days: number; readonly share: number; readonly networkDays: number };
   /** The Mod Bots' numbers: allowances, rule lengths, visits, patrols, reports, appeals, tails and the targeting cap. */
   readonly modBots: ModBotSettings;
   /** The warn bar and the ban ladder: points by band, how long they last, and how long each ban in a season runs. */
@@ -712,6 +722,12 @@ export interface SettlementInput {
     /** The net crowd floor in hundredths paid so far on the vote, by quadrant (absent: none), so a take-back is never more than was paid. */
     readonly floored?: Readonly<Partial<Record<Quadrant, number>>>;
   }[];
+  /**
+   * The spans before this window that no window settled, oldest first and apart: before the first (`from` null), and between two seasons. A reaction
+   * left in one was paid by no window until the next that settled its vote. Absent: read as if every
+   * earlier time was settled. An estimate's input leaves it out: with no shared vote nothing reads it.
+   */
+  readonly unsettled?: readonly { readonly from: number | null; readonly to: number }[];
 }
 
 /* ------------------------------------------------------ what a class's rules are given ---- */
