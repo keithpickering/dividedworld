@@ -1078,3 +1078,46 @@ describe('the painter: edges, ends and details of the cells', () => {
     }
   });
 });
+
+/* A drawing still going on (docs/plans/2026-12-23-graffiti-spray-on-plan.md, Task 1): what is on of it is the whole drawing's own paint, so nothing moves as it goes on. */
+describe('a drawing part way on', () => {
+  const ACTS = [draw('a', group([[-10, -2], [10, -2], [-4, 3]], {}, 'fat'), group(SPAN, { at: [0.5, 0.8] }))];
+  const at = (share: number, prev: Wall | null = null) => Wall.of(ACTS, layout(), [], prev, new Map([['a', share]]));
+  const dots = (f: Wall['groups'][number]) => {
+    const list = (f as unknown as { dots: Float32Array }).dots;
+    return new Set(Array.from({ length: list.length / 7 }, (_, i) => list.slice(i * 7, i * 7 + 7).join(',')));
+  };
+  const grid = (f: Wall['groups'][number]) => [f.cx0, f.cy0, f.gw, f.gh, f.rs];
+
+  test('its group has the whole one\'s grid, and every cell and dot it has is there, unmoved, further on', () => {
+    const whole = Wall.of(ACTS, layout());
+    let was: Wall | null = null;
+    for (const share of [0.05, 0.2, 0.35, 0.5, 0.65, 0.99]) {
+      const next = at(share);
+      for (const f of next.groups) {
+        const full = whole.groups[f.group]!;
+        expect(grid(f), `the grid at ${share}`).toEqual(grid(full));
+        f.core.forEach((v, i) => { if (v >= 1.2) expect(full.core[i], `a cell at ${share} the whole drawing has not`).toBeGreaterThanOrEqual(v); });
+        const whole7 = dots(full);
+        for (const d of dots(f)) expect(whole7.has(d), `a dot at ${share} that is not the whole drawing's`).toBe(true);
+      }
+      for (const f of was?.groups ?? []) {
+        const later = next.groups.find((g) => g.group === f.group)!;
+        f.core.forEach((v, i) => { if (v >= 1.2) expect(later.core[i], `a cell lost by ${share}`).toBeGreaterThanOrEqual(v); });
+        const have = dots(later);
+        for (const d of dots(f)) expect(have.has(d), `a dot lost by ${share}`).toBe(true);
+      }
+      was = next;
+    }
+    expect(dots(was!.groups[0]!).size).toBeGreaterThan(0);
+  });
+
+  test('a group wholly on keeps its field while the next goes on, and drips only once the drawing is whole', () => {
+    const early = at(0.8);
+    const late = at(0.9, early);
+    expect(late.groups[0]).toBe(early.groups[0]);
+    expect(late.groups[0]!.drips).toHaveLength(0);
+    const done = Wall.of(ACTS, layout(), [], late);
+    expect(done.groups[0]!.drips.length).toBeGreaterThan(0);
+  });
+});

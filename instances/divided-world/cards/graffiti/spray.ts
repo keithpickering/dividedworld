@@ -39,12 +39,17 @@
  * draws), and then only the cells the press changed and those around them (a cut: all), so a frame of a scrub or a Hold costs the cells it pressed and the compositing of the rest. A wall built over the one before it (`Wall.of`'s last
  * argument) keeps each field whose inputs, placement and washes are the same, bitmaps and all.
  *
+ * **Sprayed on** (docs/plans/2026-12-23-graffiti-spray-on-plan.md, Task 1). `shown` gives the share of a draw's path that is on. A group part way on is the whole group's field (its grid, its
+ * placement and its grain) with less laid in it, so nothing that is on ever moves or changes: the mist and the speckle are the whole strokes' dots, those past the path's end left out. It
+ * has no drips until its draw is whole.
+ *
  * **Legacy.** A draw of the old shape (`{ strokes }`, in shares of the box with an aspect) is one group at its shares, its strokes at their old widths
  * (`CAPS`), laid as a 2-coat group; its units are shares of the box.
  */
 import type { Attachment } from '../../../../engine/rules/anchor.ts';
 import { placeGroups, type Measured, type PlaceGroup } from '../../../../engine/ui/cards/place.ts';
 import { CANS, CAPS, CAPS_EM, COATS, SPONGE, SPONGE_EM } from '../graffiti.ts';
+import { sprayedTo } from './arrival.ts';
 import { MAX_CANVAS_PX, MAX_DPR } from '../whoops/paint.ts';
 import { ROW_PX } from '../whoops/scrub.ts';
 import { mulberry32 } from '../whoops/splat.ts';
@@ -244,6 +249,9 @@ type Rect = [number, number, number, number];
 /** How many numbers a dot takes in a field's list: its place (x, y), radius and alpha, whether it is speckle, its color and the cell it lies in. */
 const DOT = 7;
 
+/** How much of a group of a draw still going on is laid (`sprayedTo`'s strokes for it): the whole strokes are the group's own objects, and the one the path ends in is a shorter copy. */
+type On = readonly SrcStroke[];
+
 /** One group's grid: coats, mist and speckle over the group's own bounds on this screen, and the edge of its lines at `rs` raster px to a cell. */
 export class Field {
   /** Where the group's origin is on this screen, and how many px a unit of its is across and down. */
@@ -284,13 +292,15 @@ export class Field {
     return src.legacy ? { ox: 0, oy: 0, sx: box.w, sy: box.h } : { ox: spot.x, oy: spot.y, sx: spot.unitPx * spot.scale, sy: spot.unitPx * spot.scale };
   }
 
-  constructor(src: GroupSrc, spot: Spot, private readonly layout: Layout) {
+  /** `on` is what of the group is laid, where its draw is still going on: everything else here (bounds, palette, grain) is the whole group's. */
+  constructor(src: GroupSrc, spot: Spot, private readonly layout: Layout, on?: On) {
     const { box } = layout;
     this.draw = src.draw; this.group = src.index; this.act = src.act; this.legacy = src.legacy; this.scale = spot.scale;
     ({ ox: this.ox, oy: this.oy, sx: this.sx, sy: this.sy } = Field.frameOf(src, spot, box));
     this.keep = src.legacy || src.unit !== 'em' ? round(4) : round(2);
     const em = src.unit === 'image' ? src.em ?? 1 : 1;
     const strokes: PxStroke[] = [];
+    const pxOf = ([x, y]: Pt): [number, number] => (src.legacy ? [x * box.w, y * box.h] : [this.ox + x * this.sx, this.oy + y * this.sy]);
     const hung: Omit<PxDrip, 'root'>[] = [];
     for (const s of src.strokes) {
       if (!isCan(s.can) || !isCap(s.cap)) continue;
@@ -299,13 +309,13 @@ export class Field {
       if (ci < 0) { this.palette.push(rgb); ci = this.palette.length - 1; }
       if (src.legacy) {
         const k = (s.aspect! * box.h) / box.w;
-        const pts = s.points.map(([x, y]): [number, number] => [x * box.w, y * box.h]);
+        const pts = s.points.map(pxOf);
         strokes.push({ pts, r: (CAPS[s.cap] * box.w) / 2, k, ci, seed: seedOf(s.points, 10_000), lengthEms: 0, widthEms: 0, shares: true });
         /* A drip is drawn in the units of the box's width across and down, with the drawer's aspect, so the same ones fall on every screen; down it is then the brush's `k`. */
         const wide = s.points.map(([x, y]): Pt => [x, y / s.aspect!]);
         for (const d of dripsOf(wide, s.cap, CAPS[s.cap] / CAPS_EM[s.cap])) hung.push({ x: d.x * box.w, y: d.y * k * box.w, length: d.length * k * box.w, r: d.r * box.w, bulb: d.bulb * box.w, ci });
       } else {
-        const pts = s.points.map(([x, y]): [number, number] => [this.ox + x * this.sx, this.oy + y * this.sy]);
+        const pts = s.points.map(pxOf);
         let length = 0;
         for (let i = 1; i < s.points.length; i++) length += Math.hypot(s.points[i]![0] - s.points[i - 1]![0], s.points[i]![1] - s.points[i - 1]![1]);
         strokes.push({ pts, r: (CAPS_EM[s.cap] / 2 / em) * this.sx, k: 1, ci, seed: seedOf(s.points, 100), lengthEms: length * em, widthEms: CAPS_EM[s.cap], shares: false });
@@ -332,7 +342,11 @@ export class Field {
     this.depthMax = Math.max(0.5, ...strokes.map((s) => s.r));
     if (n > 0) {
       const list: number[] = [];
-      for (const s of strokes) this.lay(s, list);
+      src.strokes.forEach((given, i) => {
+        const s = strokes[i]!;
+        if (!on) this.lay(s, list);
+        else if (i < on.length) this.lay(on[i] === given ? s : { ...s, pts: on[i]!.points.map(pxOf) }, list, s);
+      });
       this.dots = Float32Array.from(list);
       /* The fringe: a cell with no core that some line's edge still reaches. */
       const per = this.rs * this.rs, row = this.gw * this.rs;
@@ -343,7 +357,7 @@ export class Field {
       }
     }
     /* A drip hangs from the inked cell nearest its root point (a group placement shrank to a few px may have none under it); one with no paint near is dropped. */
-    this.drips = hung.flatMap((d) => { const root = this.rootOf(d.x, d.y); return root < 0 ? [] : [{ ...d, root }]; });
+    this.drips = (on ? [] : hung).flatMap((d) => { const root = this.rootOf(d.x, d.y); return root < 0 ? [] : [{ ...d, root }]; });
   }
 
   /** How many cells the field holds. */
@@ -398,7 +412,7 @@ export class Field {
   }
 
   /** Lays one stroke: the cells its core covers take `COATS.line` tenths once, its edge is kept at the raster's px, and the mist and the speckle go beside it. */
-  private lay(s: PxStroke, list: number[]): void {
+  private lay(s: PxStroke, list: number[], whole: PxStroke = s): void {
     const { pts, r, k, ci } = s;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const sx0 = Math.max(this.cx0, Math.floor((Math.min(...xs) - r) / CELL)), sx1 = Math.min(this.cx0 + this.gw - 1, Math.ceil((Math.max(...xs) + r) / CELL));
@@ -424,8 +438,10 @@ export class Field {
       }
       this.laySkin(s);
     }
-    this.mist(s, list);
-    this.speckle(s, list);
+    /* The dots are the whole stroke's, from its own seed and length, and those past what is on are left out: a dot never moves as the line goes on. */
+    const upto = whole === s ? Infinity : this.alongOf(s).at(-1)!;
+    this.mist(whole, list, upto);
+    this.speckle(whole, list, upto);
   }
 
   /** The depth of the line's edge at each raster px it reaches, kept as the greatest of the field's lines (a byte, `FEATHER_OUT` px outside the edge to `depthMax` inside). */
@@ -471,19 +487,20 @@ export class Field {
   }
 
   /** The mist: round dots of mixed sizes, most of them fine and near the line, from the stroke's own seed so every screen has the same ones. Each makes its cell's strength (what the sponge takes from). */
-  private mist(s: PxStroke, list: number[]): void {
+  private mist(s: PxStroke, list: number[], upto: number): void {
     const { r, k, ci } = s;
     const along = this.alongOf(s), length = along.at(-1)!;
     const ring = length * 2 * (MIST.reach - 1) * r + Math.PI * (MIST.reach * MIST.reach - 1) * r * r;
     const count = Math.min(MIST.most, Math.round(ring * MIST.perPx2));
     const rng = mulberry32((s.seed ^ 0x2545f491) >>> 0);
     for (let n = 0; n < count; n++) {
-      const here = this.onPath(s, along, rng() * length);
+      const t = rng() * length;
+      const here = this.onPath(s, along, t);
       const far = 1 + rng() ** 2.2 * (MIST.reach - 1), angle = rng() * Math.PI * 2;
       const dr = MIST.dot[0] + rng() ** 3 * (MIST.dot[1] - MIST.dot[0]), alpha = 0.25 + rng() * (MIST.alpha - 0.25);
       const x = here.x + Math.cos(angle) * r * far, y = (here.y + Math.sin(angle) * r * far) * k;
       const cell = this.at(x, y);
-      if (cell < 0) continue;
+      if (cell < 0 || t > upto) continue;
       const strength = COATS.line * (MIST.near - ((MIST.near - MIST.far) * (far - 1)) / (MIST.reach - 1));
       if (strength > this.halo[cell]!) this.halo[cell] = strength;
       list.push(x, y, dr, alpha, 0, ci, cell);
@@ -491,7 +508,7 @@ export class Field {
   }
 
   /** The speckle: round dots past the mist, from the stroke's own seed, so every screen has the same ones. */
-  private speckle(s: PxStroke, list: number[]): void {
+  private speckle(s: PxStroke, list: number[], upto: number): void {
     const { r, k, ci } = s;
     const along = this.alongOf(s), length = along.at(-1)!;
     const { w } = this.layout.box;
@@ -508,7 +525,7 @@ export class Field {
       const dist = (r * far) / (here.flat ? 1 : Math.cos(jitter));
       const x = here.x + Math.cos(angle) * dist, y = (here.y + Math.sin(angle) * dist) * k;
       const cell = this.at(x, y);
-      if (cell < 0) continue;
+      if (cell < 0 || t > upto) continue;
       this.dot[cell] = COATS.line;
       list.push(x, y, SPECKLE_RADIUS, SPECKLE_ALPHA, 1, ci, cell);
     }
@@ -835,6 +852,40 @@ const BAND_REACH = ROW_PX / 2 + 2 * CELL;
 
 const sameLog = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 
+/** Where the can is, in px of the box, and its color. */
+export interface Nib { readonly x: number; readonly y: number; readonly can: string }
+
+const NONE_SHOWN: ReadonlyMap<string, number> = new Map();
+
+/** A group a wall lays: which of its draws' groups (`at`, in wall order), what of it where it is part way on, and whether its draw is still going on (no drips fall while the can is at work). */
+interface Laid { readonly at: number; readonly on?: On; readonly dry: boolean }
+
+/** What of each group is on, and where the can is on each draw part way on: a group of which nothing is on is left out. */
+function goingOn(srcs: readonly GroupSrc[], spots: readonly Spot[], layout: Layout, shown: ReadonlyMap<string, number>): { readonly laid: readonly Laid[]; readonly nibs: ReadonlyMap<string, Nib> } {
+  const laid: Laid[] = [], nibs = new Map<string, Nib>();
+  for (let from = 0; from < srcs.length;) {
+    /* A draw's groups are one run. */
+    let to = from + 1;
+    while (to < srcs.length && srcs[to]!.act === srcs[from]!.act) to++;
+    const share = shown.get(srcs[from]!.draw);
+    if (share === undefined || share >= 1 || !finite(share)) for (let at = from; at < to; at++) laid.push({ at, dry: false });
+    else {
+      const sprayed = sprayedTo(srcs.slice(from, to), share);
+      sprayed.groups.forEach((g, i) => {
+        if (g.state === 'none') return;
+        laid.push({ at: from + i, dry: true, ...(g.state === 'part' ? { on: g.strokes as On } : {}) });
+      });
+      const nib = sprayed.nib;
+      if (nib) {
+        const f = Field.frameOf(srcs[from + nib.group]!, spots[from + nib.group]!, layout.box);
+        nibs.set(srcs[from]!.draw, { x: f.ox + nib.at[0] * f.sx, y: f.oy + nib.at[1] * f.sy, can: nib.can });
+      }
+    }
+    from = to;
+  }
+  return { laid, nibs };
+}
+
 /** The wall as one screen holds it: a field for each group of each live draw, in wall order, with the saved washes and this visit's presses replayed. */
 export class Wall {
   readonly groups: readonly Field[];
@@ -873,20 +924,26 @@ export class Wall {
 
   private readonly at = new Map<string, number>();
 
-  private constructor(readonly layout: Layout, groups: Field[], keys: readonly (string | null)[]) {
+  private constructor(readonly layout: Layout, groups: Field[], keys: readonly (string | null)[], private readonly nibs: ReadonlyMap<string, Nib>) {
     this.groups = groups;
     keys.forEach((k, i) => { if (k !== null && !this.at.has(k)) this.at.set(k, i); });
     this.spongePx = (SPONGE_EM / 2) * layout.emPx;
     for (const f of groups) this.byKey.set(`${f.draw}/${f.group}`, f);
   }
 
+  /** Where the can is on a draw part way on, in px of the box, with the color of the line going on; null where the draw is whole, not started or not there. */
+  nibOf(id: string): Nib | null { return this.nibs.get(id) ?? null; }
+
   /**
    * The fields of `acts` against a layout, with the saved washes among them and then `chunks` replayed. Built over `prev` (the wall of the same post before), each of
    * its fields whose group, placement, box, text size and washes are the same is kept as it is, with its bitmaps; the others are laid again.
    */
-  static of(acts: readonly WallAct[], layout: Layout, chunks: readonly Chunk[] = [], prev: Wall | null = null): Wall {
-    const srcs = groupsOf(acts);
-    const spots = placements(srcs, layout);
+  static of(acts: readonly WallAct[], layout: Layout, chunks: readonly Chunk[] = [], prev: Wall | null = null, shown: ReadonlyMap<string, number> = NONE_SHOWN): Wall {
+    const all = groupsOf(acts);
+    /* Placement is run on the whole drawings, so a group stands where it will stand. */
+    const spotsOfAll = placements(all, layout);
+    const { laid, nibs } = goingOn(all, spotsOfAll, layout, shown);
+    const srcs = laid.map((l) => all[l.at]!), spots = laid.map((l) => spotsOfAll[l.at]!);
     const frames = srcs.map((s, i) => Field.frameOf(s, spots[i]!, layout.box));
     const radius = (i: number) => (srcs[i]!.legacy ? (SPONGE / 2) * layout.box.w : (SPONGE_EM / 2) * layout.emPx);
     const index = new Map<string, number>();
@@ -925,11 +982,15 @@ export class Wall {
       }
     });
     for (const c of chunks) presses(c.draw, c.group, c.presses);
-    const keys = srcs.map((s, i) => keyOf(s, spots[i]!, layout));
+    const keys = srcs.map((s, i) => {
+      const key = keyOf(s, spots[i]!, layout), { on, dry } = laid[i]!;
+      /* How much of the group is laid is part of what its field is: the whole strokes' count and where the last one ends. A dry one (its draw not whole) has no drips. */
+      return key === null || !dry ? key : `${key}|dry${on ? `|${on.length}:${on.at(-1)!.points.at(-1)!.join(',')}` : ''}`;
+    });
     const fields = srcs.map((s, i) => {
       const was = keys[i] === null ? undefined : prev?.fieldOf(keys[i]!);
       if (was && sameLog(was.log, logs[i]!)) return was;
-      const f = new Field(s, spots[i]!, layout);
+      const f = new Field(s, spots[i]!, layout, laid[i]!.on ?? (laid[i]!.dry ? s.strokes : undefined));
       f.apply(logs[i]!);
       return f;
     });
@@ -939,7 +1000,7 @@ export class Wall {
       for (const f of prev.groups) if (!kept.has(f)) f.release();
       prev.dropDraft();
     }
-    return new Wall(layout, fields, keys);
+    return new Wall(layout, fields, keys, nibs);
   }
 
   /** Gives back the bitmaps of the draft's fields, and forgets the draft. */

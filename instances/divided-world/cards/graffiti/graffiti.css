@@ -128,6 +128,21 @@
   background-repeat: no-repeat;
 }
 
+/* The can that sprays an arriving drawing on (useSpray.tsx): the sheet's cell at its own size, moved by the frame loop from the box's corner. Hidden until there is paint for its nozzle to stand at. */
+.kb-graffiti-spray {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 72px is CAN_SHEET.cell, as the reader's own can is shown. */
+.kb-graffiti-sprayer {
+  width: 72px;
+  height: 72px;
+}
+
 .kb-graffiti-can {
   width: 36px;
   height: 36px;
