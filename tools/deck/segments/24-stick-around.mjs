@@ -26,11 +26,11 @@ const LABEL_HOLD = 3;
 const VIEW = `document.querySelector('.kb-hold-view')`;
 const BAR = `Number.parseFloat(document.querySelector('.kb-hold-fill')?.style.width ?? '0')`;
 
-/** The struggle, a haul at a time: the wheel's pull at the start of a flick (pixels a frame), the level of the bar (%) the reader tires at, and the level it has slipped back to when they haul again. */
+/** The struggle, a haul at a time: the wheel's pull at the start of a flick (pixels a frame), the level of the bar (%) the reader tires at, and the level it has slipped back to when they haul again (the last haul goes on until they are free). */
 const HAULS = [
-  { pull: 95, to: 36, slip: 25 },
-  { pull: 120, to: 68, slip: 31 },
-  { pull: 130, to: 74, slip: 60 },
+  { pull: 74, to: 36, slip: 25 },
+  { pull: 84, to: 68, slip: 31 },
+  { pull: 88, to: 76, slip: 60 },
   { pull: 300, to: 100, slip: null },
 ];
 /** A flick of the wheel is this many frames, its pull dying away over them. */
@@ -115,7 +115,7 @@ export async function take(deck) {
   let free = false, level = 0;
   for (const [h, { pull, to, slip }] of HAULS.entries()) {
     const from = level, began = deck.t;
-    for (let i = 0; i < 4 * deck.fps && !free && level < to; i++) {
+    for (let i = 0; i < 4 * deck.fps && !free && (slip === null || level < to); i++) {
       await cam.wheel(-wheelAt(pull, i));
       await frame();
       const s = await read();
