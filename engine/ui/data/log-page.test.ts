@@ -181,3 +181,14 @@ test('a ballot and an admin\'s close of a poll page by when each landed: a full 
   assert.deepEqual(log.cards, []);
   assert.equal(cutLog(none).ballots, undefined);
 });
+
+test('duels are paged by their settlement\'s end: a full source ends the page, a short one limits nothing, and a read with none names none', () => {
+  const duel = (settlement: number, endsAt: string) => ({ settlement, startsAt: '2026-10-28T08:17:00Z', endsAt, play: 'k', card: 'face-off', character: 'p', against: 'q', againstName: 'Q', own: 0, theirs: 0, ban: null, until: null, againstUntil: null });
+  const cards = [bought('2026-10-30T12:00:00Z'), bought('2026-10-29T12:00:00Z')];
+  const full = cutLog({ ...none, duels: [duel(3, '2026-10-30T08:17:00Z'), duel(2, '2026-10-29T08:17:00Z')] }, 2);
+  assert.equal(full.before, '2026-10-29T08:17:00Z');
+  assert.deepEqual(full.duels!.map((d) => d.settlement), [3]);
+  const cut = cutLog({ ...none, cards, duels: [duel(1, '2026-10-28T08:17:00Z')] }, 2);
+  assert.deepEqual(cut.duels, []);
+  assert.equal(cutLog(none, 2).duels, undefined);
+});
