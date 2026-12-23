@@ -79,7 +79,7 @@ describe('Kick Me\'s sign', () => {
     const then = { at: Date.parse('2026-10-29T12:30:00Z') };
     const label = () => sign()!.getAttribute('aria-label');
     mount({ plays: [play({ handedOut: 1, ends: PAST })], moment: then });
-    expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players');
+    expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players by then');
     cleanup();
     mount({ plays: [play({ handedOut: 1 })], moment: then });
     expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
@@ -93,7 +93,7 @@ describe('Kick Me\'s sign', () => {
     mount({ plays: [play({ handedOut: 1 })], moment: { at: Date.parse('2026-10-29T12:30:00Z') }, place, held });
     expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
     act(() => { held.setEnded(['km1']); });
-    expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players');
+    expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players by then');
   });
 
   test('the label follows the rules, not a number of its own', () => {
