@@ -1,5 +1,5 @@
 /**
- * What the three pieces of the Lens's tests share (Lens.panel, Lens.visits and Lens.rows, each a `.test.tsx` beside this file): the test cards, the instance, the
+ * What the three pieces of the Lens's tests share (lens-panel, lens-rows and lens-visits, each a `.test.tsx` beside this file): the test cards, the instance, the
  * world and the ways into a Lens. It holds no test.
  */
 import { act, screen, waitFor, within } from '@testing-library/react';

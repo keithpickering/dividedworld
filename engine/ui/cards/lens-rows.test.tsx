@@ -6,9 +6,11 @@
  *
  * This piece: the rows and the kinds: the discipline cards, ended rows, a card's icon, the kinds grid, older plays, who opens by itself, and a duel's row.
  *
- * The Lens's tests are exactly three files, Lens.panel, Lens.visits and Lens.rows, and each imports Lens.tsx and Marks.tsx itself. The mutation check
- * holds a changed file to its nearest six test files (NEAREST_PER_FILE, tools/check-mutants.mjs). With these three, moment-landing.test.tsx is the sixth for
- * Lens.tsx and useLanding.test.tsx the sixth for Marks.tsx: a fourth piece would push each out, and the check would no longer run it on a change there (#2528).
+ * The Lens's tests are exactly three files, lens-panel, lens-rows and lens-visits, and each imports Lens.tsx and Marks.tsx itself. The mutation check
+ * holds a changed file to its nearest six test files, ties in path order (NEAREST_PER_FILE and rankTests, tools/check-mutants.mjs). With these three,
+ * moment-landing.test.tsx is the sixth for Lens.tsx and useLanding.test.tsx the sixth for Marks.tsx: a fourth piece would push each out, and the check would
+ * no longer run it on a change there. Every piece also takes a place among the six of the other files it imports, so a new import here can push a test
+ * out for that file (#2528).
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
