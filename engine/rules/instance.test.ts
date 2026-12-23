@@ -101,6 +101,7 @@ const settings: Settings = {
   modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
+  pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
     trophies: { shownMost: 3 },
@@ -128,7 +129,7 @@ const system: SystemContent = {
   roster: [boss, bot],
   firstBoss: 'boss-a',
   firstStaff: ['bot-a'],
-  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' },
+  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'beat', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss', adoption: 'boss' },
   stockLines: Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as SystemContent['stockLines'],
   feeds: [],
   realWorld: ['politics'],
@@ -549,7 +550,7 @@ test('a duty assigned to a staff key that does not exist is a problem; a key tha
 test('a duty left unassigned is a problem, one for each', () => {
   const { appeal: _a, ...rest } = system.duties;
   assert.match(said(withSystem({ duties: rest as SystemContent['duties'] })), /duty "appeal" is assigned to no one/);
-  assert.equal(DUTIES.length, 16);
+  assert.equal(DUTIES.length, 17);
 });
 
 test('a standing order with no stock line is a problem, and so is one with an empty list', () => {
@@ -2530,4 +2531,50 @@ test('the Banlist\'s two lines for a duel are needed where a duel card and a Ban
   assert.match(said2({ banlistDuelTied: '{rule} [url={post}]x[/url]' }, false), /banlistDuelTied uses \{rule\}[\s\S]*may use \{character\}, \{days\}, \{card\}, \{against\}, \{amount\}, \{againstAmount\} and \{post\}/);
   assert.match(said2({ banlistDuelLost: ' ' }, false), /no copy for banlistDuelLost/);
   assert.match(said2({ banlistDuelLost: '{post}' }, false), /banlistDuelLost does not link the post/);
+});
+
+test('the pound settings refuse a value outside their bounds, in their own words (The Pound, Task 1)', () => {
+  const bad = (v: unknown) => settingsProblems({ ...settings, pound: v as typeof settings.pound }).join('\n');
+  const bounds = { letterPrice: [1, 10000], fileHours: [1, 720], staleHours: [1, 720], lettersMost: [2, 20], rulingsPerDay: [0, 1000] } as const;
+  for (const [field, [least, most]] of Object.entries(bounds)) {
+    for (const n of [least, most]) assert.equal(bad({ ...settings.pound, [field]: n }), '', `${field} ${n}`);
+    for (const n of [least - 1, most + 1, least + 0.5, Number.POSITIVE_INFINITY, String(least), null]) {
+      assert.match(bad({ ...settings.pound, [field]: n }), new RegExp(`pound.*"${field}" is not`), `${field} ${n}`);
+    }
+  }
+  assert.match(bad({ ...settings.pound, other: 1 }), /pound.*"other" is not one of its fields/);
+  assert.match(bad(null), /setting "pound"/);
+  const { pound: _gone, ...without } = settings;
+  assert.match(settingsProblems(without as Settings).join('\n'), /setting "pound" is missing/);
+});
+
+const agency = { key: 'the-desk', name: 'The Desk', tagline: '', selfPrompt: 'You run an adoption desk.' };
+const assigned = (change: Record<string, unknown>, adoption = 'agency') => said(withSystem({ duties: { ...system.duties, adoption }, agency, ...change } as Partial<SystemContent>));
+
+test('the adoption duty is the Boss\'s or the agency\'s, and the agency has no other (The Pound, Task 1)', () => {
+  assert.equal(assigned({}), '');
+  assert.equal(assigned({}, 'boss'), '');
+  for (const who of ['filer', 'beat', 'bot-a']) assert.match(assigned({}, who), /duty "adoption" is assigned to "/, who);
+  assert.match(assigned({ agency: undefined }), /duty "adoption" is assigned to "agency".*\(system\.agency\)/);
+  assert.match(assigned({ duties: { ...system.duties, adoption: 'boss', recap: 'agency' } }), /duty "recap" is assigned to "agency"/);
+});
+
+test('an agency that is not whole is a problem and never a throw', () => {
+  for (const given of [null, 'the-desk', 5, []]) assert.match(assigned({ agency: given }), /system\.agency is not/, JSON.stringify(given));
+  assert.match(assigned({ agency: {} }), /the agency has no name/);
+  assert.match(assigned({ agency: {} }), /the agency's key/);
+  assert.match(assigned({ agency: {} }), /the agency tagline is not text/);
+  assert.match(assigned({ agency: {} }), /the agency has no selfPrompt/);
+  assert.match(assigned({ agency: { key: 1, name: 2, tagline: 3, selfPrompt: 4 } }), /the agency's key/);
+  for (const key of ['boss-a', 'bot-a', 'developer', 'anonymous', 'the--desk', '1desk']) assert.match(assigned({ agency: { ...agency, key } }), /the agency's key/, key);
+  assert.equal(assigned({ agency: { ...agency, key: 'desk-2' } }), '');
+});
+
+test('adoption lines are two lines, each on one line of 1 to 280 characters', () => {
+  const lines = { placed: 'Signed.', nobody: 'No one.' };
+  assert.equal(assigned({ adoptionLines: lines }), '');
+  for (const given of [null, 'Signed.', []]) assert.match(assigned({ adoptionLines: given }), /system\.adoptionLines/, JSON.stringify(given));
+  for (const bad of [undefined, 5, '   ', 'a\rb', 'a\u2028b', 'z'.repeat(281)]) {
+    assert.match(assigned({ adoptionLines: { ...lines, nobody: bad } }), /system\.adoptionLines\.nobody/, JSON.stringify(bad));
+  }
 });

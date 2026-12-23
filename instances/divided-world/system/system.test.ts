@@ -728,3 +728,10 @@ test('nothing coolguy2003 is told or says uses the design\'s word for a characte
   assert.match(p.selfPrompt, /only how many, never who/);
   assert.match(p.selfPrompt, /never at the person playing it/);
 });
+
+test('the agency is The Pound, outside the roster, and the adoption duty is its own', () => {
+  assert.equal(system.agency?.key, 'agency');
+  assert.equal(system.agency?.name, 'The Pound');
+  assert.equal(system.duties.adoption, 'agency');
+  assert.equal(system.roster.some((p) => p.key === 'agency'), false);
+});
