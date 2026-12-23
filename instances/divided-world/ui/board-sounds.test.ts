@@ -60,9 +60,14 @@ for (const [file, frames] of FILES) {
   });
 }
 
+test('the instance names the click and the stamp as its board sounds, the stamp\'s lead with them', () => {
+  const src = fs.readFileSync(path.join(here, 'index.ts'), 'utf8');
+  assert.match(src, /boardSounds:\s*\{\s*navigate:\s*'board\.navigate',\s*land:\s*\{\s*key:\s*'board\.land',\s*still:\s*'board\.land-still',\s*leadMs:\s*224\s*\}\s*\}/, 'index.ts does not name the click and the stamp');
+});
+
 test('the instance names the click\'s slot, on the interface bus', async () => {
   const src = fs.readFileSync(path.join(here, 'index.ts'), 'utf8');
-  assert.match(src, /boardSounds:\s*\{\s*navigate:\s*'board\.navigate'\s*\}/, 'index.ts does not name board.navigate');
+  assert.match(src, /boardSounds:\s*\{\s*navigate:\s*'board\.navigate'/, 'index.ts does not name board.navigate');
   const { sounds, BOARD_LEVEL } = await import('./sounds.ts');
   const slot = sounds.slots.find((s) => s.key === 'board.navigate');
   assert.ok(slot, 'no slot board.navigate');

@@ -73,6 +73,8 @@ describe('the reply box', () => {
     expect(readDraft(draftKey(w.me, w.thread))?.poll?.question).toBe('Best?');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
+    /* No quote in the words, so no framing is named. */
+    expect(posted.mock.calls[0]![4]).toEqual([]);
     expect(posted.mock.calls[0]![5]).toEqual({ question: 'Best?', options: ['Yes', 'No'], pick: 1, secret: false, lasts: { unit: 'day', count: 1 } });
     await waitFor(() => expect(readDraft(draftKey(w.me, w.thread))).toBeNull());
   });

@@ -20,13 +20,13 @@ const rules = (key: string, name: string, extra: Partial<Rules> = {}): Rules => 
   key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0,
   validateConfig: (c) => ({ ok: true, value: c ?? {} }), canApply: () => ({ ok: true, value: undefined }), lasts: { unit: 'minute', count: 10 }, ...extra,
 });
-const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week', 'tale', 'inner', 'outer', 'type', 'wall', 'appeal'];
+const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week', 'tale', 'inner', 'outer', 'type', 'wall', 'appeal', 'boon'];
 const instance = {
   ...testInstance,
   cards: [
     rules('bend', 'Bend'), rules('shade', 'Shade', { stack: 3 }), rules('paint', 'Paint'), rules('hold', 'Hold'),
     rules('pen', 'Pen', { validateState: (s) => ({ ok: true, value: s }), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
-    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('type', 'Type'), rules('tale', 'Tale'), rules('wall', 'Wall', { stack: 1, surface: { limitKey: 'wall.limit', mostLive: 10, coats: { line: 20, most: 40 }, validateDraw: (i) => ({ ok: true, value: { strokes: (i as { strokes: never }).strokes, payload: { box: { w: 60, h: 40 }, groups: [], strokes: (i as { strokes: never }).strokes } } }), validateWash: () => ({ ok: true, value: { cuts: [], payload: {} } }) } }), rules('appeal', 'Appeal', { drive: { lasts: { unit: 'day', count: 7 }, gifts: ['giftSmall'], overhead: 'giftOverhead' } }), ...['inner', 'outer'].map((key) => rules(key, key, { validateState: (s) => ({ ok: true, value: s }), drawsEffect: { cleared: (s) => (s as { clean?: boolean } | null)?.clean === true } })), rules('week', 'Week', { reaches: ['thread'] }),
+    rules('chips', 'Chips'), rules('boon', 'Boon', { gimmick: { kind: 'earn', quadrants: ['excitedNegative'], flat: 1 } }), rules('perk', 'Perk'), rules('fall', 'Fall', { discipline: { kind: 'fall' } }), rules('toll', 'Toll', { gimmick: { kind: 'price', flavors: ['pepperoni'], add: 100 } }), rules('mask', 'Mask'), rules('type', 'Type'), rules('tale', 'Tale'), rules('wall', 'Wall', { stack: 1, surface: { limitKey: 'wall.limit', mostLive: 10, coats: { line: 20, most: 40 }, validateDraw: (i) => ({ ok: true, value: { strokes: (i as { strokes: never }).strokes, payload: { box: { w: 60, h: 40 }, groups: [], strokes: (i as { strokes: never }).strokes } } }), validateWash: () => ({ ok: true, value: { cuts: [], payload: {} } }) } }), rules('appeal', 'Appeal', { drive: { lasts: { unit: 'day', count: 7 }, gifts: ['giftSmall'], overhead: 'giftOverhead' } }), ...['inner', 'outer'].map((key) => rules(key, key, { validateState: (s) => ({ ok: true, value: s }), drawsEffect: { cleared: (s) => (s as { clean?: boolean } | null)?.clean === true } })), rules('week', 'Week', { reaches: ['thread'] }),
     rules('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
   ],
   settings: { ...testInstance.settings, cardSettings: { ...testInstance.settings.cardSettings, 'wall.limit': 100 } },
@@ -74,6 +74,10 @@ function NearWall(p: EffectProps) {
 const cards: CardUi[] = [
   ui('bend', Wrap('bend'), { foldsRow: true }), ui('shade', Wrap('shade'), { coversRow: true, Cover }), ui('paint', Wrap('paint'), { fillsRow: true }),
   ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('type', Wrap('type'), { redraws: true }), ui('tale', Tale), ...['inner', 'outer'].map((key) => ui(key, Wrap(key), { cue: { words: `Clear the ${key}!`, gesture: 'tap' } })), ui('clock', Wrap('clock')), ui('wall', NearWall), ui('appeal', (p: EffectProps) => { handed.add(p.drives); return <div {...mark('appeal', p)}>{p.children}</div>; }),
+  /* One that pays and draws, and two that draw nothing: their marks say what they do while they are up. */
+  ui('boon', Wrap('boon'), { status: 'Wearing a boon' }), ui('perk', undefined, { status: 'Paid more for votes' }), ui('toll', undefined, { status: 'Charging a toll' }),
+  /* One a filing spends, whose words follow what became of it. */
+  ui('fall', undefined, { status: (plays) => (plays.length > 0 ? 'Waiting for a filing' : 'Took it') }),
   /* A week on the thread, drawn by the chips' own effect on each post in it. */
   { key: 'week', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'week.', drawnBy: 'chips' },
 ];
@@ -599,5 +603,64 @@ describe('a card shown again, in the Lens of a reader with a character', () => {
     expect(within(lens).queryByRole('button', { name: /React/u })).toBeNull();
     expect(within(lens).queryByRole('button', { name: /Spin thread/u })).toBeNull();
     expect(within(lens).queryByRole('button', { name: /As it landed/u })).toBeNull();
+  });
+});
+
+describe('what a card shown again says of itself', () => {
+  const mark = (post: HTMLElement, name: string) => within(post).findByRole('button', { name: new RegExp(`^${name}, `, 'u') });
+
+  test.each([['boon', 'Boon'], ['toll', 'Toll'], ['perk', 'Perk']])('an ended %s says it ended on its mark and in its Lens, and nothing it no longer does', async (key, name) => {
+    const w = await world([key]);
+    await open(w);
+    const post = await post1();
+    expect((await mark(post, name)).getAttribute('aria-label')).toMatch(new RegExp(`^${name}, 1 play, Ended\\.`, 'u'));
+    await userEvent.click(await mark(post, name));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    await within(lens).findByText(/The rewind is showing it as it was\./u);
+    expect(within(lens).getByText('Ended')).toBeInTheDocument();
+    expect(within(lens).queryByText(/Pays more|cost .* more here|Charging a toll|Paid more|It counts votes/u)).toBeNull();
+  });
+
+  test('one still up says what it does, as with no rewind', async () => {
+    const w = await world(['boon', 'toll', 'perk'], [], 24 * 60);
+    await open(w);
+    const post = await post1();
+    expect((await mark(post, 'Boon')).getAttribute('aria-label')).toContain(', Pays more for some reactions.');
+    expect((await mark(post, 'Toll')).getAttribute('aria-label')).toContain(' more here.');
+    expect((await mark(post, 'Perk')).getAttribute('aria-label')).toContain(', Paid more for votes.');
+    await userEvent.click(await mark(post, 'Boon'));
+    expect(within(screen.getByRole('dialog', { name: 'Cards on this post' })).getByText(/^It counts votes/u)).toBeInTheDocument();
+  });
+
+  test('an ended one beside one played since says what the one played since does', async () => {
+    const w = await world(['toll'], ['toll']);
+    await open(w);
+    expect((await mark(await post1(), 'Toll')).getAttribute('aria-label')).toMatch(/^Toll, 2 plays, .* more here\./u);
+  });
+
+  test('an ended one beside one the rewind hides, still up, says what the one still up does and when it ends', async () => {
+    const w = await world(['boon'], [], 15, ['boon']);
+    await open(w);
+    const post = await post1();
+    const label = (await mark(post, 'Boon')).getAttribute('aria-label')!;
+    expect(label).toContain(', Pays more for some reactions.');
+    expect(label).not.toContain('Ended');
+    await userEvent.click(await mark(post, 'Boon'));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    expect(within(lens).getByText(/^It counts votes/u)).toBeInTheDocument();
+    expect(within(lens).getByText(/^Ends /u)).toBeInTheDocument();
+  });
+
+  test('one a filing spent keeps saying what became of it', async () => {
+    const w = await world(['fall'], [], 24 * 60);
+    await open(w, w.cy, (doc) => ({ ...doc, spent: [w.old.fall!] }));
+    expect((await mark(await post1(), 'Fall')).getAttribute('aria-label')).toMatch(/^Fall, 1 play, Took it\./u);
+  });
+
+  test('an ended one whose effect says its own words keeps them: they are what the rewind draws', async () => {
+    const w = await world(['tale']);
+    await open(w);
+    const post = await post1();
+    await waitFor(async () => expect((await mark(post, 'Tale')).getAttribute('aria-label')).toContain(', The tale so far.'));
   });
 });

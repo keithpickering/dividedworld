@@ -554,7 +554,7 @@ describe('a picture that lands while the row opens (issue #1893)', () => {
 
 describe('the row gives its children the shut cards', () => {
   const Reads = () => <ShutCardsCtx.Consumer>{(v) => <p data-testid="shut">{v.join(',')}</p>}</ShutCardsCtx.Consumer>;
-  const fold = { folding: false, folded: true, toggle: () => {}, rowFold: null, grid: { current: null } };
+  const fold = { folding: false, folded: true, toggle: () => {}, rowFold: null, past: false, grid: { current: null } };
   const bar = { person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null };
   const covering = (shutCards: string[]): RowCovering => ({ covering: true, shut: shutCards.length, rowCover: null, shutCards, overZ: 0, host: null });
 
