@@ -245,6 +245,17 @@ export interface Obscured {
  * a panel), so the e2e accessibility passes (e2e/axe.ts) judge those on their own terms and the forum's without them.
  */
 
+/** A piece a rewind brought back that stands outside the post's content area or over it. */
+export interface BroughtPiece {
+  readonly kind: 'bar' | 'cover' | 'fill' | 'view';
+  /** An empty element over the whole piece and inside its edge. It takes no pointer. */
+  readonly over: HTMLElement;
+  /** An empty element in the piece's own line of words: after the post's number on a bar, in a view's title bar. Null on a cover and a fill. */
+  readonly line: HTMLElement | null;
+  /** For a bar, whether the row is shut behind it. True for every other kind. */
+  readonly shut: boolean;
+}
+
 /**
  * What an effect is given. It wraps `children`, the post's words as they would be drawn without it,
  * and draws whatever it likes around them or over them; with several cards played on a post each
@@ -321,6 +332,12 @@ export interface EffectProps {
    * its author) whose effect falls on every post there. An effect beyond a post saves no state: its plays have no post author.
    */
   readonly reach: Reach;
+  /**
+   * The pieces a live rewind brought back outside the content area or over it, at most one of each kind and never both a cover and a fill (brought.ts). Given to the effect of the card whose play is the rewind
+   * drawn, live on a post. Absent for every other effect. Empty where the rewind brought back no such card, where it has no picture and while the present is shown. The same
+   * array for as long as its pieces are the same.
+   */
+  readonly brought?: readonly BroughtPiece[];
   /**
    * Every play handed has worn off, and falls on this post because the post was written while it was up (`CardRules.keeps`). An effect may draw what such a play left behind rather than
    * the play going off. Absent for a live play, a play on the post itself and a moment.

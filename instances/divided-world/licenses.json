@@ -1076,6 +1076,7 @@
       "ui/cards/happy-heart/scene.py",
       "ui/cards/heads-will-roll/scene.py",
       "ui/cards/heat-magnet/scene.py",
+      "ui/cards/hot-box/scene.blend",
       "ui/cards/hype-up/scene.py",
       "ui/cards/its-curtains/scene.py",
       "ui/cards/jimmy-wails/scene.py",
@@ -1113,7 +1114,8 @@
       "ui/cards/whoopee-cushion/scene.py",
       "ui/cards/whoops/scene.py",
       "ui/cards/you-were-saying/scene.py",
-      "ui/packs/booster/scene.py"
+      "ui/packs/booster/scene.py",
+      "ui/packs/starter/scene.py"
     ],
     "maker": "Divided World",
     "terms": {
@@ -1122,6 +1124,6 @@
     },
     "work": "Scene scripts for the card art",
     "source": "https://github.com/keithpickering/dividedworld/tree/main/instances/divided-world/ui",
-    "note": "The Blender scripts that make the pictures of the cards, the card back and the Booster. A few scripts are not included; instances/divided-world/licenses.json lists those that are. The modules they share and the fonts they load keep their own terms."
+    "note": "The Blender scenes for the pictures of the cards, the card back and the packs: scripts, and one Blender file, Hot Box's. Not every script is included; instances/divided-world/licenses.json lists those that are. The modules they share and the fonts they load keep their own terms."
   }
 ]
