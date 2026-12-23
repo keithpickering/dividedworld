@@ -27,7 +27,7 @@
  * view count's (0018_reading.sql). Last of the checks, with the role back to origin: play_post and post_kinds, which triggers
  * keep and a replica skipped (supabase/migrations/0408_play_post.sql, 0409_post_kinds.sql), are held to the Acts by
  * play_post_drift(), and a row it names refuses the import. Each character's owner, whose agreement with
- * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's. Any failure rolls all of it back.
+ * character_owners a replica does not check either (0514_character_owners.sql), is held to its latest row's, its first row is there, and it has at most one open stay. Any failure rolls all of it back.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,11 +133,16 @@ async function load(db, dir, manifest) {
     select count(*) into n from public.characters where name_key is distinct from public.name_skeleton(name) or name_look is distinct from public.name_look(name);
     if n > 0 then raise exception '% character(s) carry a name key that is not their name''s: the export was edited after it was made', n; end if;
   end $$;\n`);
-  // A restore fires no trigger, so the agreement of each character's owner with character_owners (0514) is checked here: the latest row's owner, and no row for a staff character.
+  // A restore fires no trigger, so the agreement of each character's owner with character_owners (0514) is checked here: the latest row's owner, a first row, and no row for a staff character; and at most one open stay.
   await write(`do $$ declare n bigint; begin
     select count(*) into n from public.characters c
       where c.owner is distinct from (select o.owner from public.character_owners o where o."character" = c.id order by o.from_at desc limit 1);
     if n > 0 then raise exception '% character(s) whose owner is not its latest character_owners row''s owner: the export was edited after it was made', n; end if;
+    select count(*) into n from public.characters c
+      where c.owner is not null and not exists (select 1 from public.character_owners o where o."character" = c.id and o.from_at = '-infinity');
+    if n > 0 then raise exception '% character(s) with no first character_owners row: the export was edited after it was made', n; end if;
+    select count(*) into n from (select 1 from public.pound_stays s where not exists (select 1 from public.pound_leaves l where l.stay = s.id) group by s."character" having count(*) > 1) d;
+    if n > 0 then raise exception '% character(s) with more than one open pound_stays row: the export was edited after it was made', n; end if;
   end $$;\n`);
   // Each identity and serial column's next value past its rows.
   await write(`do $$ declare s record; most bigint; begin

@@ -38,7 +38,7 @@ begin
   perform extensions.dblink_send_query('co_s', format('select public.co_try(%L) /* co_s */', second));
   loop
     perform pg_stat_clear_snapshot();
-    waited := exists (select 1 from pg_stat_activity where query like '%co_s */' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
+    waited := exists (select 1 from pg_stat_activity where datname = current_database() and query like '%co_s */' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
     exit when waited or extensions.dblink_is_busy('co_s') = 0;
     tries := tries + 1;
     if tries > 1200 then raise exception 'the second statement neither waited nor answered'; end if;
@@ -93,6 +93,12 @@ begin
   h := pg_temp.held(format('select move_mask(%L, %L, null)::text', pg_temp.mask('co-src 6'), a2),
                     format('select owner from characters where id = %L', pg_temp.mask('co-src 6')));
   perform pg_temp.expect(not (h ->> 'waited')::boolean and h ->> 'said' is null, format('a read of a moving mask: %s', h));
+
+  -- The agreement, on a mask that is committed, so that no check its own creation queued stands in for the one asked here: a bare owner, and a bare row, each refused by its own table's trigger.
+  got[1] := pg_temp.said(format('do $x$ begin update characters set owner = %L where id = %L; set constraints all immediate; end $x$', a1, pg_temp.mask('co-src 5')));
+  perform pg_temp.expect(got[1] like '23514 %', 'a bare owner on a committed mask: ' || coalesce(got[1], 'it passed'));
+  got[1] := pg_temp.said(format('do $x$ begin insert into character_owners ("character", owner, from_at) values (%L, %L, now()); set constraints all immediate; end $x$', pg_temp.mask('co-src 5'), a1));
+  perform pg_temp.expect(got[1] like '23514 %', 'a bare row on a committed mask: ' || coalesce(got[1], 'it passed'));
 end $$;
 
 -- ---- Refusals, immediate constraints, guards and grants. ----
@@ -103,7 +109,7 @@ declare
 begin
   n := (select count(*) from character_owners);
   foreach stmt in array array[
-    format('select move_mask(null, %L, null)', b), format('select move_mask(%L, null, null)', m), format('select move_mask(%L, %L, null, null)', m, b),
+    format('select move_mask(null, %L, null)', b), format('select move_mask(%L, null, null)', m), format('select move_mask(%L, %L, null, null)', m, b), format('select move_mask(%L, %L, null, %L)', m, b, 'infinity'),
     format('select move_mask(%L, %L, null)', gen_random_uuid(), b), format('select move_mask(%L, %L, null)', m, gen_random_uuid())] loop
     said := pg_temp.said(stmt);
     perform pg_temp.expect(said ~ '^(P0002|22023) ', format('%s: %s', stmt, coalesce(said, 'it landed')));

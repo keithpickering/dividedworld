@@ -143,7 +143,7 @@ begin
   if not found then raise exception 'there is no such character' using errcode = 'P0002'; end if;
   if its_staff is not null then raise exception 'a staff character has no player to move from' using errcode = '22023'; end if;
   if its_owner = move_mask.to_account then raise exception 'that character is already that account''s' using errcode = '22023'; end if;
-  if move_mask.at is null then raise exception 'a move names its time' using errcode = '22023'; end if;
+  if move_mask.at is null or not isfinite(move_mask.at) then raise exception 'a move names its time' using errcode = '22023'; end if;
   if exists (select 1 from character_owners o where o."character" = move_mask.of_character and o.from_at >= move_mask.at) then
     raise exception 'a move is later than the character''s latest' using errcode = '22023';
   end if;

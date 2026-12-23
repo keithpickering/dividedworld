@@ -1063,6 +1063,7 @@ test('an instance exported and imported into a fresh database is the same instan
     const ownerCases = [
       ['a move dropped', ownerRows.filter((_, i) => i !== moved)],
       ['a first row dropped', ownerRows.filter((_, i) => i !== still)],
+      ['the first row of a moved mask dropped', ownerRows.filter((r) => !(rowOf(r).character === rowOf(ownerRows[moved]!).character && rowOf(r).from_at === '-infinity'))],
       ['a staff character given a row', [...ownerRows, JSON.stringify({ ...rowOf(ownerRows[still]!), character: staffMask })]],
     ] as const;
     for (const [why, rows] of ownerCases) {
@@ -1072,10 +1073,25 @@ test('an instance exported and imported into a fresh database is the same instan
       fs.writeFileSync(path.join(short, 'public.character_owners.jsonl'), rows.join('\n') + '\n');
       const refused = await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url]);
       assert.notEqual(refused.status, 0, why);
-      assert.match(refused.stderr, /not its latest character_owners row's owner: the export was edited after it was made/, why);
+      assert.match(refused.stderr, why.includes('moved mask') ? /with no first character_owners row: the export was edited after it was made/ : /not its latest character_owners row's owner: the export was edited after it was made/, why);
     }
     fs.copyFileSync(path.join(dir, 'manifest.json'), path.join(short, 'manifest.json'));
     fs.copyFileSync(path.join(dir, 'public.character_owners.jsonl'), path.join(short, 'public.character_owners.jsonl'));
+    // A second open stay for one mask, which the trigger a replica skips would have refused, is refused as well.
+    const rowsIn = (file: string) => fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean);
+    const left = new Set(rowsIn('public.pound_leaves.jsonl').map((r) => JSON.parse(r).stay));
+    const stays = rowsIn('public.pound_stays.jsonl');
+    const openStay = stays.map((r) => JSON.parse(r)).find((s) => !left.has(s.id));
+    assert.ok(openStay, 'the export holds an open stay');
+    const recounted = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    recounted.tables.find((t: { name: string }) => t.name === 'public.pound_stays').rows = stays.length + 1;
+    fs.writeFileSync(path.join(short, 'manifest.json'), JSON.stringify(recounted));
+    fs.writeFileSync(path.join(short, 'public.pound_stays.jsonl'), [...stays, JSON.stringify({ ...openStay, id: '00000000-0000-4000-8000-0000000005aa' })].join('\n') + '\n');
+    const doubled = await run('import-instance.mjs', ['--from', short, '--to', fresh.toString(), '--storage', newStore.url]);
+    assert.notEqual(doubled.status, 0, 'two open stays');
+    assert.match(doubled.stderr, /more than one open pound_stays row: the export was edited after it was made/);
+    fs.copyFileSync(path.join(dir, 'manifest.json'), path.join(short, 'manifest.json'));
+    fs.copyFileSync(path.join(dir, 'public.pound_stays.jsonl'), path.join(short, 'public.pound_stays.jsonl'));
     // A reaction or a tally of a kind that is neither the instance's nor one a card added to that post (0359 dropped the foreign key that held it) is refused, each of the three ways it can be wrong: a kind that is nowhere,
     // and a post-local kind carried onto a post that never had it.
     const kindRows = (file: string) => fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean);
