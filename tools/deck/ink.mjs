@@ -129,6 +129,10 @@ export async function aimInk(deck, rects, box) {
 const SPOTS = 320;
 /** With the words clear and no more than this many 16 px cells of ink left, the hand rubs at those the same way. */
 const PATCHES = 90;
+/** The most the pointer moves in a quarter of a frame, px, as it goes over to the next spot and at all: a hand that changes its mind does not jump. */
+const REACH = 24, FASTEST = 60;
+/** The point from `a` to `b`, or `most` px of the way there where it is farther. */
+const toward = (a, b, most) => { const d = Math.hypot(b.x - a.x, b.y - a.y); return d <= most ? b : { x: a.x + (b.x - a.x) * most / d, y: a.y + (b.y - a.y) * most / d }; };
 
 /**
  * A person's hand on the ink, filmed: wide, uneven sweeps over the whole of it for `allOver` seconds, then what still lies on the words, then (where `until` asks for
@@ -188,16 +192,18 @@ export async function scrubInk(deck, { box, words, start, until, energy, allOver
     }
     let pressed = false;
     for (let q = 0; q < 4; q++) {
+      let to = at;
       if (closing && spot) {
         /* A quick rub about the spot, the hand drawn to it from where it is. */
         const t = s + q / (4 * F);
-        p = { x: p.x + (spot.x + 34 * Math.sin(2 * Math.PI * 5.3 * t) - p.x) * 0.3, y: p.y + (spot.y + 11 * Math.sin(2 * Math.PI * 2.1 * t + 1) - p.y) * 0.3 };
-        at = p;
+        p = toward(p, { x: p.x + (spot.x + 34 * Math.sin(2 * Math.PI * 5.3 * t) - p.x) * 0.3, y: p.y + (spot.y + 11 * Math.sin(2 * Math.PI * 2.1 * t + 1) - p.y) * 0.3 }, REACH);
+        to = p;
       } else {
         p = hand.step(0.25 / F);
         /* Over the words the strokes are kept near their lines, as a hand's are along a line of text. */
-        at = !onWords ? p : { x: p.x, y: words.y + words.h / 2 + Math.max(-1, Math.min(1, (p.y - words.y - words.h / 2) / 110)) * (words.h / 2 + 26) };
+        to = !onWords ? p : { x: p.x, y: words.y + words.h / 2 + Math.max(-1, Math.min(1, (p.y - words.y - words.h / 2) / 110)) * (words.h / 2 + 26) };
       }
+      at = toward(at, to, FASTEST);
       await cam.move(at.x, at.y);
       const top = within(at) ? await cam.evaluate(`window.__deckInk.at(${at.x}, ${at.y}, ${onWords ? 40 : 110})`) : -1;
       if (down && (!within(at) || (top >= 0 && top !== stroke))) { await cam.release(); down = false; }
