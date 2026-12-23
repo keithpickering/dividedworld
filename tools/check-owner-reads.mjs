@@ -52,6 +52,7 @@ const NOW = {
   mail_for_decision: 'the same question as decide\'s, for the writer\'s mail',
   give_up: 'whoever plays the mask now gives it up, and the stay holds that account',
   reclaim: 'the account whose open stay it is takes the mask back, and only while the mask is still its own now',
+  retire_character: 'locks the account that holds the character now, before the character\'s row',
   characters_within_cap: 'the cap counts the masks an account holds now',
   roster_full: 'counts the masks an account holds now, as the cap does, for a letter\'s writer and a waiting reclaim',
   close_file: 'a waiting mask is still its giver\'s: the stay\'s account is locked, told what became of the mask, and given it back where its own letter won',
