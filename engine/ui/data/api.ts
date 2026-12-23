@@ -1093,6 +1093,14 @@ export type Tally = Readonly<Record<string, number>>;
 
 /* ------------------------------------------------------------------- the moves ---- */
 
+/** What a machine move's slot sells (a card's key or a pack's), and its price in hundredths as the move landed: `was` the admins' own and `price` the one the move set, both null where the move has no stamp or has not landed. */
+export interface MoveSlot {
+  readonly card: string | null;
+  readonly pack: string | null;
+  readonly was: number | null;
+  readonly price: number | null;
+}
+
 /** A condition on public Acts that ends a move when it is met (engine/system/demands.ts is the catalog of kinds and their plain words). */
 export interface Demand {
   readonly kind: string;
@@ -3258,6 +3266,11 @@ export interface KayfaApi {
   moveNotice(act: Id): Promise<MoveNotice | null>;
   /** STUB (the move band, Task 2). */
   movesNow(acts: readonly Id[]): Promise<readonly MoveNow[]>;
+  /**
+   * The slots the machine moves are about (move_slots, 0523), keyed by the move's Act when it has landed, else by the slot. A landed move answers any signed-in caller; a slot by itself
+   * (a waiting move's) answers only an admin, with no prices. What cannot be read is left out, and the sentence says "a slot".
+   */
+  moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
    * The caller's own character's apologies, newest first (`my_apologies`, 0133): each one's move, state and when it was written, and when the next may be. Another
    * player's character, or an id that is no one's, reads none. Rejects when it cannot be read.

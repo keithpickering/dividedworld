@@ -20,7 +20,7 @@ import { BbCode } from '../bbcode/render.tsx';
 import { mentionOf } from '../thread/lines.tsx';
 import { MoveSentence } from '../board/MoveSentence.tsx';
 import { useMoveCharacters } from '../board/use-move-characters.ts';
-import { endedWords } from '../board/move-words.ts';
+import { endedWords, UNINTRODUCED } from '../board/move-words.ts';
 import { monthYear, shortDate } from '../postbit/dates.ts';
 import { GroupBar } from '../postbit/GroupBar.tsx';
 import { StaffBadge, showsStaffBadge } from '../postbit/StaffBadge.tsx';
@@ -154,9 +154,6 @@ function CareerList({ staff, pronouns }: { readonly staff: string; readonly pron
     </>
   );
 }
-
-/** A staff key no public name resolves: a persona that has not debuted stays unnamed. */
-const UNINTRODUCED = 'a Boss who has not been introduced';
 
 /** A visit, a report judged, an appeal heard or a request ruled on (`moves_log`, 0111, 0424): what it did, linked to the post (and, for a request, to its thread), and how it ended. */
 function ModActCells({ row, perPage, name, onSpin }: { readonly row: MoveLogRow; readonly perPage: number; readonly name: string; readonly onSpin: (act: string, label: string, opener: HTMLElement) => void }) {

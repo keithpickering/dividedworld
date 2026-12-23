@@ -1237,10 +1237,21 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     void api.boardNames().then((names) => { if (live) setBoardNames(names); }, () => { if (live) again = setTimeout(() => setNamesTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** namesTry, GAP_RETRY_MAX_MS)); /* as a gap's fill backs off */ });
     return () => { live = false; clearTimeout(again); };
   }, [api, holdsMoves, namesTry]);
+  /* The debuted staff's names, which a nomination's sentence names its nominee by: read once, when the screen first holds a nomination, and asked again as the boards' names are. */
+  const holdsNomination = [...moves.values()].some((m) => m.kind === 'nameSuccessor');
+  const [staffNames, setStaffNames] = useState<ThreadContext['staffNames']>(undefined);
+  const [staffTry, setStaffTry] = useState(0);
+  useEffect(() => {
+    if (!holdsNomination) return;
+    let live = true;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    void api.staffNames().then((names) => { if (live) setStaffNames(names); }, () => { if (live) again = setTimeout(() => setStaffTry((n) => n + 1), Math.min(GAP_FILL_MS * 2 ** staffTry, GAP_RETRY_MAX_MS)); });
+    return () => { live = false; clearTimeout(again); };
+  }, [api, holdsNomination, staffTry]);
   const veiled = useMemo<ReadonlyMap<Id, Veiled>>(() => new Map(veiledHeld.current), [veilTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const context = useMemo<ThreadContext | null>(
-    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
-    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
+    () => (feed.summary ? { thread, perPage: P, summary: feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, know: ensurePeople, knowAgain, reread, catchUp, observer, quote: canReply ? quote : null, changed } : null),
+    [thread, P, feed.summary, tallies, polls, mine, plays, origin, originPlays, originPolls, visits, answered, authorOf, veiled, moves, boardNames, staffNames, underOf, nameOf, standIn, staffOf, faceOf, personOf, pronounsOf, ensurePeople, knowAgain, reread, catchUp, observer, canReply, quote, changed],
   );
   const shown = useMemo(() => ordered(feed.shown), [feed.shown]);
   /* Each board card goes under the newest shown Act written before it (the first, for one older than every Act shown). */
