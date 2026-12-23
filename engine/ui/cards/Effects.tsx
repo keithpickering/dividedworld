@@ -160,7 +160,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (retry.current !== null) clearTimeout(retry.current); }, []);
   useEffect(() => {
-    const over = here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !reread.current.has(p.id)
+    const over = here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !reread.current.has(p.id)
       && (() => { const own = tailRows.filter((r) => r.play === p.id); return own.length > 0 && own.every((r) => r.failed && r.text === null && !r.waiting); })());
     if (over.length === 0) return;
     for (const p of over) reread.current.add(p.id);
@@ -442,7 +442,7 @@ export function WriteLateNote({ plays, post }: { readonly plays: Plays; readonly
   const store = tailStore(api);
   const rows = useSyncExternalStore((l) => store.subscribe(post.id, l), () => store.rows(post.id));
   const waiting = useMemo(() => {
-    const ids = new Set(here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).map((p) => p.id));
+    const ids = new Set(here.plays.filter((p) => writes(p, writing) && !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken).map((p) => p.id));
     const own = rows.filter((r) => ids.has(r.play));
     return [...resolveWritten(own, versionsOf(own), currentVersion(own), 'current').values()].some((w) => 'waiting' in w);
   }, [here.plays, rows, writing]);

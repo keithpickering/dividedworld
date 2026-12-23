@@ -325,12 +325,12 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     const marked = new Set(markedPlays(shownPlays(h.billed, now), now, keeping, postAt).map((p) => p.id));
     const dropped = new Set(shownPlays(h.billed, now).filter((p) => !marked.has(p.id)).map((p) => p.id));
     return JSON.stringify(h.plays.filter((p) => p.card === kind && !dropped.has(p.id)).map((p) => [p.id, p.caster, p.playedAt, p.caught ?? null, p.ends ?? null, p.revealed ?? null, h.faces[p.id] ?? null,
-      p.caught ? h.plays.find((b) => b.id === p.caught)?.revealed?.card ?? null : null, p.reversed ?? null, p.opened ?? null, p.untaken ?? null, p.takenBack ?? null, p.config, p.starts ?? null, p.endsAt ?? null, p.spent ?? null, p.instant ?? null, p.cut ?? null, p.opening ?? null]));
+      p.caught ? h.plays.find((b) => b.id === p.caught)?.revealed?.card ?? null : null, p.reversed ?? null, p.opened ?? null, p.gone ?? null, p.untaken ?? null, p.takenBack ?? null, p.config, p.starts ?? null, p.endsAt ?? null, p.spent ?? null, p.instant ?? null, p.cut ?? null, p.opening ?? null]));
   });
   const here = useMemo(() => {
-    const rows = JSON.parse(signature) as [Id, Id | null, string, Id | null, string | null, CardPlay['revealed'] | null, string | null, string | null, true | null, true | null, true | null, CardPlay['takenBack'] | null, CardPlay['config'], string | null, string | null, true | null, true | null, CardPlay['cut'] | null, CardPlay['opening'] | null][];
+    const rows = JSON.parse(signature) as [Id, Id | null, string, Id | null, string | null, CardPlay['revealed'] | null, string | null, string | null, true | null, true | null, true | null, true | null, CardPlay['takenBack'] | null, CardPlay['config'], string | null, string | null, true | null, true | null, CardPlay['cut'] | null, CardPlay['opening'] | null][];
     return {
-      plays: rows.map(([id, caster, playedAt, caught, ends, revealed, , , reversed, opened, untaken, takenBack, config, starts, endsAt, spent, instant, cut, opening]): CardPlay => ({ id, card: kind, layer: 1, caster, message: '', config, playedAt, post, ...(starts ? { starts } : {}), ...(isBack(kind) ? { faceDown: true as const } : {}), ...(caught ? { caught } : {}), ...(ends ? { ends } : {}), ...(revealed ? { revealed } : {}), ...(reversed ? { reversed: true as const } : {}), ...(opened ? { opened: true as const } : {}), ...(opening ? { opening } : {}), ...(untaken ? { untaken: true as const } : {}), ...(takenBack ? { takenBack } : {}), ...(endsAt ? { endsAt } : {}), ...(spent ? { spent: true as const } : {}), ...(instant ? { instant: true as const } : {}), ...(cut ? { cut } : {}) })),
+      plays: rows.map(([id, caster, playedAt, caught, ends, revealed, , , reversed, opened, gone, untaken, takenBack, config, starts, endsAt, spent, instant, cut, opening]): CardPlay => ({ id, card: kind, layer: 1, caster, message: '', config, playedAt, post, ...(starts ? { starts } : {}), ...(isBack(kind) ? { faceDown: true as const } : {}), ...(caught ? { caught } : {}), ...(ends ? { ends } : {}), ...(revealed ? { revealed } : {}), ...(reversed ? { reversed: true as const } : {}), ...(opened ? { opened: true as const } : {}), ...(gone ? { gone: true as const } : {}), ...(opening ? { opening } : {}), ...(untaken ? { untaken: true as const } : {}), ...(takenBack ? { takenBack } : {}), ...(endsAt ? { endsAt } : {}), ...(spent ? { spent: true as const } : {}), ...(instant ? { instant: true as const } : {}), ...(cut ? { cut } : {}) })),
       faces: Object.fromEntries(rows.filter((r) => r[6] !== null).map((r) => [r[0], r[6]!])) as Record<Id, string>,
       traps: Object.fromEntries(rows.filter((r) => r[7] !== null).map((r) => [r[0], r[7]!])) as Record<Id, string>,
     };
@@ -355,10 +355,10 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     const rules = instance.cards.find((c) => c.key === kind);
     const byEnd = (a: CardPlay, b: CardPlay) => Date.parse(b.ends!) - Date.parse(a.ends!);
     /* Any play with `ends` (a play beyond a post, a skim, a cast earn) ends on its timer: the view's way out says when, the latest of the kind's (each is drawn until its own), in the tense of the play it came from. */
-    const latestPlay = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && p.ends !== undefined).sort(byEnd)[0];
+    const latestPlay = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && p.ends !== undefined && !(p.gone && Date.parse(p.ends) > now)).sort(byEnd)[0];
     /* The plays the card's status is given are the live ones that no filing has spent: a status that is a function of them (a fall's) reads "waiting" from a live play and "took it" from none, and a play an admin ended
        never reaches it (it is simply ended, below), so "took it" is said only of a fall a filing spent (`CardPlay.spent`, from the page). */
-    const waiting = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.spent);
+    const waiting = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.spent);
     const base = {
       ...defaultView({ name: rules?.name ?? kind, ...(rules?.keeps ? { keeps: true as const } : {}) }, ui.cards.find((c) => c.key === kind), economy, latestPlay?.ends, waiting, latestPlay ? clockOf(latestPlay) : now),
       /* A fall waiting has no time up: its way out is a filing or an admin. */
@@ -377,7 +377,7 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     /* A play that did not take says so in plain words: its text never arrived, so it is not in effect (`untakenWords`). */
     for (const p of ofKind) if (p.untaken && !p.reversed && !p.opened && !p.cut) caught[p.id] = untakenWords();
     /* A play whose time ran out (not caught, ended, untaken, instant or spent, not in `then`, and its card does not keep) is over by its timer. */
-    const timedOut = (p: CardPlay) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !p.spent && !p.revealed && playOver(p, now, keeping, then);
+    const timedOut = (p: CardPlay) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !p.spent && !p.revealed && !(p.gone && !(p.ends !== undefined && Date.parse(p.ends) <= now)) && playOver(p, now, keeping, then);
     const timed = ofKind.filter(timedOut);
     if (spent) {
       /* The heading follows the table of the spent-marks design, section 3; the way out is the latest timed end, past tense, and none where nothing timed out. */
@@ -390,7 +390,7 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
     for (const p of timed) caught[p.id] = `${endsWords(p.ends!, now)}.`;
     if (rules?.gimmick) {
       /* The gimmick is live while a play of it is not over (a timed-out one is ended, and says so in its own row), and its way out is the latest of those. */
-      const live = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !playOver(p, now, keeping, then));
+      const live = ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !playOver(p, now, keeping, then));
       if (live.length > 0) {
         const latest = [...live].sort((a, b) => Date.parse(b.ends ?? '') - Date.parse(a.ends ?? ''))[0]!;
         const gimmick = gimmickWords(rules.gimmick, latest.ends, new Date(clockOf(latest)), cardName);
@@ -726,7 +726,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
  */
 export const endable = (play: CardPlay, now: number, keeps: boolean, lockout?: { readonly until: string } | null): boolean => {
   if (play.faceDown) return lockout != null && play.revealed !== undefined && play.takenBack === undefined && play.caught === undefined && !play.reversed && !play.opened && Date.parse(lockout.until) > now;
-  return play.caught === undefined && !play.reversed && !play.opened && !play.cut && !play.untaken && (keeps || !(play.ends !== undefined && Date.parse(play.ends) <= now));
+  return play.caught === undefined && !play.reversed && !play.opened && !play.cut && !play.gone && !play.untaken && (keeps || !(play.ends !== undefined && Date.parse(play.ends) <= now));
 };
 
 /** The lockout a sprung back made, once its spring is read (a spring never changes, so it is read once for all viewers of it, as the Lens's other spring reads are: once.ts): `{ until }`, or null for a back that is not a lockout, is not read yet, or is shown to a reader who cannot end it (only an admin's Lens asks). */
@@ -1363,7 +1363,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   }));
   const shownView = said === null || Object.keys(said).length === 0 ? view : { ...view, notes: { ...said, ...view.notes } };
   /* A fall waiting on the post, for the visit's panel: its caster is who a filing lands on. */
-  const fall = billed.find((p) => instance.cards.find((c) => c.key === p.card)?.discipline?.kind === 'fall' && !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.spent && p.caster !== null) ?? null;
+  const fall = billed.find((p) => instance.cards.find((c) => c.key === p.card)?.discipline?.kind === 'fall' && !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.spent && p.caster !== null) ?? null;
 
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = kinds.indexOf(card);

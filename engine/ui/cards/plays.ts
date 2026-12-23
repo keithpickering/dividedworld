@@ -313,7 +313,7 @@ export const keepingKeys = (cards: readonly Pick<CardRules, 'key' | 'keeps'>[]):
  */
 export function playsFallingOn(plays: readonly CardPlay[], post: { readonly createdAt: string }, keeps: ReadonlySet<string>, now: number): readonly CardPlay[] {
   const at = new Date(now);
-  const falling = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && fallsOn({ at: p.playedAt, ...(p.ends !== undefined ? { ends: p.ends } : {}) }, { at: post.createdAt }, keeps.has(p.card), at));
+  const falling = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && fallsOn({ at: p.playedAt, ...(p.ends !== undefined ? { ends: p.ends } : {}) }, { at: post.createdAt }, keeps.has(p.card), at));
   return falling.length === plays.length ? plays : falling;
 }
 
@@ -355,7 +355,7 @@ export function localKindsOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
     if (emoji === null || quadrant === undefined) continue;
     const key = localKey(emoji);
     if (out.some((k) => k.key === key)) continue;
-    out.push({ key, emoji, quadrant, play: p.id, ended: p.reversed === true || p.opened === true || p.cut !== undefined });
+    out.push({ key, emoji, quadrant, play: p.id, ended: p.reversed === true || p.opened === true || p.cut !== undefined || p.gone === true });
   }
   return out;
 }
@@ -366,7 +366,7 @@ export interface BlindPlay { readonly play: Id; readonly caster: Id | null; read
 /** The plays on a post that hide its reaction totals now: a `totals` veil, in force, whose end is still ahead. */
 export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): readonly BlindPlay[] {
   return plays
-    .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
+    .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
     .map((p) => ({ play: p.id, caster: p.caster, ends: p.ends! }));
 }
 

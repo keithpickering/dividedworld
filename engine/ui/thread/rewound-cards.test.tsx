@@ -65,9 +65,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); });
 
 /**
- * Ana's post. Before the point, the cards in `before`, each up for ten minutes (a `hold` and a `clock` of a day), worn off by the time Bo rewinds. After the rewind, the cards in `after`.
+ * Ana's post. Before the point, the cards in `before`, each up for ten minutes (a `hold` and a `clock` of a day), worn off by the time Bo rewinds. After the rewind, the cards in `after`; between the point and the rewind, those in `between`.
  */
-async function world(before: readonly string[], after: readonly string[] = [], upFor = 10) {
+async function world(before: readonly string[], after: readonly string[] = [], upFor = 10, between: readonly string[] = []) {
   const fake = createFake({ instance });
   const ana = fake.seed.account('ana');
   const bo = fake.seed.account('bo');
@@ -88,6 +88,7 @@ async function world(before: readonly string[], after: readonly string[] = [], u
   wait(1);
   const third = await edit('The third words.');
   if (old.pen !== undefined) fake.seed.text(old.pen, third.id, { text: 'now tail' }, { quiet: true });
+  between.forEach(play);
   wait(12);
   const rewind = async () => {
     fake.signInAs(bo);
@@ -298,5 +299,31 @@ describe('the other cards of a picture', () => {
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
     expect((await within(lens).findAllByText(/Ended early/u)).length).toBeGreaterThan(0);
     expect(within(lens).queryByText(/The rewind is showing it/u)).toBeNull();
+  });
+
+  test('“The present” marks a card played between the point and the rewind, which the rewind leaves out', async () => {
+    const w = await world(['paint'], [], 24 * 60, ['chips']);
+    await open(w);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'paint')).toEqual(['then']));
+    expect(within(post).queryByRole('button', { name: /^Chips, /u })).toBeNull();
+    await present(post);
+    expect(await within(post).findByRole('button', { name: /^Chips, /u })).toBeInTheDocument();
+  });
+
+  test('a card on no page of the thread names its caster', async () => {
+    const w = await world(['chips']);
+    const only = (id: string | null) => id !== w.boFace;
+    await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.filter((a) => a.id === w.clock).map((a) => ({ ...a, character: w.anaFace })), people: doc.people.filter((p) => only(p.character.id)) }));
+    const post = await post1();
+    await userEvent.click(await within(post).findByRole('button', { name: /^Chips, /u }));
+    expect((await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findAllByText(/Bo Face/u)).length).toBeGreaterThan(0);
+  });
+
+  test('a kind whose card the page left out says it ended earlier, not when its own time was to come', async () => {
+    const w = await world(['chips'], [], 24 * 60);
+    await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.filter((a) => a.id !== w.old.chips) }));
+    await userEvent.click(await within(await post1()).findByRole('button', { name: /^Chips, /u }));
+    expect(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByText('Ended earlier', { selector: '.kb-lens-ends' })).toBeInTheDocument();
   });
 });

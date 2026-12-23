@@ -10,6 +10,8 @@ import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
+import { drivesOfPlays } from './drives.ts';
+import { effectsOf, landing } from './land.ts';
 import { readRewinds, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
 import { act, renderHook } from '@testing-library/react';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
@@ -1633,6 +1635,27 @@ describe('a rewind with a picture, in the store', () => {
     expect(find(cut.id).gone).toBeUndefined();
     plays.setRewinds([viewOf(r, [cut])]);
     expect(find(cut.id).gone).toBeUndefined();
+  });
+
+  test('a card only a picture holds stops, hides, wards and drives nothing, and adds no kind that is up', () => {
+    /* Each says it runs for days yet: that the page left it out is what ended it. */
+    const gone = (key: string, payload: Partial<Act['payload']> = {}) => ({ ...playOf(card({ createdAt: at(8), payload: { card: key, ends: '2026-11-20T08:00:00.000Z', ...payload } }))!, gone: true as const });
+    const up = (p: ReturnType<typeof gone>) => { const { gone: _gone, ...rest } = p; return rest; };
+    const blind = gone('blind');
+    const veils = [{ key: 'blind', veil: 'totals' as const }];
+    expect(blindPlaysOf([up(blind)], veils, NOW)).toHaveLength(1);
+    expect(blindPlaysOf([blind], veils, NOW)).toEqual([]);
+    expect(effectsOf([up(blind)], [])).toHaveLength(1);
+    expect(effectsOf([blind], [])).toEqual([]);
+    const seen: unknown[] = [];
+    landing({ canApply: (_target, effects) => { seen.push(effects.length); return { ok: true, value: undefined }; } }, card({ kind: 'post' }), [up(blind), blind]);
+    expect(seen).toEqual([1]);
+    const drive = gone('fund');
+    const rules = new Map([['fund', { lasts: { unit: 'day' as const, count: 7 } }]]) as unknown as Parameters<typeof drivesOfPlays>[1];
+    expect(drivesOfPlays([up(drive)], rules, NOW)).toHaveLength(1);
+    expect(drivesOfPlays([drive], rules, NOW)).toEqual([]);
+    const kind = gone('kind', { config: { emoji: '\u{1F480}', quadrant: 'excitedPositive' } });
+    expect(localKindsOf([kind], [{ key: 'kind', reaction: true }])[0]!.ended).toBe(true);
   });
 
   test('takes a picture read again, so a card an admin has ended since leaves it, and the end heard live leaves it at once', () => {
