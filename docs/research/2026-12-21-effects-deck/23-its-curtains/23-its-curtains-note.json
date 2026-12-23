@@ -1,0 +1,243 @@
+{
+ "drumrolls": [
+  {
+   "fabric": "red",
+   "from": 8.7,
+   "to": 10
+  },
+  {
+   "fabric": "gold",
+   "from": 10.95,
+   "to": 11.65
+  },
+  {
+   "fabric": "purple",
+   "from": 12.5,
+   "to": 13.2
+  }
+ ],
+ "id": "23-its-curtains",
+ "seed": "23-its-curtains",
+ "frames": 909,
+ "fps": 60,
+ "length": 15.15,
+ "peak": 0.7491,
+ "wall": 219.4,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the card",
+   "t": 0.35,
+   "file": ".runs/deck/stills/23-its-curtains-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the play form: the fabric",
+   "t": 3.8,
+   "file": ".runs/deck/stills/23-its-curtains-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the first curtain lands",
+   "t": 4.7,
+   "file": ".runs/deck/stills/23-its-curtains-3.png"
+  },
+  {
+   "n": 4,
+   "label": "three curtains deep",
+   "t": 8.4,
+   "file": ".runs/deck/stills/23-its-curtains-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the drumroll on the outermost curtain",
+   "t": 10,
+   "file": ".runs/deck/stills/23-its-curtains-5.png"
+  },
+  {
+   "n": 6,
+   "label": "the halves part with confetti, the next curtain under",
+   "t": 10.35,
+   "file": ".runs/deck/stills/23-its-curtains-6.png"
+  },
+  {
+   "n": 7,
+   "label": "all three opened",
+   "t": 15.15,
+   "file": ".runs/deck/stills/23-its-curtains-7.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the fabric picked in the form is Purple",
+   "ok": true,
+   "t": 3.8
+  },
+  {
+   "label": "the second curtain lands after the first",
+   "ok": true,
+   "t": 5.867
+  },
+  {
+   "label": "the third curtain lands after the second",
+   "ok": true,
+   "t": 7.033
+  },
+  {
+   "label": "the landings are over",
+   "ok": true,
+   "t": 7.9
+  },
+  {
+   "label": "three curtains deep, Red outermost",
+   "ok": true,
+   "t": 7.9
+  },
+  {
+   "label": "the label has had its hold",
+   "ok": true,
+   "t": 8.4
+  },
+  {
+   "label": "the curtains are shut for the reader",
+   "ok": true,
+   "t": 8.4
+  },
+  {
+   "label": "the drumroll's spotlights come up on the red curtain (0.28 to 0.75)",
+   "ok": true,
+   "t": 10
+  },
+  {
+   "label": "no confetti before the first curtain is pressed",
+   "ok": true,
+   "t": 10
+  },
+  {
+   "label": "the red curtain is opening",
+   "ok": true,
+   "t": 10.133
+  },
+  {
+   "label": "the red curtain's opening throws its own confetti",
+   "ok": true,
+   "t": 10.3
+  },
+  {
+   "label": "the gold curtain hangs next",
+   "ok": true,
+   "t": 10.85
+  },
+  {
+   "label": "the drumroll's spotlights come up on the gold curtain (0.28 to 0.75)",
+   "ok": true,
+   "t": 11.65
+  },
+  {
+   "label": "the gold curtain is opening",
+   "ok": true,
+   "t": 11.783
+  },
+  {
+   "label": "the gold curtain's opening throws its own confetti",
+   "ok": true,
+   "t": 11.95
+  },
+  {
+   "label": "the purple curtain hangs next",
+   "ok": true,
+   "t": 12.4
+  },
+  {
+   "label": "the drumroll's spotlights come up on the purple curtain (0.28 to 0.75)",
+   "ok": true,
+   "t": 13.2
+  },
+  {
+   "label": "the purple curtain is opening",
+   "ok": true,
+   "t": 13.333
+  },
+  {
+   "label": "the purple curtain's opening throws its own confetti",
+   "ok": true,
+   "t": 13.5
+  },
+  {
+   "label": "all three are open",
+   "ok": true,
+   "t": 13.95
+  },
+  {
+   "label": "the words are bare",
+   "ok": true,
+   "t": 14.25
+  },
+  {
+   "label": "the take has sound (peak 0.749)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the drumroll of the red curtain (starts at 8.92, 10.97, 12.52; the hand on its way 8.70 to 10.00)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the drumroll of the gold curtain (starts at 8.92, 10.97, 12.52; the hand on its way 10.95 to 11.65)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the drumroll of the purple curtain (starts at 8.92, 10.97, 12.52; the hand on its way 12.50 to 13.20)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the crash of the red curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 10.00)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the crash of the gold curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 11.65)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the crash of the purple curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 13.20)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the whoosh of the red curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 10.00)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the whoosh of the gold curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 11.65)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the whoosh of the purple curtain's opening (starts at 10.08, 11.73, 13.28; pressed at 13.20)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the tada of the red curtain's opening (starts at 10.43, 12.08, 13.63; pressed at 10.00)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the tada of the gold curtain's opening (starts at 10.43, 12.08, 13.63; pressed at 11.65)",
+   "ok": true,
+   "t": 15.15
+  },
+  {
+   "label": "the score holds the tada of the purple curtain's opening (starts at 10.43, 12.08, 13.63; pressed at 13.20)",
+   "ok": true,
+   "t": 15.15
+  }
+ ],
+ "errors": []
+}

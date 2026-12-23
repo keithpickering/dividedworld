@@ -15,9 +15,9 @@ const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 /** A can is named by its color. */
 export const CAN_NAMES = Object.fromEntries(Object.keys(CANS).map((k) => [k, capital(k)])) as Record<Can, string>;
 export const CAP_NAMES = Object.fromEntries(Object.keys(CAPS).map((k) => [k, capital(k)])) as Record<keyof typeof CAPS, string>;
-export const STENCIL_NAMES: Record<StencilKey, string> = { mustache: 'Mustache', horns: 'Horns', crown: 'Crown', kilroy: 'Kilroy was here', x: 'Big X', smiley: 'Smiley' };
+export const STENCIL_NAMES: Record<StencilKey, string> = { mustache: 'Mustache', horns: 'Horns', crown: 'Crown', kilroy: 'Kilroy was here', x: 'Big X', smiley: 'Smiley', sunshine: 'Sunshine M' };
 /** What a stencil is, to sit in a sentence ("a crown in pink"). */
-const STENCIL_NOUNS: Record<StencilKey, string> = { mustache: 'a mustache', horns: 'horns', crown: 'a crown', kilroy: 'Kilroy was here', x: 'a big X', smiley: 'a smiley' };
+const STENCIL_NOUNS: Record<StencilKey, string> = { mustache: 'a mustache', horns: 'horns', crown: 'a crown', kilroy: 'Kilroy was here', x: 'a big X', smiley: 'a smiley', sunshine: 'the Sunshine M' };
 /** The nine cells of the 3 by 3 grid over the post, left to right and top to bottom. */
 export const SPOT_NAMES: readonly string[] = [
   'Top left', 'Top center', 'Top right', 'Middle left', 'Middle center', 'Middle right', 'Bottom left', 'Bottom center', 'Bottom right',

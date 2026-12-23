@@ -9,7 +9,11 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { readSheet, segmentFile } from './shoot.mjs';
 
-const SEGMENTS = ['01-whoops', '02-kick-me', '03-autocorrect', '04-feelin-fab', '05-feelin-glam', '13-glitter-bomb', '14-this', '15-adflock', '16-time-machine', '17-console-slog', '18-present-for-you'];
+const SEGMENTS = [
+  '01-whoops', '02-kick-me', '03-autocorrect', '04-feelin-fab', '05-feelin-glam', '07-whodunnit', '08-tune-it-out', '09-laugh-track',
+  '10-below-the-fold', '11-hot-box', '12-blind-study', '13-glitter-bomb', '14-this', '15-adflock', '16-time-machine', '17-console-slog',
+  '18-present-for-you', '19-you-were-saying', '20-heads-will-roll', '21-jimmy-wails', '22-graffiti', '23-its-curtains', '24-stick-around',
+];
 
 /** Post keys as a module's source writes them: a snapshot Act id, or a post a take writes itself (`autocorrect-own-1`). */
 const WRITTEN = /(['"`])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z-]+-own-\d+)\1/g;
