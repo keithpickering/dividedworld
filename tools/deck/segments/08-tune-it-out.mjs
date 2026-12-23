@@ -35,7 +35,8 @@ const LABEL_HOLD = 3;
 /**
  * What the reader does with the second wrong channel: 'watch' or 'roll past'. The owner, 2026-12-23, on the take with both watched: "If we need to cut more
  * length in the final, we can retake it again without the second 3.6s pause so they sort of roll over the second wrong channel (growing less patient)."
- * That retake is this one word and a shoot; no film has been shot with it yet.
+ * That retake is this word, a `chance` whose second channel is nearly level with its first (`roadOf` refuses this one's, which would roll by too fast to
+ * know), and a shoot; the pile-up does it so. No film of this segment has been shot with it.
  * @type {'watch' | 'roll past'}
  */
 const SECOND = 'watch';
