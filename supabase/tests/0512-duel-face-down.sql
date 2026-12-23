@@ -83,7 +83,7 @@ begin
       insert into characters (id, owner, name, created_at, debuted_at) values (%2$L, %1$L, %5$L, now(), now());
       insert into class_history (character, class_key, started_at) values (%2$L, 'alpha', now());
       insert into acts (id, character, kind, thread, payload) values (%3$L, %2$L, 'post', %4$L, '{"body": "Racing."}');
-      insert into card_ledger (account, card, kind, price) select %1$L, k, 'bought', 0 from unnest(array['dvx', 'dvx', 'dvplain']) k;
+      insert into card_ledger (account, card, kind, price) select %1$L, k, 'bought', 0 from unnest(array['dvx', 'dvx', 'dvplain', 'dvveil']) k;
     $sql$, u, c, p, t, 'Dv ' || tag || ' ' || chr(64 + i)));
     out := out || jsonb_build_array(jsonb_build_object('u', u, 'c', c, 'p', p, 't', t));
   end loop;
@@ -96,6 +96,28 @@ create function pg_temp.quote_sql(quoter jsonb, setter jsonb) returns text langu
   select format('select post(%L, %L, %L, %L)', setter ->> 't', quoter ->> 'c', 'Quoting you.', setter ->> 'p') $$;
 create function pg_temp.cast_sql(a jsonb, b jsonb) returns text language sql as $$
   select format('select play_card(%L, %L, %L, %L, %L, 0, %L, %L, %L)', a ->> 'u', 'dvx', a ->> 'c', b ->> 'c', '{}', '', 'character', b ->> 'p') $$;
+create function pg_temp.veil_sql(caster jsonb, a jsonb) returns text language sql as $$
+  select format('do $q$ begin perform play_card(%L, %L, %L, %L, %L, 0, %L, %L); end $q$', caster ->> 'u', 'dvveil', caster ->> 'c', a ->> 'p', '{}', '', 'post') $$;
+-- Runs `stmt` as `who` in a session of its own while `held_row`, a character's, is held here. Answers its error (a statement that waits is given up on), or null.
+create function pg_temp.beside(held_row uuid, who uuid, stmt text) returns text language plpgsql as $$
+declare got text;
+begin
+  perform extensions.dblink_connect('dv_h', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_exec('dv_h', 'begin');
+  perform * from extensions.dblink('dv_h', format('select id::text from characters where id = %L for no key update', held_row)) as x(n text);
+  perform extensions.dblink_connect('dv_c', current_setting('kayfabb.scratch_url'));
+  -- raced() sets a lock_timeout of its own, so the wait is bounded by the statement's time.
+  perform extensions.dblink_exec('dv_c', 'set statement_timeout = ''8s''');
+  begin
+    select r into got from extensions.dblink('dv_c', format('select tests.raced(%L, %L)', who, stmt)) as x(r text);
+  exception when query_canceled or others then
+    got := sqlerrm;
+  end;
+  perform extensions.dblink_exec('dv_h', 'commit');
+  perform extensions.dblink_disconnect('dv_h');
+  perform extensions.dblink_disconnect('dv_c');
+  return got;
+end $$;
 create function pg_temp.duels_among(r jsonb) returns bigint language sql as $$
   select count(distinct play) from duel_sides where "character" in (select (x.value ->> 'c')::uuid from jsonb_array_elements(r) x) $$;
 create function pg_temp.quoted(quoter jsonb, setter jsonb) returns boolean language sql as $$
@@ -106,13 +128,17 @@ create function pg_temp.sprung_at(setter jsonb) returns bigint language sql as $
 do $$
 declare
   r jsonb; got text; said text[]; low jsonb; high jsonb; low_id uuid; high_id uuid; kind text; two jsonb;
-  casts text[]; i integer; n integer;
+  casts text[]; i integer; n integer; boss uuid; veil uuid;
 begin
   perform tests.commit($sql$
     insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('dvx', 'Dv Duel', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
     insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts) values ('dvplain', 'Dv Plain', 'salty', 'legendary', 'cast', '{character}', interval '1 day');
     insert into settlements (starts_at, ends_at, season) select now() - interval '29 hours', now() - interval '5 hours', id from seasons where ends_at is null and not exists (select 1 from settlements);
     insert into settings (key, value) values ('warnBar', '{"size": 10, "bands": {"minor": 2, "moderate": 4, "severe": 10}, "decay": {"unit": "day", "count": 14}, "banDays": [1, 3, 7]}') on conflict (key) do update set value = excluded.value;
+  $sql$);
+  perform tests.commit($sql$
+    insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil) values ('dvveil', 'Dv Veil', 'salty', 'legendary', 'cast', '{post}', interval '3 days', 'author');
+    insert into characters (name, staff, staff_kind, debuted_at) values ('Dv Anonymous', 'dv-anonymous', 'anonymous', now());
   $sql$);
   perform tests.commit_debuted_shards();
 
@@ -187,6 +213,35 @@ begin
     perform pg_temp.expect(pg_temp.sprung_at(r -> 0) = 1, format('the %s back did not spring once the row was free', kind));
   end loop;
 
+  -- A post under a live author veil: the quote waits on nothing of the hidden author's character, whatever the back holds, and a duel back stays set while another springs.
+  foreach kind in array array['dvx', 'dvplain'] loop
+    r := pg_temp.racers('Veil' || kind, 3);
+    perform pg_temp.commit_back(r -> 0, kind);
+    perform tests.commit(pg_temp.veil_sql(r -> 2, r -> 0));
+    perform pg_temp.expect(author_veiled((r #>> '{0,p}')::uuid), 'setup: the post is not veiled');
+    got := pg_temp.beside((r #>> '{0,c}')::uuid, (r #>> '{1,u}')::uuid, pg_temp.quote_sql(r -> 1, r -> 0));
+    perform pg_temp.expect(got is null and pg_temp.quoted(r -> 1, r -> 0), format('a quote of a veiled post with a %s back, its author''s row held: %s', kind, got));
+    perform pg_temp.expect(pg_temp.sprung_at(r -> 0) = (kind = 'dvplain')::int, format('a veiled post''s %s back: %s springs', kind, pg_temp.sprung_at(r -> 0)));
+  end loop;
+
+  -- An admin's end of the veil, held open while the quote comes: the quote waits for it, takes both characters' rows and springs the duel. The other way, the end waits for the quote, which left the back set.
+  boss := gen_random_uuid();
+  perform tests.commit(format('insert into auth.users (id, email) values (%1$L, ''dv-boss@test.invalid''); insert into accounts (id, created_at) values (%1$L, ''2000-01-01Z''); insert into admins (account) values (%1$L)', boss));
+  for i in 1..2 loop
+    r := pg_temp.racers('Unveil' || i, 3);
+    perform pg_temp.commit_back(r -> 0);
+    perform tests.commit(pg_temp.veil_sql(r -> 2, r -> 0));
+    select v.play into veil from post_veils_live v where v.post = (r #>> '{0,p}')::uuid;
+    if i = 1 then
+      got := pg_temp.held(boss, format('select reverse_card(%L)::text', veil), (r #>> '{1,u}')::uuid, pg_temp.quote_sql(r -> 1, r -> 0));
+    else
+      got := pg_temp.held((r #>> '{1,u}')::uuid, replace(pg_temp.quote_sql(r -> 1, r -> 0), 'select post', 'select p::text from (select post') || ' as p) x', boss, format('select reverse_card(%L)', veil));
+    end if;
+    perform pg_temp.expect(got is null and pg_temp.quoted(r -> 1, r -> 0), format('a quote and an end of the veil, order %s: %s', i, got));
+    perform pg_temp.expect(not author_veiled((r #>> '{0,p}')::uuid), 'setup: the veil was not ended');
+    perform pg_temp.expect(pg_temp.duels_among(r) = 2 - i and pg_temp.sprung_at(r -> 0) = 2 - i, format('a quote and an end of the veil, order %s: %s duels', i, pg_temp.duels_among(r)));
+  end loop;
+
   -- A filing that bans the setter, held open while the quote waits: the quote lands and the back stays set.
   r := pg_temp.racers('FileSetter', 2);
   perform pg_temp.commit_back(r -> 0);
@@ -259,7 +314,6 @@ do $$ begin
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('dvy', 'Dv Other', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('dv7', 'Dv Seven', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7.0}');
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts) values ('dvplain2', 'Dv Plain Two', 'sweet', 'common', 'cast', '{character}', interval '1 day');
-  insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, veil) values ('dvveil', 'Dv Veil', 'salty', 'legendary', 'cast', '{post}', interval '3 days', 'author');
   -- Wards: every card up to legendary; by name; by flavor.
   insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, gimmick) values
     ('dvward', 'Dv Ward', 'sweet', 'legendary', 'use', '{character}', interval '1 day', '{"kind": "ward", "upTo": "legendary"}'),
@@ -268,7 +322,6 @@ do $$ begin
     ('dvwardfs', 'Dv Ward Salty', 'sweet', 'legendary', 'use', '{character}', interval '1 day', '{"kind": "ward", "flavors": ["salty"]}'),
     ('dvwardcd', 'Dv Ward Duel', 'sweet', 'legendary', 'use', '{character}', interval '1 day', '{"kind": "ward", "cards": ["dvx"]}'),
     ('dvwardu', 'Dv Ward Up', 'sweet', 'legendary', 'use', '{character}', interval '1 day', '{"kind": "ward", "upTo": "common"}');
-  insert into characters (name, staff, staff_kind, debuted_at) values ('Dv Anonymous', 'dv-anonymous', 'anonymous', now()) on conflict do nothing;
 end $$;
 
 -- ---- A back that cannot land says nothing ----
@@ -397,10 +450,12 @@ begin
 end $$;
 
 -- ward_refusal can ask card_ended only of a Ward that covers the card, under a plan this file cannot be sure to meet (seen on a small analyzed database: hundreds of Acts read for a covered card, two for another), so
--- the counts above cannot hold it to evenness. The Wards on the quoter are counted beside the other plays on it instead, each asked already.
+-- the counts above cannot hold it to evenness. The Wards on the quoter are counted beside the other plays on it instead, each asked already, and ward_refusal is called once, of the quote's post.
 do $$
+declare calls integer;
 begin
-  perform pg_temp.expect(pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure) not like '%ward_refusal(''character''%', 'spring_facts asks ward_refusal of the quoting character');
+  select count(*) into calls from regexp_matches(pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure), '(ward_refusal|wards_against)\s*\(', 'g');
+  perform pg_temp.expect(calls = 1 and pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure) like '%ward_refusal(''post'', by_act, k)%', format('spring_facts asks after Wards %s times', calls));
 end $$;
 
 -- ---- What the sprung card holds, under two accounts and under one ----

@@ -1,15 +1,15 @@
 -- A duel card set face down (docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 7; design docs/plans/2026-12-21-loser-leaves-town-design.md).
 -- It springs on a quote, on the quoting character, when a cast by the setter's character on that character would land, and then writes what the cast writes (0511): the Act's `starts` and `ends`, the play_reach row and
 -- both duel_sides rows. Otherwise nothing springs and the back stays set, and a later quote may spring it. It stays set when no window can be named; either character is in a duel, resting, banned or staff; they are
--- one character; an author veil is live on the post it is set on; or a Ward on the quoting character turns the card away. A back holding any other card springs as it did.
+-- one character; an author veil is live on the post it is set on; or a Ward on the quoting character turns the card away, whatever pierce the setter holds (a spring spends none). A back holding any other card springs as it did.
 -- Each function replaced here is copied whole from its latest definition on main (taken from a replayed database), with only the change named.
 --
 --   1. spring_facts          the type takes `kind_duel` and `duel_ok`; every back reads what a duel cast would be refused for, and decides it from those reads.
 --   2. spring_traps          a duel card lands only where `duel_ok`; the decided window goes to lay_sprung.
 --   3. lay_sprung            dropped and made again with `opens` and `closes`: a duel card's Act holds them and writes both sides.
---   4. lock_for_quote        the poster's row and every seen back's setter's are locked together, in id order.
+--   4. lock_for_quote        the poster's row and every seen back's setter's are locked together, in id order; on a veiled post, the poster's alone, with the veil's play held.
 --
--- Locks: the post (for share), then the poster's and the setters' rows in id order, in one statement, then the board, the back, the thread and the count rows, as before. A cast and a filing take the same rows, so a
+-- Locks: the post (for share), then a live author veil's play (for share), then the poster's and the setters' rows in id order, in one statement, then the board, the back, the thread and the count rows, as before. A cast and a filing take the same rows, so a
 -- quote waits for them and reads what they left.
 -- Ways out: a back that stays set is taken back by its setter or ends by its time; a sprung duel ends as a cast one does.
 -- Masks: every read is of public facts (staff flags, bans, duels, settlement times, veils, Wards) and no owner, and is made for every back, so a quote's time says nothing of what is under one. A back that stays set
@@ -354,7 +354,7 @@ declare
   setters uuid[];
   on_board uuid;
   seen uuid[];
-  backed uuid[];
+  backed uuid[] := '{}';
 begin
   -- The live backs seen now, which decide step 2b. A back that appears after this is found at step 3 without its 2b rows held, and does not spring on this write.
   seen := array(select f.play from face_down f where f.post = quoting and f.ends_at > now()
@@ -367,8 +367,10 @@ begin
     perform 1 from acts a where a.id = quoting for share;
     select t.board into on_board from threads t where t.id = in_thread;
     -- The poster's row and that of every seen back's setter, in id order in one statement, whatever card a back holds: a sprung duel needs both characters' rows, and a cast takes both in id order, so taken after
-    -- the poster's alone they could deadlock. A set is only ever on its setter's own post, so the lock tells nobody anything new.
-    backed := array(select a.character from acts a where a.id = any (seen));
+    -- the poster's alone they could deadlock. The setter is the post's author. On a post under a live author veil the setter's row is left alone, since a quote that waited on it would time out who the author is; no
+    -- duel springs there, and any other back springs as it did without the row. The veil's play is held first, so an admin's end of it lands before this quote or after it, never between here and the spring.
+    perform 1 from acts a where a.id in (select v.play from post_veils_live v where v.post = quoting and v.veil = 'author') order by a.id for share;
+    if not author_veiled(quoting) then backed := array(select a.character from acts a where a.id = any (seen)); end if;
     perform 1 from characters c where c.id = any (backed || poster) order by c.id for no key update;
     perform 1 from boards b where b.id = on_board for no key update;
   end if;
