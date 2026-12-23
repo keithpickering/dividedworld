@@ -88,6 +88,28 @@ describe('the store: marks of one pile', () => {
     expect(store.showing()).toBe('first');
   });
 
+  test('an outer one that came into view first keeps its turn from one further in that is earlier in the document', () => {
+    const store = made();
+    const [inner, outer] = [0, 1].map(() => document.body.appendChild(document.createElement('div')));
+    store.register('inner', 'inner', inner!, at(0));
+    store.register('outer', 'outer', outer!, at(1));
+    store.setInView('outer', true); store.setInView('inner', true);
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('outer');
+  });
+
+  test('a mark offered again while its cue is waited for is out of view until it is seen again', () => {
+    const store = made();
+    mark(store, 'effect', at(0));
+    wait(CUE_DELAY_MS - 100);
+    store.register('effect', 'effect', document.body.appendChild(document.createElement('div')), at(0));
+    wait(CUE_DELAY_MS * 2);
+    expect(store.showing()).toBeNull();
+    store.setInView('effect', true);
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('effect');
+  });
+
   test('one under a cover never shows, and shows the delay after it is uncovered', () => {
     const store = made();
     mark(store, 'under', at(1, true));
@@ -173,9 +195,11 @@ const ORDER = ['hatch', 'telly', 'drape', 'smoke'];
 
 describe('a post wearing a pile', () => {
   let view: Viewport;
-  beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); view = stubViewport(); });
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  /* The clocks go on by themselves, and `soon` moves them on, so a wait costs no real time. */
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); view = stubViewport(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+  const soon = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   /** A post wearing `kinds`, played in that order, in view. */
   async function pile(kinds: readonly (typeof KEYS)[number][], ui: readonly CardUi[] = cards) {
     const fake = buildWorld(undefined, instance);
@@ -189,16 +213,20 @@ describe('a post wearing a pile', () => {
     renderIn(fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance, cards: ui, rowOrder: ORDER });
     const article = await screen.findByRole('article', { name: /^Post 2 /u });
     await waitFor(() => expect(view.watched().length).toBeGreaterThan(0));
-    await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    await soon(25);
     view.show();
     /** A play that arrives while the page is open. */
     const land = (kind: string) => act(async () => { fake.seed.cards(me, { [kind]: 1 }); expect((await fake.playCard(kind, mine, post, {}, '')).ok).toBe(true); });
     return { land, article };
   }
   const tip = (): string | null => document.querySelector('.kb-cue-words')?.textContent ?? null;
-  const shows = (key: string) => waitFor(() => expect(tip()).toBe(`Clear the ${key}!`), { timeout: CUE_DELAY_MS * 3 });
+  /** The next tip to come, within the delay and what the page takes to hear of it, is `key`'s. */
+  const shows = async (key: string) => {
+    for (let ms = 0; ms < CUE_DELAY_MS * 3 && tip() !== `Clear the ${key}!`; ms += 50) await soon(50);
+    expect(tip()).toBe(`Clear the ${key}!`);
+  };
   /** No tip at any moment for longer than the delay takes. */
-  const none = async (why: string) => { const end = Date.now() + CUE_DELAY_MS * 1.5; while (Date.now() < end) { expect(tip(), why).toBeNull(); await act(async () => { await new Promise((r) => setTimeout(r, 50)); }); } };
+  const none = async (why: string) => { for (let ms = 0; ms < CUE_DELAY_MS * 1.5; ms += 50) { expect(tip(), why).toBeNull(); await soon(50); } };
   const press = (name: string) => act(async () => { screen.getByText(name).click(); });
 
   test('the outermost cover\'s tip is first, then the next cover\'s once it is open, then the effect\'s, though they were played the other way about', async () => {
@@ -211,7 +239,7 @@ describe('a post wearing a pile', () => {
     await none('the drape is still shut');
     await press('open drape');
     await shows('wall');
-  }, 15_000);
+  });
 
   test('with the outer cover\'s tip closed by its ✕ nothing under it gets one, until it is open', async () => {
     await pile(['wall', 'drape', 'telly']);
@@ -220,7 +248,7 @@ describe('a post wearing a pile', () => {
     await none('the telly is still shut');
     await press('open telly');
     await shows('drape');
-  }, 15_000);
+  });
 
   test('a cover with no tip of its own holds the rest back all the same', async () => {
     const { cue: _cue, ...silent } = cards.find((c) => c.key === 'telly')!;
@@ -228,7 +256,7 @@ describe('a post wearing a pile', () => {
     await none('a shut cover with no tip is over it');
     await press('open telly');
     await shows('splat');
-  }, 15_000);
+  });
 
   test('a cover that is open is drawn no more: where its cue was not carried out (it opened by itself), its tip comes after the others', async () => {
     await pile(['splat', 'hatch']);
@@ -236,7 +264,7 @@ describe('a post wearing a pile', () => {
     await shows('splat');
     await press('do splat');
     await shows('hatch');
-  }, 15_000);
+  });
 
   test('a shut fold is outside a shut cover', async () => {
     await pile(['splat', 'telly', 'folder']);
@@ -245,7 +273,15 @@ describe('a post wearing a pile', () => {
     await none('the post is still folded');
     await press('the fold');
     await shows('telly');
-  }, 15_000);
+  });
+
+  test('opening a fold that is over nothing shut leaves its own tip up', async () => {
+    await pile(['splat', 'folder']);
+    await shows('folder');
+    await press('the fold');
+    await soon(CUE_DELAY_MS / 2);
+    expect(tip()).toBe('Clear the folder!');
+  });
 
   test('an open fold is behind a cover that is still shut, though its own tip was never closed or followed', async () => {
     await pile(['splat', 'telly', 'folder']);
@@ -254,7 +290,7 @@ describe('a post wearing a pile', () => {
     await shows('telly');
     await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
     await none('the telly is still shut');
-  }, 15_000);
+  });
 
   test('with no cover the tip is for the effect drawn on top, and one that is not due gives way to the next down', async () => {
     await pile(['smoke', 'splat', 'wall']);
@@ -263,7 +299,7 @@ describe('a post wearing a pile', () => {
     await shows('splat');
     await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
     await shows('wall');
-  }, 15_000);
+  });
 
   test('a tip that is up goes when a cover lands over its effect, and the cover\'s comes', async () => {
     const { land } = await pile(['splat']);
@@ -274,7 +310,7 @@ describe('a post wearing a pile', () => {
     await waitFor(() => expect(view.watched().length).toBeGreaterThan(0));
     view.show();
     await shows('telly');
-  }, 15_000);
+  });
 
   test('an Encore that shuts the covers again holds the rest back again', async () => {
     const { article } = await pile(['splat', 'telly']);
@@ -285,5 +321,5 @@ describe('a post wearing a pile', () => {
     await none('the effect is covered again, and the telly was learned');
     await press('open telly');
     await shows('splat');
-  }, 15_000);
+  });
 });

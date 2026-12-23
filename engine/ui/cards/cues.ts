@@ -75,7 +75,7 @@ export interface CueStore {
   due(card: string): boolean;
 }
 
-interface Mark { readonly card: string; readonly el: Element; place: CuePlace | undefined; since: number }
+interface Mark { readonly id: string; readonly card: string; readonly el: Element; place: CuePlace | undefined; since: number }
 
 export function createCueStore(handlers: CueHandlers): CueStore {
   const marks = new Map<string, Mark>();
@@ -94,7 +94,7 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   /* Followed before the page's read arrived, in order: written (or not) when `setMemory` brings account memory. */
   let pending: string[] = [];
   /* The candidates of the decision being made: each post's outermost eligible mark, by its pile (a mark with no place by itself). Kept, and filled again for each decision. */
-  const tops = new Map<string | Mark, string>();
+  const tops = new Map<string | Mark, Mark>();
   let current: string | null = null;
   /* No cue shows before this moment: the delay counted from when the last one stopped (or the tips reopened). */
   let notBefore = 0;
@@ -120,10 +120,9 @@ export function createCueStore(handlers: CueHandlers): CueStore {
       if (!eligible(id)) continue;
       const m = marks.get(id)!;
       const pile = m.place?.pile ?? m;
-      const held = tops.get(pile);
-      const top = held === undefined ? undefined : marks.get(held);
+      const top = tops.get(pile);
       /* Two of one pile both have a place: a mark with none is a pile of its own. */
-      if (top === undefined || m.place!.rank > top.place!.rank || (m.place!.rank === top.place!.rank && earlier(m, top))) tops.set(pile, id);
+      if (top === undefined || m.place!.rank > top.place!.rank || (m.place!.rank === top.place!.rank && earlier(m, top))) tops.set(pile, m);
     }
   };
 
@@ -139,21 +138,18 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     if (current !== null) return;
     let soonest = Infinity;
     findTops();
-    for (const id of tops.values()) soonest = Math.min(soonest, ready(marks.get(id)!));
+    for (const m of tops.values()) soonest = Math.min(soonest, ready(m));
     if (soonest === Infinity) return;
     timer = setTimeout(fire, soonest - Date.now());
   };
   const fire = () => {
     timer = undefined;
     const now = Date.now();
-    let best: string | undefined;
+    let top: Mark | undefined;
     findTops();
-    for (const id of tops.values()) {
-      const m = marks.get(id)!;
-      if (ready(m) > now) continue;
-      if (best === undefined || earlier(m, marks.get(best)!)) best = id;
-    }
-    if (best === undefined) { settle(); return; }
+    for (const m of tops.values()) if (ready(m) <= now && (top === undefined || earlier(m, top))) top = m;
+    if (top === undefined) { settle(); return; }
+    const best = top.id;
     current = best;
     /* The budget is spent before any listener runs: one that closes the cue at once does not undo the spend's order. A
        `shown` that itself ended the cue (the tips closing) has already woken the listeners with the stop. */
@@ -200,7 +196,7 @@ export function createCueStore(handlers: CueHandlers): CueStore {
         inView.delete(id);
         if (current === id) settle();
       }
-      const mark: Mark = { card, el, place, since: 0 };
+      const mark: Mark = { id, card, el, place, since: 0 };
       marks.set(id, mark);
       return () => {
         if (marks.get(id) !== mark) return;
