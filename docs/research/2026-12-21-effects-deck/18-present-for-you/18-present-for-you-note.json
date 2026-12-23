@@ -1,95 +1,170 @@
 {
- "openPress": 4.433333333333334,
+ "openPress": 4.933333333333334,
+ "splatAt": 13.983333333333333,
  "id": "18-present-for-you",
  "seed": "18-present-for-you",
- "frames": 489,
+ "frames": 1195,
  "fps": 60,
- "length": 8.15,
+ "length": 19.916666666666668,
  "peak": 0.7604,
- "wall": 131.5,
+ "wall": 228.9,
  "stills": [
   {
    "n": 1,
    "label": "start: the author's post",
-   "t": 0.6,
+   "t": 1.1,
    "file": ".runs/deck/stills/18-present-for-you-1.png"
   },
   {
    "n": 2,
    "label": "the box on the post",
-   "t": 2.133,
+   "t": 2.633,
    "file": ".runs/deck/stills/18-present-for-you-2.png"
   },
   {
    "n": 3,
    "label": "the question: OPEN IT?",
-   "t": 3.683,
+   "t": 4.183,
    "file": ".runs/deck/stills/18-present-for-you-3.png"
   },
   {
    "n": 4,
    "label": "the unwrap: the lid off, the confetti out",
-   "t": 5.317,
+   "t": 5.817,
    "file": ".runs/deck/stills/18-present-for-you-4.png"
   },
   {
    "n": 5,
    "label": "the gift: Feelin' Fab, and the line",
-   "t": 7.05,
+   "t": 7.55,
    "file": ".runs/deck/stills/18-present-for-you-5.png"
   },
   {
    "n": 6,
-   "label": "end: the gift on the post",
-   "t": 8.15,
+   "label": "the gift on the post",
+   "t": 8.35,
    "file": ".runs/deck/stills/18-present-for-you-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the second author's happy post",
+   "t": 9.35,
+   "file": ".runs/deck/stills/18-present-for-you-7.png"
+  },
+  {
+   "n": 8,
+   "label": "the second box on the post",
+   "t": 10.367,
+   "file": ".runs/deck/stills/18-present-for-you-8.png"
+  },
+  {
+   "n": 9,
+   "label": "the splat: the post is ruined",
+   "t": 18.917,
+   "file": ".runs/deck/stills/18-present-for-you-9.png"
+  },
+  {
+   "n": 10,
+   "label": "end: the splat stays",
+   "t": 19.917,
+   "file": ".runs/deck/stills/18-present-for-you-10.png"
   }
  ],
  "asserts": [
   {
-   "label": "Chadluminum's post stands with no present on it",
+   "label": "Spritey's post stands with no present on it",
    "ok": true,
-   "t": 0.6
+   "t": 1.1
   },
   {
    "label": "the present was left on the post (ok)",
    "ok": true,
-   "t": 0.6
+   "t": 1.1
   },
   {
    "label": "the box sits on the post, under its words",
    "ok": true,
-   "t": 2.133
+   "t": 2.633
   },
   {
    "label": "the author is asked before the box is opened",
    "ok": true,
-   "t": 3.683
+   "t": 4.183
   },
   {
    "label": "the lid is off the box",
    "ok": true,
-   "t": 4.767
+   "t": 5.267
   },
   {
    "label": "the card inside has risen out of the box (Feelin' Fab's face)",
    "ok": true,
-   "t": 7.05
+   "t": 7.55
   },
   {
    "label": "the line says what it was",
    "ok": true,
-   "t": 7.05
+   "t": 7.55
   },
   {
    "label": "the box has gone",
    "ok": true,
-   "t": 7.05
+   "t": 7.55
   },
   {
-   "label": "the unwrap is heard (RMS 0.0540 over the 2 s from the press, 0.0000 just before it)",
+   "label": "Johnny's post stands clear, with no box and no ink on it (18 words)",
    "ok": true,
-   "t": 8.15
+   "t": 9.35
+  },
+  {
+   "label": "a second present was left on the post (ok)",
+   "ok": true,
+   "t": 9.35
+  },
+  {
+   "label": "the second box sits on the post",
+   "ok": true,
+   "t": 10.367
+  },
+  {
+   "label": "the second author is asked too",
+   "ok": true,
+   "t": 11.067
+  },
+  {
+   "label": "the gift came out in smoke",
+   "ok": true,
+   "t": 13.983
+  },
+  {
+   "label": "the smoke has cleared off the splat",
+   "ok": true,
+   "t": 18.417
+  },
+  {
+   "label": "the second box has gone",
+   "ok": true,
+   "t": 18.917
+  },
+  {
+   "label": "out of it came a Whoops! by the giver, on the post (00000000-0000-4000-8000-0000000005aa)",
+   "ok": true,
+   "t": 18.917
+  },
+  {
+   "label": "the ink covers the words (95% of them under it)",
+   "ok": true,
+   "t": 18.917
+  },
+  {
+   "label": "the unwrap is heard (RMS 0.0539 over the 2 s from the press, 0.0000 just before it)",
+   "ok": true,
+   "t": 19.917
+  },
+  {
+   "label": "the 1 s from the splat's hit is not silent (RMS 0.1017)",
+   "ok": true,
+   "t": 19.917
   }
  ],
  "errors": []

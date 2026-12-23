@@ -381,3 +381,50 @@ describe('the appeal of a play\'s ban (0508)', () => {
     expect(await why(w.fake.fileAppeal(w.id.birch, ban!.ban, 'Me too.'))).toBe('that is not a punishment of this character');
   });
 });
+
+/* The effects a second card is asked about (`canApply`) hold a live duel from each of its sides, with its window's start, as `reach_effects` gives them (0511). */
+describe('another card cast on a side of a live duel', () => {
+  test('is told of the duel, with its starts, whichever side it lands on', async () => {
+    const seen: (readonly { readonly card: string; readonly act: string; readonly starts?: string }[])[] = [];
+    const peek = card('peek', 'Peek', { lasts: undefined, canApply: (_target: unknown, effects: (typeof seen)[number]) => { seen.push(effects); return { ok: true, value: undefined }; } });
+    const w = world([peek]);
+    w.fake.seed.cards(w.account.cedar, { 'face-off': 3, peek: 2 });
+    const duel = must(await w.cast('ash', 'birch'));
+    for (const side of ['ash', 'birch'] as const) {
+      seen.length = 0;
+      w.as('cedar');
+      must(await w.fake.playCard('peek', w.id.cedar, w.id[side], {}, '', 'character', w.post[side]));
+      expect(seen.at(-1)!.filter((e) => e.card === 'face-off').map((e) => [e.act, e.starts]), side).toEqual([[duel.id, new Date(w.opens).toISOString()]]);
+    }
+  });
+});
+
+/* The plays above a post at a moment name the author as their target, from either side of a duel, as `play_moment` and `spin_moment` answer (0516). */
+describe('the moment of a post by a side of a live duel', () => {
+  const aboveOf = (m: Awaited<ReturnType<Fake['playMoment']>>) => m!.above.map((p) => [p.play, p.reach, p.target, p.endsAt]);
+  const played = async (w: ReturnType<typeof world>, on: Side) => {
+    w.as('cedar');
+    return must(await w.fake.playCard('peek', w.id.cedar, w.id[on], {}, '', 'character', w.post[on])).id;
+  };
+  test('holds the duel on the caster\'s post and on the target\'s, and on nobody else\'s', async () => {
+    const w = world([card('peek', 'Peek', { lasts: undefined })]);
+    w.fake.seed.cards(w.account.cedar, { peek: 3 });
+    const duel = must(await w.cast('ash', 'birch'));
+    w.fake.clock.advance(1000);
+    for (const side of ['ash', 'birch'] as const) {
+      expect(aboveOf(await w.fake.playMoment(await played(w, side))), side).toEqual([[duel.id, 'character', w.id[side], new Date(w.closes).toISOString()]]);
+    }
+    expect(aboveOf(await w.fake.playMoment(await played(w, 'cedar')))).toEqual([]);
+  });
+  test('a spin from the caster\'s post keeps it too', async () => {
+    const w = world([card('peek', 'Peek', { lasts: undefined })]);
+    w.fake.seed.cards(w.account.cedar, { peek: 1 });
+    const duel = must(await w.cast('ash', 'birch'));
+    w.fake.clock.advance(1000);
+    w.as('cedar');
+    const pressed = await played(w, 'ash');
+    w.fake.clock.advance(1000);
+    const spun = must(await w.fake.spin(pressed, w.id.cedar, 'About that', 'body', undefined, w.post.ash));
+    expect(aboveOf(await w.fake.spinMoment(spun.act.id))).toEqual([[duel.id, 'character', w.id.ash, new Date(w.closes).toISOString()]]);
+  });
+});

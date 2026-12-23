@@ -8,7 +8,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { LoadedThread } from '../loaded.tsx';
-import { AppealForm, ReportForm } from './Forms.tsx';
+import { AppealForm, banAppealTerms, ReportForm } from './Forms.tsx';
+import { dayAndTime } from '../characters/format.ts';
 import { landsOn, ok } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
@@ -578,5 +579,17 @@ describe('Spin thread on a form\'s answer', () => {
     await userEvent.click(within(spin).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(document.body).not.toHaveFocus());
     expect(screen.queryByRole('form', { name: /The Clerk's ruling/u })).toBeNull();
+  });
+});
+
+/* A duel's ban broke no rule and filled no warn bar (the Loser Leaves Town plan, Task 10), so its appeal form names neither. */
+describe('the appeal form of a duel\'s ban', () => {
+  test('says the ban\'s length, its end and the Boss\'s terms, and names no rule', async () => {
+    const w = world();
+    const until = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    renderIn(w.fake, <AppealForm infraction="ban1" visit={undefined} nameOf={() => ''} ban={{ ban: 'ban1', character: w.pipe, until, days: 3, rule: null }} />, { path: `/t/${w.thread}` });
+    const form = await screen.findByRole('form', { name: 'Appeal' });
+    expect(form).toHaveTextContent(`The punishment: a ban of 3 days. It ends by itself ${dayAndTime(until)}.${banAppealTerms(3)}`);
+    expect(form).not.toHaveTextContent(/warn|rule/iu);
   });
 });

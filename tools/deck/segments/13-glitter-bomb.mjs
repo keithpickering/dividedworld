@@ -1,29 +1,30 @@
 /**
- * Glitter Bomb (segment 13): another player bombs D-Guy's mask, and the page is D-Guy's own. The burst goes off on D-Guy's post, the pointer sweeps
- * through it and carries glitter off down the page over D-Guy's next post, where it bursts again. The posts above are other characters' and take none.
+ * Glitter Bomb (segment 13): Reply Guy bombs Spritey's mask from Spritey's first post, on Reply Guy's own screen. The thread is Spritey's two posts and nothing
+ * else. It opens at its top with both posts' words readable and no glitter; the burst goes off on the first, the pointer sweeps through it and carries
+ * glitter off down the page over the second, where it bursts again.
  *
- * The two posts written for the deck can only stand at the thread's end, so the other characters' posts stand above them, not between them.
- * `deck.play` casts on a post only, so this take casts on the character through the backend's own play (the same path, `reach: 'character'`).
+ * `deck.play` casts on a post or a thread, so this take casts on the character through the backend's own play (the same path, `reach: 'character'`).
  */
 import { glide } from '../../hype/pointer.mjs';
-import { endTake, gesture, landed, postOf, writePost } from '../take.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
-export const posts = ['glitter-own-1', 'glitter-own-2', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000d'];
+export const posts = ['00000000-0000-4000-a000-00000000002e', '00000000-0000-4000-a000-00000000002f'];
+/* The posts' thread, so the stage opens on it. */
+export const stage = { view: 'thread:10' };
 
 export async function take(deck) {
   const { cam } = deck;
   const F = deck.fps;
   const ev = (src) => cam.evaluate(src);
 
-  await writePost(deck, { seat: 'tweener', key: 'glitter-own-1', body: 'For the record, the machine is fine. You people are the ones humming.' });
-  await writePost(deck, { seat: 'tweener', key: 'glitter-own-2', body: 'Also I did not unplug it. Whoever keeps saying that can stop.' });
-  const [one, two, b, d] = [await postOf(deck, 'glitter-own-1'), await postOf(deck, 'glitter-own-2'), await postOf(deck, '00000000-0000-4000-8000-00000000000b'), await postOf(deck, '00000000-0000-4000-8000-00000000000d')];
+  const [one, two] = [await postOf(deck, posts[0]), await postOf(deck, posts[1])];
   const post = (at) => `document.getElementById('post-${at.seq}')`;
-  await cam.until(`Boolean(${post(one)} && ${post(two)}) && [...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "D-Guy's two posts on the page" });
+  await cam.until(`Boolean(${post(one)} && ${post(two)}) && [...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "Spritey's two posts on the page" });
   const topOf = (at, y) => ev(`document.scrollingElement.scrollTop + ${post(at)}.getBoundingClientRect().top - ${y}`);
   const scroll = (y) => ev(`(() => { document.scrollingElement.scrollTop = ${y}; })()`);
-  const above = await topOf(d, 120), first = await topOf(one, 150), second = await topOf(two, 110);
-  await scroll(above);
+  /* The first post near the top leaves the second's words over the HUD; the second's own top is where the drag ends. */
+  const [first, second] = [await topOf(one, 60), await topOf(two, 110)];
+  await scrollToPost(deck, posts[0], 60);
 
   const hosts = (at) => `${post(at)}.querySelectorAll('.dw-glitter').length`;
   const flying = (at) => `[...${post(at)}.querySelectorAll('canvas.dw-glitter-over')].some((c) => c.width > 0)`;
@@ -34,17 +35,15 @@ export async function take(deck) {
   await gesture(deck);
   let p = { x: cam.css.width + 30, y: 420 };
   await cam.move(p.x, p.y);
-  await deck.run(0.5);
-  deck.still("start: another character's post, above D-Guy's");
-  /* Down from the last of the others' posts to D-Guy's first. */
-  await deck.run(0.9, async (t) => { const u = Math.min(1, (t + 1 / F) / 0.9); await scroll(above + (first - above) * u * u * (3 - 2 * u)); });
-  await deck.run(0.3);
-  await deck.check("D-Guy's two posts stand with no glitter yet", `${hosts(one)} === 0 && ${hosts(two)} === 0`);
-  deck.still("D-Guy's post, no glitter yet");
+  await deck.run(1.6);
+  const readable = (at) => `((r) => r !== undefined && r.top > 0 && r.bottom < document.querySelector('section[aria-label="Game HUD"]').getBoundingClientRect().top)(${post(at)}.querySelector('[data-kb-words-box]')?.getBoundingClientRect())`;
+  await deck.check("both posts' words are readable above the HUD", `${readable(one)} && ${readable(two)}`);
+  await deck.check('neither post has glitter yet', `${hosts(one)} === 0 && ${hosts(two)} === 0`);
+  deck.still("start: Spritey's two posts, no glitter yet");
 
-  /* The bomb: Snuckles casts it on D-Guy, from D-Guy's post. */
+  /* The bomb: Reply Guy casts it on Spritey, from the first post. */
   const said = await ev(`(async () => {
-    const d = window.__kbDeck, fake = d.fake, s = d.seats.snuckles;
+    const d = window.__kbDeck, fake = d.fake, s = d.seatOf('tweener');
     const [act] = await fake.acts(d.threads[${one.thread}], ${one.seq}, ${one.seq});
     fake.signInAs(s.account);
     try {
@@ -52,20 +51,19 @@ export async function take(deck) {
       fake.seed.wallet(s.account, 500);
       const r = await fake.playCard('glitter-bomb', s.character, act.character, {}, '', 'character', act.id);
       return r.ok ? 'ok' : r.error;
-    } finally { fake.signInAs(d.seats.tweener.account); }
+    } finally { d.signBack(); }
   })()`);
-  deck.assert(`the Glitter Bomb was played on D-Guy (${said})`, said === 'ok');
-  await landed(deck, 'glitter-own-1', { label: 'glitter-bomb' });
+  deck.assert(`the Glitter Bomb was played on Spritey (${said})`, said === 'ok');
+  await landed(deck, posts[0], { label: 'glitter-bomb' });
 
   let burst = false;
   for (let i = 0; i < 3 * F && !burst; i++) { await deck.frame(); burst = await ev(flying(one)); }
-  deck.assert("the burst is in the air over D-Guy's first post", burst);
+  deck.assert("the burst is in the air over Spritey's first post", burst);
   await deck.run(0.25);
   deck.still('the burst');
   await deck.run(1.0);
-  await deck.check("both of D-Guy's posts glitter", `${hosts(one)} > 0 && ${hosts(two)} > 0`);
-  await deck.check("the other characters' posts above take none", `${hosts(b)} === 0 && ${hosts(d)} === 0`);
-  await deck.check("D-Guy's first post is covered in settled glitter", painted(one));
+  await deck.check("both of Spritey's posts glitter", `${hosts(one)} > 0 && ${hosts(two)} > 0`);
+  await deck.check("Spritey's first post is covered in settled glitter", painted(one));
 
   /* The drag: in from the right, back and forth through the glitter, the page following the hand down to the next post. */
   let seed = 130;
@@ -79,8 +77,10 @@ export async function take(deck) {
   await to(640, 450, 0.45);
   await deck.check('the pointer carries glitter off the post', carrying);
   deck.still('the drag: glitter riding the pointer');
+  await deck.check('nothing is in the air over the second post yet', `!(${flying(two)})`);
+  let again = false;
   {
-    /* The hand keeps sweeping down while the page rolls up to D-Guy's next post. */
+    /* The hand keeps sweeping down while the page rolls up to the second post. */
     const paths = [[1080, 380], [560, 450], [1040, 500]].map(([x, y], i, all) => { const from = i === 0 ? p : { x: all[i - 1][0], y: all[i - 1][1] }; return glide(from, { x, y }, 0.5, { seed: 150 + i, settle: false }); });
     await deck.run(1.5, async (t) => {
       const k = Math.min(2, Math.floor(t / 0.5));
@@ -88,13 +88,15 @@ export async function take(deck) {
       await scroll(first + (second - first) * e);
       p = paths[k].at(t - k * 0.5 + 1 / F);
       await cam.move(p.x, p.y);
+      again ||= await ev(flying(two));
     });
+    deck.assert('it bursts again over the second post as the page reaches it', again);
     await deck.check('the drawn pointer swept down with the page', `(() => { const m = /translate\\((-?[\\d.]+)px,\\s*(-?[\\d.]+)px\\)/.exec(document.getElementById('kb-hype-pointer')?.style.transform ?? ''); return m !== null && Math.hypot(Number(m[1]) - ${p.x}, Number(m[2]) - ${p.y}) < 4; })()`);
   }
   await to(620, 260, 0.5);
   await to(1120, 330, 0.45);
-  await deck.check("D-Guy's second post is covered in settled glitter", painted(two));
-  deck.still("the drag over D-Guy's next post");
+  await deck.check("Spritey's second post is covered in settled glitter", painted(two));
+  deck.still("the drag over the second post");
   await to(560, 420, 0.45);
   await to(900, 590, 0.7, true);
   await endTake(deck, 0.9);

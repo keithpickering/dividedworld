@@ -155,16 +155,17 @@
   {
     "id": "07-whodunnit",
     "card": "whodunnit",
+    "world": "snapshot",
     "look": "house",
     "mode": "light",
     "play": false,
-    "seat": "snuckles",
+    "seat": "wholesome",
     "examples": [
       "stand-in"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000039",
         "real": true
       }
     ],
@@ -173,6 +174,7 @@
   {
     "id": "08-tune-it-out",
     "card": "tune-it-out",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "accountant",
@@ -183,7 +185,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-00000000000a",
         "real": true
       }
     ],
@@ -192,6 +194,7 @@
   {
     "id": "09-laugh-track",
     "card": "laugh-track",
+    "world": "snapshot",
     "look": "fan-site",
     "play": true,
     "seat": "tweener",
@@ -200,21 +203,27 @@
       "cheer",
       "boo"
     ],
+    "looks": {
+      "boo": {
+        "look": "hot-rod"
+      }
+    },
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000025",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-000000000028",
         "real": true
       }
     ],
-    "beats": "Cues picked; the pointer finds them for a laugh, a cheer and a boo"
+    "beats": "Cues picked; the pointer finds them for a cheer, a laugh and a boo"
   },
   {
     "id": "10-below-the-fold",
     "card": "below-the-fold",
+    "world": "snapshot",
     "look": "blue-steel",
     "play": false,
     "seat": "wholesome",
@@ -225,7 +234,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-00000000002c",
         "real": true
       }
     ],
@@ -234,6 +243,7 @@
   {
     "id": "11-hot-box",
     "card": "hot-box",
+    "world": "snapshot",
     "look": "midnight",
     "play": true,
     "seat": "roboto",
@@ -243,7 +253,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-000000000020",
         "real": true
       }
     ],
@@ -252,16 +262,17 @@
   {
     "id": "12-blind-study",
     "card": "blind-study",
+    "world": "snapshot",
     "look": "house",
     "mode": "dark",
     "play": false,
-    "seat": "snuckles",
+    "seat": "accountant",
     "examples": [
       "totals-withheld"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000001d",
         "real": true
       }
     ],
@@ -270,6 +281,7 @@
   {
     "id": "13-glitter-bomb",
     "card": "glitter-bomb",
+    "world": "snapshot",
     "look": "hot-rod",
     "play": false,
     "seat": "tweener",
@@ -279,29 +291,20 @@
     ],
     "posts": [
       {
-        "post": "glitter-own-1",
-        "real": false,
-        "author": "tweener"
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-00000000002e",
         "real": true
       },
       {
-        "post": "glitter-own-2",
-        "real": false,
-        "author": "tweener"
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-00000000002f",
         "real": true
       }
     ],
-    "beats": "The burst; the pointer drags glitter down the page past the character's other posts. The bombed character is the seat: its two posts, written for the deck, stand one after the other at the thread's foot, since a post written live goes at the end, and the glitter is dragged from the first down over the second. The real posts above them are other characters', and carry no glitter."
+    "beats": "Reply Guy casts it on Spritey from the first of its two posts, which is the whole thread. The burst goes off on that post, and the pointer drags glitter down over the second, where it bursts again."
   },
   {
     "id": "14-this",
     "card": "this",
+    "world": "snapshot",
     "look": "house",
     "mode": "light",
     "play": true,
@@ -313,15 +316,16 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000031",
         "real": true
       }
     ],
-    "beats": "Phrase and words picked; the highlighter swipe and the note, three on one post"
+    "beats": "Phrase and words picked through the play form; the highlighter swipe and the note, then two more players' THISes, three on one post, and the post on the screen of a reader who cast none (Hotel Mario's)."
   },
   {
     "id": "15-adflock",
     "card": "adflock",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "accountant",
@@ -334,11 +338,11 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000012",
         "real": true
       }
     ],
-    "beats": "Ads arrive with their popup sounds, close, dodge and spawn more; one is dragged by its title bar; the reader presses the Wiggler's segments red until he gets mad."
+    "beats": "Over the Wiggler sheet: ads arrive with their popup sounds, open another when pressed, close, dodge and spawn more; the Wiggler's ad is the one toy; it is dragged by its title bar, and its segments are pressed red until he gets mad and breaks out."
   },
   {
     "id": "16-time-machine",
@@ -361,6 +365,7 @@
   {
     "id": "17-console-slog",
     "card": "console-slog",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "roboto",
@@ -369,33 +374,39 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-000000000019",
         "real": true
       }
     ],
-    "beats": "Keys mashed until the post is typed out"
+    "beats": "The post typed out one slow key at a time, then faster; a tired stop loses the rhythm, and keys are mashed to the end"
   },
   {
     "id": "18-present-for-you",
     "card": "present-for-you",
+    "world": "snapshot",
     "look": "fan-site",
     "play": false,
     "seat": "wholesome",
     "examples": [
-      "unwrap"
+      "unwrap",
+      "splat"
     ],
+    "looks": {
+      "splat": {
+        "look": "hot-rod"
+      }
+    },
     "posts": [
       {
-        "post": "present-own-1",
-        "real": false,
-        "author": "wholesome"
+        "post": "00000000-0000-4000-a000-00000000002f",
+        "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000000f",
         "real": true
       }
     ],
-    "beats": "From the author's seat: the unwrap"
+    "beats": "From the author's seat: a box left on the post, the question, the unwrap and the gift; then the same on another author's post, where the box holds a Whoops! that ruins it"
   },
   {
     "id": "19-you-were-saying",
@@ -404,23 +415,23 @@
     "mode": "dark",
     "play": false,
     "seat": "tweener",
+    "world": "snapshot",
     "examples": [
-      "short-tail-long-post",
-      "long-tail-short-post",
+      "real-tail-long-post",
+      "real-tail-short-post",
       "three-chained"
     ],
     "posts": [
       {
-        "post": "saying-own-1",
-        "real": false,
-        "author": "tweener"
+        "post": "00000000-0000-4000-a000-000000000012",
+        "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-000000000013",
         "real": true
       }
     ],
-    "beats": "Three examples: a short tail on a long post; a long tail on a short post; three chained. The author erases one with a hold"
+    "beats": "Three examples: the card's real words on a long post; its real words on a short post; three chained. The author erases the first with a hold"
   },
   {
     "id": "20-heads-will-roll",
@@ -428,13 +439,14 @@
     "look": "midnight",
     "play": false,
     "seat": "accountant",
+    "world": "snapshot",
     "examples": [
       "orbit",
       "caught"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-000000000036",
         "real": true
       }
     ],
@@ -446,14 +458,15 @@
     "look": "house",
     "mode": "light",
     "play": false,
-    "seat": "snuckles",
+    "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "carousel",
       "three-plays"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000027",
         "real": true
       }
     ],
@@ -465,17 +478,19 @@
     "look": "hot-rod",
     "play": false,
     "seat": "roboto",
+    "world": "snapshot",
     "examples": [
       "wall",
-      "scrub-patch"
+      "scrub-patch",
+      "drawn-over-again"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000002a",
         "real": true
       }
     ],
-    "beats": "The wall under a post; a reader scrubs a patch clear"
+    "beats": "The card lands with its first drawing, and others go up one at a time until the wall is full; a reader scrubs the words clear, and another player draws over them straight away"
   },
   {
     "id": "23-its-curtains",
@@ -483,6 +498,7 @@
     "look": "fan-site",
     "play": true,
     "seat": "wholesome",
+    "world": "snapshot",
     "examples": [
       "fabric",
       "drumroll",
@@ -491,7 +507,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000034",
         "real": true
       }
     ],
@@ -504,6 +520,7 @@
     "mode": "dark",
     "play": true,
     "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "sentence",
       "takeover",
@@ -511,11 +528,11 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000c",
+        "post": "00000000-0000-4000-a000-00000000003b",
         "real": true
       }
     ],
-    "beats": "Played with the card's own sentence; the reader is pulled into the takeover and breaks free with a hard scroll"
+    "beats": "Played with the card's own sentence; the reader is pulled into the takeover, hauls at the scroll while the bar slips back between pushes, and breaks free with the hardest"
   },
   {
     "id": "pile-up",
