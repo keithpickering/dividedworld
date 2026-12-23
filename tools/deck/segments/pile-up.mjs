@@ -450,9 +450,6 @@ export async function take(deck) {
   deck.assert('no debut band is drawn in the thread', !(await ev(`document.querySelector('[data-kb-debut]') !== null`)));
 
   for (const [key, name] of Object.entries(ADDED)) await ev(`(() => { window.__kbDeck.addSeat(${JSON.stringify(key)}, ${JSON.stringify(name)}); })()`);
-  /* The take the owner approved seated an eighth player, whose account and character spent two ids. Whoops!'s splat is drawn from its play's id, so the
-     two are spent here still and the splat is the approved one (#2486). */
-  await deck.spare(2);
   /* Each caster holds their card and the two after it on the sheet. */
   const cards = deck.entry.cards;
   for (const [i, card] of cards.entries()) await ready(CASTERS[card], { [card]: 1, [cards[(i + 1) % cards.length]]: 1, [cards[(i + 2) % cards.length]]: 2 }, 500);
