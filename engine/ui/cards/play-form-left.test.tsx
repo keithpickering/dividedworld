@@ -1,6 +1,6 @@
 /**
  * A play form left (Esc, or its close button) while its play's answer is still out (issue #2551): whatever that answer is, a form opened after it stays open with what the player typed, and its
- * card stays armed. The play that was left still says it went through, is on its target and has moved the wallet. The page is the real Frame; the cards are the engine's own test cards.
+ * card stays armed. A left play that landed is still on its target, paid for and out of the hand, and is said unless a trap caught it. The page is the real Frame; the cards are the engine's own test cards.
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
