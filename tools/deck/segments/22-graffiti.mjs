@@ -173,17 +173,19 @@ export async function take(deck) {
   await goTo(first, 0.7, 7);
   await cam.press();
   await deck.frame();
-  /* Calm, then hard, then tiring. */
-  const legs = [[1.0, 0.35, 11], [2.6, 0.85, 12], [1.2, 0.3, 13]];
+  /* Calm, then hard, then the scrawl's two ends, which a hand rubbing across leaves: the foam over the words has popped by the time they are done. */
+  const tip = (x, y) => ({ x: area.x + area.w / 2 + x * box.px.em, y: area.y + area.h / 2 + y * box.px.em });
+  /** @type {[number, number, number, { x: number, y: number }?][]} */
+  const legs = [[0.9, 0.35, 11], [2.4, 0.85, 12], [0.6, 0.4, 13, tip(-30.4, -8.9)], [0.7, 0.4, 14, tip(-13.0, -8.0)]];
   let sweep = 0;
-  for (const [seconds, energy, seed] of legs) {
+  for (const [seconds, energy, seed, end] of legs) {
     const hand = buzz({ box: patch, seed, from: at, energy });
     await deck.run(seconds, async () => {
       await unlabelWhenDue();
       /* The hand is shown the patch a row at a time, down and back up, so no part of it is left. */
       sweep += 1 / deck.fps;
       const u = (sweep * 0.75) % 2, row = u < 1 ? u : 2 - u;
-      hand.seek({ x: patch.x + patch.w * (0.5 + 0.46 * Math.sin(sweep * 9)), y: patch.y + patch.h * (0.08 + 0.84 * row) });
+      hand.seek(end ? { x: end.x + 26 * Math.sin(sweep * 16), y: end.y + 12 * Math.cos(sweep * 11) } : { x: patch.x + patch.w * (0.5 + 0.46 * Math.sin(sweep * 9)), y: patch.y + patch.h * (0.08 + 0.84 * row) });
       const p = hand.step(1 / deck.fps);
       at = { x: Math.max(patch.x - 20, Math.min(patch.x + patch.w + 20, p.x)), y: Math.max(area.y + 6, Math.min(area.y + area.h - 6, p.y)) };
       await cam.move(at.x, at.y);
@@ -194,10 +196,10 @@ export async function take(deck) {
   await deck.frame();
   await goTo({ x: patch.x + patch.w + 260, y: area.y + area.h + 90 }, 0.5, 17);
   /* The line of words itself, where the reader reads it: the share of it under paint. */
-  const words = await cam.evaluate(`(() => { const range = document.createRange(); range.selectNodeContents(${post}.querySelector('.kb-bbcode')); const r = [...range.getClientRects()].filter((q) => q.width > 20)[0]; return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
+  const words = await cam.evaluate(`(() => { const walk = document.createTreeWalker(${post}.querySelector('[data-kb-content-area]'), NodeFilter.SHOW_TEXT); let text = walk.nextNode(); while (text && !text.textContent.includes('I forgot what it was')) text = walk.nextNode(); const range = document.createRange(); range.selectNode(text); const r = range.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
   deck.note.words = words;
   const onWords = `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'), k = c.width / c.getBoundingClientRect().width; return ${INK(words.x, words.y, words.x + words.w, words.y + words.h)} / (${words.w} * ${words.h} * k * k); })()`;
-  await deck.run(1.1);
+  await deck.run(1.4);
   const paintedAfter = await cam.evaluate(inPatch), bare = await cam.evaluate(onWords);
   deck.assert(`the patch is clear (${paintedAfter} of ${paintedBefore} px left)`, paintedAfter < paintedBefore * 0.02);
   deck.assert(`the words are clear before the new drawing (${(bare * 100).toFixed(1)}% under paint)`, bare < 0.01);
