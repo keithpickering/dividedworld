@@ -559,6 +559,26 @@ describe('Console Slog, with the forms the cards around it lend', () => {
     expect(rows[5]!.slice(0, 3).trim()).toBe('');
   });
 
+  /* A post opened from a fold is first measured while the fold swings its row (thread/fold.tsx), and what lies lower in the row is drawn narrower and flatter: the probes and what they are held against are read with the row laid flat (#2438). */
+  test('in a row a fold is turning, the terminal wraps, and an image counts its rows, as in a row at rest', () => {
+    measured(30, 3);
+    const flat = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const r = flat.call(this);
+      if (document.body.style.transform === 'none') return r;
+      const probe = /^M/u.test(this.textContent ?? '');
+      return { ...r, width: r.width * (probe ? 0.7 : 0.9), height: r.height * (probe ? 0.02 : 0.05) };
+    });
+    document.body.setAttribute('data-kb-post-row', '');
+    document.body.style.transform = 'rotateX(-87deg)';
+    try {
+      mount({ body: 'one\n[img]https://e.test/p.png[/img]two\nthree', sparkle: { glyphs: '*', density: 1, seed: 5, still: true } });
+      const rows = document.querySelector('[data-kb-slog-sparkle]')!.textContent!.split('\n');
+      expect(Math.max(...rows.map((r) => r.length)), 'the terminal is 30 columns').toBe(30);
+      expect(rows, 'one, [IMG] p.png, three rows of picture, two, three').toHaveLength(7);
+    } finally { document.body.removeAttribute('data-kb-post-row'); document.body.style.transform = ''; }
+  });
+
   test('a rewound post types the rewound words, forms and all', () => {
     mount({ rewound: 'older words', runs: [run(0, 5, { before: '>' })] });
     mash(3);

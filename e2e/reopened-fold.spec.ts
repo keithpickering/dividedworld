@@ -104,6 +104,22 @@ test.describe('a fold shut and reopened over', () => {
     });
   }
 
+  test('Console Slog: its words wrap as with no fold, once the fold is first opened and once it is opened again (#2438)', async ({ page }) => {
+    const high = () => page.locator('.dw-slog-out').first().evaluate((el: HTMLElement) => el.offsetHeight);
+    await openPost(page, { card: 'console-slog' }, false, '.dw-slog-out');
+    await settled(page, { loops: true });
+    const bare = await high();
+    expect(bare).toBeGreaterThan(100);
+    await openPost(page, { card: 'console-slog' }, true, '.kb-fold-toggle');
+    await bar(page).click();
+    await settled(page, { loops: true });
+    await expect.poll(high).toBe(bare);
+    await bar(page).click();
+    await expect(post(page).locator('[data-kb-post-row]').first()).toBeHidden();
+    await reopened(page);
+    await expect.poll(high).toBe(bare);
+  });
+
   test("Laugh Track: a cue's glow is what its place on the screen says, before the pointer moves (#2438)", async ({ page }) => {
     const near = () => post(page).evaluate((el) => [...el.querySelectorAll<HTMLElement>('.dw-lt-cue')].map((p) => Number(p.style.getPropertyValue('--dw-lt-near') || 0)));
     await openPost(page, { card: 'laugh-track', config: { cues: [{ phrase: 'the default settings', sound: 'laugh' }, { phrase: 'drawn the tiles', sound: 'boo' }], seed: 7 } }, true, '.kb-fold-toggle');
