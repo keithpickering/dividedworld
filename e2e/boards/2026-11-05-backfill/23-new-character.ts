@@ -62,7 +62,7 @@ const manifest: BoardManifest = {
     at('jabroni', 'text', 'Jabroni', { within: 'classes', box: 'none', type: false }),
     at('technician', 'text', 'Technician', { within: 'classes', box: 'none', type: false }),
     at('lurker', 'text', 'Lurker', { within: 'classes', box: 'none', type: false }),
-    at('face-hurt', 'text', 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', { buildName: 'Hurt by bored reactions, and by stealing a non-Salty post\'s thunder.', within: 'classes', box: 'none', type: false }),
+    at('face-hurt', 'text', 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', { buildName: 'Hurt by Groan, and by stealing a non-Salty post\'s thunder.', within: 'classes', box: 'none', type: false }),
     at('note', 'text', 'Only you will know its class, unless you choose to reveal it.', { buildName: 'No other player will know its class, unless you choose to reveal it.', type: false, origin: 'classes', originEdge: 'bottom', buildShift: { y: 0 } }),
 
     at('foot-line', 'text', 'Waiting Wanda is on the board as soon as you make it, and The System announces it. Its class stays yours alone.', { buildName: 'Waiting Wanda is on the board as soon as you make it. Nobody is told, and its first post is its entrance. Its class stays hidden from every other player.', box: 'none' }),
@@ -163,7 +163,7 @@ const phoneDrawn: BoardManifest = withMoves({
   landmarks: [
     { id: 'class-label', role: 'text', name: 'CLASS', type: false, box: 'none' },
     held('class-label', 'count', 'text', '1 OF 5', { x: -20 }, { buildName: '1–1 of 6' }),
-    { id: 'face-hurt', role: 'text', name: 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', buildName: 'Hurt by bored reactions, and by stealing a non-Salty post\'s thunder.', type: false, box: 'none' },
+    { id: 'face-hurt', role: 'text', name: 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', buildName: 'Hurt by Groan, and by stealing a non-Salty post\'s thunder.', type: false, box: 'none' },
     { id: 'row', role: 'text', name: 'Hurt by bored reactions, and by a card that outdraws the post it was played on.', buildRole: 'group', buildName: 'Class', type: false, box: 'none' },
     held('class-label', 'note', 'text', 'Only you will know its class, unless you choose to reveal it.', { x: 20, y: -20 }, { buildName: 'No other player will know its class, unless you choose to reveal it.', origin: 'row', originEdge: 'bottom' }),
   ],

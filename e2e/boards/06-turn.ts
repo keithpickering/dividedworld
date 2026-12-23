@@ -118,7 +118,7 @@ const manifest: BoardManifest = {
     {
       id: 'face-words', role: 'text',
       name: 'Earns from hype on its posts and cards, and from Sweet cards it plays on others\' posts that then draw hype.',
-      buildName: 'The crowd\'s favorite. Earns from excited, positive reactions, and from the cheers a post draws after its Sweet card lands there.',
+      buildName: 'The crowd\'s favorite. Earns from Hype, and from boosting other players\' posts with a Sweet card.',
       within: 'classes', box: 'none',
     },
 
