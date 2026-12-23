@@ -192,17 +192,23 @@ begin
   insert into rx_busy values (p, w);
 end $$;
 analyze acts, play_post, surfaces, effect_state, card_kinds, card_texts;
+-- The rows read of the tables the extras come from: the tables' own scans and every index entry returned. extras_ids turns sequential scans off, so an unkeyed read walks a whole index and only this count sees it.
+create function pg_temp.rows_read() returns bigint language sql as $$
+  with t as (select unnest(array['acts', 'play_post', 'rewind_pictures', 'rewind_layers', 'effect_state', 'surfaces', 'card_texts']::regclass[]) as rel)
+  select (select sum(pg_stat_get_xact_tuples_returned(t.rel)) from t)::bigint
+       + (select sum(pg_stat_get_xact_tuples_returned(i.indexrelid)) from pg_index i join t on t.rel = i.indrelid)::bigint
+$$;
 do $$
 declare
   p uuid := (select b.p from rx_busy b); w uuid := (select b.w from rx_busy b); seen bigint; rw uuid; got jsonb; kept jsonb;
-  scans text := 'select coalesce(seq_scan, 0) from pg_stat_xact_user_tables where relname = ''acts''';
 begin
   rw := pg_temp.rewind(p, clock_timestamp());
   select l.past into kept from rewind_layers l where l.play = rw and l.layer = w;
   perform pg_temp.expect(jsonb_array_length(kept -> 'acts') = 348, format('the fixture''s picture holds 48 draws and 300 washes: %s', jsonb_array_length(kept -> 'acts')));
-  execute scans into seen;
+  seen := pg_temp.rows_read();
   perform count(*) from extras_ids(array[p]);
-  perform pg_temp.expect((select coalesce(seq_scan, 0) from pg_stat_xact_user_tables where relname = 'acts') = seen, 'extras_ids scanned acts sequentially');
+  seen := pg_temp.rows_read() - seen;
+  perform pg_temp.expect(seen between 1 and 60, format('extras_ids should read a rewound post by key: %s rows and index entries read', seen));
   got := pg_temp.ex(p);
   perform pg_temp.expect((pg_temp.item(got, w) ->> 'covered')::double precision = 4500::double precision / 10000, format('the busy wall''s covered: %s', pg_temp.item(got, w)));
   perform pg_temp.expect(length(got::text) < 5000, format('a busy wall''s answer holds its count and no strokes: %s characters', length(got::text)));
