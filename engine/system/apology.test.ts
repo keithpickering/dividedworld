@@ -75,3 +75,8 @@ test('a long apology is cut at a word with an ellipsis, and the prompt says once
   const short = apologyPrompt(testSystem, persona, 'mod', 'x', 'I am sorry.', 80);
   assert.equal((short.system + short.message).split(EXCERPT_WORDS).length - 1, 1, 'an apology is always an excerpt shown');
 });
+
+test('an apology\'s ruling is the same with or without an announcing', () => {
+  const voiced: Persona = { ...persona, announcing: 'Shout it.' };
+  assert.deepEqual(apologyPrompt(testSystem, voiced, 'mod', 'Ann was made Pariah on Games.', 'Sorry.', 80), apologyPrompt(testSystem, persona, 'mod', 'Ann was made Pariah on Games.', 'Sorry.', 80));
+});

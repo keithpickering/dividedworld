@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, offeredReactions, serverContentProblems, settingsProblems, withOverrides } from './instance.ts';
+import { ANNOUNCING_MOST } from '../system/prompt.ts';
 import type { Instance, Persona, Settings, SystemContent } from './types.ts';
 import { PHASE_CAPS } from '../system/phases.ts';
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
@@ -2587,4 +2588,12 @@ test('adoption lines are two lines, each on one line of 1 to 280 characters', ()
   for (const bad of [undefined, 5, '   ', 'a\rb', 'a\u2028b', 'z'.repeat(281)]) {
     assert.match(assigned({ adoptionLines: { ...lines, nobody: bad } }), /system\.adoptionLines\.nobody/, JSON.stringify(bad));
   }
+});
+
+test('a roster persona\'s announcing is text of at most ANNOUNCING_MOST characters that is not blank', () => {
+  const problems = (announcing: unknown) => instanceProblems({ ...good, system: { ...good.system, roster: [{ ...boss, announcing } as never, bot] } }).filter((p) => p.includes('announcing'));
+  assert.deepEqual(problems('a'.repeat(ANNOUNCING_MOST)), []);
+  assert.equal(problems('a'.repeat(ANNOUNCING_MOST + 1)).length, 1);
+  assert.equal(problems(' ').length, 1);
+  assert.equal(problems(null).length, 1);
 });

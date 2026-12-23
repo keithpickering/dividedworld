@@ -9,7 +9,7 @@ import type { TrophyFacts } from './moves.ts';
 import { schemaProblems } from './schema.ts';
 import { repair, type Trim, type Rule } from './validate.ts';
 import { phaseAt } from './phases.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import { ANNOUNCE_MOST, BEAT_WORDS, BUNDLE_WORDS, PITCH_MOST, RECAP_MOST, shownBeats, type ArcRead } from './beats.ts';
 import type { Beat, Persona } from '../rules/types.ts';
@@ -25,7 +25,7 @@ const BOB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const HIDDEN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const HIDDEN2 = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02';
 
-const LINE_ASK = 'A move\'s line is the post your move lands with, in your voice; the screens say what it does plainly.';
+const LINE_ASK = MOVE_LINE_WORDS;
 const settings = { ...systemSettings, reactionCap: 3, titleMaxLength: 120 };
 
 const ctx = (): RepairContext => ({
@@ -1996,7 +1996,7 @@ test('a move\'s landing line is repaired, never rejected: cut to 280 at a senten
 test('the moves\' field rule takes an optional line, and the ask says what it is for', () => {
   const list = MEETING_FIELDS['moves'] as unknown as { of: { fields: Record<string, { type: string; optional?: boolean }> } };
   assert.deepEqual(list.of.fields['line'], { type: 'string', optional: true });
-  assert.ok(movesAsk({ inherited: false }).includes('the post your move lands with, in your voice; the screens say what it does plainly'));
+  assert.ok(movesAsk({ inherited: false }).includes(MOVE_LINE_WORDS));
 });
 
 /* ------------------------------------------------------ announcements, lead-ins, the plot and the recap ---- */
@@ -2403,4 +2403,14 @@ test('a request\'s place that is no text is no place (isPlace), at the index the
 test('a beat\'s bundle has no place', () => {
   const r = placed({ moves: [] }, { ...ctx(), beats: [] } as RepairContext);
   assert.deepEqual(r.bundles.filter((b) => b.place !== null), []);
+});
+
+test('the meeting\'s prompt holds the Boss\'s announcing once, as the paragraph right before how it answers, and nothing of it for a Boss with none', () => {
+  const facts = { bossPronouns: PRONOUN_PRESETS.she, system: testSystem, settings, phase: ctx().phase, bank: 2, mods: [], posting: [], characterName: () => 'someone', successorAllowed: false, roster: [], career: { led: [], offices: [] } };
+  const boss = { ...testSystem.roster[0]!, announcing: 'Shout it from the roof.' };
+  const paragraphs = meetingSystemPrompt({ ...facts, boss }).split('\n\n');
+  const framed = announcingText(boss)[0]!;
+  assert.equal(paragraphs.filter((p) => p === framed).length, 1);
+  assert.ok(paragraphs[paragraphs.indexOf(framed) + 1]!.startsWith('How you answer.'), paragraphs.join('\n---\n'));
+  assert.ok(!meetingSystemPrompt({ ...facts, boss: testSystem.roster[0]! }).includes('Announcing your own acts.'));
 });
