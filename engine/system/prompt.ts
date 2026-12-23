@@ -4,6 +4,8 @@
  * premise and the answer rules). The engine sets the one in the frame of the other, so a persona never carries a premise that is
  * wrong for the office it holds now: a Boss benched to a member is told it holds no office, not that it is the Boss.
  *
+ * It also holds the words said wherever a move's line is asked for (`MOVE_LINE_WORDS`), and the frame a persona's announcing voice is set in (`announcingText`).
+ *
  * Pure: nothing here calls a model, and the engine knows no instance.
  */
 import type { Persona, SystemContent } from '../rules/types.ts';
