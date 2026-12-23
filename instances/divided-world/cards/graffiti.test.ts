@@ -421,6 +421,7 @@ test('Graffiti says what is drawn and, where the reader gives it, how much of th
   }
   assert.doesNotMatch(seenOf('graffiti', { covered: null }), /covered in paint/, 'no share says nothing');
   assert.doesNotMatch(seenOf('graffiti', { config: { stencil: 'nope', can: 'pink' } }), /undefined/, 'an unknown stencil falls back');
+  for (const config of [{ stencil: 'crown' }, { can: 'pink' }]) assert.match(seenOf('graffiti', { config }), /^Wario turned this post into a wall/, 'half a pick names no drawing');
 });
 
 test('Graffiti: the Lens\'s line for drawings no longer live reads "washed off"', () => {
