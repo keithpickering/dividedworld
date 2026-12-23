@@ -232,7 +232,9 @@
 }
 
 /* A post's cover (cover.tsx): the host the engine draws first in the grid, over the whole row, the postbit included. The card's `Cover` fills it; the row under it is `inert`. */
-[data-kb-post-row] > .kb-row-cover {
+/* The next shut cover (`kb-row-under`) stands the same way under the one that is drawn, by its rank's own level, and is `inert`. */
+[data-kb-post-row] > .kb-row-cover,
+[data-kb-post-row] > .kb-row-under {
   /* `.kb-act-grid > *` gives every cell the post's row color; the cover is drawn over the post and must not hide it while its curtain parts. A cover's own pieces hide the post while shut. */
   background: none;
   position: absolute;
@@ -241,7 +243,7 @@
 }
 
 /* What the cover's host draws while its card's Cover loads (cover.tsx): the row's own color over the whole row, so the post stays hidden until the Cover lands. */
-[data-kb-post-row] > .kb-row-cover > .kb-row-cover-wait {
+[data-kb-post-row] > :is(.kb-row-cover, .kb-row-under) > .kb-row-cover-wait {
   position: absolute;
   inset: 0;
   background: var(--kb-post-bg);

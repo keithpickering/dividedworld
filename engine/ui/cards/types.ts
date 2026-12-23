@@ -656,7 +656,11 @@ export interface CardUi {
    * itself is over. The engine asks for each opened play of the card on a post; the effect keeps its own memory of what it was asked to show, per backend (`api`) and account.
    */
   readonly lingers?: (api: object, account: Id | null, play: CardPlay) => boolean;
-  /** What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state. */
+  /**
+   * What the engine mounts over a post's row while a play of this card is shut for this reader (`coversRow`); it is given the post's covering plays and the reader's state.
+   * While another card's cover is shut over this one, the engine may have this one on the page under it, shut and `inert`, so that the outer cover can show it or part onto it: `useCovered()` is
+   * true for it then, and it stands at rest, makes no sound and starts nothing until it is false. It is the same mounted `Cover` once the outer one is gone.
+   */
   readonly Cover?: ComponentType<CoverProps>;
   /**
    * `nestOrder` nests this card's effect (a layer other cards' ink lies on) inside every card without it, whatever its play
