@@ -28,9 +28,7 @@ function useRead(character: Id | null): PostbitPerson | undefined {
   const [, redraw] = useState(0);
   useEffect(() => {
     if (!unread || !know) return;
-    let live = true;
-    void know([character]).then(() => { if (live) redraw((n) => n + 1); });
-    return () => { live = false; };
+    void know([character]).then(() => redraw((n) => n + 1));
   }, [unread, character, know]);
   return person;
 }

@@ -321,6 +321,18 @@ describe('the totals of a rewound post', () => {
 });
 
 describe('a moment shown over a rewound post', () => {
+  test('of another post leaves it signed by the stand-in', async () => {
+    const w = await world({ before: ['mask'] });
+    w.fake.seed.card(w.cyFace, w.second, 'count', { message: '', ends: new Date(w.fake.clock.now() + 60 * MINUTE).toISOString() });
+    await open(w, w.eve);
+    await rewoundPost();
+    await named('Nobody');
+    await userEvent.click(within(post(2)).getByRole('button', { name: /^Count, /u }));
+    await userEvent.click(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByRole('button', { name: 'As it landed' }));
+    await screen.findAllByRole('button', { name: 'Back to now' });
+    expect(post(1)).toHaveAccessibleName('Post 1 by Nobody');
+  });
+
   test('draws the byline and the totals of the post as it is, and Back to now the rewind’s again', async () => {
     const w = await world({ before: ['mask', 'blind'] });
     w.fake.seed.card(w.cyFace, w.post, 'count', { message: '', ends: new Date(w.fake.clock.now() + 60 * MINUTE).toISOString() });
