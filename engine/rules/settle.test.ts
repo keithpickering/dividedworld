@@ -3506,13 +3506,13 @@ test('a play is never charged for a vote its mask\'s own hand left, whoever hold
 test('a vote no window settled is new to everyone, though its player\'s next reaction there misses the mask', () => {
   const characters = hands(spyMask('m', 'a', { away: [{ from: FROM + H, to: null }] }));
   const acts = [made('p', 'm', FROM - 3 * H), made('s', 'z2', FROM - 2 * H, { kind: 'card', card: 'skim', target: 'p', quadrant: 'excitedPositive', ends: TO })];
-  const { result, of } = run(dayOf(characters, acts, [says('x', 'p', FROM - H), says('x', 'p', FROM + 2 * H, 'fire')]));
+  const { result, of } = run(dayOf(characters, acts, [says('x', 'p', FROM - H), says('x', 'p', FROM + 2 * H, 'fire')], { unsettled: [HOLIDAY] }));
   assert.deepEqual((of('x2')?.given ?? []).map((g) => [g.act, g.share]), [['p', 1]]);
   assert.equal(paidTo(result, 'z2', 'card.skim'), 5);
   /* The same to a caster who was away: a vote whole has as new is not made into a paid one. */
   const other = hands(spyMask('m', 'a', { away: [{ from: FROM + 4 * H, to: null }] }));
   const mine = [made('p', 'c2', FROM - 3 * H), made('s', 'm', FROM - 2 * H, { kind: 'card', card: 'skim', target: 'p', quadrant: 'excitedPositive', ends: TO })];
-  const late = run(dayOf(other, mine, [says('x', 'p', FROM - H), says('x', 'p', FROM + 2 * H, 'fire'), says('x', 'p', FROM + 5 * H, 'zzz')])).result;
+  const late = run(dayOf(other, mine, [says('x', 'p', FROM - H), says('x', 'p', FROM + 2 * H, 'fire'), says('x', 'p', FROM + 5 * H, 'zzz')], { unsettled: [HOLIDAY] })).result;
   assert.equal(paidTo(late, 'm', 'card.skim'), 5);
 });
 
@@ -3547,4 +3547,73 @@ test('a flat earn that names a kind reads the voter\'s first of the quadrant tha
   const acts = [made('p', 'm', FROM - H), made('f', 'm', FROM + H, { kind: 'card', card: 'flat', reach: 'character', on: 'm', ends: TO })];
   const r = settle(dayOf(hands(spyMask('m', 'a', AWAY)), acts, [says('x', 'p', NOON), says('x', 'p', NOON + 2 * H, 'cheer')]), flat);
   assert.equal(amountOf(r, 'm', 'card.boost'), 5);
+});
+
+/* Windows settled one after another, each handed what the ones before it paid: X's vote on M's post between seasons and after, with Z's skims up on it. */
+const HOLIDAY = { from: null, to: FROM } as const;
+const skimmedOver = (away: Mask['away'], reactions: InputReaction[], windows: readonly (readonly [number, number])[], unsettled: SettlementInput['unsettled'] = [HOLIDAY]) => {
+  const ends = TO + 240 * H;
+  const acts = [
+    made('p', 'm', FROM - 40 * H),
+    made('hot', 'z2', FROM - 30 * H, { kind: 'card', card: 'skim', target: 'p', quadrant: 'excitedPositive', ends }),
+    made('calm', 'z2', FROM - 30 * H, { kind: 'card', card: 'skim', target: 'p', quadrant: 'calmPositive', ends }),
+  ];
+  let paid: SettlementInput['paid'] = [];
+  return windows.map(([from, to]) => {
+    const { result, of } = run(dayOf(hands(spyMask('m', 'a', away ? { away } : {})), acts, reactions.filter((r) => r.at < to), { window: { id: `w${from}`, from, to }, paid, unsettled: unsettled.filter((u) => u.to <= from) }));
+    const rows = new Map([...paid!, ...result.paid].map((p) => [`${p.player} ${p.act}`, p]));
+    paid = [...rows.values()];
+    return { skim: paidTo(result, 'z2', 'card.skim'), given: (of('x2')?.given ?? []).map((g) => [g.quadrant, g.share.toFixed(6)]).sort() };
+  });
+};
+const DAYS = [[FROM, TO], [TO, TO + 24 * H], [TO + 24 * H, TO + 48 * H]] as const;
+
+test('a vote begun between seasons is paid once to other players\' cards, whatever its post\'s mask missed', () => {
+  const reactions = [says('x', 'p', FROM - 10 * H), says('x', 'p', FROM + 2 * H, 'heart'), says('x', 'p', TO + 2 * H, 'fire')];
+  const still = skimmedOver(undefined, reactions, DAYS);
+  assert.deepEqual(still.map((w) => w.skim), [5, 0, 0]);
+  assert.deepEqual(skimmedOver([{ from: FROM - 5 * H, to: null }], reactions, DAYS), still);
+});
+
+test('a reaction at the instant the first window opens was settled by it', () => {
+  const reactions = [says('x', 'p', FROM), says('x', 'p', TO + 2 * H, 'heart')];
+  const still = skimmedOver(undefined, reactions, DAYS);
+  assert.deepEqual(still.map((w) => w.skim), [5, 0, 0]);
+  assert.deepEqual(skimmedOver([{ from: FROM - H, to: null }], reactions, DAYS), still);
+});
+
+test('a play is not charged for a vote begun between seasons that no window paid it for', () => {
+  const reactions = [says('x', 'p', FROM - 10 * H, 'tea'), says('x', 'p', FROM + 2 * H)];
+  const still = skimmedOver(undefined, reactions, DAYS);
+  assert.equal(still[0]!.skim, 5);
+  assert.deepEqual(skimmedOver([{ from: FROM - 20 * H, to: null }], reactions, DAYS), still);
+});
+
+test('a reaction left in a gap after its vote was paid is new to the window after the gap', () => {
+  const gap = { from: TO, to: TO + 24 * H };
+  const windows = [[FROM, TO], [TO + 24 * H, TO + 48 * H]] as const;
+  const reactions = [says('x', 'p', FROM + 2 * H, 'tea'), says('x', 'p', TO + 2 * H), says('x', 'p', TO + 26 * H, 'heart')];
+  const still = skimmedOver(undefined, reactions, windows, [HOLIDAY, gap]);
+  assert.deepEqual(still.map((w) => w.given), [[['calmPositive', '1.000000']], [['calmPositive', '-0.666667'], ['excitedPositive', '0.666667']]]);
+  assert.deepEqual(skimmedOver([{ from: FROM + H, to: FROM + 3 * H }], reactions, windows, [HOLIDAY, gap]), still);
+  assert.deepEqual(skimmedOver([{ from: TO + 25 * H, to: null }], reactions, windows, [HOLIDAY, gap]), still);
+});
+
+test('a reaction at the instant a gap begins was settled by no window', () => {
+  const windows = [[FROM, TO], [TO + 24 * H, TO + 48 * H]] as const;
+  const reactions = [says('x', 'p', TO), says('x', 'p', TO + 26 * H, 'heart')];
+  const spans = [HOLIDAY, { from: TO, to: TO + 24 * H }];
+  const still = skimmedOver(undefined, reactions, windows, spans);
+  assert.deepEqual(still.map((w) => w.skim), [0, 5]);
+  assert.deepEqual(skimmedOver([{ from: TO - H, to: TO + H }], reactions, windows, spans), still);
+});
+
+test('a caster away for the one window that settled a vote is paid it when it next moves', () => {
+  const characters = hands(spyMask('m', 'a', { away: [{ from: FROM + H, to: FROM + 3 * H }] }));
+  const acts = [made('p', 'c2', FROM - 40 * H), made('s', 'm', FROM - 30 * H, { kind: 'card', card: 'skim', target: 'p', quadrant: 'excitedPositive', ends: TO + 48 * H })];
+  const reactions = [says('x', 'p', FROM - 10 * H), says('x', 'p', FROM + 2 * H, 'heart')];
+  const one = run(dayOf(characters, acts, reactions, { unsettled: [HOLIDAY] })).result;
+  assert.equal(paidTo(one, 'm', 'card.skim'), 0);
+  const two = run(dayOf(characters, acts, [...reactions, says('x', 'p', TO + 2 * H, 'fire')], { window: { id: 'w2', from: TO, to: TO + 24 * H }, paid: one.paid, unsettled: [HOLIDAY] })).result;
+  assert.equal(paidTo(two, 'm', 'card.skim'), 5);
 });

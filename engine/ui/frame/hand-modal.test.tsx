@@ -867,9 +867,9 @@ describe('the hand on the Phone board', () => {
   test('the sheet\'s rule: its foot is the shoulder line, cut along the tab and padded by the tab and the glass\'s medium space', () => {
     const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
     const rule = css.match(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-hand-drawer\.kb-glass-pane \{[^}]*\}/u)?.[0] ?? '';
-    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-measured, 124px\) - var\(--tab-h\)\)/u);
+    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-bar-measured, 124px\) - var\(--tab-h\)\)/u);
     /* The top stays at 47: the foot's padding (the tab and the medium space) is taken off the room above the tab's top. */
-    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
+    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-bar-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
     expect(rule.replace(/\s+/gu, ' ')).toContain(
       'clip-path: polygon( 0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100% );',
     );

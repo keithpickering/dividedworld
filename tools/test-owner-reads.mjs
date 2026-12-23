@@ -81,6 +81,13 @@ const mine = (body) => `create function my_stretches() returns table ("character
 const byMine = 'create view my_a as select s."character" from my_stretches() s;\n';
 says('my_stretches answers for a then view', run({ then: ['my_a'] }, mine('select "character" from stretches_of(auth.uid())') + byMine), null);
 says('my_stretches answers only while it asks stretches_of itself', run({ then: ['my_a'] }, mine('select id from masks') + byMine), 'my_a,');
+const holder = (from) => `create function holder_at(of_character uuid, at timestamptz) returns uuid language sql as $$ select owner from ${from} $$;\n`;
+const byHolder = fn('f', '', 'return exists (select 1 from characters c where c.owner = holder_at(c.id, now()));');
+says('holder_at answers for a then function', run({ then: ['f'] }, holder('character_owners') + byHolder), null);
+says('holder_at answers only while it reads character_owners', run({ then: ['f'], now: ['holder_at'] }, holder('characters') + byHolder), 'f,');
+const byStretch = (on) => fn('f', '', `return exists (select 1 from characters c join character_owners o on o."character" = c.id ${on} where o.owner = auth.uid());`);
+says('a then function may read the stretches itself, by when each began', run({ then: ['f'] }, byStretch('and o.from_at < now()')), null);
+says('one that reads them whole asks who ever held it', run({ then: ['f'] }, byStretch('')), 'f,');
 says('a migration that cannot be parsed is a problem, not a pass', run({}, 'create view my_a as selec;'), '0001_m.sql cannot be parsed');
 check('every listed name says why', Object.values(LISTS).every((list) => Object.values(list).every((why) => typeof why === 'string' && why.length > 5)));
 
@@ -102,6 +109,7 @@ for (const [what, sql, text] of /** @type {[string, string, RegExp][]} */ ([
   ['a planted my_ view', 'create view my_secrets as select b.id from ballots b join characters c on c.id = b.character where c.owner = auth.uid();', /1 problem.*\n\s+my_secrets, as 9999_poison\.sql/],
   ['a listed view that is gone', 'drop view my_duels;', /1 problem.*\n\s+my_duels is listed/],
   ['a then view put back on the owner now', 'create or replace view my_ballots as select b.id from ballots b join characters c on c.id = b.character where c.owner = auth.uid();', /1 problem.*\n\s+my_ballots, as 9999_poison\.sql.*calls none of/],
+  ['react put back on the owner now', 'create or replace function react(act uuid, mask uuid, kind text) returns void language plpgsql as $$ begin perform 1 from characters c where c.owner = auth.uid(); end $$;', /1 problem.*\n\s+react, as 9999_poison\.sql.*calls none of/],
 ])) {
   const r = poisoned(sql);
   check(`the command fails on ${what}`, r.status === 1 && text.test(r.stderr), r.stdout + r.stderr);

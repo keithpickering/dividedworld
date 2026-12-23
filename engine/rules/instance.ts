@@ -690,6 +690,8 @@ function packProblems(instance: Instance): string[] {
   const machine = Array.isArray(instance.machine) ? instance.machine : (out.push('the instance has no machine list'), []);
   for (const k of duplicates(packs, (p) => p.key)) out.push(`pack key "${k}" is used twice`);
   for (const pack of packs) {
+    const name: unknown = pack.name;
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || [...name].length > 60)) out.push(`pack "${pack.key}" has a name that is not 1 to 60 characters of text that is not blank`);
     const hasPulls = 'pulls' in pack && pack.pulls !== undefined;
     const hasContents = 'contents' in pack && pack.contents !== undefined;
     if (hasPulls && hasContents) { out.push(`pack "${pack.key}" has both pulls and contents; a pack is one or the other`); continue; }

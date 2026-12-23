@@ -14,7 +14,7 @@ import { PHASE_CAPS } from '../../../engine/system/phases.ts';
 
 test('the seed carries every setting, class, reaction, card and board of the instance, in the shape seed_instance() reads', () => {
   const seed = instanceSeed(instance, conduct);
-  assert.deepEqual(Object.keys(seed.settings).sort(), [...Object.keys(instance.settings), 'copy', 'systemLines', 'personaLines', 'systemMoveWords', 'systemThreadTitles', 'conductVersion', 'conductSections'].sort());
+  assert.deepEqual(Object.keys(seed.settings).sort(), [...Object.keys(instance.settings), 'copy', 'systemLines', 'personaLines', 'systemMoveWords', 'systemThreadTitles', 'packNames', 'conductVersion', 'conductSections'].sort());
   assert.equal(seed.settings.conductVersion, conduct.version, 'the version an account must have accepted (0340)');
   assert.deepEqual(seed.settings.conductSections, conduct.sections.map((c) => c.key), 'the sections a report may name, by key (0340)');
   assert.deepEqual(seed.settings.conduct, instance.settings.conduct, 'the open-report limit and the admin address ride with the instance\'s settings');
@@ -143,9 +143,9 @@ test('the seed carries the engine\'s catalogs of moves (with whether each is str
     { key: 'nameSuccessor', structural: true, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
     { key: 'setRule', structural: false, shapesBoard: false, lasting: false, offices: ['boss', 'mod'], derived: [] },
     { key: 'conferGroup', structural: false, shapesBoard: false, lasting: false, offices: ['boss', 'mod'], derived: ['groupName'] },
-    { key: 'pullSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
-    { key: 'repriceSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
-    { key: 'flashSale', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
+    { key: 'pullSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['slotName'] },
+    { key: 'repriceSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['slotName'] },
+    { key: 'flashSale', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['slotName'] },
     { key: 'awardTrophy', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['trophyName', 'characterName'] },
     { key: 'createBoard', structural: true, shapesBoard: true, lasting: true, offices: ['boss'], derived: [] },
     { key: 'moveThread', structural: false, shapesBoard: false, lasting: true, offices: ['boss', 'mod'], derived: [] },
@@ -342,4 +342,10 @@ test('a reaction kind\'s retired flag travels in the seed only when the kind has
   assert.equal('retired' in withRetired[0]!, false);
   assert.equal((withRetired[1] as { retired?: boolean }).retired, true);
   assert.equal(JSON.stringify(withRetired[1]), JSON.stringify({ key: instance.reactions[1]!.key, emoji: instance.reactions[1]!.emoji, quadrant: instance.reactions[1]!.quadrant, retired: true }));
+});
+
+test('the seed carries each pack\'s name by key, and a pack with none goes by its key, where the SQL names a slot that sells one', () => {
+  assert.deepEqual(instanceSeed(instance, conduct).settings.packNames, { booster: 'Booster', starter: 'Starter Pack' });
+  const unnamed = instanceSeed({ ...instance, packs: instance.packs.map(({ name: _, ...p }) => p as PullPack) }, conduct);
+  assert.deepEqual(unnamed.settings.packNames, { booster: 'booster', starter: 'starter' });
 });
