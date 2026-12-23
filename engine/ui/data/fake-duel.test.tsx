@@ -381,3 +381,20 @@ describe('the appeal of a play\'s ban (0508)', () => {
     expect(await why(w.fake.fileAppeal(w.id.birch, ban!.ban, 'Me too.'))).toBe('that is not a punishment of this character');
   });
 });
+
+/* The effects a second card is asked about (`canApply`) hold a live duel from each of its sides, with its window's start, as `reach_effects` gives them (0511). */
+describe('another card cast on a side of a live duel', () => {
+  test('is told of the duel, with its starts, whichever side it lands on', async () => {
+    const seen: (readonly { readonly card: string; readonly act: string; readonly starts?: string }[])[] = [];
+    const peek = card('peek', 'Peek', { lasts: undefined, canApply: (_target: unknown, effects: (typeof seen)[number]) => { seen.push(effects); return { ok: true, value: undefined }; } });
+    const w = world([peek]);
+    w.fake.seed.cards(w.account.cedar, { 'face-off': 3, peek: 2 });
+    const duel = must(await w.cast('ash', 'birch'));
+    for (const side of ['ash', 'birch'] as const) {
+      seen.length = 0;
+      w.as('cedar');
+      must(await w.fake.playCard('peek', w.id.cedar, w.id[side], {}, '', 'character', w.post[side]));
+      expect(seen.at(-1)!.filter((e) => e.card === 'face-off').map((e) => [e.act, e.starts]), side).toEqual([[duel.id, new Date(w.opens).toISOString()]]);
+    }
+  });
+});

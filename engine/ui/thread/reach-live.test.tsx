@@ -110,3 +110,30 @@ describe('the end of a play beyond a post, heard on reach', () => {
     await waitFor(() => expect(sparkleMark(postbit(1))).toBeNull(), landed);
   });
 });
+
+/* A duel is shown under both its characters (the Loser Leaves Town plan, Task 10), so a page that shows only the one who played it takes it too: the Act's `character` in
+   the payload is the one it landed on, and the caster's mark must not wait for a reload. */
+describe('a duel heard on reach', () => {
+  const faceOff: CardRules = { ...reaching('face-off', 'Face Off', 'uncommon', ['character']), duel: { banDays: 3, restDays: 7 } };
+  test.each([['the one who played it', 'spritey' as const], ['the one it landed on', 'gloomba' as const]])('is drawn on the postbit of %s, where the page shows no other', async (_who, shownIs) => {
+    const fake = createFake({ instance: { ...instance, cards: [...instance.cards, faceOff] }, now: () => Date.now() });
+    const caster = fake.seed.account('caster');
+    const target = fake.seed.account('target');
+    const ids = { spritey: fake.seed.character(caster, 'Spritey', 'face'), gloomba: fake.seed.character(target, 'Gloomba', 'heel') };
+    const here = fake.seed.thread('general', ids[shownIs], 'Only one of them', 'the first post');
+    const there = fake.seed.thread('general', ids.gloomba, 'Somewhere else', 'gloomba over there');
+    fake.seed.cards(caster, { 'face-off': 1 });
+    fake.seed.settle({ at: Date.now() - 1_000, ledger: [] });
+    fake.seed.nextSettlementAt(Date.now() + 3_600_000);
+    fake.signInAs(caster);
+    const heard = vi.spyOn(fake, 'subscribeReach');
+    renderIn(fake, <Frame><LoadedThread thread={here.thread} /></Frame>, { path: `/t/${here.thread}`, instance: { ...instance, cards: [...instance.cards, faceOff] } });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    await waitFor(() => expect(heard).toHaveBeenCalled());
+    await waitFor(() => expect(fake.broadcast.reachListeners()).toBeGreaterThanOrEqual(2), landed);
+    const mark = () => within(postbit(1)).queryByRole('button', { name: /^Face Off, 1 play\b/u });
+    expect(mark()).toBeNull();
+    expect((await fake.playCard('face-off', ids.spritey, ids.gloomba, {}, '', 'character', there.act)).ok).toBe(true);
+    await waitFor(() => expect(mark()).not.toBeNull(), landed);
+  });
+});

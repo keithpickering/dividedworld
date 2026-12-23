@@ -9,7 +9,7 @@ import { useKayfa } from '../context.tsx';
 import { withArticle } from '../copy-words.ts';
 import type { Act, Id, Tail } from '../data/api.ts';
 import { VersionEffects } from '../cards/Effects.tsx';
-import { createPlays, livePlays, type Plays } from '../cards/plays.ts';
+import { createPlays, duelCards, livePlays, type Plays } from '../cards/plays.ts';
 import type { CardPlay } from '../cards/types.ts';
 import { resolveWritten } from '../cards/written.ts';
 import { Debuts, RevealPost, TallyPost } from '../reveal/Reveal.tsx';
@@ -113,13 +113,13 @@ function useTailsOf(post: Id, wanted: boolean, known: Plays | null): { readonly 
     if (known) { tailed(writers(known.get(post).plays)); return () => { live = false; }; }
     api.postPlays([post]).then(({ plays: acts, counts }) => {
       if (!live) return;
-      const store = createPlays();
+      const store = createPlays(duelCards(instance));
       store.add(acts);
       store.setCounts(counts);
       tailed(writers(store.get(post).plays));
     }, fail);
     return () => { live = false; };
-  }, [api, instance.cards, post, wanted, known]);
+  }, [api, instance, post, wanted, known]);
   return read;
 }
 

@@ -35,7 +35,7 @@ import { useUntil } from '../cards/Effects.tsx';
 import { LensProvider } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
 import { useReachShown } from '../cards/PlayActions.tsx';
-import { createPlays, effectCards, homeOf, hydrate, livePlays, playOf, readEffects, type Plays } from '../cards/plays.ts';
+import { createPlays, duelCards, effectCards, homeOf, hydrate, livePlays, playOf, readEffects, type Plays } from '../cards/plays.ts';
 import { createMine, type Mine } from '../reactions/mine.ts';
 import { OriginLink } from '../spin/OriginLink.tsx';
 import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
@@ -111,9 +111,9 @@ export function ClosedBoard({ board, closed }: { readonly board: Board; readonly
 }
 
 function BoardView({ slug, doc }: { readonly slug: string; readonly doc: BoardPage }) {
-  const { api, settings, ui } = useKayfa();
+  const { api, settings, ui, instance } = useKayfa();
   /* The board's own card plays (its banner's) and its pins' plays, with their tallies and the reader's reactions, for their marks and the Lens. */
-  const plays = useMemo(() => createPlays(), []);
+  const plays = useMemo(() => createPlays(duelCards(instance)), [instance]);
   const tallies = useMemo(() => createTallies(), []);
   const mine = useMemo(() => createMine(), []);
   const effects = useMemo(() => effectCards(ui), [ui]);

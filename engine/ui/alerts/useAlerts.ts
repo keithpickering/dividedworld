@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation } from '../router.tsx';
 import { readTrapActs } from './trap-reads.ts';
 import { announceAlertsSeen } from './toast-fresh.ts';
+import { duelFoe } from './words.ts';
 import { ALERTS_PAGE, type Act, type Alert, type AlertsPage, type Id, type KayfaApi, type MyCharacter } from '../data/api.ts';
 
 export interface AlertsRead {
@@ -108,8 +109,10 @@ async function actsAround(api: KayfaApi, rows: readonly Alert[], held: ReadonlyM
   /* The names the lines say: a drawing's drawer (the draw's character) and the character a fall landed on (the infraction's `character`). */
   const drawers = rows.filter((r) => r.kind === 'cardOnYours' && r.sub === 'drew' && r.act !== null).map((r) => acts.get(r.act!)?.character);
   const takers = infractions.filter(({ r }) => r.sub === 'fallTaken').map(({ a }) => a.payload.character);
+  /* A duel's ban says who it was against, which no row names. */
+  const foes = rows.filter((r) => r.kind === 'ruling' && r.sub === 'ban' && r.act !== null).map((r) => duelFoe(acts.get(r.act!)));
   const authors = [
-    ...ended.flatMap((p) => [p?.targetActId ? acts.get(p.targetActId)?.character : undefined, typeof p?.payload.locks === 'string' ? p.payload.locks : undefined]), ...drawers, ...takers,
+    ...ended.flatMap((p) => [p?.targetActId ? acts.get(p.targetActId)?.character : undefined, typeof p?.payload.locks === 'string' ? p.payload.locks : undefined]), ...drawers, ...takers, ...foes,
   ].filter((c): c is Id => typeof c === 'string' && !names.has(c));
   for (const part of await Promise.all(inChunks([...new Set(authors)]).map((chunk) => orElse(api.characters(chunk), [])))) for (const c of part) names.set(c.id, c.name);
   /* A face-down card that struck names its spring and its set, and the setter's character. */

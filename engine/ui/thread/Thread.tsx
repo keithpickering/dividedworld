@@ -38,7 +38,7 @@ import type { CueMemory } from '../cards/cues.ts';
 import { LensProvider } from '../cards/Lens.tsx';
 import { takeInOrigin } from '../spin/Origin.tsx';
 import { barMoves } from '../cards/discipline.ts';
-import { createPlays, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
+import { createPlays, duelCards, effectCards, hydrate, keepingKeys, openingOf, readEffects, readRewinds, readSurface, rewindCards, rewoundOf, rereadSurfaces, TIMER_MOST, usePlays, useRewound } from '../cards/plays.ts';
 import { landingsOf } from '../cards/landings.ts';
 import { Composer, SystemBoardNote, type ComposerHandle } from '../composer/Composer.tsx';
 import { useKayfa } from '../context.tsx';
@@ -131,13 +131,15 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
   const polls = useMemo(() => createPolls(() => ++tickets.current), []);
   const mine = useMemo(() => createMine(), []);
   /* The card plays on the posts on screen (engine/ui/cards/plays.ts), and which cards the instance draws an effect for: only theirs have a state to read. */
-  const plays = useMemo(() => createPlays(), []);
+  /* The cards that duel: a play of one is kept under both its characters (`homesOf`). */
+  const duels = useMemo(() => duelCards(instance), [instance]);
+  const plays = useMemo(() => createPlays(duels), [duels]);
   /*
    * The ORIGIN box's own store of plays (docs/plans/2026-11-14-origin-in-page-design.md, section 5): the box's plays are Acts of another thread, so they are not in `plays`, and the page's
    * saved states and releases for them are given to this store, here, so `ThreadPage` stays a plain mirror of the document. `origin` is the newest origin the pages read carried
    * (the ticket of the read that carried it is `originTicket`).
    */
-  const originPlays = useMemo(() => createPlays(), []);
+  const originPlays = useMemo(() => createPlays(duels), [duels]);
   /* The polls of a thread spun from a poll or a ballot: the origin's poll and its voters, in a store apart from the page's (the box is the origin thread's). */
   const originPolls = useMemo(() => createPolls(() => ++tickets.current), []);
   const originTicket = useRef(-1);
@@ -1126,7 +1128,8 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       const reach = a.payload.reach;
       const shown = reach === 'thread' ? a.payload.thread === thread
         : reach === 'board' ? boardOf.current !== null && a.payload.board === boardOf.current
-        : reach === 'character' ? typeof a.payload.character === 'string' && people.current.has(a.payload.character) : false;
+        /* A duel is on its caster too, so a page showing either of the two takes it. */
+        : reach === 'character' ? typeof a.payload.character === 'string' && (people.current.has(a.payload.character) || (a.character !== null && duels.has(String(a.payload.card)) && people.current.has(a.character))) : false;
       if (!shown) return;
       /* A heart or an unban changed the character's postbit as it landed: read it again, so its warn bar and ban are drawn as they stand. */
       if (reach === 'character' && barMoves(instance.cards.find((c) => c.key === a.payload.card))) void knowAgain([a.payload.character as Id]).catch(quietly);
@@ -1134,7 +1137,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     },
     });
     return () => { off(); joined.current.reach = false; };
-  }, [api, thread, ensurePeople, knowAgain, instance.cards, plays, effects, joinedAt]);
+  }, [api, thread, ensurePeople, knowAgain, instance.cards, plays, duels, effects, joinedAt]);
 
   /* The page's one timer for veils: when the soonest veil still up ends, the page is read again, since nothing says so on the channel. Re-armed as plays come and go. */
   useEffect(() => {

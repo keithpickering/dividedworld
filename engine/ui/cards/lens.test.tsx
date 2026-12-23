@@ -21,6 +21,7 @@ import { ThreadScreen } from '../thread/Thread.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { asThen, createPlays } from './plays.ts';
 import { PostMarks } from './Marks.tsx';
+import { Frame } from '../frame/Frame.tsx';
 import { endedWords, endsWords, openedWords, UNTAKEN_STATE } from './marks.ts';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine } from '../reactions/mine.ts';
@@ -4608,5 +4609,64 @@ describe('who opens while a play is live: the edges of up now', () => {
       await userEvent.click(within(lens()).getByRole('button', { name: /^Card 1/u }));
       expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
     });
+  });
+});
+
+/* A duel (the Loser Leaves Town plan, Task 10): one play, marked on both characters' postbits, and its row says who is matched, until when and what losing costs, whichever mark opened the Lens. */
+describe('the row of a duel play', () => {
+  const duelling = { ...testInstance, cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'face-off', name: 'Face Off', reaches: ['character' as const], lasts: { unit: 'day' as const, count: 2 }, duel: { banDays: 3, restDays: 7 } }] };
+  const faceOff = cardUi('face-off');
+  const DAY = 86_400_000;
+
+  async function matched() {
+    const fake = buildWorld(undefined, duelling);
+    const me = fake.seed.account('me');
+    const ash = fake.seed.character(me, 'Ash', 'face');
+    const birch = fake.seed.character(fake.seed.account('bo'), 'Birch', 'heel');
+    const { thread } = fake.seed.thread('general', ash, 'A thread', 'Ash posts.');
+    const post = fake.seed.post(thread, birch, 'Birch posts.');
+    fake.seed.cards(me, { 'face-off': 1 });
+    const start = fake.clock.now();
+    fake.seed.settle({ at: start, ledger: [] });
+    fake.seed.nextSettlementAt(start + DAY);
+    fake.clock.advance(1000);
+    fake.signInAs(me);
+    expect((await fake.playCard('face-off', ash, birch, {}, '', 'character', post)).ok).toBe(true);
+    const opens = new Date(start + DAY).toISOString();
+    const closes = new Date(start + 2 * DAY).toISOString();
+    return { fake, thread, opens, closes, ash, birch };
+  }
+  const show = async (w: Awaited<ReturnType<typeof matched>>, seq: number) => {
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: duelling, cards: [faceOff] });
+    const postbit = (await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') })).querySelector('.kb-postbit') as HTMLElement;
+    await userEvent.click(await within(postbit).findByRole('button', { name: /^Face Off, 1 play\b/u }));
+    return screen.findByRole('dialog', { name: /^Cards on this /u });
+  };
+
+  test.each([['the caster\'s', 1], ['the target\'s', 2]])('says the match ahead of its window, opened from %s postbit', async (_whose, seq) => {
+    const w = await matched();
+    const lens = await show(w, seq);
+    await waitFor(() => expect(lens).toHaveTextContent(`Ash against Birch, from the settlement of ${dayAndTime(w.opens)} to the settlement of ${dayAndTime(w.closes)}. Whichever earns less Aura in that window is banned for 3 days. A tie bans both.`));
+    expect(lens).toHaveTextContent(`Ends ${dayAndTime(w.closes)}`);
+  });
+
+  test('says it is on until the window closes, once it has opened', async () => {
+    const w = await matched();
+    w.fake.clock.advance(DAY + 1000);
+    const lens = await show(w, 1);
+    await waitFor(() => expect(lens).toHaveTextContent(`Ash against Birch, until the settlement of ${dayAndTime(w.closes)}. Whichever earns less Aura in this window is banned for 3 days. A tie bans both.`));
+  });
+
+  test('says nothing of the match once an admin has ended it', async () => {
+    const w = await matched();
+    const admin = w.fake.seed.account('ad');
+    w.fake.seed.admin(admin);
+    w.fake.seed.character(admin, 'Cedar', 'face');
+    const [above] = await w.fake.effectsAbove([w.ash], null, null);
+    w.fake.signInAs(admin);
+    expect((await w.fake.reverseCard(above!.act.id)).ok).toBe(true);
+    renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance: duelling, cards: [faceOff] });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    expect(screen.queryByRole('button', { name: /^Face Off, 1 play\b/u })).toBeNull();
   });
 });

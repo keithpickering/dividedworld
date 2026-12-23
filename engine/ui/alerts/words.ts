@@ -305,6 +305,27 @@ const giftWay = (row: Alert, ctx: WordsContext): Way[] => postWay(giftPost(row, 
 const TRADING_MINE: Way[] = [{ text: 'Open the Trading Post', to: `${GLASS_NAV.trading}?tab=mine` }];
 const LOG: Way[] = [{ text: 'Open My log', to: '/log' }];
 
+/** The two sides of the duel a ban's Act holds (`duel`, 0507) and their sums, as they stand from its banned character; null where it holds no duel that can be read. */
+function duelOf(act: Act | undefined): { readonly card: string; readonly other: Id; readonly own: number; readonly theirs: number } | null {
+  if (act?.kind !== 'ban' || typeof act.payload.duel !== 'object' || act.payload.duel === null) return null;
+  const { card, caster, target, caster_amount: cast, target_amount: aimed } = act.payload.duel as Record<string, unknown>;
+  if (typeof card !== 'string' || typeof caster !== 'string' || typeof target !== 'string' || typeof cast !== 'number' || typeof aimed !== 'number') return null;
+  if (act.payload.character === caster) return { card, other: target, own: cast, theirs: aimed };
+  return act.payload.character === target ? { card, other: caster, own: aimed, theirs: cast } : null;
+}
+/** The other side of a duel's ban, whose public name its words say: what a reader of the page's names asks for. */
+export const duelFoe = (act: Act | undefined): Id | undefined => duelOf(act)?.other;
+
+/** Why the ban was laid, then how it ends. A play's ban (`play_act`) says nothing of a warn bar, even where the duel cannot be read. */
+function banDetail(act: Act | undefined, ctx: WordsContext): string {
+  const ends = 'The ban ends by itself; you can appeal it to the Boss.';
+  const duel = duelOf(act);
+  if (duel === null) return act?.payload.play_act !== undefined || act?.payload.duel !== undefined ? ends : `The warn bar filled. ${ends}`;
+  const other = ctx.names?.get(duel.other) ?? 'the other character';
+  const card = cardName(duel.card, ctx) ?? 'a card';
+  return duel.own === duel.theirs ? `It tied with ${other} in ${card}, which bans both. ${ends}` : `It settled lower than ${other} in ${card}. ${ends}`;
+}
+
 /** A ruling, one line per sub (the rulings design, section 7): plain, naming the character, its detail read from the Act where there is one. An unknown or null sub keeps the generic words. */
 function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said {
   const who = row.name ?? 'Yours';
@@ -323,7 +344,7 @@ function rulingWords(row: Alert, act: Act | undefined, ctx: WordsContext): Said 
     }
     case 'ban': {
       const until = isoDay(p.until);
-      return mine(until ? `${name} was banned until ${until}` : `${name} was banned`, ['The warn bar filled. The ban ends by itself; you can appeal it to the Boss.'], LOG);
+      return mine(until ? `${name} was banned until ${until}` : `${name} was banned`, [banDetail(act, ctx)], LOG);
     }
     case 'fallTaken': {
       const taker = typeof p.character === 'string' ? ctx.names?.get(p.character) : undefined;
