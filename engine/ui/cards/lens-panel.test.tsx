@@ -7,10 +7,10 @@
  * This piece: the panel itself (opening, the Tab order, its tabs, head, foot and buttons), what it says and offers, the moments it draws, and the rows of a
  * play that did not take, a back taken back and a surface play.
  *
- * The Lens's tests are exactly three files, lens-panel, lens-rows and lens-visits, and each imports Lens.tsx and Marks.tsx itself. The mutation check
+ * The old `lens.test.tsx` is exactly three pieces, lens-panel, lens-rows and lens-visits, and each imports Lens.tsx and Marks.tsx itself. The mutation check
  * holds a changed file to its nearest six test files, ties in path order (NEAREST_PER_FILE and rankTests, tools/check-mutants.mjs). With these three,
  * moment-landing.test.tsx is the sixth for Lens.tsx and useLanding.test.tsx the sixth for Marks.tsx: a fourth piece would push each out, and the check would
- * no longer run it on a change there. Every piece also takes a place among the six of the other files it imports, so a new import here can push a test
+ * no longer run it on a change there. A piece can also take a place among the six of the other files it imports, so a new import here can push a test
  * out for that file (#2528).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';

@@ -6,10 +6,10 @@
  *
  * This piece: a visit's tab, and what ends a play: an admin's End this card (on a card that keeps and on a lockout too), a cutting card, and a kind whose plays are all spent.
  *
- * The Lens's tests are exactly three files, lens-panel, lens-rows and lens-visits, and each imports Lens.tsx and Marks.tsx itself. The mutation check
+ * The old `lens.test.tsx` is exactly three pieces, lens-panel, lens-rows and lens-visits, and each imports Lens.tsx and Marks.tsx itself. The mutation check
  * holds a changed file to its nearest six test files, ties in path order (NEAREST_PER_FILE and rankTests, tools/check-mutants.mjs). With these three,
  * moment-landing.test.tsx is the sixth for Lens.tsx and useLanding.test.tsx the sixth for Marks.tsx: a fourth piece would push each out, and the check would
- * no longer run it on a change there. Every piece also takes a place among the six of the other files it imports, so a new import here can push a test
+ * no longer run it on a change there. A piece can also take a place among the six of the other files it imports, so a new import here can push a test
  * out for that file (#2528).
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
