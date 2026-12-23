@@ -18,16 +18,16 @@
   }
  },
  "scrub": {
-  "seconds": 14.27,
-  "readAt": 14.25
+  "seconds": 13.77,
+  "readAt": 13.75
  },
  "id": "01-whoops",
  "seed": "01-whoops",
- "frames": 1823,
+ "frames": 1793,
  "fps": 60,
- "length": 30.383333333333333,
- "peak": 0.6257,
- "wall": 406.4,
+ "length": 29.883333333333333,
+ "peak": 0.6262,
+ "wall": 409.6,
  "stills": [
   {
    "n": 1,
@@ -50,7 +50,7 @@
   {
    "n": 4,
    "label": "the words come back",
-   "t": 29.183,
+   "t": 28.683,
    "file": ".runs/deck/stills/01-whoops-4.png"
   }
  ],
@@ -123,12 +123,12 @@
   {
    "label": "the reader has scrubbed until no ink lies on any word",
    "ok": true,
-   "t": 25.783
+   "t": 25.283
   },
   {
    "label": "the scrub selected none of the words",
    "ok": true,
-   "t": 25.783
+   "t": 25.283
   }
  ],
  "errors": []

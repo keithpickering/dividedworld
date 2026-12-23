@@ -6,47 +6,47 @@
  "finished": "Who was that react from?! Come fight me like a Goomba and I'll show ya how to do the Mario.",
  "stack": [
   {
-   "key": "00000000-0000-4000-8000-00000000005f:0",
+   "key": "00000000-0000-4000-8000-00000000005d:0",
    "z": "1",
    "says": "Faithful",
    "left": 455,
    "right": 792,
-   "top": 252,
-   "bottom": 272
+   "top": 254,
+   "bottom": 276
   },
   {
-   "key": "00000000-0000-4000-8000-000000000060:0",
+   "key": "00000000-0000-4000-8000-00000000005e:0",
    "z": "2",
    "says": "Beautiful",
    "left": 455,
    "right": 792,
    "top": 254,
-   "bottom": 277
+   "bottom": 276
   },
   {
-   "key": "00000000-0000-4000-8000-000000000061:0",
+   "key": "00000000-0000-4000-8000-00000000005f:0",
    "z": "3",
    "says": "TRAMP!!! HOW COULD YOU LOVE HIM???",
-   "left": 456,
+   "left": 455,
    "right": 792,
-   "top": 254,
+   "top": 252,
    "bottom": 272
   }
  ],
  "strip": {
-  "left": 455.53118896484375,
-  "right": 791.68701171875,
-  "y": 262.88636779785156,
-  "w": 336.15582275390625,
-  "h": 18.571014404296875
+  "left": 455.49664306640625,
+  "right": 791.7168579101562,
+  "y": 262.24105072021484,
+  "w": 336.22021484375,
+  "h": 19.861343383789062
  },
  "id": "03-autocorrect",
  "seed": "03-autocorrect",
- "frames": 1590,
+ "frames": 1897,
  "fps": 60,
- "length": 26.5,
- "peak": 0.7099,
- "wall": 406.6,
+ "length": 31.616666666666667,
+ "peak": 0.7285,
+ "wall": 392.3,
  "stills": [
   {
    "n": 1,
@@ -62,33 +62,39 @@
   },
   {
    "n": 3,
-   "label": "the real post before",
-   "t": 9.867,
+   "label": "Johnny asks",
+   "t": 13.067,
    "file": ".runs/deck/stills/03-autocorrect-3.png"
   },
   {
    "n": 4,
-   "label": "three corrections stacked",
-   "t": 13.75,
+   "label": "the real post before",
+   "t": 14.967,
    "file": ".runs/deck/stills/03-autocorrect-4.png"
   },
   {
    "n": 5,
-   "label": "a reader peeks the strip",
-   "t": 16.25,
+   "label": "three corrections stacked",
+   "t": 18.85,
    "file": ".runs/deck/stills/03-autocorrect-5.png"
   },
   {
    "n": 6,
-   "label": "the corner lifting",
-   "t": 19.15,
+   "label": "a reader peeks the strip",
+   "t": 21.35,
    "file": ".runs/deck/stills/03-autocorrect-6.png"
   },
   {
    "n": 7,
-   "label": "the author has peeled one",
-   "t": 25.3,
+   "label": "the corner lifting",
+   "t": 24.25,
    "file": ".runs/deck/stills/03-autocorrect-7.png"
+  },
+  {
+   "n": 8,
+   "label": "the author has peeled one",
+   "t": 30.417,
+   "file": ".runs/deck/stills/03-autocorrect-8.png"
   }
  ],
  "asserts": [
@@ -123,7 +129,7 @@
    "t": 8.167
   },
   {
-   "label": "the line reads \"…Come fight me like a Goomba and I'll show ya how to do the Mario.\"",
+   "label": "the Front Door's own corrections make its line \"…Come fight me like a Goomba and I'll show ya how to do the Mario.\"",
    "ok": true,
    "t": 8.167
   },
@@ -133,59 +139,74 @@
    "t": 9.067
   },
   {
+   "label": "Johnny's words are in the view",
+   "ok": true,
+   "t": 9.067
+  },
+  {
+   "label": "the answer is further down than Johnny's post",
+   "ok": true,
+   "t": 13.067
+  },
+  {
+   "label": "Hotel Mario's answer is in the view",
+   "ok": true,
+   "t": 14.167
+  },
+  {
    "label": "correction 1 of \"busy\" lies on top and reads \"Faithful\"",
    "ok": true,
-   "t": 10.317
+   "t": 15.417
   },
   {
    "label": "correction 2 of \"busy\" lies on top and reads \"Beautiful\"",
    "ok": true,
-   "t": 11.483
+   "t": 16.583
   },
   {
    "label": "correction 3 of \"busy\" lies on top and reads \"TRAMP!!! HOW COULD YOU LOVE HIM???\"",
    "ok": true,
-   "t": 12.65
+   "t": 17.75
   },
   {
    "label": "the stack reads as its top correction's words alone: \"TRAMP!!! HOW COULD YOU LOVE HIM???\"",
    "ok": true,
-   "t": 13.75
+   "t": 18.85
   },
   {
    "label": "the reader lifts the strip and what is under it shows",
    "ok": true,
-   "t": 15.45
+   "t": 20.55
   },
   {
    "label": "the strip the reader let go has laid back down",
    "ok": true,
-   "t": 17.45
+   "t": 22.55
   },
   {
    "label": "the post is on the page once",
    "ok": true,
-   "t": 17.45
+   "t": 22.55
   },
   {
    "label": "the HUD plays Hotel Mario, with Aura",
    "ok": true,
-   "t": 17.45
+   "t": 22.55
   },
   {
    "label": "the author's strips are unstuck after the hold",
    "ok": true,
-   "t": 17.85
+   "t": 22.95
   },
   {
    "label": "the author holds an end still and its corner lifts",
    "ok": true,
-   "t": 19.15
+   "t": 24.25
   },
   {
    "label": "the top strip is peeled off for good and \"Beautiful\" reads there",
    "ok": true,
-   "t": 25.3
+   "t": 30.417
   }
  ],
  "errors": []
