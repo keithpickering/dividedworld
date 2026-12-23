@@ -31,12 +31,15 @@ declare
   a uuid := tests.account('sx-a'); b uuid := tests.account('sx-b'); c uuid := tests.account('sx-c');
   ws timestamptz := '2026-03-01 00:00:00+00'; we timestamptz := '2026-03-02 00:00:00+00'; moved timestamptz := '2026-02-28 12:00:00+00'; old timestamptz := '2026-02-20 00:00:00+00';
   t uuid := tests.thread('Sx'); m uuid; am uuid; bm uuid; cm uuid; cause uuid; input jsonb; why text;
-  s1 uuid; s2 uuid; s3 uuid; s4 uuid; by_a uuid; by_b uuid; early_b uuid; by_c uuid;
+  s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid; q1 uuid; q4 uuid; said uuid; by_a5 uuid; by_a uuid; by_b uuid; early_b uuid; by_c uuid;
   o1 uuid; sp1 uuid; k1 uuid; k2 uuid; k3 uuid; o2 uuid; sp2 uuid; newer uuid; own_b uuid;
 begin
   m := tests.character(a, 'Sx M', 'alpha', old); am := tests.character(a, 'Sx Ay', 'alpha', old); bm := tests.character(b, 'Sx Bee', 'alpha', old); cm := tests.character(c, 'Sx Cee', 'alpha', old);
   -- Four sparks of M's from A's time, each with one spin the day before the window and one reaction inside it: a spin is the only thing that can make its post a debate.
-  s1 := tests.post(m, t, 'one', ws - interval '30 hours'); s2 := tests.post(m, t, 'two', ws - interval '30 hours'); s3 := tests.post(m, t, 'three', ws - interval '30 hours'); s4 := tests.post(m, t, 'four', ws - interval '30 hours');
+  -- The first and the fourth quote a post of C's too old to be followed, which is read only above a post in a debate. The fifth is in one, by C's quote, and is spun by A as well.
+  q1 := tests.post(cm, t, 'above one', ws - interval '15 days'); q4 := tests.post(cm, t, 'above four', ws - interval '15 days');
+  s1 := tests.post(m, t, '[quote=x|' || q1 || ']hi[/quote] and one', ws - interval '30 hours'); s2 := tests.post(m, t, 'two', ws - interval '30 hours'); s3 := tests.post(m, t, 'three', ws - interval '30 hours'); s4 := tests.post(m, t, '[quote=x|' || q4 || ']hi[/quote] and four', ws - interval '30 hours'); s5 := tests.post(m, t, 'five', ws - interval '30 hours');
+  said := tests.post(cm, t, '[quote=x|' || s5 || ']hi[/quote] and more', ws - interval '29 hours');
   -- An old origin by M, and one by C, each with a thread another player spun from it. In them, inside the followed days, posts by A, B and C, each reacted to in the window and quoted.
   o1 := tests.post(m, t, 'origin', ws - interval '9 days'); sp1 := pg_temp.spin(cm, o1, ws - interval '8 days');
   o2 := tests.post(cm, t, 'origin too', ws - interval '9 days'); sp2 := pg_temp.spin(bm, o2, ws - interval '8 days');
@@ -46,6 +49,7 @@ begin
   by_b := pg_temp.spin(bm, s2, moved + interval '1 hour');
   early_b := pg_temp.spin(bm, s3, moved - interval '1 hour');
   by_c := pg_temp.spin(cm, s4, moved + interval '1 hour');
+  by_a5 := pg_temp.spin(am, s5, moved + interval '1 hour');
   k1 := tests.post(am, (select thread from acts where id = sp1), 'by A', moved + interval '2 hours');
   k2 := tests.post(bm, (select thread from acts where id = sp1), 'by B', moved + interval '2 hours');
   k3 := tests.post(cm, (select thread from acts where id = sp2), 'by C', moved + interval '2 hours');
@@ -55,7 +59,7 @@ begin
   newer := tests.post(m, t, 'by B with M', moved + interval '4 hours');
   own_b := tests.post(bm, t, 'by B', moved + interval '4 hours');
   -- C reacts to all but C's own post, which B does.
-  perform pg_temp.react(x, cm, c, ws + interval '1 hour') from unnest(array[s1, s2, s3, s4, k1, k2]) x;
+  perform pg_temp.react(x, cm, c, ws + interval '1 hour') from unnest(array[s1, s2, s3, s4, s5, k1, k2]) x;
   perform pg_temp.react(k3, bm, b, ws + interval '1 hour');
   -- A reacts to what B makes with M; B reacted to an old post of M's before M was B's, though inside no window; and to one inside a window before it.
   perform pg_temp.react(newer, am, a, ws + interval '2 hours');
@@ -63,6 +67,8 @@ begin
   if pg_temp.disagreeing(input) is distinct from 0 then raise exception 'a reaction''s player is not its mask''s holder'; end if;
   if pg_temp.has_act(input, by_a) then raise exception 'a spin by the player who made the spark is another player''s'; end if;
   if pg_temp.has_act(input, by_b) then raise exception 'a spin by the player who held the spark''s mask by then is another player''s'; end if;
+  if pg_temp.has_act(input, q1) or not pg_temp.has_act(input, q4) then raise exception 'a post is in a debate by its own player''s spin, or is not in one by another''s'; end if;
+  if not pg_temp.has_act(input, said) or pg_temp.has_act(input, by_a5) then raise exception 'a debate holds the spin of the player who made its post'; end if;
   if not pg_temp.has_act(input, early_b) then raise exception 'a spin by B before M was B''s is left out: B was another player then'; end if;
   if not pg_temp.has_act(input, by_c) then raise exception 'a spin by another player is left out'; end if;
   if not pg_temp.has_act(input, o1) or not pg_temp.has_act(input, sp1) then raise exception 'the origin of a thread whose post is by the origin''s hand is left out'; end if;
@@ -106,7 +112,7 @@ declare
   a uuid := tests.account('sm-a'); b uuid := tests.account('sm-b'); c uuid := tests.account('sm-c');
   -- The window 1 settled, so that the next follows it.
   ws timestamptz := '2026-03-01 00:00:00+00'; we timestamptz := '2026-03-02 00:00:00+00'; old timestamptz := '2026-02-01 00:00:00+00'; tick timestamptz := '2026-03-01 12:00:00.0003+00';
-  t uuid := tests.thread('Sm'); m uuid; am uuid; cm uuid; cause uuid; p uuid; q uuid; input jsonb; est jsonb; who uuid; why text;
+  t uuid := tests.thread('Sm'); m uuid; am uuid; cm uuid; cause uuid; p uuid; q uuid; input jsonb; why text;
 begin
   m := tests.character(a, 'Sm M', 'alpha', old); am := tests.character(a, 'Sm Ay', 'alpha', old); cm := tests.character(c, 'Sm Cee', 'alpha', old);
   cause := tests.post(cm, t, 'cause', old); p := tests.post(cm, t, 'p', ws + interval '1 hour'); q := tests.post(cm, t, 'q', ws + interval '1 hour');
@@ -117,15 +123,29 @@ begin
   input := settlement_input(ws, we);
   if pg_temp.disagreeing(input) is distinct from 0 then raise exception 'a reaction in the instant of a move names a player the engine refuses: %', input -> 'reactions'; end if;
   if (select count(*) from jsonb_array_elements(input -> 'reactions') r where r ->> 'act' = q::text) is distinct from 1 then raise exception 'B''s reaction in that millisecond is gone'; end if;
-  foreach who in array array[a, b, c] loop
-    est := estimate_input(who, we);
-    if pg_temp.disagreeing(est) is distinct from 0 then raise exception 'an estimate''s input names a reaction''s player as one the engine refuses: %', est; end if;
-  end loop;
   -- A comes back to P before the next window: the engine never saw the first, so this is A's first there, and the check says so too.
   perform pg_temp.react(p, am, a, we + interval '1 hour', 'boo', 2);
   why := pg_temp.err(format('select apply_settlement(%L, %L, %L, crowd => %L)', we, we + interval '1 day', '[]', jsonb_build_array(jsonb_build_object('player', a, 'acts', jsonb_build_array(p)))));
   if why is not null then raise exception 'crowd pay refuses what the engine sends after a reaction in the instant of a move: %', why; end if;
   if (select count(*) from jsonb_array_elements(settlement_input(we, we + interval '1 day') -> 'reactions') r where r ->> 'act' = p::text) is distinct from 1 then raise exception 'setup: the two reactions on P'; end if;
+end $$;
+
+-- The same in the estimate, whose window opens where the last settlement ended.
+do $$
+declare
+  a uuid := tests.account('st-a'); b uuid := tests.account('st-b'); c uuid := tests.account('st-c');
+  ws timestamptz := (select max(ends_at) from settlements); old timestamptz := (select max(ends_at) from settlements) - interval '20 days'; tick timestamptz := (select max(ends_at) from settlements) + interval '12 hours 0.0003 seconds';
+  t uuid := tests.thread('St'); m uuid; cm uuid; cause uuid; p uuid; q uuid; est jsonb; who uuid;
+begin
+  m := tests.character(a, 'St M', 'alpha', old); cm := tests.character(c, 'St Cee', 'alpha', old);
+  cause := tests.post(cm, t, 'cause', old); p := tests.post(cm, t, 'p', ws + interval '1 hour'); q := tests.post(cm, t, 'q', ws + interval '1 hour');
+  perform move_mask(m, b, cause, tick);
+  perform pg_temp.react(p, m, a, tick - interval '0.0002 seconds');
+  perform pg_temp.react(q, m, b, tick + interval '0.0002 seconds');
+  foreach who in array array[a, b, c] loop
+    est := estimate_input(who, ws + interval '1 day');
+    if jsonb_array_length(est -> 'reactions') is not distinct from 0 or pg_temp.disagreeing(est) is distinct from 0 then raise exception 'an estimate''s input names a reaction''s player as one the engine refuses: %', est; end if;
+  end loop;
 end $$;
 
 -- ---- 3. The spans no window settled ----
@@ -149,7 +169,8 @@ begin
 end $$;
 
 -- ---- 4. The estimate does not change with who held a mask before ----
--- One world, played three times, each undone: M's first holder is A, whose other mask spun, quoted, replied to and reacted to M's old post and B's; or E, who does nothing else; or A and then E. B holds M from the same moment each time. B's
+-- One world, played three times, each undone: M's first holder is A, whose other mask spun, quoted, replied to and reacted to M's old post and B's; or E, who does nothing else; or A and then E. N, beside it, is from the same player in
+-- the first two and from another in the third. B holds both from the same moment each time. B's
 -- estimate, A's and C's inputs must be the same each time once each key is read as the place it first appears. A key per account, a filter on who the old holder was, or a list of the holders, fails it.
 create function pg_temp.keyless(input jsonb) returns jsonb language plpgsql as $$
 declare said text; k text; n integer := 0;
@@ -171,7 +192,7 @@ do $$
 declare
   a uuid := tests.account('se-a'); b uuid := tests.account('se-b'); c uuid := tests.account('se-c'); e uuid := tests.account('se-e');
   ws timestamptz := (select max(ends_at) from settlements); mid timestamptz; old timestamptz; world integer; who uuid; est jsonb; said jsonb[]; firsts jsonb[] := '{}';
-  t uuid := tests.thread('Se'); m uuid := gen_random_uuid(); am uuid; bm uuid; cm uuid; cause uuid; p uuid := gen_random_uuid(); p2 uuid := gen_random_uuid(); bp uuid; sp uuid; spt uuid; shared text; until_ timestamptz; reply uuid; quoting uuid;
+  t uuid := tests.thread('Se'); m uuid := gen_random_uuid(); n uuid := gen_random_uuid(); np uuid := gen_random_uuid(); am uuid; bm uuid; cm uuid; cause uuid; p uuid := gen_random_uuid(); p2 uuid := gen_random_uuid(); bp uuid; sp uuid; spt uuid; shared text; until_ timestamptz; reply uuid; quoting uuid;
 begin
   -- The window the estimate reads runs from the last settlement; the mask moves in an earlier one.
   old := ws - interval '20 days'; mid := ws - interval '1 day'; until_ := ws + interval '20 hours';
@@ -180,17 +201,19 @@ begin
   for world in 1 .. 3 loop
     begin
       insert into characters (id, owner, name, created_at, debuted_at) values (m, case world when 2 then e else a end, 'Se M', old, old);
-      insert into class_history (character, class_key, started_at) values (m, 'alpha', old);
-      insert into acts (id, character, kind, thread, payload, created_at) values (p, m, 'post', t, '{"body": "old"}', ws - interval '2 days'), (p2, m, 'post', t, jsonb_build_object('body', '[quote=x|' || p || ']hi[/quote] and more'), ws - interval '47 hours');
+      insert into characters (id, owner, name, created_at, debuted_at) values (n, case world when 2 then e else a end, 'Se N', old, old);
+      insert into class_history (character, class_key, started_at) values (m, 'alpha', old), (n, 'alpha', old);
+      insert into acts (id, character, kind, thread, payload, created_at) values (p, m, 'post', t, '{"body": "old"}', ws - interval '2 days'), (p2, m, 'post', t, jsonb_build_object('body', '[quote=x|' || p || ']hi[/quote] and more'), ws - interval '47 hours'),
+        (np, n, 'post', t, '{"body": "old too"}', ws - interval '2 days');
       if world = 3 then perform move_mask(m, e, cause, mid - interval '6 hours'); end if;
-      perform move_mask(m, b, cause, mid);
+      perform move_mask(m, b, cause, mid); perform move_mask(n, b, cause, mid);
       -- A's other mask, all over it: a spin of M's old post, a reply there, a quote of it, and reactions on M's posts, old and new, and on B's.
       sp := '5e000000-0000-4000-8000-000000000001'; spt := '5e000000-0000-4000-8000-000000000002'; reply := '5e000000-0000-4000-8000-000000000003'; quoting := '5e000000-0000-4000-8000-000000000004';
       insert into threads (id, board, title, origin_act_id) select spt, x.id, 'Spun', p from boards x where x.slug = 'general';
       insert into acts (id, character, kind, thread, target_act_id, payload, created_at) values
         (sp, am, 'spin', spt, p, '{"title": "Spun", "body": ""}', ws + interval '2 hours'), (reply, am, 'post', spt, null, '{"body": "reply"}', ws + interval '3 hours'),
         (quoting, am, 'post', t, null, jsonb_build_object('body', '[quote=x|' || p2 || ']hi[/quote] and more'), ws + interval '4 hours');
-      perform pg_temp.react(p, am, a, ws + interval '5 hours'); perform pg_temp.react(p2, am, a, ws + interval '6 hours', 'boo'); perform pg_temp.react(bp, am, a, ws + interval '7 hours');
+      perform pg_temp.react(p, am, a, ws + interval '5 hours'); perform pg_temp.react(p2, am, a, ws + interval '6 hours', 'boo'); perform pg_temp.react(bp, am, a, ws + interval '7 hours'); perform pg_temp.react(np, cm, c, ws + interval '7 hours');
       perform pg_temp.react(p, cm, c, ws + interval '8 hours'); perform pg_temp.react(quoting, bm, b, ws + interval '9 hours'); perform pg_temp.react(sp, m, b, ws + interval '10 hours');
       said := '{}';
       foreach who in array array[b, c] loop
@@ -205,7 +228,7 @@ begin
         if shared is not null then raise exception 'world %: one key is behind two masks: %', world, est -> 'characters'; end if;
         if position(a::text in est::text) > 0 or position(e::text in est::text) > 0 then raise exception 'world %: an account id is in the estimate', world; end if;
       end loop;
-      if world = 1 and not exists (select 1 from jsonb_array_elements(estimate_input(b, until_) -> 'characters') x where x ->> 'id' = m::text and jsonb_array_length(x -> 'before') = 1) then raise exception 'setup: B''s M has no time before B'; end if;
+      if world = 1 and not exists (select 1 from jsonb_array_elements(estimate_input(b, until_) -> 'characters') x where x ->> 'id' in (m::text, n::text) having count(*) = 2 and bool_and(jsonb_array_length(x -> 'before') = 1)) then raise exception 'B''s M and N do not each have one time before B'; end if;
       raise exception 'undo' using errcode = 'ZZ999';
     exception when sqlstate 'ZZ999' then null;
     end;
@@ -244,11 +267,16 @@ begin
   if (select count(*) from jsonb_array_elements(est -> 'reactions') r where r ->> 'player' = you) is distinct from 2 then raise exception 'A''s two reactions are not A''s: %', est -> 'reactions'; end if;
   -- A reacted to M's own old post after losing it (written here; react refuses it): never counted.
   perform pg_temp.react(mp, am, a, ws + interval '7 hours', 'up', 2);
-  if exists (select 1 from jsonb_array_elements(estimate_input(a, ws + interval '8 hours') -> 'reactions') r where r ->> 'act' = mp::text and r ->> 'player' = you) then raise exception 'A''s estimate counts A''s reaction to what A wrote'; end if;
+  -- Each answer's keys are its own, so the caller's is read from the same one.
+  est := estimate_input(a, ws + interval '8 hours');
+  if not exists (select 1 from jsonb_array_elements(est -> 'reactions') r where r ->> 'act' = mp::text) then raise exception 'setup: the reactions on the old post are not read'; end if;
+  if exists (select 1 from jsonb_array_elements(est -> 'reactions') r where r ->> 'act' = mp::text and r ->> 'player' = est ->> 'player') then raise exception 'A''s estimate counts A''s reaction to what A wrote'; end if;
   -- B's own from before M was B's still stands; one while B holds it does not.
   perform pg_temp.react(mp, m2, b, ws + interval '2 hours', 'up', 3);
   est := estimate_input(b, ws + interval '8 hours');
   if not exists (select 1 from jsonb_array_elements(est -> 'reactions') r where r ->> 'act' = mp::text and r ->> 'player' = est ->> 'player') then raise exception 'B''s reaction from before M was B''s is gone'; end if;
+  perform pg_temp.react(mp, m2, b, ws + interval '6 hours', 'boo', 4);
+  if exists (select 1 from jsonb_array_elements(estimate_input(b, ws + interval '8 hours') -> 'reactions') r where r ->> 'act' = mp::text and r ->> 'kind' = 'boo') then raise exception 'B''s estimate counts B''s reaction to a mask B held as they reacted'; end if;
   perform pg_temp.react(later, m2, b, ws + interval '7 hours', 'up', 2);
   est := estimate_input(b, ws + interval '8 hours');
   if exists (select 1 from jsonb_array_elements(est -> 'reactions') r where r ->> 'act' = later::text and r ->> 'player' = est ->> 'player') then raise exception 'B''s estimate counts B''s reaction to what B wrote'; end if;
