@@ -101,10 +101,10 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const { session, hudCharacter } = usePlayer();
   const account = session.signedIn ? session.account : null;
   /*
-   * Every use of `still` in this file is the old still moment's, and is unreachable until issue #774: a moment draws neither this card nor any with a surface
-   * (`playsInMoment`, engine/ui/cards/Effects.tsx), since it holds no read of a wall's acts. Plan 2 of docs/plans/2026-11-16-playable-moments-design.md replaces it.
+   * In a moment (a rewind's picture draws the wall as it stood, for days, on pages that remount) nothing is drawn or washed: no Draw tile and no Wash, and a scrub, the author's too, stays on
+   * this screen. So the reader here is nobody's author. (`still`, a History version, takes no input at all.)
    */
-  const canDraw = !still && surface !== undefined && account !== null && hudCharacter !== null;
+  const canDraw = moment === null && !still && surface !== undefined && account !== null && hudCharacter !== null;
   const acts = (surface?.acts ?? null) as readonly SurfaceAct[] | null;
 
   const [size, setSize] = useState<{ box: Box; left: number; top: number }>({ box: { w: 0, h: 0 }, left: 0, top: 0 });
@@ -169,7 +169,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const chunks = useRef<MChunk[]>([]);
   const strokes = useRef(0);
   const now = useRef({ acts, surface, plays, reader, size, near, surfaceEl, drawing, still, dpr });
-  now.current = { acts, surface, plays, reader, size, near, surfaceEl, drawing, still, dpr };
+  now.current = { acts, surface, plays, reader: moment === null ? reader : { author: false, caster: false }, size, near, surfaceEl, drawing, still, dpr };
   /** Where each text and image group's attachment is on this screen, in px of the box, and the text size: what placement runs against. */
   const measuredRef = useRef<ReadonlyMap<string, Measured>>(new Map());
   const emRef = useRef(DEFAULT_EM_PX);
@@ -891,7 +891,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
 
   /* ------------------------------------------------------------------ the view ---- */
 
-  const author = reader.author;
+  const author = reader.author && moment === null;
   const share = surface ? Math.floor(surface.covered / 100) : 0;
   const state = surface ? `${share}% of the wall` : 'A wall';
   const progress = surface && surface.most > 0 ? Math.min(1, surface.covered / surface.most) : null;

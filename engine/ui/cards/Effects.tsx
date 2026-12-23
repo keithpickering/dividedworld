@@ -25,7 +25,7 @@
  * element is the box itself. The moment draws the same box. An effect that bends the words filters it (`setBend`); a History version draws no box.
  *
  * **A play's moment is playable** (docs/plans/2026-11-16-playable-moments-design.md; the frame is Moment.tsx). `MomentEffects` draws each play that `playsInMoment` says is drawn
- * (it has an effect, is no takeover, and until issue #774 its rules have no surface or drive; the engine names no card) and names the rest (`momentParts`). Each effect is the
+ * (it has an effect, is no takeover, and where its rules have a surface or a drive the moment holds its past, which until issue #774 only a rewind's picture does; the engine names no card) and names the rest (`momentParts`). Each effect is the
  * live effect, started from the state it had then and run at the moment's own time (`EffectProps.moment`: null on a live post, `{ at }` in a moment), so it takes input, moves and
  * sounds as it does live; the reader is nobody in particular (`{ author: false, caster: false }`, the same for everyone), `save`, `release`, `give` and a surface's `draw` and `wash`
  * refuse without asking, `followed` and `holdScreen` do nothing, and no marks or wallet are handed in: nothing a reader does in a moment is saved or sent. Each effect's `show` reaches the
@@ -35,7 +35,7 @@
 import { createPortal } from 'react-dom';
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { Act, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct } from '../data/api.ts';
+import type { Act, DriveGifts, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct, SurfaceThen } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { useWarmSounds } from '../audio/sound.ts';
 import { usePlay, type Composing, type PlayControls } from './play.tsx';
@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, useNearWalls, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
@@ -59,7 +59,7 @@ import { usePressGate } from './press-gate.ts';
 import { useJudgedWords } from './judged.ts';
 import { CoverPieces } from '../bbcode/cover.tsx';
 import { WORDS_BOX } from './body.ts';
-import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
+import { spanMs, surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
 import { landingsOf } from './landings.ts';
@@ -124,13 +124,16 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const hidden = useMemo(() => hiddenByRewind(rewound, presenting), [rewound, presenting]);
   /*
    * A rewind with a picture draws the cards as they stood at its point, as a moment draws them (`MomentEffect`): the picture's plays a moment can draw (`playsInMoment`), from the states the
-   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a moment cannot draw yet (a surface,
-   * a drive, a takeover) stays in the live layer. None while the present is shown.
+   * picture holds, less any ended or refunded since. They are nested with the live wraps below in one order, and left out of the live post layer. A card a moment cannot draw (a takeover,
+   * or a wall or a drive whose layer holds no past) stays in the live layer. None while the present is shown.
    */
   const picture = rewound && !presenting ? rewound.picture : null;
   const drawing = picture === null ? null : momentDrawing(picture, instance.cards, ui.cards);
   const pastPlays = useMemo(() => (drawing === null ? NO_PLAYS : withHandedOut(drawing.parts.drawn.filter((p) => rewound!.past.has(p.id)))), [drawing, rewound]);
   const pastIds = useMemo(() => new Set(pastPlays.map((p) => p.id)), [pastPlays]);
+  /* The picture's walls and drives as they stood (`PlayMoment`'s `past`). */
+  const pasts = useMemo(() => (picture === null ? NO_PASTS : pastsOf(picture)), [picture]);
+  const nearThen = useNearWalls(plays, post.id, rewound?.rewind.play);
   /* The version whose words are drawn in place of the post's now (null where none); the effects are given its body (`EffectProps.body`) so one that reads the words reads these. */
   const rewoundTo = rewound && bodyOf && !presenting ? rewound.rewind.version : null;
   const words = rewoundTo && bodyOf ? bodyOf(rewoundTo) : children;
@@ -177,11 +180,12 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
    * one card that name it (their payload's `drive`), and it closes `lasts` after its latest play.
    */
   const driving = useMemo(() => new Map(instance.cards.flatMap((c): [string, NonNullable<CardRules['drive']>][] => (c.drive ? [[c.key, c.drive]] : []))), [instance.cards]);
-  /* The page's own clock is the drives' own closes (useAt), so a play's end is judged first at the time of this render, then at the redrawn time. */
-  const soon = drivesOfPlays(here.plays, driving, api.now());
+  /* The page's own clock is the drives' own closes (useAt), so a play's end is judged first at the time of this render, then at the redrawn time. A play drawn from the picture has its gifts there, and reads none. */
+  const unpictured = pastIds.size === 0 ? here.plays : here.plays.filter((p) => !pastIds.has(p.id));
+  const soon = drivesOfPlays(unpictured, driving, api.now());
   const gifts = useDriveGifts(post.thread, soon.map((d) => d.id));
   const at = useAt(soon.map((d) => d.closes));
-  const played = drivesOfPlays(here.plays, driving, at);
+  const played = drivesOfPlays(unpictured, driving, at);
   const drawn = currentVersion(liveRows);
   const written = useMemo(() => resolveWritten(liveRows, versionsOf(liveRows), drawn, 'current'), [liveRows, drawn]);
   const moment = useShownMoment(lens);
@@ -360,7 +364,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
       const id = past ? `${PAST_SLOT}${key}` : `${reach}:${key}`;
       const bound = past ? (
         <MomentEffect
-          key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} onView={pastView} covers={covering} settles={settles}
+          key={id} slot={id} Effect={Effect} store={plays} card={key} at={momentTime(picture!)} pasts={pasts} near={nearThen} onView={pastView} covers={covering} settles={settles}
           post={picture!.version} {...(bodyText(picture!.version) !== undefined ? { body: bodyText(picture!.version)! } : {})} {...(redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={of.states} released={of.released}
           written={writtenOf(pastWritten, mine, writing)} {...(pastAt !== null ? { version: pastAt } : {})}
           {...(card.readsTally ? { ...(tallies && !withheld ? { tallies } : {}), localKinds } : {})}
@@ -723,12 +727,12 @@ export interface MomentParts {
 }
 
 /**
- * Whether a card's effect plays in a play's moment (docs/plans/2026-11-16-playable-moments-design.md, section 5): it has an effect, is no
- * takeover, and its rules have neither a surface nor a drive. The last two conditions go with issue #774, which gives a moment the read of
- * the past that a surface's cells and a drive's gifts need.
+ * Whether a card's effect plays in a moment (docs/plans/2026-11-16-playable-moments-design.md, section 5): it has an effect, is no takeover,
+ * and, where its rules have a surface or a drive, the moment holds that card's past (`past`, a rewind's picture's layer: PlayMoment). A
+ * landing's or a spin's moment holds none until issue #774 reads it, so there such a card is named.
  */
-export function playsInMoment(rules: CardRules | undefined, ui: CardUi | undefined): boolean {
-  return ui?.Effect !== undefined && ui.takeover !== true && rules?.surface === undefined && rules?.drive === undefined;
+export function playsInMoment(rules: CardRules | undefined, ui: CardUi | undefined, past: boolean = false): boolean {
+  return ui?.Effect !== undefined && ui.takeover !== true && (past || (rules?.surface === undefined && rules?.drive === undefined));
 }
 
 /**
@@ -781,7 +785,7 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
   const self = moment.layers[0]?.act.id;
   let own: string | null = null;
   let above: CardPlay | null = null;
-  for (const { act, state } of moment.layers) {
+  for (const { act, state, past } of moment.layers) {
     if (act.kind === 'spring' || act.kind === 'card_end') continue;
     const play = playOf(act);
     if (!play) continue;
@@ -817,7 +821,7 @@ export function momentParts(moment: PlayMoment, rules: readonly CardRules[], ui:
     }
     if (play.ends !== undefined && Date.parse(play.ends) <= at) continue;
     const card = rules.find((c) => c.key === play.card);
-    if (playsInMoment(card, ui.find((c) => c.key === play.card))) {
+    if (playsInMoment(card, ui.find((c) => c.key === play.card), past != null)) {
       drawn.push(play);
       if (state) states[play.id] = state;
     } else if (act.id !== self) {
@@ -868,16 +872,32 @@ const momentRelease: EffectProps['release'] = async () => ({ ok: false, error: N
 const momentGive: EffectProps['give'] = async () => ({ ok: false, error: NOTHING_SAVED });
 const momentMore: EffectProps['moreGifts'] = async () => {};
 /**
- * A surface in a moment: nothing is drawn or washed, and the moment holds no read of the layer (it is not in the play's moment), so it has
- * no cells and no acts (null, never read), and `near` does nothing. A card with a surface is named in a moment today (`playsInMoment`);
- * this is the face a surface is given on a History version, until issue #774 reads the past for it.
+ * A surface in a moment: nothing is drawn or washed. It holds the wall as the moment has it (a rewind's picture's `past`), whose strokes `near` asks for where the page left them out, and no cells and no acts
+ * (null, never read) where it has none, as on a History version.
  */
-const momentSurface = (most: number): NonNullable<EffectProps['surface']> => ({
-  covered: 0, most, acts: null, near: nothing,
+const momentSurface = (most: number, past?: SurfaceThen, near: () => void = nothing): NonNullable<EffectProps['surface']> => ({
+  covered: past?.covered ?? 0, most, acts: past?.acts ?? null, near,
   draw: async () => ({ ok: false, error: NOTHING_SAVED }), wash: async () => ({ ok: false, error: NOTHING_SAVED }),
 });
+/**
+ * The drives of a moment's plays, from the pasts they carry: one closed drive for each drive named (every play of it carries the same one), with its plays in play order. A moment reads no further
+ * gifts, so none says there are more.
+ */
+function momentDrives(plays: readonly CardPlay[], pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>, lasts: Span): readonly Drive[] {
+  const grouped = new Map<Id, { readonly past: DriveGifts; readonly own: CardPlay[] }>();
+  for (const p of plays) {
+    const past = pasts.get(p.id);
+    if (past && 'gifts' in past) grouped.set(past.id, { past, own: [...(grouped.get(past.id)?.own ?? []), p] });
+  }
+  return [...grouped.values()].map(({ past: { id, total, count, gifts }, own }): Drive => {
+    return { id, plays: own, closes: new Date(Math.max(...own.map((p) => Date.parse(p.playedAt))) + spanMs(lasts)).toISOString(), open: false, total, count, gifts, more: false };
+  });
+}
+/** Each play's past in a moment, by play (`PlayMoment.layers`); empty where the moment holds none. */
+const pastsOf = (moment: PlayMoment): ReadonlyMap<Id, SurfaceThen | DriveGifts> => new Map(moment.layers.flatMap((l) => (l.past == null ? [] : [[l.act.id, l.past] as const])));
 const nothing = () => {};
 const NONE_RELEASED: ReadonlySet<Id> = new Set();
+const NO_PASTS: ReadonlyMap<Id, SurfaceThen | DriveGifts> = new Map();
 const NO_PLAYS: readonly CardPlay[] = [];
 /** Nobody in particular reads a moment: the same for every reader, and one object so an effect may list it in its dependencies. */
 const MOMENT_READER: EffectProps['reader'] = Object.freeze({ author: false, caster: false });
@@ -927,6 +947,7 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
   const covering = useMemo(createCovers, []);
   const settles = useMemo(createSettling, []);
   const at = useMemo(() => momentTime(moment), [moment]);
+  const pasts = useMemo(() => pastsOf(moment), [moment]);
   /*
    * The tails of the plays then that write, at the version the play landed on (the post's own rows for it alone, so a tail that was made
    * later, for an edit after it, is not here). The moment names its version by the Act, whose `editedAt` is the edit's time, so the version
@@ -965,7 +986,7 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
     const hosted = layer ? row.host(key) : null;
     if (!layer || hosted !== null) {
       const bound = (
-        <MomentEffect key={`${reach}:${key}`} Effect={Effect} store={store} card={key} at={at} onView={onView} covers={covering} settles={settles}
+        <MomentEffect key={`${reach}:${key}`} Effect={Effect} store={store} card={key} at={at} pasts={pasts} onView={onView} covers={covering} settles={settles}
           post={moment.version} {...(bodyText(moment.version) !== undefined ? { body: bodyText(moment.version)! } : {})} {...(order.redrawn && !redrawers.has(key) ? { redrawn: true as const } : {})} plays={mine} states={reach === 'post' ? here.states : NO_STATES} released={NONE_RELEASED}
           written={tails} {...(drawnAt !== null && reach === 'post' ? { version: drawnAt } : {})}
           reader={MOMENT_READER} tally={null} place={place} reach={reach} nameOf={nameOf} ink={claims.at(`${reach}:${key}`, rank)} {...row.props(card, reach)}>
@@ -1038,17 +1059,25 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, store, card, at, onView, covers, settles, slot, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
-  readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
+function MomentEffect({ Effect, store, card, at, pasts, near, onView, covers, settles, slot, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
+  readonly Effect: ComponentType<EffectProps>; /** The moment's own store, whose landings the moment's host runs. */ readonly store: Plays; readonly card: string; readonly at: number; /** The moment's walls and drives as they stood, by play (`pastsOf`). */ readonly pasts: ReadonlyMap<Id, SurfaceThen | DriveGifts>; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
   /** The name its covers and its busy marks go under, where it is not the card's own on its reach: a picture's card under a rewind, beside the same card played live. */
   readonly slot?: string;
+  /** Read the strokes of a rewind's pictured walls, which its page left out (`readRewindWalls`). None in a moment, which has no walls. */
+  readonly near?: () => void;
   /** The thread's tallies, for a picture's card that reads them (`CardUi.readsTally`): the present's counts, as a live effect is given. None in a moment. */
   readonly tallies?: Tallies;
 }) {
   const present = useTallyIf(tallies ?? null, props.post.id);
   const { instance, ui } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
-  const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
+  /* A surface card has a stack of 1, so its first play's past is the wall's. */
+  const held = pasts.get(props.plays[0]?.id ?? '');
+  const wall = rules?.surface && held && 'acts' in held ? held : undefined;
+  const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings), wall, near) : undefined), [rules, card, instance.settings, wall, near]);
+  /* By the plays' ids: a live post hands a picture's card a new array of the same plays on every draw, and the effect is handed the same drives. */
+  const played = props.plays.map((p) => p.id).join(' ');
+  const drives = useMemo(() => (rules?.drive ? momentDrives(props.plays, pasts, rules.drive.lasts) : undefined), [rules, played, pasts]); // eslint-disable-line react-hooks/exhaustive-deps -- `played` says when the plays changed
   const moment = useMemo(() => ({ at }), [at]);
   /* The caller's `onView` may be a new function every render; `show` is stable for the card, so an effect may list it in its dependencies. */
   const latest = useRef(onView);
@@ -1064,7 +1093,7 @@ function MomentEffect({ Effect, store, card, at, onView, covers, settles, slot, 
   const covered = useCovered();
   /* The moment's own play lands on it as it does live ("As it landed"), so an effect that draws its own arrival is told where that run is. */
   const { landing } = useEntrance({ store, post: props.post.id, card, plays: props.plays, own, covered });
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(landing ? { landing } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${slot ?? `${props.reach}:${card}`}`}>{props.children}</Loading>}><Effect {...props} {...(tallies ? { tally: present } : {})} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} {...(drives ? { drives } : {})} {...(landing ? { landing } : {})} /></Suspense>;
 }
 
 /**
