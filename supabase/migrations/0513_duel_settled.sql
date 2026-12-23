@@ -6,16 +6,17 @@
 --   2. duel_plays       new: the duels a window decides, found by duel_sides' window and never by the play's time (a cast that waited on a lock across a settlement has an older one). A duel is decided by the
 --                       first settlement window that starts within its own stated time, and not at all where none does (a settlementLength retuned longer, a season gap), or an admin ended it before the
 --                       window's end. A card whose `duel` a reseed dropped comes back with none, so the settlement warns and decides nothing.
---   3. apply_settlement takes the duels' and the pending Turns' characters first, and decides the duels after the ledger is written.
+--   3. apply_settlement takes the duels' characters first, and decides the duels after the ledger is written.
 --   4. my_duels         new: the caller's own characters' decided duels.
 --   5. log_page         my_bans' duel columns in `sources.bans`, and my_duels as `sources.duels`.
+--   6. masks_change, turn, unmask, announce_turn   lock the waiting Turn's row, where masks_change locked its character's, against the order of ids once the sides are held.
 --
 -- Locks: after the settlement's advisory lock and its checks, the characters in id order for no key update, before any wallet. A duel's cast holds both sides in id order and then its player's wallet, a quote
 -- that may spring a back holds both characters in id order (0512), and a filing or a heart takes a character's row, so none of these can hold what the settlement waits for while waiting for what it holds.
--- Ways out: a ban ends by itself after banDays, and is appealed (0508); a duel no window decides ends by itself when its window closes; a duel that failed leaves its sides free and its play ended at its own time.
--- Masks: no read of an owner or a class. A side's sum, its ban and its row are the same whether one player owns both characters or two do, and my_duels answers a player their own characters alone.
+-- Ways out: a ban ends by itself after banDays, and is appealed (0508); a duel no window decides ends by itself when its window closes; a duel that failed bans nobody, its play ends at its own time, and its sides rest as any duel's do (or are free at once where the card lost its `duel`).
+-- Masks: no read of an owner or a class, and no row anyone else waits on is held because of a waiting Turn. A side's sum, its ban and its row are the same whether one player owns both characters or two do, and my_duels answers a player their own characters alone.
 -- Busy instance: the duels are found by the window's opening (duel_sides_by_opens), the sums are one pass over the window's own ledger rows, and the settlement's cost grows with the duels of one window.
--- Cost: no model call. Nothing reaches any of this until a card with a `duel` is in the instance's list, which the plan's PR 12 brings.
+-- Cost: no model call. No duel reaches any of this until a card with a `duel` is in the instance's list, which the plan's PR 12 brings; 6 is in force at once.
 
 create table duel_results (
   settlement bigint not null references settlements (id),
@@ -81,6 +82,202 @@ create view my_duels as
   where c.owner = auth.uid();
 revoke all on my_duels from public, anon, service_role;
 grant select on my_duels to authenticated;
+
+-- A settlement that lands a Turn holds the Turn's own row and never its character's (6 above). Only its player's calls and an admin's retirement ever wait on that row; withdraw_turn and retire_character need no change, since each
+-- deletes the row and so waits for it.
+CREATE OR REPLACE FUNCTION public.masks_change(window_end timestamp with time zone)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  in_season bigint;
+  in_thread uuid;
+  opened boolean;
+  first_id uuid;
+  written jsonb;
+  r record;
+begin
+  if to_regclass('pg_temp.masks_named') is null then
+    create temp table masks_named (n bigint, kind text, entry jsonb) on commit drop;
+    create temp table masks_turns (character uuid, class_key text, loudness text, show_from boolean, show_to boolean, name text, was text, due_at timestamptz, announce_act uuid) on commit drop;
+  end if;
+  truncate masks_named, masks_turns;
+  -- The Turns asked before the window's end take effect at it; their own rows are locked first, in
+  -- one order, so a turn() racing this one waits and then reads what took effect. Never their
+  -- characters' rows: any player's cast or quote waits on those, and the wait would say a Turn is
+  -- there. What a loud Turn says is read before the Turn is written.
+  perform 1 from pending_turns p where p.asked_at < window_end order by p.character for update;
+  -- The backstop (the design's section 3): a Turn whose character revealed at or after the window's end does not take effect behind
+  -- that reveal, which would make it false on its own date (#22). The claim (unmask) refuses such a reveal from the moment the run
+  -- claims its window, but the run claims it only after it has asked for it: pg_cron's call, the function's start and
+  -- next_settlement_window fall between the window's end and the claim. The Turn waits for the next window instead, by itself, and
+  -- its player can change or withdraw it meanwhile. unmask() locks the waiting Turn's row before it checks and writes, and the lock
+  -- above is taken first, so a reveal goes wholly before this statement, which then sees it (a statement's snapshot is taken after
+  -- the lock it waited on, under read committed), or wholly after it, naming the new class. The announcements this function writes come
+  -- after this statement, so a Turn's own at this window's end holds back no Turn here; the backstop stays on `unmask`, a player's
+  -- reveal being always an unmask.
+  insert into masks_turns
+    select p.character, p.class_key, p.loudness, p.show_from, p.show_to, c.name, n.class_key, p.due_at, p.announce_act
+    from pending_turns p join characters c on c.id = p.character cross join lateral class_now(p.character, window_end) n
+    where p.asked_at < window_end
+      and not exists (select 1 from acts a where a.kind = 'unmask' and a.character = p.character and a.created_at >= window_end);
+  -- A Turn passed over is due at the first window it was passed over at; its record, never an Act, since a Turn is private.
+  update pending_turns set due_at = coalesce(due_at, window_end) where asked_at < window_end and character not in (select character from masks_turns);
+  insert into class_history (character, class_key, started_at, due_at, announce_act) select character, class_key, window_end, due_at, announce_act from masks_turns;
+  delete from pending_turns p using masks_turns t where p.character = t.character;
+  insert into masks_named (n, kind, entry)
+    select (select count(*) from masks_named) + row_number() over (order by name, character), 'turn',
+      jsonb_build_object('character', character, 'name', name, 'loudness', loudness)
+      || case when show_from then jsonb_build_object('was', was) else '{}'::jsonb end
+      || case when show_to then jsonb_build_object('class', class_key) else '{}'::jsonb end
+    from masks_turns where loudness <> 'silent' and announce_act is null;
+  if not exists (select 1 from masks_named m join characters c on c.id = (m.entry ->> 'character')::uuid where c.retired_at is null and c.staff is null) then return null; end if;
+
+  select id into in_season from seasons where starts_at < window_end and (ends_at is null or ends_at >= window_end) order by starts_at desc limit 1;
+  select p.in_thread, p.opened into in_thread, opened from promos_thread(in_season) p;
+  for r in
+    select m.kind, m.entry from masks_named m join characters c on c.id = (m.entry ->> 'character')::uuid
+    where c.retired_at is null and c.staff is null order by m.n
+  loop
+    written := write_announce((r.entry ->> 'character')::uuid, in_thread, r.kind, r.entry ->> 'was', r.entry ->> 'class', window_end);
+    first_id := coalesce(first_id, (written ->> 'id')::uuid);
+    perform broadcast_later('thread:' || (written ->> 'thread'), 'act', written);
+  end loop;
+  return first_id;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.turn(through uuid, to_class text, loudness text, show_from boolean, show_to boolean, in_thread uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  was text;
+  last_turn timestamptz;
+  next_allowed timestamptz;
+  posted jsonb;
+begin
+  perform acting(through);
+  if loudness is null or loudness not in ('silent', 'announced') then
+    raise exception 'a Turn is silent or announced' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if show_from is null or show_to is null then
+    raise exception 'a Turn names its classes or does not' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if loudness = 'silent' and (show_from or show_to) then
+    raise exception 'a silent Turn names no class' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if loudness = 'announced' and in_thread is null then
+    raise exception 'an announced Turn is posted in a thread' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if loudness = 'silent' and in_thread is not null then
+    raise exception 'a silent Turn is posted nowhere' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  if not exists (select 1 from class_kinds where key = to_class) then
+    raise exception 'there is no class "%"', to_class using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  -- One Turn of a character's at a time, and none while a settlement makes one take effect
+  -- (masks_change locks the waiting Turn's row), so the cooldown is read from what took effect.
+  perform 1 from characters where id = through for no key update;
+  perform 1 from pending_turns where character = through for update;
+  -- A committed Turn stands until it takes effect.
+  perform committed_turn_refusal(through);
+  select class_key into was from class_now(through, 'infinity');
+  if was = to_class then
+    if exists (select 1 from pending_turns where character = through) then
+      raise exception 'this character already is one: withdraw its waiting Turn to keep it' using hint = 'kayfabb.refusal', errcode = '22023';
+    end if;
+    raise exception 'this character already is one' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  -- The cooldown runs from the last Turn's taking effect; a character's first class is not a Turn.
+  select max(started_at) into last_turn from class_history h
+  where h.character = through and h.started_at > (select min(started_at) from class_history where character = through);
+  next_allowed := last_turn + span_interval(setting('turnCooldown'));
+  if next_allowed > now() then
+    raise exception 'this character can Turn again at %', to_char(next_allowed at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      using hint = 'kayfabb.refusal', errcode = 'P0001';
+  end if;
+  if loudness = 'announced' then perform turn_thread_checks(through, in_thread); end if;
+  -- Asked again before the settlement, it is the same Turn, changed.
+  insert into pending_turns (character, class_key, loudness, show_from, show_to) values (through, to_class, loudness, show_from, show_to)
+  on conflict (character) do update set class_key = excluded.class_key, loudness = excluded.loudness, show_from = excluded.show_from, show_to = excluded.show_to,
+    asked_at = clock_timestamp(), due_at = null;
+  if loudness = 'announced' then
+    posted := write_announce(through, in_thread, 'turn', case when show_from then was end, case when show_to then to_class end, clock_timestamp(), true);
+    update pending_turns set announce_act = (posted ->> 'id')::uuid where character = through;
+  end if;
+  -- Read at the moment it was asked, as masks_change() reads asked_at.
+  return jsonb_build_object('pending', true, 'class', to_class, 'loudness', loudness, 'show_from', show_from, 'show_to', show_to,
+    'takes_effect_at', next_settlement_at(clock_timestamp()))
+    || case when posted is not null then jsonb_build_object('announcement', posted) else '{}'::jsonb end;
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.unmask(through uuid, in_thread uuid, message text DEFAULT ''::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  said text := coalesce(message, '');
+  on_board uuid;
+begin
+  perform acting(through);
+  perform not_banned(through);
+  if char_length(said) > 200 then raise exception 'the message is at most 200 characters' using hint = 'kayfabb.refusal', errcode = '22001'; end if;
+  select board into on_board from threads where id = in_thread;
+  if on_board is null then raise exception 'there is no such thread' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
+  perform not_the_systems(on_board);
+  perform 1 from characters where id = through for no key update;
+  -- And its waiting Turn's, which masks_change locks: a reveal goes wholly before that Turn takes effect or wholly after.
+  perform 1 from pending_turns where character = through for update;
+  if exists (select 1 from class_reveals r
+             cross join lateral (select x.class_key, x.started_at from class_history x where x.character = through order by x.started_at desc limit 1) h
+             where r.character = through and r.class = h.class_key and r.at >= h.started_at) then
+    raise exception 'that character''s class is already public; after a Turn, the new class can be revealed' using hint = 'kayfabb.refusal', errcode = '55000';
+  end if;
+  if exists (select 1 from pending_turns p where p.character = through and (
+       next_settlement_at(p.asked_at) <= now()
+       or exists (select 1 from settlement_claims k
+                  where k.window_end > p.asked_at and k.window_end <= now()
+                    and not exists (select 1 from settlements s where s.ends_at > k.window_start)
+                    and not exists (select 1 from acts a where a.kind = 'unmask' and a.character = p.character and a.created_at >= k.window_end)))) then
+    raise exception 'this character''s Turn takes effect at the settlement now due; reveal once it has run, or withdraw the Turn' using hint = 'kayfabb.refusal', errcode = '55000';
+  end if;
+  return write_unmask(through, in_thread, 'act', now(), said);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.announce_turn(through uuid, in_thread uuid, show_from boolean, show_to boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  p pending_turns%rowtype;
+  was text;
+  posted jsonb;
+begin
+  perform acting(through);
+  if show_from is null or show_to is null then
+    raise exception 'a Turn names its classes or does not' using hint = 'kayfabb.refusal', errcode = '22023';
+  end if;
+  perform 1 from characters where id = through for no key update;
+  -- Locked, as masks_change locks it: one that took effect while this waited is not announced.
+  select * into p from pending_turns where character = through for update;
+  if not found then raise exception 'no Turn of that character is waiting' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
+  if p.announce_act is not null then raise exception 'that Turn was announced already' using hint = 'kayfabb.refusal', errcode = '55000'; end if;
+  if in_thread is null then raise exception 'an announced Turn is posted in a thread' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
+  perform turn_thread_checks(through, in_thread);
+  select class_key into was from class_now(through, 'infinity');
+  posted := write_announce(through, in_thread, 'turn', case when show_from then was end, case when show_to then p.class_key end, clock_timestamp(), true);
+  update pending_turns set loudness = 'announced', show_from = announce_turn.show_from, show_to = announce_turn.show_to, announce_act = (posted ->> 'id')::uuid where character = through;
+  return jsonb_build_object('pending', true, 'class', p.class_key, 'loudness', 'announced', 'show_from', show_from, 'show_to', show_to,
+    'takes_effect_at', next_settlement_at(p.asked_at), 'announcement', posted);
+end $function$;
 
 CREATE OR REPLACE FUNCTION public.apply_settlement(window_start timestamp with time zone, window_end timestamp with time zone, entries jsonb, class_totals jsonb DEFAULT '{}'::jsonb, paid jsonb DEFAULT '[]'::jsonb, shares jsonb DEFAULT '[]'::jsonb, crowd jsonb DEFAULT '[]'::jsonb, tallied jsonb DEFAULT '[]'::jsonb)
  RETURNS jsonb
@@ -304,12 +501,11 @@ begin
     raise exception 'two tallied sums name one Act and reason' using errcode = '22023';
   end if;
 
-  -- The characters the rest of the settlement holds, taken first and in id order, in one statement: both sides of each duel this window decides, and each character with a Turn asked before the window's end.
-  -- A cast holds both sides' rows in id order and then its player's wallet (play_card), so they are taken before wallet_move; and masks_change later locks the pending Turns' characters, which taken after the
-  -- sides would go against id order. A failure here fails the whole settlement, which writes nothing and is retried at the next firing.
+  -- The characters the rest of the settlement holds, taken first and in id order, in one statement: both sides of each duel this window decides.
+  -- A cast holds both sides' rows in id order and then its player's wallet (play_card), so they are taken before wallet_move. A duel is public and a waiting Turn is not, so no row is held here for a Turn: anyone
+  -- could time it. masks_change locks the Turns' own rows. A failure here fails the whole settlement, which writes nothing and is retried at the next firing.
   perform 1 from characters c
-  where c.id in (select v.id from duel_plays(window_start, window_end) d cross join lateral (values (d.caster), (d.target)) v(id)
-                 union select t.character from pending_turns t where t.asked_at < window_end)
+  where c.id in (select v.id from duel_plays(window_start, window_end) d cross join lateral (values (d.caster), (d.target)) v(id))
   order by c.id for no key update;
 
   insert into settlements (starts_at, ends_at, season) values (window_start, window_end, open_season) returning id into settled;

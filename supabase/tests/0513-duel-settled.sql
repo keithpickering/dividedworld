@@ -1,6 +1,6 @@
 -- The settlement decides a duel (supabase/migrations/0513_duel_settled.sql; docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 8), beside the plan's 0513-duel-settled.acceptance.sql, which holds the sums' table, the
 -- admin's ends, a failing duel's neighbors, the same window applied again and the caller's own reads. This file holds what that one leaves open:
---   * the lock orders, run with a holder and dblink: the characters before the wallets and in id order; a cast holding both sides while the settlement pays its player; a pending Turn's character with a side; a quote that
+--   * the lock orders, run with a holder and dblink: the characters before the wallets and in id order; a cast holding both sides while the settlement pays its player; a character with a waiting Turn, whose row the settlement never takes (a wait on it would say the Turn is there); what a player's own calls about a Turn read once the settlement that lands it commits; a quote that
 --     springs a back between the two sides (0512), whichever of it and the settlement comes first;
 --   * a duel found by its window's opening and not by its play's time, one retuned shorter or longer than the windows (a gap between seasons is the same rule: no window starts in its time), and two windows applied in turn;
 --   * a card whose duel a reseed dropped, banDays written 3.0, a failing duel's alerts and owed entries, and the warn writer switched off after it;
@@ -127,16 +127,32 @@ begin
   perform pg_temp.expect(why is null, 'a settlement waiting on the lower side holds something a cast takes later: ' || why);
   perform pg_temp.expect(exists (select 1 from duel_results r where r.play = duel), 'race (i): the duel was not decided');
 
-  -- (ii) A pending Turn on the lowest id, and a duel between two higher: the settlement waits on the Turn's row holding neither side.
+  -- (ii) A waiting Turn is private, so nobody else's statement may wait for it. While the settlement pays, held at the last wallet, the row of a character with one is free, as its neighbor's is.
   perform pg_temp.racer(5); perform pg_temp.racer(4); perform pg_temp.racer(3);
   duel := pg_temp.committed_duel(2, 5, 4, t0 + interval '1 day', t0 + interval '2 days');
   perform tests.commit(format($sql$insert into pending_turns (character, class_key, loudness, asked_at) values (%L, 'beta', 'silent', %L)$sql$, pg_temp.cid(3), t0 + interval '30 hours'));
-  why := pg_temp.settlement_waits(pg_temp.cid(3), pg_temp.settle_sql(t0 + interval '1 day', t0 + interval '2 days', '{"4": 5, "5": 9}'), array[
-    format('select id::text from characters where id = %L for no key update nowait', pg_temp.cid(4)),
-    format('select id::text from characters where id = %L for no key update nowait', pg_temp.cid(5))]);
-  perform pg_temp.expect(why is null, 'a settlement waiting on a pending Turn''s character holds a side of a duel: ' || why);
+  perform extensions.dblink_connect('dsx_h', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_connect('dsx_s', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_connect('dsx_c', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_exec('dsx_h', 'begin');
+  perform * from extensions.dblink('dsx_h', format('select account::text from wallets where account = %L for update', pg_temp.uid(5))) as x(n text);
+  perform pg_temp.send('dsx_s', 'dsx_settle2', pg_temp.settle_sql(t0 + interval '1 day', t0 + interval '2 days', '{"4": 5, "5": 9}'));
+  perform pg_temp.waits('dsx_settle2');
+  perform extensions.dblink_exec('dsx_c', 'begin');
+  begin
+    perform * from extensions.dblink('dsx_c', format('select id::text from characters where id = %L for no key update nowait', pg_temp.cid(3))) as x(n text);
+    why := null;
+  exception when others then why := sqlerrm;
+  end;
+  perform pg_temp.expect(why is null, 'the row of a character with a waiting Turn is held while the settlement pays, so a wait on it tells anyone of the Turn: ' || why);
+  -- And that row stays held here to the settlement's end, as a cast from that character on a side of the duel would hold it: the settlement never asks for it, so the two cannot deadlock, and the Turn takes effect.
+  perform extensions.dblink_exec('dsx_h', 'commit');
+  said_s := pg_temp.answer('dsx_s');
+  perform extensions.dblink_exec('dsx_c', 'commit');
+  perform extensions.dblink_disconnect('dsx_h'); perform extensions.dblink_disconnect('dsx_c');
+  perform pg_temp.expect(said_s is null, 'race (ii): the settlement answered ' || said_s);
   perform pg_temp.expect(exists (select 1 from duel_results r where r.play = duel), 'race (ii): the duel was not decided');
-  perform pg_temp.expect(not exists (select 1 from pending_turns p where p.character = pg_temp.cid(3)), 'race (ii): the Turn did not take effect');
+  perform pg_temp.expect(not exists (select 1 from pending_turns p where p.character = pg_temp.cid(3)), 'race (ii): the Turn did not take effect behind a held character');
 
   -- (iii) A cast holds both sides and then needs its player's wallet, which the settlement pays. A third player's wallet, the last the settlement pays, is held so both are in flight at once.
   perform pg_temp.racer(7); perform pg_temp.racer(6); perform pg_temp.racer(8); perform pg_temp.racer(9);
@@ -206,6 +222,34 @@ begin
     perform pg_temp.expect(sprung = case first when 'quote' then 1 else 0 end, format('a settlement beside a quote, the %s first: %s springs', first, sprung));
     t := t + interval '1 day';
   end loop;
+end $$;
+-- (vi) A player's own calls about a Turn, sent while the settlement that lands it is open: each waits for it (its own Turn, so the wait tells its player nothing), and then reads what took effect.
+do $$
+declare
+  t timestamptz := (select max(ends_at) from settlements); room text := '0b513c00-0000-4000-8000-000000000001'; k integer; said text[]; calls text[];
+begin
+  for k in 21..23 loop
+    perform pg_temp.racer(k);
+    perform tests.commit(format($sql$insert into pending_turns (character, class_key, loudness, asked_at) values (%L, 'beta', 'silent', %L)$sql$, pg_temp.cid(k), t + interval '1 hour'));
+  end loop;
+  calls := array[format('select turn(%L, %L, %L, false, false)', pg_temp.cid(21), 'beta', 'silent'),
+                 format('select unmask(%L, %L, %L)', pg_temp.cid(22), room, ''),
+                 format('select announce_turn(%L, %L, false, false)', pg_temp.cid(23), room)];
+  perform extensions.dblink_connect('dsx_h', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_exec('dsx_h', 'begin');
+  perform * from extensions.dblink('dsx_h', 'select x::text from (' || pg_temp.settle_sql(t, t + interval '1 day', '{}') || ' as x) y') as x(n text);
+  for k in 1..3 loop
+    perform extensions.dblink_connect('dsx_p' || k, current_setting('kayfabb.scratch_url'));
+    perform pg_temp.send('dsx_p' || k, 'dsx_own' || k, calls[k], pg_temp.uid(20 + k));
+    perform pg_temp.waits('dsx_own' || k);
+  end loop;
+  perform extensions.dblink_exec('dsx_h', 'commit');
+  for k in 1..3 loop said[k] := pg_temp.answer('dsx_p' || k); end loop;
+  perform extensions.dblink_disconnect('dsx_h');
+  perform pg_temp.expect((select count(*) from class_history h where h.character in (pg_temp.cid(21), pg_temp.cid(22), pg_temp.cid(23)) and h.class_key = 'beta' and h.started_at = t + interval '1 day') = 3, 'race (vi): the Turns did not take effect');
+  perform pg_temp.expect(not exists (select 1 from pending_turns p where p.character = pg_temp.cid(21)) and said[1] like '%this character already is one%', format('a Turn asked behind the one that took effect answered %s', coalesce(said[1], 'done')));
+  perform pg_temp.expect(said[2] is null and (select a.payload ->> 'class' from acts a where a.kind = 'unmask' and a.character = pg_temp.cid(22)) = 'beta', format('a reveal behind the Turn answered %s', coalesce(said[2], 'done')));
+  perform pg_temp.expect(said[3] like '%no Turn of that character is waiting%' and not exists (select 1 from acts a where a.kind = 'announce' and a.character = pg_temp.cid(23)), format('announcing a Turn that took effect answered %s', coalesce(said[3], 'done')));
 end $$;
 select tests.unbecome();
 
@@ -331,7 +375,8 @@ create trigger dsx_fail_one before insert on duel_results for each row execute f
 do $$
 declare w bigint; alerts_before bigint; owed_before bigint; refused text;
 begin
-  perform pg_temp.match('Dsx Fail', pg_temp.h(169), pg_temp.h(192));
+  -- Its stated time runs on past the next window's start.
+  perform pg_temp.match('Dsx Fail', pg_temp.h(169), pg_temp.h(200));
   perform pg_temp.match('Dsx Drop', pg_temp.h(169), pg_temp.h(192), 'dsxdrop');
   perform pg_temp.match('Dsx Dot', pg_temp.h(169), pg_temp.h(192), 'dsxdot');
   update card_kinds set duel = null where key = 'dsxdrop';
@@ -415,6 +460,7 @@ begin
   insert into dsx values ('Dsx One', pg_temp.duel('dsx', c, d, pg_temp.h(192), pg_temp.h(216)));
   perform pg_temp.match('Dsx Two', pg_temp.h(192), pg_temp.h(216));
   w := pg_temp.settle(192, 216, jsonb_build_array(pg_temp.entry('Dsx One A', 3), pg_temp.entry('Dsx One B', 8), pg_temp.entry('Dsx Two A', 3), pg_temp.entry('Dsx Two B', 8)));
+  perform pg_temp.expect(pg_temp.results('Dsx Fail') = 0, 'a duel that failed in its own window was decided by the next');
 
   -- The row, the ban and the public Act, with each duel's own ids and time of day named.
   select jsonb_build_array(
@@ -431,10 +477,15 @@ begin
     into two from duel_results r join acts b on b.id = r.caster_ban where r.play = pg_temp.id('Dsx Two');
   perform pg_temp.expect(one is not null and one = two, format('one owner writes %s and two write %s', one, two));
 
+  before := pg_temp.h(216);
   perform tests.become(shared);
   select count(*) into got from my_duels;
+  one := log_page(before) -> 'sources' -> 'duels';
+  two := log_page(before - interval '1 second') -> 'sources' -> 'duels';
   perform tests.unbecome();
   perform pg_temp.expect(got = 2, format('the owner of both sides reads %s rows', got));
+  perform pg_temp.expect(jsonb_array_length(one) = 2, format('the log''s page at the window''s end holds %s', one));
+  perform pg_temp.expect(two = '[]'::jsonb, format('the log''s page from before the window''s end repeats its duels: %s', two));
   perform tests.become(tests.account('dsx-neither'));
   select count(*) into got from my_duels;
   perform tests.unbecome();
