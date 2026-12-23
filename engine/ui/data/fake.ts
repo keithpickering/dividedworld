@@ -2337,7 +2337,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const post = acts.get(k.target);
     if (!post || !isPost(post.kind)) return null;
     const point = Date.parse(k.payload.rewind_at);
-    return { play: k.id, post: post.id, at: iso(point), version: shownVersion(post, edits(post).filter((e) => e.at <= point).at(-1) ?? post) };
+    return { play: k.id, post: post.id, at: iso(point), version: shownVersion(post, edits(post).filter((e) => e.at <= point).at(-1) ?? post), picture: null, standIn: null };
   }
   /**
    * The point a rewind's configuration names on a post, in ms, or why it is none (`rewindPointProblem`, the server's words and order). A play shows when it is a face-up play in force on the post, or a back that sprang into a lockout still live, as
@@ -5585,6 +5585,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     playMoment,
     rewindView,
+    rewindPoints: () => [],
     spinMoment,
     myReleases: (plays) => plays.filter((play) => me() !== null && releases.has(`${me()!.id} ${play}`)),
     releaseEffect,
