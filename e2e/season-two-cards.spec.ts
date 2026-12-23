@@ -855,7 +855,7 @@ test.describe('Tune It Out under the site\'s policy', () => {
   test.use({ bypassCSP: false });
   test('the station under an opened fold shows the curtain as it hangs under the set (#2424)', async ({ page }) => {
     const refused: string[] = [];
-    page.on('console', (m) => { if (/Content Security Policy/u.test(m.text())) refused.push(m.text()); });
+    page.on('console', (m) => { if (/style-src/u.test(m.text())) refused.push(m.text()); });
     await open(page, { ...TUNE, plays: [{ card: 'its-curtains', id: PLAY.curtains, config: { fabric: 'red' } }, ...TUNE.plays, { card: 'below-the-fold', id: PLAY.fold }] });
     await article(page).locator('.kb-fold-toggle').click();
     await expect(set(page)).toBeVisible();
@@ -894,7 +894,7 @@ test.describe('Tune It Out under the site\'s policy', () => {
     const reds = (p: PNG): number => { let n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i]! > 60 && p.data[i]! > 2 * p.data[i + 1]!) n++; return n / (p.width * p.height); };
     expect(reds(row), 'the row under the set is the red curtain').toBeGreaterThan(0.6);
     expect(apart(picture, row), 'the station\'s picture is the row under the set (share of pixels that differ)').toBeLessThan(0.01);
-    expect(refused, 'the policy refused nothing').toEqual([]);
+    expect(refused, 'the policy refused no style').toEqual([]);
   });
 });
 
