@@ -1094,6 +1094,18 @@ describe('the frame with a slot', () => {
   });
 });
 
+describe('two moments shown in one place', () => {
+  test('whose cards differ and share one effect: each card has the effect to itself, so nothing of the first is left in the second', () => {
+    let mounts = 0;
+    const Shared = (p: EffectProps) => { useEffect(() => { mounts += 1; }, []); return <>{p.children}</>; };
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('smear', { Effect: Shared }), ui('ripple', { Effect: Shared })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const tree = (key: string) => <KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={moment([{ act: card(`k-${key}`, key, 1), state: null }])} place="thread" nameOf={() => ''} onView={() => {}}><span>then</span></MomentEffects></CueProvider></KayfaProvider>;
+    const view = render(tree('smear'));
+    view.rerender(tree('ripple'));
+    expect(mounts).toBe(2);
+  });
+});
+
 describe('a wall and a drive in a picture whose layers carry the past', () => {
   const drivey = rule('drivey', 'Drivey', { drive: { lasts: { unit: 'day', count: 1 }, gifts: [], overhead: '' } });
   const withDrive: Instance = { ...instance, cards: [...instance.cards, drivey] };
