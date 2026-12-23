@@ -10,5 +10,6 @@ Stills of a post that wears a Kick Me sign and up to five other cards, taken fro
 - `wide-3-thread.webp`, `wide-6-thread.webp`: three and six kinds on a post in a thread, 1280 px wide.
 - `wide-6-origin.webp`: six kinds in the ORIGIN box, 1280 px wide.
 - `wide-3-lens.webp`: the wide thread, narrowed by the Lens open beside it.
+- `stick-around-700.webp`: Stick Around's full-screen view at 700 px wide, five marks, after the change. The sign still lies over the marks there, as on main; this change leaves that view alone.
 
 In the phone and Lens stills before is on the left and after on the right; in the other wide stills before is above and after below.
