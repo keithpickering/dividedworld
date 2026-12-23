@@ -104,12 +104,13 @@ interface MarkProps {
   readonly then?: ReadonlySet<Id>;
   /** How many of this kind's plays a live rewind hides (`rewoundOf`): the mark says how many are drawn, so the server's count is lowered by them. */
   readonly hidden: number;
-  /** Where the kind's effect stands on the post, for its cue's turn (`CuePlace`): its rank from the innermost out, so a play landing over the others leaves their marks as they were, and whether something shut is over it. */
+  /** Where the kind's effect stands on the post, for its cue's turn (`CuePlace`): its rank from the innermost out, so a play landing over the others leaves their marks as they were, whether something shut is over it, and whether it is finished for everyone. */
   readonly rank: number;
   readonly under: boolean;
+  readonly finished: boolean;
 }
 
-const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden, rank, under }: MarkProps) {
+const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden, rank, under, finished }: MarkProps) {
   const { api, instance, ui } = useKayfa();
   const back = isBack(kind);
   /* What the mark draws of its kind (the icon, the count, the ink) is mark-face.tsx's, which the Lens's tab draws too. */
@@ -144,7 +145,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
     ...(progress === null || spent ? {} : { '--kb-mark-progress': progress }),
   } as CSSProperties;
   const button = useRef<HTMLButtonElement>(null);
-  const cue = useCue(kind, cardUi?.cue, button, { pile: post, rank, under });
+  const cue = useCue(kind, cardUi?.cue, button, { pile: post, rank, under, finished });
   /* A Lens open on the post covers the cue: it stands aside, and returns when the Lens closes, unless it was opened from this mark. */
   const cueId = lensOpen ? null : cue.id;
   const press = (e: MouseEvent<HTMLButtonElement>) => {
@@ -326,9 +327,10 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   const fold = useRowFold();
   const drawn = useMemo(() => drawnInOrder(drawnNow(here.plays, withheld), shut, ui.cards, instance.cards, ui.rowOrder), [here.plays, withheld, shut, ui.cards, instance.cards, ui.rowOrder]);
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  const placeOf = (kind: string): Pick<MarkProps, 'rank' | 'under'> => ({
-    rank: kindFinished(byKind.get(kind)!, now, keeps, here.states, instance.cards) ? -1 : drawn.indexOf(kind), under: tipHeldBack(ui.cards.find((c) => c.key === kind) ?? { key: kind }, fold !== null && !fold.open, shut, ui.rowOrder),
-  });
+  const placeOf = (kind: string): Pick<MarkProps, 'rank' | 'under' | 'finished'> => {
+    const finished = kindFinished(byKind.get(kind)!, now, keeps, here.states, instance.cards);
+    return { finished, rank: finished ? -1 : drawn.indexOf(kind), under: tipHeldBack(ui.cards.find((c) => c.key === kind) ?? { key: kind }, fold !== null && !fold.open, shut, ui.rowOrder) };
+  };
   return (
     <span className="kb-marks" ref={strip}>
       {visit && <VisitMark visit={visit.visit} mod={visit.mod} pronouns={visit.pronouns} on={visit.on ?? 'post'} expanded={open === VISIT_KIND} onOpen={press} />}

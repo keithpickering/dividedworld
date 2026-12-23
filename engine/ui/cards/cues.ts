@@ -20,7 +20,9 @@
  * in when it is not (issue #2410). A mark whose effect is under something shut is not due at all, and an effect that nobody
  * could see has not been in view: its clock begins when it is uncovered. A mark with no place is a post of its own. When a cue stops for any reason (it left view, was withdrawn,
  * its card was hidden, closed or followed, or the tips closed) the next shows `CUE_DELAY_MS` after that moment, or after its
- * own entry into view, whichever is later. Leaving view quietly stops a cue: nothing is closed, followed or written.
+ * own entry into view, whichever is later. A cue that is up when its effect finishes for everyone (`CuePlace.finished`) goes
+ * with it, and is not shown for that effect again on this page while it stays finished: the live one's comes next (issue #2450).
+ * One that finished before its cue was up only waits behind the live ones. Leaving view quietly stops a cue: nothing is closed, followed or written.
  *
  * "At a busy instance's scale": a mark registers only while its card's cue is due, and a registered mark costs a map entry
  * and nothing else until its post is in view. The store keeps the marks in view apart; a decision looks at those alone (a
@@ -41,6 +43,8 @@ export interface CuePlace {
   readonly rank: number;
   /** Whether something shut for this reader is over it: then its cue may not show. */
   readonly under: boolean;
+  /** Whether the effect is finished for everyone (its time is up, or it was cleared for every version), and not only undrawn, as an opened cover is: a cue that is up as it finishes goes. */
+  readonly finished?: boolean;
 }
 export interface CueHandlers {
   /** Write that the account closed `card`'s cue. Called only with account memory. */
@@ -91,6 +95,8 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   const closedAll = new Set<string>();
   const followedAll = new Set<string>();
   const hidden = new Set<string>();
+  /* The effects whose cue was up as they finished: each card by its pile. One is not shown again while its effect stays finished, wherever its mark is offered from. */
+  const ended = new Map<string, Set<string>>();
   /* Followed before the page's read arrived, in order: written (or not) when `setMemory` brings account memory. */
   let pending: string[] = [];
   /* The candidates of the decision being made: each post's outermost eligible mark, by its pile (a mark with no place by itself). Kept, and filled again for each decision. */
@@ -110,7 +116,8 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   };
   const eligible = (id: string): boolean => {
     const m = marks.get(id);
-    return m !== undefined && open && inView.has(id) && m.place?.under !== true && !hidden.has(m.card) && due(m.card);
+    if (m === undefined || !open || !inView.has(id) || m.place?.under === true || hidden.has(m.card)) return false;
+    return !(m.place?.finished === true && ended.get(m.place.pile)?.has(m.card) === true) && due(m.card);
   };
   const ready = (m: Mark) => Math.max(m.since + CUE_DELAY_MS, notBefore);
   const earlier = (a: Mark, b: Mark): boolean => (b.el.compareDocumentPosition(a.el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
@@ -210,8 +217,12 @@ export function createCueStore(handlers: CueHandlers): CueStore {
       const m = marks.get(id);
       if (!m) return;
       const was = m.place;
-      if (was !== undefined && was.pile === place.pile && was.rank === place.rank && was.under === place.under) return;
+      if (was !== undefined && was.pile === place.pile && was.rank === place.rank && was.under === place.under && (was.finished === true) === (place.finished === true)) return;
       m.place = place;
+      if (current === id && place.finished === true && was?.finished !== true) {
+        const cards = ended.get(place.pile);
+        if (cards) cards.add(m.card); else ended.set(place.pile, new Set([m.card]));
+      }
       if (!inView.has(id)) return;
       if (was?.under === true && !place.under) m.since = Date.now();
       settle();
