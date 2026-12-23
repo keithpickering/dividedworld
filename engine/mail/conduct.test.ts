@@ -25,8 +25,8 @@ const values: Record<string, string> = {
 };
 const factsFor = (t: ConductTemplate) => Object.fromEntries(TEMPLATES[t].slots.map((s) => [s, values[s]!]));
 
-test('the seven moderation templates and the link-flags alert', () => {
-  assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'suspended', 'banned', 'lifted', 'linkFlags']);
+test('the eight moderation templates and the link-flags alert', () => {
+  assert.deepEqual([...CONDUCT_TEMPLATES], ['reportRead', 'nudge', 'hidden', 'hiddenUntilEdited', 'hiddenMoved', 'suspended', 'banned', 'lifted', 'linkFlags']);
 });
 
 test('linkFlags is a heading, two paragraphs and its note, with no button and no address', () => {
@@ -105,4 +105,13 @@ test('an instance override changes the words, and may use the template slots onl
   assert.match(renderText(m), /Hello, a note\./);
   assert.ok(renderText(m).includes(values.note!), 'the facts rows stay');
   assert.throws(() => renderMail('nudge', factsFor('nudge'), { override: { nudge: { paragraphs: ['Until {until}.'] } } }), /until/);
+});
+
+test('hiddenMoved is the plain hide\'s mail, saying only an admin can bring the post back, with no Edit button', () => {
+  const [moved, hidden] = [TEMPLATES.hiddenMoved, TEMPLATES.hidden];
+  assert.ok(moved !== undefined, 'there is no hiddenMoved template');
+  assert.deepEqual(moved.slots, hidden.slots);
+  assert.deepEqual({ ...moved.words, paragraphs: [] }, { ...hidden.words, paragraphs: [] });
+  assert.deepEqual(moved.words.paragraphs, ['An admin hid this post. You no longer play this character, so only an admin can bring it back.', hidden.words.paragraphs[1]]);
+  assert.ok(!renderMail('hiddenMoved', factsFor('hiddenMoved')).blocks.some((b) => b.type === 'button'));
 });

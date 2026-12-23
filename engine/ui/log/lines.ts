@@ -118,6 +118,8 @@ export interface LogData {
   readonly gives?: ReadonlyMap<Id, LogGive>;
   /** What admins did to the player's own posts (`my_conduct_log`): newest first, read once with the first page. Absent: none. */
   readonly conduct?: readonly ConductLogRow[];
+  /** Since when the player has held each of their characters that was ever away (`log_page`'s `heldSince`). A character it does not name has been theirs from the beginning; absent, all have. */
+  readonly heldSince?: ReadonlyMap<Id, string>;
 }
 
 export interface Words {
@@ -938,12 +940,16 @@ function cardRows(data: LogData, words: Words): LogRow[] {
   };
   /* Whether a duel can no longer be decided: a window after its own is settled and no result was written. A settlement that is only late has settled nothing past the
      match's close, so the card's words stand until then. A result goes to whoever holds the character when it is written (`my_duels`), so a match of a character
-     that is no longer the player's says nothing here. */
+     that is no longer the player's, or that they have not held without a break since the play, says nothing here: its result may have been told to another. */
   const neverSettled = (play: Act | undefined): boolean => {
     const closes = play?.payload.ends;
     if (play === undefined || typeof closes !== 'string' || instance.cards.find((c) => c.key === play.payload.card)?.duel === undefined) return false;
     if (data.log.duels?.some((d) => d.play === play.id)) return false;
-    if (!data.mine.some((c) => c.id === play.character || c.id === play.payload.character)) return false;
+    const held = (id: Id) => {
+      const since = data.heldSince?.get(id);
+      return since === undefined || Date.parse(since) <= Date.parse(play.createdAt);
+    };
+    if (!data.mine.some((c) => (c.id === play.character || c.id === play.payload.character) && held(c.id))) return false;
     return [data.lastSettled, ...data.log.settlements.map((s) => s.endsAt)].some((at) => typeof at === 'string' && Date.parse(at) > Date.parse(closes));
   };
   /* What a play that is over when it lands (a heart, an Unban) did, from its own Act's payload as `tokens` is read: the points it took off the target's bar, or the bans it ended and when they were set to end. */

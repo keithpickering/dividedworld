@@ -106,6 +106,7 @@ const rulings: World = (fake, instance) => {
   const hidden = seed.post(ink.thread, spritey, 'A post that needed a hand.', { at: utc(2, 9, 42) });
   mine('conduct', 'hide', hidden, spritey, 43);
   mine('conduct', 'hideUntilEdited', hidden, spritey, 44);
+  mine('conduct', 'hideMoved', hidden, spritey, 45);
   mine('conduct', 'unhide', hidden, spritey, 45);
   mine('conduct', 'approve', seed.edit(hidden, spritey, 'A post that was fixed.', { at: utc(2, 9, 46) }), spritey, 47);
   signIn(fake, me);

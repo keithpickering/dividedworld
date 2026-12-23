@@ -3164,6 +3164,8 @@ export interface LogPage {
   readonly season: Awaited<ReturnType<KayfaApi['season']>>;
   /** What the caller's own boxes among the page's card rows hold (`log_page`'s `gives`): how each was wrapped and what is inside, from the first minute, before any open. Absent from a payload older than the field; read it as none. */
   readonly gives?: readonly LogGive[];
+  /** Since when the caller has held each character of theirs that was ever away (`log_page`'s `heldSince`); one held from the beginning is not named. Absent from a payload older than the field; read it as none. */
+  readonly heldSince?: readonly { readonly character: Id; readonly at: string }[];
 }
 
 export interface KayfaApi {

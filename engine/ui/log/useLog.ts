@@ -132,6 +132,7 @@ export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlem
     acts: new Map([...page.acts, ...(doc.estimateActs ?? []), ...(doc.conduct?.acts ?? [])].map((a) => [a.id, a])), names, staff, titles: new Map([...titles, ...(doc.conduct?.titles ?? [])]), states,
     ...(doc.conduct ? { conduct: doc.conduct.rows } : {}),
     ...(page.gives === undefined ? {} : { gives: new Map(page.gives.map((g) => [g.box, g] as const)) }),
+    ...(page.heldSince === undefined ? {} : { heldSince: new Map(page.heldSince.map((h) => [h.character, h.at] as const)) }),
   };
 }
 
