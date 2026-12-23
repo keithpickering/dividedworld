@@ -132,7 +132,7 @@ describe('a moment gives each effect the moment\'s version\'s body (EffectProps.
 });
 
 describe('a card with a surface or a drive in a moment', () => {
-  test('a surface card is named and never drawn, and so is a card with a drive (issue #774 gives them the read of the past)', () => {
+  test('where a layer carries no past, a surface card is named and never drawn, and so is a card with a drive', () => {
     const drivey = rule('drivey', 'Drivey', { drive: { lasts: { unit: 'day', count: 1 }, gifts: [], overhead: '' } });
     const uis = [...cards, ui('drivey')];
     const m = moment([{ act: card('k2', 'drivey', 5), state: null }, { act: card('k1', 'slabby', 1), state: null }]);

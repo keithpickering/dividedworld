@@ -172,14 +172,14 @@ test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, 
  * Only a writing card reads `still` (types.ts): it is History's, where a writing card's tail is drawn whole. Every other card draws the same markup with it true or false,
  * but one: Present For You's box is a button for every reader on a live post (docs/plans/2026-12-13-paper-confetti-design.md, section 5), and History takes no input, so there
  * it is a picture of the same name. It is left out by name, and the test under the comparison holds it to exactly that difference.
- * Jimmy Wails and Graffiti are left out by name (issue #774): their still code is unreachable until the read of the past is built, and it is plan 2's to replace.
+ * Jimmy Wails and Graffiti are left out by name: a moment draws them only where its layer carries a past (a rewind's picture), and what their `still` draws is not held to this comparison.
  */
 const WRITING = ['you-were-saying'];
 const LEFT_OUT = ['jimmy-wails', 'graffiti'];
 const PRESSED = ['present-for-you'];
 const unreactive = instanceUi.cards.filter((c) => c.Effect && !WRITING.includes(c.key) && !LEFT_OUT.includes(c.key) && !PRESSED.includes(c.key));
 
-test('the writing cards are the one left out of the still comparison, with the two that wait for issue #774', () => {
+test('the writing cards are the one left out of the still comparison, with Jimmy Wails and Graffiti', () => {
   expect(instance.cards.filter((r) => r.writes !== undefined).map((r) => r.key)).toEqual(WRITING);
   expect(unreactive.map((c) => c.key)).toEqual(expect.arrayContaining(['whoops', 'autocorrect', 'feelin-fab', 'this', 'hot-box', 'steel-chair', 'whodunnit', 'blind-study', 'below-the-fold', 'laugh-track', 'glitter-bomb', 'stick-around', 'its-curtains']));
 });

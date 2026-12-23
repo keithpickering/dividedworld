@@ -497,6 +497,22 @@ describe('a drive still up, drawn from the picture', () => {
   });
 });
 
+describe('a wall and a drive in a picture whose layers carry no past', () => {
+  test('are still drawn live, and the Lens does not say the rewind shows the wall again', async () => {
+    const w = await world(['wall', 'appeal'], ['chips']);
+    await open(w, w.cy, (doc) => ({ ...doc, rewinds: doc.rewinds.map((r) => ({ ...r, picture: r.picture && { ...r.picture, layers: r.picture.layers.map(({ past: _past, ...layer }) => layer) } })) }));
+    const post = await post1();
+    /* The words of the point say the rewind is in force, so what is read after is read under it. */
+    await within(post).findByText('The second words.');
+    await waitFor(() => expect(moments(post, 'wall')).toEqual(['live']));
+    expect(moments(post, 'appeal')).toEqual(['live']);
+    /* Both wore off before the rewind, and a card the picture cannot draw keeps the end it has today. */
+    expect(within(post).getByRole('button', { name: /^Appeal, 1 play, Ended\./u })).toBeInTheDocument();
+    await userEvent.click(within(post).getByRole('button', { name: /^Wall, 1 play, Ended\./u }));
+    expect(within(screen.getByRole('dialog', { name: 'Cards on this post' })).queryByText(/The rewind is showing it as it was\./u)).toBeNull();
+  });
+});
+
 describe('a card shown again, in the Lens of a reader with a character', () => {
   test('offers no React, no Spin thread and no As it landed', async () => {
     const w = await world(['chips']);

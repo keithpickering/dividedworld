@@ -880,11 +880,13 @@ const momentSurface = (most: number, past?: SurfaceActs): NonNullable<EffectProp
  * The drives of a moment's plays, from the pasts they carry: one closed drive for each drive named (every play of it carries the same one), with its plays in play order. A moment reads no further
  * gifts, so none says there are more.
  */
-function momentDrives(plays: readonly CardPlay[], pasts: ReadonlyMap<Id, DriveGifts>, lasts: Span): readonly Drive[] {
-  const grouped = new Map<Id, CardPlay[]>();
-  for (const p of plays) { const past = pasts.get(p.id); if (past) grouped.set(past.id, [...(grouped.get(past.id) ?? []), p]); }
-  return [...grouped.values()].map((own): Drive => {
-    const { id, total, count, gifts } = pasts.get(own[0]!.id)!;
+function momentDrives(plays: readonly CardPlay[], pasts: ReadonlyMap<Id, SurfaceActs | DriveGifts>, lasts: Span): readonly Drive[] {
+  const grouped = new Map<Id, { readonly past: DriveGifts; readonly own: CardPlay[] }>();
+  for (const p of plays) {
+    const past = pasts.get(p.id);
+    if (past && 'gifts' in past) grouped.set(past.id, { past, own: [...(grouped.get(past.id)?.own ?? []), p] });
+  }
+  return [...grouped.values()].map(({ past: { id, total, count, gifts }, own }): Drive => {
     return { id, plays: own, closes: new Date(Math.max(...own.map((p) => Date.parse(p.playedAt))) + spanMs(lasts)).toISOString(), open: false, total, count, gifts, more: false };
   });
 }
@@ -1065,11 +1067,12 @@ function MomentEffect({ Effect, store, card, at, pasts, onView, covers, settles,
   const { instance, ui } = useKayfa();
   const rules = instance.cards.find((c) => c.key === card);
   /* A surface card has a stack of 1, so its first play's past is the wall's. */
-  const wall = rules?.surface ? (pasts.get(props.plays[0]?.id ?? '') as SurfaceActs | undefined) : undefined;
+  const held = pasts.get(props.plays[0]?.id ?? '');
+  const wall = rules?.surface && held && 'acts' in held ? held : undefined;
   const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings), wall) : undefined), [rules, card, instance.settings, wall]);
   /* By the plays' ids: a live post hands a picture's card a new array of the same plays on every draw, and the effect is handed the same drives. */
   const played = props.plays.map((p) => p.id).join(' ');
-  const drives = useMemo(() => (rules?.drive ? momentDrives(props.plays, pasts as ReadonlyMap<Id, DriveGifts>, rules.drive.lasts) : undefined), [rules, played, pasts]); // eslint-disable-line react-hooks/exhaustive-deps -- `played` says when the plays changed
+  const drives = useMemo(() => (rules?.drive ? momentDrives(props.plays, pasts, rules.drive.lasts) : undefined), [rules, played, pasts]); // eslint-disable-line react-hooks/exhaustive-deps -- `played` says when the plays changed
   const moment = useMemo(() => ({ at }), [at]);
   /* The caller's `onView` may be a new function every render; `show` is stable for the card, so an effect may list it in its dependencies. */
   const latest = useRef(onView);

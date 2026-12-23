@@ -1323,7 +1323,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   /* A card whose rules stack lists its rows by layer, top first; any other in billing order. */
   const rowPlays = (rules?.stack ?? 1) > 1 ? [...ofKind].sort(inPlayOrder).reverse() : ofKind;
   /* A wall drawn from a rewind's picture lists the picture's tags, never today's. */
-  const wallThen = rules?.surface === undefined || rowPlays[0] === undefined || !past.has(rowPlays[0].id) ? undefined : (picture?.layers.find((l) => l.act.id === rowPlays[0]!.id)?.past as SurfaceActs | undefined);
+  const kept = rules?.surface === undefined || rowPlays[0] === undefined || !past.has(rowPlays[0].id) ? undefined : picture?.layers.find((l) => l.act.id === rowPlays[0]!.id)?.past;
+  const wallThen = kept && 'acts' in kept ? kept : undefined;
   /*
    * Older plays: a kind pages by its card. Every back that sprang is one kind to the server (null), and its older plays are paged from the tab of the newest of them the post holds, as ended rows
    * that each name the card they became; another sprung back's tab pages nothing. The server's count is of the whole group, and `held` is how many of its plays the page billed.

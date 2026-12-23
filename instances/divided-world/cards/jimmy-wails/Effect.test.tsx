@@ -261,4 +261,9 @@ describe('given a moment', () => {
     expect(aside).toHaveTextContent('Raised 4.20 in 11 gifts');
     expect(aside).not.toHaveTextContent('has ended');
   });
+
+  test('a drive still open has no give button either', () => {
+    mount({ moment: { at: 1 }, drives: [drive({ open: true })] });
+    expect(buttons()).toHaveLength(0);
+  });
 });

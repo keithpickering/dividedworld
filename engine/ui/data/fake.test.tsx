@@ -9984,7 +9984,7 @@ describe('a rewind\'s picture of a wall and a drive, as of its point (0517_rewin
   const base = { alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), canApply: () => ok(undefined) };
   const listed = (input: unknown, key: string) => (input as Record<string, unknown[]>)[key] as never;
   const wall: CardRules = { ...base, key: 'wall', name: 'Wall', surface: { limitKey: 'wall.limit', mostLive: 10, coats: { line: 20, most: 40 },
-    validateDraw: (i) => ok({ strokes: listed(i, 'strokes'), payload: { box: { w: 60, h: 40 }, groups: [], strokes: listed(i, 'strokes') } }),
+    validateDraw: (i) => ok({ strokes: listed(i, 'strokes'), payload: { box: { w: 60, h: 40 }, groups: listed(i, 'groups') ?? [], strokes: listed(i, 'strokes') } }),
     validateWash: (i) => ok({ cuts: (listed(i, 'cuts') as unknown as object[]).map((c) => ({ ...c, aspect: 1 })) as never, payload: { cuts: listed(i, 'cuts') } }) } };
   const cards: CardRules[] = [
     wall,
@@ -10059,12 +10059,44 @@ describe('a rewind\'s picture of a wall and a drive, as of its point (0517_rewin
     const wallNow = async () => (await layer(on)) as SurfaceActs;
     expect((await wallNow()).acts.map((a) => a.id)).not.toContain(later);
     expect((await wallNow()).acts.map((a) => [a.kind, a.character])).toEqual([['draw', s.boFace], ['wash', s.anaFace]]);
-    expect(await layer(drive)).toMatchObject({ id: drive, total: 100, count: 1 });
+    expect(await layer(drive)).toMatchObject({ id: drive, total: 100, count: 1, gifts: [{ character: s.boFace, amount: 100 }] });
     expect((await wallNow()).acts.find((a) => a.kind === 'wash')!.payload).not.toHaveProperty('takes');
     s.fake.signInAs(s.bo);
     expect((await s.fake.playCard('mask', s.boFace, s.post, {}, '')).ok).toBe(true);
     const live = (await s.fake.surfaceActs(on))!.acts.find((a) => a.kind === 'wash')!;
     expect(live.character).not.toBe(s.anaFace);
     expect((await wallNow()).acts.find((a) => a.kind === 'wash')!.character).toBe(live.character);
+  });
+
+  test('a draw washed wholly off before the point is counted older and is not listed', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    const drawn = await s.draw(on);
+    s.wait();
+    await s.wash(on, drawn);
+    await s.wash(on, drawn);
+    s.wait();
+    const point = await s.edit('The second words.');
+    s.wait();
+    await s.edit('The third words.');
+    const rewind = await s.rewind(point);
+    const then = (await s.fake.rewindView(rewind))!.picture!.layers.find((l) => l.act.id === on)!.past as SurfaceActs;
+    expect(then.older).toBe(1);
+    expect(then.acts.map((a) => a.id)).not.toContain(drawn);
+  });
+
+  test('a draw on the words is placed in the version shown at the point, not the first or the latest', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    const anchor = { kind: 'text' as const, version: s.post, at: 'The first words.'.indexOf('first'), len: 5, dx: 0, dy: 0 };
+    s.fake.signInAs(s.bo);
+    expect((await s.fake.draw(on, s.boFace, { ...dab, groups: [{ at: [0.5, 0.5], anchor, unit: 'em', strokes: [] }] })).ok).toBe(true);
+    s.wait();
+    const point = await s.edit('Oh. The first words.');
+    s.wait();
+    await s.edit('Well then. Oh. The first words.');
+    const rewind = await s.rewind(point);
+    const then = (await s.fake.rewindView(rewind))!.picture!.layers.find((l) => l.act.id === on)!.past as SurfaceActs;
+    expect(then.acts.map((a) => (a.kind === 'draw' ? a.places : null))).toEqual([[{ grp: 0, place: { ...anchor, at: anchor.at + 4 } }]]);
   });
 });
