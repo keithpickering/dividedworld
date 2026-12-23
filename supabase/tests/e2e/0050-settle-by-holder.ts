@@ -1,7 +1,7 @@
 /**
  * End to end: a mask that went to the Pound and was adopted, settled and estimated by the jobs' own cores (supabase/functions/settle/core.ts, supabase/functions/estimate/core.ts) with Divided World's classes against the real
  * migrations (docs/plans/2026-12-21-the-pound-plan.md, Task 6). What only this proves: that the engine takes what settlement_input and estimate_input send for such a mask, that each player is paid for their own time and no one
- * for the time between, and that apply_settlement takes what the engine makes of it. Each function's own answers are 0522-settle-by-holder.sql's.
+ * for the time between, and that apply_settlement takes what the engine makes of it. Each function's own answers are 0524-settle-by-holder.sql's.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -212,7 +212,7 @@ AS $function$
   system_acts as (select a.id from touched t cross join lateral (select a.* from acts a where a.id = t.id offset 0) a
                   where (a.character is null or is_staff_side(a.character, a.kind, a.target_act_id)) and a.id not in (select id from unscored)),
   read_reactions as (select * from win_reactions union all select * from earlier_reactions),
-  -- Who held each mask, and from when until when, in the whole milliseconds the input sends (0522): every stretch that began before the window's end, of each mask here. One read of character_owners for each mask by its key, joined below
+  -- Who held each mask, and from when until when, in the whole milliseconds the input sends (0524): every stretch that began before the window's end, of each mask here. One read of character_owners for each mask by its key, joined below
   -- and never asked again for each reaction. A mask's last stretch has no end; one that began and ended in the same millisecond holds nothing, as the engine reads it.
   holds as (
     select n.id as "character", o.owner, o.from_at, round(extract(epoch from o.from_at) * 1000) as from_ms, round(extract(epoch from lead(o.from_at) over (partition by n.id order by o.from_at)) * 1000) as until_ms
@@ -290,7 +290,7 @@ AS $function$
       from sparks s cross join lateral (
         select l.act, l.reason, sum(l.amount)::integer as amount from tallied_lines l join settlements st on st.id = l.settlement
         where l.act = s.id and st.ends_at <= window_start group by l.act, l.reason having sum(l.amount) <> 0 offset 0) t), '[]'),
-    -- The spans before this window that no window settled (0522, issue #2330): before the first, and between two seasons. A vote part of which missed its Act's mask is read from its own reactions, and these say which of them were ever settled.
+    -- The spans before this window that no window settled (0524, issue #2330): before the first, and between two seasons. A vote part of which missed its Act's mask is read from its own reactions, and these say which of them were ever settled.
     'unsettled', coalesce((
       select jsonb_agg(jsonb_build_object('from', round(extract(epoch from g.since) * 1000)::bigint, 'to', round(extract(epoch from g.next) * 1000)::bigint) order by g.next)
       from (select lag(e.ends_at) over (order by e.starts_at) as since, e.starts_at as next
@@ -328,7 +328,7 @@ begin
   -- The plays an admin ended before the window's end (Task 3): out of this window, with the votes on them. `<` as every other bound
   -- here is, so a card_end written at the instant window_end is after the window, as a vote written then is.
   ended as (select e.target_act_id as id from acts e where e.kind = 'card_end' and e.created_at < window_end),
-  -- The caller's own stretches of every mask they have held, in the whole milliseconds the input sends (0522): all this reads of who held what. Whoever else held a mask, and how many did, is never read.
+  -- The caller's own stretches of every mask they have held, in the whole milliseconds the input sends (0524): all this reads of who held what. Whoever else held a mask, and how many did, is never read.
   held as (
     select h."character", h.from_at, round(extract(epoch from h.from_at) * 1000) as from_ms, case when h.until < window_end then round(extract(epoch from h.until) * 1000) end as until_ms
     from stretches_of(account) h where h.from_at < window_end),
@@ -391,7 +391,7 @@ begin
     where a.kind = 'post' and a.created_at < window_end and a.id not in (select id from ended)
       and exists (select 1 from tallied_lines l join settlements st on st.id = l.settlement where l.act = a.id and st.ends_at <= window_start group by l.reason having sum(l.amount) <> 0)),
   -- Walk down from the caller's posts (settlement_input's `down`) to find which have a member in the window. Another player's Acts, and the caller's own spun threads' (the same player), only; a staff Act is no member.
-  -- A spin is the caller's own where they held the spinning mask then, and the post's mask when it was made or then (0522). One by whoever held the post's mask before them is counted as anyone's: the caller is never told who that was.
+  -- A spin is the caller's own where they held the spinning mask then, and the post's mask when it was made or then (0524). One by whoever held the post's mask before them is counted as anyone's: the caller is never told who that was.
   down1 as (
     select p.id, p.at from my_posts p
     union
@@ -540,7 +540,7 @@ begin
                where c.staff is not null and a.id in (select k.target_act_id from all_acts k where k.kind = 'card' and k.created_at >= window_start and coalesce(k.payload ->> 'reach', 'post') = 'post')),
   system_acts as (select a.id from touched t cross join lateral (select a.* from acts a where a.id = t.id offset 0) a
                   where (a.character is null or is_staff_side(a.character, a.kind, a.target_act_id)) and a.id not in (select id from unscored)),
-  -- Every reaction on an Act voted on, up to now, but the caller's own to a character they held when the Act was made or when they reacted (0522),
+  -- Every reaction on an Act voted on, up to now, but the caller's own to a character they held when the Act was made or when they reacted (0524),
   -- and none on The System's own Acts: the tally every player reacts to would hand each caller who
   -- reacted to it every other player's reaction.
   --
@@ -561,7 +561,7 @@ begin
       and (not is_staff_side(a.character, a.kind, a.target_act_id) or a.id in (select id from unscored))
   ),
   -- Each reaction's voter and mask as the engine reads them: the caller's own, as the caller's;
-  -- any other's, under keys made up for this request. The caller's own is one they left while they held the mask, by the stretches the engine is sent (0522).
+  -- any other's, under keys made up for this request. The caller's own is one they left while they held the mask, by the stretches the engine is sent (0524).
   keyed as (
     select r.id, r.act, r.kind, r.created_at,
       case when o.own then you else md5(salt || 'reactor' || r.reactor_character) end as player,
@@ -576,7 +576,7 @@ begin
     union select k.character, md5(salt || 'author' || k.character) from keyed k where k.player = you and k.character not in (select m.id::text from mine m)
     union select distinct k.character, k.player from keyed k where k.player <> you
   ),
-  -- `before` for a mask the caller has held and lost, or came to hold (0522), made of the caller's own stretches alone: the caller for each of theirs, and for the time before each a key of that mask's and that stretch's own. So no key is ever
+  -- `before` for a mask the caller has held and lost, or came to hold (0524), made of the caller's own stretches alone: the caller for each of theirs, and for the time before each a key of that mask's and that stretch's own. So no key is ever
   -- behind two masks, and neither who held a mask, nor how many did, nor that any of them held another, is in it.
   befores as (
     select b."character"::text as id, jsonb_agg(jsonb_build_object('player', b.player, 'until', b.until_ms::bigint) order by b.from_at, b.nth) as before
@@ -699,7 +699,7 @@ begin
   if jsonb_typeof(entries) <> 'array' then raise exception 'entries are a list' using errcode = '22023'; end if;
   -- CASE, so the type is read before the cast; the range is an integer's.
   select count(*) into bad from jsonb_array_elements(entries) e
-  -- Who held it at the last instant before the window's end (0522), as settlement_input names them, though the character has moved since.
+  -- Who held it at the last instant before the window's end (0524), as settlement_input names them, though the character has moved since.
   where not exists (select 1 from (select o.owner from character_owners o where o."character" = (e ->> 'character')::uuid and o.from_at < window_end order by o.from_at desc limit 1) h
                     where h.owner = (e ->> 'player')::uuid)
      or case when jsonb_typeof(e -> 'amount') <> 'number' then true
@@ -795,7 +795,7 @@ begin
 
   -- Crowd pay (docs/plans/2026-11-20-crowd-pay-design.md, section 5): the Acts each player is paid for, as engine/rules/settle.ts's crowdPay sends them. Each is read here against what settlement_input sends, line for line, and refused
   -- in words of its own where the engine would never have sent it: an Act of the window's `acts` (a character's, not a gift, not a staff character's, not a play an admin ended before the window's end), by a character of another
-  -- player (one the player held neither when the Act was made nor when they reacted, 0522: a reaction left while they held it is no reaction here, as the engine drops it), that the player first reacted to inside the window (reactions: unique (act, reactor_account, kind) serves the one probe for each Act). The amount is never sent: it is the Acts counted times crowdPayEach, below.
+  -- player (one the player held neither when the Act was made nor when they reacted, 0524: a reaction left while they held it is no reaction here, as the engine drops it), that the player first reacted to inside the window (reactions: unique (act, reactor_account, kind) serves the one probe for each Act). The amount is never sent: it is the Acts counted times crowdPayEach, below.
   if jsonb_typeof(coalesce(crowd, '[]')) <> 'array' then raise exception 'crowd pay is a list' using errcode = '22023'; end if;
   -- Times are compared in the whole milliseconds settlement_input sends, as the engine counts them.
   -- Read only where there is crowd pay to check, so a window that sends none (an old caller's, a retried one's) needs neither setting.
@@ -1011,7 +1011,7 @@ begin
   if target_kind in ('poll', 'ballot', 'poll_close') then raise exception 'a poll is not reacted to; react to the post' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   -- A gift is no one's to react to (design, section 5): it earns nothing, and settlement and the estimate leave it out.
   if target_kind = 'donation' then raise exception 'a gift cannot be reacted to' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
-  -- The caller's own: a character they hold now, or held when the Act was made (0522). Both are the caller's own facts, so the refusal says nothing of who else has held it: a player
+  -- The caller's own: a character they hold now, or held when the Act was made (0524). Both are the caller's own facts, so the refusal says nothing of who else has held it: a player
   -- who gave a character up may react to what its next player writes, and is refused only on what they wrote themselves.
   if own then
     raise exception 'your characters cannot react to each other' using hint = 'kayfabb.refusal', errcode = '42501';

@@ -1,5 +1,5 @@
 /**
- * 0522_settle_by_holder.sql changes nothing for a world whose masks never moved or waited (docs/plans/2026-12-21-the-pound-plan.md, Task 6). On a database of its own, built from the migrations before 0522, a world is
+ * 0524_settle_by_holder.sql changes nothing for a world whose masks never moved or waited (docs/plans/2026-12-21-the-pound-plan.md, Task 6). On a database of its own, built from the migrations before 0524, a world is
  * written (supabase/tests/fixtures/settle-world.sql: posts, quotes, spins, cards of every kind the settlement reads, reactions, earlier payments). Every function the migration replaces answers, the migration is applied, and
  * each answers again on the same rows. The test holds:
  *   - settlement_input says the same of a window and of the one before it, but for the new key `unsettled`; and no character has `before` or `away`;
@@ -103,9 +103,9 @@ const ASK = `
 
 interface Side { said: Record<string, unknown>; catalog: Record<string, string>; shape: Record<string, unknown[]> }
 
-test('0522 changes no settlement, estimate or reaction of a world whose masks never moved', () => {
-  const old = databaseBefore('0522', 'settle');
-  assert.equal(old.crossing, '0522_settle_by_holder.sql');
+test('0524 changes no settlement, estimate or reaction of a world whose masks never moved', () => {
+  const old = databaseBefore('0524', 'settle');
+  assert.equal(old.crossing, '0524_settle_by_holder.sql');
   /** psql's own words are thrown: a script it stops reading part way otherwise fails as a broken pipe. */
   const run = (text: string) => {
     const ran = spawnSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', old.url, '-f', '-'], { input: text, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });

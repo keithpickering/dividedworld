@@ -1,4 +1,4 @@
--- The settlement's inputs and checks by who held a mask then (supabase/migrations/0522_settle_by_holder.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 6; issue #2330), beside the plan's own test (0518-settle-by-holder.acceptance.sql):
+-- The settlement's inputs and checks by who held a mask then (supabase/migrations/0524_settle_by_holder.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 6; issue #2330), beside the plan's own test (0518-settle-by-holder.acceptance.sql):
 --   1. the debates' reads: a spin, or an origin, by whoever held the spark's mask at either time; crowd pay's checks by the holder at each Act's and reaction's time;
 --   2. a reaction in the very instant a mask moved never makes an input the engine refuses, nor a crowd pay row the checks refuse;
 --   3. the spans no window settled;

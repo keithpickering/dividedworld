@@ -1,5 +1,5 @@
 -- A settlement window's worth of play, made from three numbers: the players (two characters each), the Acts and the reactions. No character here ever moves or waits. The same numbers make the same world, ids and all.
--- The e2e test that 0522 changes nothing for such a world runs it small; run by hand at a busy instance's size it is what the settlement's speed was measured on:
+-- The e2e test that 0524 changes nothing for such a world runs it small; run by hand at a busy instance's size it is what the settlement's speed was measured on:
 --
 --   psql "$DB" -c "set sw.players = 4000; set sw.acts = 20000; set sw.reactions = 100000" -f supabase/tests/fixtures/settle-world.sql      (the settings and the file in one session)
 --
