@@ -2300,7 +2300,8 @@ export interface LogBan {
   readonly days: number;
   /** When it ends now: an appeal's ruling read in place of its own end. */
   readonly until: string;
-  readonly infraction: Id;
+  /** The infraction that filled the bar; null on a ban a play laid (`duel`), which no Mod filed and breaks no rule, so `rule` is null there too. */
+  readonly infraction: Id | null;
   readonly rule: string | null;
   readonly thread: Id;
   /** The verdict of the ruling on its appeal (`my_bans`, 0157); null with no ruling. */
@@ -2311,6 +2312,20 @@ export interface LogBan {
   readonly liftedAt: string | null;
   /** The key of the card whose play lifted it; null where none did. */
   readonly liftedCard: string | null;
+  /** The match a play's ban came from (`my_bans`' play columns, 0507), from the banned character's side; a ban from a full bar has none. */
+  readonly duel?: DuelFacts;
+}
+
+/** One match as one side reads it: the play, the card's key, the other side and its public name, and both sides' settled sums in the window, in hundredths, `own` the reading side's. */
+export interface DuelFacts { readonly play: Id; readonly card: string; readonly against: Id; readonly againstName: string; readonly own: number; readonly theirs: number }
+
+/**
+ * A decided duel on one of the player's characters (`my_duels`, 0513), one row for each side the player has. `startsAt` and `endsAt` are the settled window's, whose sums these are, and not the play's stated times,
+ * which a retuned settlement length can leave behind. `ban` and `until` are this side's ban and when it ends now, `againstUntil` the other side's; each is null where that side was not banned.
+ */
+export interface LogDuel extends DuelFacts {
+  readonly settlement: number; readonly startsAt: string; readonly endsAt: string; readonly character: Id;
+  readonly ban: Id | null; readonly until: string | null; readonly againstUntil: string | null;
 }
 
 /** A ban running on one of the player's characters: its Act (what an appeal names), when it ends, how long it was and the rule that filled the bar. */
@@ -2421,6 +2436,8 @@ export interface Log {
   readonly infractions: readonly LogInfraction[];
   /** The bans laid on the player's characters, by when each began (`my_bans`). */
   readonly bans: readonly LogBan[];
+  /** The caller's characters' decided duels, newest settlement first; a payload with none, or one older than 0513, leaves it out. */
+  readonly duels?: readonly LogDuel[];
   /** The filings that landed on a character that took the fall for one of the player's posts, by when each landed (`my_falls_taken`). Absent from a payload older than the card; read it as none. */
   readonly falls: readonly LogFall[];
   /** The staff moves of the player's characters into groups, by when each landed (`my_group_moves`). */
