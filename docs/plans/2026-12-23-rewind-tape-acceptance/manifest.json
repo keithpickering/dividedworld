@@ -1,0 +1,56 @@
+{
+  "plan": "docs/plans/2026-12-23-rewind-tape-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/cards/types.ts",
+      "engine/ui/thread/Thread.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx",
+      "engine/ui/cards/cue-view-fake.ts"
+    ],
+    "2": [
+      "instances/divided-world/ui/time-machine/Effect.tsx",
+      "engine/ui/cards/types.ts",
+      "engine/ui/test-world.tsx",
+      "engine/ui/data/fake.ts"
+    ],
+    "3": [
+      "engine/ui/cards/types.ts",
+      "engine/ui/thread/Thread.tsx",
+      "engine/ui/loaded.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx",
+      "engine/ui/cards/cue-view-fake.ts",
+      "instances/divided-world/ui/index.ts",
+      "instances/divided-world/index.ts",
+      "instances/divided-world/cards/time-machine.ts",
+      "instances/divided-world/cards/stick-around/hold.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/thread/brought-pieces.acceptance.test.tsx",
+      "target": "engine/ui/thread/brought-pieces.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/time-machine/tape-pieces.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/time-machine/tape-pieces.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/thread/rewound-takeover.acceptance.test.tsx",
+      "target": "engine/ui/thread/rewound-takeover.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/stick-around/rewound-hold.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/stick-around/rewound-hold.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    }
+  ]
+}
