@@ -48,7 +48,7 @@ export const qualityControl: Persona = {
       'ARCHIVED. {move} did not make the migration. Please re-upload under me, the Boss. Credits required.',
     ],
     moveUnmet: [
-      'WITHDRAWN: the demand was not met, so {move} is pulled. The deadline was in the listing. Nobody reads the damn listing.',
+      'WITHDRAWN: the demand was not met, so {move} is pulled. The deadline was in the listing. No submitter reads the damn listing.',
       'REMOVED: {move}. It came with a deadline, and the deadline came first.',
       'Listing closed: {move}. The demand went unmet at the check. Do not come see me about it.',
     ],
