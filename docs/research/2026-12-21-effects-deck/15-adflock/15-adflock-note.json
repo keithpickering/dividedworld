@@ -40,7 +40,7 @@
  "fps": 60,
  "length": 22.3,
  "peak": 0.7469,
- "wall": 269,
+ "wall": 278,
  "stills": [
   {
    "n": 1,
@@ -104,12 +104,12 @@
    "t": 1.2
   },
   {
-   "label": "an ad popped onto the post, with its popup sound",
+   "label": "an ad popped onto the post",
    "ok": true,
    "t": 1.95
   },
   {
-   "label": "the whole flock arrived, one window at a time",
+   "label": "the whole flock arrived, one window at a time (1, 2, 3, 4, 5, 6, 7, 8, 9)",
    "ok": true,
    "t": 5.833
   },
@@ -279,7 +279,7 @@
    "t": 21.4
   },
   {
-   "label": "the 1.45 s from the play are not silent (RMS 0.1321)",
+   "label": "the 1.45 s from the play are not silent (RMS 0.1265)",
    "ok": true,
    "t": 22.3
   }
