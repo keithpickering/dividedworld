@@ -18,7 +18,7 @@
  * sheet's alternate, AdFlock, is landed and cleared in its place (its pop-ups after the curtain) and `note.alternates` says so.
  *
  * Each cast is seen by another player in their own look: the take cuts to the next of the sheet's seven looks (in their order of first appearance)
- * before each card is played, cast 1 in the first and cast 7 in the seventh (`note.looks`), and signs in that cast's own player, seven players in
+ * before each card is played, cast 1 in the first and cast 7 in the seventh (`note.looks`), and signs in that cast's player (`CASTERS`), seven players in
  * all, each with a character, Aura and a hand on the HUD (`note.seats`). The clean-up is one player, the first cast's (Reply Guy, down to his own foil), in one look, house dark
  * (`CLEANUP`), signed in again before the fold is pressed open and to the end (`note.cleanup`). No clear changes the look or the player.
  *

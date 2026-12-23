@@ -394,6 +394,11 @@ test('sprayed fails where no drawing starts to go on', async () => {
   assert.ok(deck.t <= 0.6, `${deck.t} s filmed`);
 });
 
+test('sprayed fails where the drawing goes on with no can', async () => {
+  const page = pageDeck({ answer: (js) => (js.includes('[data-kb-spraying]') ? page.deck.t < 0.8 : js.includes('[data-kb-spray-can]') ? false : undefined) });
+  await assert.rejects(sprayed(page.deck, 3), /the can with it/);
+});
+
 test('sprayed fails where the drawing never finishes', async () => {
   const { deck } = sprayDeck(0, Infinity);
   await assert.rejects(sprayed(deck, 3), /is on/);

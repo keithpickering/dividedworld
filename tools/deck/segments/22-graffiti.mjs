@@ -259,6 +259,7 @@ export async function after(deck, { score, wav }) {
   const sha = createHash('sha256').update(readFileSync(new URL('../../../instances/divided-world/ui/sounds/graffiti-spray.mp3', import.meta.url))).digest('hex');
   const sources = new Set(score.events.filter((e) => e.op === 'set' && e.args[0] === 'buffer' && score.buffers[e.args[1]]?.sha256 === sha).map((e) => e.node));
   const starts = score.events.filter((e) => e.op === 'start' && sources.has(e.node)).map((e) => e.args[0] - score.zero);
+  deck.assert(`the can sounds once for each drawing and at no other time (${starts.length} for ${deck.note.wentUp.length})`, starts.length === deck.note.wentUp.length);
   /* `from` is read after the frame the drawing was first seen on, so its sound starts up to two frames before it. */
   for (const { from } of deck.note.wentUp) {
     const at = starts.filter((t) => t >= from - 2 / deck.fps - 0.001 && t <= from + 1 / deck.fps + 0.001);
