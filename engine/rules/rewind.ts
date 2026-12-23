@@ -17,7 +17,7 @@ export type Play = { readonly id: string; readonly at: string };
 /** A point offered to the player: the version it names, its time, and whether it is the post as first posted. */
 export type RewindPoint = { readonly version: string; readonly at: string; readonly first: boolean };
 
-/** A card play on the post as the moments need it. `end`: when it ended or will, an ISO time, or null. `changed`: when what it drew last changed (a save), or null. `eligible`: it may be a moment and stand in a picture. `shows`: it is drawn now. */
+/** A card play on the post as the moments need it. `end`: when it ended or will, an ISO time, or null. `changed`: when what it drew last changed (a save, or for a wall a draw or a wash, or for a drive a gift), or null. `eligible`: it may be a moment and stand in a picture. `shows`: it is drawn now. */
 export type MomentPlay = { readonly id: string; readonly card: string; readonly at: string; readonly end: string | null; readonly changed: string | null; readonly eligible: boolean; readonly shows: boolean };
 export type Moment = { readonly act: string; readonly at: string; readonly kind: 'first' | 'edit' | 'play'; readonly card: string | null };
 /** The most moments offered beside the first. */

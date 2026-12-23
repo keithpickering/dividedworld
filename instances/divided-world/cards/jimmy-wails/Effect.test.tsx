@@ -19,7 +19,7 @@ const play = (n: number, drawn = PLATES[n % PLATES.length]!.key): CardPlay => ({
 const gift = (n: number, amount: number) => ({ id: `g${n}`, character: 'c1', name: null, amount, at: `2026-11-0${n}T10:00:00.000Z` });
 const drive = (over: Partial<Drive> = {}): Drive => ({ id: 'd1', plays: [play(1), play(2), play(3)], closes: '2026-11-20T10:00:00.000Z', open: true, total: 420, count: 11, gifts: [gift(3, 25)], more: false, ...over });
 
-interface Options { readonly drives?: Drive[]; readonly place?: 'thread' | 'origin'; readonly wallet?: EffectProps['wallet']; readonly author?: boolean; readonly still?: boolean; readonly give?: EffectProps['give']; readonly economy?: Record<string, number> }
+interface Options { readonly drives?: Drive[]; readonly place?: 'thread' | 'origin'; readonly wallet?: EffectProps['wallet']; readonly author?: boolean; readonly still?: boolean; readonly moment?: { readonly at: number }; readonly give?: EffectProps['give']; readonly economy?: Record<string, number> }
 
 function mount(o: Options = {}) {
   const give = vi.fn(o.give ?? (async () => ({ ok: true as const, value: { act: {} as never, balance: 475 } })));
@@ -34,7 +34,7 @@ function mount(o: Options = {}) {
       <JimmyWailsEffect
         covered={false} settling={() => {}}
         post={post} plays={drives.flatMap((d) => d.plays)} states={{}} released={new Set()} written={new Map()} tally={null} reader={{ author: o.author ?? false, caster: false }} place={o.place ?? 'thread'}
-        reach="post" still={o.still ?? false} moment={null} save={async () => ({ ok: false, error: 'no' })} release={async () => ({ ok: false, error: 'no' })} show={() => {}} obscure={() => {}} followed={() => {}} ink={NO_INK} holdScreen={() => {}} holdLandings={() => {}} marks={null}
+        reach="post" still={o.still ?? false} moment={o.moment ?? null} save={async () => ({ ok: false, error: 'no' })} release={async () => ({ ok: false, error: 'no' })} show={() => {}} obscure={() => {}} followed={() => {}} ink={NO_INK} holdScreen={() => {}} holdLandings={() => {}} marks={null}
         nameOf={(id) => (id === null ? 'Somebody' : names[id] ?? id)} drives={drives} give={gives} moreGifts={async () => {}} wallet={'wallet' in o ? o.wallet! : { balance: 500, cap: 1000 }}
       >
         <p>Hello, this is the post.</p>
@@ -250,5 +250,20 @@ describe('the drive under it', () => {
     const { container } = mount();
     const found = await axeViolations(container);
     expect(found, describeViolations(found)).toEqual([]);
+  });
+});
+
+describe('given a moment', () => {
+  test('the drive has no give button and says what it had raised, never that it has ended', () => {
+    mount({ moment: { at: 1 }, drives: [drive({ open: false, total: 420, count: 11 })] });
+    expect(buttons()).toHaveLength(0);
+    const aside = screen.getByRole('complementary', { name: 'Donation drive' });
+    expect(aside).toHaveTextContent('Raised 4.20 in 11 gifts');
+    expect(aside).not.toHaveTextContent('has ended');
+  });
+
+  test('a drive still open has no give button either', () => {
+    mount({ moment: { at: 1 }, drives: [drive({ open: true })] });
+    expect(buttons()).toHaveLength(0);
   });
 });

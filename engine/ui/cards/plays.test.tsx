@@ -12,7 +12,7 @@ import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlay
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { drivesOfPlays } from './drives.ts';
 import { effectsOf, landing } from './land.ts';
-import { readRewinds, rewindStandIn, rewindTotalsVeils, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
+import { readRewinds, readRewindWalls, rewindStandIn, rewindTotalsVeils, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
 import { act, renderHook } from '@testing-library/react';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { testInstance } from '../test-world.tsx';
@@ -1492,6 +1492,72 @@ describe('a rewind in the store', () => {
     await readRewinds(api, plays, [r, r, card()], new Set(['time-machine']));
     expect(rewindView).toHaveBeenCalledTimes(1);
     expect(plays.get(POST).rewinds).toHaveLength(1);
+  });
+
+  describe('a pictured wall the page sent without its strokes', () => {
+    const stroke = { ...card(), kind: 'draw' as const, share: 4 };
+    const views = () => {
+      const r = rewindPlay();
+      const wall = card();
+      const note = card();
+      const view = (acts: readonly unknown[] | null) => viewOf(r, { picture: { version: viewOf(r).version, above: [], recorded: true, at: r.createdAt, layers: [{ act: wall, state: null, past: { covered: 4, older: 0, acts } }, { act: note, state: null }] } } as never);
+      return { r, view };
+    };
+    const pictured = (plays: ReturnType<typeof createPlays>) => plays.get(POST).rewinds[0]!.picture!.layers;
+    const held = (plays: ReturnType<typeof createPlays>) => (pictured(plays)[0]!.past as { acts: unknown }).acts;
+
+    test('has them read once, into the view held, which moves nothing else', async () => {
+      const plays = createPlays();
+      const { r, view } = views();
+      plays.setRewinds([view(null)]);
+      const note = pictured(plays)[1];
+      const rewindView = vi.fn(async () => view([stroke]));
+      const api = { rewindView } as unknown as KayfaApi;
+      await Promise.all([readRewindWalls(api, plays, POST, r.id), readRewindWalls(api, plays, POST, r.id)]);
+      expect(held(plays)).toEqual([stroke]);
+      expect(pictured(plays)[1]).toBe(note);
+      await readRewindWalls(api, plays, POST, r.id);
+      expect(rewindView).toHaveBeenCalledTimes(1);
+      expect(rewindView).toHaveBeenCalledWith(r.id);
+    });
+
+    test('keeps them when the page is read again without them', async () => {
+      const plays = createPlays();
+      const { view } = views();
+      plays.setRewinds([view([stroke])]);
+      expect(plays.setRewinds([view(null)])).toBe(false);
+      expect(held(plays)).toEqual([stroke]);
+    });
+
+    test('is not read where the view holds them already, or where no view is held', async () => {
+      const plays = createPlays();
+      const { r, view } = views();
+      const rewindView = vi.fn(async () => view([stroke]));
+      const api = { rewindView } as unknown as KayfaApi;
+      await readRewindWalls(api, plays, POST, r.id);
+      plays.setRewinds([view([])]);
+      await readRewindWalls(api, plays, POST, r.id);
+      expect(rewindView).not.toHaveBeenCalled();
+    });
+
+    test('is asked for again after a failed read, a few times, and again when next near', async () => {
+      vi.useFakeTimers();
+      try {
+        const plays = createPlays();
+        const { r, view } = views();
+        plays.setRewinds([view(null)]);
+        const rewindView = vi.fn().mockRejectedValue(new Error('offline'));
+        const api = { rewindView } as unknown as KayfaApi;
+        await readRewindWalls(api, plays, POST, r.id);
+        await readRewindWalls(api, plays, POST, r.id);
+        expect(rewindView).toHaveBeenCalledTimes(1);
+        await vi.runAllTimersAsync();
+        expect(rewindView).toHaveBeenCalledTimes(REPEAT_TRIES);
+        rewindView.mockResolvedValue(view([stroke]));
+        await readRewindWalls(api, plays, POST, r.id);
+        expect(held(plays)).toEqual([stroke]);
+      } finally { vi.useRealTimers(); }
+    });
   });
 });
 
