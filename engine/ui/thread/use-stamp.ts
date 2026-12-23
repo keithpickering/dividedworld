@@ -5,8 +5,11 @@
  * `release` shows the held Acts the feed would show, at the stamp's moment: at once where that is now, else from the one timer, which a later
  * landing never re-arms or moves (it only makes the waiting release a forced one). A timer that is late is not waited for: the next release
  * makes it. A release that would show nothing (a gap before what is held, nothing held, the tail not loaded) plays and waits for nothing.
- * Where no stamp would be heard (the instance names no `land`, the interface bus is off, or the tab is hidden) a release is made at once.
- * A hidden tab's audio clock stands still, so stamps played there would all sound together when the reader came back.
+ * Where no stamp would be heard (the instance names no `land`, the interface bus is off, the tab is hidden, or the page has had no gesture
+ * yet, so its sound is locked) a release is made at once. A hidden tab's audio clock stands still, so stamps played there would all sound
+ * together when the reader came back.
+ * A reveal's or an announced Turn's band has sounds of its own, so a release that shows nothing but bands is made at once with no stamp. A band
+ * that lands behind a waiting post comes in with that post, in the thread's order.
  *
  * `opened` is told when the thread's first page is shown, and when the page of the reader's own reply is, and plays the still render if a
  * form expected this thread (`postLandings`), which is taken once whether or not it can be heard. `cancel` drops a waiting release, for a
@@ -17,9 +20,10 @@
  * The clock is `performance.now()` throughout, which a device clock set back cannot turn back.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from 'react';
-import { interfaceSoundOn, useSound, useWarmSoundsWhenInterfaceOn } from '../audio/sound.ts';
+import { interfaceSoundOn, soundUnlocked, useSound, useWarmSoundsWhenInterfaceOn } from '../audio/sound.ts';
 import { motionReduced } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
+import { isEvent } from './event.ts';
 import { feedReducer, type Feed, type FeedAction } from './feed.ts';
 import { land, NO_LANDING, postLandings, type LandingState } from './post-landing.ts';
 
@@ -61,7 +65,7 @@ export function useStamp(dispatch: Dispatch<FeedAction>): Stamp {
   }, [cancel]);
 
   /* The instance's stamp, where one played now would be heard now. */
-  const audible = useCallback(() => (interfaceSoundOn() && !document.hidden ? latest.current.sounds : undefined), []);
+  const audible = useCallback(() => (interfaceSoundOn() && soundUnlocked() && !document.hidden ? latest.current.sounds : undefined), []);
 
   /* The stamp for something landing now, played if it is to have a sound of its own; when it is to show. */
   const stamp = useCallback((now: number, motion: boolean): number => {
@@ -76,14 +80,16 @@ export function useStamp(dispatch: Dispatch<FeedAction>): Stamp {
   const release = useCallback((feed: Feed, force: boolean) => {
     if (gone.current) return;
     const slide = !motionReduced();
-    if (feedReducer(feed, { type: 'release', slide: false, force }) === feed) return;
+    /* Whether it shows anything that stamps: with nothing to show, or bands alone, it neither plays nor waits. */
+    const { shown } = feedReducer(feed, { type: 'release', slide: false, force });
+    const lands = [...feed.held.values()].some((a) => shown.has(a.id) && !isEvent(a));
     const now = performance.now();
     const held = waiting.current;
     if (held && audible() && now < held.showAt) { held.force ||= force; return; }
     const late = drop();
     const show = { type: 'release', slide, force: force || (late?.force ?? false) } as const;
     /* A late release is made now, under the stamp already played for it. */
-    const showAt = late ? now : stamp(now, slide);
+    const showAt = late || !lands ? now : stamp(now, slide);
     if (showAt <= now) { dispatch(show); return; }
     const timer = setTimeout(() => {
       const due = waiting.current!;

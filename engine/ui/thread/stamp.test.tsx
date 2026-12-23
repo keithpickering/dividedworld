@@ -49,7 +49,7 @@ function slow<K extends 'post'>(fake: ReturnType<typeof world>['fake'], name: K)
 }
 
 /** A thread of `posts` posts, the player's character and another's; the reader at the foot of the page opened, the page's sound unlocked, the clock faked. */
-async function setup(o: { posts?: number; page?: number; on?: boolean; named?: boolean; before?: (w: ReturnType<typeof world>) => void } = {}) {
+async function setup(o: { posts?: number; page?: number; on?: boolean; named?: boolean; locked?: boolean; before?: (w: ReturnType<typeof world>) => void } = {}) {
   const sound = keyedSound(o);
   const w = world(o.posts ?? 3);
   o.before?.(w);
@@ -58,7 +58,7 @@ async function setup(o: { posts?: number; page?: number; on?: boolean; named?: b
   const view = renderIn(w.fake, <><NavClick isGlass={() => false} /><LoadedThread thread={w.thread} /></>, { ...sound.world, path: `/t/${w.thread}?page=${page}` });
   await screen.findByRole('article', { name: new RegExp(`^Post ${Math.min(o.posts ?? 3, page * 20)} `, 'u') });
   foot(true);
-  await sound.unlock();
+  if (!o.locked) await sound.unlock();
   sound.heard.length = 0;
   vi.useFakeTimers();
   return { ...w, ...sound, tapped, view };
@@ -86,6 +86,12 @@ const post = (seq: number) => document.getElementById(`post-${seq}`);
 const at = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 type World = Awaited<ReturnType<typeof setup>>;
 const hear = async (w: World, seq: number) => { await act(async () => { w.tapped().onAct?.(live(w.thread, seq, w.spritey)); }); await at(0); };
+/** A reveal's Act and an announced Turn's, each drawn as a band with sounds of its own. */
+const BANDS = {
+  reveal: (thread: Id, seq: number, by: Id): Act => { const payload = { class: 'heel', message: 'It was me.', via: 'act' }; return { ...live(thread, seq, by), kind: 'unmask', payload, currentPayload: payload }; },
+  Turn: (thread: Id, seq: number, by: Id): Act => { const payload = { what: 'turn' }; return { ...live(thread, seq, by), kind: 'announce', payload, currentPayload: payload }; },
+};
+const hearAct = async (w: World, a: Act) => { await act(async () => { w.tapped().onAct?.(a); }); await at(0); };
 const bar = () => screen.queryByRole('button', { name: /new posts?$/u });
 
 describe('a live post at the foot', () => {
@@ -145,6 +151,19 @@ describe('a live post at the foot', () => {
     /* In view again, the next post has its stamp. */
     await hear(w, 7);
     expect(w.heard).toEqual([reduced ? 'board.land-still' : 'board.land']);
+  });
+
+  test('before the page\'s first gesture: shown at once with no sound; after it, the next post has its stamp', async () => {
+    const w = await setup({ locked: true });
+    await hear(w, 4);
+    expect(post(4)).not.toBeNull();
+    expect(w.heard).toEqual([]);
+    vi.useRealTimers();
+    await w.unlock();
+    vi.useFakeTimers();
+    await hear(w, 5);
+    expect(post(5)).toBeNull();
+    expect(w.heard).toEqual(['board.land']);
   });
 
   test('a tab hidden during a wait: the next post brings both at once, with no second sound', async () => {
@@ -317,6 +336,64 @@ describe('a release that waits', () => {
     await at(LEAD * 2);
     expect(vi.getTimerCount()).toBe(0);
     expect(errors).not.toHaveBeenCalled();
+  });
+});
+
+describe.each(['reveal', 'Turn'] as const)('a %s\'s band at the foot', (kind) => {
+  const band = (w: World, seq: number) => BANDS[kind](w.thread, seq, w.spritey);
+
+  test('shows at once, with no stamp', async () => {
+    const w = await setup();
+    await hearAct(w, band(w, 4));
+    expect(post(4)).not.toBeNull();
+    await at(LEAD * 2);
+    expect(w.heard).toEqual([]);
+  });
+
+  test('a post landing just after it has its own stamp', async () => {
+    const w = await setup();
+    await hearAct(w, band(w, 4));
+    await hear(w, 5);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).toBeNull();
+    expect(w.heard).toEqual(['board.land']);
+    await at(LEAD);
+    expect(post(5)).not.toBeNull();
+  });
+
+  test('with a later post still held behind a missing number: it shows at once, with no stamp', async () => {
+    const w = await setup();
+    await hear(w, 6);
+    await hearAct(w, band(w, 4));
+    expect(post(4)).not.toBeNull();
+    expect(post(6)).toBeNull();
+    expect(w.heard).toEqual([]);
+  });
+
+  test('landing while a post before it waits: it comes in after that post, at its stamp', async () => {
+    const w = await setup();
+    await hear(w, 4);
+    await hearAct(w, band(w, 5));
+    expect(post(4)).toBeNull();
+    expect(post(5)).toBeNull();
+    await at(LEAD);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
+    expect(w.heard).toEqual(['board.land']);
+  });
+
+  test.each([['before', 4, 5], ['after', 5, 4]])('coming in together with a post, the band %s it: one stamp', async (_, bandSeq, postSeq) => {
+    const w = await setup();
+    /* The later number lands first and is held behind the other. */
+    const acts = [band(w, bandSeq), live(w.thread, postSeq, w.spritey)].sort((a, b) => b.seq! - a.seq!);
+    await hearAct(w, acts[0]!);
+    expect(w.heard).toEqual([]);
+    await hearAct(w, acts[1]!);
+    expect(w.heard).toEqual(['board.land']);
+    expect(post(postSeq)).toBeNull();
+    await at(LEAD);
+    expect(post(4)).not.toBeNull();
+    expect(post(5)).not.toBeNull();
   });
 });
 
