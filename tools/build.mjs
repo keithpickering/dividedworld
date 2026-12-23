@@ -189,10 +189,10 @@ export const STEPS = [
  * steps after it read, and every step whose file asserts an absolute wall-clock bound, which a
  * loaded pool could trip. A subset of STEPS, checked by `problems()`. test:engine times the
  * settlement at a busy instance's scale (engine/rules/settle.scale.test.ts). build:web writes
- * web/dist/, which check-web-bundle and check-icons read, so the three run in that order, alone. test-mutants runs Stryker for
- * real, which starts its own workers (about 5 s alone, several times that on a loaded pool).
+ * web/dist/, which check-web-bundle and check-icons read, so the three run in that order, alone. test-mutants and
+ * test-mutation-judge run Stryker for real, which starts its own workers (several times slower on a loaded pool).
  */
-export const SERIAL = new Set(['node tools/test-mutants.mjs', 'npm run test:engine', 'npm run build:web', 'node tools/check-web-bundle.mjs', 'node tools/check-icons.mjs']);
+export const SERIAL = new Set(['node tools/test-mutants.mjs', 'node tools/test-mutation-judge.mjs', 'npm run test:engine', 'npm run build:web', 'node tools/check-web-bundle.mjs', 'node tools/check-icons.mjs']);
 
 /**
  * Steps that read what another step wrote: each key must come after its value in STEPS, and both
