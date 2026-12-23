@@ -418,6 +418,23 @@ describe('reachable, a link by two judgments (Tab and a screen reader by `isCove
     expect(b!.hasAttribute('data-kb-covered')).toBe(true);
   });
 
+  test('`reselect` leaves alone a link that is open, a control hidden with no words of its own to hide, and one the page has since put over the ink', () => {
+    boxes();
+    const root = mount('<a href="/x">link words</a><button type="button" aria-label="Look"><img alt=""></button><span><a href="/y">other</a></span>');
+    const [hidden, over] = [...root.querySelectorAll('a')];
+    const button = root.querySelector('button')!;
+    button.getBoundingClientRect = () => new DOMRect(0, 0, 20, 20);
+    reachable(root, yes, no);
+    expect(button.getAttribute('tabindex')).toBe('-1');
+    over!.parentElement!.setAttribute('data-kb-over-ink', '');
+    root.insertAdjacentHTML('beforeend', '<a href="/z">open words</a>');
+    const open = root.lastElementChild!;
+    const before = [button, over!, open].map((el) => el.outerHTML);
+    reselect(root, yes);
+    expect(hidden!.hasAttribute('data-kb-covered')).toBe(true);
+    expect([button, over!, open].map((el) => el.outerHTML)).toEqual(before);
+  });
+
   test('`reselect` judges only the selection side again, on links already hidden', () => {
     boxes();
     const root = mount('<a href="/x">link words</a><a href="/y">other</a>');
