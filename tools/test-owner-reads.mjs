@@ -81,6 +81,10 @@ const mine = (body) => `create function my_stretches() returns table ("character
 const byMine = 'create view my_a as select s."character" from my_stretches() s;\n';
 says('my_stretches answers for a then view', run({ then: ['my_a'] }, mine('select "character" from stretches_of(auth.uid())') + byMine), null);
 says('my_stretches answers only while it asks stretches_of itself', run({ then: ['my_a'] }, mine('select id from masks') + byMine), 'my_a,');
+const holder = (from) => `create function holder_at(of_character uuid, at timestamptz) returns uuid language sql as $$ select owner from ${from} $$;\n`;
+const byHolder = fn('f', '', 'return exists (select 1 from characters c where c.owner = holder_at(c.id, now()));');
+says('holder_at answers for a then function', run({ then: ['f'] }, holder('character_owners') + byHolder), null);
+says('holder_at answers only while it reads character_owners', run({ then: ['f'], now: ['holder_at'] }, holder('characters') + byHolder), 'f,');
 says('a migration that cannot be parsed is a problem, not a pass', run({}, 'create view my_a as selec;'), '0001_m.sql cannot be parsed');
 check('every listed name says why', Object.values(LISTS).every((list) => Object.values(list).every((why) => typeof why === 'string' && why.length > 5)));
 
