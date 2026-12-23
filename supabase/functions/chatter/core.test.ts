@@ -3055,3 +3055,18 @@ test('one character of room is room enough for the line', async () => {
   assert.equal(p.body, `W\n\n${SOURCE_LINE}`);
   assert.ok(p.system.includes(wordsAtMost(1)));
 });
+
+const announcingWorld = (key: string): Instance => ({ ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === key ? { ...p, announcing: 'Shout it from the roof.' } : p)) } });
+
+for (const [office, staff, session] of [['Mod', SIGH, SIGH_NOW], ['Boss', HYPE, HYPE_NOW]] as const) {
+  test(`a ${office}'s turn that may rule sends its persona's announcing voice, and none for a persona with none`, async () => {
+    for (const [world, holds] of [[announcingWorld(staff), true], [dividedWorld, false]] as const) {
+      const d = fakeDb({ sessions: [session], waiting: [{ staff, thread: T1, replies: [reply(R1)] }], standing: { allowance: 1, beat: BEAT }, bank: 2 });
+      const m = ruling({ reply: R1, ruling: 'reject' });
+      const out = await run(d, m, world);
+      assert.ok(out.status === 'ok');
+      assert.ok(m.chats[0]!.system.includes('rule on it in "request"'), 'the turn may rule');
+      assert.equal(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), holds);
+    }
+  });
+}

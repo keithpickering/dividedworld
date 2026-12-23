@@ -1104,10 +1104,13 @@ export interface Persona extends StaffSeed {
   readonly selfPrompt: string;
   /** A line it adds in that office only. */
   readonly officeLines?: Readonly<Partial<Record<PostingOffice, string>>>;
-  /** STUB (the move announcement voice, Task 3). */
-  readonly announcing?: string;
   /** How long it writes: `usual` in words, for its prompt; `most`, the most characters of a reply. Left out, it keeps the engine's bound (staff voices design, section 3). */
   readonly length?: { readonly usual: string; readonly most: number };
+  /**
+   * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival and farewell. The engine sets these words in its own
+   * frame (`announcingText`) and adds them only to the calls that write such words, never to one that answers or judges a player. Left out, those prompts say nothing of it. At most `ANNOUNCING_MOST` characters.
+   */
+  readonly announcing?: string;
   /** What it is into on its first day. */
   readonly startingHobby: string;
   /** A line of temperament, for an admin reading the roster and for the meeting to be told. */

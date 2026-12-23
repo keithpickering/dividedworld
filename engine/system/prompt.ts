@@ -16,8 +16,17 @@ export function personaPrompt(system: Pick<SystemContent, 'offices'>, persona: P
   return [frame.premise, persona.selfPrompt, ...(line !== undefined ? [line] : []), frame.answerRules].join('\n\n');
 }
 
-/** STUB (the move announcement voice, Task 3): the build writes the words. */
-export const MOVE_LINE_WORDS: string = '';
+/** The most characters of a landing line a move carries (the database holds the same in `queued_moves.line`). Here, not in stock.ts, so this module imports nothing at run time: `MOVE_LINE_WORDS` reads it as the module loads. */
+export const LANDING_LINE_MOST = 280;
 
-/** STUB (the move announcement voice, Task 3): the build frames the persona's announcing voice. */
-export const announcingText = (_persona: Pick<Persona, 'announcing'>): string[] => [];
+/** What a move's line is, said wherever one is asked for: the meeting, a request granted and a Mod's one move. */
+export const MOVE_LINE_WORDS = `A move's line is the post your move lands with, in your voice, at most ${LANDING_LINE_MOST} characters. Say in it, once and plainly, what the move did, by name and number: the card and its price, the winner and the reason, the board and its rule, the thread and where it went. Never write an id.`;
+
+/** The most characters of a persona's `announcing` (`instanceProblems` holds it). */
+export const ANNOUNCING_MOST = 1000;
+
+const ANNOUNCING_SCOPE = 'This is only for words about what you did yourself or what is yours: the line a move of yours lands with, a post about how it ended, your minutes, an announcement, a board\'s description, your arrival, your farewell and your line on your season. When you answer, judge or review a character or its post, you keep your usual way.';
+
+/** The persona's announcing voice in the engine's frame, or nothing for a persona that has none. */
+export const announcingText = (persona: Pick<Persona, 'announcing'>): string[] =>
+  persona.announcing === undefined || persona.announcing.trim() === '' ? [] : [`Announcing your own acts. ${persona.announcing.trim()} ${ANNOUNCING_SCOPE}`];

@@ -1,6 +1,7 @@
 import { stockLinesOf } from '../../../engine/system/stock.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { MOVE_LINE_WORDS } from '../../../engine/system/prompt.ts';
 import { runMeeting } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance as realInstance } from '../_shared/instance.ts';
@@ -25,7 +26,7 @@ const SLOT = '2026-11-01T09:23:00.000Z';
 const BOSS = dividedWorld.system.firstBoss;
 const OTHER_BOSS = dividedWorld.system.roster.find((b) => b.key !== BOSS && !dividedWorld.system.firstStaff.includes(b.key))!.key;
 const BOARD = '11111111-1111-4111-8111-111111111111';
-const LINE_ASK = 'A move\'s line is the post your move lands with, in your voice; the screens say what it does plainly.';
+const LINE_ASK = MOVE_LINE_WORDS;
 const BOARD2 = '22222222-2222-4222-8222-222222222222';
 const HOT = '33333333-3333-4333-8333-333333333333';
 const ANN = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -2211,4 +2212,12 @@ test('the bundle\'s turn reads the bank the Boss was told, with what the Mods di
     assert.deepEqual(m.chats.map(turnOf), calls);
     assert.deepEqual(d.state.applied[0]!.payload.record.parts[1], second);
   }
+});
+
+test('the meeting sends the Boss\'s announcing voice from its roster entry', async () => {
+  const world: Instance = { ...quiet, system: { ...quiet.system, roster: quiet.system.roster.map((b) => (b.key === BOSS ? { ...b, announcing: 'Shout it from the roof.' } : b)) } };
+  const d = fakeDb();
+  const m = fakeModels(answer());
+  await run(d.db, m.models, world, SLOT, clock, noFeeds);
+  assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), m.chats[0]!.system);
 });
