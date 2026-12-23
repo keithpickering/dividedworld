@@ -88,7 +88,7 @@ export const THREAD = {
  * the effects as any reader does: an effect asks only whether its reader wrote the post (`reader.author`), and Hotel Mario, who did, is no seat.
  */
 export const CASTERS = { 'feelin-fab': 'tweener', autocorrect: 'accountant', graffiti: 'snuckles', whoops: 'wholesome', 'its-curtains': 'roboto', 'tune-it-out': 'potato', 'below-the-fold': 'pixel' };
-/** The players the take seats beside the film's five, by seat and character (the Front Door's picture where it has one of the name). */
+/** The players the take seats beside the deck's five, by seat and character. */
 export const ADDED = { potato: 'Couch Potato', pixel: 'Pixel Pusher' };
 export const CLEANER = 'tweener';
 /** The opening post's number in its thread. */
