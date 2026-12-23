@@ -1625,6 +1625,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const d = (await read(() => client.rpc('move_thread_names', { items: wanted.map((i) => ({ thread: i.thread, act: i.act })) }))).data;
       return Object.fromEntries(rowsOf(d).map((r) => [r['key'] as Id, { title: str(r['title']) ?? '', left: typeof r['left'] === 'string' ? r['left'] : null }]));
     },
+    async moveSlots(items) {
+      const wanted = items.filter((i) => idOk(i.act ?? i.slot)).slice(0, 50);
+      if (wanted.length === 0) return {};
+      /* The server answers a slot by itself only for an item with no `act` key at all, so a waiting move sends none. */
+      const d = (await read(() => client.rpc('move_slots', { items: wanted.map((i) => (i.act === null ? { slot: i.slot } : { act: i.act })) }))).data;
+      const price = (v: unknown) => (typeof v === 'number' ? v : null);
+      return Object.fromEntries(rowsOf(d).map((r) => [r['key'] as Id, { card: str(r['card']), pack: str(r['pack']), was: price(r['was']), price: price(r['price']) }]));
+    },
     async moveNotice(id) {
       if (!idOk(id)) return null;
       const a = (await list(() => client.from('acts_public').select('*').eq('id', id).eq('kind', 'move').limit(1)))[0];

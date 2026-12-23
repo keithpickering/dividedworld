@@ -201,10 +201,11 @@ test('the machine\'s moves read in plain words, with nothing unfilled and the sl
   }
   assert.match(up.template({ slot, percent: 150 }, 'The Boss'), /up to 150%/);
   assert.match(up.template({ slot, percent: 50 }, 'The Boss'), /down to 50%/);
-  assert.deepEqual(pull.parts({ slot }, 'Whoops!', 'done'), ['Pulled ', 'Whoops!', ' from the machine']);
-  assert.deepEqual(pull.parts({ slot }, 'Whoops!', 'plan'), ['Pull ', 'Whoops!', ' from the machine']);
-  assert.deepEqual(pull.parts({ slot }, null, 'done'), ['Pulled ', 'a slot', ' from the machine']);
-  assert.deepEqual(flash.parts({ slot, hours: 24 }, 'Main Event', 'done'), ['Opened a flash sale on ', 'Main Event', ' for 24 hours']);
+  /* The slot is named by `names`; the board's old name (`was`) is not its name. */
+  assert.deepEqual(pull.parts({ slot }, 'General', 'done', { slot: 'Whoops!' }), ['Pulled ', 'Whoops!', ' from the machine']);
+  assert.deepEqual(pull.parts({ slot }, 'General', 'plan'), ['Pull ', 'a slot', ' from the machine']);
+  assert.equal(flash.parts({ slot, hours: 24 }, null, 'done', { slot: 'Main Event', slotWas: 300, slotPrice: 300 }).join(''), 'Opened a flash sale on Main Event at 3.00 orbs for 24 hours');
+  assert.equal(up.parts({ slot, percent: 150 }, null, 'plan', { slot: 'Main Event', slotWas: 1, slotPrice: 2 }).join(''), 'Reprice Main Event to 150% of its price, from 0.01 to 0.02 orbs');
 });
 
 const who = '22222222-2222-4222-8222-222222222222';

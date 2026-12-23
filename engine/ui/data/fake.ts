@@ -1400,6 +1400,15 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       default: return named(params[token]);
     }
   };
+  const MACHINE_KINDS: readonly string[] = ['pullSlot', 'repriceSlot', 'flashSale'];
+  /** The stamp a reprice's and a flash sale's Act takes as it lands (write_staff_act, 0523): the admins' own price of its slot and the one the move set. A slot that is not there, or a percent that is no number, stamps nothing. */
+  const slotStamp = (kind: string, params: Readonly<Record<string, unknown>>): { slotPrice?: { was: number; price: number } } => {
+    const rec = slotRecs.find((r) => r.id === params['slot']);
+    const percent = params['percent'];
+    if (!rec || (kind !== 'flashSale' && (kind !== 'repriceSlot' || typeof percent !== 'number'))) return {};
+    const was = adminPrice(rec);
+    return { slotPrice: { was, price: kind === 'flashSale' ? was : Math.min(2147483647, Math.max(1, Math.round(was * (percent as number) / 100))) } };
+  };
   /** A staff thread for a landed move: titled by the instance's `threadTitles` for its kind (a kind with none, by its plain words), the move written at seq 1; a bundle's later parts land in the first part's thread (0437). */
   const bundleThreads = new Map<string, Id>();
   function moveThread(kind: string, params: Readonly<Record<string, unknown>>, at: number, bundle?: string): Id {
@@ -2286,7 +2295,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       for (const k of acts.values()) if (writingPlay(k) && k.target === rec.target && !over(k.id)) jobs.set(k.id, { post: rec.target, version: rec.id });
     }
   }
-  /** post_tails (0149): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet. */
+  /** post_tails (0149, 0532): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet. A text whose version is hidden is held back (null). */
   function tails(posts: readonly Id[]): Tail[] {
     if (new Set(posts).size > 200) throw new Error('tails are read for at most 200 posts at a time');
     const out: { row: Tail; vat: number; pat: number; order: number }[] = [];
@@ -2294,7 +2303,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       for (const k of acts.values()) {
         if (!writingPlay(k) || k.target !== post) continue;
         for (const x of texts.filter((t) => t.play === k.id)) {
-          out.push({ row: { post, play: k.id, version: x.version, text: x.text, failed: x.text === null, waiting: false, createdAt: iso(x.at) }, vat: acts.get(x.version)!.at, pat: k.at, order: k.order });
+          out.push({ row: { post, play: k.id, version: x.version, text: hiddenVersions.has(x.version) ? null : x.text, failed: x.text === null, waiting: false, createdAt: iso(x.at) }, vat: acts.get(x.version)!.at, pat: k.at, order: k.order });
         }
         const job = jobs.get(k.id);
         if (job && !texts.some((t) => t.play === k.id && t.version === job.version) && !over(k.id)) {
@@ -5073,6 +5082,23 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     })),
     boardNames: () => boards.map((b): BoardName => ({ id: b.id, slug: b.slug, name: boardNow(b).name, was: b.name })),
     movesNow: (ids) => movesNowOf(ids),
+    moveSlots(items) {
+      /* The function is granted to the signed-in roles alone, as move_slots is. */
+      if (!me()) throw new Error('sign in to read a move');
+      const admin = me()!.admin === true;
+      return Object.fromEntries(items.slice(0, 50).flatMap((i) => {
+        const a = i.act === null ? undefined : acts.get(i.act);
+        const move = a?.kind === 'move' && MACHINE_KINDS.includes(String(a.payload['kind'])) ? a : undefined;
+        const asked = i.act === null ? (admin ? i.slot : undefined) : isObject(move?.payload['params']) ? move.payload['params']['slot'] : undefined;
+        const item = slotRecs.find((r) => r.id === asked)?.item;
+        if (!move && !item) return [];
+        const stamp = isObject(move?.payload['slotPrice']) ? move.payload['slotPrice'] : null;
+        return [[move?.id ?? i.slot, {
+          card: item && 'card' in item ? item.card : null, pack: item && 'pack' in item ? item.pack : null,
+          was: typeof stamp?.['was'] === 'number' ? stamp['was'] : null, price: typeof stamp?.['price'] === 'number' ? stamp['price'] : null,
+        }] as const];
+      }));
+    },
     moveNotice(id) {
       const a = acts.get(id);
       if (!a || a.kind !== 'move') return null;
@@ -7429,7 +7455,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const id = write({
         character: boss, kind: 'move', thread: moveThread(m.lasting?.kind ?? 'renameBoard', m.lasting ? lastingParams(m.lasting.params) : moveParams(m), at, m.bundle?.id),
         payload: m.lasting
-          ? { kind: m.lasting.kind, body: m.body ?? 'It is done.', params: lastingParams(m.lasting.params) }
+          ? { kind: m.lasting.kind, body: m.body ?? 'It is done.', params: lastingParams(m.lasting.params), ...slotStamp(m.lasting.kind, m.lasting.params) }
           : { kind: 'renameBoard', body: m.body ?? 'This board has a new name.', params: moveParams(m), ...(demand ? { demand } : {}), expires_at: iso(m.expiresAt ?? at + 3 * DAY) }, at,
       }).id;
       if (m.uncounted) uncounted.add(id);
