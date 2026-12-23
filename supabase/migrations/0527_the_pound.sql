@@ -32,6 +32,9 @@
 -- Busy instance: waiting() is two index probes (pound_stays_by_character, pound_leaves' key), inlined into each query that calls it. Every give_up and reclaim of a season waits on the season's row, each briefly.
 -- Cost: no model call.
 
+-- Loads pg_trgm's library before suggest_characters below is made again with its threshold: an undeclared parameter is one only a superuser may set, and Supabase's postgres is not one.
+select extensions.word_similarity('a', 'b');
+
 alter table seasons add column pound_thread uuid references threads (id);
 
 alter table acts drop constraint acts_kind_check;
