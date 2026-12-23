@@ -9897,3 +9897,84 @@ describe('a move\'s end carries the count it ended on (0493), whichever way it e
     expect(now.keep).not.toBeNull();
   });
 });
+
+/* What keeps a card out of a rewind's moments and pictures (issue #2439), beyond the Time Machine's acceptance tests. */
+describe('what is no moment of a rewind and no part of a picture', () => {
+  const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
+    key, name: key, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: () => ok(undefined), ...extra,
+  });
+  const rewinding: Instance = {
+    ...instance,
+    cards: [
+      rules('brief', { lasts: { unit: 'minute', count: 10 } }),
+      rules('dim', { lasts: { unit: 'day', count: 1 }, veil: 'totals' }),
+      rules('pen', { validateState: (s) => ok(s as Record<string, unknown>), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
+      rules('clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
+    ],
+  };
+  const PICK = 'pick a point from this post\'s History';
+
+  function rewindWorld() {
+    const fake = createFake({ instance: rewinding });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: post } = fake.seed.thread('general', anaFace, 'Hello', 'The first words.');
+    fake.seed.cards(bo, { clock: 5 });
+    const wait = (minutes: number) => { fake.clock.advance(minutes * MINUTE); };
+    const play = (card: string, ends?: number) => fake.seed.card(boFace, post, card, { message: '', ...(ends === undefined ? {} : { ends: new Date(fake.clock.now() + ends * MINUTE).toISOString() }) });
+    const edit = async (words: string) => { fake.signInAs(ana); expect((await fake.edit(post, anaFace, words)).ok).toBe(true); return (await fake.history(post)).at(-1)!.id; };
+    const rewindTo = (to: string) => { fake.signInAs(bo); return fake.playCard('clock', boFace, post, { to }, ''); };
+    const picture = async (to: string) => {
+      const done = await rewindTo(to);
+      if (!done.ok) throw new Error(done.error);
+      return (await fake.rewindView(done.value.id))!;
+    };
+    const moments = async () => (await fake.rewindPoints(post)).map((m) => m.act);
+    return { fake, post, wait, play, edit, rewindTo, picture, moments };
+  }
+
+  test('a rewind that has ended is never a moment and never in a later picture', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    await w.edit('The second words.');
+    w.wait(3);
+    const first = await w.rewindTo(w.post);
+    if (!first.ok) throw new Error(first.error);
+    w.wait(40);
+    const later = w.play('brief', 10);
+    w.wait(1);
+    await w.edit('The third words.');
+    w.wait(1);
+    expect(await w.moments()).not.toContain(first.value.id);
+    expect(await w.rewindTo(first.value.id)).toMatchObject({ ok: false, error: PICK });
+    expect((await w.picture(later)).picture!.layers.map((l) => l.act.id)).not.toContain(first.value.id);
+  });
+
+  test('a play refunded before the rewind is no moment', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    const pen = w.play('pen');
+    w.fake.seed.text(pen, w.post, { failed: true });
+    w.wait(3);
+    await w.edit('The second words.');
+    w.wait(1);
+    expect(await w.moments()).not.toContain(pen);
+    expect(await w.rewindTo(pen)).toMatchObject({ ok: false, error: PICK });
+  });
+
+  test('only an author veil gives a stand-in', async () => {
+    const w = rewindWorld();
+    w.wait(3);
+    w.play('dim');
+    w.wait(3);
+    const point = await w.edit('The second words.');
+    w.wait(3);
+    await w.edit('The third words.');
+    w.wait(1);
+    const view = await w.picture(point);
+    expect(view.picture!.layers).toHaveLength(1);
+    expect(view.standIn).toBeNull();
+  });
+});

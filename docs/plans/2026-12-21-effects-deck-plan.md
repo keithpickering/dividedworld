@@ -389,9 +389,14 @@ Spec:
   `time-machine`, `laugh-track`, `stick-around` and `its-curtains`.
 - **The seats.** Every `seat` is a `FILM_CAST` key, and every post marked `real: false` has an `author` that is a
   `FILM_CAST` key.
-- **The pile-up.** Its `cards` are exactly `graffiti`, `whoops`, `steel-chair`, `feelin-fab`, `autocorrect`,
-  `hot-box`, `its-curtains` and `tune-it-out`: eight, no more than `instance.settings.postEffects`. Its `alternates` are
-  `{ card: 'below-the-fold', replaces: 'its-curtains' }` and `{ card: 'adflock', replaces: 'tune-it-out' }`.
+- **The pile-up.** Its `cards` are exactly `feelin-fab`, `autocorrect`, `graffiti`, `whoops`, `its-curtains`,
+  `tune-it-out` and `below-the-fold`, in that order: seven, no more than `instance.settings.postEffects`. Its one alternate is
+  `{ card: 'adflock', replaces: 'tune-it-out' }`. (The owner's answers of 2026-12-22, amendment 01 of the pack: to
+  #2301, Hot Box leaves the pile-up, which it had been the eighth card of, since its smoke rolls back over the later
+  clears, and it has its own segment; after watching the take, Steel Chair leaves it, since its hit replays after every
+  later card, and Below the Fold joins it, landing last, so it is no longer an alternate; after watching it again,
+  Autocorrect lands second, on the foil and under the wall, so its strip is seen: "Let's go Fab -> Autocorrect ->
+  Graffiti -> whoops".)
 - **AdFlock.** The `adflock` segment's `examples` include `wiggler`.
 - The last two entries are the pile-up and `{ id: 'end' }`, and they hold no fields beyond those named.
 
@@ -480,12 +485,39 @@ Acceptance: by eye: the owner looks at each take's three stills and watches the 
 Model: sonnet
 PR: 15, after 10
 
-- `tools/deck/segments/pile-up.mjs`: lands the eight cards on one post, one after another, each with its landing, and
-  asserts each layer as it lands in the order the effect bands draw it. The reader clears them: the covers from the
-  outermost in `rowOrder`'s order (Tune It Out's dials, It's Curtains' press, Hot Box's wave), then Whoops!'s scrub,
-  then Autocorrect's peek. The look changes in place (`look(key, mode)`) on the frame each layer clears, through all
-  seven in the sheet's order of first appearance. No label. If the engine refuses one of the eight, the alternate that
-  replaces it is used, and the take's JSON says which.
+- `tools/deck/segments/pile-up.mjs`: lands the seven cards on one post, one after another, each with its landing, in
+  the sheet's order. The post is the owner's choice: Hotel Mario's opening of "Finally, no more fangames!", with
+  Snuckles's answer under it, both wearing the Front Door's own pictures; the take writes the thread before the film,
+  and no debut band shows in it. Autocorrect's tape turns "fangame" into "spaghetti". The take asserts each layer as it lands in the order the effect bands draw it. Below the Fold lands
+  last and slams the pile shut into its bar, which holds for a beat (about 1.3 s) before the reader reopens it. The
+  reader then clears the rest: Tune It Out's dials, It's Curtains' press, Whoops!'s scrub, Graffiti's scrub, then
+  Autocorrect's peek; Feelin' Fab gives a reader no way out and is left shining at the end. Autocorrect lands second,
+  on the foil, its strip held there for a beat (1.3 s) before the wall goes up, and its correction is one constant in
+  the take, to change when the post does. Each cast is seen by another player in their own look: the take cuts to the
+  next of the sheet's seven looks, in their order of first appearance, before each card is played, cast 1 in the first
+  and cast 7 in the seventh, and signs in that cast's own player: seven players, each with a character, Aura and a
+  hand on the HUD. The clean-up is one more player, who cast nothing, in one look, house dark, signed in before the
+  fold is reopened and to the end; no clear changes the look or the player. Autocorrect's strips are held to their
+  boxes on the foil when the curtain has opened and just before the peek: each the same size, covering its word. Graffiti's wall is the owner's Super Mario Sunshine M (the stencil pack's `sunshine`) sprayed red in
+  the middle, with four scribbles around it by different hands, their points written out by hand, the first line
+  of words left clear; the scrubbing hand reaches the M last. Whoops!'s ink is a purple the wall has no line in. Tune It Out's wrong channels are only the
+  owner's Hotel Mario clips: the take seeds the screens' dice (`stage.chance`) with one whose deal is those, and asserts
+  it, and the game's pool is not changed. The scrubs are kept short, by a faster, wider hand rather than a cut (a cut
+  skips the page's time while the score keeps its own, so the sound after it would drift), and by a hand that goes after
+  the last flecks where they are thickest rather than sweeping rows over a wall already clean: the take runs 56.6 s,
+  Whoops!'s scrub 14.3 s and Graffiti's 9.1 s. No label. If the engine refuses Tune It Out, AdFlock replaces it, and the
+  take's JSON says so.
+- Owner's answers (2026-12-22, PR #2216): to #2301, Hot Box leaves the pile-up, whose smoke rolled back over the later
+  clears and hid them; to #2300, Graffiti's scrub is a clear, the engine's own way out for a reader. The end card is
+  approved as filmed. After watching the take: Steel Chair leaves it (its hit replays after every later card); Below
+  the Fold lands last, "a bunch of effects capped off by slamming it shut", and the clean-up starts by reopening it,
+  with one look change on each clear and none on a landing; Tune It Out shows only the owner's Hotel Mario clips; and
+  the wall is "just an M where it is, and a couple scribbles here and there", haphazard rather than like the card's art.
+  After watching it again: "Pileup: autocorrect is also not too visible with where it occurs on the stack. Let's go Fab
+  -> Autocorrect -> Graffiti -> whoops. Also, switching between themes as different users doing casts works, but
+  switching between themes for the cleanup doesn't make as much sense. Seems the cleanup should be all one theme". So
+  the cards land Feelin' Fab, Autocorrect, Graffiti, Whoops!, It's Curtains, Tune It Out, Below the Fold; the look
+  changes on each cast; and the clean-up is all house dark.
 - `tools/deck/segments/end.mjs`: `view=end`, held 4 s, the haze moving.
 
 Acceptance: by eye: the owner watches the pile-up and the end card

@@ -4,7 +4,8 @@
  *
  *   postOf(deck, key)                       a post of the run sheet (a snapshot Act id, or a key `writePost` registered) as `{ id, seq, thread }`
  *   writePost(deck, { seat, key, body })    writes a post live, as the seat's character, and registers it under `key`
- *   seatAs(deck, key | null)                changes the seat in place, as a cut: nothing of the redraw is filmed
+ *   seatAs(deck, key | null)                changes the seat (a FILM_CAST key or `author:<name>`) in place, as a cut: nothing of the redraw is filmed
+ *   lookAs(deck, example)                   puts that example's look (the run sheet's `looks`, else the entry's own) on the page, as a cut
  *   scrollToPost(deck, key, top)            brings the post's top `top` px down the view
  *   landed(deck, key, { label, max })       films until the landing on the post hits
  *   gesture(deck)                           the reader's first gesture, without which the page's sound is locked and a landing's sting is not scored
@@ -120,15 +121,13 @@ export async function writePost(deck, { seat, key, body, thread = 0 }) {
     for (let i = 0; i < 0.5 * FPS; i++) await tick();
     written = await deck.cam.evaluate(`(async () => {
       const d = window.__kbDeck, fake = d.fake;
-      const s = d.seats[${say(seat)}];
-      if (!s) throw new Error('there is no seat ' + ${say(seat)} + ': the seats are ' + Object.keys(d.seats).join(', '));
+      const s = d.seatOf(${say(seat)});
       window.__deckWritten ??= {};
       if (window.__deckWritten[${say(key)}] || d.ids.acts[${say(key)}]) throw new Error('the post key ' + ${say(key)} + ' is taken');
-      const back = d.seat === null ? d.reader : d.seats[d.seat].account;
       fake.signInAs(s.account);
       let done;
       try { done = await fake.post(d.threads[${thread}], s.character, ${say(body)}, null); }
-      finally { fake.signInAs(back); }
+      finally { d.signBack(); }
       if (!done.ok) throw new Error(${say(seat)} + "'s post was refused: " + done.error);
       window.__deckWritten[${say(key)}] = done.value.id;
       return { id: done.value.id, seq: done.value.seq, thread: ${thread} };
@@ -160,7 +159,7 @@ export async function writePost(deck, { seat, key, body, thread = 0 }) {
 const PICTURES = `(() => { const all = [...document.querySelectorAll('img.kb-bb-img')]; for (const i of all) i.loading = 'eager'; return all.every((i) => i.complete && i.naturalWidth > 0); })()`;
 
 /**
- * Changes the seat in place (a FILM_CAST key, or null for the reader), as a cut: the sign-in, the redraw and the screen's entrance happen with the film
+ * Changes the seat in place (a FILM_CAST key or `author:<name>`, or null for the reader), as a cut: the sign-in, the redraw and the screen's entrance happen with the film
  * held. Returns once the HUD shows the new seat and the thread is drawn. The page is drawn afresh at its top: scroll after it.
  * @param {any} deck @param {string | null} key
  */
@@ -173,11 +172,42 @@ export async function seatAs(deck, key) {
     await waitFor(deck, tick, 'window.__deckSeating.done || window.__deckSeating.error', `the seat changed to ${key}`, 8);
     const error = await deck.cam.evaluate('window.__deckSeating.error');
     if (error) throw new Error(error);
-    const name = await deck.cam.evaluate(`(async () => window.__kbDeck.seat === null ? 'Make a character' : (await window.__kbDeck.fake.myCharacters())[0]?.name)()`);
-    await waitFor(deck, tick, `(document.querySelector('section[aria-label="Game HUD"]')?.textContent ?? '').includes(${say(name)}) && document.querySelector('article.kb-act') !== null && document.querySelector('article.kb-act') !== window.__deckSeating.before`, `the HUD naming "${name}" over the thread drawn again`, 8);
+    /* The seat's own character by name, not the account's first: an author's account holds every author. */
+    const name = await deck.cam.evaluate(`(async () => {
+      const d = window.__kbDeck;
+      if (d.seat === null) return 'Make a character';
+      const own = d.seatOf(d.seat).character;
+      return (await d.fake.myCharacters()).find((c) => c.id === own)?.name;
+    })()`);
+    /* The HUD's plate names the character it plays; where it has none (a phone's), and for the reader, the HUD's words are read. */
+    const named = `((h) => h !== null && (h.querySelector('.kb-hud-name') ? h.querySelector('.kb-hud-name').textContent === ${say(name)} : (h.textContent ?? '').includes(${say(name)})))(document.querySelector('section[aria-label="Game HUD"]'))`;
+    await waitFor(deck, tick, `${named} && document.querySelector('article.kb-act') !== null && document.querySelector('article.kb-act') !== window.__deckSeating.before`, `the HUD naming "${name}" over the thread drawn again`, 8);
     await waitFor(deck, tick, PICTURES, "the posts' pictures loaded", 8);
     /* The redrawn screen's entrance and the HUD's own motion are over before the film goes on. */
     for (let i = 0; i < 1.5 * FPS; i++) await tick();
+  });
+}
+
+/**
+ * Puts the look of one of the entry's examples on the page (the run sheet's `looks`; where it names none for that example, the entry's own `look`
+ * and `mode`), as a cut. Returns once the theme's sheet is loaded and on the page. An example the entry does not hold is refused.
+ * @param {any} deck @param {string} example
+ */
+export async function lookAs(deck, example) {
+  const { entry } = deck;
+  if (!entry?.examples?.includes(example)) throw new Error(`${deck.id} holds no example "${example}": its examples are ${entry?.examples?.join(', ') || 'none'}`);
+  const { look, mode } = entry.looks?.[example] ?? entry;
+  await unfilmed(deck, async (tick) => {
+    await deck.cam.evaluate(`(() => {
+      const state = (window.__deckLooking = { done: false, error: null });
+      window.__kbDeck.look(${say(look)}${mode ? `, ${say(mode)}` : ''}).then(() => { state.done = true; }, (e) => { state.error = String(e?.message ?? e); });
+    })()`);
+    await waitFor(deck, tick, 'window.__deckLooking.done || window.__deckLooking.error', `the look ${look} asked for`, 8);
+    const error = await deck.cam.evaluate('window.__deckLooking.error');
+    if (error) throw new Error(error);
+    /* The page marks the theme as it swaps the one link's href: the sheet is in when the link's own is the one asked for. */
+    await waitFor(deck, tick, `((l) => document.documentElement.getAttribute('data-kb-theme') === ${say(look)}${mode ? ` && document.documentElement.getAttribute('data-kb-mode') === ${say(mode)}` : ''} && l !== null && l.sheet !== null && l.sheet.href === l.href)(document.querySelector('link#kb-theme'))`, `the sheet of the look ${look} on the page`, 8);
+    for (let i = 0; i < 0.5 * FPS; i++) await tick();
   });
 }
 
@@ -318,17 +348,18 @@ async function holdCard(deck, card) {
   const granted = await deck.cam.evaluate(`(async () => {
     const d = window.__kbDeck, fake = d.fake;
     if (d.seat === null) throw new Error('playThroughForm plays as a seat: call seatAs first');
-    fake.seed.wallet(d.seats[d.seat].account, 500);
+    const { account } = d.seatOf(d.seat);
+    fake.seed.wallet(account, 500);
     const hand = await fake.myCards();
     if (hand.some((h) => h.card === ${say(card)} && h.held > 0)) return false;
-    fake.seed.cards(d.seats[d.seat].account, { ...Object.fromEntries(hand.map((h) => [h.card, h.held])), [${say(card)}]: 1 });
+    fake.seed.cards(account, { ...Object.fromEntries(hand.map((h) => [h.card, h.held])), [${say(card)}]: 1 });
     return true;
   })()`);
   if (!granted) return;
   await unfilmed(deck, async (tick) => {
     await deck.cam.evaluate(`window.__kbDeck.fake.signInAs(window.__kbDeck.reader)`);
     for (let i = 0; i < 0.5 * FPS; i++) await tick();
-    await deck.cam.evaluate(`window.__kbDeck.fake.signInAs(window.__kbDeck.seats[window.__kbDeck.seat].account)`);
+    await deck.cam.evaluate(`window.__kbDeck.signBack()`);
     await waitFor(deck, tick, `${HELD} > 0`, `the HUD's hand holding ${card}`, 8);
     for (let i = 0; i < 0.5 * FPS; i++) await tick();
   });

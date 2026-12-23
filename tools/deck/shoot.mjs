@@ -11,12 +11,17 @@
  * `--all` films the sheet's segments in order, and REFUSES, before it films any, when a segment has no module yet, naming every one that has not
  * (a sheet filmed with a hole in it is not the deck, and a take silently skipped would be found out only in the edit).
  *
+ * THE RUN SHEET'S WORLD AND LOOKS (docs/plans/2026-12-23-deck-real-posts-plan.md, Task 1). An entry may carry `world: "snapshot"`, which the stage's
+ * address takes so it reads world.json (the sample otherwise; any other word is refused), and its post ids are then that file's. It may carry `looks`,
+ * `{ "<example>": { "look": "midnight" } | { "look": "house", "mode": "dark" } }`, a look for any of its `examples`; a take puts one on the page with
+ * take.mjs's `lookAs(deck, example)`, and the stage opens in the entry's own `look`.
+ *
  * THE CONTRACT with a segment module (Tasks 11 to 15):
  *   export async function take(deck)    required. The stage is open and drawn, the pointer drawn and the page settled; nothing is filmed yet.
  *   export const posts = [...]          required of a sheet segment (segments.test.mjs): the post keys it names (snapshot Act ids, or keys it writes itself),
  *                                       each one of its run-sheet entry's posts, as is every such key written in its source.
  *   export const stage = { look, mode, as, view, world, chance }    optional. The stage's address; a sheet segment's default is its entry's `look`, `mode`,
- *                                       `seat` (as `as`); the proof, which is not on the sheet, says its own.
+ *                                       `seat` (as `as`) and `world`; the proof, which is not on the sheet, says its own.
  * `deck` holds:
  *   deck.id, deck.entry (the sheet's entry, or null for the proof), deck.seed, deck.fps (60), deck.css, deck.cam (the camera: evaluate, until, move,
  *   press, release, key, wheel, frame, drawPointer, score), deck.t (seconds filmed so far), deck.frames, deck.note (an object the take fills; it is
@@ -97,7 +102,9 @@ export function checkNote(entry, note) {
 /** The stage's address for a segment: the module's own `stage`, over what the sheet's entry says. */
 export function stageOf(entry, mod) {
   const fromSheet = entry.look ? { look: entry.look, ...(entry.mode ? { mode: entry.mode } : {}), ...(entry.seat ? { as: entry.seat } : {}) } : {};
-  return { ...fromSheet, ...(mod.stage ?? {}) };
+  const stage = { ...fromSheet, ...(entry.world === undefined ? {} : { world: entry.world }), ...(mod.stage ?? {}) };
+  if (stage.world !== undefined && stage.world !== 'snapshot') throw new Error(`${entry.id}: world is "${stage.world}": a stage's world is "snapshot", or none for the sample`);
+  return stage;
 }
 
 const png = (jpeg, file) => {
@@ -105,12 +112,21 @@ const png = (jpeg, file) => {
   if (r.status !== 0) throw new Error(`ffmpeg could not write ${file}: ${String(r.stderr ?? '').trim().split('\n').slice(-5).join(' | ') || `exit ${r.status}`}`);
 };
 
-/** Removes a take's files in `dir` (`<id>.json`, `.wav`, `.mp4` and `stills/<id>-*.png`), and only that take's, so a failed or interrupted take never leaves the last good note and sound beside a new, broken film. */
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Removes a take's files in `dir`, and only that take's, so a failed or interrupted take never leaves the last good note and sound beside a new, broken
+ * film: every `<id>.<rest>` (its `.json`, `.wav`, `.mp4`, and any scratch file a take names `<id>.<what>.<ext>`, as the proof's `proof.without-clip.wav`)
+ * and its stills, `stills/<id>-<n>.png`. Segment ids hold no dot, so `<id>.` never reaches a longer id (`02-kick-me-extra.json` is not `02-kick-me`'s),
+ * and a still is matched by its number, so `02-kick-me-extra-1.png` is not either.
+ */
 export function clearTake(id, dir = OUT) {
-  for (const ext of ['json', 'wav', 'mp4']) rmSync(`${dir}/${id}.${ext}`, { force: true });
+  if (!existsSync(dir)) return;
+  const own = new RegExp(`^${escape(id)}\\.[^/]+$`), still = new RegExp(`^${escape(id)}-\\d+\\.png$`);
+  for (const f of readdirSync(dir)) if (own.test(f)) rmSync(`${dir}/${f}`, { force: true });
   const stillDir = `${dir}/stills`;
   if (!existsSync(stillDir)) return;
-  for (const f of readdirSync(stillDir)) if (f.startsWith(`${id}-`) && f.endsWith('.png')) rmSync(`${stillDir}/${f}`, { force: true });
+  for (const f of readdirSync(stillDir)) if (still.test(f)) rmSync(`${stillDir}/${f}`, { force: true });
 }
 
 /** Films one take; returns its note. @param {string} id @param {{ still?: boolean, port?: number }} options */
