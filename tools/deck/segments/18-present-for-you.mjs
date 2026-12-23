@@ -129,7 +129,7 @@ export async function take(deck) {
   deck.assert(`Johnny's post stands clear, with no box and no ink on it (${clear.count} words)`, clear.count > 10 && clear.under === 0 && !(await ev(`Boolean(${boxOn(theirs)})`)));
   deck.still("the second author's happy post");
 
-  const left = await leave(happy, { paper: 'royal', ribbon: 'silver' }, { kind: 'card', card: 'whoops', config: { color: '#8a1fd6' }, how: 'spring' });
+  const left = await leave(happy, { paper: 'royal', ribbon: 'silver' }, { kind: 'card', card: 'whoops', config: { color: '#a63dff' }, how: 'spring' });
   deck.assert(`a second present was left on the post (${left})`, left === 'ok');
   await landed(deck, HAPPY, { label: 'present-for-you' });
   await deck.run(0.7);
