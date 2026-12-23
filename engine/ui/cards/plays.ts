@@ -51,14 +51,15 @@ export function shownPlays(plays: readonly CardPlay[], now: number): readonly Ca
 }
 
 /**
- * These plays as the ones named in `then` stood in a moment (an ORIGIN box draws them as they were, so an end since is no part of what it shows): those plays without `reversed`, the states
- * that can come after a moment (an admin's end, a cutting card's cut). `untaken` is no such state (a play that never took never did, then or now), so it is kept. The same array where nothing changes.
+ * These plays as the ones named in `then` stood in a moment (an ORIGIN box draws them as they were, so an end since is no part of what it shows): those plays without the states
+ * that can come after a moment (an admin's end, an opening, a cutting card's cut, and `gone`). `untaken` is no such state (a play that never took never did, then or now), so it is kept. The same array where nothing changes.
  */
 export function asThen(plays: readonly CardPlay[], then: ReadonlySet<Id> | undefined): readonly CardPlay[] {
-  if (then === undefined || !plays.some((p) => (p.reversed || p.opened || p.cut) && then.has(p.id))) return plays;
+  const since = (p: CardPlay) => p.reversed || p.opened || p.cut || p.gone;
+  if (then === undefined || !plays.some((p) => since(p) && then.has(p.id))) return plays;
   return plays.map((p) => {
-    if (!(p.reversed || p.opened || p.cut) || !then.has(p.id)) return p;
-    const { reversed: _reversed, opened: _opened, cut: _cut, ...kept } = p;
+    if (!since(p) || !then.has(p.id)) return p;
+    const { reversed: _reversed, opened: _opened, cut: _cut, gone: _gone, ...kept } = p;
     return kept;
   });
 }
@@ -162,7 +163,7 @@ export function playOf(act: Act): CardPlay | null {
 export const homeOf = (play: Pick<CardPlay, 'post' | 'on'>): Id => play.on ?? play.post;
 
 /** Whether a play is up on its post's own reach: not a reach beyond the post, caught, ended, cut, untaken or face down. What `PostEffects` draws, and what `useRowFilling` lays a layer for. */
-export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.faceDown && !p.reach;
+export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.faceDown && !p.reach;
 
 /**
  * The plays in force: all but a play an admin ended (`reversed`: its layer is off), a play that did not take (`untaken`: its text never
@@ -170,7 +171,7 @@ export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && 
  * a card or pins a thread reads this; the marks and the Lens read `markedPlays`, which keeps an ended play on a post to say so.
  */
 export function livePlays(plays: readonly CardPlay[], now: number): readonly CardPlay[] {
-  const live = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !p.spent && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
+  const live = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.instant && !p.spent && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
   return live.length === plays.length ? plays : live;
 }
 
@@ -186,7 +187,7 @@ export function inForce(play: CardPlay, now: number, keeps: boolean): boolean {
   /* A sprung back is over, unless its spring locked someone out and that lockout is still live (the owner, #984: Set, then Up now, then Ended). */
   if (play.faceDown && play.revealed) return lockoutLive(play, now);
   if (play.faceDown) return play.takenBack === undefined && !backOver(play, now);
-  if (play.cut || play.untaken || play.instant || play.spent) return false;
+  if (play.cut || play.gone || play.untaken || play.instant || play.spent) return false;
   return keeps || play.ends === undefined || Date.parse(play.ends) > now;
 }
 
@@ -197,7 +198,7 @@ export function inForce(play: CardPlay, now: number, keeps: boolean): boolean {
  * In a moment, a play named there is judged as it stood: its timed end does not count.
  */
 export function playOver(p: CardPlay, now: number, keeps: ReadonlySet<string>, then?: ReadonlySet<Id>): boolean {
-  if (p.caught || p.reversed || p.opened || p.cut || p.untaken || p.instant || p.spent) return true;
+  if (p.caught || p.reversed || p.opened || p.cut || p.gone || p.untaken || p.instant || p.spent) return true;
   if (p.revealed && !((then?.has(p.id) && p.revealed.until !== undefined) || lockoutLive(p, now))) return true;
   if (then?.has(p.id)) return false;
   return p.ends !== undefined && Date.parse(p.ends) <= now && !keeps.has(p.card);
@@ -284,7 +285,7 @@ export const kindSpent = (plays: readonly CardPlay[], now: number, keeps: Readon
  * `livePlays` is what draws.
  */
 export function stackPlays(plays: readonly CardPlay[], now: number): readonly CardPlay[] {
-  const held = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
+  const held = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.instant && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
   return held.length === plays.length ? plays : held;
 }
 
@@ -513,8 +514,9 @@ export interface Plays {
   get(post: Id): PostPlays;
   /** Take in card Acts, and the `card_end` of a play (it marks its play reversed, or is held for when the play arrives); anything else is ignored. True when a play was new or ended. A play is its Act's id: the same again is the same play.
    * `older`: plays a kind's page read (`kindPlays`), which the server's count already holds and the billing never named: they are kept, and neither move a kind's count nor take a place in the billing, so a paged back is no mark of its own.
+   * `pictured`: the cards of a rewind's picture, added as older plays are; one the store did not hold is `gone`, since the page sends every play in force.
    * `arrived`: these Acts came live (a play just made), so each that puts a play in the store the store did not hold, and is not already over (ended by an admin, or a box already opened), is told to the store's landings (`landingsOf`) to land. Not with `older`; a spring, a take-back and an end land nothing. */
-  add(acts: readonly Act[], options?: { readonly older?: true; readonly arrived?: true; readonly own?: Id }): boolean;
+  add(acts: readonly Act[], options?: { readonly older?: true; readonly pictured?: true; readonly arrived?: true; readonly own?: Id }): boolean;
   /** Keep each play's newest saved state, by when it was saved; true when any was newer. A state for a play not here is kept for when it is. */
   setStates(states: Readonly<Record<Id, EffectState>>): boolean;
   /** Mark each of these plays reversed in place, as its `card_end` would (one not held yet is remembered, as an early `card_end` is); true when a play was marked or newly remembered. */
@@ -671,7 +673,7 @@ export function createPlays(): Plays {
       return snap;
     },
     add(acts, options) {
-      const older = options?.older === true;
+      const older = options?.older === true || options?.pictured === true;
       const touched = new Set<Id>();
       const arrivals: Arrival[] = [];
       for (const act of acts) {
@@ -757,12 +759,13 @@ export function createPlays(): Plays {
         /* A play already held is the same play, with one change it can learn: that it did not take (`untaken`, 0149), set in place so its place in the billing stays. */
         const held = own.get(play.id);
         if (held) {
-          if (play.untaken && !held.untaken) { own.set(play.id, { ...held, untaken: true as const }); touched.add(home); bump(home, countedKind(held), 0, -1, touched); }
+          if (held.gone && !options?.pictured) { const { gone: _gone, ...kept } = held; own.set(play.id, kept); touched.add(home); }
+          if (play.untaken && !held.untaken) { own.set(play.id, { ...own.get(play.id)!, untaken: true as const }); touched.add(home); bump(home, countedKind(held), 0, -1, touched); }
           /* The caster's own answer after the channel's copy: the play is not new, but it is now known to be the caster's, so its landing may start at once (the store of landings upgrades one it still holds live, and leaves alone one that ran or was drawn by a plain read). */
           if (options?.arrived === true && options.own !== undefined && !older && !held.reversed && !held.opened) arrivals.push({ play: held.id, home, beyond: held.reach !== undefined, own: options.own, upgrade: true });
           continue;
         }
-        own.set(play.id, play);
+        own.set(play.id, options?.pictured ? { ...play, gone: true as const } : play);
         if (options?.arrived === true && !older && !play.reversed && !play.opened) arrivals.push({ play: play.id, home, beyond: play.reach !== undefined, ...(options.own !== undefined ? { own: options.own } : {}) });
         if (!older) bump(home, countedKind(play), 1, play.untaken ? 0 : 1, touched);
         byPost.set(home, own);
@@ -908,8 +911,8 @@ export function createPlays(): Plays {
     },
     setRewinds(next) {
       const touched = new Set<Id>();
-      /* The picture's cards are kept with the post's plays, so what reads a play finds one the page did not send (worn off since). As a paged-in older play, none is billed or counted again. */
-      self.add(next.flatMap((r) => r.picture?.layers.map((l) => l.act).filter((a) => a.kind === 'card') ?? []), { older: true });
+      /* The picture's cards are kept with the post's plays, so what reads a play finds one the page did not send, which is over (`CardPlay.gone`). As a paged-in older play, none is billed or counted again. */
+      self.add(next.flatMap((r) => r.picture?.layers.map((l) => l.act).filter((a) => a.kind === 'card') ?? []), { pictured: true });
       for (const r of next) {
         const was = rewinds.get(r.play);
         /* A picture is fixed as the rewind lands, so a view kept with none keeps none; one that has a picture takes it as read again, since an admin's end or a refund takes a card out of it. */

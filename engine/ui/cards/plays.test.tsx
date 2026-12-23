@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { readRewinds, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
 import { act, renderHook } from '@testing-library/react';
@@ -1606,6 +1606,30 @@ describe('a rewind with a picture, in the store', () => {
     expect(ids(plays.get(POST).billed)).toEqual([r.id]);
     expect(plays.get(POST).counts.get('mud')).toEqual({ all: 3, took: 3 });
     expect(ids(got(plays).past)).toEqual([worn.id]);
+  });
+
+  test('a picture’s card the page never sent is over, however it ended, until the page or a page of older plays sends it', () => {
+    const plays = createPlays();
+    const cut = mud(8);
+    const held = mud(8);
+    const r = rewindPlay();
+    plays.add([held, r]);
+    plays.setRewinds([viewOf(r, [cut, held])]);
+    const find = (id: string) => plays.get(POST).plays.find((p) => p.id === id)!;
+    /* No time of its own and no end the page told of: that the page left it out is what says it is over. */
+    expect(playOver(find(cut.id), NOW, new Set())).toBe(true);
+    expect(inForce(find(cut.id), NOW, false)).toBe(false);
+    expect(actsOnPost(find(cut.id))).toBe(false);
+    expect(ids(livePlays(plays.get(POST).plays, NOW))).toEqual(ids([held, r]));
+    expect(actsOnPost(asThen([find(cut.id)], new Set([cut.id]))[0]!)).toBe(true);
+    /* The picture says nothing of a card the page did send. */
+    expect(playOver(find(held.id), NOW, new Set())).toBe(false);
+    plays.setRewinds([viewOf(r, [held, cut])]);
+    expect(find(cut.id).gone).toBe(true);
+    expect(plays.add([cut], { older: true })).toBe(true);
+    expect(find(cut.id).gone).toBeUndefined();
+    plays.setRewinds([viewOf(r, [cut])]);
+    expect(find(cut.id).gone).toBeUndefined();
   });
 
   test('takes a picture read again, so a card an admin has ended since leaves it, and the end heard live leaves it at once', () => {

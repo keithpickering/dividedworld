@@ -19,13 +19,13 @@ const rules = (key: string, name: string, extra: Partial<Rules> = {}): Rules => 
   key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0,
   validateConfig: (c) => ({ ok: true, value: c ?? {} }), canApply: () => ({ ok: true, value: undefined }), lasts: { unit: 'minute', count: 10 }, ...extra,
 });
-const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock'];
+const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week'];
 const instance = {
   ...testInstance,
   cards: [
     rules('bend', 'Bend'), rules('shade', 'Shade', { stack: 3 }), rules('paint', 'Paint'), rules('hold', 'Hold'),
     rules('pen', 'Pen', { validateState: (s) => ({ ok: true, value: s }), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
-    rules('chips', 'Chips'), rules('mask', 'Mask'),
+    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('week', 'Week', { reaches: ['thread'] }),
     rules('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
   ],
 };
@@ -35,7 +35,7 @@ const Wrap = (key: string) => function Effect(p: EffectProps) { return <div {...
 const Pen = (p: EffectProps) => (
   <div {...mark('pen', p)}>{p.children}{p.plays.map((play) => { const w = p.written.get(play.id); return <span key={play.id} data-kb-tail>{w && 'text' in w ? w.text : ''}</span>; })}</div>
 );
-const Chips = (p: EffectProps) => <div {...mark('chips', p)} data-deck={String(p.reactions !== undefined)}>{p.children}</div>;
+const Chips = (p: EffectProps) => <div {...mark('chips', p)} data-plays={p.plays.length} data-deck={String(p.reactions !== undefined)}>{p.children}</div>;
 /* Covers the whole post's words, and says it is standing. */
 const Mask = (p: EffectProps) => {
   const { obscure } = p;
@@ -53,6 +53,8 @@ const ui = (key: string, Effect: CardUi['Effect'], extra: Partial<CardUi> = {}):
 const cards: CardUi[] = [
   ui('bend', Wrap('bend'), { foldsRow: true }), ui('shade', Wrap('shade'), { coversRow: true, Cover }), ui('paint', Wrap('paint'), { fillsRow: true }),
   ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('clock', Wrap('clock')),
+  /* A week on the thread, drawn by the chips' own effect on each post in it. */
+  { key: 'week', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'week.', drawnBy: 'chips' },
 ];
 
 beforeEach(() => {
@@ -102,7 +104,10 @@ type World = Awaited<ReturnType<typeof world>>;
 
 async function open(w: World, account: string = w.cy, change: (doc: NonNullable<Awaited<ReturnType<World['fake']['threadPage']>>>) => NonNullable<Awaited<ReturnType<World['fake']['threadPage']>>> = (d) => d) {
   w.fake.signInAs(account);
-  const doc = change((await w.fake.threadPage(w.thread, {}, 20, KEYS))!);
+  /* The page is read again as the reader joins, so the change is made to every read. */
+  const read = w.fake.threadPage.bind(w.fake);
+  w.fake.threadPage = async (...asked) => { const page = await read(...asked); return page && change(page); };
+  const doc = (await w.fake.threadPage(w.thread, {}, 20, KEYS))!;
   renderIn(w.fake, <ThreadScreen thread={w.thread} doc={doc} />, { path: `/t/${w.thread}`, instance, cards });
 }
 const post1 = () => screen.findByRole('article', { name: /^Post 1 /u });
@@ -247,5 +252,51 @@ describe('the other cards of a picture', () => {
     expect(within(lens).getByText(/^Ended [A-Z][a-z]{2} \d/u, { selector: '.kb-lens-ends, .kb-lens-ends *' })).toBeInTheDocument();
     expect(within(lens).queryByText(/^Ends /u)).toBeNull();
   });
-});
 
+  test('a thread’s card drawn by another’s effect joins that effect in the picture, or the live one played since, and never makes a second', async () => {
+    const ends = (w: World) => new Date(w.fake.clock.now() + 60 * MINUTE).toISOString();
+    const week = (w: World): Parameters<typeof open>[2] => (doc) => ({ ...doc, kept: [...doc.kept, {
+      play: 'week-play', reach: 'thread', target: w.thread, endsAt: ends(w),
+      act: { ...doc.plays.find((a) => a.id === w.old.chips || a.id === w.clock)!, id: 'week-play', targetActId: null, payload: { card: 'week', reach: 'thread', thread: w.thread, layer: 1, ends: ends(w) } },
+    }] });
+    const old = await world(['chips']);
+    await open(old, old.cy, week(old));
+    const post = await post1();
+    await waitFor(() => expect(boxes(post, 'chips').map((b) => [b.getAttribute('data-moment') === 'live', b.getAttribute('data-plays')])).toEqual([[false, '2']]));
+    cleanup();
+
+    const both = await world(['chips'], ['chips']);
+    await open(both, both.cy, week(both));
+    const again = await post1();
+    await waitFor(() => expect(boxes(again, 'chips').map((b) => [b.getAttribute('data-moment') === 'live', b.getAttribute('data-plays')]).sort()).toEqual([[false, '1'], [true, '2']]));
+  });
+
+  test('a picture’s card the page did not send is drawn under the rewind and not in the present', async () => {
+    /* Its own time is far off, so nothing but the page leaving it out says it is over (a present opened, a card cut before the rewind). */
+    const w = await world(['chips', 'shade'], [], 24 * 60);
+    await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.filter((a) => a.id !== w.old.chips && a.id !== w.old.shade) }));
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'chips')).toEqual(['then']));
+    expect(covers(post)).toHaveLength(1);
+    await userEvent.click(within(post).getByRole('button', { name: /^Chips, /u }));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    expect(await within(lens).findByText('Ended earlier. The rewind is showing it as it was.')).toBeInTheDocument();
+    expect(within(lens).queryByRole('button', { name: /^React/u })).toBeNull();
+    await present(post);
+    await waitFor(() => expect(boxes(post, 'chips')).toHaveLength(0));
+    expect(covers(post)).toHaveLength(0);
+    expect(within(post).queryByRole('button', { name: /^Chips, /u })).toBeNull();
+  });
+
+  test('a takeover cut since is not drawn, and nothing says the rewind is showing it', async () => {
+    const w = await world(['hold', 'chips'], ['mask'], 24 * 60);
+    await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.map((a) => (a.id === w.later.mask ? { ...a, payload: { ...a.payload, cut: { play: w.old.hold!, card: 'hold' } } } : a)) }));
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'chips')).toEqual(['then']));
+    expect(boxes(post, 'hold')).toHaveLength(0);
+    await userEvent.click(within(post).getByRole('button', { name: /^Hold, /u }));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    expect((await within(lens).findAllByText(/Ended early/u)).length).toBeGreaterThan(0);
+    expect(within(lens).queryByText(/The rewind is showing it/u)).toBeNull();
+  });
+});

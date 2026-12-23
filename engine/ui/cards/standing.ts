@@ -6,6 +6,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Id, PlayMoment } from '../data/api.ts';
 import { landingsOf } from './landings.ts';
+import { playsInMoment } from './Effects.tsx';
 import { useLensStore } from './Lens.tsx';
 import { useShownPresent } from './Moment.tsx';
 import { asThen, hiddenByRewind, keepingKeys, rewoundOf, usePlays, useRewound, type Plays, type Rewound } from './plays.ts';
@@ -17,7 +18,7 @@ export interface Standing {
   readonly presenting: boolean;
   /** The rewind's picture as it is drawn now: null where there is none, and while the present is shown. */
   readonly picture: PlayMoment | null;
-  /** The ids of the picture's cards; empty where no picture is drawn. */
+  /** The ids of the cards drawn from the picture (`usePictured`); empty where no picture is drawn. */
   readonly past: ReadonlySet<Id>;
   /** The held plays, under a picture less the ones that do not show, each of the picture's without what has happened to it since (`asThen`). */
   readonly plays: readonly CardPlay[];
@@ -27,20 +28,31 @@ export interface Standing {
 
 const NONE_PAST: ReadonlySet<Id> = new Set();
 
+/** The picture's cards that are drawn from it. One no moment draws (`playsInMoment`: a takeover, a surface, a drive) stays the live post's, drawn, marked and ended as it is today, so nothing says the rewind shows it again. */
+function usePictured(): (rewound: Rewound) => ReadonlySet<Id> {
+  const { instance, ui } = useKayfa();
+  return useCallback((rewound) => {
+    const live = new Set(ui.cards.filter((c) => c.Effect !== undefined && !playsInMoment(instance.cards.find((r) => r.key === c.key), c)).map((c) => c.key));
+    const left = rewound.shown.filter((p) => rewound.past.has(p.id) && live.has(p.card));
+    return left.length === 0 ? rewound.past : new Set([...rewound.past].filter((id) => !left.some((p) => p.id === id)));
+  }, [instance.cards, ui.cards]);
+}
+
 export function useStanding(plays: Plays, post: Id): Standing {
   const held = usePlays(plays, post).plays;
   const rewound = useRewound(plays, post);
   const shownPresent = useShownPresent(useLensStore());
   const presenting = rewound !== null && shownPresent === rewound.rewind.play;
   const picture = rewound === null || presenting ? null : rewound.picture;
+  const pictured = usePictured();
   return useMemo(() => {
-    const past = picture === null ? NONE_PAST : rewound!.past;
+    const past = picture === null ? NONE_PAST : pictured(rewound!);
     return {
       rewound, presenting, picture, past,
       plays: picture === null ? held : asThen(held.filter((p) => !rewound!.unseen.has(p.id)), past),
       hidden: hiddenByRewind(rewound, presenting),
     };
-  }, [held, rewound, presenting, picture]);
+  }, [held, rewound, presenting, picture, pictured]);
 }
 
 /**
@@ -53,6 +65,7 @@ export function usePast(plays: Plays, post: Id): { readonly past: ReadonlySet<Id
   const landings = landingsOf(plays);
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
   const shownPresent = useShownPresent(useLensStore());
+  const pictured = usePictured();
   const drawn = (): Rewound | null => {
     const here = plays.get(post);
     const rewound = here.rewinds.length === 0 ? null : rewoundOf(here, api.now(), keeps, landings.state(post).withheld);
@@ -63,7 +76,7 @@ export function usePast(plays: Plays, post: Id): { readonly past: ReadonlySet<Id
     const offLandings = landings.subscribe(post, listener);
     return () => { offPlays(); offLandings(); };
   }, [plays, landings, post]);
-  const ids = useSyncExternalStore(subscribe, () => [...(drawn()?.past ?? NONE_PAST)].join(' '));
+  const ids = useSyncExternalStore(subscribe, () => { const now = drawn(); return now === null ? '' : [...pictured(now)].join(' '); });
   const past = useMemo(() => (ids === '' ? NONE_PAST : new Set(ids.split(' '))), [ids]);
   return { past, shown: () => drawn()?.shown ?? [] };
 }

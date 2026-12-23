@@ -142,7 +142,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const writing = useMemo(() => writingKeys(instance.cards), [instance.cards]);
   const redrawers = useMemo(() => redrawerKeys(ui.cards), [ui.cards]);
   /* A picture's writing card shows the tail it had at the rewound version, so its rows are read with the live ones and told apart by play; a cut since is no part of what the picture shows. */
-  const tailRows = useTails(post, here.plays.filter((p) => writes(p, writing) && !p.caught && !p.untaken && (pastIds.has(p.id) || (!p.reversed && !p.opened && !p.cut))).map((p) => p.id));
+  const tailRows = useTails(post, here.plays.filter((p) => writes(p, writing) && !p.caught && !p.untaken && (pastIds.has(p.id) || (!p.reversed && !p.opened && !p.cut && !p.gone))).map((p) => p.id));
   const liveRows = useMemo(() => (pastIds.size === 0 ? tailRows : tailRows.filter((r) => !pastIds.has(r.play))), [tailRows, pastIds]);
   const pastAt = useMomentVersion(rewound?.rewind.version ?? post, pastPlays.some((p) => writes(p, writing)));
   const pastWritten = useMemo(() => resolveWritten(tailRows.filter((r) => pastIds.has(r.play)), [], pastAt, 'version'), [tailRows, pastIds, pastAt]);
@@ -328,14 +328,14 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   if (layers.every((l) => l.acting.length === 0) && pastPlays.length === 0 && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
-  /* A card drawn by another gives its plays to that card's wrap before the wraps are ordered, so the post draws one effect of the named card (`handedOn`). */
-  const lent = handedOn(firsts, here, ui.cards);
   /* The picture's wraps go inside the live post's and outside every layer above it, so a card played since lies over what stood then. */
   const pastOf: PostPlays | null = drawing === null ? null : { ...here, states: drawing.parts.states, released: NONE_RELEASED };
   const pastWraps = pastOf === null ? [] : [...new Set(pastPlays.map((p) => p.card))].map((key): Wrap => ({ reach: 'post', key, mine: pastPlays.filter((p) => p.card === key), of: pastOf, past: true }));
-  const postFrom = lent.findIndex((w) => w.reach === 'post');
-  const wraps = postFrom < 0 ? [...lent, ...pastWraps] : [...lent.slice(0, postFrom), ...pastWraps, ...lent.slice(postFrom)];
-  liveKeys.current = new Set(lent.filter((w) => w.reach === 'post').map((w) => w.key));
+  const postFrom = firsts.findIndex((w) => w.reach === 'post');
+  const stood = postFrom < 0 ? [...firsts, ...pastWraps] : [...firsts.slice(0, postFrom), ...pastWraps, ...firsts.slice(postFrom)];
+  /* A card drawn by another gives its plays to that card's wrap before the wraps are ordered, so the post draws one effect of the named card (`handedOn`). */
+  const wraps = handedOn(stood, here, ui.cards);
+  liveKeys.current = new Set(wraps.filter((w) => w.reach === 'post' && !w.past).map((w) => w.key));
   const { redraws, writing: within, rest, takeovers, covers } = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
   /* A live redrawing play this reader has not released: every other effect is given `redrawn` (computed from the plays and releases alone). */
   const redrawn = redrawnBy(wraps, redrawers);
@@ -466,6 +466,7 @@ function joined(own: PostPlays, lender: PostPlays, lent: readonly CardPlay[]): P
  * Takes each wrap of a card drawn by another (`CardUi.drawnBy`) out and appends its plays to the post layer's wrap of the card it names, after that card's own plays, each
  * play still carrying its own `reach`. Where the post has no wrap of the named card, one is made with no plays of its own in the post layer's first place (where the first
  * post-layer wrap stands, else last), so the post draws one effect of the card whatever lends it. The merged wrap is a post-layer wrap: `of` is the post's own store entry.
+ * Under a rewind's picture the plays go to the live wrap of the named card, else to the picture's, so what the picture drew is not drawn a second time beside it.
  */
 export function handedOn(wraps: readonly Wrap[], post: PostPlays, cards: readonly CardUi[]): readonly Wrap[] {
   const lender = (key: string) => cards.find((c) => c.key === key)?.drawnBy;
@@ -474,10 +475,11 @@ export function handedOn(wraps: readonly Wrap[], post: PostPlays, cards: readonl
   for (const w of wraps) {
     const named = lender(w.key);
     if (named === undefined) continue;
-    const at = out.findIndex((o) => o.reach === 'post' && o.key === named);
+    const live = out.findIndex((o) => o.reach === 'post' && o.key === named && !o.past);
+    const at = live >= 0 ? live : out.findIndex((o) => o.reach === 'post' && o.key === named);
     if (at >= 0) out[at] = { ...out[at]!, mine: [...out[at]!.mine, ...w.mine], of: joined(out[at]!.of, w.of, w.mine) };
     else {
-      const first = out.findIndex((o) => o.reach === 'post');
+      const first = out.findIndex((o) => o.reach === 'post' && !o.past);
       out.splice(first < 0 ? out.length : first, 0, { reach: 'post', key: named, mine: w.mine, of: joined(post, w.of, w.mine) });
     }
   }
