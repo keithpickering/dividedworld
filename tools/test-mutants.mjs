@@ -59,31 +59,34 @@ function mutationWorkflowProblems(text) {
   try { doc = parseYaml(text); } catch (e) { return [`does not parse: ${String(e.message).split('\n')[0]}`]; }
   out.push(...pipefailProblems(doc));
   if (![doc?.on?.pull_request?.types].flat().includes('edited')) out.push('pull_request types lack edited');
-  if (doc?.permissions?.contents !== 'read' || doc?.permissions?.actions !== 'read') out.push('permissions are not contents: read and actions: read');
-  const jobs = Object.values(doc?.jobs ?? {});
-  for (const j of jobs) if (!/changes\.body/.test(String(j?.if))) out.push("the job's if does not reference changes.body, so a title-only edit would run it");
-  const group = String(doc?.concurrency?.group);
-  if (!/changes\.body/.test(group)) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
+  if (JSON.stringify(doc?.permissions) !== '{"contents":"read","actions":"read"}') out.push('permissions are not contents: read and actions: read, and no more');
+  const jobs = doc?.jobs ?? {};
+  /* Three jobs, and the last is the check: its name is the one a reader of the PR's checks looks for (#2462). */
+  if (Object.keys(jobs).join() !== 'plan,group,mutation') return [...out, `the jobs are ${Object.keys(jobs).join(', ')}, not plan, group, mutation`];
+  const { plan, group, mutation } = jobs;
+  const group0 = String(doc?.concurrency?.group);
+  if (!/changes\.body/.test(group0)) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
   const kindOf = (action, body) => {
     try {
-      const expr = group.replace(/\$\{\{([^}]*)\}\}/g, (_, e) => '${' + e.replace(/==/g, '===') + '}');
+      const expr = group0.replace(/\$\{\{([^}]*)\}\}/g, (_, e) => '${' + e.replace(/==/g, '===') + '}');
       return new Function('github', 'return `' + expr + '`;')({ ref: 'R', event: { action, changes: { body } } }).replace(/^mutation-R-/, '');
     } catch (e) { return `unevaluable: ${e.message}`; }
   };
   const kinds = [kindOf('edited', null), kindOf('edited', { from: 'x' }), kindOf('synchronize', null), kindOf('opened', null)];
   if (kinds[0] === kinds[1] || kinds[1] === kinds[2] || kinds[0] === kinds[2] || kinds[2] !== kinds[3]) out.push(`the concurrency group does not give a body edit its own kind, apart from a title edit and full runs: ${kinds.join(', ')}`);
   if (doc?.concurrency?.['cancel-in-progress'] !== true) out.push('concurrency does not cancel in progress');
-  for (const j of jobs) {
-    if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= MAX_LIMIT_MINUTES + 10)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under the ${MAX_LIMIT_MINUTES} minutes a description may raise the check's limit to, plus 10 for setup`);
+
+  for (const [name, j] of Object.entries(jobs)) {
     const steps = Array.isArray(j?.steps) ? j.steps : [];
+    if (j?.permissions !== undefined) out.push(`job ${name} sets permissions of its own`);
+    if ([j, ...steps].some((x) => x?.['continue-on-error'] !== undefined)) out.push(`job ${name} has a continue-on-error, so a failure in it could read as a pass`);
     for (const s of steps) {
       if (typeof s?.run === 'string') {
         for (const line of s.run.split('\n')) {
           if (/github\.event\.pull_request\.body|\$\{\{[^}]*body/i.test(line)) out.push(`a run line interpolates the description: ${line.trim()}`);
-          if (/\$\{\{[^}]*head/i.test(line)) out.push(`a run line interpolates the head: ${line.trim()}`);
+          else if (/\$\{\{[^}]*head/i.test(line)) out.push(`a run line interpolates the head: ${line.trim()}`);
+          else if (/\$\{\{/.test(line)) out.push(`a run line interpolates an expression (pass it by env): ${line.trim()}`);
         }
-        if (/\bnpm ci\b/.test(s.run) && !/found != 'true'/.test(String(s.if))) out.push(`a step with npm ci runs on an answers run too (its if must hold found != 'true'): ${String(s.if)}`);
-        if (/check-mutants\.mjs/.test(s.run) && !/found != 'true'/.test(String(s.if))) out.push(`the full run is not skipped when the saved result was found (its if must hold found != 'true'): ${String(s.if)}`);
         if (/artifacts\?name=/.test(s.run)) {
           if (!/workflow_run\.head_sha\s*==\s*\$/.test(s.run)) out.push("the lookup does not require the artifact's producing run to be on the PR's head (.workflow_run.head_sha == the head)");
           if (!/\.expired\s*==\s*false/.test(s.run)) out.push('the lookup does not skip an expired artifact');
@@ -97,12 +100,72 @@ function mutationWorkflowProblems(text) {
         if (s.with?.overwrite !== true) out.push('the upload lacks overwrite: true, so a re-run of a run that uploaded would fail with a 409');
       }
     }
-    for (const s of steps) {
-      if (/^actions\/checkout@/.test(String(s?.uses)) && !/found/.test(String(s.with?.['fetch-depth']))) out.push('the checkout is deep on an answers run too (fetch-depth must depend on found)');
-      if (/^actions\/setup-node@/.test(String(s?.uses)) && !/found/.test(String(s.with?.cache))) out.push('setup-node caches npm on an answers run too (cache must depend on found)');
-    }
-    if (!steps.some((s) => /^actions\/upload-artifact@/.test(String(s?.uses)))) out.push('no step uploads the survivors artifact');
-    if (!steps.some((s) => /node tools\/mutation-answers\.mjs\b/.test(String(s?.run)) && /found == 'true'/.test(String(s.if)))) out.push('no answers step runs mutation-answers.mjs when the saved result was found');
+  }
+  const stepsOf = (j) => (Array.isArray(j?.steps) ? j.steps : []);
+  const uploads = (j) => stepsOf(j).filter((s) => /^actions\/upload-artifact@/.test(String(s?.uses))).map((s) => String(s.with?.name));
+
+  /* The jobs that read the event: neither runs on a draft or a title-only edit. */
+  for (const [name, j] of [['plan', plan], ['mutation', mutation]]) {
+    if (!/changes\.body/.test(String(j?.if))) out.push(`the ${name} job's if does not reference changes.body, so a title-only edit would run it`);
+    if (!/pull_request\.draft == false/.test(String(j?.if))) out.push(`the ${name} job's if does not skip a draft`);
+  }
+
+  /* Each `if` whole: one more condition on the last job (`&& needs.group.result == 'success'`) would skip the check when a group failed. */
+  const fires = "github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)";
+  for (const [name, j, want] of /** @type {[string, any, string][]} */ ([['plan', plan, fires], ['group', group, "needs.plan.outputs.found != 'true' && needs.plan.outputs.runs != '[]'"], ['mutation', mutation, `always() && ${fires}`]])) {
+    if (j?.if !== want) out.push(`the ${name} job's if is not exactly ${want}: ${String(j?.if)}`);
+  }
+
+  /* plan: everything after the lookup is skipped when the saved result was found, so an answers run takes seconds. */
+  if (!stepsOf(plan).some((s) => /artifacts\?name=/.test(String(s?.run)))) out.push('the plan job does not look for the saved result');
+  for (const s of stepsOf(plan)) {
+    if (s?.id === 'saved' || /^actions\/upload-artifact@/.test(String(s?.uses))) continue;
+    if (!/found != 'true'/.test(String(s?.if))) out.push(`a step of the plan job runs on an answers run too (its if must hold found != 'true'): ${s?.name ?? s?.uses ?? s?.run}`);
+  }
+  if (!stepsOf(plan).some((s) => /check-mutants\.mjs[^\n]*--plan-out/.test(String(s?.run)))) out.push('the plan job does not write the plan');
+  if (!uploads(plan).some((n) => /^mutation-part-plan-/.test(n))) out.push('the plan job does not upload its part');
+
+  /* group: one job a run, each to its end whatever the others do, on the plan's own list. */
+  if (group?.needs !== 'plan') out.push('the group job does not need the plan');
+  if (group?.strategy?.['fail-fast'] !== false) out.push("fail-fast is not false, so one group's failure would cancel the others");
+  if (group?.strategy?.matrix?.run !== '${{ fromJSON(needs.plan.outputs.runs) }}') out.push("the group matrix is not the plan's list of runs");
+  if (group?.strategy?.['max-parallel'] !== undefined) out.push('max-parallel would make the groups wait for each other');
+  if (!/needs\.plan\.outputs\.found != 'true'/.test(String(group?.if))) out.push('the full run is not skipped when the saved result was found (the group job\'s if must hold found != \'true\')');
+  if (/always\(\)/.test(String(group?.if))) out.push('the group job runs though the plan failed');
+  if (!(typeof group?.['timeout-minutes'] === 'number' && group['timeout-minutes'] >= MAX_LIMIT_MINUTES + 10)) out.push(`timeout-minutes is ${JSON.stringify(group?.['timeout-minutes'])}, under the ${MAX_LIMIT_MINUTES} minutes a description may raise the check's limit to, plus 10 for setup`);
+  if (/body/i.test(JSON.stringify(group ?? {}))) out.push('the group job is given the description, which it has no use for');
+  if (!stepsOf(group).some((s) => /check-mutants\.mjs --run "\$RUN"/.test(String(s?.run)))) out.push('the group job does not run its group');
+  if (!uploads(group).some((n) => /^mutation-part-\$\{\{ matrix\.run \}\}-/.test(n))) out.push('the group job does not upload its part under its own name');
+
+  /* mutation: the check. It runs however the others ended (a skipped required check reads as a pass), reads how they ended from
+     GitHub and not from their files, and reads the files of this run alone. */
+  if (mutation?.name !== undefined) out.push(`the check's name is ${JSON.stringify(mutation.name)}, not the job's own, mutation`);
+  if (!['plan', 'group'].every((n) => [mutation?.needs].flat().includes(n))) out.push('the mutation job does not need both plan and group');
+  if (!/^(?:\$\{\{\s*)?always\(\) && /.test(String(mutation?.if))) out.push("the mutation job's if does not start with always(), so a failed or canceled group would skip the check, and a skipped check is no failure");
+  const judge = stepsOf(mutation).find((s) => /node tools\/mutation-judge\.mjs\b/.test(String(s?.run)));
+  if (!judge) out.push('no step runs mutation-judge.mjs');
+  else {
+    if (judge.if !== "needs.plan.outputs.found != 'true'") out.push(`the judge does not run whenever no saved result was found: ${String(judge.if)}`);
+    if (judge.env?.PLAN_JOB !== '${{ needs.plan.result }}' || judge.env?.GROUP_JOBS !== '${{ needs.group.result }}' || !/--plan-job "\$PLAN_JOB" --group-jobs "\$GROUP_JOBS"/.test(judge.run)) out.push('the judge is not given how the plan and group jobs ended');
+    if (!/--head "\$HEAD_SHA"/.test(judge.run)) out.push('the judge is not given the head');
+  }
+  /* Each verdict's command whole: a `|| true` after it would be a check that never fails. */
+  for (const want of [
+    'node tools/mutation-judge.mjs --dir "$RUNNER_TEMP/parts" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --plan-job "$PLAN_JOB" --group-jobs "$GROUP_JOBS" --survivors-out "$RUNNER_TEMP/survivors.json"',
+    'node tools/mutation-answers.mjs --saved "$RUNNER_TEMP/parts/saved.json" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA"',
+  ]) if (!stepsOf(mutation).some((s) => typeof s?.run === 'string' && s.run.trim() === want)) out.push(`no step's whole command is ${want}`);
+  if (!stepsOf(mutation).some((s) => /node tools\/mutation-answers\.mjs\b/.test(String(s?.run)) && s.if === "needs.plan.outputs.found == 'true'")) out.push('no answers step runs mutation-answers.mjs when the saved result was found');
+  if (stepsOf(mutation).some((s) => /\bnpm ci\b|check-mutants\.mjs/.test(String(s?.run)))) out.push('the mutation job installs or runs mutants, so an answers run would take minutes: npm ci');
+  for (const s of stepsOf(mutation)) {
+    if (/^actions\/checkout@/.test(String(s?.uses)) && s.with?.['fetch-depth'] !== undefined) out.push('the checkout is deep on an answers run too');
+    if (/^actions\/setup-node@/.test(String(s?.uses)) && s.with?.cache !== undefined) out.push('setup-node caches npm on an answers run too');
+  }
+  if (!uploads(mutation).some((n) => /^mutation-survivors-/.test(n))) out.push('no step uploads the survivors artifact');
+  const downloads = Object.entries(jobs).flatMap(([name, j]) => stepsOf(j).filter((s) => /^actions\/download-artifact@/.test(String(s?.uses))).map((s) => ({ name, w: s.with ?? {} })));
+  for (const n of ['group', 'mutation']) if (!downloads.some((d) => d.name === n)) out.push(`the ${n} job downloads no part`);
+  for (const { w } of downloads) {
+    if (!/head\.sha/.test(String(w.name ?? w.pattern))) out.push(`a download's name has no head sha: ${String(w.name ?? w.pattern)}`);
+    if (w['run-id'] !== undefined || w['github-token'] !== undefined || w.repository !== undefined) out.push('a download reaches past this workflow run');
   }
   if (/ESTIMATE_LIMIT_MINUTES|COUNT_TIMEOUT_MINUTES/.test(text)) out.push('the header names ESTIMATE_LIMIT_MINUTES or COUNT_TIMEOUT_MINUTES, which no longer exist');
   return out;
@@ -110,30 +173,72 @@ function mutationWorkflowProblems(text) {
 const mutationYml = fs.readFileSync(path.join(here, '.github/workflows/mutation.yml'), 'utf8');
 const mutProblems = (t) => mutationWorkflowProblems(t);
 check('mutation.yml is as the plan holds it', mutProblems(mutationYml).length === 0, mutProblems(mutationYml).join('; '));
-check('poison: dropping edited from mutation.yml fails the check', mutProblems(mutationYml.replace(', edited]', ']')).some((p) => /edited/.test(p)));
-check('poison: the body interpolated into a run line fails the check', mutProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"')).some((p) => /interpolates the description/.test(p)));
-check('poison: any ${{ }} naming body inside a run line fails the check', mutProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}')).some((p) => /interpolates the description/.test(p)));
-check('poison: the head interpolated into a run line fails the check', mutProblems(mutationYml.replace('--head "$HEAD_SHA"', '--head "${{ github.event.pull_request.head.sha }}"')).some((p) => /interpolates the head/.test(p)));
-check('poison: mutation.yml without pipefail fails the check', mutProblems(mutationYml.replace('bash -euo pipefail {0}', 'bash -e {0}')).some((p) => /pipefail/.test(p)));
-check('poison: a job if without changes.body fails the check', mutProblems(mutationYml.replace(" && (github.event.action != 'edited' || github.event.changes.body != null)", '')).some((p) => /job's if/.test(p)));
-check('poison: a concurrency group without changes.body fails the check', mutProblems(mutationYml.replace(/group: mutation-.*\n/, 'group: mutation-${{ github.ref }}\n')).some((p) => /concurrency/.test(p)));
-check('poison: a concurrency group that puts a body edit with full runs fails the check', mutProblems(mutationYml.replace("'meta' || 'answers'", "'meta' || 'run'")).some((p) => /own kind/.test(p)));
-check('poison: a timeout under the largest limit a description may ask for, plus 10 for setup, fails the check', MAX_LIMIT_MINUTES === 45 && mutProblems(mutationYml.replace('timeout-minutes: 55', `timeout-minutes: ${MAX_LIMIT_MINUTES + 9}`)).some((p) => /timeout-minutes/.test(p)));
-check('poison: npm ci on the answers path fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", '        run: npm ci')).some((p) => /npm ci/.test(p)));
-check('poison: an artifact name without the head sha fails the check', mutProblems(mutationYml.replace(/name: mutation-survivors-\$\{\{[^}]*\}\}/, 'name: mutation-survivors')).some((p) => /head sha/.test(p)));
-check('poison: a retention-days other than 14 fails the check', mutProblems(mutationYml.replace('retention-days: 14', 'retention-days: 90')).some((p) => /retention-days/.test(p)));
-check('poison: no overwrite on the upload fails the check', mutProblems(mutationYml.replace('          overwrite: true\n', '')).some((p) => /overwrite/.test(p)));
-check('poison: a lookup without the head filter fails the check', mutProblems(mutationYml.replace(/ and \.workflow_run\.head_sha == \$h/, '')).some((p) => /producing run/.test(p)));
-check('poison: a lookup that can fail the job fails the check', mutProblems(mutationYml.replace(/\) \|\| id=""/, ')')).some((p) => /fall(ing)? back|would fail the job/.test(p)));
-check('poison: a deep checkout on the answers path fails the check', mutProblems(mutationYml.replace(/fetch-depth: "[^"]*"/, 'fetch-depth: 0')).some((p) => /checkout is deep/.test(p)));
-check('poison: an npm cache on the answers path fails the check', mutProblems(mutationYml.replace(/cache: "[^"]*"/, 'cache: npm')).some((p) => /caches npm/.test(p)));
-check('poison: permissions that are not read fail the check', mutProblems(mutationYml.replace('actions: read', 'actions: write')).some((p) => /permissions/.test(p)) && mutProblems(mutationYml.replace('contents: read', 'contents: write')).some((p) => /permissions/.test(p)));
-check('poison: cancel-in-progress false fails the check', mutProblems(mutationYml.replace('cancel-in-progress: true', 'cancel-in-progress: false')).some((p) => /cancel/.test(p)));
-check('poison: an upload that is not if: always() fails the check', mutProblems(mutationYml.replace('if: always() && ', 'if: ')).some((p) => /always/.test(p)));
-check('poison: found == true on the npm ci step fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", "        if: steps.saved.outputs.found == 'true'\n        run: npm ci")).some((p) => /npm ci/.test(p)));
-check('poison: found == true on the full-run step fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        env:\n          BASE_REF", "        if: steps.saved.outputs.found == 'true'\n        env:\n          BASE_REF")).some((p) => /full run/.test(p)));
+/** Each poison: what it does, the edit, and the problem it must raise. An edit that changes nothing is a failure of the poison itself. */
+/** @type {[string, (t: string) => string, RegExp][]} */
+const wfPoisons = [
+  ['dropping edited', (t) => t.replace(', edited]', ']'), /edited/],
+  ['the body interpolated into a run line', (t) => t.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"'), /interpolates the description/],
+  ['any ${{ }} naming body inside a run line', (t) => t.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}'), /interpolates the description/],
+  ['the head interpolated into a run line', (t) => t.replace('--head "$HEAD_SHA"', '--head "${{ github.event.pull_request.head.sha }}"'), /interpolates the head/],
+  ['the matrix interpolated into a run line', (t) => t.replace('--run "$RUN"', '--run "${{ matrix.run }}"'), /interpolates an expression/],
+  ['no pipefail', (t) => t.replace('bash -euo pipefail {0}', 'bash -e {0}'), /pipefail/],
+  ['a plan job if without changes.body', (t) => t.replace(/(\n  plan:\n    if: .*?) && \(github\.event\.action.*\n/, '$1\n'), /the plan job's if does not reference changes\.body/],
+  ['a mutation job if without changes.body', (t) => t.replace(/(    if: always\(\).*?) && \(github\.event\.action.*\n/, '$1\n'), /the mutation job's if does not reference changes\.body/],
+  ['a check that runs on a draft', (t) => t.replace('always() && github.event.pull_request.draft == false', 'always()'), /skip a draft/],
+  ['a concurrency group without changes.body', (t) => t.replace(/group: mutation-\$.*\n/, 'group: mutation-${{ github.ref }}\n'), /concurrency/],
+  ['a concurrency group that puts a body edit with full runs', (t) => t.replace("'meta' || 'answers'", "'meta' || 'run'"), /own kind/],
+  ['cancel-in-progress false', (t) => t.replace('cancel-in-progress: true', 'cancel-in-progress: false'), /cancel/],
+  ['a group timeout under the largest limit a description may ask for, plus 10 for setup', (t) => t.replace('timeout-minutes: 55', `timeout-minutes: ${MAX_LIMIT_MINUTES + 9}`), /timeout-minutes/],
+  ['actions: write', (t) => t.replace('actions: read', 'actions: write'), /permissions/],
+  ['contents: write', (t) => t.replace('contents: read', 'contents: write'), /permissions/],
+  ['one more permission', (t) => t.replace('  actions: read\n', '  actions: read\n  checks: write\n'), /permissions/],
+  ['a job with permissions of its own', (t) => t.replace('\n  group:\n', '\n  group:\n    permissions: { contents: write }\n'), /permissions of its own/],
+  ['npm ci on the answers path', (t) => t.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", '        run: npm ci'), /answers run too/],
+  ['a deep checkout on the answers path', (t) => t.replace("        if: steps.saved.outputs.found != 'true'\n        with: { fetch-depth: 0 }", '        with: { fetch-depth: 0 }'), /answers run too/],
+  ['the plan made on the answers path', (t) => t.replace("        if: steps.saved.outputs.found != 'true'\n        env:\n          BASE_REF", '        env:\n          BASE_REF'), /answers run too/],
+  ['the groups run on the answers path', (t) => t.replace("needs.plan.outputs.found != 'true' && needs.plan.outputs.runs", 'needs.plan.outputs.runs'), /full run/],
+  ['npm ci in the last job', (t) => t.replace('        run: node tools/mutation-answers.mjs', '        run: npm ci && node tools/mutation-answers.mjs'), /npm ci/],
+  ['a deep checkout in the last job', (t) => t.replace(/(\n  mutation:[\s\S]*actions\/checkout@v4\n)/, '$1        with: { fetch-depth: 0 }\n'), /checkout is deep/],
+  ['an npm cache in the last job', (t) => t.replace(/(\n  mutation:[\s\S]*node-version: 22)/, '$1, cache: npm'), /caches npm/],
+  ['a survivors artifact without the head sha', (t) => t.replace(/name: mutation-survivors-\$\{\{[^}]*\}\}/, 'name: mutation-survivors'), /head sha/],
+  ['a group\'s artifact without the head sha', (t) => t.replace(/name: (mutation-part-\$\{\{ matrix\.run \}\})-\$\{\{[^}]*\}\}/, 'name: $1-x'), /head sha/],
+  ['a retention-days other than 14', (t) => t.replace('retention-days: 14', 'retention-days: 90'), /retention-days/],
+  ['no overwrite on an upload', (t) => t.replace('          overwrite: true\n', ''), /overwrite/],
+  ['an upload that is not if: always()', (t) => t.replace('if: always()\n        uses: actions/upload-artifact', 'if: success()\n        uses: actions/upload-artifact'), /always/],
+  ['a lookup without the head filter', (t) => t.replace(/ and \.workflow_run\.head_sha == \$h/, ''), /producing run/],
+  ['a lookup that takes an expired artifact', (t) => t.replace('.expired == false and ', ''), /expired/],
+  ['a lookup that can fail the job', (t) => t.replace(/\) \|\| id=""/, ')'), /fall(ing)? back|would fail the job/],
+  ['a stale mention of the estimate limit', (t) => t + '\n# ESTIMATE_LIMIT_MINUTES\n', /ESTIMATE_LIMIT/],
+  /* the ways a group could go missing with the check green (#2462) */
+  ['a last job without always(), which a failed group would skip', (t) => t.replace('if: always() && github', 'if: github'), /always\(\)/],
+  ['a last job on !cancelled(), which a canceled run would skip', (t) => t.replace('if: always() && github', 'if: ${{ !cancelled() && github').replace(/(if: \$\{\{ !cancelled\(\).*)\n/, '$1 }}\n'), /always\(\)/],
+  ['a last job that wants the groups to have passed, which a failed group would skip', (t) => t.replace(/(\n    if: always\(\).*)\n/, "$1 && needs.group.result == 'success'\n"), /the mutation job's if is not exactly/],
+  ['a plan job with one more condition', (t) => t.replace(/(\n  plan:\n    if: .*)\n/, '$1 && false\n'), /the plan job's if is not exactly/],
+  ['groups with one more condition', (t) => t.replace("outputs.runs != '[]'", "outputs.runs != '[]' && false"), /the group job's if is not exactly/],
+  ['a judge whose failure is swallowed', (t) => t.replace('--survivors-out "$RUNNER_TEMP/survivors.json"', '--survivors-out "$RUNNER_TEMP/survivors.json" || true'), /whole command is node tools\/mutation-judge/],
+  ['an answers step whose failure is swallowed', (t) => t.replace(/(run: node tools\/mutation-answers\.mjs.*)\n/, '$1 || true\n'), /whole command is node tools\/mutation-answers/],
+  ['a last job that does not wait for the groups', (t) => t.replace('needs: [plan, group]', 'needs: [plan]'), /need both/],
+  ['a judge not told how the group jobs ended', (t) => t.replace('${{ needs.group.result }}', 'success'), /how the plan and group jobs ended/],
+  ['a judge not told how the plan job ended', (t) => t.replace('${{ needs.plan.result }}', 'success'), /how the plan and group jobs ended/],
+  ['a judge that a condition could skip', (t) => t.replace("        if: needs.plan.outputs.found != 'true'\n        env:\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PLAN_JOB", "        if: needs.group.result == 'success'\n        env:\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          PLAN_JOB"), /judge does not run/],
+  ['a group job allowed to fail', (t) => t.replace('\n  group:\n', '\n  group:\n    continue-on-error: true\n'), /continue-on-error/],
+  ['a download allowed to fail', (t) => t.replace('      - uses: actions/download-artifact@v4\n', '      - uses: actions/download-artifact@v4\n        continue-on-error: true\n'), /continue-on-error/],
+  ['fail-fast on, so one group cancels the rest', (t) => t.replace('fail-fast: false', 'fail-fast: true'), /fail-fast/],
+  ['a list of groups written into the workflow', (t) => t.replace('${{ fromJSON(needs.plan.outputs.runs) }}', '[vitest-1, vitest-2]'), /plan's list of runs/],
+  ['groups that run though the plan failed', (t) => t.replace("if: needs.plan.outputs.found != 'true' && needs", "if: always() && needs.plan.outputs.found != 'true' && needs"), /though the plan failed/],
+  ['groups that upload under one name', (t) => t.replace('mutation-part-${{ matrix.run }}', 'mutation-part-group'), /its own name/],
+  ['parts downloaded from another run', (t) => t.replace('          merge-multiple: true\n', '          merge-multiple: true\n          run-id: 1\n'), /past this workflow run/],
+  ['parts downloaded for any head', (t) => t.replace(/pattern: mutation-part-\*-\$\{\{[^}]*\}\}/, 'pattern: mutation-part-*'), /head sha/],
+  ['the check under another name', (t) => t.replace('\n  mutation:\n', '\n  mutation:\n    name: mutation result\n'), /check's name/],
+  ['the last job renamed', (t) => t.replace('\n  mutation:\n', '\n  judge:\n'), /the jobs are/],
+  ['the description given to the groups', (t) => t.replace('          RUN: ${{ matrix.run }}\n', '          RUN: ${{ matrix.run }}\n          BODY: ${{ github.event.pull_request.body }}\n'), /given the description/],
+];
+for (const [name, edit, re] of wfPoisons) {
+  const t = edit(mutationYml);
+  check(`poison: mutation.yml with ${name} fails the check`, t !== mutationYml && mutProblems(t).some((p) => re.test(p)), t === mutationYml ? 'the poison changed nothing' : mutProblems(t).join('; '));
+}
+check('the largest limit a description may ask for is 45 minutes, and the cap is 30', MAX_LIMIT_MINUTES === 45 && CHECK_LIMIT_MINUTES === 30);
 check('check-mutants and the command line write their lines with one report function', typeof ma.report === 'function' && cm.report === ma.report);
-check('poison: a stale mention of the estimate limit fails the check', mutProblems(mutationYml + '\n# ESTIMATE_LIMIT_MINUTES\n').some((p) => /ESTIMATE_LIMIT/.test(p)));
 
 /* ---- tools/mutation-answers.mjs's command line ---- */
 {
@@ -886,16 +991,18 @@ try {
     };
     const { dir: sdir, base: sbase } = staticRepo('static', 'sizes');
     /* A copy of the check that lives in its own tree, with `edit` applied to its source: a poison for the real one. */
-    const poisoned = async (name, edit) => {
+    const poisoned = async (name, edit, file = 'check-mutants.mjs') => {
       const tree = path.join(scratch, name);
       fs.mkdirSync(path.join(tree, 'tools'), { recursive: true });
       fs.writeFileSync(path.join(tree, 'package.json'), '{ "type": "module" }\n');
       fs.symlinkSync(path.join(here, 'node_modules'), path.join(tree, 'node_modules'));
       for (const f of ['mutation-answers.mjs', 'stryker-sample.mjs']) fs.symlinkSync(path.join(here, 'tools', f), path.join(tree, 'tools', f));
-      const src = fs.readFileSync(path.join(here, 'tools/check-mutants.mjs'), 'utf8');
-      const out = edit(src);
-      if (out === src) throw new Error(`poison ${name} changed nothing`);
-      fs.writeFileSync(path.join(tree, 'tools/check-mutants.mjs'), out);
+      for (const f of ['check-mutants.mjs', 'mutation-judge.mjs']) {
+        const src = fs.readFileSync(path.join(here, 'tools', f), 'utf8');
+        const out = f === file ? edit(src) : src;
+        if (f === file && out === src) throw new Error(`poison ${name} changed nothing`);
+        fs.writeFileSync(path.join(tree, 'tools', f), out);
+      }
       return import(path.join(tree, 'tools/check-mutants.mjs'));
     };
     const sLog = [];
@@ -947,7 +1054,7 @@ try {
     check('static: a group that holds none of the file\'s tests and omits the pick leaves it static, with no problem', omits.ok && omits.static.join() === sizeId && omits.problems.length === 0, JSON.stringify(omits));
     const bothStatic = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-both-static.mjs', { 1: { 'web/sizes.ts': 'static', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'static', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
     check('static: a group that holds none of the file\'s tests and lists the pick static leaves it static, with no problem', bothStatic.ok && bothStatic.static.join() === sizeId && bothStatic.problems.length === 0, JSON.stringify(bothStatic));
-    const countsOmission = await poisoned('poison-counts-omission', (src) => src.replace('(g.status !== null && g.status', '(g.status'));
+    const countsOmission = await poisoned('poison-counts-omission', (src) => src.replace('(g.status !== null && g.status', '(g.status'), 'mutation-judge.mjs');
     const pOm = await countsOmission.checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: path.join(scratch, 'fake-omits.mjs'), log: () => {} });
     check('poison: counting a non-holding group that omits the pick makes the omits case above go red', !(pOm.ok && pOm.static.join() === sizeId && pOm.problems.length === 0), JSON.stringify(pOm));
     const holds = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: fakeGroups('fake-holds.mjs', { 1: { 'web/sizes.ts': 'static' }, 2: { 'web/sizes.ts': 'NoCoverage' } }), log: () => {} });

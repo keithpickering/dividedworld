@@ -2,7 +2,7 @@
  * The order of the tips on one post (issue #2410): from the outermost effect in. While a cover or a shut fold is over the post only the outermost one's tip may show, and nothing
  * under it gets one until it is open, whatever became of its own (an open cover is drawn no more, so its tip comes after every other); then the tip is for the effect drawn on top, and one that is not due gives way to the next down. The store's part
  * first, on hand-made marks, then a post in a thread wearing the engine's own test cards, never an instance's. An effect that is over is behind every live one (#2441), and one whose
- * mark is folded into "+N" has its tip there (#2431).
+ * mark is folded into "+N" has its tip there (#2431). A tip that is up when its effect finishes for everyone goes (#2450).
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -159,6 +159,110 @@ describe('the store: marks of one pile', () => {
     expect(store.showing()).toBe('effect');
   });
 
+  /** Finished for everyone: ranked as the strip ranks it, behind the ones that are drawn. */
+  const over = (pile = 'post'): CuePlace => ({ pile, rank: -1, under: false, finished: true });
+
+  test('the one showing goes when its effect finishes, the live one\'s shows the delay after, and the finished one\'s does not come back (#2450)', () => {
+    const store = made();
+    const heard = vi.fn();
+    mark(store, 'live', at(0)); mark(store, 'smoke', at(1));
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('smoke');
+    store.subscribe(heard);
+    store.setPlace('smoke', over());
+    expect(store.showing()).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(1);
+    wait(CUE_DELAY_MS - 1);
+    expect(store.showing()).toBeNull();
+    wait(1);
+    expect(store.showing()).toBe('live');
+    store.close('live');
+    wait(CUE_DELAY_MS * 3);
+    expect(store.showing()).toBeNull();
+  });
+
+  test('with nothing live under it, one that goes with its effect stays gone, offered again too, and its card\'s tip still shows on another post', () => {
+    const store = made();
+    mark(store, 'smoke', at(0));
+    wait(CUE_DELAY_MS);
+    store.setPlace('smoke', over());
+    wait(CUE_DELAY_MS * 3);
+    expect(store.showing()).toBeNull();
+    /* The mark offers itself again (a fold moved the strip, or the strip was widened). */
+    mark(store, 'smoke', over());
+    wait(CUE_DELAY_MS * 3);
+    expect(store.showing()).toBeNull();
+    const el = document.body.appendChild(document.createElement('div'));
+    store.register('elsewhere', 'smoke', el, over('another'));
+    store.setInView('elsewhere', true);
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('elsewhere');
+  });
+
+  test('one that went with its effect is due again if the effect is up again', () => {
+    const store = made();
+    mark(store, 'smoke', at(0));
+    wait(CUE_DELAY_MS);
+    store.setPlace('smoke', over());
+    store.setPlace('smoke', at(0));
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('smoke');
+  });
+
+  test('one that went with its effect is due again when the effect is up again at the same rank, as an opened cover is', () => {
+    const store = made();
+    mark(store, 'cover', at(-1));
+    wait(CUE_DELAY_MS);
+    store.setPlace('cover', over());
+    expect(store.showing()).toBeNull();
+    store.setPlace('cover', at(-1));
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('cover');
+  });
+
+  test('one that only moved in its pile while it was up, and whose effect finished once it was out of view, still has its turn', () => {
+    const store = made();
+    mark(store, 'smoke', at(0));
+    wait(CUE_DELAY_MS);
+    store.setPlace('smoke', at(1));
+    store.setInView('smoke', false);
+    store.setPlace('smoke', over());
+    store.setInView('smoke', true);
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('smoke');
+  });
+
+  test.each(['told of its new place', 'offered again'])('an effect up again and finished before its tip shows waits behind the live ones, as any does: the mark is %s', (how) => {
+    const store = made();
+    mark(store, 'smoke', at(0));
+    wait(CUE_DELAY_MS);
+    store.setPlace('smoke', over());
+    if (how === 'offered again') mark(store, 'smoke', at(0)); else store.setPlace('smoke', at(0));
+    wait(CUE_DELAY_MS - 100);
+    expect(store.showing()).toBeNull();
+    store.setPlace('smoke', over());
+    wait(100);
+    expect(store.showing()).toBe('smoke');
+  });
+
+  test('one that finished before its tip was up still has it after the live ones\', and one that is only not drawn keeps the tip that is up', () => {
+    const store = made();
+    mark(store, 'live', at(0)); mark(store, 'smoke', at(1));
+    wait(CUE_DELAY_MS - 100);
+    store.setPlace('smoke', over());
+    wait(100);
+    expect(store.showing()).toBe('live');
+    store.close('live');
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('smoke');
+
+    const other = made();
+    mark(other, 'fold', at(1));
+    wait(CUE_DELAY_MS);
+    other.setPlace('fold', at(-1));
+    expect(other.showing()).toBe('fold');
+  });
+
   test('the place of an id that is not registered is nothing', () => {
     const store = made();
     expect(() => store.setPlace('gone', at(0))).not.toThrow();
@@ -212,7 +316,7 @@ describe('a post wearing a pile', () => {
     const post = fake.seed.post(thread, spritey, 'post 2');
     const plays = kinds.map((k) => { fake.clock.advance(60_000); const ends = over.ends?.[k]; return fake.seed.card(spritey, post, k, { message: '', ...(ends === undefined ? {} : { ends: new Date(fake.now() + ends).toISOString() }) }); });
     /** The post's author clears a play for every reader. */
-    const clear = async (i: number) => { fake.signInAs(other); expect((await fake.saveEffect(plays[i]!, spritey, { clean: true })).ok).toBe(true); fake.signInAs(me); };
+    const clear = (i: number) => act(async () => { fake.signInAs(other); expect((await fake.saveEffect(plays[i]!, spritey, { clean: true })).ok).toBe(true); fake.signInAs(me); });
     for (const i of over.clean ?? []) await clear(i);
     fake.signInAs(me);
     renderIn(fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance, cards: ui, rowOrder: ORDER });
@@ -222,7 +326,9 @@ describe('a post wearing a pile', () => {
     view.show();
     /** A play that arrives while the page is open. */
     const land = (kind: string) => act(async () => { fake.seed.cards(me, { [kind]: 1 }); expect((await fake.playCard(kind, mine, post, {}, '')).ok).toBe(true); });
-    return { land, article };
+    /** Time passes, for the server's clock and the page's timers together. */
+    const pass = async (ms: number) => { fake.clock.advance(ms); await soon(ms); };
+    return { land, article, clear, pass };
   }
   const tip = (): string | null => document.querySelector('.kb-cue-words')?.textContent ?? null;
   /** The next tip to come, within the delay and what the page takes to hear of it, is `key`'s. */
@@ -344,6 +450,42 @@ describe('a post wearing a pile', () => {
       await shows('smoke');
     });
 
+    test('a tip that is up goes when the author clears its effect for everyone, and the live one\'s comes the delay after (#2450)', async () => {
+      const { clear } = await pile(['splat', 'smoke']);
+      await shows('smoke');
+      await clear(1);
+      await soon(100);
+      expect(tip()).toBeNull();
+      await soon(CUE_DELAY_MS / 2);
+      expect(tip()).toBeNull();
+      await shows('splat');
+      await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
+      await none('the smoke is gone, and its tip went with it');
+    });
+
+    test('a tip that is up goes when its effect\'s time passes, and the live one\'s comes (#2450)', async () => {
+      const { pass } = await pile(['splat', 'smoke'], cards, { ends: { smoke: 20_000 } });
+      await shows('smoke');
+      await pass(9_000);
+      expect(tip()).toBe('Clear the smoke!');
+      /* Its end falls within this wait, and the live one's delay does not run out in it. */
+      for (let ms = 0; ms < 12_000 && tip() === 'Clear the smoke!'; ms += 500) await pass(500);
+      expect(tip()).toBeNull();
+      await shows('splat');
+    });
+
+    test('the tip of an opened cover, which stays up though the cover is drawn no more, goes when the cover is cleared for everyone (#2450)', async () => {
+      const { clear } = await pile(['splat', 'hatch']);
+      await shows('hatch');
+      await press('open hatch');
+      await soon(200);
+      expect(tip()).toBe('Clear the hatch!');
+      await clear(1);
+      await soon(100);
+      expect(tip()).toBeNull();
+      await shows('splat');
+    });
+
     test('a kind with one play still up keeps its place', async () => {
       await pile(['splat', 'smoke', 'smoke'], cards, { clean: [1] });
       await shows('smoke');
@@ -390,6 +532,17 @@ describe('a post wearing a pile', () => {
       await press('open drape');
       await shows('wall');
       expect(at()).toHaveAttribute('data-kb-card', 'wall');
+    });
+
+    test('the tip at "+N" goes when its effect is cleared for everyone, and the next one\'s comes (#2450)', async () => {
+      const { clear } = await pile(['smoke', 'wall', 'splat']);
+      await shows('smoke');
+      expect(at()).toBe(more());
+      await clear(0);
+      await soon(100);
+      expect(tip()).toBeNull();
+      expect(more()).not.toHaveAttribute('data-kb-cued');
+      await shows('splat');
     });
 
     test('closed at "+N" it gives focus back there, and does not come again at the mark', async () => {

@@ -130,7 +130,7 @@ export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLEleme
     return () => { unwatch(); withdraw(); };
   }, [page, id, card, live, el, inBar]);
   /* The store keeps the place it has where nothing in it changed, so the object may be a new one on every draw. */
-  useEffect(() => { if (placed.current) page.store.setPlace(id, placed.current); }, [page, id, place?.pile, place?.rank, place?.under]);
+  useEffect(() => { if (placed.current) page.store.setPlace(id, placed.current); }, [page, id, place?.pile, place?.rank, place?.under, place?.finished]);
   const subscribe = useCallback((l: () => void) => (live ? page.store.subscribe(l) : () => {}), [page, live]);
   const showing = useSyncExternalStore(subscribe, () => live && page.store.showing() === id, () => false);
   const close = useCallback(() => {
