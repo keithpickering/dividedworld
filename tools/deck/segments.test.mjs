@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { alternateFor, onPage, redOf, stripsHold, tagOf, wallPath } from './segments/pile-up.mjs';
+import { ADDED, alternateFor, CASTERS, CLEANER, onPage, redOf, stripsHold, tagOf, wallPath } from './segments/pile-up.mjs';
 import { readSheet, segmentFile, stageOf } from './shoot.mjs';
 
 const SEGMENTS = [
@@ -70,6 +70,14 @@ test('the film\'s Snuckles in a made-up module on the real posts is caught, howe
   }
   assert.match(snucklesFaults('99-made-up', { ...real, as: 'snuckles' }, '').join(), /opens as the film's Snuckles/);
   assert.deepEqual(snucklesFaults('99-made-up', { ...real, as: 'author:Snuckles' }, "await seatAs(deck, 'author:Snuckles'); /* Snuckles's post */"), []);
+});
+
+test('pile-up: it seats nobody by a name the Front Door\'s cast has, and its cleaner is seated (#2486)', () => {
+  /* Read as text: plain Node cannot load the module, which imports its pictures. The deck's seats hold these names already (deck-world.ts). */
+  const names = [...readFileSync('instances/divided-world/ui/front-door.ts', 'utf8').matchAll(/key: '[a-z]+', name: '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(names.includes('Reply Guy'), names.join(', '));
+  for (const name of Object.values(ADDED)) assert.ok(!names.includes(name), `the take adds a second ${name}`);
+  assert.ok(Object.values(CASTERS).includes(CLEANER) || Object.hasOwn(ADDED, CLEANER), `${CLEANER} is no seat`);
 });
 
 test('pile-up: a refused card is replaced by the sheet\'s alternate for it, and any other failure is not', () => {
