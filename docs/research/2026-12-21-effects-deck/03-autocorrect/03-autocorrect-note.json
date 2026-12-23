@@ -1,160 +1,191 @@
 {
  "form": {
-  "seconds": 1.78,
+  "seconds": 1.83,
   "submitScrollPx": 322
  },
+ "finished": "Who was that react from?! Come fight me like a Goomba and I'll show ya how to do the Mario.",
  "stack": [
   {
-   "key": "00000000-0000-4000-8000-00000000001c:0",
+   "key": "00000000-0000-4000-8000-00000000005f:0",
    "z": "1",
-   "left": 492,
-   "right": 567,
-   "top": 134,
-   "bottom": 153
+   "says": "Faithful",
+   "left": 455,
+   "right": 792,
+   "top": 252,
+   "bottom": 272
   },
   {
-   "key": "00000000-0000-4000-8000-00000000001f:0",
+   "key": "00000000-0000-4000-8000-000000000060:0",
    "z": "2",
-   "left": 492,
-   "right": 717,
-   "top": 134,
-   "bottom": 155
+   "says": "Beautiful",
+   "left": 455,
+   "right": 792,
+   "top": 254,
+   "bottom": 277
   },
   {
-   "key": "00000000-0000-4000-8000-000000000020:0",
+   "key": "00000000-0000-4000-8000-000000000061:0",
    "z": "3",
-   "left": 460,
-   "right": 717,
-   "top": 134,
-   "bottom": 153
+   "says": "TRAMP!!! HOW COULD YOU LOVE HIM???",
+   "left": 456,
+   "right": 792,
+   "top": 254,
+   "bottom": 272
   }
  ],
  "strip": {
-  "left": 333.859375,
-  "right": 420.109375,
-  "y": 133.375,
-  "w": 86.25,
-  "h": 18
- },
- "left": {
-  "places": 7,
-  "anchors": "Autocorrected text: “casserole”. Hold Enter or Space to lift it and read under it. Hold Shift with Enter or Space to peel it off for good. Hold Backspace to press a started peel back down. | Autocorrected text: “casserole”. Hold Enter or Space to lift it and read under it. Hold Shift with Enter or Space to peel it off for good. Hold Backspace to press a started peel back down. | Autocorrected text: “casserole”. Hold Enter or Space to lift it and read under it. Hold Shift with Enter or Space to peel it off for good. Hold Backspace to press a started peel back down. | Autocorrected text: “casserole”. Hold Enter or Space to lift it and read under it. Hold Shift with Enter or Space to peel it off for good. Hold Backspace to press a started peel back down. | Autocorrected text: “casserole”. Hold Enter or Space to lift it and read under it. Hold Shift with Enter or Space to peel it off for good. Hold Backspace to press a started peel back down. | Autocorrected text: “casserole”. Hold Enter or Space to lift it and read under it. Hold Shift with Enter or Space to peel it off for good. Hold Backspace to press a started peel back down."
+  "left": 455.53118896484375,
+  "right": 791.68701171875,
+  "y": 262.88636779785156,
+  "w": 336.15582275390625,
+  "h": 18.571014404296875
  },
  "id": "03-autocorrect",
  "seed": "03-autocorrect",
- "frames": 1385,
+ "frames": 1590,
  "fps": 60,
- "length": 23.083333333333332,
- "peak": 0.6932,
- "wall": 515.6,
+ "length": 26.5,
+ "peak": 0.7099,
+ "wall": 406.6,
  "stills": [
   {
    "n": 1,
-   "label": "one word taped",
-   "t": 6.483,
+   "label": "the first correction",
+   "t": 5.733,
    "file": ".runs/deck/stills/03-autocorrect-1.png"
   },
   {
    "n": 2,
-   "label": "a phrase taped everywhere in a long post",
-   "t": 8.65,
+   "label": "the Front Door's finished line",
+   "t": 9.067,
    "file": ".runs/deck/stills/03-autocorrect-2.png"
   },
   {
    "n": 3,
-   "label": "three corrections stacked",
-   "t": 11.883,
+   "label": "the real post before",
+   "t": 9.867,
    "file": ".runs/deck/stills/03-autocorrect-3.png"
   },
   {
    "n": 4,
-   "label": "a reader peeks a strip",
-   "t": 14.883,
+   "label": "three corrections stacked",
+   "t": 13.75,
    "file": ".runs/deck/stills/03-autocorrect-4.png"
   },
   {
    "n": 5,
-   "label": "the corner lifting",
-   "t": 18.183,
+   "label": "a reader peeks the strip",
+   "t": 16.25,
    "file": ".runs/deck/stills/03-autocorrect-5.png"
   },
   {
    "n": 6,
-   "label": "the author has peeled one",
-   "t": 21.883,
+   "label": "the corner lifting",
+   "t": 19.15,
    "file": ".runs/deck/stills/03-autocorrect-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the author has peeled one",
+   "t": 25.3,
+   "file": ".runs/deck/stills/03-autocorrect-7.png"
   }
  ],
  "asserts": [
   {
-   "label": "one word is taped: \"chip\" reads as \"crouton\"",
+   "label": "the Front Door's first post holds its sprite sheet",
    "ok": true,
-   "t": 5.183
+   "t": 0
   },
   {
-   "label": "\"sandwich\" is taped at all 7 places in the long post",
+   "label": "the Front Door's fifth post carries three corrections, the first Reply Guy's",
    "ok": true,
-   "t": 7.25
+   "t": 0
   },
   {
-   "label": "three corrections are stacked on the post",
+   "label": "the thread is \"Look At My Wiggler Sprites\", post #5 Hotel Mario's and no entrance in it",
    "ok": true,
-   "t": 10.583
+   "t": 0
   },
   {
-   "label": "the stack reads as its top correction's words alone: \"A single pickle is the real hero\"",
+   "label": "the HUD plays Reply Guy, with Aura",
    "ok": true,
-   "t": 11.883
+   "t": 0
   },
   {
-   "label": "post 2 is on the page once",
+   "label": "one correction is taped: \"a man\" reads as \"a Goomba\"",
    "ok": true,
-   "t": 11.883
+   "t": 5.233
   },
   {
-   "label": "post 4 is on the page once",
+   "label": "the finished line is taped, left to right \"a Goomba\", \"how\", \"do the Mario\"",
    "ok": true,
-   "t": 11.883
+   "t": 8.167
   },
   {
-   "label": "the reader sees the tape",
+   "label": "the line reads \"…Come fight me like a Goomba and I'll show ya how to do the Mario.\"",
    "ok": true,
-   "t": 12.383
+   "t": 8.167
   },
   {
-   "label": "the reader lifts a strip and the words under it show",
+   "label": "the HUD plays Serious Deer, with Aura",
    "ok": true,
-   "t": 14.083
+   "t": 9.067
+  },
+  {
+   "label": "correction 1 of \"busy\" lies on top and reads \"Faithful\"",
+   "ok": true,
+   "t": 10.317
+  },
+  {
+   "label": "correction 2 of \"busy\" lies on top and reads \"Beautiful\"",
+   "ok": true,
+   "t": 11.483
+  },
+  {
+   "label": "correction 3 of \"busy\" lies on top and reads \"TRAMP!!! HOW COULD YOU LOVE HIM???\"",
+   "ok": true,
+   "t": 12.65
+  },
+  {
+   "label": "the stack reads as its top correction's words alone: \"TRAMP!!! HOW COULD YOU LOVE HIM???\"",
+   "ok": true,
+   "t": 13.75
+  },
+  {
+   "label": "the reader lifts the strip and what is under it shows",
+   "ok": true,
+   "t": 15.45
   },
   {
    "label": "the strip the reader let go has laid back down",
    "ok": true,
-   "t": 16.283
+   "t": 17.45
   },
   {
-   "label": "post 2 is on the page once",
+   "label": "the post is on the page once",
    "ok": true,
-   "t": 16.283
+   "t": 17.45
   },
   {
-   "label": "post 4 is on the page once",
+   "label": "the HUD plays Hotel Mario, with Aura",
    "ok": true,
-   "t": 16.283
+   "t": 17.45
   },
   {
    "label": "the author's strips are unstuck after the hold",
    "ok": true,
-   "t": 16.883
+   "t": 17.85
   },
   {
    "label": "the author holds an end still and its corner lifts",
    "ok": true,
-   "t": 18.183
+   "t": 19.15
   },
   {
-   "label": "one strip is peeled off for good and \"sandwich\" reads there",
+   "label": "the top strip is peeled off for good and \"Beautiful\" reads there",
    "ok": true,
-   "t": 21.883
+   "t": 25.3
   }
  ],
  "errors": []
