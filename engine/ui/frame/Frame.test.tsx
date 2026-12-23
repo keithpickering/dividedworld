@@ -618,7 +618,7 @@ describe('the HUD: the glass, docked at the bottom', () => {
     setup();
     expect(await within(await hud()).findByText('Next settle')).toBeInTheDocument();
   });
-  test('with the settle job stopped the clock says settlement is late, with when it was due; running, it says nothing', async () => {
+  test('with the settle job stopped the HUD says settlement is late, with when it was due; running, it says nothing', async () => {
     setup();
     const running = await hud();
     await within(running).findByText('Next settle');

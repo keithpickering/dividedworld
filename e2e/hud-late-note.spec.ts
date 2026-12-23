@@ -5,6 +5,7 @@
  * page's foot scrolls clear of it, the page keeps a third of the window, and the hand's cards stand where they stood.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { armCard } from './focus.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { signInUnseasonedOnBoard } from './onboarding.ts';
 
@@ -25,15 +26,18 @@ const SIZES = [
   { width: 320, height: 640, text: '200' },
 ] as const;
 
-/** A settlement job that stopped days ago, seeded as the app makes its fake, before the boot reads it. */
+/**
+ * A settlement job that stopped days ago, seeded as the app shows its demo (web/src/demo.ts `exposeFake`), before the boot reads it. It hangs on
+ * `__kbDemo`, which is set after `__kbFake`: onboarding.ts takes a `__kbFake` on the window for the app being ready, so that one is never defined early.
+ */
 const seedLate = (page: Page) => page.addInitScript(() => {
-  let held: E2eWindow['__kbFake'] | undefined;
-  Object.defineProperty(globalThis, '__kbFake', {
+  let demo: unknown;
+  Object.defineProperty(globalThis, '__kbDemo', {
     configurable: true,
-    get: () => held,
-    set: (fake: E2eWindow['__kbFake']) => {
-      held = fake;
-      fake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+    get: () => demo,
+    set: (v: unknown) => {
+      demo = v;
+      (globalThis as E2eWindow).__kbFake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
     },
   });
 });
@@ -141,4 +145,50 @@ test('390px at 200% text: a tip on the phone, which covers the page, stands wher
     return p.locator('.kb-tips-panel').evaluate((e) => Math.round(e.getBoundingClientRect().top));
   };
   expect(await top(await context.newPage(), true)).toBe(await top(page, false));
+});
+
+test('320 by 640 at 200% text: the strip that scrolls shows its focus ring inside its own box, since it spans the window', async ({ page }) => {
+  await open(page, SIZES[11], true);
+  const note = page.locator('.kb-hud .kb-hud-late');
+  await page.keyboard.press('Tab');
+  await note.focus();
+  const ring = await note.evaluate((n) => { const c = getComputedStyle(n); return { shown: n.matches(':focus-visible') && c.outlineStyle !== 'none', width: parseFloat(c.outlineWidth), offset: parseFloat(c.outlineOffset) }; });
+  expect(ring.shown).toBe(true);
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+  expect(ring.offset + ring.width, 'no part of the ring is outside the strip').toBeLessThanOrEqual(0);
+});
+
+test('an armed card stands above the strip as far as it stands above the bar with settlement running', async ({ page, context }) => {
+  const above = async (p: Page, late: boolean) => {
+    await open(p, SIZES[1], late);
+    await openHand(p);
+    await armCard(p, /^Whoops!, Salty\b/u);
+    await expect(p.locator('.kb-hand-peek-card')).toBeVisible();
+    await settle(p);
+    return p.evaluate(() => Math.round(document.querySelector('.kb-hud')!.getBoundingClientRect().top - document.querySelector('.kb-hand-peek-card')!.getBoundingClientRect().top));
+  };
+  const running = await above(page, false);
+  expect(running).toBeGreaterThan(0);
+  expect(Math.abs(await above(await context.newPage(), true) - running)).toBeLessThanOrEqual(1);
+});
+
+test('the empty hand\'s words stand above the strip as far as they stand above the bar with settlement running', async ({ page, context }) => {
+  const above = async (p: Page, late: boolean) => {
+    await open(p, SIZES[1], late);
+    await p.evaluate(() => { const w = globalThis as E2eWindow; w.__kbFake.signInAs(null); });
+    await expect(p.locator('.kb-hud-orbs')).toHaveCount(0);
+    await p.evaluate(() => {
+      const w = globalThis as E2eWindow;
+      const account = w.__kbFake.seed.account('e2e-no-cards');
+      w.__kbFake.seed.character(account, 'Newcomer', 'face');
+      w.__kbFake.signInAs(account);
+    });
+    await p.getByRole('button', { name: /^Hand, 0 postcards/u }).click();
+    await expect(p.locator('.kb-hand-empty')).toBeVisible();
+    await settle(p);
+    return p.evaluate(() => Math.round(document.querySelector('.kb-hud')!.getBoundingClientRect().top - document.querySelector('.kb-hand-empty')!.getBoundingClientRect().bottom));
+  };
+  const running = await above(page, false);
+  expect(running).toBeGreaterThan(0);
+  expect(Math.abs(await above(await context.newPage(), true) - running)).toBeLessThanOrEqual(1);
 });

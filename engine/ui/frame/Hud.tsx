@@ -296,7 +296,7 @@ export function Hud() {
   }, [balance, cap, walletSeen, markWalletSeen]);
 
   /*
-   * What sits above the HUD (the hand's sheet, the new-posts bar) and the page's foot need the HUD's
+   * What sits above the HUD (the new-posts bar, a toast) and the page's foot need the HUD's
    * real height, as the window draws it: on the Phone board's layout its rows grow with what they
    * hold, and on the Main board's it is scaled with the window. The tab's four points follow the
    * aura's own box, so the tab sits over the orbs at every width.
@@ -318,14 +318,14 @@ export function Hud() {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
     const measure = () => {
+      /* The late settlement's strip stands on the bar and adds to the HUD's height. The open hand is placed by the bar alone, so it stands where it stands with no strip. Set before the HUD is measured, since the strip's room depends on it. */
+      const strip = el.querySelector<HTMLElement>('.kb-hud-late');
+      root.style.setProperty('--kb-hud-bar-measured', `${Math.ceil(el.querySelector('.kb-hud-glass')?.getBoundingClientRect().height ?? el.getBoundingClientRect().height)}px`);
       const s = el.getBoundingClientRect();
       root.style.setProperty('--kb-hud-measured', `${Math.ceil(s.height)}px`);
       const a = aura.current?.getBoundingClientRect();
       /* A browser that draws zoom but has no currentCSSZoom (older Safari) draws it at the board's scale. */
       const zoom = el.currentCSSZoom ?? scale;
-      /* The late settlement's strip stands on the bar and adds to the HUD's height. The hand is placed by the bar alone, so it stands where it stands with no strip. */
-      const strip = el.querySelector<HTMLElement>('.kb-hud-late');
-      root.style.setProperty('--kb-hud-bar-measured', `${Math.ceil(el.querySelector('.kb-hud-glass')?.getBoundingClientRect().height ?? s.height)}px`);
       /* Where its words are taller than its room it scrolls, and a keyboard scrolls it from a tab stop. */
       if (strip) { if (strip.scrollHeight > strip.clientHeight) strip.tabIndex = 0; else strip.removeAttribute('tabindex'); }
       /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab, or with the strip, which runs down beside it, it is the whole height. */

@@ -713,9 +713,9 @@ html[data-kb-float='sheet'] .kb-frame {
  * text, so the gaps between the groups give nothing up. Where its smallest text would fall below the
  * Phone board's smallest size, it is the Phone board's, unscaled: the desk's tab at its own lengths
  * (24px tall, 28px slopes) holding the orbs and the figures, over a band that holds the mask picker beside Menu and the hand, and under them,
- * where a wallet is past its cap, the line that says so. The page's foot and the hand's
- * sheet clear its height as the window draws it (`--kb-hud-measured`, Hud.tsx), and the sheet,
- * which is the Phone board's at every width, is not scaled.
+ * where a wallet is past its cap, the line that says so. The page's foot
+ * clears its height as the window draws it (`--kb-hud-measured`, Hud.tsx), and the hand's sheet the bar's own
+ * (`--kb-hud-bar-measured`, without a late settlement's note); the sheet, which is the Phone board's at every width, is not scaled.
  */
 .kb-hud {
   position: fixed;
@@ -749,6 +749,12 @@ html[data-kb-float='sheet'] .kb-frame {
   border-bottom: var(--tab-h) solid var(--kb-glass-field);
   line-height: var(--kb-glass-leading-snug);
   pointer-events: auto;
+}
+
+/* It spans the window, so its ring is drawn inside it. */
+.kb-hud .kb-hud-late:focus-visible {
+  outline: var(--kb-glass-focus);
+  outline-offset: -4px;
 }
 
 /* The browser would draw the foot in the text's color. */
@@ -2111,12 +2117,13 @@ button.kb-hud-secret:hover {
   left: 0;
   right: 0;
   /*
-   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the HUD's top less the tab's 24px, so no
-   * strip of the page shows under it beside the tab (the bar's top: a late settlement's strip is behind the sheet while it is open, and seen again when it closes); its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
+   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the bar's top less the tab's 24px, so no
+   * strip of the page shows under it beside the tab; its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
    * on the drawer too, since the drawer is a sibling of the HUD's section and inherits nothing from it): the sheet keeps the two shoulders and gives up the
    * tab, which stands in front of it. What it holds ends the tab's height plus the glass's medium space above the tab's top, so the Vending Machine button
    * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins.
    */
+  /* The bar's height, not the HUD's: a late settlement's note on the bar is behind the open sheet. */
   bottom: calc(var(--kb-hud-bar-measured, 124px) - var(--tab-h));
   z-index: 31;
   isolation: isolate;
