@@ -49,6 +49,26 @@ describe('the copies', () => {
     expect(both((c) => c.outerHTML)).toEqual(Array(2).fill('<div class="kb-act-grid later" data-kb-post-row=""><p style="color: red;">edited</p></div>'));
   });
 
+  /* The site's policy (`style-src 'self'`, web/headers.ts) refuses a style written as an attribute: the attribute's words change and what is drawn does not (#2424). jsdom has no policy, so the refusal is stood in for. */
+  test('take a style that changed, and one that went, where the site\'s policy refuses a style attribute that is written', () => {
+    const write = Element.prototype.setAttribute;
+    vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (this: Element, name, value) { if (name !== 'style') write.call(this, name, value); });
+    const p = row.querySelector('p')!;
+    p.style.color = 'red';
+    row.style.transform = 'rotateX(-88deg)';
+    row.style.setProperty('--kb-fold-shade', '1');
+    const picture = pictureOf(row, holder);
+    row.style.transform = 'rotateX(-4deg)';
+    p.style.color = 'blue';
+    picture.paint();
+    expect(both((c) => [c.style.transform, c.style.getPropertyValue('--kb-fold-shade'), c.querySelector('p')!.style.color])).toEqual(Array(2).fill(['rotateX(-4deg)', '1', 'blue']));
+    row.style.removeProperty('transform');
+    row.style.removeProperty('--kb-fold-shade');
+    p.removeAttribute('style');
+    picture.paint();
+    expect(both((c) => [c.style.length, c.querySelector('p')!.hasAttribute('style')])).toEqual(Array(2).fill([0, false]));
+  });
+
   test('take what comes, goes and moves, keep the elements that stay where they were, and go on following what came', () => {
     const picture = pictureOf(row, holder);
     const kept = both((c) => c.querySelector('p'));
