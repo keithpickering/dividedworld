@@ -39,14 +39,14 @@
   6,
   8
  ],
- "pictureFoil": 0.9560546875,
+ "pictureFoil": 0.95458984375,
  "id": "08-tune-it-out",
  "seed": "08-tune-it-out",
  "frames": 759,
  "fps": 60,
  "length": 12.65,
  "peak": 0.6248,
- "wall": 261.3,
+ "wall": 222.6,
  "stills": [
   {
    "n": 1,
@@ -177,7 +177,7 @@
    "t": 10.65
   },
   {
-   "label": "the set's picture of the post has the foil on it (96% of it colored)",
+   "label": "the set's picture of the post has the foil on it (95% of it colored)",
    "ok": true,
    "t": 10.65
   },
