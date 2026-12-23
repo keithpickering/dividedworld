@@ -101,7 +101,7 @@ function Reports({ page }: { readonly page: ReportsPage }) {
             : 'No admin reply-to address is set (Settings.conduct.adminAddress). Mail will wait until it is.'}
         </Pane>
       )}
-      <LateNote job="kayfabb-mail" lead={({ ran }) => `Mail is late: the job that sends it ${ran}.`} tail="Nothing is lost, and it catches up as soon as the job runs again." />
+      <LateNote job="kayfabb-mail" lead={({ ran }) => `Mail is late: the job that sends it ${ran}.`} />
       <CalmRegion as="section" className="kb-queue-group" aria-labelledby="reports-open">
         <Count id="reports-open" head={openHead} title="Open reports" count={shown.reports.length} more={shown.moreReports} />
         {shown.reports.length === 0 && <p className="kb-queue-note">No open reports.</p>}
