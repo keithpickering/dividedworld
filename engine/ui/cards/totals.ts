@@ -5,30 +5,45 @@
 import { useKayfa } from '../context.tsx';
 import { usePlayer } from '../player.tsx';
 import type { Id } from '../data/api.ts';
-import { blindPlaysOf, totalsWithheld, useAt } from './plays.ts';
-import type { CardPlay } from './types.ts';
+import { blindPlaysOf, rewindTotalsVeils, totalsWithheld, useAt, usePlays, type Plays } from './plays.ts';
+import { useDrawnRewind } from './standing.ts';
+import { drawnNow, usePostLanding } from './useLanding.ts';
 
 export interface Totals {
-  /** The latest end among the blind plays in force, or null where none stands. */
+  /** When the totals come back to everyone: the latest end among the blind plays, those in force and those the post's rewind shows again. Null where none stands, and where the rewind shows one and has no end. */
   readonly blindUntil: string | null;
   readonly isAuthor: boolean;
   /** The reader cast one of the blind plays. */
   readonly caster: boolean;
-  /** A blind play stands and the reader is its author's player or a caster: the totals came for them alone. */
+  /** A blind play stands and the reader is its author's player or a caster: the totals are shown to them alone. */
   readonly sees: boolean;
   /** The totals are withheld from this reader. */
   readonly withheld: boolean;
+  /** No blind play is in force: the post's rewind alone hides the totals, and only on the screen. */
+  readonly rewindOnly: boolean;
 }
 
-/** `here` is the post's plays that are drawn now (`usePlays(...).plays` without those still landing, `drawnNow`), `author` the post's author (its stand-in's owner under a veil), both as the caller already holds them. Redraws when a blind play's end passes. */
-export function useTotalsWithheld(here: readonly CardPlay[], author: Id | null): Totals {
+/**
+ * `author` is the post's author (its stand-in's owner under a veil), as the caller already holds them. The blind plays are those in force now on the post as it is, which no rewind lifts, and those of the
+ * picture the post is drawn under (`useDrawnRewind`), which last as long as the rewind. Redraws when a blind play's end passes.
+ */
+export function useTotalsWithheld(plays: Plays, post: Id, author: Id | null): Totals {
   const { instance } = useKayfa();
   const { characters } = usePlayer();
+  const all = usePlays(plays, post).plays;
+  const { withheld: notYet } = usePostLanding(plays, post);
+  /* A play still landing has changed nothing yet. */
+  const here = drawnNow(all, notYet);
+  const rewound = useDrawnRewind(plays, post);
   const now = useAt(here.filter((p) => p.ends !== undefined).map((p) => Date.parse(p.ends!)));
-  const blind = blindPlaysOf(here, instance.cards, now);
-  const blindUntil = blind.length === 0 ? null : blind.reduce((latest, b) => (Date.parse(b.ends) > Date.parse(latest) ? b.ends : latest), blind[0]!.ends);
+  const inForce = blindPlaysOf(here, instance.cards, now);
+  const until = rewound === null ? undefined : all.find((p) => p.id === rewound.rewind.play)?.ends;
+  const shownAgain = rewound === null ? [] : rewindTotalsVeils(rewound, instance.cards).map((p) => ({ play: p.id, caster: p.caster, ends: until }));
+  const blind = [...inForce, ...shownAgain];
+  const ends = blind.map((b) => b.ends);
+  const blindUntil = ends.length === 0 || ends.includes(undefined) ? null : (ends as readonly string[]).reduce((latest, e) => (Date.parse(e) > Date.parse(latest) ? e : latest));
   /* Who the reader is to the card is their own screen's fact, from their own characters. */
   const isAuthor = author !== null && characters.some((c) => c.id === author);
   const caster = blind.some((b) => b.caster !== null && characters.some((c) => c.id === b.caster));
-  return { blindUntil, isAuthor, caster, sees: blindUntil !== null && (isAuthor || caster), withheld: totalsWithheld(blind, isAuthor, caster) };
+  return { blindUntil, isAuthor, caster, sees: blind.length > 0 && (isAuthor || caster), withheld: totalsWithheld(blind, isAuthor, caster), rewindOnly: inForce.length === 0 && shownAgain.length > 0 };
 }

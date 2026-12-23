@@ -33,7 +33,8 @@ import { useLooseReactions } from '../thread/loose.ts';
 import { useLensStore } from '../cards/Lens.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
 import { MomentView, useShownMoment } from '../cards/Moment.tsx';
-import { createPlays, effectCards, holdsEffects, homeOf, keepingKeys, markedPlays, playOf, readEffects, readRewinds, rewindCards, shownPlays, usePlays, useRewound, type Plays } from '../cards/plays.ts';
+import { createPlays, effectCards, holdsEffects, homeOf, keepingKeys, markedPlays, playOf, readEffects, readRewinds, rewindCards, rewindStandIn, shownPlays, usePlays, useRewound, type Plays } from '../cards/plays.ts';
+import { useDrawnRewind } from '../cards/standing.ts';
 import type { CardPlay, CardView } from '../cards/types.ts';
 import { useKayfa } from '../context.tsx';
 import { PLAY_FROM, type Act, type Character, type Id, type OriginPlace, type PageOrigin, type ThreadSummary } from '../data/api.ts';
@@ -247,8 +248,13 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
    */
   const cardPlay = useMemo(() => (act?.kind === 'card' ? playOf(act) : null), [act]);
   const target = from.at;
-  const { nameOf, faceOf, characterOf } = useCast(from.cast, [act?.character ?? null, ...played.map((p) => p.caster), ...(cardPlay ? [cardPlay.caster, ...(cardPlay.reach === 'character' && cardPlay.on ? [cardPlay.on] : [])] : [])]);
+  /* Under a rewind with an author veil in its picture the box signs the post with the stand-in, as its thread does (thread/byline.ts): read with the cast, and "A character" until it is in, never the author. */
+  const drawnRewind = useDrawnRewind(plays, originId);
+  const standIn = drawnRewind === null ? null : rewindStandIn(drawnRewind, instance.cards);
+  const { nameOf, faceOf, characterOf } = useCast(from.cast, [act?.character ?? null, standIn, ...played.map((p) => p.caster), ...(cardPlay ? [cardPlay.caster, ...(cardPlay.reach === 'character' && cardPlay.on ? [cardPlay.on] : [])] : [])]);
   const history = useHistory(originId);
+  /* Who the box's post is signed by. */
+  const signed = standIn ?? act?.character ?? null;
   /* A thread spun from a poll or a public ballot draws the poll of the post it is on, as it stands now: the page carried it (`from.polls`), and the box's store keeps it current. */
   const pollPost = from.polls[0]?.post ?? (act?.kind === 'poll' ? act.targetActId : null);
   /* A play in the box is spun from in a form of the box's own, under it: the box's post is in another thread. */
@@ -330,7 +336,7 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
 
   const body = () => {
     if (!act) return <p className="kb-notice kb-small">The Act this thread was spun from is not there.</p>;
-    const name = nameOf(act.character);
+    const name = nameOf(signed);
     switch (act.kind) {
       case 'update': {
         /* The developer persona's update: its headline, words and What changed list as the Updates page shows them, under a link back to that page (the thread it was posted in is one the board never lists). */
@@ -400,11 +406,11 @@ export function Origin({ summary }: { readonly summary: ThreadSummary }) {
       const version = kept ? kept.version : null;
       return <Byline who={<CharacterLink id={cardPlay.on} character={characterOf(cardPlay.on)} name={nameOf(cardPlay.on)} />} at={version ? version.editedAt ?? version.createdAt : null} />;
     }
-    if (act.kind === 'update' || isPostLike(act.kind)) return <Byline who={<b>{nameOf(act.character)}</b>} at={act.createdAt} />;
+    if (act.kind === 'update' || isPostLike(act.kind)) return <Byline who={<b>{nameOf(signed)}</b>} at={act.createdAt} />;
     return null;
   })();
   /* The fold's bar names the byline's person and the post's number. */
-  const barName = act === null ? 'A character' : act.kind === 'card' && cardPlay?.on ? nameOf(cardPlay.on) : nameOf(act.character);
+  const barName = act === null ? 'A character' : act.kind === 'card' && cardPlay?.on ? nameOf(cardPlay.on) : nameOf(signed);
   const barSeq = (momentKey !== null ? kept?.version.seq : act?.seq) ?? 0;
   /* The area keeps a post's room where it shows a post's words, live or as a moment, so an effect on a short post has room to play (spin.css). */
   const roomy = act !== null && content !== null && (act.kind === 'card' || isPostLike(act.kind));

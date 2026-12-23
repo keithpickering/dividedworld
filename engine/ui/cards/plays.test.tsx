@@ -12,7 +12,7 @@ import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlay
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { drivesOfPlays } from './drives.ts';
 import { effectsOf, landing } from './land.ts';
-import { readRewinds, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
+import { readRewinds, rewindStandIn, rewindTotalsVeils, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
 import { act, renderHook } from '@testing-library/react';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { testInstance } from '../test-world.tsx';
@@ -1708,5 +1708,24 @@ describe('a rewind with a picture, in the store', () => {
     expect(ids(got(plays).unseen)).toEqual([between.id]);
     expect(got(plays).past.size).toBe(0);
     expect(got(plays).picture).toBeNull();
+  });
+});
+
+describe('the veils of a rewound post\'s picture', () => {
+  const rules = [{ key: 'mask', veil: 'author' as const }, { key: 'blind', veil: 'totals' as const }, { key: 'paper' }];
+  const held = (id: string, card: string): CardPlay => ({ id, card, caster: 'c2', playedAt: '2026-11-01T00:00:00Z', layer: 1, message: '', config: {}, post: 'p1' });
+  const rewound = (past: readonly string[], shown = [held('m', 'mask'), held('b', 'blind'), held('p', 'paper')]) =>
+    ({ rewind: { standIn: 's1' }, shown, past: new Set(past) }) as unknown as Parameters<typeof rewindStandIn>[0];
+
+  test('the stand-in signs only while the picture still holds an author veil', () => {
+    expect(rewindStandIn(rewound(['m', 'p']), rules)).toBe('s1');
+    expect(rewindStandIn(rewound(['b', 'p']), rules)).toBeNull();
+    /* Shown, and no part of the picture: a veil played after the rewind. */
+    expect(rewindStandIn(rewound([]), rules)).toBeNull();
+  });
+
+  test('the totals veils are the picture\'s alone', () => {
+    expect(rewindTotalsVeils(rewound(['m', 'b', 'p']), rules).map((p) => p.id)).toEqual(['b']);
+    expect(rewindTotalsVeils(rewound(['m', 'p']), rules)).toEqual([]);
   });
 });
