@@ -155,16 +155,17 @@
   {
     "id": "07-whodunnit",
     "card": "whodunnit",
+    "world": "snapshot",
     "look": "house",
     "mode": "light",
     "play": false,
-    "seat": "snuckles",
+    "seat": "wholesome",
     "examples": [
       "stand-in"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000039",
         "real": true
       }
     ],
@@ -173,6 +174,7 @@
   {
     "id": "08-tune-it-out",
     "card": "tune-it-out",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "accountant",
@@ -183,7 +185,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-00000000000a",
         "real": true
       }
     ],
@@ -192,6 +194,7 @@
   {
     "id": "09-laugh-track",
     "card": "laugh-track",
+    "world": "snapshot",
     "look": "fan-site",
     "play": true,
     "seat": "tweener",
@@ -200,21 +203,27 @@
       "cheer",
       "boo"
     ],
+    "looks": {
+      "boo": {
+        "look": "hot-rod"
+      }
+    },
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000025",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-000000000028",
         "real": true
       }
     ],
-    "beats": "Cues picked; the pointer finds them for a laugh, a cheer and a boo"
+    "beats": "Cues picked; the pointer finds them for a cheer, a laugh and a boo"
   },
   {
     "id": "10-below-the-fold",
     "card": "below-the-fold",
+    "world": "snapshot",
     "look": "blue-steel",
     "play": false,
     "seat": "wholesome",
@@ -225,7 +234,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-00000000002c",
         "real": true
       }
     ],
@@ -234,6 +243,7 @@
   {
     "id": "11-hot-box",
     "card": "hot-box",
+    "world": "snapshot",
     "look": "midnight",
     "play": true,
     "seat": "roboto",
@@ -243,7 +253,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-000000000020",
         "real": true
       }
     ],
@@ -252,16 +262,17 @@
   {
     "id": "12-blind-study",
     "card": "blind-study",
+    "world": "snapshot",
     "look": "house",
     "mode": "dark",
     "play": false,
-    "seat": "snuckles",
+    "seat": "accountant",
     "examples": [
       "totals-withheld"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000001d",
         "real": true
       }
     ],
