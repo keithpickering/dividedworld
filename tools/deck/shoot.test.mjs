@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { openDeck } from './stage.mjs';
 import { thrownObject } from './thrown.mjs';
-import { checkNote, checkTake, clearTake, findSegment, loadTake, missingModules, PROOF } from './shoot.mjs';
+import { checkNote, checkTake, clearTake, findSegment, loadTake, missingModules, PROOF, stageOf } from './shoot.mjs';
 
 const SHEET = [{ id: '01-whoops', card: 'whoops' }, { id: '02-kick-me', card: 'kick-me' }, { id: 'pile-up', cards: ['graffiti'], alternates: [] }, { id: 'end' }];
 /** The message of what `fn` throws, or null. @param {() => unknown} fn */
@@ -100,4 +100,17 @@ test("a take's `chance` seeds the screens' own dice: openDeck puts it on the sta
   await assert.rejects(openDeck({ look: 'x', seed: 's', open }));
   assert.equal(new URL(urls[0]).searchParams.get('seed'), 'tune-it-out-278277');
   assert.equal(new URL(urls[1]).searchParams.has('seed'), false, 'no chance, no seed: the build keeps its own');
+});
+
+test("an entry on the snapshot opens the stage there, under the module's own `stage`; its `looks` are not part of the address", () => {
+  const entry = { id: '01-x', look: 'house', mode: 'dark', seat: 'accountant', world: 'snapshot', looks: { one: { look: 'midnight' } } };
+  assert.deepEqual(stageOf(entry, {}), { look: 'house', mode: 'dark', as: 'accountant', world: 'snapshot' });
+  assert.deepEqual(stageOf(entry, { stage: { as: 'author:Johnny' } }), { look: 'house', mode: 'dark', as: 'author:Johnny', world: 'snapshot' });
+  assert.equal('world' in stageOf({ id: '02-y', look: 'hot-rod', seat: 'roboto' }, {}), false, 'an entry on the sample says no world');
+});
+
+test('a world that is not the snapshot is refused, naming the segment and the word', () => {
+  for (const [entry, mod] of [[{ id: '01-x', look: 'house', world: 'sample' }, {}], [{ id: '01-x', look: 'house' }, { stage: { world: 'snapshot2' } }]]) {
+    assert.match(thrown(() => stageOf(entry, mod)), /01-x.*"(sample|snapshot2)"/);
+  }
 });
