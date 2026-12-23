@@ -102,7 +102,7 @@ export interface LogData {
   readonly turns: readonly TurnAnnounced[];
   /** When the next settlement is (ISO), which a log with no line yet says its first will be; null where none is scheduled or the read failed. */
   readonly nextSettlement: string | null;
-  /** The end of the newest settled window the page knows of (`lastSettledAt`, public), read no later than the log beside it. Absent or null: none is known. */
+  /** The end of the newest settled window the page knows of (boot's `lastSettledAt`, public): read before the log, or beside it on a first load. Absent or null: none is known. */
   readonly lastSettled?: string | null;
   /** The Acts the lines name, and the posts the card plays among them landed on. */
   readonly acts: ReadonlyMap<Id, Act>;

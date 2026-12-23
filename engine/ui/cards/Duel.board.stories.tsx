@@ -2,18 +2,17 @@
  * A duel's mark and Lens (docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 10), one story for each state: `BeforeTheWindow`, `DuringTheWindow` and `AfterTheWindow`
  * open from the target's postbit, and `FromTheCaster` is the same duel opened from the postbit of the one who played it. Two characters each have a post in the thread, so
  * the mark shows on both. After the window the mark is gone, as any timed card on a character is, so that story opens nothing; `AtRest` opens nothing either.
- * The card is the instance's own duel, found by its rules and never by name. The story has a world of its own, on a fake it seeds, under the providers the preview gives.
+ * The card is the instance's own duel, named by its key. The story has a world of its own, on a fake it seeds, under the providers the preview gives.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
-import type { CardRules } from '../../rules/cards.ts';
-import type { Instance } from '../../rules/types.ts';
 import { KayfaProvider, useKayfa, type Kayfa } from '../context.tsx';
 import { createFake } from '../data/fake.ts';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { PlayerProvider } from '../player.tsx';
 import { RouterProvider } from '../router.tsx';
+import { cardOf } from '../story.tsx';
 import { storyWork, useStoryMove } from '../story-moves.ts';
 
 type Scene = 'before' | 'during' | 'after';
@@ -23,19 +22,15 @@ type Opener = 'target' | 'caster' | 'none';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** The instance's duel card. */
-function duelOf(instance: Pick<Instance, 'cards'>): CardRules {
-  const card = instance.cards.find((c) => c.duel !== undefined);
-  if (card === undefined) throw new Error('the instance has no duel card for the story to play');
-  return card;
-}
+/** The card the story plays: a duel. */
+const CARD = 'loser-leaves-town';
 
 interface World { readonly kayfa: Kayfa; readonly path: string }
 
 /** Seeds the duel where the scene reads it: the fake's clock runs `shift` behind while the cast is made, and is the real one from then on. */
 async function seeded(base: Kayfa, scene: Scene): Promise<World> {
   const { instance } = base;
-  const { key } = duelOf(instance);
+  const { key } = cardOf(instance.cards, CARD);
   let shift = scene === 'before' ? 0 : scene === 'during' ? -2 * HOUR : -2 * DAY;
   const fake = createFake({ instance, settings: base.settings, now: () => Date.now() + shift });
   const caster = fake.seed.account('caster');
