@@ -133,7 +133,7 @@ export async function take(deck) {
   deck.assert(`a second present was left on the post (${left})`, left === 'ok');
   await landed(deck, HAPPY, { label: 'present-for-you' });
   await deck.run(0.7);
-  await deck.check('the second box sits on the post as the first did', `Boolean(${boxOn(theirs)}) && ${boxOn(theirs)}.getBoundingClientRect().height > 80`);
+  await deck.check('the second box sits on the post', `Boolean(${boxOn(theirs)}) && ${boxOn(theirs)}.getBoundingClientRect().height > 80`);
   deck.still('the second box on the post');
   await to(await middle(boxOn(theirs)), 0.6);
   await click();
@@ -167,7 +167,7 @@ export async function take(deck) {
   deck.assert(`the ink covers the words (${(100 * ruined.under).toFixed(0)}% of them under it)`, ruined.under > 0.85);
   deck.still('the splat: the post is ruined');
   await endTake(deck, 1.0);
-  deck.still('end: the ink runs');
+  deck.still('end: the splat stays');
 }
 
 export async function after(deck, { wav }) {
@@ -176,5 +176,5 @@ export async function after(deck, { wav }) {
   const unwrap = wav.rms(at, at + 2), before = wav.rms(at - 0.5, at);
   deck.assert(`the unwrap is heard (RMS ${unwrap.toFixed(4)} over the 2 s from the press, ${before.toFixed(4)} just before it)`, unwrap > 0.002 && unwrap > 2 * before);
   const splat = wav.rms(deck.note.splatAt, deck.note.splatAt + 1);
-  deck.assert(`the splat is heard (RMS ${splat.toFixed(4)} over the 1 s from its hit)`, splat > 0.002);
+  deck.assert(`the 1 s from the splat's hit is not silent (RMS ${splat.toFixed(4)})`, splat > 0.002);
 }
