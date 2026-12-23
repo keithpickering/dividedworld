@@ -197,6 +197,10 @@ rest as secrets, under **Edge Functions > Secrets** or with the CLI:
   should have one.
 - `SYSTEM_COMPLETIONS_MODEL`: the model name the server expects in a request. llama.cpp ignores it; vLLM needs the name
   it serves. Leave it unset for llama.cpp.
+- `DOOR_IP_SECRET`: optional. The key the sign-in door hashes an IP with, so no raw IP is ever stored
+  (`supabase/functions/account/core.ts`). Unset, the key derives from the service's secret key; set, the IP keys stay
+  stable when the service key rotates. Changing the key in use resets the hourly per-IP counts and the sign-in network
+  keys.
 
 #### The old voice's server
 
