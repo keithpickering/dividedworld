@@ -12,9 +12,7 @@ const threadOf = (post: string) => world.threads.findIndex((t) => t.pages.some((
 for (const id of ['19-you-were-saying', '20-heads-will-roll', '21-jimmy-wails', '22-graffiti', '23-its-curtains', '24-stick-around']) {
   test(`${id}: it opens on the thread that holds its posts`, async () => {
     const mod = await import(new URL(`./segments/${id}.mjs`, import.meta.url).href) as { stage: { view: string }; posts: string[] };
-    /* A post the take writes itself (`saying-own-1`) is in no snapshot. */
-    const real = mod.posts.filter((p) => /^[0-9a-f]{8}-/.test(p));
-    assert.ok(real.length > 0, 'it films a post of the snapshot');
-    for (const post of real) assert.equal(mod.stage.view, `thread:${threadOf(post)}`, `the post ${post}`);
+    assert.ok(mod.posts.length > 0, 'it films a post');
+    for (const post of mod.posts) assert.equal(mod.stage.view, `thread:${threadOf(post)}`, `the post ${post}`);
   });
 }

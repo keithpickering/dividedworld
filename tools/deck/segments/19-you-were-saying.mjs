@@ -130,7 +130,7 @@ export async function take(deck) {
   await frame(deck);
   /* The camera's arrow steps aside while a button is down (for cards that draw a tool in the hand); here the hand is what holds, so it stays drawn. */
   await cam.evaluate(`void (document.getElementById('kb-hype-pointer').style.opacity = '1')`);
-  await filmUntil(deck, 'the hold erases from the end', `(${typed(own.seq, 0)} ?? '').length < ${TAILS.own.length}`, 2);
+  await filmUntil(deck, 'the hold erases from the end', `((t) => t !== null && t.length < ${TAILS.own.length} && ${JSON.stringify(TAILS.own)}.startsWith(t))(${typed(own.seq, 0)})`, 2);
   await run(deck, 1.1);
   const LEFT = `(${typed(own.seq, 0)} ?? '').length`;
   for (const [i, to] of CUTS_TO.entries()) {

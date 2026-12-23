@@ -130,9 +130,10 @@ export async function take(deck) {
     if (slip === null) break;
     deck.assert(`haul ${h + 1} filled the bar to ${level.toFixed(0)}% and did not free the reader`, !free && level >= to);
     const top = level;
-    for (let i = 0; i < 4 * deck.fps && level > slip; i++) { await frame(); level = (await read()).bar; }
+    let held = true;
+    for (let i = 0; i < 4 * deck.fps && held && level > slip; i++) { await frame(); const s = await read(); held = !s.gone; level = s.bar; }
     slips.push(top - level);
-    deck.assert(`the bar slipped back between hauls (${top.toFixed(0)}% to ${level.toFixed(0)}%)`, level <= slip);
+    deck.assert(`the bar slipped back between hauls (${top.toFixed(0)}% to ${level.toFixed(0)}%), the reader still held`, held && level <= slip);
     if (h === 1) deck.still('the bar has slipped back');
   }
   deck.note.slips = slips.map((n) => Number(n.toFixed(1)));
