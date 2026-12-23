@@ -77,7 +77,9 @@ export async function realWorld(posts: readonly RealThread[]): Promise<DeckSnaps
 
   fake.signInAs(fake.seed.account('deck-real-reader'));
   const shot = await snapshot(fake, { threads, effectCards: instance.cards.map((c) => c.key) });
-  return { ...shot, at: AT };
+  /* The ids get a sequence of their own (the variant nibble a000): the sample's come from the same counter, and a run-sheet entry that forgot its `world` would name another post there. */
+  const own = JSON.parse(JSON.stringify(shot).replaceAll('00000000-0000-4000-8000-', '00000000-0000-4000-a000-')) as DeckSnapshot;
+  return { ...own, at: AT };
 }
 
 /** The file's text, laid out as world.sample.json is. */

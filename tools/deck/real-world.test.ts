@@ -78,3 +78,10 @@ test('--list names each post by its thread\'s key and number, with its Act id an
   const first = shot.threads[0]!.pages[0]!.acts[0]!;
   assert.ok(lines[0]!.startsWith(`no-more-fangames#1  ${first.id}  Hotel Mario: Every day I hear da same thing.`), lines[0]);
 });
+
+test('no id of world.json is one of the sample\'s, so a run-sheet entry that forgets its `world` names no post rather than another', () => {
+  const idsOf = (name: string) => new Set<string>(JSON.parse(read(name)).threads.flatMap((t: any) => [t.id, ...Object.keys(t.profiles), ...t.pages.flatMap((p: any) => p.acts.map((a: any) => a.id))]));
+  const real = idsOf('world.json');
+  assert.ok(real.size > 36);
+  assert.deepEqual([...idsOf('world.sample.json')].filter((id) => real.has(id)), []);
+});
