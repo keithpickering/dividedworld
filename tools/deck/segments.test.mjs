@@ -4,11 +4,10 @@
  * takes appends their ids to SEGMENTS.
  */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { alternateFor, redShare, tagOf, wallPath } from './segments/pile-up.mjs';
+import { alternateFor, onPage, redOf, tagOf, wallPath } from './segments/pile-up.mjs';
 import { readSheet, segmentFile } from './shoot.mjs';
 
 const SEGMENTS = [
@@ -73,18 +72,20 @@ test('pile-up: the wall\'s hand goes along each line from whichever end is neare
   assert.deepEqual(wallPath([a], { x: 11, y: 0 }), [a[1], a[0]]);
 });
 
-test('pile-up: redShare reads how much of a frame\'s rectangle is the curtain\'s red, at any scale of the frame', () => {
-  /* A 320×180 JPEG, twice a 160×90 page: its left half black, its right half the curtain's red. */
-  const made = spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0xC81E1E:s=160x180,format=rgb24', '-f', 'lavfi', '-i', 'color=c=black:s=160x180',
-    '-filter_complex', '[1][0]hstack=2', '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1'], { maxBuffer: 1 << 24 });
-  assert.equal(made.status, 0, String(made.stderr));
-  const css = { width: 160, height: 90 };
-  assert.ok(redShare(made.stdout, { x: 0, y: 0, w: 80, h: 90 }, css) < 0.02, 'the black half is no curtain');
-  assert.ok(redShare(made.stdout, { x: 80, y: 0, w: 80, h: 90 }, css) > 0.98, 'the red half is all curtain');
-  const half = redShare(made.stdout, { x: 40, y: 10, w: 80, h: 70 }, css);
-  assert.ok(Math.abs(half - 0.5) < 0.05, `a rectangle across both is half curtain (${half})`);
-  assert.throws(() => redShare(made.stdout, { x: 200, y: 0, w: 10, h: 10 }, css), /not on the 160×90 page/);
+/** An rgb24 buffer of `n` pixels of one color. @param {number} n @param {number[]} rgb */
+const pixels = (n, [r, g, b]) => Uint8Array.from({ length: n * 3 }, (_, i) => [r, g, b][i % 3]);
+const RED = [0xc8, 0x1e, 0x1e];
+
+test('pile-up: redOf counts the share of pixels that are the curtain\'s red', () => {
+  assert.equal(redOf(pixels(40, RED)), 1, 'all red is all curtain');
+  assert.equal(redOf(pixels(40, [0, 0, 0])), 0, 'black is no curtain');
+  assert.equal(redOf(Uint8Array.from([...pixels(20, RED), ...pixels(20, [0, 0, 0])])), 0.5, 'half and half is half curtain');
   /* Magenta has the curtain's red and as much blue: it is Graffiti's paint or a look's, not the curtain. */
-  const pink = spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0xD020D0:s=40x40', '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1'], { maxBuffer: 1 << 24 });
-  assert.ok(redShare(pink.stdout, { x: 0, y: 0, w: 40, h: 40 }, { width: 40, height: 40 }) < 0.02, 'magenta is no curtain');
+  assert.equal(redOf(pixels(40, [0xd0, 0x20, 0xd0])), 0, 'magenta is no curtain');
+});
+
+test('pile-up: onPage clamps a rectangle to the page, and refuses one off it', () => {
+  const css = { width: 160, height: 90 };
+  assert.deepEqual(onPage({ x: -5.2, y: 10.4, w: 80, h: 200 }, css), { x: 0, y: 10, w: 80, h: 80 });
+  assert.throws(() => onPage({ x: 200, y: 0, w: 10, h: 10 }, css), /not on the 160×90 page/);
 });

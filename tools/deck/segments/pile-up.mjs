@@ -1,16 +1,23 @@
 /**
  * The pile-up (docs/plans/2026-12-21-effects-deck-plan.md, Task 15, and its owner's answers of 2026-12-22, which take Hot Box out of the
- * design's eight, and of the owner's watch of the take, which took Steel Chair out, since its hit replayed after every later card, and landed Below
- * the Fold last): the run sheet's seven cards landed on one post, one after another, each with its landing, capped off by slamming it shut, and a
- * reader clearing every layer that has a way out. Post 2 of the first thread, a reader's seat (no `as`), starting in the house theme light. The
- * sheet's entry names no post, so the take says it by its number in the thread. No label.
+ * design's eight; of the owner's first watch of the take, which took Steel Chair out, since its hit replayed after every later card, and landed Below
+ * the Fold last; and of their second: "Pileup: autocorrect is also not too visible with where it occurs on the stack. Let's go Fab -> Autocorrect ->
+ * Graffiti -> whoops. Also, switching between themes as different users doing casts works, but switching between themes for the cleanup doesn't make
+ * as much sense. Seems the cleanup should be all one theme"): the run sheet's seven cards landed on one post, one after another, each with its
+ * landing, capped off by slamming it shut, and a reader clearing every layer that has a way out. The post is Hotel Mario's, opening a thread the take
+ * writes before the film (`THREAD`), with Snuckles's answer under it; a reader's seat (no `as`). The sheet's entry names no post. No label.
  *
- * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and four
- * scribbles around it, `tagOf`), Whoops! (in a purple the wall has no line in), Feelin' Fab, Autocorrect, It's Curtains, Tune It Out, Below the Fold. Each is
- * asserted on the page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in
- * the words, the wall and the ink in `surface` (the ink over the wall), then the row's layers in `rowOrder` (the curtain, then the set), and last
- * the fold, which slams the row shut into its bar, outside every layer (segments/10-below-the-fold.mjs). The bar holds for a beat. Should the engine
- * refuse Tune It Out, the sheet's alternate, AdFlock, is landed and cleared in its place (its pop-ups after the curtain) and `note.alternates` says so.
+ * The landings, in the order of the sheet's `cards`: Feelin' Fab, Autocorrect (`CORRECTION`, held on the foil for a beat, `STRIP_HOLD`, before
+ * anything covers it), Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and four scribbles around it, `tagOf`, the
+ * first line of words left clear), Whoops! (in a purple the wall has no line in), It's Curtains, Tune It Out, Below the Fold. Each is asserted on the
+ * page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall
+ * and the ink in `surface` (the ink over the wall), then the row's layers in `rowOrder` (the curtain, then the set), and last the fold, which slams the
+ * row shut into its bar, outside every layer (segments/10-below-the-fold.mjs). The bar holds for a beat. Should the engine refuse Tune It Out, the
+ * sheet's alternate, AdFlock, is landed and cleared in its place (its pop-ups after the curtain) and `note.alternates` says so.
+ *
+ * Each cast is seen by another player in their own look: the take cuts to the next of the sheet's seven looks (in their order of first appearance)
+ * before each card is played, cast 1 in the first and cast 7 in the seventh (`note.looks`). The clean-up is one reader in one look, house dark
+ * (`CLEANUP`), put on before the fold is pressed open and worn to the end (`note.cleanup`). No clear changes the look.
  *
  * Tune It Out's wrong channels in this film are the owner's own cartoons alone (`HOTEL_MARIO`): the reader's deal comes from the screens' own dice,
  * and `stage.chance` seeds them with one whose deal is those (the game's pool is not changed). The take asserts it of the deal the set kept, and of
@@ -18,12 +25,9 @@
  *
  * The six clears, outermost first: Below the Fold's bar (pressed open), Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press,
  * Whoops!'s scrub, Graffiti's scrub (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then
- * Autocorrect's peek. Feelin' Fab gives a reader no way out, so it stays. The two scrubs are a quick hand's: over the splat wide and fast, warming up
- * and then tiring (`SCRUB`); over the wall going back along the marks as they were sprayed, the scribbles first and the M last (`WALL_HAND`). The note
- * records each scrub's length (`note.scrubs`).
- *
- * The seven looks are the sheet's, in its order of first appearance: the take starts in the first, and puts on one more on the frame each of the six
- * layers clears. No landing changes the look.
+ * Autocorrect's peek. Feelin' Fab gives a reader no way out, so it is left shining at the end. The two scrubs are a quick hand's: over the splat wide
+ * and fast, warming up and then tiring (`SCRUB`); over the wall going back along the marks as they were sprayed, the scribbles first and the M last
+ * (`WALL_HAND`). The note records each scrub's length (`note.scrubs`).
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -36,12 +40,12 @@ const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/
 /** The sheet's looks, in its segments' order of first appearance. */
 const LOOKS = /** @type {[string, string?][]} */ ([...new Map(SHEET.filter((e) => e.look).map((e) => [`${e.look} ${e.mode ?? ''}`, e.mode ? [e.look, e.mode] : [e.look]])).values()]);
 /**
- * `chance` seeds the screens' dice, from which Tune It Out deals the reader's channels: the first of `pile-up-0` to `pile-up-15` whose deal is the
- * owner's cartoons alone (`HOTEL_MARIO`), found by running the take to the deal under each; `pile-up-4` deals border-3, island-1 and island-2. The
+ * `chance` seeds the screens' dice, from which Tune It Out deals the reader's channels: one whose deal is the owner's cartoons alone (`HOTEL_MARIO`),
+ * found by running the take to the deal under each of `pile-up-0` onward; `pile-up-17` deals island-2, border-2 and island-1. The
  * deal also depends on how many dice the page threw before the set mounted, so a change to anything landed before it can change the deal: the take
  * asserts it, and a seed is then chosen again the same way.
  */
-export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pile-up-4' };
+export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pile-up-17' };
 /** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
 export const posts = [];
 /**
@@ -58,7 +62,19 @@ export const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4]
  */
 export const WALL_HAND = { ...SCRUB, energies: [[0, 1.6], [0.08, 2.2], [0.2, 2.6], [0.6, 2.4], [0.8, 2.0]], tempo: 1, row: 620, stroke: 8 };
 export const WALL_SECONDS = 12;
-const SEQ = 2;
+/**
+ * The pile-up's thread, the owner's choice of canvas: Hotel Mario opens it, and that opening post is where every card lands; Snuckles answers under it.
+ * The take writes it on the fake before the film, each poster wearing the Front Door's own pictures (instances/divided-world/ui/front-door.ts), so it
+ * can move to a shared world of real posts later without a reshoot, the words, names and pictures being the same. Each poster has posted once before,
+ * in a thread of its own days earlier, so neither post here is a first post that makes an entrance (no debut band over either).
+ */
+export const THREAD = {
+  title: 'Finally, no more fangames!',
+  opening: { name: 'Hotel Mario', body: "Every day I hear da same thing. Fangame dis, fangame dat. I'm sick of it! When are we gonna play some REAL games, quality licensed stuff, like Hotel Mario?! Everyone fuggetsabout Hotel Mario! I'm done with it. I'm gonna write a lettah" },
+  reply: { seat: 'snuckles', name: 'Snuckles', body: "You can't think of [b]any[/b] reason why someone might appreciate fangames?" },
+};
+/** The opening post's number in its thread. */
+const SEQ = 1;
 /**
  * The owner's cartoons, the only wrong channels this film's set shows (instances/divided-world/ui/tune-it-out/clips/clips.json): the reader's deal comes
  * from the screens' own dice, which `stage.chance` seeds, and the seed is one whose deal is these alone. The game's pool is not changed.
@@ -68,6 +84,16 @@ const HOTEL_MARIO = ['border-1', 'border-2', 'border-3', 'island-1', 'island-2']
 const isOurs = (src) => HOTEL_MARIO.some((k) => src.split('/').at(-1).startsWith(`${k}-`) || src.split('/').at(-1).startsWith(`${k}.`));
 /** The order the take clears the layers in, outermost first: AdFlock, standing in for Tune It Out, is cleared after the curtain. @param {boolean} flocked */
 const CLEARS = (flocked) => (flocked ? ['below-the-fold', 'its-curtains', 'adflock', 'whoops', 'graffiti', 'autocorrect'] : ['below-the-fold', 'tune-it-out', 'its-curtains', 'whoops', 'graffiti', 'autocorrect']);
+/**
+ * Autocorrect's correction, the post's phrase and the tape's words over it: one place to change it when the post does. The card matches whole words
+ * in any case and tapes every occurrence (cards/autocorrect/match.ts), so "Fangame dis, fangame dat" reads "spaghetti dis, spaghetti dat": the tape
+ * shows its words as written, so the first is lowercase too. "fangames" further on is another word, and keeps its own.
+ */
+const CORRECTION = { phrase: 'fangame', replacement: 'spaghetti' };
+/** How long the strip is held on the foil, seconds, before the wall lands. */
+const STRIP_HOLD = 1.3;
+/** The clean-up's one look: a single reader, from the fold's reopening to the end. */
+const CLEANUP = /** @type {[string, string]} */ (['house', 'dark']);
 /** Whoops!'s ink: a purple the wall has no line in, so the two are told apart as the ink comes off. */
 const INK = '#8a3ffc';
 const POST = `document.getElementById('post-${SEQ}')`;
@@ -78,18 +104,35 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * How much of a rectangle of a filmed frame is the curtain's red: the share of its pixels whose red is strong and well over their green and blue. A
  * frame is the camera's JPEG at any scale; `rect` is in the page's CSS pixels and `css` the page's size, so the frame is first scaled to that. It is
- * what says Tune It Out's picture of the post shows the curtain under the set, as the curtain itself does once the set is gone.
+ * what says Tune It Out's picture of the post shows the curtain under the set, as the curtain itself does once the set is gone. The decode is
+ * ffmpeg's; what it reads is `onPage` and `redOf`, which are tested without it (a build runner has no ffmpeg).
  * @param {Buffer} jpeg @param {{ x: number, y: number, w: number, h: number }} rect @param {{ width: number, height: number }} css
  */
 export function redShare(jpeg, rect, css) {
-  const r = { x: Math.max(0, Math.round(rect.x)), y: Math.max(0, Math.round(rect.y)) };
-  r.w = Math.min(css.width - r.x, Math.round(rect.w)); r.h = Math.min(css.height - r.y, Math.round(rect.h));
-  if (r.w <= 0 || r.h <= 0) throw new Error(`redShare: the rectangle ${JSON.stringify(rect)} is not on the ${css.width}×${css.height} page`);
+  const r = onPage(rect, css);
   const out = spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'image2pipe', '-i', 'pipe:0', '-vf', `scale=${css.width}:${css.height},crop=${r.w}:${r.h}:${r.x}:${r.y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { input: jpeg, maxBuffer: 64 * 1024 * 1024 });
   if (out.status !== 0 || out.stdout.length !== r.w * r.h * 3) throw new Error(`redShare: ffmpeg could not read the frame (${out.stderr?.toString().trim() || `${out.stdout.length} bytes`})`);
+  return redOf(out.stdout);
+}
+
+/**
+ * A rectangle of the page in whole CSS pixels, clamped to the page; it throws when nothing of it is on the page.
+ * @param {{ x: number, y: number, w: number, h: number }} rect @param {{ width: number, height: number }} css
+ */
+export function onPage(rect, css) {
+  const x = Math.max(0, Math.round(rect.x)), y = Math.max(0, Math.round(rect.y));
+  const r = { x, y, w: Math.min(css.width - x, Math.round(rect.w)), h: Math.min(css.height - y, Math.round(rect.h)) };
+  if (r.w <= 0 || r.h <= 0) throw new Error(`redShare: the rectangle ${JSON.stringify(rect)} is not on the ${css.width}×${css.height} page`);
+  return r;
+}
+
+/** The share of an rgb24 buffer's pixels that are the curtain's red: red strong, and well over both green and blue (magenta is not). @param {Uint8Array} rgb */
+export function redOf(rgb) {
+  const n = Math.floor(rgb.length / 3);
+  if (n === 0) return 0;
   let red = 0;
-  for (let i = 0; i < out.stdout.length; i += 3) { const [R, G, B] = [out.stdout[i], out.stdout[i + 1], out.stdout[i + 2]]; if (R >= 110 && R >= 1.8 * G && R >= 1.8 * B) red++; }
-  return red / (r.w * r.h);
+  for (let i = 0; i < n * 3; i += 3) { const [R, G, B] = [rgb[i], rgb[i + 1], rgb[i + 2]]; if (R >= 110 && R >= 1.8 * G && R >= 1.8 * B) red++; }
+  return red / n;
 }
 
 /**
@@ -114,8 +157,8 @@ export function tagOf(em, stencils = STENCILS) {
     points: s.points.map(([u, v]) => [r2((x - 0.5) * em.w + (u - 0.5) * size), r2((y - 0.5) * em.h + (v - 0.5) * size)]),
   }));
   const scribbles = [
-    /* A quick back-and-forth scrawl, shading up on the left: each pass a different length, leaning down to the right. */
-    { can: 'cyan', cap: 'stock', points: [[-30.2, -8.9], [-27.7, -9.3], [-24.1, -9.9], [-21.4, -10.3], [-19.9, -10.3], [-19.1, -10.0], [-19.6, -9.6], [-22.1, -8.8], [-25.9, -7.9], [-28.7, -7.1], [-30.0, -6.6], [-30.3, -6.3], [-29.3, -6.2], [-26.1, -6.6], [-21.5, -7.4], [-18.1, -7.8], [-16.6, -7.7], [-16.3, -7.4], [-17.2, -6.9], [-20.0, -6.1], [-23.9, -5.2], [-26.9, -4.4], [-28.2, -3.9], [-28.4, -3.6], [-27.8, -3.5], [-25.8, -3.9], [-22.9, -4.6], [-20.3, -4.9], [-18.4, -4.5], [-16.9, -3.7], [-15.8, -3.1]] },
+    /* A quick back-and-forth scrawl, shading on the left under the first line of words, which it leaves clear: each pass a different length, leaning down to the right. */
+    { can: 'cyan', cap: 'stock', points: [[-30.2, -5.9], [-27.7, -6.3], [-24.1, -6.9], [-21.4, -7.3], [-19.9, -7.3], [-19.1, -7.0], [-19.6, -6.6], [-22.1, -5.8], [-25.9, -4.9], [-28.7, -4.1], [-30.0, -3.6], [-30.3, -3.3], [-29.3, -3.2], [-26.1, -3.6], [-21.5, -4.4], [-18.1, -4.8], [-16.6, -4.7], [-16.3, -4.4], [-17.2, -3.9], [-20.0, -3.1], [-23.9, -2.2], [-26.9, -1.4], [-28.2, -0.9], [-28.4, -0.6], [-27.8, -0.5], [-25.8, -0.9], [-22.9, -1.6], [-20.3, -1.9], [-18.4, -1.5], [-16.9, -0.7], [-15.8, -0.1]] },
     /* A lopsided tangle: from under the M's right leg, a loose loop, a tighter one leaning the other way, and a tail flicked up. */
     { can: 'lime', cap: 'stock', points: [[3.2, 9.4], [3.8, 9.4], [4.5, 9.4], [5.5, 9.3], [6.5, 9.3], [7.5, 9.2], [8.5, 9.0], [9.5, 8.8], [10.4, 8.5], [11.5, 8.0], [12.5, 7.5], [13.5, 7.0], [14.4, 6.4], [15.2, 5.8], [15.8, 5.2], [16.3, 4.6], [16.6, 3.9], [16.9, 3.2], [17.0, 2.5], [17.1, 1.9], [17.0, 1.3], [16.9, 0.8], [16.6, 0.4], [16.1, 0.0], [15.6, -0.3], [14.9, -0.5], [14.2, -0.6], [13.6, -0.7], [13.1, -0.6], [12.6, -0.4], [12.1, 0.0], [11.6, 0.6], [11.1, 1.1], [10.7, 1.8], [10.5, 2.4], [10.4, 2.9], [10.5, 3.4], [10.8, 4.0], [11.2, 4.6], [11.7, 5.2], [12.3, 5.7], [12.9, 6.1], [13.6, 6.4], [14.4, 6.6], [15.2, 6.7], [16.2, 6.7], [17.2, 6.6], [18.2, 6.5], [19.1, 6.2], [19.8, 5.9], [20.4, 5.5], [21.0, 4.9], [21.5, 4.2], [21.9, 3.4], [22.3, 2.7], [22.6, 2.0], [22.7, 1.4], [22.7, 0.9], [22.6, 0.4], [22.4, -0.1], [22.1, -0.6], [21.7, -0.9], [21.4, -1.2], [21.1, -1.3], [20.8, -1.2], [20.4, -1.0], [19.9, -0.7], [19.5, -0.3], [19.2, 0.1], [19.0, 0.5], [18.9, 0.9], [19.0, 1.3], [19.2, 1.8], [19.6, 2.3], [20.0, 2.8], [20.5, 3.3], [21.0, 3.6], [21.6, 3.8], [22.2, 3.8], [23.0, 3.8], [23.8, 3.6], [24.7, 3.3], [25.5, 3.0], [26.2, 2.6], [26.8, 2.2], [27.3, 1.7], [27.7, 1.0], [28.1, 0.2], [28.4, -0.6], [28.6, -1.3], [28.8, -2.0], [29.0, -2.4]] },
     /* A short fat slash, a little bowed, high on the right. */
@@ -215,7 +258,7 @@ export function wallPath(lines, from) {
  * (a wall's lines), and for the last specks of a splat, it goes after the nearest paint. A hand given a `path` goes along it first. It lifts and presses again
  * every few seconds, as a hand does (a stroke is counted when it ends). The pointer starts at `from`; `reach(to, seconds)` glides it, and `p` is
  * where it ends. `seconds` is how long this scrub is expected to take: the hand's energy rises and falls over that length. `gone` is asked after
- * every filmed frame, so the take's look changes on the frame the layer clears.
+ * every filmed frame, so the scrub ends on the frame the layer clears.
  */
 export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false, with: SC = SCRUB }) {
   const { cam } = deck;
@@ -290,33 +333,46 @@ export async function take(deck) {
   deck.note.looks = [];
   deck.note.order = { landed: [], cleared: [] };
 
-  /* A look put on in place, as the stage's `look` sets the player's own preference. The page draws it with a frame, so it is asked for on the frame a layer clears and the next filmed frames wear it. */
+  /* Whether the page wears a look: the stage's `look` sets the player's own preference, and the page draws it with a frame. */
   const worn = (/** @type {[string, string?]} */ [key, mode]) => `(() => {
     const root = document.documentElement, link = document.querySelector('link#kb-theme');
     return root.getAttribute('data-kb-theme') === ${JSON.stringify(key)}${mode ? ` && root.getAttribute('data-kb-mode') === ${JSON.stringify(mode)}` : ''}
       && Boolean(link?.sheet) && link.sheet.href.endsWith(link.getAttribute('href'));
   })()`;
   const putOn = (/** @type {[string, string?]} */ [key, mode]) => ev(`(() => { void window.__kbDeck.look(${JSON.stringify(key)}${mode ? `, ${JSON.stringify(mode)}` : ''}); })()`);
-  let look = 0;
-  /* The change under way: put on once, then looked for on each filmed frame that follows, whatever the hand does meanwhile. */
-  let due = /** @type {{ to: [string, string?], card: string, frames: number } | null} */ (null);
-  const changeLook = async (card) => {
-    due = { to: LOOKS[++look], card, frames: 0 };
-    await putOn(due.to);
+  /* A look put on in place, then filmed until the page wears it: a cut to another player's screen. */
+  const wear = async (/** @type {[string, string?]} */ to, label) => {
+    await putOn(to);
+    let ok = false, frames = 0;
+    while (!ok && frames < 6) { await deck.frame(); frames++; ok = await ev(worn(to)); }
+    deck.assert(`${label}: the look is ${to.join(' ')} within ${frames} frame(s)`, ok);
   };
-  const seeLook = async () => {
-    if (!due) return;
-    const { to, card } = due, frames = ++due.frames, ok = await ev(worn(to)), name = to.join(' ');
-    if (!ok && frames < 6) return;
-    due = null;
-    deck.assert(`${card} has cleared, and the look is ${name} within ${frames} frame(s) of it`, ok);
-    deck.note.order.cleared.push(card);
-    deck.note.looks.push({ look: name, cleared: card, t: Number(deck.t.toFixed(3)) });
-  };
-  const nextLook = async (cleared) => {
-    await changeLook(cleared);
-    while (due) { await deck.frame(); await seeLook(); }
-  };
+  /** A layer a reader has cleared, in the order cleared. */
+  const cleared = (card) => { deck.note.order.cleared.push(card); deck.note.clearedFrom ??= Number(deck.t.toFixed(3)); say(`${card} cleared`); };
+
+  /* ---- the thread, written before the film ----------------------------------------------------------------------------------------------------- */
+  const written = await ev(`(() => {
+    const d = window.__kbDeck, seed = d.fake.seed, now = d.fake.clock.now(), DAY = 86400000, MIN = 60000;
+    const t = ${JSON.stringify(THREAD)};
+    const face = (name) => { const f = d.faces[name]; if (!f || !f.square) throw new Error('the Front Door has no picture of ' + name); return f; };
+    const mario = seed.character(seed.account('deck-pile-up-hotel-mario', { seasoned: true }), t.opening.name, 'jabroni', { at: now - 30 * DAY });
+    seed.avatar(mario, face(t.opening.name));
+    const snuckles = d.seats[t.reply.seat].character;
+    seed.avatar(snuckles, face(t.reply.name));
+    /* Each poster's first post, days before, in a thread of its own: neither post of the pile-up's thread is an entrance. */
+    const earlier = seed.thread('general', mario, 'Hotel Mario', 'Hello.', { at: now - 9 * DAY });
+    seed.post(earlier.thread, snuckles, 'Hello.', { at: now - 9 * DAY + 5 * MIN });
+    const made = seed.thread('general', mario, t.title, t.opening.body, { at: now - 50 * MIN });
+    seed.post(made.thread, snuckles, t.reply.body, { at: now - 20 * MIN });
+    d.show('thread:' + made.thread);
+    return { thread: made.thread, post: made.act };
+  })()`);
+  for (let i = 0; i < 500 && !(await ev(`document.getElementById('post-${SEQ + 1}') !== null`)); i++) await sleep(20);
+  deck.assert(`the thread is "${THREAD.title}", Hotel Mario's post the first and Snuckles's under it`, await ev(`(() => {
+    const words = (seq) => document.getElementById('post-' + seq)?.textContent ?? '';
+    return document.body.textContent.includes(${JSON.stringify(THREAD.title)}) && words(${SEQ}).includes('fuggetsabout') && words(${SEQ + 1}).includes('appreciate fangames');
+  })()`));
+  deck.assert('no debut band is drawn in the thread', !(await ev(`document.querySelector('[data-kb-debut]') !== null`)));
 
   await ev(READINGS);
   /* Every look's sheet and pictures are fetched once before the film, so a change in the film is not a load. */
@@ -341,7 +397,6 @@ export async function take(deck) {
     for (let i = 0; i < seconds * F && !v; i++) { await deck.frame(); v = await ev(expr); }
     return v;
   };
-  deck.note.looks.push({ look: LOOKS[0].join(' '), cleared: null, t: 0 });
   await deck.run(0.5);
   deck.still('the post, before the first card');
 
@@ -352,18 +407,17 @@ export async function take(deck) {
   const ROW_HIDDEN = `${ARTICLE}.querySelector('[data-kb-post-row]')?.hidden === true`;
   const band = (sel) => `(${POST}.querySelector(${JSON.stringify(sel)})?.closest('div[data-kb-band]')?.getAttribute('data-kb-band') ?? null)`;
   const z = (sel) => `Number(${POST}.querySelector(${JSON.stringify(sel)})?.closest('[data-kb-row-layer]')?.style.zIndex ?? NaN)`;
-  /* No landing changes the look: the looks change on the clears alone. */
   const land = async (wanted, spec, settle = 0.5) => {
     let card = wanted, id;
     deck.assert(`no landing is under way before ${card} is played`, !(await ev(LANDING)));
     deck.assert(`the post is not folded shut before ${card} is played`, !(await ev(SHUT_FOLD)));
-    try { id = await deck.play({ card, seq: SEQ, ...spec }); } catch (e) {
+    try { id = await deck.play({ card, post: written.post, ...spec }); } catch (e) {
       const alt = alternateFor(deck.entry, wanted, e);
       if (!alt) throw e;
       say(`${wanted} was refused; ${alt.card} is landed in its place`);
       deck.note.alternates.push(alt);
       card = alt.card;
-      id = await deck.play({ card, seq: SEQ, seat: spec.seat });
+      id = await deck.play({ card, post: written.post, seat: spec.seat });
     }
     deck.assert(`${card}'s landing is drawn`, await until(LANDING, 3));
     deck.assert(`${card}'s landing is over`, await until(`!(${LANDING})`, 8));
@@ -401,8 +455,12 @@ export async function take(deck) {
       await layer("Feelin' Fab's foil", '.dw-fab-foil', 'ground');
     },
     autocorrect: async () => {
-      await land('autocorrect', { seat: 'accountant', config: { phrase: 'B flat', replacement: 'in tune' } });
+      await land('autocorrect', { seat: 'accountant', config: CORRECTION });
       deck.assert('the tape is in the line with the words, in no band', (await ev(`${POST}.querySelector('.dw-ac-piece') !== null`)) && (await ev(band('.dw-ac-piece'))) === null);
+      deck.assert(`the tape is on the screen, its words "${CORRECTION.replacement}" in frame`, await ev(`(() => { const r = ${POST}.querySelector('.dw-ac-piece').getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; })()`));
+      /* A beat for the strip on the foil, before the wall goes up over the post. */
+      await deck.run(STRIP_HOLD);
+      deck.still('the strip on the foil');
     },
     'its-curtains': async () => {
       zs = await ev(`['ground', 'surface'].map((b) => Number(getComputedStyle(${POST}.querySelector('div[data-kb-band="' + b + '"]')).zIndex))`);
@@ -431,8 +489,11 @@ export async function take(deck) {
       deck.assert('Below the Fold has slammed the post shut into its bar, the row hidden under it', await until(`${SHUT_FOLD} && ${ROW_HIDDEN}`, 4));
     },
   };
-  for (const card of deck.entry.cards) {
+  /* Each cast is seen by another player, in their own look: the take cuts to the next of the sheet's looks before each card is played. */
+  for (const [i, card] of deck.entry.cards.entries()) {
     if (!Object.hasOwn(LANDINGS, card)) throw new Error(`the take has no landing for the sheet's card "${card}"`);
+    if (i > 0) await wear(LOOKS[i], `${card} is cast on another player's screen`);
+    deck.note.looks.push({ look: LOOKS[i].join(' '), cast: card, t: Number(deck.t.toFixed(3)) });
     await LANDINGS[card]();
   }
   /* The bar holds for a beat: the pile, slammed shut. */
@@ -448,10 +509,15 @@ export async function take(deck) {
     await cam.release();
   };
 
+  /* ---- the clean-up: one reader, in one look, from the fold's reopening to the end -------------------------------------------------------------------- */
+  await wear(CLEANUP, 'the reader starts the clean-up');
+  deck.note.cleanup = { look: CLEANUP.join(' '), t: Number(deck.t.toFixed(3)) };
+  await deck.run(0.4);
+
   /* ---- Below the Fold: its bar, outside every layer, reopened ----------------------------------------------------------------------------------------- */
   await tap(`${ARTICLE}.querySelector('.kb-fold-toggle')`, 0.9);
   deck.assert('the post has unfolded', await until(`!(${SHUT_FOLD}) && !(${ROW_HIDDEN})`, 3));
-  await nextLook('below-the-fold');
+  cleared('below-the-fold');
   await deck.run(1.2);
   deck.still(flocked ? 'unfolded: the pile under it' : 'unfolded: the set over the row');
 
@@ -502,7 +568,7 @@ export async function take(deck) {
     deck.note.set.dealt = after?.deal ?? null;
     deck.assert(`no station was dealt another clip while it was tuned (${after?.deal?.join(', ')})`, after === null || ours(after.deal));
     deck.assert('the set has tuned in and gone', await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`));
-    await nextLook('tune-it-out');
+    cleared('tune-it-out');
     deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
     await deck.run(1.0);
     /* The reveal has no jump: what the set showed of the post as it held on the station, inside its glass, is the curtain the reader then sees there. */
@@ -524,7 +590,7 @@ export async function take(deck) {
     await deck.run(0.1);
     await cam.release();
     deck.assert('the curtain has opened', await until(`${POST}.querySelector('.kb-row-cover') === null`, 8));
-    await nextLook('its-curtains');
+    cleared('its-curtains');
     await deck.run(1.0);
     deck.still('the curtain open: the pile under it');
   }
@@ -548,7 +614,7 @@ export async function take(deck) {
       await deck.run(0.25);
     }
     deck.assert('every pop-up is closed', (await ev(ADS)) === 0);
-    await nextLook('adflock');
+    cleared('adflock');
     await deck.run(1.0);
   }
 
@@ -565,7 +631,7 @@ export async function take(deck) {
   let began = deck.t;
   deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, 14, true));
   deck.note.scrubs = { whoops: Number((deck.t - began).toFixed(2)) };
-  await nextLook('whoops');
+  cleared('whoops');
   await deck.run(0.8);
   deck.still('the ink scrubbed off: the wall under it');
 
@@ -581,7 +647,7 @@ export async function take(deck) {
   deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: sprayed, length: lengthOf(sprayed) }));
   deck.note.scrubs.graffiti = Number((deck.t - began).toFixed(2));
   deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
-  await nextLook('graffiti');
+  cleared('graffiti');
   await deck.run(0.8);
 
   /* ---- Autocorrect: a peek ---------------------------------------------------------------------------------------------------------------------------- */
@@ -592,19 +658,17 @@ export async function take(deck) {
   await reach({ x: hit.x + hit.w - 4, y: hit.y }, 0.8);
   await cam.press();
   const pull = glide(p, { x: hit.x - 12, y: hit.y + 4 }, 1.4, { seed: 51, settle: false });
-  let lifted = 0, looked = false;
+  let lifted = 0;
   for (let i = 0; i < 1.4 * F; i++) {
     p = pull.at((i + 1) / F);
     await cam.move(p.x, p.y);
     await deck.frame();
-    await seeLook();
     lifted = await ev(LIFT);
-    /* Put on while the hand is still pulling: the frames that wear it are the pull's own. */
-    if (!looked && lifted >= 0.6) { await changeLook('autocorrect'); looked = true; }
   }
-  for (let i = 0; i < F; i++) { await deck.frame(); await seeLook(); }
+  await deck.run(1);
   lifted = await ev(LIFT);
-  deck.assert(`the tape is peeked: ${Math.round(lifted * 100)}% of the piece is lifted`, looked && lifted >= 0.6);
+  deck.assert(`the tape is peeked: ${Math.round(lifted * 100)}% of the piece is lifted`, lifted >= 0.6);
+  cleared('autocorrect');
   deck.still('the tape peeked: the words under it');
   await cam.release();
   await deck.run(1.0);
@@ -618,6 +682,8 @@ export async function take(deck) {
   deck.assert('the foil, which a reader cannot clear, is still on the post', await ev(`${POST}.querySelector('.dw-fab-foil') !== null`));
   deck.assert(`the post is open: its bar says so and its row is shown`, !(await ev(SHUT_FOLD)) && !(await ev(ROW_HIDDEN)));
   deck.assert(`the cards were cleared in the order a reader meets them (${deck.note.order.cleared.join(', ')})`, deck.note.order.cleared.join(' ') === CLEARS(flocked).join(' '));
-  deck.assert(`all seven looks were worn (${deck.note.looks.map((l) => l.look).join(', ')})`, LOOKS.length === 7 && look === LOOKS.length - 1);
+  deck.assert(`each of the seven casts was seen in the next of the sheet's seven looks (${deck.note.looks.map((l) => `${l.cast}: ${l.look}`).join(', ')})`,
+    LOOKS.length === 7 && deck.note.looks.length === 7 && deck.note.looks.every((l, i) => l.look === LOOKS[i].join(' ')));
+  deck.assert(`the clean-up was all in one look, ${CLEANUP.join(' ')}, from before the fold was opened to the end`, deck.note.cleanup.t < deck.note.clearedFrom && (await ev(worn(CLEANUP))));
   deck.still('the end: what a reader cannot clear');
 }
