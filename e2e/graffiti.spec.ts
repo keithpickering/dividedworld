@@ -834,6 +834,65 @@ test.describe('a crafted frame, wide', () => {
   });
 });
 
+/*
+ * A drawing that arrives is sprayed on (docs/plans/2026-12-23-graffiti-spray-on-design.md), with motion on, so the canvas is read as it goes. The can's sound takes as long as the drawing
+ * does; here the canvas is what is read.
+ */
+test.describe('a drawing that arrives', () => {
+  test.use({ viewport: { width: 1280, height: 1100 }, reducedMotion: 'no-preference' });
+
+  test('another player\'s drawing is part way on, then whole, and a scrub of it holds', async ({ page }) => {
+    await world(page, SMALL);
+    await openThread(page);
+    await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => inked(page, SOLID)).toBeGreaterThan(100);
+    const before = await inked(page, SOLID);
+    /* The canvas is read every frame from here on: a poll from outside could miss a drawing that is on in under a second. */
+    await page.evaluate(([n, min]) => {
+      const w = globalThis as E2eWindow & { __kbFrames?: { on: boolean; solid: number }[] };
+      w.__kbFrames = [];
+      const read = () => {
+        const root = document.querySelector<HTMLElement>(`#post-${n} .kb-graffiti`)!;
+        const c = document.querySelector<HTMLCanvasElement>(`#post-${n} .kb-graffiti-ink`)!;
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let solid = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i]! > min!) solid++;
+        w.__kbFrames!.push({ on: root.dataset.kbSpraying !== undefined, solid });
+        if (w.__kbFrames!.length < 600) requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    }, [POST, SOLID] as const);
+    await page.evaluate(async (box) => {
+      const w = globalThis as E2eWindow;
+      const fake = w.__kbFake, v = w.__kbDemo;
+      const rows = [0.25, 0.6].map((y) => ({ can: 'cyan', cap: 'fat', points: [[(0.1 - 0.5) * box.w, (y - 0.5) * box.h], [(0.9 - 0.5) * box.w, (y - 0.5) * box.h]] }));
+      fake.signInAs(v.other);
+      const drawing = fake.draw(await w.__kbWall!, v.characters.spritey, { box, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: rows }] });
+      fake.signInAs(v.me);
+      const drawn = await drawing;
+      if (!drawn.ok) throw new Error(drawn.error);
+    }, BOX);
+    const root = post(page).locator('.kb-graffiti');
+    await expect(root).toHaveAttribute('data-kb-spraying', /./u);
+    await expect(post(page).page().locator('[data-kb-spray-can]')).toBeVisible();
+    await expect(root).not.toHaveAttribute('data-kb-spraying');
+    await expect(page.locator('[data-kb-spray-can]')).toHaveCount(0);
+    const whole = await inked(page, SOLID);
+    const frames = await page.evaluate(() => (globalThis as E2eWindow & { __kbFrames?: { on: boolean; solid: number }[] }).__kbFrames!);
+    const going = frames.filter((f) => f.on).map((f) => f.solid);
+    expect(going.some((s) => s > before * 1.05 && s < whole * 0.9), `part way on: ${before} before, ${whole} whole, ${going.join(' ')}`).toBe(true);
+    /* It only ever goes on: never whole before it starts, never losing paint. */
+    const all = frames.map((f) => f.solid);
+    expect(all.filter((s, i) => i > 0 && s < all[i - 1]! - 20)).toEqual([]);
+    /* A scrub of it holds: the paint stays thinned. */
+    await hold(page, 'Hold to scrub', 6000);
+    await expect.poll(() => inked(page, SOLID)).toBeLessThan(whole * 0.9);
+    const scrubbed = await inked(page, SOLID);
+    await page.waitForTimeout(2000);
+    expect(await inked(page, SOLID)).toBeLessThanOrEqual(scrubbed);
+  });
+});
+
 test('while settlement is late, whose note makes the HUD taller, a small phone at 200% text still has room for the drawing tools and a part of the page', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.addInitScript(() => {

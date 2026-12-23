@@ -571,7 +571,7 @@ test('what a core reads of QC-1000 says the character and the person playing it,
 test('the staff board\'s titles and the Roster Report\'s words are the owner\'s, as the plan writes them (Task 8)', () => {
   assert.deepEqual(system.threadTitles, {
     renameBoard: '{board} is now {name}', nameSuccessor: 'On the matter of succession', setRule: 'New rule in {board}', conferGroup: 'Welcome to {groupName}',
-    pullSlot: 'Machine notice: a card is pulled', repriceSlot: 'Machine notice: new prices', flashSale: 'Flash sale!', createBoard: 'New board: {name}',
+    pullSlot: 'Machine notice: {slotName} is pulled', repriceSlot: 'Machine notice: {slotName} has a new price', flashSale: 'Flash sale: {slotName}!', createBoard: 'New board: {name}',
     moveThread: 'A thread moves to {board}', mergeBoard: '{board} is closing', awardTrophy: '{trophyName} goes to {characterName}',
   });
   assert.equal(system.handoverThreadTitle, '{boss} takes the chair');

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CAN_SHEET, CAN_UPRIGHT } from './can-sheet.ts';
+import { CAN_SHEET, CAN_UPRIGHT, canPosition, poseAt } from './can-sheet.ts';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 /** tools/webp-wasm.mjs has no types, and this file is checked by tsconfig.json, which reads no .mjs: its one call, typed here. */
@@ -110,4 +110,12 @@ test('sheetFaults goes red on a wrong size, a colored mask, a far tip and a heav
     over.data[(((row * PX + Math.floor(CAN_SHEET.tip.y * PX) + 6) * side) + col * PX + Math.floor(CAN_SHEET.tip.x * PX)) * 4 + 3] = 255;
   }
   assert.equal(sheetFaults(blank(), over, 0).filter((f) => f.includes('nozzle')).length, CAN_SHEET.n * CAN_SHEET.n);
+});
+
+test('the pose is the nearest cell to the point\'s place in the post, held to the sheet', () => {
+  assert.equal(poseAt(0, 0), 0);
+  assert.equal(poseAt(1, 1), CAN_SHEET.n * CAN_SHEET.n - 1);
+  assert.equal(poseAt(0.5, 1), CAN_UPRIGHT.row * CAN_SHEET.n + CAN_UPRIGHT.col);
+  assert.equal(poseAt(-3, 4), poseAt(0, 1));
+  assert.equal(canPosition(CAN_UPRIGHT.row * CAN_SHEET.n + CAN_UPRIGHT.col), '50% 100%');
 });
