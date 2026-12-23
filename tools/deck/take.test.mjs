@@ -313,7 +313,7 @@ function lookingDeck(entry) {
 const LOOKS = { id: '05-x', look: 'house', mode: 'light', examples: ['one', 'two', 'three'], looks: { one: { look: 'midnight' }, two: { look: 'house', mode: 'dark' } } };
 
 test("lookAs puts the example's own look on the page, and returns once the theme's sheet is in", async () => {
-  for (const [example, want] of [['one', ['midnight', undefined]], ['two', ['house', 'dark']], ['three', ['house', 'light']]]) {
+  for (const [example, want] of /** @type {[string, (string | undefined)[]][]} */ ([['one', ['midnight', undefined]], ['two', ['house', 'dark']], ['three', ['house', 'light']]])) {
     const { deck, asked, applied } = lookingDeck(LOOKS);
     await lookAs(deck, example);
     assert.deepEqual(asked, [want], `${example}: what was asked of the page`);
