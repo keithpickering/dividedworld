@@ -162,6 +162,8 @@ function Staged() {
 
   /* The look goes on the page as the app puts a player's on, and its sheet is moved to the end of the head (the hype stage says why). */
   const [dressed, setDressed] = useState(0);
+  /* Counts the changes of seat alone: a change of look is no reason to take the HUD back to the seat's character. */
+  const [seated, setSeated] = useState(0);
   /* The look and seat as they stand now: a change of seat puts the same look on the next account, and `seat` is read through a getter. */
   const lookNow = useRef<{ key: string; mode: string | null }>({ key: LOOK, mode: MODE });
   const seatNow = useRef<string | null>(SEAT);
@@ -184,8 +186,8 @@ function Staged() {
     if (!made || seatNow.current === null) return;
     const seat = seatOf(made, seatNow.current);
     if (player.session.account === seat.account && player.loaded) player.setHudCharacter(seat.character);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the seat's change is `dressed`, and `setHudCharacter` changes with the account alone
-  }, [dressed, player.session.account, player.loaded]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the seat's change is `seated`, and `setHudCharacter` changes with the account alone
+  }, [seated, player.session.account, player.loaded]);
 
   useEffect(() => {
     if (!made || !ready) return;
@@ -200,6 +202,7 @@ function Staged() {
         for (const c of instance.cards) await api.closeCue(c.key);
         seatNow.current = key;
         setDressed((n) => n + 1);
+        setSeated((n) => n + 1);
         setShown((s) => ({ view: s.view, epoch: s.epoch + 1 }));
       },
       seatOf: (key) => seatOf(made!, key),

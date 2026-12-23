@@ -1,5 +1,5 @@
 /** `window.__kbDeck.seatAs` (tools/deck/take.mjs's `seatAs`): the seat changes in place, with the stage's look, and the view is drawn again. */
-import { cleanup, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { allowSoftwareMotion } from '../../../../engine/ui/glass/haze-motion.ts';
 import { hudKey } from '../../../../engine/ui/player.tsx';
@@ -97,6 +97,18 @@ describe('seatAs an author', () => {
     await playing(b);
   });
 
+  test('a mask swapped by hand on the HUD stays through a change of look', async () => {
+    const { deck } = await stage();
+    const [a, b] = Object.keys(deck.authors) as [string, string];
+    await deck.seatAs(`author:${a}`);
+    await playing(a);
+    fireEvent.change(document.querySelector('section[aria-label="Game HUD"] .kb-hud-swap select')!, { target: { value: deck.authors[b]!.character } });
+    await playing(b);
+    await deck.look('house', 'dark');
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-mode')).toBe('dark'));
+    await playing(b);
+  });
+
   test('`seatOf` gives a seat or an author its player and character', async () => {
     const { deck } = await stage();
     const [a] = Object.keys(deck.authors) as [string];
@@ -122,7 +134,7 @@ describe('seatAs an author', () => {
     const { deck } = await stage();
     const [a] = Object.keys(deck.authors) as [string];
     for (const key of ['author:Nobody', 'constructor', 'author:constructor', a]) {
-      await expect(deck.seatAs(key)).rejects.toThrow(new RegExp(`${key.replace('author:', 'author:')}[\\s\\S]*snuckles[\\s\\S]*author:${a}`));
+      await expect(deck.seatAs(key)).rejects.toThrow(new RegExp(`${key}[\\s\\S]*snuckles[\\s\\S]*author:${a}`));
     }
     expect(deck.seat).toBeNull();
   });
