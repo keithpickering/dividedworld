@@ -3575,6 +3575,13 @@ test('a vote begun between seasons is paid once to other players\' cards, whatev
   assert.deepEqual(skimmedOver([{ from: FROM - 5 * H, to: null }], reactions, DAYS), still);
 });
 
+test('a reaction at the instant the first window opens was settled by it', () => {
+  const reactions = [says('x', 'p', FROM), says('x', 'p', TO + 2 * H, 'heart')];
+  const still = skimmedOver(undefined, reactions, DAYS);
+  assert.deepEqual(still.map((w) => w.skim), [5, 0, 0]);
+  assert.deepEqual(skimmedOver([{ from: FROM - H, to: null }], reactions, DAYS), still);
+});
+
 test('a play is not charged for a vote begun between seasons that no window paid it for', () => {
   const reactions = [says('x', 'p', FROM - 10 * H, 'tea'), says('x', 'p', FROM + 2 * H)];
   const still = skimmedOver(undefined, reactions, DAYS);
