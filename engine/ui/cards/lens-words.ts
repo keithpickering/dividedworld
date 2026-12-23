@@ -171,6 +171,8 @@ export const pierceWords = (card: string, ward?: string): string => `Played on $
 export const cutWords = (card: string): string => `Ended the ${card} here early`;
 /** A cut play's row in the Lens: what ended it early, by the instance's card name. */
 export const cutByWords = (card: string): string => `Ended early by ${withArticle(card)}`;
+/** The Lens's line for a play that has ended and that a rewind shows again. `ended` is the end's date and time in the reader's zone. */
+export const shownAgainWords = (_ended: string): string => '';
 /** The heading of a kind whose every play was cut. */
 export const CUT_STATE = 'Ended early';
 
