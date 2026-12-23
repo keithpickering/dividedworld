@@ -4,8 +4,8 @@
  "frames": 613,
  "fps": 60,
  "length": 10.216666666666667,
- "peak": 0.6725,
- "wall": 103,
+ "peak": 0.671,
+ "wall": 172.3,
  "stills": [
   {
    "n": 1,
@@ -75,6 +75,16 @@
    "t": 5.717
   },
   {
+   "label": "nothing is in the air over the second post yet",
+   "ok": true,
+   "t": 5.717
+  },
+  {
+   "label": "it bursts again over the second post as the page reaches it",
+   "ok": true,
+   "t": 7.217
+  },
+  {
    "label": "the drawn pointer swept down with the page",
    "ok": true,
    "t": 7.217
@@ -85,7 +95,7 @@
    "t": 8.167
   },
   {
-   "label": "the take's sound is not silent (peak 0.673)",
+   "label": "the take's sound is not silent (peak 0.671)",
    "ok": true,
    "t": 10.217
   }
