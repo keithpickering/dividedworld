@@ -7,7 +7,7 @@
  * rows: the ledger's lines by their settlement's end, the wallet's events, the card ledger, the packs and the
  * plays on the player's posts and the texts cards wrote on them by when each happened, the effects' saves by when each was saved, the
  * player's face-down cards by when each sprang or ended, the player's caught plays by when each was played, the card plays an admin ended by when each was ended, and
- * the player's own infractions, bans, reports and appeals by when each was made.
+ * the player's own infractions, bans, reports and appeals by when each was made, and their decided duels by their settlement's end.
  * A staff move into a group (`groupMoves`) is paged by when it landed, with its end and its appeal's ruling on the same row: a recent end or ruling dated after its move shows
  * on the move's page, with its own time on its line, as an appeal's ruling does with `appeals`.
  * The shares are read whole for the settlements read. A source that came back full may hold more at
@@ -31,7 +31,7 @@
  * and even then it is that player's own rows at that instant, never more than their whole history.
  */
 import { lineKey } from '../../rules/settle.ts';
-import type { LogBallot, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
+import type { LogBallot, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogDuel, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
 
 /** The most rows a page reads from each source. */
 export const LOG_ROWS = 200;
@@ -84,6 +84,8 @@ export interface LogRead {
   readonly ended: readonly CardEnded[];
   readonly infractions: readonly LogInfraction[];
   readonly bans: readonly LogBan[];
+  /** The caller's characters' decided duels, newest settlement first (`my_duels`, 0513); a backend or an older payload that has none leaves it out. */
+  readonly duels?: readonly LogDuel[];
   /** The filings that landed on a character that took the fall for the caller's posts (`my_falls_taken`); a backend or an older payload that has none leaves it out. */
   readonly falls?: readonly LogFall[];
   readonly groupMoves: readonly LogGroupMove[];
@@ -126,6 +128,7 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     ...reached(read.ended, () => read.ended[read.ended.length - 1]!.at),
     ...reached(read.infractions, () => read.infractions[read.infractions.length - 1]!.at),
     ...reached(read.bans, () => read.bans[read.bans.length - 1]!.at),
+    ...reached(read.duels ?? [], () => read.duels![read.duels!.length - 1]!.endsAt),
     ...reached(read.falls ?? [], () => read.falls![read.falls!.length - 1]!.at),
     ...reached(read.groupMoves, () => read.groupMoves[read.groupMoves.length - 1]!.at),
     ...reached(read.reports, () => read.reports[read.reports.length - 1]!.at),
@@ -187,6 +190,7 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     ended: read.ended.filter((e) => keep(e.at)),
     infractions: read.infractions.filter((e) => keep(e.at)),
     bans: read.bans.filter((e) => keep(e.at)),
+    ...(read.duels === undefined ? {} : { duels: read.duels.filter((e) => keep(e.endsAt)) }),
     falls: (read.falls ?? []).filter((e) => keep(e.at)),
     groupMoves: read.groupMoves.filter((e) => keep(e.at)),
     reports: read.reports.filter((e) => keep(e.at)),
