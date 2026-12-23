@@ -31,8 +31,8 @@ const said = (ms: number) => refusalTime(new Date(ms).toISOString());
 const bannedWords = (ms: number) => `this character is banned until ${said(Math.ceil(ms / 60_000) * 60_000)}; the ban ends by itself then, and it holds only this character, not your other characters`;
 
 type Side = 'ash' | 'birch' | 'cedar';
-function world() {
-  const fake: Fake = createFake({ instance });
+function world(extra: (typeof testInstance.cards)[number][] = []) {
+  const fake: Fake = createFake({ instance: { ...instance, cards: [...instance.cards, ...extra] } });
   const account = { ash: fake.seed.account('ana'), birch: fake.seed.account('bo'), cedar: fake.seed.account('cy', { admin: true }) };
   const id = { ash: fake.seed.character(account.ash, 'Ash', 'face'), birch: fake.seed.character(account.birch, 'Birch', 'heel'), cedar: fake.seed.character(account.cedar, 'Cedar', 'face') };
   const { thread, act } = fake.seed.thread('general', id.ash, 'A duel', 'Ash posts.');
@@ -90,6 +90,23 @@ describe('the cast\'s refusals, in place_cast\'s words and order (0511)', () => 
     expect(await why(w.cast('ash', 'ash'))).toBe(bannedWords(ends));
     expect(await why(w.cast('ash', 'birch'))).toBe(bannedWords(ends));
     expect(await w.fake.myCards()).toContainEqual({ card: 'face-off', held: 3 });
+  });
+
+  test('the hand comes before every refusal of the landing: a caster with no copy casting on itself is told about the hand (play_card, then place_cast)', async () => {
+    const w = world();
+    w.fake.seed.cards(w.account.ash, { 'face-off': 0 });
+    expect(await why(w.cast('ash', 'ash'))).toBe('you hold no "face-off" card; the Vending Machine sells them');
+  });
+
+  test('the latest duel is the one read: after a rest and a second duel, a third cast is refused by the second\'s close', async () => {
+    const w = world();
+    must(await w.cast('ash', 'birch'));
+    w.decide({ ash: 100, birch: 250 });
+    const again = w.closes + 8 * DAY;
+    w.until(again);
+    w.fake.seed.nextSettlementAt(again + DAY);
+    must(await w.cast('ash', 'birch'));
+    expect(await why(w.cast('cedar', 'birch'))).toBe(`Birch is already in Face Off until ${said(again + 2 * DAY)}`);
   });
 
   test('itself comes before a ban on the target, which comes before the window, which comes before a side', async () => {
@@ -170,11 +187,60 @@ describe('the settlement', () => {
   test('an admin\'s end before the close leaves no row and no rest', async () => {
     const w = world();
     const play = must(await w.cast('ash', 'birch'));
+    w.settle(w.opens);
     w.until(w.opens + 1000);
     w.as('cedar');
     must(await w.fake.reverseCard(play.id));
+    w.settle(w.closes, { birch: 100 });
+    const log = await w.logOf('ash');
+    expect([log.bans, log.duels]).toEqual([[], undefined]);
     w.fake.seed.nextSettlementAt(w.fake.clock.now() + DAY);
     expect((await w.cast('ash', 'birch')).ok).toBe(true);
+  });
+
+  /* duel_plays' bounds (0513). */
+  test('two settlements inside one stated window decide the duel once, at the first', async () => {
+    const w = world();
+    must(await w.cast('ash', 'birch'));
+    w.settle(w.opens);
+    w.settle(w.opens + DAY / 2, { birch: 100 });
+    w.settle(w.closes, { birch: 100 });
+    const log = await w.logOf('ash');
+    expect([log.bans.length, log.duels?.length]).toEqual([1, 1]);
+  });
+
+  test('a duel whose window no settlement fell in is not decided late', async () => {
+    const w = world();
+    must(await w.cast('ash', 'birch'));
+    w.settle(w.closes + DAY, { birch: 100 });
+    w.settle(w.closes + 2 * DAY, { birch: 100 });
+    const log = await w.logOf('ash');
+    expect([log.bans, log.duels]).toEqual([[], undefined]);
+  });
+
+  test('an admin\'s end after the window\'s end does not stop the window deciding, even one settled late', async () => {
+    const w = world();
+    const play = must(await w.cast('ash', 'birch'));
+    w.settle(w.opens);
+    const mid = w.opens + DAY / 2;
+    w.until(mid + 1000);
+    w.as('cedar');
+    must(await w.fake.reverseCard(play.id));
+    w.fake.seed.settle({ at: mid, ledger: [{ character: w.id.birch, reason: 'face.cheered', amount: 100 }] });
+    expect((await w.logOf('ash')).bans).toHaveLength(1);
+  });
+
+  test('two decided duels are listed newest settlement first', async () => {
+    const w = world();
+    must(await w.cast('ash', 'birch'));
+    w.decide({ ash: 100, birch: 250 });
+    const again = w.closes + 8 * DAY;
+    w.until(again);
+    w.fake.seed.nextSettlementAt(again + DAY);
+    must(await w.cast('ash', 'birch'));
+    w.settle(again + DAY);
+    w.settle(again + 2 * DAY, { ash: 100, birch: 250 });
+    expect((await w.logOf('ash')).duels!.map((d) => d.endsAt)).toEqual([again + 2 * DAY, w.closes].map((t) => new Date(t).toISOString()));
   });
 
   test('the ban Act is play_ban\'s: days, season, the play and the match, and no infraction; it pokes its player', async () => {
@@ -264,6 +330,27 @@ describe('a ban of either kind', () => {
     const [row] = (await w.logOf('ash')).bans;
     expect(row).toMatchObject({ ban, infraction: expect.any(String) });
     expect(row).not.toHaveProperty('duel');
+  });
+});
+
+describe('every other refusal of a banned character says not_banned\'s words', () => {
+  test('a donation, an apology, a report, a take back, a card that carries a reply, and a discipline card', async () => {
+    const reply = card('back-talk', 'Back Talk', { reaches: ['post'], replies: true, lasts: undefined });
+    const fall = card('pratfall', 'Pratfall', { discipline: 'fall', playPrice: () => 0 });
+    const tumble = card('tumble', 'Tumble', { reaches: ['post'], discipline: 'fall', playPrice: () => 0, lasts: undefined });
+    const w = world([reply, fall, tumble]);
+    const ends = w.fake.clock.now() + DAY + 1;
+    w.barBan('ash', ends);
+    w.fake.seed.cards(w.account.ash, { 'back-talk': 1, pratfall: 1, tumble: 1 });
+    w.as('ash');
+    const words = bannedWords(ends);
+    expect(await why(w.fake.donate(w.id.ash, w.id.ash, 100))).toBe(words);
+    expect(await why(w.fake.apologize(w.post.ash, w.id.ash, 'T', 'Sorry.'))).toBe(words);
+    expect(await why(w.fake.fileReport(w.id.ash, w.post.birch, 'Rude.'))).toBe(words);
+    expect(await why(w.fake.takeBack(w.id.ash, w.post.ash))).toBe(words);
+    expect(await why(w.fake.playCard('back-talk', w.id.ash, w.post.birch, {}, '', 'post', undefined, undefined, { body: 'Words' }))).toBe(words);
+    expect(await why(w.fake.playCard('tumble', w.id.ash, w.post.birch, {}, ''))).toBe(words);
+    expect(await why(w.fake.playCard('pratfall', w.id.ash, w.id.birch, {}, '', 'character', w.post.birch))).toBe(words);
   });
 });
 

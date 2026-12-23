@@ -151,7 +151,7 @@ const exchangeWorld = (cases: readonly { readonly title: string; readonly make: 
   const asker = fake.seed.character(me, 'Pipewrench', instance.classes[0]!.key);
   const other = fake.seed.character(fake.seed.account('story-other'), 'Spritey', (instance.classes[1] ?? instance.classes[0]!).key);
   /* The player's other character spins each exchange: a ban appeal's case leaves its asker banned, who can spin nothing. */
-  const spinner = fake.seed.character(me, 'Lakitu', instance.classes[0]!.key);
+  const spinner = fake.seed.character(me, 'Doorstop', instance.classes[0]!.key);
   const mod = fake.seed.staff('story-mod', 'Kassie', 'mod');
   const t = fake.seed.thread(GENERAL(instance), other, TITLE, 'A post someone reported.');
   fake.signInAs(me);

@@ -3415,8 +3415,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const hidden = rules.discipline.kind === 'fall' ? liveVeils(on.id, 'author') : [];
       if (hidden.length > 0) return refuse(`this post's author is hidden until ${refusalTime(iso(Math.max(...hidden.map((v) => v.endsAt))))}; nobody takes the fall for it before then`);
       if (on.character !== null && characters.get(on.character)?.staff) return refuse(`${rules.name} is played on a player's post`);
-      const banned = asGiver ? null : bannedUntilOf(character);
-      if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
+      const banned = asGiver ? null : notBanned(character);
+      if (banned) return banned;
     }
     /* What the card's landing refuses on this post (land_refusal, 0357): public facts alone, the same for every caster, before anything is paid or written. */
     const landing = landRefusal(rules, on, decided.value.config);
@@ -3430,8 +3430,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     /* play_card's order: the character is the player's, then not banned (every play meets not_banned there; the fake holds it for a card that replies), then a reply with a letter or a digit in it, and any other card is given none. */
     if (carries) {
-      const banned = bannedUntilOf(character);
-      if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
+      const banned = notBanned(character);
+      if (banned) return banned;
     }
     /* place_cast asks not_locked_out once the thread is known, before its back is met, so the Move that springs a lockout is not refused by it. */
     /* A gift's landing is the post's own checks alone, whatever has happened to its giver since: no ban, lockout, hand or wallet is asked (openGift). */
@@ -3675,8 +3675,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
-    const banned = bannedUntilOf(character);
-    if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
+    const banned = notBanned(character);
+    if (banned) return banned;
     const opening = acts.get(driveId);
     const rules = opening?.kind === 'card' ? instance.cards.find((k) => k.key === opening.payload.card) : undefined;
     if (!opening || !rules?.drive || opening.payload.drive !== opening.id || !onPost(opening) || opening.target === null) return refuse('that is not a drive');
@@ -3885,17 +3885,20 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (rules.discipline !== undefined && reach === 'character') {
       /* place_cast's order: a staff target, then not banned (play_card), then the card's own refusal, which the rules above already said from the public facts. */
       if (characters.get(target)?.staff) return refuse(`${rules.name} lands on a player's character`);
-      const banned = bannedUntilOf(character);
-      if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
+      const banned = notBanned(character);
+      if (banned) return banned;
     }
     /* Every reach asks the thread it is written in (place_cast), a board card too (0438). */
     {
       const lockedOut = lockedOutRefusal(character, thread);
       if (lockedOut) return lockedOut;
     }
+    const account = me()!;
+    settleBacks(account);
+    if ((account.cards[card] ?? 0) < 1) return refuse(`you hold no "${card}" card; the Vending Machine sells them`);
     /* The window a scored-as card names or a duel is fought in. */
     let window: { opens: number; closes: number } | null = null;
-    /* place_cast's duel refusals (0511), in its order and words, before anything is spent: a player's target, not oneself, not banned, a window, then the caster's side and the target's, each its running duel before its rest. */
+    /* place_cast's duel refusals (0511), in its order and words, after play_card's hand and before the wallet, which the Act's write spends from: a player's target, not oneself, not banned, a window, then the caster's side and the target's, each its running duel before its rest. */
     if (rules.duel !== undefined) {
       if (characters.get(target)?.staff) return refuse(`${rules.name} lands on a player's character`);
       if (target === character) return refuse(`a character cannot play ${rules.name} on itself`);
@@ -3911,9 +3914,6 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       }
       window = w;
     }
-    const account = me()!;
-    settleBacks(account);
-    if ((account.cards[card] ?? 0) < 1) return refuse(`you hold no "${card}" card; the Vending Machine sells them`);
     const short = covers(account, decided.value.price);
     if (short) return short;
     /* A scored-as card on a character names a class the instance has and a window that can be named, once for the character in that window (place_cast, 0151). */
@@ -4009,8 +4009,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
-    const banned = bannedUntilOf(character);
-    if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
+    const banned = notBanned(character);
+    if (banned) return banned;
     const account = me()!;
     const nothing = 'there is no face-down card to take back there';
     const f = faceDown.get(set);
@@ -5043,8 +5043,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (bad) return bad;
       const c = acting(character);
       if (isRefusal(c)) return c;
-      const banned = bannedUntilOf(character);
-      if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
+      const banned = notBanned(character);
+      if (banned) return banned;
       const m = acts.get(move);
       const params = (m?.payload['params'] ?? {}) as Record<string, unknown>;
       const demand = (m?.payload['demand'] ?? {}) as Record<string, unknown>;
@@ -5402,8 +5402,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     fileReport(through, post, reason) {
       const who = acting(through);
       if (isRefusal(who)) return who;
-      const banned = bannedUntilOf(through);
-      if (banned !== null) return refuse(`this character is banned until ${iso(banned)}; the ban ends by itself then`);
+      const banned = notBanned(through);
+      if (banned) return banned;
       const said = reason.trim();
       if (said === '') return refuse('say why you are reporting this post', 'reason');
       if (said.length > 280) return refuse('a reason is at most 280 characters', 'reason');
