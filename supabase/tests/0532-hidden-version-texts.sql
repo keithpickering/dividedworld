@@ -1,5 +1,5 @@
 -- A writing card's text for a version an admin has hidden is held back from every read that gives it out, and comes back when the version is unhidden
--- (supabase/migrations/0528_hidden_version_texts.sql; issue #2515). The text can repeat the hidden words, since it continues them.
+-- (supabase/migrations/0532_hidden_version_texts.sql; issue #2515). The text can repeat the hidden words, since it continues them.
 --
 -- The readers are post_tails (players), post_extras through extras_ids and extras_layers, digest_plays (the models) and claim_card_writes (the model that writes the next
 -- text). Each is read before the hide, while the version is hidden and after it is unhidden. The last block holds the list itself: a new function that reads card_texts is red here until it is added.

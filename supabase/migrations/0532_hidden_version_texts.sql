@@ -11,7 +11,7 @@
 --   extras_layers      to the models: a play read by its id, and the layers of a kept moment.
 --   digest_plays       to the models: the same fallback.
 --   claim_card_writes  to the model that writes the next text: the texts of the plays before it on the post.
--- supabase/tests/0528-hidden-version-texts.sql holds the list of functions that read card_texts.
+-- supabase/tests/0532-hidden-version-texts.sql holds the list of functions that read card_texts.
 --
 -- Ways out: no state is added. A held text comes back with an unhide, and an edit of the post has a text of its own written, as before.
 -- Masks: which version of a post is hidden is public already (acts_public.hidden and payload_hidden, and the note in History), and it is all a

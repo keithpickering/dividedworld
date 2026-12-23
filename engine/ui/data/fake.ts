@@ -2286,7 +2286,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       for (const k of acts.values()) if (writingPlay(k) && k.target === rec.target && !over(k.id)) jobs.set(k.id, { post: rec.target, version: rec.id });
     }
   }
-  /** post_tails (0149, 0528): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet. A text whose version is hidden is held back (null). */
+  /** post_tails (0149, 0532): every row of every writing play on the posts, oldest version first, then each waiting job whose version has no row yet. A text whose version is hidden is held back (null). */
   function tails(posts: readonly Id[]): Tail[] {
     if (new Set(posts).size > 200) throw new Error('tails are read for at most 200 posts at a time');
     const out: { row: Tail; vat: number; pat: number; order: number }[] = [];
