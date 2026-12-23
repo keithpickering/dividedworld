@@ -133,6 +133,32 @@ try {
     ['a plan with no list of runs', without('plan.json', 'runs'), {}, /plan.*misshapen/],
     ['a plan with no id, so no result can be tied to it', set('plan.json', { id: '' }), {}, /plan.*misshapen/],
     ['a plan whose run name is a path', (() => { const g = good(); g['plan.json'].runs[0].name = '../x'; return g; })(), {}, /plan.*misshapen/],
+    /* each part of a plan's shape */
+    ...[
+      ['no limit', (p) => { delete p.limitMinutes; }],
+      ['a limit that is not a number', (p) => { p.limitMinutes = '30'; }],
+      ['no minutes used', (p) => { delete p.usedMinutes; }],
+      ['fewer than no minutes used, which would raise the cap', (p) => { p.usedMinutes = -20; }],
+      ['no tree', (p) => { delete p.tree; }],
+      ['no base', (p) => { delete p.base; }],
+      ['no list of picks', (p) => { delete p.picks; }],
+      ['a pick with no file', (p) => { delete p.picks[0].file; }],
+      ['a pick with no mutator', (p) => { p.picks.push({ ...pick(3), mutatorName: '' }); }],
+      ['a pick with no replacement', (p) => { delete p.picks[0].replacement; }],
+      ['a pick whose end is no number', (p) => { p.picks[0].endLine = '1'; }],
+      ['no list of static picks', (p) => { delete p.loads; }],
+      ['a static pick that is no pick', (p) => { p.loads = [idOf(9)]; }],
+      ['no chosen tests', (p) => { delete p.chosen; }],
+      ['chosen tests that are no list', (p) => { p.chosen = { 'engine/g.ts': 'engine/t1.test.tsx' }; }],
+      ['two runs of one name', (p) => { p.runs[1].name = 'vitest-1'; }],
+      ['a run with no label', (p) => { p.runs[0].label = ''; }],
+      ['a run of no known runner', (p) => { p.runs[0].runner = 'jest'; }],
+      ['a run with no tests listed', (p) => { delete p.runs[0].tests; }],
+      ['a run with no picks listed', (p) => { delete p.runs[0].picked; }],
+      ['a run of a pick the plan has not got', (p) => { p.runs[0].picked.push(idOf(9)); }],
+      ['a run name that starts as one and goes on', (p) => { p.runs[0].name = 'vitest-1/x'; }],
+      ['a run name that ends as one', (p) => { p.runs[2].name = 'x/node'; }],
+    ].map(([what, edit]) => { const g = good(); /** @type {any} */ (edit)(g['plan.json']); return [`a plan with ${what}`, g, {}, /plan.*misshapen/]; }),
     /* files that read well and disagree */
     ['a plan with picks and no run to test them', set('plan.json', { runs: [] }), { groupJobs: 'skipped' }, /taken by no run/],
     ['a pick a group that mutated its file does not list', set('vitest-1.json', { listed: [row(1, 'Killed')] }), {}, /is in no report of vitest 1\/2/],
@@ -243,6 +269,13 @@ fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'engine/g.
     check('split: a vitest group alone on its machine runs one test process a core, never more (a mutant slowed by the others would end as a timeout, which reads as a kill), and the node run one', ran.runs.slice(0, 2).every((r) => r.concurrency === defaultConcurrency(4)) && ran.runs[2]?.concurrency === 1, JSON.stringify(ran.runs));
     const used = await split({}, '', (p) => { p.usedMinutes = 29; });
     check('split: a group has the limit less the minutes the plan used, so a machine of its own raises no cap', used.runs.length === 3 && used.runs.every((r) => r.minutes <= 1 && r.minutes > 0.5), JSON.stringify(used.runs));
+    const small = await runGroup({ planFile: path.join(ran.dir, 'plan.json'), name: 'vitest-1', head, out: path.join(ran.dir, 'small.json'), root: repo.dir, stryker: standIn, cores: 4, memoryBytes: 2 * 2 ** 30, log: () => {} });
+    check('split: on a machine with little memory a group runs only the processes it holds', small.ok && recorded().at(-1).concurrency === 2, JSON.stringify(recorded().at(-1)));
+    /* What the plan's own time costs the groups: a timing run of 1.5 s is in the minutes used. */
+    const slowTimer = path.join(scratch, 'slow-vitest.mjs');
+    fs.writeFileSync(slowTimer, 'await new Promise((r) => setTimeout(r, 1500));\n');
+    const slow = await planned({ ...common, workers: 1, vitest: slowTimer, log: () => {} });
+    check('plan: the minutes used hold the timing run, so no group is given them again', slow.plan.usedMinutes >= 1.5 / 60, String(slow.plan.usedMinutes));
     const spent = await split({}, '', (p) => { p.usedMinutes = 30; });
     check('poison: a plan that used the whole limit leaves its groups not started, each a problem naming the limit, and the check red', spent.runs.length === 0 && !spent.r.ok && spent.r.problems.filter((p) => /was not started/.test(p) && /30 minutes/.test(p)).length === 3 && spent.r.untested.length > 0, JSON.stringify(spent.r));
     const cut = await split({}, '', (p) => { p.usedMinutes = 29.95; }, { stand: { sleep: 8000 } });
@@ -284,8 +317,10 @@ fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'engine/g.
   /* ---- the commands the workflow runs, with the real Stryker ---- */
   {
     const fixture = (f) => fs.readFileSync(path.join(here, 'tools/fixtures/mutants', f), 'utf8');
-    const repo = newRepo('cli', { 'package.json': '{ "name": "scratch", "private": true, "type": "module" }\n' });
-    const head = repo.commit({ 'engine/mutants/age.ts': fixture('age.ts'), 'engine/mutants/weak.test.ts': fixture('weak.test.ts') }, 'head');
+    const repo = newRepo('cli', { 'package.json': '{ "name": "scratch", "private": true, "type": "module" }\n', 'vitest.config.ts': 'export default {};\n', '.gitignore': 'node_modules\n' });
+    fs.symlinkSync(path.join(here, 'node_modules'), path.join(repo.dir, 'node_modules'));
+    /* One file in the node run, which its weak test leaves a survivor in, and one in a vitest group, which its strong test kills. */
+    const head = repo.commit({ 'engine/mutants/age.ts': fixture('age.ts'), 'engine/mutants/weak.test.ts': fixture('weak.test.ts'), 'web/age.ts': fixture('age.ts'), 'web/age.test.tsx': fixture('strong.vitest.test.tsx') }, 'head');
     const dir = path.join(scratch, 'cli-parts');
     fs.mkdirSync(dir);
     const tool = (file, ...args) => { const r = spawnSync(process.execPath, [path.join(here, 'tools', file), ...args], { cwd: repo.dir, encoding: 'utf8' }); return { status: r.status, out: r.stdout + r.stderr }; };
@@ -295,9 +330,12 @@ fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'engine/g.
     const yes = text('yes.md', `Mutation limit: 40 minutes (#1)\n## Equivalent mutants\n- ${want}: a fixture\n`);
     const p = tool('check-mutants.mjs', '--base', repo.base, '--answers', yes, '--head', head, '--plan-out', path.join(dir, 'plan.json'));
     const plan = fs.existsSync(path.join(dir, 'plan.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')) : null;
-    check('CLI: --plan-out writes the plan, runs nothing, and reads the limit from the description', p.status === 0 && plan?.runs?.map((r) => r.name).join() === 'node' && plan.limitMinutes === 40 && plan.head === head && /^limit: 40 minutes, from the description: #1$/m.test(p.out) && !/stryker \(/.test(p.out), p.out);
+    check('CLI: --plan-out writes the plan, runs nothing, and reads the limit from the description', p.status === 0 && plan?.runs?.map((r) => r.name).join() === 'vitest-1,node' && plan.limitMinutes === 40 && plan.head === head && /^limit: 40 minutes, from the description: #1$/m.test(p.out) && !/stryker \(/.test(p.out), p.out);
     const run = tool('check-mutants.mjs', '--run', 'node', '--plan', path.join(dir, 'plan.json'), '--head', head, '--result-out', path.join(dir, 'node.json'));
     check('CLI: --run runs one group and leaves its result, exit 0 though a pick survives (the judge says so, not the group)', run.status === 0 && fs.existsSync(path.join(dir, 'node.json')) && /stryker \(node\)/.test(run.out), run.out);
+    const vrun = tool('check-mutants.mjs', '--run', 'vitest-1', '--plan', path.join(dir, 'plan.json'), '--head', head, '--result-out', path.join(dir, 'vitest-1.json'));
+    const vleft = fs.existsSync(path.join(dir, 'vitest-1.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'vitest-1.json'), 'utf8')) : null;
+    check('CLI: --run runs a vitest group with the real Stryker, and its strong test kills each pick', vrun.status === 0 && vleft?.listed?.length > 0 && vleft.listed.some(([k, st]) => k.startsWith('web/age.ts:2:10 EqualityOperator') && st === 'Killed'), vrun.out + JSON.stringify(vleft));
     const saved = path.join(scratch, 'cli-survivors.json');
     const judgeWith = (answersFile, ...more) => tool('mutation-judge.mjs', '--dir', dir, '--answers', answersFile, '--head', head, '--plan-job', 'success', '--group-jobs', 'success', '--survivors-out', saved, ...more);
     const red = judgeWith(none);

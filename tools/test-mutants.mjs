@@ -110,6 +110,12 @@ function mutationWorkflowProblems(text) {
     if (!/pull_request\.draft == false/.test(String(j?.if))) out.push(`the ${name} job's if does not skip a draft`);
   }
 
+  /* Each `if` whole: one more condition on the last job (`&& needs.group.result == 'success'`) would skip the check when a group failed. */
+  const fires = "github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)";
+  for (const [name, j, want] of /** @type {[string, any, string][]} */ ([['plan', plan, fires], ['group', group, "needs.plan.outputs.found != 'true' && needs.plan.outputs.runs != '[]'"], ['mutation', mutation, `always() && ${fires}`]])) {
+    if (j?.if !== want) out.push(`the ${name} job's if is not exactly ${want}: ${String(j?.if)}`);
+  }
+
   /* plan: everything after the lookup is skipped when the saved result was found, so an answers run takes seconds. */
   if (!stepsOf(plan).some((s) => /artifacts\?name=/.test(String(s?.run)))) out.push('the plan job does not look for the saved result');
   for (const s of stepsOf(plan)) {
@@ -143,6 +149,11 @@ function mutationWorkflowProblems(text) {
     if (judge.env?.PLAN_JOB !== '${{ needs.plan.result }}' || judge.env?.GROUP_JOBS !== '${{ needs.group.result }}' || !/--plan-job "\$PLAN_JOB" --group-jobs "\$GROUP_JOBS"/.test(judge.run)) out.push('the judge is not given how the plan and group jobs ended');
     if (!/--head "\$HEAD_SHA"/.test(judge.run)) out.push('the judge is not given the head');
   }
+  /* Each verdict's command whole: a `|| true` after it would be a check that never fails. */
+  for (const want of [
+    'node tools/mutation-judge.mjs --dir "$RUNNER_TEMP/parts" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --plan-job "$PLAN_JOB" --group-jobs "$GROUP_JOBS" --survivors-out "$RUNNER_TEMP/survivors.json"',
+    'node tools/mutation-answers.mjs --saved "$RUNNER_TEMP/parts/saved.json" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA"',
+  ]) if (!stepsOf(mutation).some((s) => typeof s?.run === 'string' && s.run.trim() === want)) out.push(`no step's whole command is ${want}`);
   if (!stepsOf(mutation).some((s) => /node tools\/mutation-answers\.mjs\b/.test(String(s?.run)) && s.if === "needs.plan.outputs.found == 'true'")) out.push('no answers step runs mutation-answers.mjs when the saved result was found');
   if (stepsOf(mutation).some((s) => /\bnpm ci\b|check-mutants\.mjs/.test(String(s?.run)))) out.push('the mutation job installs or runs mutants, so an answers run would take minutes: npm ci');
   for (const s of stepsOf(mutation)) {
@@ -201,6 +212,11 @@ const wfPoisons = [
   /* the ways a group could go missing with the check green (#2462) */
   ['a last job without always(), which a failed group would skip', (t) => t.replace('if: always() && github', 'if: github'), /always\(\)/],
   ['a last job on !cancelled(), which a canceled run would skip', (t) => t.replace('if: always() && github', 'if: ${{ !cancelled() && github').replace(/(if: \$\{\{ !cancelled\(\).*)\n/, '$1 }}\n'), /always\(\)/],
+  ['a last job that wants the groups to have passed, which a failed group would skip', (t) => t.replace(/(\n    if: always\(\).*)\n/, "$1 && needs.group.result == 'success'\n"), /the mutation job's if is not exactly/],
+  ['a plan job with one more condition', (t) => t.replace(/(\n  plan:\n    if: .*)\n/, '$1 && false\n'), /the plan job's if is not exactly/],
+  ['groups with one more condition', (t) => t.replace("outputs.runs != '[]'", "outputs.runs != '[]' && false"), /the group job's if is not exactly/],
+  ['a judge whose failure is swallowed', (t) => t.replace('--survivors-out "$RUNNER_TEMP/survivors.json"', '--survivors-out "$RUNNER_TEMP/survivors.json" || true'), /whole command is node tools\/mutation-judge/],
+  ['an answers step whose failure is swallowed', (t) => t.replace(/(run: node tools\/mutation-answers\.mjs.*)\n/, '$1 || true\n'), /whole command is node tools\/mutation-answers/],
   ['a last job that does not wait for the groups', (t) => t.replace('needs: [plan, group]', 'needs: [plan]'), /need both/],
   ['a judge not told how the group jobs ended', (t) => t.replace('${{ needs.group.result }}', 'success'), /how the plan and group jobs ended/],
   ['a judge not told how the plan job ended', (t) => t.replace('${{ needs.plan.result }}', 'success'), /how the plan and group jobs ended/],

@@ -86,7 +86,7 @@
  * machine, every run at once; that is `npm run mutate`. .github/workflows/mutation.yml does them as jobs: one writes the
  * plan, one job for each run takes it from there (`runGroup`), and the last judges the files they leave. The picks are
  * chosen in the plan and nowhere else, and one function judges either way. In parts each run has the cap less the minutes
- * the plan used, and one test process a core (`runGroup` says why). The pool above is the one-machine check's. A run of
+ * the plan used, and about one test process a core (`runGroup` says why). The pool above is the one-machine check's. A run of
  * an earlier attempt, of another head, or that left nothing, is a PROBLEM (tools/mutation-judge.mjs's header lists them).
  *
  * A pick is a survivor, `path:line:column mutator` (`survivors`; the column is where the mutated code starts, so two
@@ -1090,7 +1090,7 @@ async function runPlanned(plan, { name, label, runner, picked, tests }, { root, 
  * machine of its own raises no cap. A run with a problem writes it and is not ok, so its job fails; a refusal before the run
  * writes nothing, and removes what was at `out`. A survivor is no failure here: whether another group kills it is the judge's to say.
  *
- * It runs one test process a core (`defaultConcurrency`), not the pool's several: the pool is shared by groups whose
+ * It runs about one test process a core (`defaultConcurrency`; fewer where the memory holds fewer), not the pool's several: the pool is shared by groups whose
  * first runs overlap, while here the first run has the machine to itself, and mutants run four to a core after it would
  * each take several times as long as that run timed them. Stryker ends such a mutant as a `Timeout`, which reads as a kill.
  * @param {{ planFile: string, name: string, head: string, out: string, root?: string, stryker?: string, cores?: number, memoryBytes?: number, log?: (line: string) => void }} o

@@ -15,6 +15,8 @@
 # `success` whatever the files say; tools/mutation-judge.mjs refuses a file that is missing, unreadable, for another head,
 # another run or another plan (an earlier attempt's). No step or job may continue on an error. tools/test-mutants.mjs holds
 # this file's shape, each line of it driven red, and tools/test-mutation-judge.mjs drives each refusal red.
+# GitHub lists `mutation` only once the groups have ended, so while a second full run of one head is going, the `mutation`
+# a reader sees is the last run's; the plan's and the groups' own jobs show that one is going.
 # Re-running the failed jobs of a run is sound: the plan and the groups that passed keep their files, and a group that ran
 # again leaves a result for the same plan.
 #
