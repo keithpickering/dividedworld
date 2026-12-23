@@ -70,8 +70,8 @@ declare
 begin
   saved := pg_temp.play(p, pg_temp.m(5));
   perform pg_temp.save(saved, 'as it stood', pg_temp.m(6));
-  -- Up at the point, ended by its time since.
-  over := pg_temp.play(p, pg_temp.m(7), 'mecard', jsonb_build_object('ends', now() - interval '1 minute'));
+  -- Up at the point, its end ahead. (One ended by its time since is the next block's: the point here is after now().)
+  over := pg_temp.play(p, pg_temp.m(7), 'mecard', jsonb_build_object('ends', now() + interval '1 hour'));
   bare := pg_temp.play(p, pg_temp.m(8));
   gone := pg_temp.play(p, pg_temp.m(9));
   wall := pg_temp.play(p, pg_temp.m(10), 'mewall');
@@ -108,9 +108,20 @@ begin
   -- With the rewind ended, the post answers as with none: what is in force now, in its state now.
   perform tests.become(pg_temp.fix('admin')); perform reverse_card(rw); perform tests.unbecome();
   got := pg_temp.ex(p);
-  perform pg_temp.expect((select jsonb_agg(e ->> 'play') from jsonb_array_elements(got -> 'plays') e) = jsonb_build_array(saved, bare, wall, wrote, unwritten, between_point, after)
-    and got -> 'rewoundTo' = 'null'::jsonb and not got ? 'body' and got -> 'plays' -> 0 -> 'state' = '{"mark": "since"}'::jsonb and (got -> 'plays' -> 2 ->> 'covered')::double precision = 800::double precision / 10000,
+  perform pg_temp.expect((select jsonb_agg(e ->> 'play') from jsonb_array_elements(got -> 'plays') e) = jsonb_build_array(saved, over, bare, wall, wrote, unwritten, between_point, after)
+    and got -> 'rewoundTo' = 'null'::jsonb and not got ? 'body' and got -> 'plays' -> 0 -> 'state' = '{"mark": "since"}'::jsonb and (got -> 'plays' -> 3 ->> 'covered')::double precision = 800::double precision / 10000,
     format('with no live rewind, post_extras should answer as before: %s', got));
+end $$;
+
+-- ---- A play up at the point that its time has ended since is held ----
+do $$
+declare
+  p uuid := pg_temp.post(); over uuid; rw uuid; got jsonb;
+begin
+  over := pg_temp.play(p, pg_temp.m(7), 'mecard', jsonb_build_object('ends', pg_temp.m(30)));
+  rw := pg_temp.rewind(p, pg_temp.m(10));
+  got := pg_temp.ex(p);
+  perform pg_temp.expect(got -> 'plays' = jsonb_build_array(pg_temp.item(over), pg_temp.item(rw)), format('a picture play that has ended since should be held: %s', got -> 'plays'));
 end $$;
 
 -- ---- A rewind with no picture answers as before ----
