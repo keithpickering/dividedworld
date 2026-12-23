@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { settingsProblems } from './instance.ts';
+import { SETTING_KEYS, settingsProblems } from './instance.ts';
 import { ALERT_KINDS } from './alerts.ts';
 import type { Settings } from './types.ts';
 
@@ -39,7 +39,8 @@ export function listRows(sql: string, table: 'poisons' | 'goods'): Row[] {
 
 /** The keys SETTINGS names, as settingsProblems reports them missing from an empty settings. */
 export function settingsKeys(): string[] {
-  return settingsProblems({} as Settings).map((p) => /^setting "([A-Za-z]+)" is missing$/.exec(p)![1]!).sort();
+  // Every key SETTINGS checks, the optional ones included: settings_held must hold each shape whether or not an instance gives it.
+  return [...SETTING_KEYS].sort();
 }
 
 /** A whole settings: the first good of each key (the engine's rules never import an instance's or a screen's test world). */

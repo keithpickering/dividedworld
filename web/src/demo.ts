@@ -24,6 +24,17 @@ export function seedDemo(fake: Fake): Demo {
   /* How players reach the admins, so the Reach a person page (/contact) shows its links in e2e; its unset state is the unit tests'. */
   fake.seed.contact([{ label: 'Discord', href: 'https://discord.example/users/admin' }, { label: 'Email', href: 'admin@example.test' }]);
   const other = fake.seed.account('demo-other', { seasoned: true });
+  /* The account links page (/admin/links) shows a flag of each signal and a known link, as the demo's admin reads them. */
+  const link = (account: string, ...characters: string[]) => ({ account, characters });
+  fake.setLinks({
+    flags: [
+      { id: 3, signal: 'votes', at: new Date(t0).toISOString(), evidence: { votes: 7, of: 12, days: 14 }, a: link(me, 'Pipewrench', 'Mrs. Hooligan'), b: link(other, 'Spritey') },
+      { id: 2, signal: 'network', at: new Date(t0).toISOString(), evidence: { sign_ins: 4, days: 30 }, a: link(me, 'Pipewrench', 'Mrs. Hooligan'), b: link(other, 'Spritey') },
+      { id: 1, signal: 'door', at: new Date(t0).toISOString(), evidence: {}, a: link(other, 'Spritey'), b: null },
+    ],
+    more: false,
+    known: [{ a: link('known-a', 'Wren'), b: link('known-b', 'Yarrow', 'Zinc'), at: new Date(t0).toISOString() }],
+  });
   const pipewrench = fake.seed.character(me, 'Pipewrench', 'heel', { at: t0 });
   const hooligan = fake.seed.character(me, 'Mrs. Hooligan', 'face', { at: t0 + day });
   const spritey = fake.seed.character(other, 'Spritey', 'jabroni', { at: t0 + 2 * day });
