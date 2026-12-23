@@ -1,5 +1,6 @@
 /** It's Curtains' entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
+import { withArticle } from '../../../../../engine/ui/copy-words.ts';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { FABRICS } from '../../../cards/its-curtains.ts';
 import { ConfigForm } from '../../its-curtains/ConfigForm.tsx';
@@ -46,6 +47,6 @@ export const ui: CardUi = {
   extra: (settings: Settings) => `2nd curtain +${orbs(settings.economy['itsCurtains.secondAdd'] ?? 0)}, 3rd +${orbs(settings.economy['itsCurtains.thirdAdd'] ?? 0)}`,
   logPlay: (config) => {
     const fabric = (config as { fabric?: unknown }).fabric;
-    return isFabric(fabric) ? `It hung a ${FABRICS[fabric].name} curtain over the post.` : undefined;
+    return isFabric(fabric) ? `It hung ${withArticle(FABRICS[fabric].name)} curtain over the post.` : undefined;
   },
 };

@@ -130,7 +130,9 @@ export function pictureOf(row: HTMLElement, holder: HTMLElement): RowPicture {
       for (const t of twins.get(el) ?? []) {
         for (const name of names) {
           const v = el.getAttribute(name);
-          if (v === null) (t as Element).removeAttribute(name); else (t as Element).setAttribute(name, v);
+          /* A style is written through the CSSOM: the site's policy (`style-src 'self'`, web/headers.ts) refuses one written as an attribute, and the copy would go on being drawn in the style it was cloned with (#2424). */
+          if (name === 'style' && v !== null) (t as HTMLElement).style.cssText = (el as HTMLElement).style.cssText;
+          else if (v === null) (t as Element).removeAttribute(name); else (t as Element).setAttribute(name, v);
         }
       }
     }
