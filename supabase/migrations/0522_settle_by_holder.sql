@@ -12,7 +12,7 @@
 --
 -- Grants: same_hand to no one (the functions here run as their owner). A replaced function keeps the grants it had.
 -- Locks: none new.
--- Ways out: no new state. A reaction whose stored account is not its mask's holder in its millisecond is left out of both the input and the checks of crowd pay, so it can never stop a settlement.
+-- Ways out: no new state. A reaction whose stored account is not its mask's holder in its millisecond is left out of both the input and the checks of crowd pay, so it can never stop a settlement. That is one left in a move's own millisecond, or while the move's transaction ran (move_mask's `at` is when it began).
 -- Masks: settlement_input answers service_role alone, for The System's own scoring. The estimate is computed from the caller's own stretches, never from who else held a mask, how many did or what else they hold; react's refusal, from the caller's own.
 -- Busy instance: each mask in the input is one read of character_owners and one of pound_stays by key; a crowd-paid Act is at most reactionCap + 1 more probes. `unsettled` reads the settlements before the window, one for each.
 -- Cost: no model call.
