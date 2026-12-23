@@ -58,6 +58,7 @@ import { Kit } from './Kit.tsx';
 import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, lensAbout, olderWords, pierceWords, surfaceShare, surfaceWords, shownAgainWords } from './lens-words.ts';
 import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWords, gimmickWords, kindsOf, openedWords, OVER_STATE, playsPhrase, sumOf, UNTAKEN_STATE, untakenWords } from './marks.ts';
 import { disciplineNote, FALL_ENDS } from './discipline.ts';
+import { duelNote } from './duel.ts';
 import { CARD_BACK, asThen, backOver, defaultView, endedAt, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, useNearWalls, usePlays, useRewound, type Plays } from './plays.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { usePast, useStanding } from './standing.ts';
@@ -1363,8 +1364,11 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   };
   /* A discipline card's plays say what each did, in the engine's words: a play an admin ended, one that did not take and one a trap caught are said as any is (the view's notes win). */
   const effect = rules?.discipline;
-  const said = effect === undefined ? null : Object.fromEntries(ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).flatMap((p): [Id, string][] => {
-    const note = disciplineNote(effect, p, { target: p.targetName ?? (p.on ? nameOf(p.on) : 'this character'), caster: nameOf(p.caster), author: author === null ? 'the author' : nameOf(author) }, now);
+  /* A duel card's say who is matched, until when and what losing costs (`duelNote`), from whichever of the two the Lens opened; nothing once the window has closed. */
+  const duel = rules?.duel;
+  const said = effect === undefined && duel === undefined ? null : Object.fromEntries(ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).flatMap((p): [Id, string][] => {
+    const names = { target: p.targetName ?? (p.on ? nameOf(p.on) : 'this character'), caster: nameOf(p.caster) };
+    const note = effect !== undefined ? disciplineNote(effect, p, { ...names, author: author === null ? 'the author' : nameOf(author) }, now) : duelNote(duel!, p, names, now);
     return note === null ? [] : [[p.id, note]];
   }));
   const shownView = said === null || Object.keys(said).length === 0 ? view : { ...view, notes: { ...said, ...view.notes } };

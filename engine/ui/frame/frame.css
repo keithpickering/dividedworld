@@ -1156,6 +1156,15 @@ button.kb-hud-secret:hover {
   position: relative;
 }
 
+/* The clock's words are sized against the column (below). The phone's cluster is as wide as what it holds, so it is no container. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-side {
+  container-type: inline-size;
+}
+
+/*
+ * The clock's words are drawn at most at 7.15% of the column, 30.5px of its 426px. The clock's room is 213px at every text size, and the widest day
+ * and time ("May 28, 12:38 AM", 6.74 times its own size wide) would wrap at the title's 34px and run its second line under Menu (issue #2492).
+ */
 .kb-hud-clock {
   display: flex;
   flex-direction: column;
@@ -1172,7 +1181,7 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-clock-label {
-  font-size: var(--kb-glass-type-label-size);
+  font-size: min(var(--kb-glass-type-label-size), 7.15cqw);
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
@@ -1180,8 +1189,8 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-clock-time {
-  /* The settlement's day and time ("Oct 30, 8:17 AM") in 240px, where the board's countdown is shorter and 44px. */
-  font-size: var(--kb-glass-type-title-size);
+  /* The settlement's day and time ("Oct 30, 8:17 AM") on one line of the clock's room, where the board's countdown is shorter and 44px. */
+  font-size: min(var(--kb-glass-type-title-size), 7.15cqw);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-pale);
@@ -1636,7 +1645,7 @@ button.kb-hud-secret:hover {
 
 /*
  * The cards stand over the HUD's clock, as the board draws them. A larger text size widens the clock
- * under them (its label and time grow with the text and reach the cards' left edge), and a card over
+ * under them (its label grows with the text, and a long time reaches the cards' left edge at any size), and a card over
  * a player's words is a card over words they cannot read, so at any size but the board's own the arc
  * stands clear above the HUD, every row of it: its row's top moved to the clock's, less 5px, which puts its foot at the clock's top.
  */

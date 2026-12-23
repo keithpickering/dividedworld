@@ -1,47 +1,52 @@
 {
- "play": "00000000-0000-4000-8000-00000000001c",
+ "play": "00000000-0000-4000-8000-000000000053",
  "labelAt": 0.85,
  "opened": {
-  "snow": 1,
-  "x": 0.104,
-  "y": 0.321
+  "snow": 0.978507869154395,
+  "x": 0.333,
+  "y": 0.184
  },
  "set": {
   "station": {
-   "x": 0.7436803678050637,
-   "y": 0.5935697130858898
+   "x": 0.7560164457187056,
+   "y": 0.8249542575329543
   },
   "channels": [
    {
-    "x": 0.3264709210488945,
-    "y": 0.6164623408112675
+    "x": 0.03061122028157115,
+    "y": 0.6536161289550364
    },
    {
-    "x": 0.6051859599538147,
-    "y": 0.1571472487412393
+    "x": 0.9580627898685634,
+    "y": 0.991174427093938
    },
    {
-    "x": 0.9291537140961736,
-    "y": 0.8095730289351195
+    "x": 0.49778009252622724,
+    "y": 0.35727270203642547
    }
   ],
   "deal": [
    "border-1",
-   "island-1",
-   "island-2"
+   "border-2",
+   "island-1"
   ]
  },
  "clips": [
-  "http://localhost:4319/assets/border-1-D4z0ZTau.webm",
-  "http://localhost:4319/assets/island-1-Bk-wVais.webm"
+  "http://localhost:4319/assets/island-1-Bk-wVais.webm",
+  "http://localhost:4319/assets/border-1-D4z0ZTau.webm"
  ],
+ "seams": [
+  6,
+  8
+ ],
+ "pictureFoil": 0.95458984375,
  "id": "08-tune-it-out",
  "seed": "08-tune-it-out",
- "frames": 728,
+ "frames": 759,
  "fps": 60,
- "length": 12.133333333333333,
+ "length": 12.65,
  "peak": 0.6248,
- "wall": 213.9,
+ "wall": 222.6,
  "stills": [
   {
    "n": 1,
@@ -58,30 +63,41 @@
   {
    "n": 3,
    "label": "false channel 1: a clip playing",
-   "t": 4.95,
+   "t": 4.483,
    "file": ".runs/deck/stills/08-tune-it-out-3.png"
   },
   {
    "n": 4,
    "label": "false channel 2: a clip playing",
-   "t": 7.483,
+   "t": 7.683,
    "file": ".runs/deck/stills/08-tune-it-out-4.png"
   },
   {
    "n": 5,
-   "label": "end: the post, tuned in",
-   "t": 12.133,
+   "label": "the station: the post on the screen as the lock comes",
+   "t": 9.6,
    "file": ".runs/deck/stills/08-tune-it-out-5.png"
+  },
+  {
+   "n": 6,
+   "label": "end: the post, tuned in",
+   "t": 12.65,
+   "file": ".runs/deck/stills/08-tune-it-out-6.png"
   }
  ],
  "asserts": [
+  {
+   "label": "the post wears its Feelin' Fab before the card",
+   "ok": true,
+   "t": 0.017
+  },
   {
    "label": "the set is on the post: both dials are drawn",
    "ok": true,
    "t": 1.267
   },
   {
-   "label": "the set opens on static: the first frame it is drawn has the snow at 1",
+   "label": "the set opens on static: the first frame it is drawn has the snow at 0.978507869154395",
    "ok": true,
    "t": 1.267
   },
@@ -91,59 +107,94 @@
    "t": 2.067
   },
   {
+   "label": "every channel the set was dealt is one of the owner's cartoons (border-1, border-2, island-1)",
+   "ok": true,
+   "t": 2.067
+  },
+  {
    "label": "the static covers the post: the set is over the whole of the post's row, still tuning",
    "ok": true,
    "t": 2.867
   },
   {
-   "label": "the screen is mostly static (the snow is at 1)",
+   "label": "the screen is mostly static (the snow is at 0.978507869154395)",
    "ok": true,
    "t": 2.867
   },
   {
-   "label": "a clip plays on false channel 1 (border-1: paused false)",
+   "label": "a clip plays on false channel 1 (island-1: paused false)",
    "ok": true,
-   "t": 4.033
+   "t": 3.767
   },
   {
-   "label": "false channel 1's picture shows through the snow (the snow is at 0.0828457641489339)",
+   "label": "false channel 1's picture shows through the snow (the snow is at 0.0820136088728633)",
    "ok": true,
-   "t": 4.033
+   "t": 3.767
   },
   {
-   "label": "a clip plays on false channel 2 (island-1: paused false)",
+   "label": "false channel 1 rests whole: its seam is 6 px from the screen's edge",
    "ok": true,
-   "t": 6.483
+   "t": 4.483
   },
   {
-   "label": "false channel 2's picture shows through the snow (the snow is at 0.0817551371941893)",
+   "label": "a clip plays on false channel 2 (border-1: paused false)",
    "ok": true,
-   "t": 6.483
+   "t": 7
   },
   {
-   "label": "the two false channels play different clips (border-1-D4z0ZTau.webm, island-1-Bk-wVais.webm)",
+   "label": "false channel 2's picture shows through the snow (the snow is at 0.08299935623473556)",
    "ok": true,
-   "t": 7.483
+   "t": 7
   },
   {
-   "label": "both dials have moved before the lock: Fine tuning 0.104 to 0.6, Vertical hold 0.321 to 0.161",
+   "label": "false channel 2 rests whole: its seam is 8 px from the screen's edge",
    "ok": true,
-   "t": 7.483
+   "t": 7.683
+  },
+  {
+   "label": "every clip the set showed is one of the owner's cartoons (island-1-Bk-wVais.webm, border-1-D4z0ZTau.webm)",
+   "ok": true,
+   "t": 7.683
+  },
+  {
+   "label": "no station was dealt another clip while it was tuned (border-1, border-2, island-1)",
+   "ok": true,
+   "t": 7.683
+  },
+  {
+   "label": "the two false channels play different clips (island-1-Bk-wVais.webm, border-1-D4z0ZTau.webm)",
+   "ok": true,
+   "t": 7.683
+  },
+  {
+   "label": "both dials have moved before the lock: Fine tuning 0.333 to 0.037, Vertical hold 0.184 to 0.648",
+   "ok": true,
+   "t": 7.683
   },
   {
    "label": "the set locked: its phase left `tuning` while it was on the page",
    "ok": true,
-   "t": 10.133
+   "t": 10.65
+  },
+  {
+   "label": "the set's picture of the post has the foil on it (95% of it colored)",
+   "ok": true,
+   "t": 10.65
   },
   {
    "label": "the set has gone: the post is the reader's",
    "ok": true,
-   "t": 10.133
+   "t": 10.65
+  },
+  {
+   "label": "the post still wears its Feelin' Fab with the set gone",
+   "ok": true,
+   "t": 10.65
   },
   {
    "label": "the label has gone before the last frame",
    "ok": true,
-   "t": 12.133
+   "t": 12.65
   }
  ],
  "errors": []

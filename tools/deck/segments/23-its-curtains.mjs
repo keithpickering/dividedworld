@@ -1,8 +1,8 @@
 /**
- * Segment 23, It's Curtains (instances/divided-world/ui/deck/run-sheet.json), fan-site, on "Where is the mustard." in "Rate my sandwich".
+ * Segment 23, It's Curtains (instances/divided-world/ui/deck/run-sheet.json), fan-site, on Grok's opening of "THE BUILDING SITUATION".
  *   1. the seat `wholesome` plays the card through the hand and the play form, picking Purple; it lands and the label goes in on the hit.
  *   2. two more seats hang Gold and then Red on the same post, live, at once: the engine lands each after the one before. Three deep, Red outermost.
- *   3. the seat changes to the reader, who moves over each curtain (drumroll, spotlights) and clicks it (crash, whoosh, ta-da, confetti): Red, Gold, Purple.
+ *   3. the seat changes to `tweener`, who cast nothing and reads the post: they move over each curtain (drumroll, spotlights) and click it (crash, whoosh, ta-da, confetti): Red, Gold, Purple.
  * Where the world holds a real play of the card on the post, it is landed in the place of 2's first further play (Gold), and its fabric is the middle
  * one: 1's play through the form is the seat's either way, and the post stays three deep.
  */
@@ -11,8 +11,8 @@ import { readFileSync } from 'node:fs';
 import { endTake, gesture, landed, playThroughForm, point, postOf, scrollToPost, seatAs, tap } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
-export const stage = { view: 'thread:1' };
-export const posts = ['00000000-0000-4000-8000-000000000011'];
+export const stage = { view: 'thread:12' };
+export const posts = ['00000000-0000-4000-a000-000000000034'];
 const POST = posts[0];
 const CARD = 'its-curtains';
 const LABEL_HOLD = 3;
@@ -88,7 +88,7 @@ export async function take(deck) {
   /* --- 2. two more, live, each waiting on the one before ---------------------------------------------------------------------------------------------- */
   const middle = real ? real.config.fabric ?? 'red' : 'gold';
   if (real) await deck.replay(real.id);
-  else await deck.play({ seat: 'tweener', card: CARD, seq, thread, config: { fabric: middle } });
+  else await deck.play({ seat: 'roboto', card: CARD, seq, thread, config: { fabric: middle } });
   await deck.play({ seat: 'accountant', card: CARD, seq, thread, config: { fabric: 'red' } });
   /* Each landing waits its turn: one `landed` for each, on frames that also turn the label out. */
   const held = Object.create(deck, { frame: { value: frame } });
@@ -107,7 +107,7 @@ export async function take(deck) {
 
   /* --- 3. the reader opens them ------------------------------------------------------------------------------------------------------------------------ */
   say('the reader');
-  await seatAs(deck, null);
+  await seatAs(deck, 'tweener');
   await scrollToPost(deck, POST, 150);
   await until("the curtains are shut for the reader", `${FRONT} === 'red' && ${WORDS} === 'Open the curtain, 1 of 3'`);
   await cam.move(1180, 640);
@@ -142,7 +142,7 @@ export async function take(deck) {
     if (next) await run(0.1);
   }
   await run(0.3);
-  await deck.check('the words are bare', `${post}.textContent.includes('Where is the mustard.') && ${CURTAIN} === null`);
+  await deck.check('the words are bare', `${post}.textContent.includes('So I will cast a pox on this Board') && ${CURTAIN} === null`);
   await endTake(deck, 0.9);
   deck.still('all three opened');
   deck.note.drumrolls = spans;

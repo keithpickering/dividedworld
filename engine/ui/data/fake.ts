@@ -2405,6 +2405,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function momentOf(first: ActRec, post: ActRec, version: ActRec, snapshot: readonly { layer: Id; saved: { state: unknown; at: number } | null }[], time: number, recorded: boolean): PlayMoment {
     const byLanding = (a: ActRec, b: ActRec) => a.at - b.at || a.order - b.order;
     const board = threads.get(post.thread)!.board;
+    /* A play on a character names the author as its target, from either side of a duel (0516). */
+    const author = shownAuthor(post, false);
     const wanted = new Set([first.id, ...snapshot.map((l) => l.layer)]);
     /* A play an admin had ended by the moment (a card_end at or before it) was not live then; one ended later was. */
     const endedBy = (p: Id) => [...acts.values()].some((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target === p && a.at <= time);
@@ -2419,9 +2421,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           .sort(byLanding).map((a) => ({ act: publicAct(a), state: null })),
       ],
       above: [...reachPlays].filter(([p, r]) => p !== first.id && r.endsAt > time && !endedBy(p) && acts.get(p)!.at < time
-          && (r.reach === 'character' ? r.target === shownAuthor(post, false) : r.reach === 'thread' ? r.target === post.thread : r.target === board))
+          && (r.reach === 'character' ? sidesOf(p, r.target).some((c) => c === author) : r.reach === 'thread' ? r.target === post.thread : r.target === board))
         .sort(([a], [b]) => byLanding(acts.get(a)!, acts.get(b)!))
-        .map(([p, r]) => ({ play: p, reach: r.reach, target: r.target, endsAt: iso(r.endsAt), act: publicAct(acts.get(p)!) })),
+        .map(([p, r]) => ({ play: p, reach: r.reach, target: r.reach === 'character' ? author! : r.target, endsAt: iso(r.endsAt), act: publicAct(acts.get(p)!) })),
       recorded,
       at: iso(time),
     };

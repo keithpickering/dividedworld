@@ -155,16 +155,17 @@
   {
     "id": "07-whodunnit",
     "card": "whodunnit",
+    "world": "snapshot",
     "look": "house",
     "mode": "light",
     "play": false,
-    "seat": "snuckles",
+    "seat": "wholesome",
     "examples": [
       "stand-in"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000039",
         "real": true
       }
     ],
@@ -173,6 +174,7 @@
   {
     "id": "08-tune-it-out",
     "card": "tune-it-out",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "accountant",
@@ -183,7 +185,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-00000000000a",
         "real": true
       }
     ],
@@ -192,6 +194,7 @@
   {
     "id": "09-laugh-track",
     "card": "laugh-track",
+    "world": "snapshot",
     "look": "fan-site",
     "play": true,
     "seat": "tweener",
@@ -200,21 +203,27 @@
       "cheer",
       "boo"
     ],
+    "looks": {
+      "boo": {
+        "look": "hot-rod"
+      }
+    },
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000025",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-000000000028",
         "real": true
       }
     ],
-    "beats": "Cues picked; the pointer finds them for a laugh, a cheer and a boo"
+    "beats": "Cues picked; the pointer finds them for a cheer, a laugh and a boo"
   },
   {
     "id": "10-below-the-fold",
     "card": "below-the-fold",
+    "world": "snapshot",
     "look": "blue-steel",
     "play": false,
     "seat": "wholesome",
@@ -225,7 +234,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-00000000002c",
         "real": true
       }
     ],
@@ -234,6 +243,7 @@
   {
     "id": "11-hot-box",
     "card": "hot-box",
+    "world": "snapshot",
     "look": "midnight",
     "play": true,
     "seat": "roboto",
@@ -243,7 +253,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-000000000020",
         "real": true
       }
     ],
@@ -252,16 +262,17 @@
   {
     "id": "12-blind-study",
     "card": "blind-study",
+    "world": "snapshot",
     "look": "house",
     "mode": "dark",
     "play": false,
-    "seat": "snuckles",
+    "seat": "accountant",
     "examples": [
       "totals-withheld"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000001d",
         "real": true
       }
     ],
@@ -404,23 +415,23 @@
     "mode": "dark",
     "play": false,
     "seat": "tweener",
+    "world": "snapshot",
     "examples": [
-      "short-tail-long-post",
-      "long-tail-short-post",
+      "real-tail-long-post",
+      "real-tail-short-post",
       "three-chained"
     ],
     "posts": [
       {
-        "post": "saying-own-1",
-        "real": false,
-        "author": "tweener"
+        "post": "00000000-0000-4000-a000-000000000012",
+        "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-000000000013",
         "real": true
       }
     ],
-    "beats": "Three examples: a short tail on a long post; a long tail on a short post; three chained. The author erases one with a hold"
+    "beats": "Three examples: the card's real words on a long post; its real words on a short post; three chained. The author erases the first with a hold"
   },
   {
     "id": "20-heads-will-roll",
@@ -428,13 +439,14 @@
     "look": "midnight",
     "play": false,
     "seat": "accountant",
+    "world": "snapshot",
     "examples": [
       "orbit",
       "caught"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-000000000036",
         "real": true
       }
     ],
@@ -446,14 +458,15 @@
     "look": "house",
     "mode": "light",
     "play": false,
-    "seat": "snuckles",
+    "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "carousel",
       "three-plays"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000027",
         "real": true
       }
     ],
@@ -465,17 +478,19 @@
     "look": "hot-rod",
     "play": false,
     "seat": "roboto",
+    "world": "snapshot",
     "examples": [
       "wall",
-      "scrub-patch"
+      "scrub-patch",
+      "drawn-over-again"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000002a",
         "real": true
       }
     ],
-    "beats": "The wall under a post; a reader scrubs a patch clear"
+    "beats": "The card lands with its first drawing, and others go up one at a time until the wall is full; a reader scrubs the words clear, and another player draws over them straight away"
   },
   {
     "id": "23-its-curtains",
@@ -483,6 +498,7 @@
     "look": "fan-site",
     "play": true,
     "seat": "wholesome",
+    "world": "snapshot",
     "examples": [
       "fabric",
       "drumroll",
@@ -491,7 +507,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000034",
         "real": true
       }
     ],
@@ -504,6 +520,7 @@
     "mode": "dark",
     "play": true,
     "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "sentence",
       "takeover",
@@ -511,11 +528,11 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000c",
+        "post": "00000000-0000-4000-a000-00000000003b",
         "real": true
       }
     ],
-    "beats": "Played with the card's own sentence; the reader is pulled into the takeover and breaks free with a hard scroll"
+    "beats": "Played with the card's own sentence; the reader is pulled into the takeover, hauls at the scroll while the bar slips back between pushes, and breaks free with the hardest"
   },
   {
     "id": "pile-up",
