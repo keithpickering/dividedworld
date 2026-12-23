@@ -151,78 +151,71 @@
  "clearedFrom": 19.033,
  "set": {
   "station": {
-   "x": 0.19484411384910347,
-   "y": 0.671923154219985
+   "x": 0.7830040715634823,
+   "y": 0.8744793405756355
   },
   "dials": {
-   "x": 0.6285883572418243,
-   "y": 0.7935493816621602
+   "x": 0.40862392191775143,
+   "y": 0.44556601997464895
   },
   "channels": [
    {
-    "x": 0.8376715816557407,
-    "y": 0.2800230795983225
+    "x": 0.6106344948057085,
+    "y": 0.47103276872076094
    },
    {
-    "x": 0.043972254963591695,
-    "y": 0.13696448947302997
+    "x": 0.9209693660959601,
+    "y": 0.07925902400165796
    },
    {
-    "x": 0.41086733154952526,
-    "y": 0.9769852752797306
+    "x": 0.16782495426014066,
+    "y": 0.5459546814672649
    }
   ],
   "deal": [
-   "border-3",
-   "border-2",
-   "island-2"
+   "island-1",
+   "island-2",
+   "border-2"
   ],
   "dealt": [
-   "border-3",
-   "border-2",
-   "island-2"
+   "island-1",
+   "island-2",
+   "border-2"
   ],
   "reveal": {
-   "at": 43.783,
+   "at": 35.4,
    "picture": 1,
    "curtain": 1
   }
  },
  "watched": [
   {
-   "key": "border-3",
-   "from": 6.18,
+   "key": "border-2",
+   "from": 4.08,
    "seconds": 3.02,
-   "seam": 7,
-   "until": 30.05
-  },
-  {
-   "key": "island-2",
-   "from": 4.17,
-   "seconds": 3.15,
    "seam": 8,
-   "until": 39.52
+   "until": 28.15
   }
  ],
  "caught": [
-  "border-3",
-  "island-2"
+  "border-2",
+  "island-1"
  ],
  "scrubs": {
   "whoops": 14.53,
-  "graffiti": 8.47
+  "graffiti": 9.32
  },
  "paint": {
   "before": 6820,
-  "after": 110
+  "after": 13
  },
  "id": "pile-up",
  "seed": "pile-up",
- "frames": 4654,
+ "frames": 4202,
  "fps": 60,
- "length": 77.56666666666666,
- "peak": 0.7491,
- "wall": 1210.1,
+ "length": 70.03333333333333,
+ "peak": 0.7687,
+ "wall": 1153.8,
  "stills": [
   {
    "n": 1,
@@ -262,38 +255,38 @@
   },
   {
    "n": 7,
-   "label": "channel 1: border-3",
-   "t": 28.033,
+   "label": "channel 1: border-2",
+   "t": 26.133,
    "file": ".runs/deck/stills/pile-up-7.png"
   },
   {
    "n": 8,
-   "label": "channel 2: island-2",
-   "t": 37.367,
+   "label": "channel 2: island-1",
+   "t": 31.133,
    "file": ".runs/deck/stills/pile-up-8.png"
   },
   {
    "n": 9,
    "label": "the curtain open: the pile under it",
-   "t": 48.767,
+   "t": 40.383,
    "file": ".runs/deck/stills/pile-up-9.png"
   },
   {
    "n": 10,
    "label": "the ink scrubbed off: the wall under it",
-   "t": 64.1,
+   "t": 55.717,
    "file": ".runs/deck/stills/pile-up-10.png"
   },
   {
    "n": 11,
    "label": "the tape peeked: the words under it",
-   "t": 76.567,
+   "t": 69.033,
    "file": ".runs/deck/stills/pile-up-11.png"
   },
   {
    "n": 12,
    "label": "the end: what a reader cannot clear",
-   "t": 77.567,
+   "t": 70.033,
    "file": ".runs/deck/stills/pile-up-12.png"
   }
  ],
@@ -549,12 +542,12 @@
    "t": 13.867
   },
   {
-   "label": "every channel the set was dealt is one of the owner's cartoons (border-3, border-2, island-2)",
+   "label": "every channel the set was dealt is one of the owner's cartoons (island-1, island-2, border-2)",
    "ok": true,
    "t": 14.467
   },
   {
-   "label": "the set is plain static on the caster's screen, and no clip plays (the snow is at 1, no clip)",
+   "label": "the set is plain static on the caster's screen, and no clip plays (the snow is at 0.9827172973766659, no clip)",
    "ok": true,
    "t": 14.467
   },
@@ -619,204 +612,189 @@
    "t": 20.233
   },
   {
-   "label": "the set is plain static on the reader's screen, and no clip plays (the snow is at 1, no clip)",
+   "label": "the set is plain static on the reader's screen, and no clip plays (the snow is at 0.9827172973766659, no clip)",
    "ok": true,
    "t": 20.233
   },
   {
-   "label": "channel 1's clip is on the screen and plays (border-3: border-3, paused false)",
+   "label": "channel 1's clip is on the screen and plays (border-2: border-2, paused false)",
    "ok": true,
-   "t": 27.033
+   "t": 25.133
   },
   {
-   "label": "channel 1 is clear (the snow is at 0.08009349904515294)",
+   "label": "channel 1 is clear (the snow is at 0.08005086719286034)",
    "ok": true,
-   "t": 27.033
+   "t": 25.133
   },
   {
-   "label": "channel 1 is watched for 3.02 s, from 6.18 s of border-3 to a pause in its speech at 9.18 s",
+   "label": "channel 1 is watched for 3.02 s, from 4.08 s of border-2 to a pause in its speech at 7.08 s",
    "ok": true,
-   "t": 30.05
+   "t": 28.15
   },
   {
-   "label": "channel 1 rests whole while it is watched: its seam is at most 7 px from the screen's edge",
+   "label": "channel 1 rests whole while it is watched: its seam is at most 8 px from the screen's edge",
    "ok": true,
-   "t": 30.05
+   "t": 28.15
   },
   {
-   "label": "channel 2's clip is on the screen and plays (island-2: island-2, paused false)",
+   "label": "channel 2 is seen as it is rolled past (island-1, the snow at 0.1055243022959483)",
    "ok": true,
-   "t": 36.367
+   "t": 31.133
   },
   {
-   "label": "channel 2 is clear (the snow is at 0.080236001445229)",
+   "label": "the two false channels are different clips (border-2, island-1), the first watched",
    "ok": true,
-   "t": 36.367
+   "t": 34.617
   },
   {
-   "label": "channel 2 is watched for 3.15 s, from 4.17 s of island-2 to a pause in its speech at 7.30 s",
+   "label": "no station was dealt another clip while it was tuned (island-1, island-2, border-2)",
    "ok": true,
-   "t": 39.517
-  },
-  {
-   "label": "channel 2 rests whole while it is watched: its seam is at most 8 px from the screen's edge",
-   "ok": true,
-   "t": 39.517
-  },
-  {
-   "label": "two different clips were watched (border-3, island-2)",
-   "ok": true,
-   "t": 43
-  },
-  {
-   "label": "no station was dealt another clip while it was tuned (border-3, border-2, island-2)",
-   "ok": true,
-   "t": 44.4
+   "t": 36.017
   },
   {
    "label": "the set has tuned in and gone",
    "ok": true,
-   "t": 44.4
+   "t": 36.017
   },
   {
    "label": "the curtain is what hides the post now",
    "ok": true,
-   "t": 44.4
+   "t": 36.017
   },
   {
    "label": "the set held on its station before it faded",
    "ok": true,
-   "t": 45.4
+   "t": 37.017
   },
   {
-   "label": "the set's picture of the post, held at 43.78s, is the curtain under it (100% of it the curtain's red, against 100% once the set is gone)",
+   "label": "the set's picture of the post, held at 35.40s, is the curtain under it (100% of it the curtain's red, against 100% once the set is gone)",
    "ok": true,
-   "t": 45.417
+   "t": 37.033
   },
   {
    "label": "the curtain has opened",
    "ok": true,
-   "t": 47.767
+   "t": 39.383
   },
   {
    "label": "the curtain open, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 93×19 px (on the foil 93×19), covering 100% of its word; 95×19 px (on the foil 95×19), covering 100% of its word)",
    "ok": true,
-   "t": 48.767
+   "t": 40.383
   },
   {
    "label": "the ink is on the post (6080 samples)",
    "ok": true,
-   "t": 48.767
+   "t": 40.383
   },
   {
    "label": "Whoops!'s ink is scrubbed away",
    "ok": true,
-   "t": 63.3
+   "t": 54.917
   },
   {
    "label": "the wall's paint is still there (6820 samples)",
    "ok": true,
-   "t": 64.1
+   "t": 55.717
   },
   {
    "label": "Graffiti's paint is scrubbed away",
    "ok": true,
-   "t": 72.567
+   "t": 65.033
   },
   {
    "label": "just before the peek, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 93×19 px (on the foil 93×19), covering 100% of its word; 95×19 px (on the foil 95×19), covering 100% of its word)",
    "ok": true,
-   "t": 73.367
+   "t": 65.833
   },
   {
    "label": "the tape is peeked: 100% of the piece is lifted",
    "ok": true,
-   "t": 76.567
+   "t": 69.033
   },
   {
    "label": "every clip in the score has its source",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "the covers are still gone, the ink and the wall still clean",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "the foil, which a reader cannot clear, is still on the post",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "the post is open: its bar says so and its row is shown",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "the cards were cleared in the order a reader meets them (below-the-fold, tune-it-out, its-curtains, whoops, graffiti, autocorrect)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "each of the seven casts was seen in the next of the sheet's seven looks (feelin-fab: house light, autocorrect: fan-site, graffiti: midnight, whoops: hot-rod, its-curtains: house dark, tune-it-out: blue-steel, below-the-fold: minimal-green)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "the clean-up was all in one look, house dark, from before the fold was opened to the end",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "feelin-fab's landing is heard (RMS 0.0812)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "autocorrect's landing is heard (RMS 0.0581)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
-   "label": "graffiti's landing is heard (RMS 0.0645)",
+   "label": "graffiti's landing is heard (RMS 0.0649)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
-   "label": "whoops's landing is heard (RMS 0.0737)",
+   "label": "whoops's landing is heard (RMS 0.0735)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
-   "label": "its-curtains's landing is heard (RMS 0.0744)",
+   "label": "its-curtains's landing is heard (RMS 0.0743)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
-   "label": "tune-it-out's landing is heard (RMS 0.1026)",
+   "label": "tune-it-out's landing is heard (RMS 0.1018)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
-   "label": "below-the-fold's landing is heard (RMS 0.1076)",
+   "label": "below-the-fold's landing is heard (RMS 0.1043)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
-   "label": "no clip starts from its beginning twice (border-3: 1, island-2: 1)",
+   "label": "no clip starts from its beginning twice (border-2: 1, island-1: 1)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "the can sounds once for each drawing and at no other time (1 for 1)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   },
   {
    "label": "the can's sound starts once with the drawing at 7.02 s (starts at 7.00)",
    "ok": true,
-   "t": 77.567
+   "t": 70.033
   }
  ],
  "errors": []
