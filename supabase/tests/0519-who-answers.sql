@@ -184,6 +184,20 @@ begin
   end if;
 end $$;
 
+-- ---- A cast's veil names its payer: land_rows runs before the `played` row is written, so it takes who holds the caster now ----
+do $$
+declare
+  c uuid := pg_temp.who('c');
+  t uuid := tests.thread('Wo cast veil');
+  p uuid; played uuid;
+begin
+  p := tests.post(pg_temp.mask(pg_temp.who('a'), 'CV M'), t, 'veiled by a cast');
+  insert into card_ledger (account, card, kind, price) values (c, 'wo-veil', 'bought', 0);
+  played := (play_card(c, 'wo-veil', pg_temp.mask(c, 'CV Host'), p, '{}', 0, '') ->> 'id')::uuid;
+  if (select caster_account from post_veils where play = played) is distinct from c then raise exception 'the veil a cast lands is its payer''s: %', (select caster_account from post_veils where play = played); end if;
+  if totals_withheld(p, c) is distinct from false then raise exception 'the caster does not see the totals it veiled'; end if;
+end $$;
+
 -- ---- fire_hint: the hinted Act's maker ----
 do $$
 declare
@@ -210,7 +224,12 @@ begin
   insert into card_ledger (account, card, kind, price) values (a, 'wo-box', 'bought', 0), (a, 'wo-veil', 'bought', 0);
   box := (play_card(a, 'wo-box', m, p, '{}', 0, '', 'post', null, null, null, null, '{}', null, 'wo-veil', '{}', 0) ->> 'id')::uuid;
   perform move_mask(m, b, p, clock_timestamp());
+  perform pg_temp.quiet();
   perform open_gift(c, box);
+  -- The open pokes the opener and the giver of then (A): B, who holds the giver's mask now, is not told a present was opened.
+  if pg_temp.pokes(a) is distinct from 1::bigint or pg_temp.pokes(b) is distinct from 0::bigint or pg_temp.pokes(c) is distinct from 1::bigint then
+    raise exception 'an open after the giver''s mask moved: A % B % C %', pg_temp.pokes(a), pg_temp.pokes(b), pg_temp.pokes(c);
+  end if;
   select x.id into landed from acts x where x.kind = 'card' and x.payload ? 'opened' and x.target_act_id = p;
   if landed is null then raise exception 'the gift did not land'; end if;
   if play_payer(landed) is distinct from a then raise exception 'the payer of a card from a present is its giver'; end if;
@@ -271,26 +290,6 @@ begin
     raise exception 'a lockout ended after the move';
   end if;
   perform tests.unbecome();
-end $$;
-
--- ---- A lockout whose back has no account (a shape no write makes) falls back to who held the mask when the back was set ----
-do $$
-declare
-  a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b'); c uuid := pg_temp.who('c'); adm uuid := pg_temp.who('adm');
-  t uuid := tests.thread('Wo fallback');
-  m uuid := pg_temp.mask(a, 'Y M'); host uuid := pg_temp.mask(c, 'Y Host'); p uuid; held uuid; lock_set uuid; spring uuid;
-  cut timestamptz := now() - interval '1 hour';
-begin
-  p := tests.post(host, t, 'x');
-  perform move_mask(m, b, p, cut);
-  held := tests.post(m, t, 'held', cut - interval '2 hours');
-  lock_set := tests.act(m, 'set', t, '{}', held, cut - interval '1 hour');
-  spring := tests.act(m, 'spring', t, jsonb_build_object('set', lock_set::text, 'card', 'wo-snare', 'trigger', 'cast', 'did', 'lockedOut', 'locks', host::text, 'until', (now() + interval '1 day')::text), held, now());
-  perform pg_temp.quiet();
-  perform tests.become(adm);
-  perform reverse_card(spring);
-  perform tests.unbecome();
-  if pg_temp.alerts_of(a, 'cardEnded') is distinct from 1::bigint or (select count(*) from alerts where account = b and kind = 'cardEnded' and sub is null) is distinct from 0::bigint then raise exception 'the holder when the back was set'; end if;
 end $$;
 
 -- ---- Appeals, rulings and the pokes ----
@@ -584,7 +583,7 @@ declare
   a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b'); c uuid := pg_temp.who('c');
   t uuid := tests.thread('Wo saves');
   m uuid := pg_temp.mask(a, 'E M'); own uuid := pg_temp.mask(a, 'E Own'); host uuid := pg_temp.mask(c, 'E Host');
-  p uuid; early uuid; late uuid; self_play uuid; own_play uuid; rows jsonb; got uuid[]; page uuid[]; whose text;
+  p uuid; early uuid; late uuid; self_play uuid; got uuid[]; page uuid[]; whose text; cut timestamptz;
 begin
   insert into card_ledger (account, card, kind, price) values (c, 'wo-plain', 'bought', 0), (c, 'wo-plain', 'bought', 0), (a, 'wo-plain', 'bought', 0);
   p := tests.post(m, t, 'played on');
@@ -593,9 +592,13 @@ begin
   self_play := (play_card(a, 'wo-plain', own, p, '{}', 0, '') ->> 'id')::uuid;
   perform save_effect_state(a, m, early, '{"n": 1}');
   perform save_effect_state(a, m, self_play, '{"n": 1}');
-  perform move_mask(m, b, p, clock_timestamp());
-  -- B saves a card played while A held the mask.
+  cut := clock_timestamp();
+  perform move_mask(m, b, p, cut);
+  -- The mask A played on its own post with moves too: that play is still A's own, whoever holds the mask now.
+  perform move_mask(own, b, p, cut);
+  -- B saves a card played while A held the mask, at the very moment of the move: that moment is B's.
   perform save_effect_state(b, m, late, '{"n": 2}');
+  update effect_state set saved_at = cut where play = late;
 
   foreach whose in array array['a', 'b'] loop
     perform tests.become(pg_temp.who(whose));
@@ -613,4 +616,37 @@ begin
   if has_table_privilege('anon', 'my_effects_saved', 'select') or has_table_privilege('authenticated', 'my_effects_saved', 'insert') or not has_table_privilege('authenticated', 'my_effects_saved', 'select') then
     raise exception 'my_effects_saved''s grants';
   end if;
+end $$;
+
+-- ---- With many Acts, take_back finds whether a back was sprung or taken back by key: a taken back one and both refusals read a handful of Acts, not the table ----
+create function pg_temp.acts_read() returns bigint language sql as $$
+  select coalesce(sum(x.seq_tup_read + coalesce(x.idx_tup_fetch, 0)), 0)::bigint from pg_stat_xact_user_tables x where x.relname = 'acts' $$;
+do $$
+declare
+  a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b'); c uuid := pg_temp.who('c');
+  t uuid := tests.thread('Wo take back scale');
+  m uuid := pg_temp.mask(a, 'KS M'); other uuid := pg_temp.mask(a, 'KS Other'); host uuid := pg_temp.mask(c, 'KS Host'); posts uuid[] := '{}'; sets uuid[] := '{}'; i integer; why text; before bigint; read bigint;
+begin
+  for i in 1 .. 1000 loop
+    perform tests.post(host, t, 'many ' || i);
+  end loop;
+  for i in 1 .. 2 loop
+    posts := posts || tests.post(m, t, 'scale ' || i);
+    insert into card_ledger (account, card, kind, price) values (a, 'wo-plain', 'bought', 0);
+    sets := sets || (set_card(a, 'wo-plain', m, posts[i], '{}', 0) ->> 'id')::uuid;
+  end loop;
+  analyze acts; analyze face_down; analyze characters;
+  before := pg_temp.acts_read();
+  why := pg_temp.refusal(format('select take_back(%L, %L, %L)', a, m, sets[1]));
+  read := pg_temp.acts_read() - before;
+  if why is not null or read > 100 then raise exception 'a take back read % Acts (%)', read, why; end if;
+  perform move_mask(m, b, posts[2], clock_timestamp());
+  before := pg_temp.acts_read();
+  why := pg_temp.refusal(format('select take_back(%L, %L, %L)', a, other, sets[2]));
+  read := pg_temp.acts_read() - before;
+  if why is null or why not like 'the character that set that card is no longer yours%' or read > 100 then raise exception 'the setter''s account without the setter read % Acts (%)', read, why; end if;
+  before := pg_temp.acts_read();
+  why := pg_temp.refusal(format('select take_back(%L, %L, %L)', b, m, sets[2]));
+  read := pg_temp.acts_read() - before;
+  if why is null or why not like 'that card was set by another player%' or read > 100 then raise exception 'the setter''s new holder read % Acts (%)', read, why; end if;
 end $$;

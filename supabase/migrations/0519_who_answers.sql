@@ -14,7 +14,7 @@
 --   9. refund_card_write (0458): the `refunded` alert goes to the payer, as the Aura does.
 --  10. decide (0423): the `conduct` alert goes to the version's author (conduct_author), as the mail does.
 --  11. land_rows (0359): a veil's caster_account is the account that paid (play_payer), else the owner now of the caster, who at a cast is the payer (the ledger row is written after).
---  12. reverse_card (0463): the caster's alert goes to play_payer, else who held the mask when the play was made or its back set; that account is the actor of the target's alert, which stays on the owner now.
+--  12. reverse_card (0463): the caster's alert goes to play_payer (none for a staff play); that account is the actor of the target's alert, which stays on the owner now.
 --  13. open_report (0357): the day's count is of the reports made while the caller held the mask, as my_reports_left (0517) counts.
 --  14. intercept (0500): one quiz try for each player, by who held each interceptor when it tried.
 --  15. take_back (0404): a live back a move left with no one to take it says so, in two refusals; every other case answers as before.
@@ -30,7 +30,7 @@
 -- Masks: who held a mask stays private. An alert or a poke goes to the account the thing is about, on its own channel, and each refusal of take_back is read from the caller's own facts: the mask it acts
 -- through, or a back it set itself.
 -- Busy instance: a holder is one probe of character_owners' key, a payer one probe of face_down, gift_box or card_ledger_play; intercept reads the caller's stretches and their tries, and the pokes of a statement
--- that writes many Acts read each chain Act once, by key. my_effects_saved starts at the caller's stretches and reads their posts, the plays on each and each play's state by index.
+-- that writes many Acts read each chain Act once, by key. take_back finds a back's spring and its take-back each by its own partial index (acts_one_spring, acts_one_take_back). my_effects_saved starts at the caller's stretches and reads their posts, the plays on each and each play's state by index.
 -- Cost: no model call.
 
 -- No `set` clause and not security definer, as held_by (0514), so that it can be inlined where the planner will.
@@ -886,8 +886,8 @@ begin
   -- A gear box gives its copy back, unworn: an `unwrapped` row (in) for the giver naming the end (0463).
   insert into gear_ledger (account, gear, kind, act) select g.account, g.gear, 'unwrapped', written from gift_box g where g.box = p.id and g.gear is not null;
   -- The caster's alert (Task 4; for a lockout, the setter's, as the spring is the setter's Act): one, in this transaction, about the card_end, to the account the card came from (play_payer), whoever holds the mask
-  -- now; a play nothing was paid for tells who held the mask when it was made, or when its back was set. A staff play has neither, so its end tells nobody. `acting` is null: the admin is not told apart from the caster.
-  told := coalesce(play_payer(p.id), holder_at(p.character, case when p.kind = 'spring' then coalesce((select s.created_at from acts s where s.id = self_uuid(p.payload ->> 'set')), p.created_at) else p.created_at end));
+  -- now. Every play a player's character makes was paid for, so only a staff play has no payer, and its end tells nobody. `acting` is null: the admin is not told apart from the caster.
+  told := play_payer(p.id);
   perform write_alert_to(told, p.character, 'cardEnded', null, written, null);
   -- The target's alert (Task 5; design section 3), found as my_cards_ended finds the target side: the post's author at post reach, the character at character reach, the thread's starter at thread reach,
   -- the locked character for a lockout, and none at board reach. `acting` is the account told as the caster, so a play on one's own other mask tells the caster alone.
@@ -1087,14 +1087,16 @@ begin
   if on_post is null then
     select f.ends_at into over_at from acts s join face_down f on f.play = s.id
     where s.id = take_back.set_act and s.character = take_back.through and f.ends_at > now()
-      and not exists (select 1 from acts x where x.kind in ('spring', 'take_back') and (x.payload ->> 'set') = f.play::text);
+      and not exists (select 1 from acts x where x.kind = 'spring' and (x.payload ->> 'set') = f.play::text)
+      and not exists (select 1 from acts x where x.kind = 'take_back' and (x.payload ->> 'set') = f.play::text);
     if found then
       raise exception 'that card was set by another player, so it can''t be taken back; it ends by itself on %', to_char(over_at at time zone 'UTC', day) using hint = 'kayfabb.refusal', errcode = 'P0001';
     end if;
   else
     select f.ends_at into over_at from acts s join face_down f on f.play = s.id join characters c on c.id = s.character
     where s.id = take_back.set_act and c.owner is distinct from take_back.who and f.ends_at > now()
-      and not exists (select 1 from acts x where x.kind in ('spring', 'take_back') and (x.payload ->> 'set') = f.play::text);
+      and not exists (select 1 from acts x where x.kind = 'spring' and (x.payload ->> 'set') = f.play::text)
+      and not exists (select 1 from acts x where x.kind = 'take_back' and (x.payload ->> 'set') = f.play::text);
     if found then
       raise exception 'the character that set that card is no longer yours, so it can''t be taken back; it ends by itself on %', to_char(over_at at time zone 'UTC', day) using hint = 'kayfabb.refusal', errcode = 'P0001';
     end if;
