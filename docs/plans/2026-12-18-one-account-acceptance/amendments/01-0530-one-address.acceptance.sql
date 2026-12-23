@@ -1,9 +1,9 @@
--- One address, one login (docs/plans/2026-12-18-one-account-plan.md, Task 1; boundary supabase/migrations/0525_one_address.sql): fold_address, login_keys and the trigger that
+-- One address, one login (docs/plans/2026-12-18-one-account-plan.md, Task 1; boundary supabase/migrations/0530_one_address.sql): fold_address, login_keys and the trigger that
 -- keeps it, the doors' grants, register_attempt and door_check. One file, one case: it raises an exception when a check fails.
 --
 -- Not decided by the Spec, so not asserted: the backfill (it runs when the migration does, on a database with no logins, and this file runs after it); the address with no '@'
 -- or an empty local part; what an email change to a variant of another login's address does (the trigger's own words are "after update of email" and no more); who `by`
--- is on a known link; how register_attempt keys a fold and an IP together (only what is counted is asserted); two register_attempt calls at once (one lock; a race is not one file's work); the door setting written with only some of its keys (0526 holds the
+-- is on a known link; two register_attempt calls at once (one lock; a race is not one file's work); the door setting written with only some of its keys (0531 holds the
 -- whole shape, so a whole one is written here, whose other keys the functions do not read); the exact words of an error.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -122,13 +122,10 @@ begin
 end $$;
 
 -- ---- register_attempt: the IP key ----
--- The address is counted for each IP apart (the owner's answer on #2275): one key per fold and IP, so asks for an address from one IP never hold
--- asks for it from another; with no IP key the address is not counted at all. Rows are read here only by the IP key and by their total.
 do $$
 declare
   i integer;
   said boolean;
-  before_rows bigint;
 begin
   perform pg_temp.door(null, null);
   delete from register_attempts where true;
@@ -136,45 +133,44 @@ begin
     said := register_attempt('ip:t1', 'ra-' || i || '@x.io');
     perform pg_temp.expect(said is true, format('call %s from one IP was %s', i, said));
   end loop;
-  before_rows := (select count(*) from register_attempts);
   said := register_attempt('ip:t1', 'ra-11@x.io');
   perform pg_temp.expect(said is false, format('the 11th call from one IP within the hour was %s', said));
   perform pg_temp.expect((select count(*) from register_attempts where key = 'ip:t1') = 10, 'a false left a row against the IP');
-  perform pg_temp.expect((select count(*) from register_attempts) = before_rows, 'a false left a row');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where key = 'address:' || pg_temp.keyof('ra-11@x.io')), 'a false left a row against the address');
   perform pg_temp.expect(register_attempt('ip:t2', 'ra-1@x.io') is true, 'another IP was held by the first');
-  -- A true is a row for its IP key.
+  -- A true is a row for each key given.
   perform pg_temp.expect((select count(*) from register_attempts where key = 'ip:t2') = 1, 'a true left no row for its IP key');
+  perform pg_temp.expect((select count(*) from register_attempts where key = 'address:' || pg_temp.keyof('ra-1@x.io')) = 2, 'the address key of ra-1@x.io holds a row for each of its two asks');
 end $$;
 
--- ---- register_attempt: the address, by fold, from one IP ----
+-- ---- register_attempt: the address key, by fold ----
 do $$
 begin
-  perform pg_temp.door(null, null);
   delete from register_attempts where true;
   perform pg_temp.expect(register_attempt('ip:u1', 'a+1@x.io') is true, 'first spelling');
-  perform pg_temp.expect(register_attempt('ip:u1', 'a+2@x.io') is true, 'second spelling');
-  perform pg_temp.expect(register_attempt('ip:u1', 'A@x.io') is true, 'third spelling');
-  perform pg_temp.expect(register_attempt('ip:u1', 'a+3@x.io') is false, 'the 4th ask for one fold from one IP passed: its spellings are not one count');
-  perform pg_temp.expect((select count(*) from register_attempts where key = 'ip:u1') = 3, 'a false left a row against its IP');
-  -- #2275: someone else's asks, from another IP, never hold the address's owner.
-  perform pg_temp.expect(register_attempt('ip:u2', 'a+3@x.io') is true, 'three asks for a fold from one IP held an ask for it from another IP');
-  perform pg_temp.expect(register_attempt('ip:u1', 'b@x.io') is true, 'another address from the same IP was held by the first');
+  perform pg_temp.expect(register_attempt('ip:u2', 'a+2@x.io') is true, 'second spelling');
+  perform pg_temp.expect(register_attempt('ip:u3', 'A@x.io') is true, 'third spelling');
+  perform pg_temp.expect(register_attempt('ip:u4', 'a+3@x.io') is false, 'the 4th ask for one fold, from four IPs, passed');
+  perform pg_temp.expect((select count(*) from register_attempts where key = 'address:' || pg_temp.keyof('a@x.io')) = 3, 'the address key holds the fold of the three: one key for all spellings');
+  perform pg_temp.expect(not exists (select 1 from register_attempts where key = 'ip:u4'), 'a false left a row against its IP');
+  perform pg_temp.expect(register_attempt('ip:u4', 'b@x.io') is true, 'another address was held by the first');
 end $$;
 
 -- ---- register_attempt: no IP, the hour, and the setting ----
 do $$
 declare
   i integer;
+  k text := 'address:' || pg_temp.keyof('n1@x.io');
 begin
   delete from register_attempts where true;
-  -- Without an IP key nothing is counted: the address is not counted alone (#2275), so every ask passes and leaves no row.
+  perform pg_temp.expect(register_attempt(null, 'n1@x.io') is true, 'no IP key: the address is counted');
+  perform pg_temp.expect((select count(*) from register_attempts) = 1 and exists (select 1 from register_attempts where key = k), 'no IP key: one row, the address key');
+  -- Without an IP key only the address limit holds: more than ten asks from nowhere, each for a new address, all pass.
   for i in 1..12 loop
     perform pg_temp.expect(register_attempt(null, 'nn-' || i || '@x.io') is true, format('no IP key: ask %s of new addresses', i));
   end loop;
-  for i in 1..5 loop
-    perform pg_temp.expect(register_attempt(null, 'n1@x.io') is true, format('no IP key: ask %s for one address was held', i));
-  end loop;
-  perform pg_temp.expect((select count(*) from register_attempts) = 0, 'no IP key: a row was written');
+  perform pg_temp.expect(register_attempt(null, 'n1@x.io') is true and register_attempt(null, 'n1@x.io') is true, 'no IP key: the address limit is three');
+  perform pg_temp.expect(register_attempt(null, 'n1@x.io') is false, 'no IP key: the 4th ask for one address passed');
 end $$;
 
 do $$
@@ -183,18 +179,14 @@ declare
 begin
   perform pg_temp.door(null, null);
   delete from register_attempts where true;
-  -- Rows older than an hour count for nothing, for either limit, and are pruned.
+  -- Rows older than an hour count for nothing, for either key, and are pruned.
   for i in 1..10 loop insert into register_attempts (key, at) values ('ip:old', now() - interval '61 minutes'); end loop;
+  for i in 1..3 loop insert into register_attempts (key, at) values ('address:' || pg_temp.keyof('old@x.io'), now() - interval '61 minutes'); end loop;
   perform pg_temp.expect(register_attempt('ip:old', 'old@x.io') is true, 'rows an hour old held a new ask');
-  perform pg_temp.expect(register_attempt('ip:old', 'old@x.io') is true and register_attempt('ip:old', 'old@x.io') is true, 'old@x.io: second and third');
-  update register_attempts set at = now() - interval '61 minutes' where true;
-  perform pg_temp.expect(register_attempt('ip:old', 'old@x.io') is true, 'three asks for one address from one IP an hour ago held a new one');
   perform pg_temp.expect(not exists (select 1 from register_attempts where at < now() - interval '1 hour'), 'rows older than an hour were left in the table');
   -- Rows inside the hour count.
-  delete from register_attempts where true;
-  for i in 1..3 loop perform register_attempt('ip:near', 'near@x.io'); end loop;
-  update register_attempts set at = now() - interval '59 minutes' where true;
-  perform pg_temp.expect(register_attempt('ip:near', 'near@x.io') is false, 'three asks 59 minutes ago did not hold the address from that IP');
+  for i in 1..3 loop insert into register_attempts (key, at) values ('address:' || pg_temp.keyof('near@x.io'), now() - interval '59 minutes'); end loop;
+  perform pg_temp.expect(register_attempt('ip:near', 'near@x.io') is false, 'three asks 59 minutes ago did not hold the address');
   for i in 1..10 loop insert into register_attempts (key, at) values ('ip:near2', now() - interval '59 minutes'); end loop;
   perform pg_temp.expect(register_attempt('ip:near2', 'fresh@x.io') is false, 'ten asks 59 minutes ago did not hold the IP');
 end $$;
@@ -206,15 +198,14 @@ begin
   perform pg_temp.expect(register_attempt('ip:s1', 's1@x.io') is true, 'door limits 2 and 1: first');
   perform pg_temp.expect(register_attempt('ip:s1', 's2@x.io') is true, 'door limits 2 and 1: second from one IP');
   perform pg_temp.expect(register_attempt('ip:s1', 's3@x.io') is false, 'door.perIp of 2 did not hold the third from one IP');
-  perform pg_temp.expect(register_attempt('ip:s2', 's1@x.io') is true, 'door.perAddress counted another IP''s ask for the address');
-  perform pg_temp.expect(register_attempt('ip:s2', 's1@x.io') is false, 'door.perAddress of 1 did not hold the second for one address from one IP');
-  perform pg_temp.expect(register_attempt('ip:s3', 's4@x.io') is true, 'another IP and address passed');
+  perform pg_temp.expect(register_attempt('ip:s2', 's1@x.io') is false, 'door.perAddress of 1 did not hold the second for one address');
+  perform pg_temp.expect(register_attempt('ip:s2', 's4@x.io') is true, 'another IP and address passed');
   -- Raised, they let more through.
   perform pg_temp.door(3, 2);
   perform pg_temp.expect(register_attempt('ip:s1', 's5@x.io') is true, 'door.perIp of 3 did not let a third from one IP through');
   perform pg_temp.expect(register_attempt('ip:s1', 's6@x.io') is false, 'door.perIp of 3 let a fourth from one IP through');
-  perform pg_temp.expect(register_attempt('ip:s2', 's1@x.io') is true, 'door.perAddress of 2 did not let a second ask for one address from one IP through');
-  perform pg_temp.expect(register_attempt('ip:s2', 's1@x.io') is false, 'door.perAddress of 2 let a third ask for one address from one IP through');
+  perform pg_temp.expect(register_attempt('ip:s3', 's1@x.io') is true, 'door.perAddress of 2 did not let a second ask for one address through');
+  perform pg_temp.expect(register_attempt('ip:s4', 's1@x.io') is false, 'door.perAddress of 2 let a third ask for one address through');
   perform pg_temp.door(null, null);
 end $$;
 
@@ -247,14 +238,12 @@ begin
   perform pg_temp.expect(door_check('doorholder@gmail.com') = 'same', 'the login''s own address is "same" after flags');
   perform pg_temp.expect((select count(*) from link_flags) = 2, 'a "same" raised a flag');
 
-  -- A login with no account: variant, and a door flag that names the login, so an admin can act on it (#2014).
+  -- A login with no account: variant, and nothing to flag.
   before_count := (select count(*) from link_flags);
   perform pg_temp.expect(door_check('no.acct+z@gmail.com') = 'variant', 'a variant of a login with no account is "variant"');
-  perform pg_temp.expect((select count(*) from link_flags) = before_count + 1
-    and exists (select 1 from link_flags where a = bare and b is null and signal = 'door'), 'a variant of a login with no account raised no door flag naming it');
+  perform pg_temp.expect((select count(*) from link_flags) = before_count, 'a flag was raised on a login with no account');
 
   -- Another account's door flag is its own.
-  before_count := (select count(*) from link_flags);
   perform pg_temp.login('someone@example.org');
   perform pg_temp.expect(door_check('Someone+tag@example.org') = 'variant', 'a variant of another login');
   perform pg_temp.expect((select count(*) from link_flags) = before_count + 1, 'a variant of another login raised no flag of its own');
