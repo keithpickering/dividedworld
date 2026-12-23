@@ -383,6 +383,27 @@ describe('RewindPoints on its own', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(moments.length);
   });
 
+  test('a read that fails after a newer one answered is ignored', async () => {
+    const { w, held, moments, read } = await stubbed();
+    let fail: (e: Error) => void = () => {};
+    read.mockReturnValueOnce(new Promise((_, no) => { fail = no; }));
+    await host(w, held);
+    await bump();
+    expect(await screen.findAllByRole('radio')).toHaveLength(moments.length);
+    await act(async () => { fail(new Error('down')); });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByRole('radio')).toHaveLength(moments.length);
+  });
+
+  test('with nothing picked, an answer changes nothing in the form', async () => {
+    const { w, held } = await stubbed();
+    await host(w, held);
+    await screen.findAllByRole('radio');
+    /* The answer's effects have run, not only its list drawn. */
+    await act(async () => { await new Promise((done) => { setTimeout(done, 0); }); });
+    expect(configured()).toBe('null');
+  });
+
   test('a moment the newest answer does not hold is let go', async () => {
     const { w, held, read } = await stubbed();
     const { store } = await host(w, held);

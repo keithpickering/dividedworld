@@ -37,8 +37,7 @@ export function RewindPoints({ post, plays, config, onChange }: {
   const [read, setRead] = useState<Read | null>(null);
   const home = usePlays(plays, post.id);
   const ends = home.plays.flatMap((p) => [p.ends, p.revealed?.until].flatMap((t) => (t === undefined ? [] : [Date.parse(t)])));
-  const at = useAt(ends);
-  const now = Math.max(at, api.now());
+  const now = useAt(ends);
   /* Changes when a play lands on the post, or one on it ends, by its time passing (`!`) or by an act (`x`), which may come after its time has passed. */
   const playsKey = home.plays.map((p) => `${p.id}${playOver(p, now, NO_KEEPS) ? '!' : ''}${playOver(p, -Infinity, NO_KEEPS) ? 'x' : ''}`).join(' ');
   useEffect(() => {
