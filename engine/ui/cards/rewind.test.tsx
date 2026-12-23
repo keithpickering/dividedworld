@@ -38,7 +38,7 @@ const play = (card: string, id: string, at: string, ends?: string): Act => ({
 const early = play('early', 'e', T(1));
 const late = play('late', 'l', T(4));
 const rewindAt = (ends: string) => play('clock', 'r', T(5), ends);
-const view = (at = T(2)): Rewind => ({ play: 'r', post: 'p1', at, version: old });
+const view = (at = T(2)): Rewind => ({ play: 'r', post: 'p1', at, version: old, picture: null, standIn: null });
 
 function draw(rewinds: readonly Rewind[], played: readonly Act[]) {
   const api = createFake({ instance, now: () => Date.now() });
