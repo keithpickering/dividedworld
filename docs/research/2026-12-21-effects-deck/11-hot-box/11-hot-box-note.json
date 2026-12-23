@@ -2,11 +2,11 @@
  "formSeconds": 1.57,
  "id": "11-hot-box",
  "seed": "11-hot-box",
- "frames": 890,
+ "frames": 899,
  "fps": 60,
- "length": 14.833333333333334,
+ "length": 14.983333333333333,
  "peak": 0.6262,
- "wall": 239.3,
+ "wall": 255.6,
  "stills": [
   {
    "n": 1,
@@ -41,13 +41,13 @@
   {
    "n": 6,
    "label": "parted: the words show through",
-   "t": 9.933,
+   "t": 10.083,
    "file": ".runs/deck/stills/11-hot-box-6.png"
   },
   {
    "n": 7,
    "label": "end: rolled back",
-   "t": 14.833,
+   "t": 14.983,
    "file": ".runs/deck/stills/11-hot-box-7.png"
   }
  ],
@@ -73,7 +73,7 @@
    "t": 6.533
   },
   {
-   "label": "the post's words are on the page",
+   "label": "the post's words are on the page, on two lines or more",
    "ok": true,
    "t": 6.533
   },
@@ -83,24 +83,24 @@
    "t": 7.333
   },
   {
-   "label": "parted: the smoke over the words is thin (0.044, from 0.941)",
+   "label": "parted: the smoke over the words is thin (0.05, from 0.941)",
    "ok": true,
-   "t": 9.933
+   "t": 10.083
   },
   {
    "label": "the fog's canvases are still on the post",
    "ok": true,
-   "t": 9.933
+   "t": 10.083
   },
   {
-   "label": "the smoke has rolled back over the words (0.941, from 0.044)",
+   "label": "the smoke has rolled back over the words (0.941, from 0.05)",
    "ok": true,
-   "t": 13.833
+   "t": 13.983
   },
   {
    "label": "the label has gone before the last frame",
    "ok": true,
-   "t": 14.833
+   "t": 14.983
   }
  ],
  "errors": []

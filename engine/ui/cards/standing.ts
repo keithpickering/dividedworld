@@ -8,7 +8,7 @@ import type { EffectState, Id, PlayMoment } from '../data/api.ts';
 import { landingsOf } from './landings.ts';
 import { playsInMoment } from './Effects.tsx';
 import { useLensStore } from './Lens.tsx';
-import { useShownPresent } from './Moment.tsx';
+import { useShownMoment, useShownPresent } from './Moment.tsx';
 import { asThen, hiddenByRewind, keepingKeys, rewoundOf, usePlays, useRewound, type Plays, type Rewound } from './plays.ts';
 import type { CardPlay } from './types.ts';
 
@@ -30,12 +30,13 @@ export interface Standing {
 
 const NONE_PAST: ReadonlySet<Id> = new Set();
 
-/** The picture's cards that are drawn from it. One no moment draws (`playsInMoment`: a takeover, a surface, a drive) stays the live post's, drawn, marked and ended as it is today, so nothing says the rewind shows it again. */
+/** The picture's cards that are drawn from it. One no moment draws (`playsInMoment`: a takeover, or a wall or a drive whose layer holds no past) stays the live post's, drawn, marked and ended as it is today, so nothing says the rewind shows it again. */
 function usePictured(): (rewound: Rewound) => ReadonlySet<Id> {
   const { instance, ui } = useKayfa();
   return useCallback((rewound) => {
-    const live = new Set(ui.cards.filter((c) => c.Effect !== undefined && !playsInMoment(instance.cards.find((r) => r.key === c.key), c)).map((c) => c.key));
-    const left = rewound.shown.filter((p) => rewound.past.has(p.id) && live.has(p.card));
+    const holds = new Set((rewound.picture?.layers ?? []).flatMap((l) => (l.past == null ? [] : [l.act.id])));
+    const live = (play: CardPlay) => { const c = ui.cards.find((u) => u.key === play.card); return c?.Effect !== undefined && !playsInMoment(instance.cards.find((r) => r.key === c.key), c, holds.has(play.id)); };
+    const left = rewound.shown.filter((p) => rewound.past.has(p.id) && live(p));
     return left.length === 0 ? rewound.past : new Set([...rewound.past].filter((id) => !left.some((p) => p.id === id)));
   }, [instance.cards, ui.cards]);
 }
@@ -82,4 +83,19 @@ export function usePast(plays: Plays, post: Id): { readonly past: ReadonlySet<Id
   const ids = useSyncExternalStore(subscribe, () => { const now = drawn(); return now === null ? '' : [...pictured(now)].join(' '); });
   const past = useMemo(() => (ids === '' ? NONE_PAST : new Set(ids.split(' '))), [ids]);
   return { past, shown: () => drawn()?.shown ?? [] };
+}
+
+/**
+ * The rewind a post's byline and totals are drawn under now, with its picture: null where there is none, while the present is shown over it, and while a moment of one of the post's plays is, as the
+ * post's row has it.
+ */
+export function useDrawnRewind(plays: Plays, post: Id): (Rewound & { readonly picture: PlayMoment }) | null {
+  const rewound = useRewound(plays, post);
+  const lens = useLensStore();
+  const shownPresent = useShownPresent(lens);
+  const shownMoment = useShownMoment(lens);
+  const here = usePlays(plays, post).plays;
+  if (rewound === null || rewound.picture === null || shownPresent === rewound.rewind.play) return null;
+  if (shownMoment !== null && here.some((p) => p.id === shownMoment)) return null;
+  return rewound as Rewound & { readonly picture: PlayMoment };
 }

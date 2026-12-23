@@ -752,3 +752,27 @@ describe('the Trading Post\'s alerts', () => {
     expect(said(r('tradeClosed'), ctx())).toEqual({ line: 'An admin closed your trade offer; its items are back in your hand.', detail: '', ways: mine, who: 'All yours' });
   });
 });
+
+describe('a duel\'s ban that cannot be read whole', () => {
+  const r = row({ kind: 'ruling', sub: 'ban', act: 'b', character: 'cAsh', name: 'Ash' });
+  const ban = (payload: Record<string, unknown>) => said(r, ctx([act('b', { kind: 'ban', character: null, seq: null, payload: { character: 'cAsh', until: AT, ...payload } })])).detail;
+  const PLAIN = 'The ban ends by itself; you can appeal it to the Boss.';
+
+  test('says nothing of a filled warn bar, whatever its Act holds of the duel', () => {
+    expect(ban({ play_act: 'p', duel: {} })).toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: null })).toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: { caster: 'cAsh', target: 'cBirch', caster_amount: 1, target_amount: 2 } }), 'no card').toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: { card: 'whoops', caster: 'cAsh', target: 'cBirch', caster_amount: 1 } }), 'one sum').toBe(PLAIN);
+    expect(ban({ play_act: 'p' })).toBe(PLAIN);
+    expect(ban({ play_act: 'p', duel: { card: 'whoops', caster: 'x', target: 'y', caster_amount: 1, target_amount: 2 } })).toBe(PLAIN);
+  });
+
+  test('says no reason where the ban\'s Act was not read: it may be a duel\'s', () => {
+    expect(said(r, ctx([])).detail).toBe(PLAIN);
+  });
+
+  test('names the card, or "a card" where the instance has dropped it', () => {
+    const duel = { card: 'gone', caster: 'cAsh', target: 'cBirch', caster_amount: 1, target_amount: 2 };
+    expect(ban({ play_act: 'p', duel })).toBe(`It settled lower than the other character in a card. ${PLAIN}`);
+  });
+});

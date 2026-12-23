@@ -4,10 +4,10 @@
  * the class the window scored, and two pages of one settlement merged.
  */
 import { describe, expect, test } from 'vitest';
-import type { Act, Log, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEnded, Log, LogBan, LogDuel, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
-import { actsFollowed, actsNamed, endingSentence, lockoutEnd, actLink, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
+import { actsFollowed, actsNamed, endingSentence, lockoutEnd, actLink, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type LogRow, type Words } from './lines.ts';
 import { around, mergeLogs } from './useLog.ts';
 import type { KayfaApi } from '../data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
@@ -1036,7 +1036,7 @@ describe('the Mod Bots\' lines', () => {
     expect(upheld.aura).toBe(-50);
     expect(said(upheld)).toContain('The Clerk upheld it. Nothing changed.');
     expect(said(rowsOf({ appeals: [{ ...base, verdict: 'increased', pointsDelta: 2, hearer: 'The Clerk' }] })[0]!)).toContain('increased it: 2 more points landed.');
-    expect(said(rowsOf({ appeals: [{ ...base, punishmentKind: 'ban', verdict: 'reduced', hearer: 'The Boss' }] })[0]!)).toContain('appealed the ban from your post #41');
+    expect(said(rowsOf({ appeals: [{ ...base, punishmentKind: 'ban', verdict: 'reduced', hearer: 'The Boss' }] })[0]!)).toContain('appealed the ban from post #41');
     expect(said(rowsOf({ appeals: [base] })[0]!)).toContain('It has not been ruled on yet. If it cannot be, your Aura comes back by itself.');
   });
 
@@ -2742,5 +2742,130 @@ describe('the article before a card\'s name', () => {
     expect(row([out]).characters).toEqual([]);
     expect(said([out])).toBe('Your copy is another card now.');
     expect(said([out, out])).toBe('Your 2 copies are other cards now.');
+  });
+});
+
+/* The words for a duel (the Loser Leaves Town plan, Task 10): every sentence true, none saying who owns either character. */
+describe('a duel in the log', () => {
+  const duelWorld: Words = { ...words, instance: { ...testInstance, cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'face-off', name: 'Face Off', duel: { banDays: 3, restDays: 7 } }] } };
+  const STARTS = '2026-11-01T10:00:00.000Z';
+  const ENDS = '2026-11-02T10:00:00.000Z';
+  const UNTIL = '2026-11-05T10:00:00.000Z';
+  const OVER = '2026-11-03T12:30:00.000Z';
+  const said = (r: LogRow) => r.details.map((d) => (typeof d === 'string' ? d : d.text)).join('');
+  const side = (over: Partial<LogDuel> = {}): LogDuel => ({ settlement: 7, startsAt: STARTS, endsAt: ENDS, play: 'k1', card: 'face-off', character: 'p', against: 'b', againstName: 'Birch', own: 100, theirs: 250, ban: 'ban1', until: UNTIL, againstUntil: null, ...over });
+  const banOf = (over: Partial<LogBan> = {}, numbers: Partial<NonNullable<LogBan['duel']>> = {}): LogBan => ({
+    ban: 'ban1', character: 'p', at: ENDS, days: 3, until: '2099-11-05T10:00:00.000Z', infraction: null, rule: null, thread: 'th', ruling: null, ownUntil: '2099-11-05T10:00:00.000Z', liftedAt: null, liftedCard: null,
+    duel: { play: 'k1', card: 'face-off', against: 'b', againstName: 'Birch', own: 100, theirs: 250, ...numbers }, ...over,
+  });
+  const mine = [char('p', 'Pipewrench', 'face'), char('q', 'Birch', 'heel')];
+  const rows = (log: Partial<Log>, tab: string | null = null, mineOf = [mine[0]!], extra: Partial<LogData> = {}) => logRows(data({ log: { ...empty, ...log }, mine: mineOf, names: new Map([['b', 'Birch']]), ...extra }), duelWorld, 600, tab);
+  const of = (kind: string, log: Partial<Log>, tab: string | null = null, mineOf = [mine[0]!]) => rows(log, tab, mineOf).filter((r) => r.kind === kind);
+  const TAIL = 'The ban is on Pipewrench only. It did not change the warn bar, and it does not make a later ban longer.';
+  const BAN_TAIL = 'can read but not post, react or play cards. The ban ends by itself Nov 5 · 10:00 UTC. The ban is on Pipewrench only; each character has its own warn bar.';
+
+  test('a loser, with a sum below zero', () => {
+    expect(of('duel', { duels: [side({ own: -50, theirs: 0 })] }).map(said)).toEqual([`Pipewrench settled at -0.50 Aura in this window and Birch at 0.00, so Pipewrench was banned until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    expect(of('duel', { duels: [side()] }).map((r) => [r.key, r.at, r.what, r.aura, r.characters])).toEqual([['duel:7:p:k1', ENDS, 'Face Off: Pipewrench against Birch', 0, ['p']]]);
+  });
+
+  test('a winner', () => {
+    expect(of('duel', { duels: [side({ own: 250, theirs: 100, ban: null, until: null, againstUntil: UNTIL })] }).map(said))
+      .toEqual(['Pipewrench settled at 2.50 Aura in this window and Birch at 1.00, so Birch was banned until Nov 5 · 10:00 UTC. Pipewrench was not banned.']);
+  });
+
+  test('a tie, and a tie where only one side was overturned says each end', () => {
+    expect(of('duel', { duels: [side({ theirs: 100, againstUntil: UNTIL })] }).map(said)).toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both, until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    /* The settlement stamps the two bans a microsecond apart (play_bans, 0516): one time to a reader, so one time said. */
+    expect(of('duel', { duels: [side({ theirs: 100, until: '2026-11-05T10:00:00.123456+00:00', againstUntil: '2026-11-05T10:00:00.123457+00:00' })] }).map(said))
+      .toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both, until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    expect(of('duel', { duels: [side({ theirs: 100, againstUntil: OVER })] }).map(said))
+      .toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both: Pipewrench until Nov 5 · 10:00 UTC and Birch until Nov 3 · 12:30 UTC. ${TAIL}`]);
+  });
+
+  test('a ban whose end the page does not have says no time, never a broken one', () => {
+    expect(of('duel', { duels: [side({ until: null })] }).map(said)).toEqual([`Pipewrench settled at 1.00 Aura in this window and Birch at 2.50, so Pipewrench was banned. ${TAIL}`]);
+    expect(of('duel', { duels: [side({ own: 250, theirs: 100, ban: null, until: null })] }).map(said)).toEqual(['Pipewrench settled at 2.50 Aura in this window and Birch at 1.00, so Birch was banned. Pipewrench was not banned.']);
+    expect(of('duel', { duels: [side({ theirs: 100 })] }).map(said)).toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both. ${TAIL}`]);
+  });
+
+  test('the ban row of a loser and of a tie, never that the bar filled, and it can be appealed', () => {
+    const lost = of('ban', { bans: [banOf()] })[0]!;
+    expect(said(lost)).toBe(`Pipewrench lost Face Off to Birch, 1.00 Aura to 2.50, and was banned for 3 days. It ${BAN_TAIL}`);
+    expect(lost.appealBan).toEqual({ ban: 'ban1', character: 'p', until: '2099-11-05T10:00:00.000Z', days: 3, rule: null });
+    expect(of('ban', { bans: [banOf({ days: 1 }, { theirs: 100 })] }).map(said)).toEqual([`Pipewrench tied Face Off with Birch at 1.00 Aura, and was banned for 1 day. It ${BAN_TAIL}`]);
+  });
+
+  test('a ban a card lifted', () => {
+    const [row] = of('ban', { bans: [banOf({ liftedAt: OVER, liftedCard: 'whoops' })] });
+    expect(said(row!)).toBe('Pipewrench lost Face Off to Birch, 1.00 Aura to 2.50, and was banned for 3 days. It can read but not post, react or play cards. The ban ended Nov 3 · 12:30 UTC, when Whoops! was played on Pipewrench. The ban is on Pipewrench only; each character has its own warn bar.');
+    expect(row!.appealBan).toBeUndefined();
+  });
+
+  const appeal = (over: Record<string, unknown> = {}) => ({ appeal: 'a1', character: 'p', at: OVER, punishment: 'ban1', punishmentKind: 'ban' as const, postSeq: 41, thread: 'th', verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null, ...over });
+
+  test('an appealed and overturned ban: the ban row and the duel row', () => {
+    const log = { bans: [banOf({ ruling: 'overturned', until: OVER })], duels: [side({ until: OVER })], appeals: [appeal({ verdict: 'overturned', hearer: 'The Boss' })] };
+    expect(of('ban', log).map(said)).toEqual(['Pipewrench lost Face Off to Birch, 1.00 Aura to 2.50, and was banned for 3 days. It can read but not post, react or play cards. An appeal overturned the ban on Nov 3 · 12:30 UTC. The ban is on Pipewrench only; each character has its own warn bar.']);
+    expect(of('duel', log).map(said)).toEqual([`Pipewrench settled at 1.00 Aura in this window and Birch at 2.50, so Pipewrench was banned until Nov 3 · 12:30 UTC. ${TAIL}`]);
+  });
+
+  test('an appeal of a ban never calls the post the player\'s own: a caster\'s ban is laid on the other side\'s post', () => {
+    expect(of('appeal', { appeals: [appeal()] }).map(said)).toEqual(['Pipewrench appealed the ban from post #41. The plea is public. It has not been ruled on yet. If it cannot be, your Aura comes back by itself.']);
+    expect(of('appeal', { appeals: [appeal({ postSeq: null })] }).map(said)[0]).toMatch(/^Pipewrench appealed the ban from a post\. /u);
+  });
+
+  test('one player owning both characters: a row in each one\'s tab, and nothing saying both are theirs', () => {
+    const duels = [side(), side({ character: 'q', against: 'p', againstName: 'Pipewrench', own: 250, theirs: 100, ban: null, until: null, againstUntil: UNTIL })];
+    expect(of('duel', { duels }, 'p', mine).map(said)).toEqual([`Pipewrench settled at 1.00 Aura in this window and Birch at 2.50, so Pipewrench was banned until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    expect(of('duel', { duels }, 'q', mine).map(said)).toEqual(['Birch settled at 2.50 Aura in this window and Pipewrench at 1.00, so Pipewrench was banned until Nov 5 · 10:00 UTC. Birch was not banned.']);
+    const tie = [side({ theirs: 100, againstUntil: UNTIL }), side({ character: 'q', against: 'p', againstName: 'Pipewrench', theirs: 100, ban: 'ban2', againstUntil: UNTIL })];
+    const bans = [banOf({}, { theirs: 100 }), banOf({ ban: 'ban2', character: 'q' }, { against: 'p', againstName: 'Pipewrench', theirs: 100 })];
+    for (const [tab, name, other] of [['p', 'Pipewrench', 'Birch'], ['q', 'Birch', 'Pipewrench']] as const) {
+      const text = rows({ duels: tie, bans }, tab, mine).map(said).join(' ');
+      expect(rows({ duels: tie, bans }, tab, mine).map((r) => r.kind).sort()).toEqual(['ban', 'duel']);
+      expect(text).toContain(`${name} and ${other} both settled`);
+      expect(text).not.toMatch(/your/iu);
+    }
+  });
+
+  const play = (over: Record<string, unknown> = {}): Act => ({
+    id: 'k1', kind: 'card', character: 'p', thread: 'th', targetActId: 'post4', seq: null, createdAt: STARTS, currentPayload: {}, editedAt: null, shownEditedAt: null,
+    payload: { card: 'face-off', reach: 'character', character: 'b', targetName: 'Birch', starts: STARTS, ends: '2026-11-02T10:00:00.000Z', ...over },
+  });
+  const coming: Words = { ...duelWorld, ui: { ...duelWorld.ui, cards: [{ key: 'face-off', lasts: () => '', effect: () => '', summary: '', art: { color: '', ink: '', canvas: '', mark: '', credit: '' }, logPlay: () => 'Whichever earns less Aura in that window is banned.' }] } };
+  const ADMIN = 'An admin ended the match Nov 1 · 12:00 UTC, so nobody was banned for it.';
+  const stopped = (at: string): CardEnded[] => [{ cardEnd: 'e1', play: 'k1', card: 'face-off', at, side: 'cast', reach: 'character', targetName: 'Birch', postAuthorName: null, casterName: null, character: 'p' }];
+  const caster = (log: Partial<Log>) => logRows(data({ log: { ...empty, cards: [{ card: 'face-off', kind: 'played', act: 'k1', price: 0, at: STARTS }], ...log }, mine: [mine[0]!], acts: new Map([['k1', play()]]), names: new Map([['b', 'Birch']]) }), coming, 600, null);
+
+  test('a match an admin ended says so in place of what the card said would happen, for the one who played it, and no row says it ran to its time', () => {
+    const got = caster({ ended: stopped('2026-11-01T12:00:00.000Z') });
+    expect(said(got.find((r) => r.kind === 'played')!)).toContain(ADMIN);
+    expect(got.map(said).join(' ')).not.toContain('Whichever earns less');
+    expect(got.some((r) => r.kind === 'gimmickEnded')).toBe(false);
+    expect(said(got.find((r) => r.kind === 'ended')!)).toContain('An admin ended your Face Off on Birch.');
+  });
+
+  test('a match nobody ended, or ended after its window closed, keeps the card\'s words', () => {
+    for (const log of [{}, { ended: stopped('2026-11-02T11:00:00.000Z') }, { ended: stopped('2026-11-01T12:00:00.000Z'), duels: [side()] }]) {
+      const got = caster(log);
+      expect(said(got.find((r) => r.kind === 'played')!)).toContain('Whichever earns less Aura in that window is banned.');
+    }
+  });
+
+  test('a timed card that is no duel keeps its words when an admin ends it early: there was no match', () => {
+    const key = testInstance.cards[0]!.key;
+    const other: Words = { ...coming, ui: { ...coming.ui, cards: [{ ...coming.ui.cards[0]!, key, logPlay: () => 'It lasts a day.' }] } };
+    const log = { ...empty, cards: [{ card: key, kind: 'played' as const, act: 'k1', price: 0, at: STARTS }], ended: [{ ...stopped('2026-11-01T12:00:00.000Z')[0]!, card: key }] };
+    const got = logRows(data({ log, mine: [mine[0]!], acts: new Map([['k1', play({ card: key })]]), names: new Map([['b', 'Birch']]) }), other, 600, null);
+    expect(said(got.find((r) => r.kind === 'played')!)).toContain('It lasts a day.');
+    expect(got.map(said).join(' ')).not.toContain('ended the match');
+  });
+
+  test('and for the one it was played on', () => {
+    const log = { ...empty, playsOnMine: [{ play: 'k1', post: 'post4', at: STARTS, reach: 'character' as const, targetName: 'Birch', targetCharacter: 'q' }], ended: [{ ...stopped('2026-11-01T12:00:00.000Z')[0]!, side: 'onMine' as const }] };
+    const on = logRows(data({ log, mine: [mine[1]!], acts: new Map([['k1', play({ character: 'q' })]]), names: new Map([['p', 'Pipewrench']]) }), coming, 600, null).find((r) => r.kind === 'onMine')!;
+    expect(said(on)).toContain(ADMIN);
+    expect(said(on)).not.toContain('Whichever earns less');
   });
 });

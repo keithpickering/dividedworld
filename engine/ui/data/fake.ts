@@ -63,7 +63,7 @@ import type {
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
   Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
-  SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
+  SurfaceActs, SurfaceNow, SurfaceThen, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, TrophySprite, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
   AppealResult, AppealVerdict, LogAppeal, LogBan, LogDuel, DuelFacts, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
@@ -2342,9 +2342,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const a = r.act;
     const eligible = a.kind === 'card' && r.took && a.payload.caught === undefined && a.payload.instant !== true && !adminEnded(a.id) && instance.cards.find((c) => c.key === r.kind)?.rewind === undefined;
     const ends = Math.min(r.ends ?? Infinity, overAt(a.id) ?? Infinity);
-    const saved = effects.get(a.id);
+    /* What it drew last changed by a save, a draw or a wash on its wall, or a gift to its drive, whichever of the drive's plays the gift names (rewind_offered, 0518). */
+    const on = driveId(a) ?? a.id;
+    const changed = Math.max(effects.get(a.id)?.at ?? -Infinity, ...[...acts.values()].filter((x) => ((x.kind === 'draw' || x.kind === 'wash') && x.target === a.id) || (x.kind === 'donation' && x.target === on)).map((x) => x.at));
     return {
-      id: a.id, card: r.kind, at: iso(a.at), end: ends === Infinity ? null : iso(ends), changed: saved ? iso(saved.at) : null, eligible,
+      id: a.id, card: r.kind, at: iso(a.at), end: ends === Infinity ? null : iso(ends), changed: changed === -Infinity ? null : iso(changed), eligible,
       shows: (r.kind !== '' || r.sprung) && (holdsPlace(r, now()) || (r.lockUntil !== null && r.lockUntil > now())),
     };
   });
@@ -2356,8 +2358,36 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const post = acts.get(id);
     return post && isPost(post.kind) ? rewindMoments(...momentsAsked(post)) : [];
   }
-  /** rewind_pictures and rewind_layers (0510): for each rewind that has a picture, its layers as they stood at its point, by played time then id. */
-  const pictures = new Map<Id, readonly { layer: Id; saved: { state: unknown; at: number } | null }[]>();
+  /** The drive a play belongs to (place_cast): the one its payload names, or its own; undefined for a card with no drive. */
+  const driveId = (play: ActRec): Id | undefined => (instance.cards.find((c) => c.key === play.payload.card)?.drive === undefined ? undefined : typeof play.payload.drive === 'string' ? play.payload.drive : play.id);
+  /** rewind_pictures and rewind_layers (0510): for each rewind that has a picture, its layers as they stood at its point, by played time then id. A wall and a drive keep their past (0518): ids and numbers, the Acts and names read as the view is, so a veil or a hidden version masks them then as it does live. */
+  type Past = { readonly covered: number; readonly older: number; readonly acts: readonly { readonly id: Id; readonly share?: number; readonly places?: SurfaceAct['places'] }[] } | { readonly drive: Id; readonly total: number; readonly count: number; readonly gifts: readonly Id[] };
+  const pictures = new Map<Id, readonly { layer: Id; saved: { state: unknown; at: number } | null; past?: Past }[]>();
+  /** A wall as it stood at `point` (surface_replay's rules, 0518): its draws and washes to then, applied in the order written, and each draw's groups placed in the version shown then. Null for a play with no wall. */
+  function wallAt(play: ActRec, point: number): Past | undefined {
+    if (!surfaceOf(play.id)) return undefined;
+    const s: SurfaceRec = { grids: new Map(), live: [], washes: new Map() };
+    const made = [...acts.values()].filter((a) => (a.kind === 'draw' || a.kind === 'wash') && a.target === play.id && a.at <= point).sort((a, b) => a.at - b.at || a.order - b.order);
+    for (const a of made) {
+      if (a.kind === 'draw') applyDraw(s, a.id, typeof a.payload.coats === 'string' ? layDraw(a.payload, a.payload.coats) : gridOfPayload(a.payload));
+      else applyWash(s, a.id, a.payload.takes as readonly { draw: Id; takes: string }[]);
+    }
+    const post = acts.get(play.target!)!;
+    const version = edits(post).filter((e) => e.at <= point).at(-1) ?? post;
+    return {
+      covered: coveredOf(s), older: made.filter((a) => a.kind === 'draw' && !s.live.includes(a.id)).length,
+      acts: s.live.map((id) => (acts.get(id)!.kind === 'draw' ? { id, share: paintedCount(s.grids.get(id)!), places: placesIn(id, version.id) } : { id })),
+    };
+  }
+  /** A drive as it stood at `point`: what `drive_gifts` answered then, its gifts by id. */
+  function driveAt(drive: Id, point: number): Past {
+    const given = giftsOf(drive).filter((a) => a.at <= point);
+    return { drive, total: given.reduce((n, a) => n + Number(a.payload.amount), 0), count: given.length, gifts: given.slice(0, GIFTS_SHOWN).map((a) => a.id) };
+  }
+  /** A layer's past as a reader is answered it: the Acts through the public projection, the givers named as they are now; without `strokes`, a wall's counts alone. */
+  const pastShown = (past: Past, strokes: boolean): SurfaceThen | DriveGifts => ('drive' in past
+    ? { id: past.drive, total: past.total, count: past.count, gifts: past.gifts.map((id) => giftOf(acts.get(id)!)) }
+    : { covered: past.covered, older: past.older, acts: !strokes ? null : past.acts.map((a): SurfaceAct => ({ ...withoutKeys(publicAct(acts.get(a.id)!)), ...(a.share === undefined ? {} : { share: a.share, places: a.places! }) })) });
   function takeRewindPicture(rewind: ActRec) {
     const point = Date.parse(rewind.payload.rewind_at as string);
     const up = momentPlays(acts.get(rewind.target!)!).filter((p) => p.eligible && Date.parse(p.at) <= point && (p.end === null || Date.parse(p.end) > point))
@@ -2365,7 +2395,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     pictures.set(rewind.id, up.map((p) => {
       const current = effects.get(p.id);
       const newest = [...(current ? [current] : []), ...copiesOf(p.id)].filter((c) => c.at <= point).sort((a, b) => b.at - a.at)[0];
-      return { layer: p.id, saved: newest ? { ...newest } : null };
+      const drive = driveId(acts.get(p.id)!);
+      const past = drive === undefined ? wallAt(acts.get(p.id)!, point) : driveAt(drive, point);
+      return { layer: p.id, saved: newest ? { ...newest } : null, ...(past === undefined ? {} : { past }) };
     }));
   }
   /** take_spin_moment (0351): a spin that names a post keeps the post's version then and every layer on it then. */
@@ -2382,6 +2414,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function momentOf(first: ActRec, post: ActRec, version: ActRec, snapshot: readonly { layer: Id; saved: { state: unknown; at: number } | null }[], time: number, recorded: boolean): PlayMoment {
     const byLanding = (a: ActRec, b: ActRec) => a.at - b.at || a.order - b.order;
     const board = threads.get(post.thread)!.board;
+    /* A play on a character names the author as its target, from either side of a duel (0516). */
+    const author = shownAuthor(post, false);
     const wanted = new Set([first.id, ...snapshot.map((l) => l.layer)]);
     /* A play an admin had ended by the moment (a card_end at or before it) was not live then; one ended later was. */
     const endedBy = (p: Id) => [...acts.values()].some((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target === p && a.at <= time);
@@ -2396,9 +2430,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           .sort(byLanding).map((a) => ({ act: publicAct(a), state: null })),
       ],
       above: [...reachPlays].filter(([p, r]) => p !== first.id && r.endsAt > time && !endedBy(p) && acts.get(p)!.at < time
-          && (r.reach === 'character' ? r.target === shownAuthor(post, false) : r.reach === 'thread' ? r.target === post.thread : r.target === board))
+          && (r.reach === 'character' ? sidesOf(p, r.target).some((c) => c === author) : r.reach === 'thread' ? r.target === post.thread : r.target === board))
         .sort(([a], [b]) => byLanding(acts.get(a)!, acts.get(b)!))
-        .map(([p, r]) => ({ play: p, reach: r.reach, target: r.target, endsAt: iso(r.endsAt), act: publicAct(acts.get(p)!) })),
+        .map(([p, r]) => ({ play: p, reach: r.reach, target: r.reach === 'character' ? author! : r.target, endsAt: iso(r.endsAt), act: publicAct(acts.get(p)!) })),
       recorded,
       at: iso(time),
     };
@@ -2411,8 +2445,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       shownEditedAt: edited && edited.at > post.at + span(settings.editGrace) ? iso(edited.at) : null,
     };
   }
-  /** rewind_view (0413): a rewind play's post as it stood at the point the play names, the latest version saved at or before it; null for an Act that is no rewind play on a post. */
-  function rewindView(id: Id): Rewind | null {
+  /** rewind_view (0413): a rewind play's post as it stood at the point the play names, the latest version saved at or before it; null for an Act that is no rewind play on a post. Without `strokes`, as a thread's page carries it (rewind_view_of, 0518). */
+  function rewindView(id: Id, strokes = true): Rewind | null {
     const k = acts.get(id);
     if (!k || k.kind !== 'card' || k.target === null || k.payload.caught !== undefined || !onPost(k) || instance.cards.find((c) => c.key === k.payload.card)?.rewind === undefined || typeof k.payload.rewind_at !== 'string') return null;
     const post = acts.get(k.target);
@@ -2423,7 +2457,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const layers = pictures.get(k.id)?.filter((l) => !untakenPlays.has(l.layer) && !adminEnded(l.layer));
     const picture: PlayMoment | null = layers === undefined ? null : {
       version, above: [], recorded: true, at: iso(point),
-      layers: layers.map((l) => ({ act: publicAct(acts.get(l.layer)!), state: l.saved ? { state: l.saved.state, savedAt: iso(l.saved.at) } : null })),
+      layers: layers.map((l) => ({ act: publicAct(acts.get(l.layer)!), state: l.saved ? { state: l.saved.state, savedAt: iso(l.saved.at) } : null, ...(l.past === undefined ? {} : { past: pastShown(l.past, strokes) }) })),
     };
     const veiled = layers?.some((l) => instance.cards.find((c) => c.key === acts.get(l.layer)!.payload.card)?.veil === 'author') === true;
     return { play: k.id, post: post.id, at: iso(point), version, picture, standIn: veiled ? standIn().id : null };
@@ -2464,7 +2498,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function rewindsOf(posts: readonly Id[]): Rewind[] {
     return playRows(new Set(posts)).filter((r) => r.kind !== '' && instance.cards.find((c) => c.key === r.kind)?.rewind !== undefined && onPost(r.act) && holdsPlace(r, now()))
       .sort((a, b) => b.act.at - a.act.at || (a.act.id < b.act.id ? 1 : a.act.id > b.act.id ? -1 : 0))
-      .flatMap((r) => rewindView(r.act.id) ?? []);
+      .flatMap((r) => rewindView(r.act.id, false) ?? []);
   }
   /** The plays an account has released itself from, as "account play". */
   const releases = new Map<string, number>();
@@ -2663,12 +2697,29 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }, frame);
     return problem === null ? ok(null) : refuse(TOO_BIG_A_FRAME);
   }
-  const placesNow = (draw: Id, post: ActRec): { grp: number; place: Attachment | null }[] =>
-    [...(surfacePlaces.get(draw)?.get(versionOf(post).id) ?? [])].map(([grp, place]) => ({ grp, place })).sort((x, y) => x.grp - y.grp);
+  const placesIn = (draw: Id, version: Id): { grp: number; place: Attachment | null }[] =>
+    [...(surfacePlaces.get(draw)?.get(version) ?? [])].map(([grp, place]) => ({ grp, place })).sort((x, y) => x.grp - y.grp);
   /** surface_prune (0456): the live list once the draws with no grid have gone; a wash stays while a draw it changed is alive. */
   function prune(s: SurfaceRec): void {
     s.live = s.live.filter((id) => s.grids.has(id) || (s.washes.get(id) ?? []).some((d) => s.grids.has(d)));
     for (const w of [...s.washes.keys()]) if (!s.live.includes(w)) s.washes.delete(w);
+  }
+  /* The one way a draw and a wash change a surface, for the write and for a rewind's replay alike (surface_apply): a draw with nothing painted takes no place; a wash takes each draw it names down, and a draw left with nothing goes. */
+  function applyDraw(s: SurfaceRec, id: Id, grid: Coats): void {
+    if (paintedCount(grid) > 0) { s.grids.set(id, grid); s.live = [...s.live, id]; }
+  }
+  function applyWash(s: SurfaceRec, id: Id, takes: readonly { readonly draw: Id; readonly takes: string }[]): void {
+    const touched: Id[] = [];
+    for (const t of takes) {
+      const had = s.grids.get(t.draw);
+      if (!had) continue;
+      const next = minusCoats(had, fromCoatString(t.takes));
+      if (next.every((v, i) => v === had[i])) continue;
+      touched.push(t.draw);
+      if (paintedCount(next) === 0) s.grids.delete(t.draw); else s.grids.set(t.draw, next);
+    }
+    if (touched.length > 0) { s.live = [...s.live, id]; s.washes.set(id, touched); }
+    prune(s);
   }
   /** What the wash's `validateWash` is shown of the live draws: each one's payload, as `surface_acts` gives it. */
   const liveDraws = (s: SurfaceRec): ReadonlyMap<Id, unknown> => new Map(s.live.filter((id) => s.grids.has(id)).map((id) => [id, withoutKeys(publicAct(acts.get(id)!)).payload]));
@@ -2743,18 +2794,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     }
     const rec = write({ id: written, character, kind, thread: p.thread, target: play, payload });
     if (kind === 'draw') {
-      if (grid !== null && paintedCount(grid) > 0) { s.grids.set(written, grid); s.live = [...s.live, written]; }
+      if (grid !== null) applyDraw(s, written, grid);
       if (places.size > 0 || Array.isArray(sent.groups)) surfacePlaces.set(written, new Map([[versionOf(post).id, places]]));
-    } else {
-      const touched: Id[] = [];
-      for (const t of kept) {
-        const next = minusCoats(s.grids.get(t.draw)!, fromCoatString(t.takes));
-        touched.push(t.draw);
-        if (paintedCount(next) === 0) s.grids.delete(t.draw); else s.grids.set(t.draw, next);
-      }
-      if (touched.length > 0) { s.live = [...s.live, written]; s.washes.set(written, touched); }
-      prune(s);
-    }
+    } else applyWash(s, written, kept);
     if (kind === 'draw') sendAlerts(rec);
     const covered = coveredOf(s);
     send(`thread:${p.thread}`, 'surface', () => { for (const l of [...(threadListeners.get(p.thread) ?? [])]) l.onSurface?.(play, covered); });
@@ -2767,7 +2809,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const post = acts.get(playOf(play)!.target!)!;
     const shown = s.live.map((id): SurfaceAct => {
       const a = withoutKeys(publicAct(acts.get(id)!));
-      return a.kind === 'draw' ? { ...a, share: paintedCount(s.grids.get(id)!), places: placesNow(id, post) } : a;
+      return a.kind === 'draw' ? { ...a, share: paintedCount(s.grids.get(id)!), places: placesIn(id, versionOf(post).id) } : a;
     });
     const older = [...acts.values()].filter((a) => a.kind === 'draw' && a.target === play && !s.live.includes(a.id)).length;
     return { covered: coveredOf(s), acts: shown, older };
@@ -5720,7 +5762,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return gives.length === 0 ? page : { ...page, gives };
     },
     playMoment,
-    rewindView,
+    rewindView: (id: Id) => rewindView(id),
     rewindPoints,
     spinMoment,
     myReleases: (plays) => plays.filter((play) => me() !== null && releases.has(`${me()!.id} ${play}`)),
