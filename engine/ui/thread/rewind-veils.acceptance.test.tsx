@@ -54,6 +54,7 @@ async function world(veil: Veil, { before = false, after = 20, folded = false } 
   const cy = fake.seed.account('cy');
   const dee = fake.seed.account('dee');
   const eve = fake.seed.account('eve');
+  fake.seed.character(eve, 'Eve Face', 'face');
   const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
   const boFace = fake.seed.character(bo, 'Bo Face', 'face');
   const cyFace = fake.seed.character(cy, 'Cy Face', 'face');
