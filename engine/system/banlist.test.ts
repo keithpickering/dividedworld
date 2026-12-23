@@ -170,3 +170,7 @@ test('the old voice\'s document of a play\'s ban with no post is the heading, th
   const titled = banEntryCompletion({ name: 'Mod One', board: 'Games', title: 'Best Mario game?', read: null, limits: input().limits, fit: ROOMY, banned: 'Bob', days: 1, duel });
   assert.match(titled.prompt, /\nBoard: Games\nThread: "Best Mario game\?"\n\[Moderator action/);
 });
+
+test('a Banlist entry is the same with or without an announcing', () => {
+  assert.deepEqual(banEntryPrompt(input({ persona: { ...persona, announcing: 'Shout it.' } })), banEntryPrompt(input()));
+});
