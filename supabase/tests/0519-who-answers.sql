@@ -1,4 +1,4 @@
--- An old Act answers to the player who made it (0518; docs/plans/2026-12-21-the-pound-plan.md, Task 4). The laid test (0517-who-answers.acceptance.sql) covers a few of the reads; this one covers each with the player
+-- An old Act answers to the player who made it (0519; docs/plans/2026-12-21-the-pound-plan.md, Task 4). The laid test (0517-who-answers.acceptance.sql) covers a few of the reads; this one covers each with the player
 -- before a move and the player after it. In each part a mask M is A's and then B's, moved by move_mask; A's Acts are written before the move. An Act the game writes here is dated now(), the transaction's start, and
 -- a move is dated after it (clock_timestamp()), so "before the move" holds for every Act made earlier in the file; an Act "after the move" is dated by hand.
 

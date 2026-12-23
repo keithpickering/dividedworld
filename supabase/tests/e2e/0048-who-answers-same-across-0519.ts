@@ -1,5 +1,5 @@
 /**
- * 0518_who_answers.sql changes nothing for a player whose masks never moved (docs/plans/2026-12-21-the-pound-plan.md, Task 4). On a database of its own, built from the migrations before 0518, one world is written
+ * 0519_who_answers.sql changes nothing for a player whose masks never moved (docs/plans/2026-12-21-the-pound-plan.md, Task 4). On a database of its own, built from the migrations before 0519, one world is written
  * with masks that never move. Then, in one transaction (so `now()` is the same on both sides), one script calls every function the migration replaces, on the same data, records what each step answered or refused
  * and what it left (alerts, pokes, wallet and card ledger rows), and is rolled back; the migration is applied and the script runs again. The test holds:
  *   - every step is the same, ids and times made during the script aside;
@@ -23,7 +23,7 @@ const psqlOn = (url: string, text: string) => {
   return ran.stdout.trim();
 };
 
-/** The functions 0518 replaces, and the new ones they call. A trigger function is called by the write it hangs on. */
+/** The functions 0519 replaces, and the new ones they call. A trigger function is called by the write it hangs on. */
 const REPLACED = ['write_alert', 'conduct_author', 'conduct_decisions_well_formed', 'totals_withheld', 'spring_facts', 'spring_traps', 'fire_hint', 'close_appeal', 'refund_appeal', 'close_report', 'refund_report',
   'refund_card_write', 'decide', 'land_rows', 'reverse_card', 'open_report', 'intercept', 'take_back', 'acts_self', 'ban_lifts_self', 'warn_reliefs_self', 'log_page'];
 const NEW = ['holder_at', 'play_payer', 'write_alert_to'];
@@ -313,9 +313,9 @@ function plain(value: unknown, known: Set<string>): unknown {
 interface Step { step: string; said: string | null; rows: unknown }
 interface Side { steps: Step[]; saves: unknown; calls: Record<string, number>; catalog: Record<string, string>; shape: Record<string, unknown[]>; setFacts: string }
 
-test('0518 changes no answer, alert, poke, row or refusal of a player whose masks never moved', () => {
-  const old = databaseBefore('0518', 'who');
-  assert.equal(old.crossing, '0518_who_answers.sql');
+test('0519 changes no answer, alert, poke, row or refusal of a player whose masks never moved', () => {
+  const old = databaseBefore('0519', 'who');
+  assert.equal(old.crossing, '0519_who_answers.sql');
   const run = (text: string) => psqlOn(old.url, text);
   try {
     run(fs.readFileSync(path.join(root, 'supabase/tests/setup/fixtures.sql'), 'utf8'));
@@ -368,7 +368,7 @@ test('0518 changes no answer, alert, poke, row or refusal of a player whose mask
         return [`step ${i} ${s.step}:\n    before ${JSON.stringify(plain(s, known)).slice(0, 1500)}\n    after  ${JSON.stringify(plain(after.steps[i], known)).slice(0, 1500)}`];
       }
     });
-    assert.deepEqual(differ, [], `${differ.length} steps differ after 0518:\n${differ.join('\n')}`);
+    assert.deepEqual(differ, [], `${differ.length} steps differ after 0519:\n${differ.join('\n')}`);
     // No step compares two failures of the script's own making: the refusals are these.
     const refusals = before.steps.filter((s) => s.said?.startsWith('ERROR ')).map((s) => s.step);
     assert.deepEqual(refusals, ['take_back wrong mask', 'take_back stranger', 'take_back ended', 'reverse_card', 'reverse_card', 'open_report', 'intercept second mask', 'intercept same mask'], JSON.stringify(before.steps.filter((s) => s.said?.startsWith('ERROR ')).map((s) => `${s.step}: ${s.said}`)));
