@@ -1,45 +1,51 @@
 /**
- * Hot Box (segment 11 of the run sheet): smoke over a post. `midnight`, Human Josh's seat (`roboto`), who casts; a reader then meets the smoke.
+ * Hot Box (segment 11 of the run sheet): smoke over a post. `midnight`, Human Josh's seat (`roboto`), who casts; Chadluminum (`wholesome`) then reads and meets the smoke.
  *
- * On thread 0's "Please stop humming at the machine.":
+ * On Grok's "What can I say about buildings, really?" (thread 5, "Where Do Buildings Go?"), with Snuckles's "You've lost it!" under it:
  *   1. the form     Human Josh opens the hand and arms Hot Box on the post; on film the pointer picks cyan. Asserted: cyan is the color checked, and the form
  *                   is on film at most 2 s.
  *   2. the landing  the card is thrown; the label comes in on the hit, and the smoke rolls in. Asserted: the fog is at its finest rung, and the smoke lies
  *                   thick over the words (read from the fog's own canvases) before the seat changes.
- *   3. the reader   a cut to a reader. Asserted: the smoke lies thick over the words. The pointer glides along the line and back, parting it. Asserted: over the
- *                   words the smoke is thin (read from the fog's own canvases).
+ *   3. the reader   a cut to Chadluminum reading. Asserted: the smoke lies thick over the words. The pointer glides along the start of the post's first line and back along
+ *                   its second, parting it. Asserted: over those two stretches the smoke is thin (read from the fog's own canvases).
  *   4. the end      the pointer leaves the post; the smoke rolls back. Asserted: it is thick over the words again. The label goes out.
  */
 import { endTake, gesture, landed, playThroughForm, point, postOf, scrollToPost, seatAs, tap } from '../take.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000d'];
+export const stage = { view: 'thread:5' };
+export const posts = ['00000000-0000-4000-a000-000000000020'];
 const [POST] = posts;
 const COLOR = 'Cyan';
+const READER = 'wholesome';
 
 const swatch = (name) => `document.querySelector('form.kb-play input[type=radio][aria-label="${name}"]')?.closest('label')`;
 
-/** The boxes of the post's words: where the reader wants to read. */
-const WORDS = (seq) => `(() => {
+/** How far along each line the reader parts the smoke, px: the lines are wider than a hand parts before the smoke rolls back behind it. */
+const STRETCH = 560;
+
+/** The first `STRETCH` px of the post's first two lines of words: what the reader wants to read, and what the pointer parts. */
+const LINES = (seq) => `(() => {
   const walk = document.createTreeWalker(document.getElementById('post-${seq}'), NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    if (!n.data.includes('humming') || n.parentElement.closest('.kb-visually-hidden')) continue;
+    if (!n.data.includes('find a cave') || n.parentElement.closest('.kb-visually-hidden')) continue;
     const r = document.createRange(); r.selectNodeContents(n);
-    const b = r.getBoundingClientRect();
-    return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+    /* A wrapped line's trailing space has a box of its own, a few px wide, which is no line. */
+    const lines = [...r.getClientRects()].filter((b) => b.width > 40).map((b) => ({ left: b.left, top: b.top, right: Math.min(b.right, b.left + ${STRETCH}), bottom: b.bottom }));
+    return lines.length >= 2 ? lines.slice(0, 2) : null;
   }
   return null;
 })()`;
 
-/** How thick the smoke is over the words, 0 to 1: the mean alpha of the fog's canvases at points along them. */
+/** How thick the smoke is over those stretches, 0 to 1: the mean alpha of the fog's canvases at points along them. */
 const THICK = (seq) => `(() => {
-  const words = ${WORDS(seq)};
+  const lines = ${LINES(seq)};
   const canvases = [...document.querySelectorAll('#post-${seq} canvas.dw-hotbox-smoke')];
-  if (!words || !canvases.length) return null;
+  if (!lines || !canvases.length) return null;
   const probe = document.createElement('canvas'); probe.width = probe.height = 1;
   const g = probe.getContext('2d', { willReadFrequently: true });
   let sum = 0, n = 0;
-  for (let i = 0; i < 12; i++) {
-    const x = words.left + (words.right - words.left) * (i + 0.5) / 12, y = (words.top + words.bottom) / 2;
+  for (const line of lines) for (let i = 0; i < 12; i++) {
+    const x = line.left + (line.right - line.left) * (i + 0.5) / 12, y = (line.top + line.bottom) / 2;
     g.clearRect(0, 0, 1, 1);
     for (const c of canvases) {
       const r = c.getBoundingClientRect();
@@ -88,19 +94,20 @@ export async function take(deck) {
   deck.still('the smoke has rolled in');
 
   /* --- the reader ---------------------------------------------------------------------------------------------------------------------------------------- */
-  await seatAs(deck, null);
+  await seatAs(deck, READER);
   await scrollToPost(deck, POST);
-  const words = await cam.evaluate(WORDS(seq));
-  deck.assert('the post\'s words are on the page', words !== null);
-  const y = (words.top + words.bottom) / 2;
+  const lines = await cam.evaluate(LINES(seq));
+  deck.assert('the post\'s words are on the page, on two lines or more', lines !== null);
+  const [first, second] = lines.map((l) => ({ ...l, y: (l.top + l.bottom) / 2 }));
   await deck.run(0.8);
   const thick = await cam.evaluate(THICK(seq));
   deck.assert(`smoke: it lies thick over the words (${thick})`, thick > 0.6);
   deck.still('the smoke over the words');
 
-  await point(deck, { x: words.left - 10, y: y + 8 }, 0.8, 43);
-  await point(deck, { x: words.right + 10, y: y - 4 }, 1.1, 44);
-  await point(deck, { x: words.left + (words.right - words.left) * 0.4, y: y + 6 }, 0.7, 45);
+  await point(deck, { x: first.left - 10, y: first.y + 6 }, 0.6, 43);
+  await point(deck, { x: first.right + 6, y: first.y - 3 }, 1.0, 44);
+  await point(deck, { x: second.right, y: second.y + 3 }, 0.2, 47);
+  await point(deck, { x: second.left + 30, y: second.y + 8 }, 0.95, 45);
   const parted = await cam.evaluate(THICK(seq));
   /* THICK is null where the canvases or the words have gone, which is not parted smoke. */
   deck.assert(`parted: the smoke over the words is thin (${parted}, from ${thick})`, parted !== null && parted > 0 && parted < thick * 0.4);
@@ -109,7 +116,7 @@ export async function take(deck) {
   await deck.run(0.5);
 
   /* --- it rolls back ------------------------------------------------------------------------------------------------------------------------------------- */
-  await point(deck, { x: words.right + 420, y: words.top - 260 }, 0.6, 46);
+  await point(deck, { x: first.left + 800, y: second.y + 400 }, 0.6, 46);
   await deck.run(2.8);
   const back = await cam.evaluate(THICK(seq));
   deck.assert(`the smoke has rolled back over the words (${back}, from ${parted})`, back > thick * 0.8);
