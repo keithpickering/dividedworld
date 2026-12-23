@@ -18,8 +18,8 @@
  *
  * Measuring happens on mount, when the post's box resizes, when fonts are ready and when the post has a new version, never per
  * frame and never on a pointer move. A post with no size (a fold over it is shut) is not measured, and its tape stays as it lay;
- * one a fold is swinging open is measured with its row laid flat (`unturned`). Pieces belong to the screen and are never saved; what is saved is in shares of a strip
- * (autocorrect.ts), which each screen cuts at its own line breaks (tape.ts `piecesOf`).
+ * one a fold is swinging open is measured with its row laid flat (`unturned`). Pieces belong to the screen and are never saved;
+ * what is saved is in shares of a strip (autocorrect.ts), which each screen cuts at its own line breaks (tape.ts `piecesOf`).
  *
  * **The hands** (hands.ts; design sections 6 to 8). A piece takes a pointer: the author picks an end, pulls, rolls the tape up at
  * the peel line and may tear it; a reader peeks, folding the tape back from an end as a flap in perspective, and everything a
