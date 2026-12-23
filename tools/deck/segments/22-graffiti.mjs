@@ -11,6 +11,7 @@ import { realPlays } from './real-plays.mjs';
 
 /* The stencils are TypeScript, which node loads and the tools' type check does not resolve: read as the pile-up reads them. */
 const { STENCILS } = await import(new URL('../../../instances/divided-world/cards/graffiti/stencils.ts', import.meta.url).href);
+const { placementOf } = await import(new URL('../../../instances/divided-world/cards/graffiti.ts', import.meta.url).href);
 
 export const stage = { view: 'thread:8' };
 export const posts = ['00000000-0000-4000-a000-00000000002a'];
@@ -94,6 +95,8 @@ export async function take(deck) {
   const box = await cam.evaluate(`(() => { const a = ${post}.querySelector('[data-kb-content-area]'); const em = parseFloat(getComputedStyle(a.querySelector('.kb-bbcode') ?? a).fontSize); return { w: Math.round((a.clientWidth / em) * 100) / 100, h: Math.round((a.clientHeight / em) * 100) / 100, px: { w: a.clientWidth, h: a.clientHeight, em } }; })()`);
   deck.note.box = box;
   const wall = wallOf({ w: box.w, h: box.h });
+  const moved = wall.flatMap(({ draw }) => draw.groups.map((g) => placementOf(draw.box, g))).filter((p) => p.k !== 1 || p.dx !== 0 || p.dy !== 0);
+  deck.assert(`the card moves no mark of the wall: each lands where it was drawn ${moved.length ? JSON.stringify(moved) : ''}`.trim(), moved.length === 0);
   /* A real play of the card on the post is landed in the place of the take's own. Its replay carries no strokes: the first tag is drawn on it as its caster here once it has landed. */
   const [real] = await realPlays(deck, 'graffiti', posts);
   deck.note.play = real ? await deck.replay(real.id) : await deck.play({ seat: wall[0].seat, card: 'graffiti', seq, thread, first: wall[0].draw });

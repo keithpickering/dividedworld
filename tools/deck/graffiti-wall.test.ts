@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAPS_EM, graffiti } from '../../instances/divided-world/cards/graffiti.ts';
+import { CAPS_EM, graffiti, placementOf, SPONGE_EM } from '../../instances/divided-world/cards/graffiti.ts';
 import { wallOf } from './segments/22-graffiti.mjs';
 
 /* The post's content area in the take, in ems. */
@@ -21,16 +21,17 @@ test('the card accepts every draw of the wall, by a different hand each', () => 
 });
 
 /* The card keeps a group in by its widest line, whichever of its lines is near the edge: a fat dot in a group moves a thin line beside it. */
-test('no mark is moved in from the wall\'s edge', () => {
-  for (const { strokes } of groups) {
-    const half = Math.max(...strokes.map((s) => CAPS_EM[s.cap])) / 2;
-    for (const { points } of strokes) for (const [x, y] of points) assert.ok(Math.abs(x) + half <= box.w / 2 && Math.abs(y) + half <= box.h / 2, `a point at ${x}, ${y} is within ${half} of the wall's edge`);
-  }
+test('the card moves and shrinks no mark: each lands where it was drawn', () => {
+  for (const d of draws) for (const g of d.groups) assert.deepEqual(placementOf(d.box, g), { k: 1, dx: 0, dy: 0 }, `the ${g.strokes[0].can} mark`);
 });
 
+/* The reader scrubs the scrawl's patch with a one-em margin, and the sponge takes paint off half its own width further out. */
 test('the scrawl is the red one, over the words at the top left, and no other mark touches its patch', () => {
   const red = marks.filter((s) => s.can === 'red'), [x0, x1] = spanOf(red, 0), [y0, y1] = spanOf(red, 1);
   assert.equal(red.length, 1);
   assert.ok(x0 < -29 && y0 < -box.h / 2 + 1.5, 'it starts over the first word');
-  for (const { points } of marks.filter((s) => s.can !== 'red')) for (const [x, y] of points) assert.ok(x > x1 + 1 || y > y1 + 1 || x < x0 - 1 || y < y0 - 1, `a mark is in the patch at ${x}, ${y}`);
+  for (const { points, cap } of marks.filter((s) => s.can !== 'red')) {
+    const clear = 1 + SPONGE_EM / 2 + CAPS_EM[cap] / 2;
+    for (const [x, y] of points) assert.ok(x > x1 + clear || y > y1 + clear || x < x0 - clear || y < y0 - clear, `a mark is within the sponge's reach at ${x}, ${y}`);
+  }
 });
