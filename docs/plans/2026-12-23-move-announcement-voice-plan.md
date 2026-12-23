@@ -10,7 +10,7 @@ own task's tests as its first commit
 **No flag.** Each PR stands whole on main (design, "What it adds, against the rules"). **One release or several:** the
 migration lands before the seed, and only new SQL reads the new setting, so no task waits for another release. No
 deployed database, bucket or connector is touched by a build. The sentence, the ask, the voices and the stock lines are
-the owner's to approve; a build changes no word of them.
+approved by the owner on 2026-12-23; a build changes no word of them.
 
 Every task goes test first: the builder's own failing test, its red run, then the code.
 

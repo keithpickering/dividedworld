@@ -15,8 +15,8 @@ Its plan is `docs/plans/2026-12-23-move-announcement-voice-plan.md`. It builds o
 (`docs/plans/2026-12-17-move-band-design.md`). Nothing the owner approved in those is undone: how a core judges a
 player's post does not change by a word.
 
-The session ran without the owner in the room. Sections 1 to 6 are recommendations, and "Open" lists what waits on the
-owner's answer.
+The session ran without the owner in the room and sent its questions through the coordinating session. The owner approved
+every recommendation, and every word, on 2026-12-23 ("Open", below).
 
 ## 0. What was found
 
@@ -57,7 +57,7 @@ shown here either. What a move ends on and when it runs out are already the band
 
 ## 1. The facts rest on the code
 
-**Recommended.** The band's sentence names the card or pack and its price, on every screen that draws the sentence:
+**Decided.** The band's sentence names the card or pack and its price, on every screen that draws the sentence:
 
 - "Opened a flash sale on Main Event at 3.00 orbs for 24 hours."
 - "Repriced Whoops! to 50% of its price, from 1.00 to 0.50 orbs."
@@ -102,7 +102,7 @@ Weighed:
 
 ## 2. What the line is asked for
 
-**Recommended.** One sentence of the engine's, used in all three places a move's line is asked for, replaces "the
+**Decided.** One sentence of the engine's, used in all three places a move's line is asked for, replaces "the
 screens say what it does plainly":
 
 > A move's line is the post your move lands with, in your voice, at most 280 characters. Say in it, once and plainly,
@@ -119,7 +119,7 @@ The call that writes a move's ending asks, after "at most 280 characters.":
 
 ## 3. An announcing voice
 
-**Recommended.** `Persona` gains an optional `announcing`: how this persona writes about what it did itself. The engine
+**Decided.** `Persona` gains an optional `announcing`: how this persona writes about what it did itself. The engine
 owns when it is used, and the instance writes the words. A persona with none has prompts with no such passage. The
 engine sets it in this frame:
 
@@ -278,7 +278,7 @@ added, and the ledger prices these as it prices the rest.
 
 ## Open
 
-Each waits on the owner. The plan is written to the recommendation.
+Nothing is open. The owner answered all six on 2026-12-23, each as recommended, and approved the words as written.
 
 1. **Five stars even when a move of hers fails.** Recommended: yes, the ending is somebody else's fault. The other way is
    an honest rating for a move that was overturned.
