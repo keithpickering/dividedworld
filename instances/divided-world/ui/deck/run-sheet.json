@@ -270,6 +270,7 @@
   {
     "id": "13-glitter-bomb",
     "card": "glitter-bomb",
+    "world": "snapshot",
     "look": "hot-rod",
     "play": false,
     "seat": "tweener",
@@ -279,25 +280,15 @@
     ],
     "posts": [
       {
-        "post": "glitter-own-1",
-        "real": false,
-        "author": "tweener"
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-00000000002e",
         "real": true
       },
       {
-        "post": "glitter-own-2",
-        "real": false,
-        "author": "tweener"
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-00000000002f",
         "real": true
       }
     ],
-    "beats": "The burst; the pointer drags glitter down the page past the character's other posts. The bombed character is the seat: its two posts, written for the deck, stand one after the other at the thread's foot, since a post written live goes at the end, and the glitter is dragged from the first down over the second. The real posts above them are other characters', and carry no glitter."
+    "beats": "D-Guy casts it on Spritey from the first of its two posts, which is the whole thread. The burst goes off on that post, and the pointer drags glitter down over the second, where it bursts again."
   },
   {
     "id": "14-this",
