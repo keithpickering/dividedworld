@@ -53,6 +53,7 @@ describe('its entry', () => {
   test('its log line names the fabric, and says nothing of one it does not know', () => {
     expect(ui.logPlay!({ fabric: 'royal-blue' }, {})).toBe('It hung a Royal Blue curtain over the post.');
     expect(ui.logPlay!({ fabric: 'red' }, {})).toBe('It hung a Red curtain over the post.');
+    expect(ui.logPlay!({ fabric: 'emerald' }, {})).toBe('It hung an Emerald curtain over the post.');
     expect(ui.logPlay!({ fabric: 'chartreuse' }, {})).toBeUndefined();
     expect(ui.logPlay!({}, {})).toBeUndefined();
   });

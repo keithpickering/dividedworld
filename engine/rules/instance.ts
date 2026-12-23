@@ -740,6 +740,7 @@ function cosmeticsProblems(instance: Instance): string[] {
     if (typeof g.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(g.key)) out.push(`gear key "${String(g.key)}" is not lower-case words (letters, digits and hyphens, beginning with a letter)`);
     if (instance.cards.some((c) => c.key === g.key)) out.push(`gear key "${g.key}" is also a card's key; the log's lines name both`);
     if (!RARITIES.includes(g.rarity)) out.push(`gear "${g.key}" has the rarity ${JSON.stringify(g.rarity)}; a rarity is ${RARITIES.slice(0, -1).join(', ')} or ${RARITIES.at(-1)}`);
+    if (g.pair !== undefined && g.pair !== true) out.push(`gear "${g.key}" has the pair setting ${JSON.stringify(g.pair)}; it is true or left out`);
   }
   if (typeof catalog !== 'object' || catalog === null || !Array.isArray(catalog.kinds)) out.push('the instance has no trophy catalog');
   else {

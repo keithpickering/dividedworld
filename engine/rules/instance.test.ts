@@ -1715,6 +1715,15 @@ test('a gear key is used once, a trophy key is used once, and no gear is named a
   assert.match(said({ ...good, gear: [...good.gear, { ...cap, key: undefined as unknown as string }] }), /gear key "undefined" is not lower-case words/);
 });
 
+test('a gear\'s pair setting is true or left out', () => {
+  const [cap, ...rest] = good.gear;
+  const with_ = (pair: unknown) => ({ ...good, gear: [{ ...cap!, pair: pair as true }, ...rest] });
+  assert.deepEqual(instanceProblems(with_(true)), []);
+  assert.deepEqual(instanceProblems(with_(undefined)), []);
+  assert.deepEqual(instanceProblems(with_(false)), ['gear "cap" has the pair setting false; it is true or left out']);
+  assert.deepEqual(instanceProblems(with_('yes')), ['gear "cap" has the pair setting "yes"; it is true or left out']);
+});
+
 test('a trophy kind is held to what the database holds: a key of lower-case words that never begins "made-", a name of 1 to 60 characters, words of at most 200 (0206)', () => {
   const kinds = (k: Partial<Instance['trophies']['kinds'][number]> & { key: string }) => trophied({ kinds: [...good.trophies.kinds, { name: 'Ok', ...k }] });
   assert.match(said(kinds({ key: 'made-1' })), /trophy key "made-1" begins "made-", which is the admin page's/);
