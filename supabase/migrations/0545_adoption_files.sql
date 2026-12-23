@@ -273,6 +273,7 @@ begin
     raise exception 'a verdict is placed, nobody, failed or off' using errcode = '22023';
   end if;
   if close_file.verdict = 'placed' and close_file.chosen is null then raise exception 'a placement names its letter' using errcode = '22023'; end if;
+  if close_file.verdict <> 'placed' and close_file.chosen is not null then raise exception 'only a placement names a letter' using errcode = '22023'; end if;
   ruled := close_file.verdict in ('placed', 'nobody');
   select f.stay, s."character", s.owner, s.act into of_stay, mask, giver, give_act
   from adoption_files f join pound_stays s on s.id = f.stay where f.id = of_file;

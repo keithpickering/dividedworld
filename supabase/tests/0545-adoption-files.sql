@@ -350,6 +350,24 @@ begin
     'the giver whose own letter was chosen was told: ' || coalesce((select string_agg(a.sub, ',' order by a.sub) from alerts a where a.account = g and a.character = m), 'nothing'));
 end $$;
 
+-- ---- Only a placement names a letter: one named with any other verdict is a program's mistake, and nothing is written ----
+do $$
+declare g uuid := pg_temp.writer('af-stray-g'); w uuid := pg_temp.writer('af-stray-w'); m uuid; file uuid; verdict text; letter uuid; got text;
+begin
+  m := tests.character(g, 'Af Stray', 'alpha', now() - interval '10 days');
+  perform pg_temp.give_up_as(g, m);
+  perform pg_temp.letter(w, m, 'beta', 'One.');
+  perform pg_temp.lapse(m, 30);
+  file := open_file_of(m);
+  foreach verdict in array array['nobody', 'failed', 'off'] loop
+    foreach letter in array array[gen_random_uuid(), pg_temp.letter_of(w, m)] loop
+      got := pg_temp.said(format('select close_file(%L, %L, %L, %L, %L)', file, verdict, letter, 'x', 'af-agency'));
+      perform pg_temp.expect(got = '22023 | only a placement names a letter', format('%s with a letter named: %s', verdict, coalesce(got, 'it was taken')));
+      perform pg_temp.expect(open_file_of(m) = file, verdict || ' with a letter named closed the file');
+    end loop;
+  end loop;
+end $$;
+
 -- ---- A reclaim dropped as full and asked again on a second file ----
 do $$
 declare g uuid := pg_temp.writer('af-full-g'); w uuid := pg_temp.writer('af-full-w'); m uuid; got jsonb; its_stay uuid;
