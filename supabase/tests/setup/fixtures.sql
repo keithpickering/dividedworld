@@ -54,7 +54,7 @@ insert into settings (key, value) values
   ('economy', '{}'),
   -- The season thread's title is the word The System needs (0440 renamed it rosterThreadTitle; 0099 made it the one word). The older keys stay in this row because the e2e files that load it
   -- onto the migrations before 0099 (e2e/0008, 0010, 0014) meet the check those migrations kept; 0099 stops asking for them.
-  ('copy', '{"rosterThreadTitle": "Season {season}: Promos", "announcementsThreadTitle": "Season {season}: Promos", "turnsThreadTitle": "Season {season}: Turns", "revealTitle": "Season {season}: The Reveal", "revealBody": "Every mask, season {season}."}');
+  ('copy', '{"rosterThreadTitle": "Season {season}: Promos", "poundThreadTitle": "Season {season}: The Pound", "announcementsThreadTitle": "Season {season}: Promos", "turnsThreadTitle": "Season {season}: Turns", "revealTitle": "Season {season}: The Reveal", "revealBody": "Every mask, season {season}."}');
 insert into class_kinds (key, name) values ('alpha', 'Alpha'), ('beta', 'Beta');
 insert into reaction_kinds (key, emoji, quadrant) values
   ('up', '⬆️', 'excitedPositive'), ('boo', '👻', 'excitedNegative'),

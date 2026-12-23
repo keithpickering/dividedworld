@@ -47,8 +47,14 @@ test('a first character is given a sealed Starter Pack; opening it holds six car
   await expect(opening.getByText(`${CARDS} of ${CARDS} · all in your hand`)).toBeVisible();
   await expect(opening.locator('.kb-opening-card')).toHaveCount(CARDS);
   await expect(opening.locator('[data-kb-hit]')).toHaveCount(0);
+  /* Closed, the focus is on the hand's first card, and the page behind the hand stands where it was scrolled to. */
+  const scrolled = await page.evaluate(() => { scrollTo(0, 100); return scrollY; });
+  expect(scrolled, 'the page has room to scroll').toBeGreaterThan(0);
   await opening.getByRole('button', { name: 'Done' }).click();
   await expect(opening).toHaveCount(0);
+  await expect(pack).toHaveCount(0);
+  await expect(drawer.locator('ul.kb-hand-cards > li.kb-hand-card > button').first()).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
   if (await drawer.isVisible()) await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
 

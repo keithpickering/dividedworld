@@ -4,6 +4,7 @@
 --   3. the spans no window settled;
 --   4. the estimate is the same whoever held a mask before, and however many did, and no key in it is behind two masks;
 --   5. an entry names a player: none, for a staff character, is refused.
+-- 4b holds the estimate's read of a spark's origin to the settlement's (issue #2527).
 -- What the engine makes of these inputs is e2e/0050-settle-by-holder.ts's.
 
 create function pg_temp.err(stmt text) returns text language plpgsql as $$
@@ -288,6 +289,29 @@ begin
   perform pg_temp.react(later, m2, b, ws + interval '7 hours', 'up', 2);
   est := estimate_input(b, ws + interval '8 hours');
   if exists (select 1 from jsonb_array_elements(est -> 'reactions') r where r ->> 'act' = later::text and r ->> 'player' = est ->> 'player') then raise exception 'B''s estimate counts B''s reaction to what B wrote'; end if;
+end $$;
+
+-- ---- 4b. The estimate reads a spark's origin as the settlement does (issue #2527) ----
+-- A writes an origin with M, C spins it, A replies in that thread with M, M moves to B before the window, and C quotes the reply inside it: B holds M, so B's estimate has the origin, by the spark's own mask.
+-- D writes an origin with one mask and replies with another, both D's: D's estimate has it, by D's hand. Each is alone in one branch of the condition.
+do $$
+declare
+  a uuid := tests.account('sg-a'); b uuid := tests.account('sg-b'); c uuid := tests.account('sg-c'); d uuid := tests.account('sg-d');
+  ws timestamptz := (select max(ends_at) from settlements); old timestamptz := (select max(ends_at) from settlements) - interval '20 days';
+  t uuid := tests.thread('Sg'); m uuid; o uuid; r uuid; cm uuid; cause uuid; origin uuid; theirs uuid; spun uuid; reply uuid; own uuid; own_spun uuid; own_reply uuid;
+begin
+  m := tests.character(a, 'Sg M', 'alpha', old); cm := tests.character(c, 'Sg Cee', 'alpha', old); o := tests.character(d, 'Sg Oh', 'alpha', old); r := tests.character(d, 'Sg Are', 'alpha', old);
+  cause := tests.post(cm, t, 'cause', old);
+  origin := tests.post(m, t, 'origin', ws - interval '9 days'); spun := pg_temp.spin(cm, origin, ws - interval '8 days');
+  reply := tests.post(m, (select thread from acts where id = spun), 'a reply', ws - interval '2 days');
+  own := tests.post(o, t, 'origin too', ws - interval '9 days'); own_spun := pg_temp.spin(cm, own, ws - interval '8 days');
+  own_reply := tests.post(r, (select thread from acts where id = own_spun), 'another reply', ws - interval '2 days');
+  perform move_mask(m, b, cause, ws - interval '1 day');
+  perform tests.post(cm, t, '[quote=x|' || reply || ']hi[/quote] and more', ws + interval '1 hour');
+  perform tests.post(cm, t, '[quote=x|' || own_reply || ']hi[/quote] and more', ws + interval '1 hour');
+  if not pg_temp.has_act(settlement_input(ws, ws + interval '1 day'), origin) or not pg_temp.has_act(settlement_input(ws, ws + interval '1 day'), own) then raise exception 'setup: the settlement does not read the two origins'; end if;
+  if not pg_temp.has_act(estimate_input(b, ws + interval '1 day'), origin) then raise exception 'B''s estimate leaves out the origin of the spark''s own mask, which the settlement reads'; end if;
+  if not pg_temp.has_act(estimate_input(d, ws + interval '1 day'), own) then raise exception 'D''s estimate leaves out an origin by D''s other mask, which the settlement reads'; end if;
 end $$;
 
 -- ---- 5. An entry with no player, for a character with no owner ----
