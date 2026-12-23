@@ -1122,6 +1122,8 @@ export class Wall {
     const { all, spots, bases, washed } = read;
     const { laid, nibs } = goingOn(all, spots, layout, shown);
     const logs = laid.map((l) => washed[l.at]!.slice());
+    /* A press on a drawing part way on takes from all of its group, the paint still to come too: a wash names a group and its presses and nothing of when, so a
+       rebuild or the saved wash would take that later paint off again. Clear from the start is the one reading that never jumps. */
     if (chunks.length > 0) {
       const index = new Map(laid.map((l, i) => [`${all[l.at]!.draw}/${all[l.at]!.index}`, i]));
       for (const c of chunks) {

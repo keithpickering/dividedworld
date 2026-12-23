@@ -124,7 +124,8 @@ export function useSpray(options: SprayOptions) {
     const el = canEl.current, front = state.current.front;
     if (!el) return;
     const nib = front ? latest.current.screen.current?.nib(front.id) ?? null : null;
-    if (!nib) return;
+    /* Nothing on to stand at the end of (whole, gone, or not started): out of sight with this paint, not left where it was until React renders. */
+    if (!nib) { el.style.visibility = 'hidden'; return; }
     const { box } = latest.current;
     el.style.transform = `translate(${nib.x - CAN_SHEET.tip.x * CAN_SHEET.cell}px, ${nib.y - CAN_SHEET.tip.y * CAN_SHEET.cell}px)`;
     el.style.visibility = 'visible';
@@ -142,8 +143,9 @@ export function useSpray(options: SprayOptions) {
     if (s.frame) cancelAnimationFrame(s.frame);
     s.frame = 0;
     s.front = null;
+    place();
     setGoing(null);
-  }, [release]);
+  }, [place, release]);
 
   /** Everything queued is put up, and painted. */
   const giveUp = useCallback((): void => {

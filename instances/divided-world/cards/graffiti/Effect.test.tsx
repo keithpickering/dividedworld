@@ -5,7 +5,7 @@
  * from the attributes it publishes. The hit test is the real one.
  */
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, configure, fireEvent, screen } from '@testing-library/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createClaims } from '../../../../engine/ui/cards/claims.ts';
@@ -1646,6 +1646,91 @@ describe('a drawing that arrives', () => {
     expect(sprays()).toBe(1);
     const w = stage({ moment: true });
     w.change({ acts: [...BASE, other('b', 0.4)] });
+    expect(sprays()).toBe(1);
+  });
+
+  const can = () => document.querySelector<HTMLElement>('[data-kb-spray-can]');
+  /** What the can's element says when `run` returns, before React renders anything it asked for: what is on the screen with that frame's paint. */
+  const canAfter = (run: () => void) => {
+    let at = { there: false, visible: false, transform: '' };
+    act(() => {
+      run();
+      const el = can();
+      if (el) at = { there: true, visible: el.style.visibility === 'visible', transform: el.style.transform };
+    });
+    return at;
+  };
+  const oneFrame = () => {
+    clock += FRAME;
+    vi.advanceTimersByTime(FRAME);
+    const run = [...queued.values()];
+    queued.clear();
+    for (const cb of run) cb(clock);
+  };
+
+  test('the can goes out of sight with the paint of the frame that makes a drawing whole, and is not left at it for the next one', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.4), other('c', 0.6)] });
+    frames(5);
+    expect(can()?.style.visibility).toBe('visible');
+    let handoff: ReturnType<typeof canAfter> | null = null;
+    let before = '';
+    for (let i = 0; i < 2 * ONE && !handoff; i++) {
+      before = can()!.style.transform;
+      const at = canAfter(oneFrame);
+      if (w.spraying() === 'c') handoff = at;
+    }
+    frames(5);
+    let last: ReturnType<typeof canAfter> | null = null;
+    for (let i = 0; i < 2 * ONE && !last; i++) {
+      const at = canAfter(oneFrame);
+      if (w.spraying() === null) last = at;
+    }
+    expect({ 'at the old nib on the handoff': handoff!.visible && handoff!.transform === before, 'seen on the whole wall': last!.visible })
+      .toEqual({ 'at the old nib on the handoff': false, 'seen on the whole wall': false });
+  });
+
+  test('a tab hidden while a drawing goes on takes the can with the same paint', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(5);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const at = canAfter(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    hidden.mockRestore();
+    expect(at.visible).toBe(false);
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
+  });
+
+  /* A wash names a group and its presses and nothing of when (spray.ts), so the press takes from all of the group, the paint that comes after it too. */
+  test('a press on the arriving drawing\'s own paint keeps that patch clear when it is whole, and after the wall is built again', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    for (let i = 0; i < ONE && !inkAt(lastWall(), 0.2, 0.6); i++) frames(1);
+    expect(w.spraying()).toBe('b');
+    drag(w.cell, [[0.1, 0.6], [0.2, 0.6], [0.1, 0.6], [0.2, 0.6], [0.1, 0.6], [0.2, 0.6], [0.1, 0.6], [0.2, 0.6]]);
+    expect(scrubbed(w.root())).toBe(1);
+    frames(ONE);
+    expect(w.spraying()).toBeNull();
+    expect(inkAt(lastWall(), 0.15, 0.6)).toBe(false);
+    expect(inkAt(lastWall(), 0.8, 0.6)).toBe(true);
+    w.change({ acts: [...BASE, other('b', 0.6), other('c', 0.9)] });
+    frames(ONE);
+    expect(inkAt(lastWall(), 0.15, 0.6)).toBe(false);
+  });
+
+  test('mounted twice by StrictMode, a drawing still goes on once, and a landing is held for it and then let go', () => {
+    /* At the root, where React mounts, unmounts and mounts again. */
+    configure({ reactStrictMode: true });
+    const w = stage({ acts: [other('b', 0.6)], landing: 'opened' });
+    configure({ reactStrictMode: false });
+    frames(5);
+    expect(w.spraying()).toBe('b');
+    expect(w.holdLandings.mock.lastCall).toEqual([true]);
+    expect(inkAt(lastWall(), 0.8, 0.6)).toBe(false);
+    frames(ONE);
+    expect(w.spraying()).toBeNull();
+    expect(inkAt(lastWall(), 0.8, 0.6)).toBe(true);
+    expect(w.holdLandings.mock.lastCall).toEqual([false]);
     expect(sprays()).toBe(1);
   });
 });
