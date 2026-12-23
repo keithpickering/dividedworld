@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import { dayAndTime } from '../characters/format.ts';
-import type { Id, Visit } from '../data/api.ts';
+import type { Id } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
 import { buildWorld, renderIn, testInstance, testKeeper } from '../test-world.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
@@ -31,7 +31,7 @@ import { LoadedThread } from '../loaded.tsx';
 import { usePlayer } from '../player.tsx';
 import type { Instance } from '../../rules/types.ts';
 import { lockOut, lockoutCards, lockoutInstance, lockoutWorld } from '../composer/lockout-world.tsx';
-import { lensHooks, width, instance, art, run, cards, world, open, article, markOf, lens, lensProblems, whoButton, openWho, whoStartsOpen, unfold, rows, pressTea } from './test-lens.tsx';
+import { lensHooks, width, instance, cards, world, open, article, markOf, lens, lensProblems, openWho, whoStartsOpen, unfold, pressTea } from './test-lens.tsx';
 
 lensHooks();
 

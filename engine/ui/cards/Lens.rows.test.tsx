@@ -30,7 +30,7 @@ import { createMine } from '../reactions/mine.ts';
 import { LensProvider } from './Lens.tsx';
 import type { CardUi, EffectProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
-import { lensHooks, width, instance, art, cardUi, run, cards, world, type World, open, article, markOf, lens, lensProblems, tab, whoButton, openWho, unfold, pageAll, rows, pressTea } from './test-lens.tsx';
+import { lensHooks, width, instance, cardUi, cards, world, type World, open, article, markOf, lens, lensProblems, tab, whoButton, openWho, pageAll, rows, pressTea } from './test-lens.tsx';
 
 lensHooks();
 
