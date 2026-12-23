@@ -2,7 +2,7 @@
  * The effects deck's edit (docs/plans/2026-12-21-effects-deck-plan.md, Task 16): the takes joined in the run sheet's order with hard
  * cuts, picture and sound, and, when a track is given, the track laid under them.
  *
- *   node tools/deck/edit.mjs [--length] [--music <file>] [--out <file>]
+ *   node tools/deck/edit.mjs [--length] [--cuts <cuts.json>] [--music <file>] [--out <file>]
  *       [--sheet <run-sheet.json>] [--takes <dir>]      (the last two are for testing the edit on small takes)
  *
  * TAKES are `.runs/deck/<id>.mp4` (no audio, 60 frames a second), `<id>.wav` (the rendered score) and `<id>.json` (`{ frames, length }`),
@@ -10,6 +10,9 @@
  * and stops. MUSIC starts at 0, fades in over 0.5 s and out over the end card, and dips 8 dB wherever the game's sound is above
  * -50 dBFS (`silencedetect`, inverted by `duckSpans`); a track shorter than the deck is refused with `shortfall`'s message. The mix is
  * leveled by two-pass `loudnorm` to -14 LUFS integrated and -1 dBTP. The film is 1920 x 1080, 60 fps, H.264 and AAC at 48 kHz.
+ * CUTS leave named stretches out of a take: `{ "<segment id>": [{ "from", "to", "why" }] }`, in the take's own frames, `from` the first one left out and `to` the
+ * first one shown again (`instances/divided-world/ui/deck/cuts-*.json`). The picture jumps there, and the sound crosses over in 16 ms (`JOIN`) so that it does not
+ * click. Every length above is the length after the cuts. With no `--cuts` every take is whole.
  * Pure arithmetic is in `edit-plan.mjs`; nothing runs ffmpeg unless this file is the command.
  */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -18,7 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { duckExpression } from '../hype/edit-commentary.mjs';
 import { duration, expr, flag, run } from '../hype/cutting.mjs';
-import { duckSpans, formatLength, loudnormFilter, parseLoudnorm, parseSilences, shortfall, timeline } from './edit-plan.mjs';
+import { JOIN, duckSpans, formatLength, kept, loudnormFilter, parseLoudnorm, parseSilences, shortfall, soundPieces, timeline } from './edit-plan.mjs';
 
 export const FPS = 60, RATE = 48000, FADE_IN = 0.5, SILENT_DB = -50, DUCK = { db: -8, attack: 0.15, release: 0.4 };
 
@@ -47,10 +50,15 @@ function readTakes(dir, sheet, whole) {
 function main() {
   const SHEET = flag('sheet', 'instances/divided-world/ui/deck/run-sheet.json'), DIR = flag('takes', '.runs/deck');
   if (process.argv.includes('--music') && !flag('music', '')) throw new Error('--music needs a file');
+  if (process.argv.includes('--cuts') && !flag('cuts', '')) throw new Error('--cuts needs a file');
+  const CUTS = flag('cuts', '');
+  if (CUTS && !existsSync(CUTS)) throw new Error(`no cut list at ${CUTS}`);
+  const cuts = CUTS ? JSON.parse(readFileSync(CUTS, 'utf8')) : {};
   const MUSIC = flag('music', ''), OUT = flag('out', path.join('.runs', 'deck', 'effects-deck.mp4'));
   const sheet = JSON.parse(readFileSync(SHEET, 'utf8'));
   const lengthOnly = process.argv.includes('--length');
-  const tl = timeline(sheet, readTakes(DIR, sheet, !lengthOnly));
+  const takes = readTakes(DIR, sheet, !lengthOnly);
+  const tl = timeline(sheet, takes, cuts);
   const last = tl[tl.length - 1];
   if (!last) throw new Error('the run sheet is empty');
   const length = last.start + last.length;
@@ -64,28 +72,43 @@ function main() {
 
   mkdirSync(path.dirname(OUT), { recursive: true });
   const work = mkdtempSync(path.join(path.dirname(OUT), '.edit-work-'));
-  try { cut(tl, last, length, DIR, MUSIC, OUT, work); } finally { rmSync(work, { recursive: true, force: true }); }
+  const cutting = tl.map((t) => ({ ...t, fps: takes[t.id].fps, whole: !cuts[t.id]?.length, pieces: kept(t.id, takes[t.id].frames, cuts[t.id]) }));
+  try { film(cutting, last, length, DIR, MUSIC, OUT, work); } finally { rmSync(work, { recursive: true, force: true }); }
   console.log(`${OUT}: ${formatLength(length)}`);
 }
 
 /**
  * The picture, the sound, the mix and the leveling, in the scratch folder `work`.
- * @param {{ id: string, start: number, length: number }[]} tl @param {{ start: number, length: number }} last @param {number} length
+ * @param {{ id: string, start: number, length: number, fps: number, whole: boolean, pieces: { from: number, to: number }[] }[]} tl each take, and the pieces kept of it
+ * @param {{ start: number, length: number }} last @param {number} length
  * @param {string} DIR @param {string} MUSIC @param {string} OUT @param {string} work
  */
-function cut(tl, last, length, DIR, MUSIC, OUT, work) {
+function film(tl, last, length, DIR, MUSIC, OUT, work) {
   const n = tl.length;
 
-  // The picture: every take scaled to the frame, at 60 fps, cut hard, encoded once.
+  // The picture: every take, less what its cuts leave out, scaled to the frame, at 60 fps, cut hard, encoded once.
   const picture = path.join(work, 'picture.mp4');
   const vIn = tl.flatMap((t) => ['-i', path.join(DIR, `${t.id}.mp4`)]);
-  const vChain = tl.map((_, i) => `[${i}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${FPS},format=yuv420p[v${i}]`);
+  /** The kept frames closed up, their count the clock; nothing for a whole take. @param {typeof tl[number]} t */
+  const closed = ({ whole, pieces, fps }) => (whole ? '' : `select='${expr(pieces.map((p) => `between(n,${p.from},${p.to - 1})`).join('+'))}',setpts=N/${fps}/TB,`);
+  const vChain = tl.map((t, i) => `[${i}:v]${closed(t)}scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${FPS},format=yuv420p[v${i}]`);
   run([...vIn, '-filter_complex', `${vChain.join(';')};${tl.map((_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[v]`, '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-r', String(FPS), picture], 'join the pictures');
 
-  // The game's sound: each take's score held or trimmed to its picture, so the sound stays under its own picture.
+  // The game's sound: each take's score, cut where its picture is and held or trimmed to its length, so the sound stays under its own picture.
   const game = path.join(work, 'game.wav');
   const aIn = tl.flatMap((t) => ['-i', path.join(DIR, `${t.id}.wav`)]);
-  const aChain = tl.map((t, i) => `[${i}:a]aresample=${RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${t.length.toFixed(6)},atrim=0:${t.length.toFixed(6)},asetpts=N/SR/TB[a${i}]`);
+  /**
+   * The sound of the kept pieces, each crossed over into the next, as filters to stand between the take's and the hold after them; nothing for a whole take.
+   * @param {typeof tl[number]} t @param {number} i
+   */
+  const joined = ({ whole, pieces, fps }, i) => {
+    if (whole) return '';
+    const parts = soundPieces(pieces, fps, RATE), last = parts[parts.length - 1].to;
+    const cutOut = parts.map((p, k) => `[s${i}_${k}]atrim=start_sample=${p.from}:end_sample=${p.to},asetpts=N/SR/TB[p${i}_${k}]`);
+    const cross = parts.slice(1).map((_, k) => `[${k === 0 ? `p${i}_0` : `x${i}_${k}`}][p${i}_${k + 1}]acrossfade=ns=${Math.round(JOIN * RATE)}:c1=qsin:c2=qsin[x${i}_${k + 1}]`);
+    return `apad=whole_len=${last},asplit=${parts.length}${parts.map((_, k) => `[s${i}_${k}]`).join('')};${[...cutOut, ...cross].join(';')};[${parts.length === 1 ? `p${i}_0` : `x${i}_${parts.length - 1}`}]`;
+  };
+  const aChain = tl.map((t, i) => `[${i}:a]aresample=${RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,${joined(t, i)}apad=whole_dur=${t.length.toFixed(6)},atrim=0:${t.length.toFixed(6)},asetpts=N/SR/TB[a${i}]`);
   run([...aIn, '-filter_complex', `${aChain.join(';')};${tl.map((_, i) => `[a${i}]`).join('')}concat=n=${n}:v=0:a=1[a]`, '-map', '[a]', '-ar', String(RATE), game], 'join the sound');
 
   // The mix: the game's sound alone, or with the track under it.
