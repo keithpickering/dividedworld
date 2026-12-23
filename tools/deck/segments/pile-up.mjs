@@ -10,8 +10,9 @@
  *
  * The landings, in the order of the sheet's `cards`: Feelin' Fab, Autocorrect (`CORRECTION`, held on the foil for a beat, `STRIP_HOLD`, before
  * anything covers it), Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and four scribbles around it, `tagOf`, the
- * first line of words left clear), Whoops! (in a purple the wall has no line in), It's Curtains, Tune It Out, Below the Fold. Each is asserted on the
- * page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall
+ * first line of words left clear; sprayed on by the game once the landing is over, and played by another player than the one whose screen is filmed,
+ * `HANDS`, since a reader's own drawing is there whole at once), Whoops! (in a purple the wall has no line in), It's Curtains, Tune It Out, Below the
+ * Fold. Each is asserted on the page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall
  * and the ink in `surface` (the ink over the wall), then the row's layers in `rowOrder` (the curtain, then the set), and last the fold, which slams the
  * row shut into its bar, outside every layer (segments/10-below-the-fold.mjs). The bar holds for a beat. Should the engine refuse Tune It Out, the
  * sheet's alternate, AdFlock, is landed and cleared in its place (its pop-ups after the curtain) and `note.alternates` says so.
@@ -37,7 +38,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { buzz, glide, seeded } from '../../hype/pointer.mjs';
-import { seatAs } from '../take.mjs';
+import { seatAs, sprayed } from '../take.mjs';
 
 /* The stencil pack, by URL: the tools' type check takes no import path that ends in .ts. */
 const { STENCILS } = await import(new URL('../../../instances/divided-world/cards/graffiti/stencils.ts', import.meta.url).href);
@@ -83,11 +84,13 @@ export const THREAD = {
   reply: { seat: 'snuckles', name: 'Snuckles', body: "You can't think of [b]any[/b] reason why someone might appreciate fangames?" },
 };
 /**
- * Who casts each card: seven players, each signed in for their own cast, with a character, Aura and a hand (`ready`). The film's cast has five seats;
- * the take seats the other two itself (`ADDED`). The first caster, Reply Guy (`tweener`), comes back to do the clean-up (`CLEANER`). A caster sees
+ * Whose screen each card's cast is filmed on: seven players, each signed in for their own cast, with a character, Aura and a hand (`ready`), who
+ * play it too, save where `HANDS` names another. The film's cast has five seats; the take seats the other two itself (`ADDED`). The first caster, Reply Guy (`tweener`), comes back to do the clean-up (`CLEANER`). A caster sees
  * the effects as any reader does: an effect asks only whether its reader wrote the post (`reader.author`), and Hotel Mario, who did, is no seat.
  */
 export const CASTERS = { 'feelin-fab': 'tweener', autocorrect: 'accountant', graffiti: 'snuckles', whoops: 'wholesome', 'its-curtains': 'roboto', 'tune-it-out': 'potato', 'below-the-fold': 'pixel' };
+/** Who plays a card in the place of the one whose screen is filmed: the game sprays a wall on only for a reader who did not draw it. */
+export const HANDS = { graffiti: 'pixel' };
 /** The players the take seats beside the deck's five, by seat and character. */
 export const ADDED = { potato: 'Couch Potato', pixel: 'Pixel Pusher' };
 export const CLEANER = 'tweener';
@@ -415,7 +418,10 @@ export async function take(deck) {
      the post brought back where it was. */
   const cut = async (/** @type {[string, string?]} */ to, key, label) => {
     await putOn(to);
+    /* The page is drawn afresh, and the film is held for longer than a drawing takes: whether one was sprayed again is noted as it happens. */
+    await ev(`(() => { const seen = window.__pileUpSprayed = { again: false }; seen.watch = new MutationObserver((all) => { seen.again ||= all.some((m) => m.target.hasAttribute('data-kb-spraying')); }); seen.watch.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-kb-spraying'] }); })()`);
     await seatAs(deck, key);
+    deck.assert(`${label}: nothing already shown is sprayed again`, !(await ev(`(() => { const s = window.__pileUpSprayed; s.watch.disconnect(); return s.again || document.querySelector('[data-kb-spraying]') !== null; })()`)));
     await ev(`(() => { document.scrollingElement.scrollTop += ${POST}.getBoundingClientRect().top - 90; })()`);
     const name = await ev(`(async () => (await window.__kbDeck.fake.myCharacters())[0]?.name ?? null)()`);
     const hud = await ev(HUD);
@@ -529,9 +535,13 @@ export async function take(deck) {
   /* Each of the sheet's cards: who lands it, and what the page then shows. */
   const LANDINGS = {
     graffiti: async () => {
-      await land('graffiti', { seat: CASTERS.graffiti, first: tag.draw });
+      /* No settle: the wall is sprayed on as soon as the landing is over, and is filmed from there. */
+      await land('graffiti', { seat: HANDS.graffiti, first: tag.draw }, 0);
+      await sprayed(deck, SEQ, { mid: 'the wall going on, the can on it' });
       await layer("Graffiti's wall", '.kb-graffiti-ink', 'surface');
       deck.assert('the wall has paint on it', (await ev(`window.__pileUp.paint('.kb-graffiti-ink')`)) > 100);
+      await deck.run(0.5);
+      deck.still('the wall, sprayed on');
     },
     whoops: async () => {
       await land('whoops', { seat: CASTERS.whoops, config: { color: INK } }, 0.5);
@@ -733,13 +743,13 @@ export async function take(deck) {
   /* Where the hand's lines lie on the screen: their points are ems from the middle of the post's words box. They are gone along in the order they were
      sprayed (the scribbles, then the M), each from whichever of its ends is nearer the hand, so it never crosses the post to start the next. */
   const mid = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, f: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-  const sprayed = wallPath(tag.hand.map((line) => line.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f }))), p);
+  const marked = wallPath(tag.hand.map((line) => line.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f }))), p);
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
   /* The wall's canvas must be there to be clean: a wall that vanished (redrawn at a look change) has no paint either. */
   const WALL_GONE = `[...${POST}.querySelectorAll('.kb-graffiti-ink')].some((c) => c.width > 0 && c.height > 0) && window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
   began = deck.t;
-  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: sprayed, length: lengthOf(sprayed) }));
+  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: marked, length: lengthOf(marked) }));
   deck.note.scrubs.graffiti = Number((deck.t - began).toFixed(2));
   deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
   cleared('graffiti');

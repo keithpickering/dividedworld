@@ -12,6 +12,7 @@
  *   endTake(deck, seconds)                  takes the label out and films the take's foot
  *   playThroughForm(deck, { card, key, choose })   the seat's play through the hand and the play form; returns `formAt`, when the form is first on film
  *   floodLanded(deck, key, { label, still })        a landing that floods the post: hit, label, the beat's still, and the film until it is over
+ *   sprayed(deck, seq, { each, max, mid })          films a drawing being sprayed on the post's wall, from its start until it is on
  *   waitFor(deck, tick, expr, label, max)           ticks (filmed or not) until the page answers
  *   ARTICLE(seq), middleOf(deck, seq, selector)     a post's article in the page, and the middle of something in it
  *
@@ -281,6 +282,38 @@ export async function landed(deck, key, { label, max = 4, each } = {}) {
     await waitFor(deck, () => deck.frame(), LABEL_IN, `the label of ${label} on the page`, 1);
   }
   return hit;
+}
+
+/**
+ * Films a drawing going on by itself on post `seq`'s wall (instances/divided-world/cards/graffiti/useSpray.tsx): until one has begun, the post
+ * holding `data-kb-spraying` and the can on the page, at most half a second, then until the mark has gone, at most `max` s. Both are asserted. The
+ * game times the drawing itself; this only films it. `each` is awaited before every frame. With `mid`, a still of that name is kept about half way
+ * through a drawing, the can on it. Returns `{ from, to }`: `deck.t` where the mark was first seen and where it was first seen gone.
+ * @param {any} deck @param {number} seq @param {{ each?: () => Promise<void>, max?: number, mid?: string }} [options]
+ */
+export async function sprayed(deck, seq, { each, max = 3.5, mid } = {}) {
+  const ON = `${ARTICLE(seq)}.querySelector('[data-kb-spraying]') !== null`;
+  const CAN = `${ARTICLE(seq)}.querySelector('[data-kb-spray-can]') !== null`;
+  const frame = async () => { if (each) await each(); await deck.frame(); };
+  let from = null, began = false;
+  /* The can is drawn in a band of its own, which can be a frame behind the mark. */
+  for (let i = 0; ; i++) {
+    const on = await deck.cam.evaluate(ON);
+    if (on) from ??= deck.t;
+    began = on && (await deck.cam.evaluate(CAN));
+    if (began || i >= 0.5 * FPS) break;
+    await frame();
+  }
+  deck.assert(`a drawing began to be sprayed on post ${seq}, the can with it`, began);
+  let on = true, stilled = false;
+  for (let i = 0; on && i < max * FPS; i++) {
+    await frame();
+    on = await deck.cam.evaluate(ON);
+    /* Half of the 0.8 s a drawing takes (cards/graffiti/arrival.ts). */
+    if (mid && on && !stilled && deck.t - from > 0.39) { deck.still(mid); stilled = true; }
+  }
+  deck.assert(`the drawing on post ${seq} is on (sprayed from ${from.toFixed(2)} to ${deck.t.toFixed(2)} s)`, !on);
+  return { from, to: deck.t };
 }
 
 /** Takes the label out where one is in, then films `seconds` (at least 0.5 s, so the label is gone before the last frame). */

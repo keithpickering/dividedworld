@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planScore } from './score-plan.mjs';
 import { PARTS } from './stage.mjs';
-import { ARTICLE, endTake, floodLanded, landed, lookAs, middleOf, playThroughForm, retime, seatAs, waitFor, writePost } from './take.mjs';
+import { ARTICLE, endTake, floodLanded, landed, lookAs, middleOf, playThroughForm, retime, seatAs, sprayed, waitFor, writePost } from './take.mjs';
 
 /** A deck that records what a helper asked of it; `labeled` is whether the page holds a label that is in. */
 function fakeDeck(labeled) {
@@ -366,4 +366,36 @@ test('writePost writes as an author and signs the page back', async () => {
   };
   await writePost(deck, { seat: 'author:Johnny', key: 'k', body: 'b' });
   assert.deepEqual(log, ['o', 'author:Johnny', 'back']);
+});
+
+/** A page whose post has a drawing going on over the film's times `[from, to)`, its can with it. */
+function sprayDeck(from, to) {
+  const seen = [];
+  const page = pageDeck({ answer: (js) => (js.includes('data-kb-spray') ? page.deck.t >= from && page.deck.t < to : undefined), seen: (js) => { seen.push(js); } });
+  return { ...page, seen };
+}
+
+test('sprayed films a drawing going on until it is on, with a still half way and `each` before every frame', async () => {
+  const { deck, log, seen } = sprayDeck(0.1, 0.9);
+  let frames = 0;
+  const { from, to } = await sprayed(deck, 3, { mid: 'going on', each: async () => { frames++; } });
+  assert.ok(Math.abs(from - 0.1) < 0.02 && Math.abs(to - 0.9) < 0.02, `${from} to ${to}`);
+  assert.equal(to, deck.t);
+  assert.equal(frames, Math.round(deck.t * 60));
+  assert.deepEqual(log.map((l) => [l[0], l[2]]), [['assert', true], ['still', undefined], ['assert', true]]);
+  assert.equal(log[1][1], 'going on');
+  assert.ok(seen.some((js) => js.includes('[data-kb-spraying]') && js.includes(ARTICLE(3))), 'the mark is looked for in the post');
+  assert.ok(seen.some((js) => js.includes('[data-kb-spray-can]')), 'the can is looked for');
+});
+
+test('sprayed fails where no drawing starts to go on', async () => {
+  const { deck } = sprayDeck(10, 11);
+  await assert.rejects(sprayed(deck, 3), /began to be sprayed/);
+  assert.ok(deck.t <= 0.6, `${deck.t} s filmed`);
+});
+
+test('sprayed fails where the drawing never finishes', async () => {
+  const { deck } = sprayDeck(0, Infinity);
+  await assert.rejects(sprayed(deck, 3), /is on/);
+  assert.ok(deck.t < 4.2, `${deck.t} s filmed`);
 });
