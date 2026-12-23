@@ -111,8 +111,10 @@ begin
   perform pg_temp.expect((got ->> 'covered')::integer = 200 and (got ->> 'older')::integer = 1, format('past should count the wall as it stood: covered %s, older %s', got -> 'covered', got -> 'older'));
   perform pg_temp.expect((select x -> 'places' from jsonb_array_elements(got -> 'acts') x where x ->> 'id' = d1::text) = jsonb_build_array(jsonb_build_object('grp', 0, 'place', place)), 'a draw''s places should be those for the version shown');
   perform pg_temp.expect(pg_temp.layer(v, plain) is not null and not (pg_temp.layer(v, plain) ? 'past'), 'a layer of a card with no surface and no drive should have no past key');
-  perform pg_temp.expect((pg_temp.layer(rewind_view(pg_temp.rewind((select a.target_act_id from acts a where a.id = blank), clock_timestamp())), blank) -> 'past') = '{"covered": 0, "acts": [], "older": 0}'::jsonb,
+  declare rb uuid := pg_temp.rewind((select a.target_act_id from acts a where a.id = blank), clock_timestamp()); begin
+  perform pg_temp.expect((pg_temp.layer(rewind_view(rb), blank) -> 'past') = '{"covered": 0, "acts": [], "older": 0}'::jsonb,
     'a wall nobody drew on should carry an empty past');
+  end;
   -- Fixed as the rewind lands.
   perform pg_temp.draw(w, pg_temp.coats(2000, 100));
   perform pg_temp.expect(pg_temp.layer(rewind_view(rw), w) -> 'past' = want, 'a draw after the rewind landed changed its picture');
@@ -154,7 +156,9 @@ begin
     format('a drive''s layer should carry the drive_gifts element as it stood (drive %s, total %s, count %s): %s', want -> 'drive', want -> 'total', want -> 'count', coalesce((got - 'gifts')::text, 'no past')));
   perform pg_temp.expect((got ->> 'total')::integer = 331 and (got ->> 'count')::integer = 22 and jsonb_array_length(got -> 'gifts') = 20, format('total, count and the latest 20 at the point: %s', got - 'gifts'));
   perform pg_temp.expect(pg_temp.layer(v, mate) -> 'past' = got, format('each play of the drive should carry its drive''s past: %s', pg_temp.layer(v, mate) -> 'past'));
-  got := pg_temp.layer(rewind_view(pg_temp.rewind((select a.target_act_id from acts a where a.id = quiet), point)), quiet) -> 'past';
+  declare rq uuid := pg_temp.rewind((select a.target_act_id from acts a where a.id = quiet), point); begin
+    got := pg_temp.layer(rewind_view(rq), quiet) -> 'past';
+  end;
   perform pg_temp.expect(got = jsonb_build_object('drive', quiet, 'total', 0, 'count', 0, 'gifts', '[]'::jsonb), format('a drive nobody gave to should carry an empty past: %s', got));
   perform pg_temp.gift(dr, 900, pg_temp.m(39));
   perform pg_temp.expect(pg_temp.layer(rewind_view(rw), dr) -> 'past' ->> 'total' = '331', 'a gift written after the rewind landed changed its picture');
