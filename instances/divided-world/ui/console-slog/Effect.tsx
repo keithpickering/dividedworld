@@ -34,7 +34,7 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
-import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, WORDS_BOX, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, unturned, WORDS_BOX, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { useJudgedWords } from '../../../../engine/ui/cards/judged.ts';
 import { pressCovered, useCovers, useCoversStore } from '../../../../engine/ui/cards/obscure.ts';
@@ -402,8 +402,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
         el.toggleAttribute('data-kb-bleed', area !== null && slotNow.current !== null);
       }
       const box = bodyBox(el, area);
-      /* The words' room from the case, set with the layers in this one effect so the first paint has it; it depends on the host's size too, so a box that moved nothing is still measured. */
-      const here = el.getBoundingClientRect();
+      /* The words' room from the case, set with the layers in this one effect so the first paint has it; it depends on the host's size too, so a box that moved nothing is still measured. Read with the row laid flat, as the box is. */
+      const here = unturned(el, () => el.getBoundingClientRect());
       const pads = screenPads(box, { w: here.width, h: here.height });
       const key = `${pads.top} ${pads.right} ${pads.bottom} ${pads.left}`;
       if (placed && sameBox(box, placed) && key === padded) return;
@@ -434,17 +434,17 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   /* The ground, corners and glow are in the slot only once it has arrived: the layers are placed (and the host bled into the area) then. */
   useLayoutEffect(() => { placeAgain.current(); }, [slot]);
 
-  /* The terminal's columns: measured when it is drawn and when its width changes, never on a press. */
+  /* The terminal's columns: measured when it is drawn and when its width changes, never on a press; and with the row laid flat, since a row a fold is turning draws the probe, which lies lower, narrower than the terminal. */
   useLayoutEffect(() => {
     const el = pre.current;
     if (!drawn || !el) return;
     let width = -1;
-    const remeasure = (): void => {
+    const remeasure = (): void => unturned(el, () => {
       const now = el.getBoundingClientRect().width;
       if (now === width) return;
       width = now;
       setColumns(columnsOf(el));
-    };
+    });
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(remeasure) : null;
     resize?.observe(el);
     remeasure();
@@ -465,7 +465,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     for (const u of units) if (u.kind === 'char') widths[u.row ?? 0] = (widths[u.row ?? 0] ?? 0) + [...u.ch].length;
     return Array.from(widths, (w) => w ?? 0);
   }, [units]);
-  /* An image is a block of its own: the lines it renders, measured when it starts to be drawn and when it resizes (it loads late), so the sparkle's rows line up with the text below it. */
+  /* An image is a block of its own: the lines it renders, measured, with the row laid flat, when it starts to be drawn and when it resizes (it loads late), so the sparkle's rows line up with the text below it. */
   const images = useMemo(() => {
     const found: { row: number; start: number }[] = [];
     units.forEach((u, i) => { if (u.kind === 'band' && (i === 0 || units[i - 1]!.kind !== 'band' || (units[i - 1] as { band: number }).band + 1 !== u.band)) found.push({ row: u.row ?? 0, start: i }); });
@@ -477,13 +477,13 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const el = pre.current;
     if (!drawn || !el || images.length === 0 || ground.sparkles.length === 0) return;
     const boxes = [...el.querySelectorAll<HTMLElement>('[data-kb-slog-image]')];
-    const measure = (): void => {
+    const measure = (): void => unturned(el, () => {
       const line = lineHeightOf(el);
       if (!(line > 0)) return;
       /* A box's margins are a third of a line between them. */
       const next = boxes.map((box) => Math.max(1, Math.round((box.getBoundingClientRect().height + line / 3) / line)));
       setBandRows((now) => (now.length === next.length && now.every((n, i) => n === next[i]) ? now : next));
-    };
+    });
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     for (const box of boxes) resize?.observe(box);
     measure();
