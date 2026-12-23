@@ -194,6 +194,8 @@ While a Mod Bot is on their beat, you will occasionally see them visiting a post
 
 If the Mod determines the Boss's rules were violated, your character will have some points added to its **warn bar** (the little thermometer on its postbits). Fill that bar up, and the character is **banned** for a limited time, and can't post, react or play any cards until the ban expires. Your other characters can carry on as if nothing happened.
 
+There is one card that skips all of that. **Loser Leaves Town** matches two characters for a settlement window, and whichever one earns less Aura gets banned, full warn bar or not. If you come out even, you're both banned, so agreeing to lie low together isn't the genius plan it sounds like.
+
 ### Reports and appeals
 
 You can sic the Mod Bots on a rival by using the **Report** button on one of their posts. This calls a Mod Bot over to take a look, for a little bit of Aura. You can also appeal a ruling against one of your own characters by sending a heartfelt plea. This, too, costs a bit of Aura.

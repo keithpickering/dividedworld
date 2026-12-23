@@ -7,3 +7,5 @@
 03 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): Present For You's EFFECT said "nobody else sees what's inside until they do", which `tools/check-privacy-copy.mjs` refuses: an admin can see it, so copy promises only "no other player" (#1145, #1147). It now says "no other player sees what's inside until they do"; nothing else changes from 02.
 
 04 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): the owner's answer on #2086 (via #2085): AdFlock's effect gains "Some ads have minigames, and some play music." after "Some close buttons are false.", now that the adflock-toys lift deals toy ads and music. Nothing else changes from 03.
+
+05 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): Loser Leaves Town joins the instance (`docs/plans/2026-12-21-loser-leaves-town-plan.md`, Task 12): the count goes from 57 to 58, the copy gains that card's entry in the plan's words, since it must hold one entry for each card, and Ultra Happy Heart's effect says "A ban from a full warn bar still counts" where it said "It still counts". Nothing else changes from 04.
