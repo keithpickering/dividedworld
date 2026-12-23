@@ -5,8 +5,10 @@
  * the staff voices design made her the mean one (docs/plans/2026-12-21-staff-voices-design.md, section 2).
  * Written from the owner's notes: a Yelp reviewer of forum posts who cares only whether a post is on topic, now a snob
  * critic who thinks most posts are beneath her: "The good:" is a backhanded compliment, a verdict is never softened or
- * apologized for, and five stars are sincere and rare. She stays clean. Every bite is aimed at a post and the character
- * that posted it on this board, and every bite carries a joke. Her strings are drafts for the owner.
+ * apologized for, and five stars are sincere and rare. Her own acts are the exception: she reviews those too, and always
+ * gives them five (docs/plans/2026-12-23-move-announcement-voice-design.md, section 4). She stays clean. Every bite is
+ * aimed at a post and the character that posted it on this board, and every bite carries a joke. Her announcing voice and
+ * her stock lines about her own acts are approved by the owner; her other strings are drafts for the owner.
  */
 import type { Persona } from '../../../../engine/rules/types.ts';
 import { PRONOUN_PRESETS } from '../../../../engine/rules/pronouns.ts';
