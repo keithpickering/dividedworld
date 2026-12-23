@@ -59,7 +59,7 @@
  "seats": [
   {
    "seat": "tweener",
-   "name": "D-Guy",
+   "name": "Reply Guy",
    "look": "house light",
    "t": 0
   },
@@ -100,7 +100,7 @@
    "t": 13.683
   },
   {
-   "seat": "replyguy",
+   "seat": "tweener",
    "name": "Reply Guy",
    "look": "house dark",
    "t": 16.85
@@ -110,16 +110,16 @@
   "foil": {
    "strips": [
     {
-     "x": 254.8544921875,
-     "y": 8.129318237304688,
-     "w": 92.430908203125,
-     "h": 18.37060546875
+     "x": 254.807373046875,
+     "y": 7.64605712890625,
+     "w": 92.52191162109375,
+     "h": 18.853561401367188
     },
     {
-     "x": 383.0311279296875,
-     "y": 8.50006103515625,
-     "w": 95.21844482421875,
-     "h": 18.332046508789062
+     "x": 382.9918212890625,
+     "y": 7.7529296875,
+     "w": 95.294677734375,
+     "h": 18.746795654296875
     }
    ],
    "words": [
@@ -145,58 +145,57 @@
  "clearedFrom": 18.25,
  "set": {
   "station": {
-   "x": 0.7096692252904176,
-   "y": 0.4317326517775655
+   "x": 0.28758161757141354,
+   "y": 0.27218386679887774
   },
   "channels": [
    {
-    "x": 0.29257472325116396,
-    "y": 0.5082490546628833
+    "x": 0.37180487369187176,
+    "y": 0.6554537166375667
    },
    {
-    "x": 0.34773375862278044,
-    "y": 0.22145049227401614
+    "x": 0.8549529945012182,
+    "y": 0.7324453927576542
    },
    {
-    "x": 0.9816592745482922,
-    "y": 0.8959616075735539
+    "x": 0.714948299806565,
+    "y": 0.03711091005243361
    }
   ],
   "deal": [
-   "border-2",
    "border-3",
-   "border-1"
+   "island-1",
+   "border-2"
   ],
   "shown": [
-   "border-2-C5jCgKRt.webm",
    "border-3-PNu8vnVk.webm"
   ],
   "dealt": [
-   "border-2",
    "border-3",
-   "border-1"
+   "island-1",
+   "border-2"
   ],
   "reveal": {
-   "at": 22.383,
+   "at": 22.017,
    "picture": 1,
    "curtain": 1
   }
  },
  "scrubs": {
-  "whoops": 14.3,
-  "graffiti": 9.1
+  "whoops": 14.53,
+  "graffiti": 8.47
  },
  "paint": {
   "before": 6820,
-  "after": 130
+  "after": 110
  },
  "id": "pile-up",
  "seed": "pile-up",
- "frames": 3394,
+ "frames": 3348,
  "fps": 60,
- "length": 56.56666666666667,
- "peak": 0.7558,
- "wall": 950.1,
+ "length": 55.8,
+ "peak": 0.7393,
+ "wall": 747.9,
  "stills": [
   {
    "n": 1,
@@ -225,25 +224,25 @@
   {
    "n": 5,
    "label": "the curtain open: the pile under it",
-   "t": 27.367,
+   "t": 27,
    "file": ".runs/deck/stills/pile-up-5.png"
   },
   {
    "n": 6,
    "label": "the ink scrubbed off: the wall under it",
-   "t": 42.467,
+   "t": 42.333,
    "file": ".runs/deck/stills/pile-up-6.png"
   },
   {
    "n": 7,
    "label": "the tape peeked: the words under it",
-   "t": 55.567,
+   "t": 54.8,
    "file": ".runs/deck/stills/pile-up-7.png"
   },
   {
    "n": 8,
    "label": "the end: what a reader cannot clear",
-   "t": 56.567,
+   "t": 55.8,
    "file": ".runs/deck/stills/pile-up-8.png"
   }
  ],
@@ -259,7 +258,7 @@
    "t": 0
   },
   {
-   "label": "feelin-fab is cast: D-Guy is signed in, the HUD naming them with a hand, in the look house light",
+   "label": "feelin-fab is cast: Reply Guy is signed in, the HUD naming them with a hand, in the look house light",
    "ok": true,
    "t": 0
   },
@@ -324,7 +323,7 @@
    "t": 4.217
   },
   {
-   "label": "each strip covers its word on the foil (2 piece(s) on 2 word(s): 92×18 px (on the foil 92×18), covering 100% of its word; 95×18 px (on the foil 95×18), covering 100% of its word)",
+   "label": "each strip covers its word on the foil (2 piece(s) on 2 word(s): 93×19 px (on the foil 93×19), covering 100% of its word; 95×19 px (on the foil 95×19), covering 100% of its word)",
    "ok": true,
    "t": 5.517
   },
@@ -509,124 +508,124 @@
    "t": 19.45
   },
   {
-   "label": "every channel the set was dealt is one of the owner's cartoons (border-2, border-3, border-1)",
+   "label": "every channel the set was dealt is one of the owner's cartoons (border-3, island-1, border-2)",
    "ok": true,
    "t": 19.45
   },
   {
    "label": "the set showed a channel's clip as it was tuned",
    "ok": true,
-   "t": 23
+   "t": 22.633
   },
   {
-   "label": "every clip the set showed is one of the owner's cartoons (border-2-C5jCgKRt.webm, border-3-PNu8vnVk.webm)",
+   "label": "every clip the set showed is one of the owner's cartoons (border-3-PNu8vnVk.webm)",
    "ok": true,
-   "t": 23
+   "t": 22.633
   },
   {
-   "label": "no station was dealt another clip while it was tuned (border-2, border-3, border-1)",
+   "label": "no station was dealt another clip while it was tuned (border-3, island-1, border-2)",
    "ok": true,
-   "t": 23
+   "t": 22.633
   },
   {
    "label": "the set has tuned in and gone",
    "ok": true,
-   "t": 23
+   "t": 22.633
   },
   {
    "label": "the curtain is what hides the post now",
    "ok": true,
-   "t": 23
+   "t": 22.633
   },
   {
    "label": "the set held on its station before it faded",
    "ok": true,
-   "t": 24
+   "t": 23.633
   },
   {
-   "label": "the set's picture of the post, held at 22.38s, is the curtain under it (100% of it the curtain's red, against 100% once the set is gone)",
+   "label": "the set's picture of the post, held at 22.02s, is the curtain under it (100% of it the curtain's red, against 100% once the set is gone)",
    "ok": true,
-   "t": 24.017
+   "t": 23.65
   },
   {
    "label": "the curtain has opened",
    "ok": true,
-   "t": 26.367
+   "t": 26
   },
   {
-   "label": "the curtain open, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 92×18 px (on the foil 92×18), covering 100% of its word; 95×18 px (on the foil 95×18), covering 100% of its word)",
+   "label": "the curtain open, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 93×19 px (on the foil 93×19), covering 100% of its word; 95×19 px (on the foil 95×19), covering 100% of its word)",
    "ok": true,
-   "t": 27.367
+   "t": 27
   },
   {
-   "label": "the ink is on the post (6296 samples)",
+   "label": "the ink is on the post (6080 samples)",
    "ok": true,
-   "t": 27.367
+   "t": 27
   },
   {
    "label": "Whoops!'s ink is scrubbed away",
    "ok": true,
-   "t": 41.667
+   "t": 41.533
   },
   {
    "label": "the wall's paint is still there (6820 samples)",
    "ok": true,
-   "t": 42.467
+   "t": 42.333
   },
   {
    "label": "Graffiti's paint is scrubbed away",
    "ok": true,
-   "t": 51.567
+   "t": 50.8
   },
   {
-   "label": "just before the peek, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 92×18 px (on the foil 92×18), covering 100% of its word; 95×18 px (on the foil 95×18), covering 100% of its word)",
+   "label": "just before the peek, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 93×19 px (on the foil 93×19), covering 100% of its word; 95×19 px (on the foil 95×19), covering 100% of its word)",
    "ok": true,
-   "t": 52.367
+   "t": 51.6
   },
   {
    "label": "the tape is peeked: 100% of the piece is lifted",
    "ok": true,
-   "t": 55.567
+   "t": 54.8
   },
   {
    "label": "a clip the set showed is in the score",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   },
   {
    "label": "every clip in the score has its source",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   },
   {
    "label": "the covers are still gone, the ink and the wall still clean",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   },
   {
    "label": "the foil, which a reader cannot clear, is still on the post",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   },
   {
    "label": "the post is open: its bar says so and its row is shown",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   },
   {
    "label": "the cards were cleared in the order a reader meets them (below-the-fold, tune-it-out, its-curtains, whoops, graffiti, autocorrect)",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   },
   {
    "label": "each of the seven casts was seen in the next of the sheet's seven looks (feelin-fab: house light, autocorrect: fan-site, graffiti: midnight, whoops: hot-rod, its-curtains: house dark, tune-it-out: blue-steel, below-the-fold: minimal-green)",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   },
   {
    "label": "the clean-up was all in one look, house dark, from before the fold was opened to the end",
    "ok": true,
-   "t": 56.567
+   "t": 55.8
   }
  ],
  "errors": []
