@@ -2,15 +2,15 @@
  "slips": [
   11.5,
   37.6,
-  16.9
+  17.8
  ],
  "id": "24-stick-around",
  "seed": "24-stick-around",
- "frames": 1140,
+ "frames": 1136,
  "fps": 60,
- "length": 19,
+ "length": 18.933333333333334,
  "peak": 0.5906,
- "wall": 283.7,
+ "wall": 257.4,
  "stills": [
   {
    "n": 1,
@@ -45,7 +45,7 @@
   {
    "n": 6,
    "label": "broke free: back in the thread",
-   "t": 19,
+   "t": 18.933,
    "file": ".runs/deck/stills/24-stick-around-6.png"
   }
  ],
@@ -86,17 +86,17 @@
    "t": 12.333
   },
   {
-   "label": "the bar slipped back between hauls (36% to 25%)",
+   "label": "the bar slipped back between hauls (36% to 25%), the reader still held",
    "ok": true,
    "t": 12.767
   },
   {
    "label": "haul 2 filled the bar to 69% and did not free the reader",
    "ok": true,
-   "t": 13.767
+   "t": 13.733
   },
   {
-   "label": "the bar slipped back between hauls (69% to 31%)",
+   "label": "the bar slipped back between hauls (69% to 31%), the reader still held",
    "ok": true,
    "t": 15.117
   },
@@ -106,34 +106,34 @@
    "t": 16.083
   },
   {
-   "label": "the bar slipped back between hauls (77% to 60%)",
+   "label": "the bar slipped back between hauls (77% to 60%), the reader still held",
    "ok": true,
-   "t": 16.783
+   "t": 16.75
   },
   {
    "label": "one slip lost a good part of the bar (38%)",
    "ok": true,
-   "t": 17.6
+   "t": 17.533
   },
   {
-   "label": "the last haul was the hardest (41, 44, 47, 80% a second) and the reader is free",
+   "label": "the last haul was the hardest (41, 45, 48, 87% a second) and the reader is free",
    "ok": true,
-   "t": 17.6
+   "t": 17.533
   },
   {
    "label": "the reader is back in the thread, the post no longer holding them",
    "ok": true,
-   "t": 18.1
+   "t": 18.033
   },
   {
    "label": "the post they were held on is in view, its words readable",
    "ok": true,
-   "t": 18.1
+   "t": 18.033
   },
   {
    "label": "the take has sound (peak 0.591)",
    "ok": true,
-   "t": 19
+   "t": 18.933
   }
  ],
  "errors": []

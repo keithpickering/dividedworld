@@ -21,8 +21,8 @@
  "frames": 909,
  "fps": 60,
  "length": 15.15,
- "peak": 0.7491,
- "wall": 258.3,
+ "peak": 0.7687,
+ "wall": 219.3,
  "stills": [
   {
    "n": 1,
@@ -174,7 +174,7 @@
    "t": 14.25
   },
   {
-   "label": "the take has sound (peak 0.749)",
+   "label": "the take has sound (peak 0.769)",
    "ok": true,
    "t": 15.15
   },
