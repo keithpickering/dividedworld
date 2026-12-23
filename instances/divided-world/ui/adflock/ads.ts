@@ -76,7 +76,7 @@ export type Toy =
 
 /** The ten placeholders: the bench's ads, written to show the mechanism; the Wiggler's ad is `TOY_ADS`'s. */
 const PLACEHOLDERS: readonly Ad[] = [
-  { key: 'aura-finance', look: 'slick', title: 'aura.finance', art: '📈', text: 'Stake your Aura. Earn 4,000% APY*. *Annual Pretend Yield.', cta: 'Connect wallet', decoy: 'nothanks', noThanks: 'No thanks, I prefer being poor' },
+  { key: 'aura-finance', look: 'slick', title: 'aura.pyramid', art: '📈', text: 'Stake your Aura. Earn 4,000% APY*. *Annual Pretend Yield.', cta: 'Connect wallet', decoy: 'nothanks', noThanks: 'No thanks, I prefer being poor' },
   { key: 'visitor', look: 'classic', title: 'Congratulations!!!', art: '🏆', text: 'You are the 1,000,000th visitor to this post! Click to claim your FREE Steel Chair.', cta: 'CLAIM', decoy: 'dodge' },
   { key: 'mod-bot', look: 'chat', title: 'Mod Bot (1 new message)', art: '🤖', text: 'hey. saw your post. you seem cool. want to see my rulebook?', cta: 'Reply', decoy: 'hydra' },
   { key: 'ram', look: 'loud', title: 'DOWNLOAD MORE RAM', art: '💾', text: 'Your forum is running at 3% of its potential. Install 64 GB of RAM directly into your browser. Works on phones.', cta: 'DOWNLOAD', decoy: 'hydra' },

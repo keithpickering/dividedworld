@@ -866,6 +866,31 @@ describe('what a re-arm and a reflow leave behind', () => {
     expect(() => view.unmount()).not.toThrow();
   });
 
+  /* A post opened from a fold is first measured while the fold swings its row, nearly edge on (thread/fold.tsx): the words are read with the row laid flat, as the area is (#2438). */
+  test('in a row a fold is turning, the throw lands where it lands in a row at rest', () => {
+    const spots: string[][] = [];
+    const flat = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
+    const lines = [{ left: 40, top: 120, width: 60, height: 18 }];
+    /* The row turns about its own top, at the window's. */
+    const high = () => (document.body.style.transform === '' || document.body.style.transform === 'none' ? 1 : 0.05);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { const r = flat.call(this); return rect(r.left, r.top * high(), r.width, r.height * high()); });
+    (Range.prototype as unknown as { getClientRects: () => unknown }).getClientRects = () => lines.map((r) => rect(r.left, r.top * high(), r.width, r.height * high()));
+    textRects = lines;
+    try {
+      for (const turn of ['', 'rotateX(-87deg)']) {
+        document.body.setAttribute('data-kb-post-row', '');
+        document.body.style.transform = turn;
+        pin(1000);
+        const w = mount();
+        run();
+        spots.push(dents().map((d) => `${d.style.left} ${d.style.top}`));
+        w.unmount();
+      }
+    } finally { document.body.removeAttribute('data-kb-post-row'); document.body.style.transform = ''; }
+    expect(spots[0]).toHaveLength(1);
+    expect(spots[1]).toEqual(spots[0]);
+  });
+
   /* A transform (the hit's 4 px shake) moves getBoundingClientRect but not the layout box, so a size callback that fires mid-shake must not
      read the shake as a new place for the words, store it, and wake the world. */
   test("a size callback mid-shake measures the words box's place in the post, not the shake: nothing moves and no frame is asked for", () => {

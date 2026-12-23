@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { createFake } from '../../../../engine/ui/data/fake.ts';
 import { instance } from '../../index.ts';
+import { frontDoor } from '../front-door.ts';
 import { seedDeck } from './deck-world.ts';
 import real from './world.json';
 import sample from './world.sample.json';
@@ -16,6 +17,20 @@ const bodyOf = async (fake: any, thread: string, seq: number) => (await fake.act
 const rewrite = (act: any, body: string) => { act.currentPayload = { ...act.currentPayload, body }; };
 
 describe('seedDeck', () => {
+  test('no seat is D-Guy, no two share a name, and `tweener` is Reply Guy in his own pictures (#2486)', async () => {
+    const { fake, world } = seeded(sample);
+    const keys = Object.keys(world.seats);
+    const faces = await fake.characters(keys.map((k) => world.seats[k]!.character));
+    const by = Object.fromEntries(keys.map((k) => [k, faces.find((f) => f.id === world.seats[k]!.character)!]));
+    const names = keys.map((k) => by[k]!.name);
+    expect(names).not.toContain('D-Guy');
+    expect(new Set(names).size, names.join(', ')).toBe(names.length);
+    const guy = frontDoor.cast.find((c) => c.name === 'Reply Guy')!;
+    expect(by['tweener']).toMatchObject({ name: 'Reply Guy', avatarSquare: guy.avatarSquare, avatarPortrait: guy.avatarPortrait });
+    fake.signInAs(world.seats['tweener']!.account);
+    expect((await fake.myCharacters()).map((c) => [c.name, c.class])).toEqual([['Reply Guy', 'tweener']]);
+  });
+
   /* The ids a take's thrown object or pinned look is rolled from: seeding the sample by time must not move one. */
   test('the sample\'s posts keep the ids they had [holds]', () => {
     const { world } = seeded(sample);
