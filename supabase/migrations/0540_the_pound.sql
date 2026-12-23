@@ -22,8 +22,8 @@
 --  14. roster_newcomers (0440)  neither Act makes a mask a newcomer, and its first public Act is looked for past them.
 --  15. instance_thread_rows (0451)
 --                               lists the Pound thread.
---  16. waiting (0514)          the same answer, as plpgsql with a kept plan, as 0466 made the screens' other helpers: presence_listed calls it, so every page with an online box does, and a `language sql` function
---                               Postgres cannot inline is planned again by every query that calls it. Its grants and its rights (the caller's) are as they were.
+--  16. waiting (0514)          the same answer, as plpgsql with a kept plan, as 0466 made the screens' other helpers: search_suggest reaches it through suggest_characters, and a `language sql` function Postgres
+--                               cannot inline is planned again by every query that calls it. Its grants and its rights (the caller's) are as they were. presence_listed asks the same in its own words, for every page's online box.
 --
 -- Unchanged, with the reason: draw_pool and event_pool read a card kind's retired_at, not a character's; random_event, set_avatar, donate, set_card, take_back, set_outfit, show_trophies, react and acting go through played_by;
 -- wash_surface and save_effect_state answer the post's own player for the mask that wrote it without asking played_by, so a waiting mask's posts are still washed; character_entrances names its kinds, neither of these.
@@ -2211,6 +2211,7 @@ AS $function$
 $function$
 ;
 
+-- What waiting() asks, written here rather than called, so that Postgres plans it with the box's own query and does not call a function for each character online.
 create or replace view presence_listed as
  SELECT c.id,
     c.name,
@@ -2223,7 +2224,11 @@ create or replace view presence_listed as
     false AS staff
    FROM (presence p
      JOIN characters c ON ((c.id = p."character")))
-  WHERE ((c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL) AND (NOT public.waiting(c.id)) AND (NOT (EXISTS ( SELECT 1
+  WHERE ((c.debuted_at IS NOT NULL) AND (c.retired_at IS NULL) AND (NOT (EXISTS ( SELECT 1
+           FROM pound_stays s
+          WHERE ((s."character" = c.id) AND (NOT (EXISTS ( SELECT 1
+                   FROM pound_leaves l
+                  WHERE (l.stay = s.id)))))))) AND (NOT (EXISTS ( SELECT 1
            FROM presence_hidden h
           WHERE (h."character" = p."character")))))
 UNION ALL
