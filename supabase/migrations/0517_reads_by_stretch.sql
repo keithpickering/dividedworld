@@ -8,9 +8,10 @@
 --                              stretches_of, which takes any account and which no API role but service_role may run. This one takes no argument and answers the caller alone.
 --   2. class_history's own     started_at.
 --   3. the views               my_ballots, my_latest_ballots: the ballot's created_at. my_poll_closes: the close's. my_veiled_posts: the post's. my_posts_played_on, my_cards_ended: the
---                              play's (a lockout's, its spring's). my_posts_written_on: the written text's. my_draws, my_walls_drawn_on: the mark's or the cut's at. my_threads_moved,
---                              my_group_moves: the move's. my_appeals, my_reports, my_infractions, my_falls_taken: the Act's. my_bans: the Act's, and for a duel's ban its settlement's
---                              applied_at (the ban is written a moment after it, 0516), so that my_duels and my_bans show one duel to one player. my_duels: its settlement's applied_at.
+--                              play's; a lockout's is its spring's for the locked mask, and its set's for the setter, so the line goes to the player whose card it was. my_posts_written_on: the
+--                              written text's. my_draws, my_walls_drawn_on: the mark's or the cut's at. my_threads_moved, my_group_moves: the move's. my_appeals, my_reports, my_infractions,
+--                              my_falls_taken: the Act's. my_bans: the Act's, and for a duel's ban its settlement's applied_at (the ban may be written a moment after it), so that my_duels
+--                              and my_bans show one duel to one player. my_duels: its settlement's applied_at.
 --                              my_scored_as: the play's. my_followed_threads: the opening post's. my_reports_left lists the masks held now and counts the caller's own reports.
 --   4. the functions           following_thread: the opening post's. my_alerts_unread: as my_followed_threads, whose rows it counts. my_apologies: the apology's. my_hidden_version,
 --                              my_conduct_log: the version's. cosmetic_log_rows: the award's or the reversal's at.
@@ -159,14 +160,17 @@ create or replace view my_cards_ended as
     -- A lockedOut spring an admin ended (0402): the setter's own Act ('cast', the setter's character) and, for the locked character's player, the spring that locks it ('onMine'); each is read only by the player whose character the line is about, and a spring both own is one row, the setter's.
     select e.id, k.id, k.payload ->> 'card', e.created_at, 'cast', k.character, 'post', k.target_act_id, null, null, null, null, k.character
     from mine
-    join acts k on k.character = mine.id and k.kind = 'spring' and k.payload ->> 'did' = 'lockedOut' and (k.created_at >= mine.from_at and k.created_at < mine.until) is true
+    join acts k on k.character = mine.id and k.kind = 'spring' and k.payload ->> 'did' = 'lockedOut'
+    left join acts st on st.id = (k.payload ->> 'set')::uuid
     join acts e on e.target_act_id = k.id and e.kind = 'card_end'
+    where (coalesce(st.created_at, k.created_at) >= mine.from_at and coalesce(st.created_at, k.created_at) < mine.until) is true
     union all
     select e.id, k.id, k.payload ->> 'card', e.created_at, 'onMine', k.character, 'post', k.target_act_id, null, null, null, null, mine.id
     from mine
-    join acts k on k.kind = 'spring' and k.payload ->> 'did' = 'lockedOut' and k.payload ->> 'locks' = mine.id::text and k.character is distinct from mine.id and (k.created_at >= mine.from_at and k.created_at < mine.until) is true
+    join acts k on k.kind = 'spring' and k.payload ->> 'did' = 'lockedOut' and k.payload ->> 'locks' = mine.id::text and (k.created_at >= mine.from_at and k.created_at < mine.until) is true
+    left join acts st on st.id = (k.payload ->> 'set')::uuid
     join acts e on e.target_act_id = k.id and e.kind = 'card_end'
-    where k.character is not null and not exists (select 1 from mine x where x.id = k.character and (k.created_at >= x.from_at and k.created_at < x.until) is true)
+    where k.character is not null and not exists (select 1 from mine x where x.id = k.character and (coalesce(st.created_at, k.created_at) >= x.from_at and coalesce(st.created_at, k.created_at) < x.until) is true)
   )
   select pl.card_end, pl.play, pl.card, pl.at, pl.side, pl.reach,
          case pl.reach

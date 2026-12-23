@@ -98,7 +98,7 @@ const THEN = {
   my_posts_written_on: 'the written text\'s created_at',
   my_draws: 'the mark\'s at',
   my_walls_drawn_on: 'the mark\'s at',
-  my_cards_ended: 'the play\'s created_at, or the lockout\'s',
+  my_cards_ended: 'the play\'s created_at; for a lockout, the spring\'s for the locked mask and the set\'s for the setter',
   my_threads_moved: 'the move\'s created_at',
   my_group_moves: 'the move\'s created_at',
   my_appeals: 'the appeal\'s created_at',

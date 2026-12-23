@@ -19,9 +19,9 @@ create function pg_temp.act(by_character uuid, kind text, at timestamptz, payloa
   values (by_character, kind, coalesce(in_thread, (select t.id from threads t where t.title = 'Bs')), payload, target, at, case when kind is distinct from 'edit' then coalesce(seq, nextval('pg_temp.bs_seq')::integer) end) returning id $$;
 create function pg_temp.ended(play uuid) returns uuid language sql as $$ select pg_temp.act(null, 'card_end', now(), '{"by": "admin", "why": "reversed"}', play) $$;
 create function pg_temp.want(read text, who text, key text) returns void language sql as $$ insert into bs_want values (read, who, key) $$;
--- A lockedOut spring, as a play writes one.
-create function pg_temp.spring(by_character uuid, locks uuid, at timestamptz, target uuid) returns uuid language sql as $$
-  select pg_temp.act(by_character, 'spring', at, jsonb_build_object('card', 'sweetie', 'trigger', 'cast', 'did', 'lockedOut', 'set', gen_random_uuid(), 'locks', locks, 'until', at), target) $$;
+-- A lockedOut spring, as a play writes one, of a card its setter set face down at `set_at`.
+create function pg_temp.spring(by_character uuid, locks uuid, at timestamptz, target uuid, set_at timestamptz) returns uuid language sql as $$
+  select pg_temp.act(by_character, 'spring', at, jsonb_build_object('card', 'sweetie', 'trigger', 'cast', 'did', 'lockedOut', 'set', pg_temp.act(by_character, 'set', set_at, '{}', target), 'locks', locks, 'until', at), target) $$;
 create function pg_temp.infraction(mask uuid, about uuid, at timestamptz, fall_for uuid default null) returns uuid language sql as $$
   select pg_temp.act(null, 'infraction', at, jsonb_build_object('character', mask, 'band', 'minor', 'points', 2, 'rule_number', null, 'board', gen_random_uuid(), 'about_act', about,
     'visit_act', null, 'staff', 'st-mod', 'expires_at', at + interval '14 days') || case when fall_for is null then '{}'::jsonb else jsonb_build_object('fall_for', fall_for, 'fall_play', gen_random_uuid()) end) $$;
@@ -132,10 +132,11 @@ begin
     insert into play_reach (play, reach, thread, ends_at, started_at) values (x, 'thread', t, now(), at);
     perform pg_temp.ended(x);
     perform pg_temp.want('my_cards_ended (my thread)', who, x::text);
-    x := pg_temp.spring(mask, h, at, cause);
+    -- A lockout is the setter's by when the trap was set, whoever holds the mask when it springs, and the locked mask's by when it sprang.
+    x := pg_temp.spring(mask, h, off, cause, at);
     perform pg_temp.ended(x);
     perform pg_temp.want('my_cards_ended (my lockout)', who, x::text);
-    x := pg_temp.spring(h, mask, at, cause);
+    x := pg_temp.spring(h, mask, at, cause, off);
     perform pg_temp.ended(x);
     perform pg_temp.want('my_cards_ended (locked out)', who, x::text);
 
@@ -233,9 +234,16 @@ begin
       insert into play_reach (play, reach, thread, ends_at, started_at) values (x, 'thread', t, now(), at);
       perform pg_temp.ended(x);
       perform pg_temp.want('my_cards_ended (my thread), not mine', who, x::text);
-      x := pg_temp.spring(m, mask, at, cause);
+      x := pg_temp.spring(m, mask, now(), cause, at);
       perform pg_temp.ended(x);
       perform pg_temp.want('my_cards_ended (locked out), not mine', who, x::text);
+      -- A trap that locks the very mask that set it: B's log says so where A set it, and once, as the setter's own, where B did.
+      if mask = k then
+        x := pg_temp.spring(m, m, now(), cause, at);
+        perform pg_temp.ended(x);
+        perform pg_temp.want('my_cards_ended (own trap)', row.held, 'cast ' || x);
+        if row.held = 'a' then perform pg_temp.want('my_cards_ended (own trap)', 'b', 'onMine ' || x); end if;
+      end if;
 
       x := gen_random_uuid();
       insert into surface_cuts (wash, draw, took, play, post, washer, drawer, at) values (x, gen_random_uuid(), 1, gen_random_uuid(), cause, m, mask, at);
@@ -305,7 +313,8 @@ insert into bs_read (n, read, sql) values
   (41, 'my_draws (cuts), not mine', 'select act::text from my_draws where kind = ''cut'' and act::text = any($2)'),
   (42, 'my_walls_drawn_on, not mine', 'select act::text from my_walls_drawn_on where act::text = any($2)'),
   (43, 'my_followed_threads, not mine', 'select concat_ws('' '', thread, new_posts) from my_followed_threads where thread::text in (select split_part(k, '' '', 1) from unnest($2) k)'),
-  (44, 'my_followed_threads, counted', 'select concat_ws('' '', thread, new_posts) from my_followed_threads where thread::text in (select split_part(k, '' '', 1) from unnest($2) k)');
+  (44, 'my_followed_threads, counted', 'select concat_ws('' '', thread, new_posts) from my_followed_threads where thread::text in (select split_part(k, '' '', 1) from unnest($2) k)'),
+  (45, 'my_cards_ended (own trap)', 'select concat_ws('' '', side, play) from my_cards_ended where concat_ws('' '', side, play) = any($2)');
 
 do $$
 declare row record; person record; masks uuid[]; keys text[]; want text; got text; said text;
