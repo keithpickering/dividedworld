@@ -2598,6 +2598,8 @@ describe('the log', () => {
     for (const name of ['my_wallet_events', 'my_card_ledger', 'my_posts_played_on']) {
       expect(h.to(name).some((q) => [...q.url.searchParams.values()].includes(`eq.${S1}`))).toBe(true);
     }
+    /* The saves at the one instant come in a fixed order, so one page of them follows the last with none twice or missed. */
+    expect(h.to('my_effects_saved').filter((q) => q.url.searchParams.get('saved_at') === `eq.${S1}`).map((q) => q.url.searchParams.get('order'))).toEqual(['play.asc']);
   });
 
   it('reads an instant whole however many rows it holds, a page of rows at a time, to an end past the last row', async () => {
