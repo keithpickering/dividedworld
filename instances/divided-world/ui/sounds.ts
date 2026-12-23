@@ -1,5 +1,5 @@
 /**
- * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's) and Whoops!'s ink's, each with its caption and the ink of its dot.
+ * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's), Graffiti's spray can and Whoops!'s ink's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
  * Each sound says whether its caption is important or incidental (docs/plans/2026-12-11-caption-levels-design.md, section 2): at the Captions setting's Important level, only the important ones are shown.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
@@ -86,6 +86,7 @@ import autocorrectPop from './sounds/autocorrect-pop.mp3?url';
 import spongeDrag from './sounds/sponge-drag-loop.mp3?url';
 import spongePops from './sounds/sponge-pops-loop.mp3?url';
 import spongeDrips from './sounds/sponge-drips-loop.mp3?url';
+import graffitiSpray from './sounds/graffiti-spray.mp3?url';
 import whoopsGoop from './sounds/whoops-goop-loop.mp3?url';
 import whoopsSplat from './sounds/whoops-splat.mp3?url';
 import bannerToyJump from './sounds/banner-toy-jump.mp3?url';
@@ -327,6 +328,8 @@ export const sounds: SoundsUi = Object.freeze({
     /* A tear is an early pop: the owner's paper flick (2026-11-30), since the recorded tear was too massive. */
     slot('autocorrect.tear', 'autocorrect-pop.mp3', autocorrectPop, 'Tape tears', 'var(--kb-pepperoni)', 'incidental'),
     slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)', 'incidental'),
+    /* A drawing going on by itself (docs/plans/2026-12-23-graffiti-spray-on-design.md): the owner's can, a level tuned by ear. */
+    slot('graffiti.spray', 'graffiti-spray.mp3', graffitiSpray, 'A can sprays', 'var(--kb-pepperoni)', 'incidental', { level: 0.6 }),
     slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', 'incidental', { loop: true, level: SPONGE_DRAG_LEVEL, tone: true, glideMs: SPONGE_DRAG_GLIDE_MS, resonance: SPONGE_DRAG_RESONANCE }),
     slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, SCRUB, 'var(--kb-salty)', 'incidental', { loop: true, level: SPONGE_POPS_LEVEL }),
     slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', 'incidental', { loop: true, level: SPONGE_DRIPS_LEVEL }),

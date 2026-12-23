@@ -181,3 +181,16 @@ test('the sponge\'s drag is the one slot that rings a plate, and the music the o
   assert.deepEqual(sounds.slots.filter((s) => s.resonance !== undefined).map((s) => s.key), ['sponge.drag']);
   assert.deepEqual(sounds.slots.filter((s) => s.loopFrom !== undefined).map((s) => [s.key, s.loopFrom]), [['adflock.mayhem', 13.715692], ['adflock.overdrive', 13.717891]]);
 });
+
+/* docs/plans/2026-12-23-graffiti-spray-on-plan.md, Task 1: the owner's can, the file as cut for the card. */
+test('the spray can plays the owner\'s cut as it is, at a level tuned by ear, with the pepperoni cards\' ink', () => {
+  const slot = sounds.slots.find((s) => s.key === 'graffiti.spray');
+  assert.ok(slot, 'no graffiti.spray slot');
+  assert.equal(slot.captionKind, 'incidental');
+  assert.equal(slot.ink, 'var(--kb-pepperoni)');
+  const entry = manifest.find((e) => e.file === 'graffiti-spray.mp3');
+  assert.ok(entry, 'not in the manifest');
+  assert.ok(near(slot.gain!, gainOf(entry) * 0.6), `the gain is ${slot.gain}`);
+  const read = (p: string) => fs.readFileSync(new URL(p, import.meta.url));
+  assert.ok(read('./sounds/graffiti-spray.mp3').equals(read('../../../docs/research/2026-12-23-graffiti-spray-on/graffiti-spray.mp3')), 'the file is not the research cut, byte for byte');
+});
