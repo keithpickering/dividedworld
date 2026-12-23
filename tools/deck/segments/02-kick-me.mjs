@@ -1,6 +1,11 @@
 /**
- * Segment 2, Kick Me (instances/divided-world/ui/deck/run-sheet.json): the seat writes a post of its own on the thread of the real post …0c (Kick Me is a
- * Gimmick on the player's own post, #2244) and tapes the sign on it; a reader then boos and groans it, and the boot prints land.
+ * Segment 2, Kick Me (instances/divided-world/ui/deck/run-sheet.json): Snuckles tapes the sign on Snuckles's own post, "I'm a good guy now!" (Kick Me is
+ * a Gimmick on the player's own post, #2244); a reader then boos it, others pile on, and the boot prints land. Nothing is written for the take: the
+ * post is the real one, post #2 of the thread of the buildings, under the real post #1.
+ *
+ * WHO SITS. The run sheet's entry says the seat roboto, because an acceptance test asks for a film seat there. The stage opens as `author:Snuckles`
+ * instead, since only the post's author can play the Use on it, and the HUD shows who does. The reader is Chadluminum (wholesome), who casts nothing:
+ * the other reactions are the other film seats', and so are the three Salty casts.
  *
  * WHAT DRAWS WHAT (ui/kick-me/Effect.tsx, cards/kick-me.ts). A boo or a groan since the sign went up draws a dirt splotch on the sign and pays the author.
  * A BOOT PRINT is stamped only when a Salty card cast on the post is handed back to its caster, up to three. So after the boos and groans three seats cast
@@ -9,31 +14,41 @@
  * The first reaction is pressed on the page as the reader presses it (the React tile, the picker); its 5 s grace is mostly cut from the film. The others
  * are the seats' own reactions through the fake's `react`, broadcast live.
  *
+ * THE FRAME. The take opens on both of Snuckles's posts, the first above the one the sign goes on, then scrolls down to the second.
+ *
  * THE POINTER stays off the post's words: its only moves are to the React tile, to the picker, and then to a rest in the post's empty band between its
  * header and its words, all placed from the words' box as measured on the page. The picker opens over the post with its boo on the words' line, and it
  * shuts on the press, so the boo is pressed on its upper part, clear of the words, and the pointer goes up from there to rest, never down across them.
  * Each rest is checked against the words' box.
  */
-import { endTake, gesture, landed, point, postOf, scrollToPost, seatAs, tap, unfilmed, writePost } from '../take.mjs';
+import { endTake, gesture, landed, point, postOf, scrollToPost, seatAs, tap, unfilmed } from '../take.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000c', 'kick-me-own-1'];
-const BODY = 'Ranking every water level I have ever played. The best one is all of them. No further questions.';
+export const stage = { as: 'author:Snuckles', view: 'thread:5' };
+export const posts = ['00000000-0000-4000-a000-00000000001e'];
+/* The real post's own words, to find their box on the page. */
+const BODY = "I'm a good guy now!";
 
 export async function take(deck) {
-  const [thread, own] = posts;
+  const [own] = posts;
   const { cam } = deck;
-  const around = await postOf(deck, thread);
-  const mine = await writePost(deck, {
-    seat: 'roboto', key: 'kick-me-own-1', thread: around.thread,
-    body: BODY,
-  });
+  const mine = await postOf(deck, own);
   await deck.start();
   await gesture(deck);
+  /* The take opens on both posts: the thread's first brought to the top of the view, so that its words and the second's are read together. */
   await scrollToPost(deck, own, 130);
+  const above = await cam.evaluate(`document.getElementById('post-${mine.seq}').getBoundingClientRect().top - document.getElementById('post-${mine.seq - 1}').getBoundingClientRect().top`);
+  await scrollToPost(deck, own, 90 + above);
   const post = `document.getElementById('post-${mine.seq}')`;
   const FRAME = `${post}?.querySelector('.dw-kick-frame')`;
-  await deck.run(0.8);
-  deck.still('the post before the sign');
+  await deck.check('the post says its real words', `${post}.querySelector('.kb-act-main').textContent.includes(${JSON.stringify(BODY)})`);
+  await deck.run(1);
+  deck.still('the two posts before the sign');
+  /* Down to the post the sign goes on, the same framing the reader has. */
+  const from = await cam.evaluate('document.scrollingElement.scrollTop');
+  const to = from + (await cam.evaluate(`${post}.getBoundingClientRect().top - 130`));
+  const ease = (u) => u * u * (3 - 2 * u);
+  await deck.run(0.7, async (t) => { await cam.evaluate(`void (document.scrollingElement.scrollTop = ${from + (to - from) * ease(Math.min(1, (t + 1 / deck.fps) / 0.7))})`); });
+  await deck.run(0.2);
 
   const until = async (what, expr, max = 5) => {
     for (let n = 0; n < max * deck.fps && !(await cam.evaluate(expr)); n++) await deck.frame();
@@ -100,9 +115,9 @@ export async function take(deck) {
   const LEFT = (n) => `((${FRAME})?.getAttribute('aria-label') ?? '').includes('${n} of 3')`;
 
   /* Kick Me is a Use: played through the backend's use path. */
-  await deck.play({ seat: 'roboto', card: 'kick-me', post: mine.id, use: true });
+  await deck.play({ seat: 'author:Snuckles', card: 'kick-me', post: mine.id, use: true });
   await landed(deck, own, { label: 'kick-me' });
-  await until('the Kick Me sign is taped on the top border of the seat\'s own post',
+  await until('the Kick Me sign is taped on the top border of Snuckles\'s own post',
     `${post}.querySelector('.kb-landing-card') === null && ${RESTS(0)} && ${LEFT(3)} && (() => {
       const f = ${FRAME}.getBoundingClientRect(), body = ${post}.querySelector('.kb-act-main').getBoundingClientRect();
       return f.top < body.top && f.bottom > body.top;
@@ -111,7 +126,7 @@ export async function take(deck) {
   deck.still('the sign on the post');
 
   /* A reader boos it, on the page. */
-  await seatAs(deck, 'snuckles');
+  await seatAs(deck, 'wholesome');
   await scrollToPost(deck, own, 130);
   await until('the sign is on the post for the reader', RESTS(0));
   deck.assert('the sign is read clean before the first boo', (await cam.evaluate(DIRT)) === 0);
@@ -139,7 +154,7 @@ export async function take(deck) {
   await deck.run(0.6);
 
   /* The others groan and boo, live. */
-  for (const [seat, kind] of [['accountant', 'thumbs-down'], ['tweener', 'yawn'], ['wholesome', 'red-flag'], ['accountant', 'tomato'], ['tweener', 'facepalm']]) {
+  for (const [seat, kind] of [['accountant', 'thumbs-down'], ['tweener', 'yawn'], ['roboto', 'red-flag'], ['accountant', 'tomato'], ['tweener', 'facepalm']]) {
     /* Not `fake.seed.react`: the seed's writes are muted, so the page would never hear them. */
     await cam.evaluate(`(async () => {
       const d = window.__kbDeck, fake = d.fake, s = d.seats['${seat}'];
@@ -147,7 +162,7 @@ export async function take(deck) {
       try {
         const done = await fake.react('${mine.id}', s.character, '${kind}');
         if (!done.ok) throw new Error('${seat}: the ${kind} was refused: ' + done.error);
-      } finally { fake.signInAs(d.seats[d.seat].account); }
+      } finally { d.signBack(); }
     })()`);
     await deck.run(0.3);
   }
@@ -159,7 +174,7 @@ export async function take(deck) {
   deck.still('booed and groaned: the sign splotched');
 
   /* The kicks: each Salty Move lands, goes back to its caster's hand, and stamps a boot print. */
-  const kicks = [['accountant', 'excitedPositive'], ['tweener', 'calmPositive'], ['wholesome', 'excitedNegative']];
+  const kicks = [['accountant', 'excitedPositive'], ['tweener', 'calmPositive'], ['roboto', 'excitedNegative']];
   for (const [i, [seat, quadrant]] of kicks.entries()) {
     const stage = i + 1;
     await deck.play({ seat, card: 'mooch', post: mine.id, config: { quadrant } });

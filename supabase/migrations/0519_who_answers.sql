@@ -10,7 +10,7 @@
 --   6. spring_facts, spring_traps (0512): `trapSprang` goes to the back's account, and `trapStruck`'s own-player suppression reads it. spring_facts no longer reads the setter's owner, and its type drops
 --      setter_owner; every other read is as before, in the same order.
 --   7. fire_hint (0065): the holder when the hinted Act was made.
---   8. close_appeal (0497), refund_appeal, close_report, refund_report (0423): the holder when the appeal or the report was made.
+--   8. close_appeal (0497), refund_appeal, close_report, refund_report (0423): the holder when the appeal or the report was made. The warning or ban an increased ruling adds is also told to whoever holds the mask now, where that is another player.
 --   9. refund_card_write (0458): the `refunded` alert goes to the payer, as the Aura does.
 --  10. decide (0423): the `conduct` alert goes to the version's author (conduct_author), as the mail does.
 --  11. land_rows (0359): a veil's caster_account is the account that paid (play_payer), else the owner now of the caster, who at a cast is the payer (the ledger row is written after).
@@ -503,6 +503,10 @@ begin
   written := (write_staff_act(mod_key, 'appeal_ruling', ap.thread, ap.id, payload) ->> 'id')::uuid;
   -- The appellant hears the ruling, about the ruling Act. An `increased` verdict's extra points or ban are told in this one alert: its call to infract above writes no warning or ban of its own.
   perform write_alert_to(holder_at(ap.character, ap.created_at), ap.character, 'ruling', 'appealAnswered', written, null);
+  -- Where the mask has moved since the appeal, those points or that ban land on another player's mask: whoever holds it now is told of them, as of any warning or ban. The appellant is the actor, so a mask that never moved writes no second alert.
+  if hit is not null then
+    perform write_alert(ap.character, 'ruling', case when hit ->> 'ban' is not null then 'ban' else 'warning' end, coalesce((hit ->> 'ban')::uuid, (hit ->> 'infraction')::uuid), holder_at(ap.character, ap.created_at));
+  end if;
 
   -- The ruling is a post where its story is (design, sections 8 and 10), best effort and inside post_outcome's own block: an infraction's in the punished post's thread, quoting the post; a move's in the move's thread,
   -- quoting the move, wherever the move stands except the announcements archive, which takes nothing new (0497); a ban's in its season's Banlist, quoting the ban's entry (posted first, from stock, where it is still owed; quoting nothing where the entry was refused), for a ban that owes an

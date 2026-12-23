@@ -35,7 +35,7 @@ import {
 import { ENGINE_DEFAULT_PRONOUNS, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
 import { useWindow } from '../frame/window.tsx';
-import type { Act, Character, Id, PlayMoment, SurfaceActs, Visit, VisitEnd, VisitStory } from '../data/api.ts';
+import type { Act, Character, Id, PlayMoment, SurfaceActs, SurfaceThen, Visit, VisitEnd, VisitStory } from '../data/api.ts';
 import { Avatar } from '../glass/Avatar.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Float, type FloatPlace } from '../glass/Float.tsx';
@@ -58,7 +58,8 @@ import { Kit } from './Kit.tsx';
 import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, lensAbout, olderWords, pierceWords, surfaceShare, surfaceWords, shownAgainWords } from './lens-words.ts';
 import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWords, gimmickWords, kindsOf, openedWords, OVER_STATE, playsPhrase, sumOf, UNTAKEN_STATE, untakenWords } from './marks.ts';
 import { disciplineNote, FALL_ENDS } from './discipline.ts';
-import { CARD_BACK, asThen, backOver, defaultView, endedAt, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, usePlays, useRewound, type Plays } from './plays.ts';
+import { duelNote } from './duel.ts';
+import { CARD_BACK, asThen, backOver, defaultView, endedAt, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, useNearWalls, usePlays, useRewound, type Plays } from './plays.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { usePast, useStanding } from './standing.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
@@ -1002,15 +1003,17 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
  * time the page's live list for the play changes (a draw or a wash heard on the channel), so what shows is what the Acts say now. Who drew what is shown here and nowhere else (the design, section 8). A read that
  * fails shows nothing: the rows are the Lens's account of the layer, and the layer itself is on the post.
  */
-function SurfaceRows({ play, live, nameOf, faceOf, card }: { readonly play: Id; readonly live: string; readonly nameOf: (character: Id | null) => string; readonly faceOf: (character: Id | null) => string | null; readonly card: string }) {
+function SurfaceRows({ play, live, then, near, nameOf, faceOf, card }: { readonly play: Id; readonly live: string; /** The wall as a rewind's picture holds it, listed in place of a read of the live one. */ readonly then?: SurfaceThen | undefined; /** Read that wall's strokes, where the page left them out. */ readonly near: () => void; readonly nameOf: (character: Id | null) => string; readonly faceOf: (character: Id | null) => string | null; readonly card: string }) {
   const { api, ui } = useKayfa();
-  const [read, setRead] = useState<SurfaceActs | null>(null);
+  const [answered, setRead] = useState<SurfaceActs | null>(null);
   useEffect(() => {
+    if (then !== undefined) { if (then.acts === null) near(); return undefined; }
     let current = true;
     void api.surfaceActs(play).then((r) => { if (current) setRead(r); }, () => { /* The rows are the Lens's own account; none is read, none is shown. */ });
     return () => { current = false; };
-  }, [api, play, live]);
-  if (read === null || (read.acts.length === 0 && read.older === 0)) return null;
+  }, [api, play, live, then, near]);
+  const read = then ?? answered;
+  if (read === null || read.acts === null || (read.acts.length === 0 && read.older === 0)) return null;
   const cardUi = ui.cards.find((c) => c.key === card);
   const words = surfaceWords(cardUi);
   return (
@@ -1142,7 +1145,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const judged = useMomentThen(plays, post, then);
   const economy = useMemo(() => withCardEconomy(instance.settings, settings.cardEconomy), [instance.settings, settings.cardEconomy]);
   /* The list under a rewind with a picture also holds the picture's plays the page never billed, so a card that is on the post again has its row. */
-  const { past } = useStanding(plays, post);
+  const { past, picture, rewound } = useStanding(plays, post);
+  const nearThen = useNearWalls(plays, post, rewound?.rewind.play);
   const unbilled = past.size === 0 ? [] : here.plays.filter((p) => past.has(p.id) && !here.billed.some((b) => b.id === p.id));
   const listed = unbilled.length === 0 ? here.billed : [...here.billed, ...unbilled];
   const again = shownAgain(past, here.plays, now, keeping);
@@ -1320,6 +1324,9 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const ink = onVisit || onForm ? 'var(--kb-visit-ink)' : inkOf(ui, ofKind[0]!, [...ofKind].sort(inPlayOrder), onInk) ?? cardUi?.art.color;
   /* A card whose rules stack lists its rows by layer, top first; any other in billing order. */
   const rowPlays = (rules?.stack ?? 1) > 1 ? [...ofKind].sort(inPlayOrder).reverse() : ofKind;
+  /* A wall drawn from a rewind's picture lists the picture's tags, never today's. */
+  const kept = rules?.surface === undefined || rowPlays[0] === undefined || !past.has(rowPlays[0].id) ? undefined : picture!.layers.find((l) => l.act.id === rowPlays[0]!.id)?.past;
+  const wallThen = kept && 'acts' in kept ? kept : undefined;
   /*
    * Older plays: a kind pages by its card. Every back that sprang is one kind to the server (null), and its older plays are paged from the tab of the newest of them the post holds, as ended rows
    * that each name the card they became; another sprung back's tab pages nothing. The server's count is of the whole group, and `held` is how many of its plays the page billed.
@@ -1357,8 +1364,11 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   };
   /* A discipline card's plays say what each did, in the engine's words: a play an admin ended, one that did not take and one a trap caught are said as any is (the view's notes win). */
   const effect = rules?.discipline;
-  const said = effect === undefined ? null : Object.fromEntries(ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).flatMap((p): [Id, string][] => {
-    const note = disciplineNote(effect, p, { target: p.targetName ?? (p.on ? nameOf(p.on) : 'this character'), caster: nameOf(p.caster), author: author === null ? 'the author' : nameOf(author) }, now);
+  /* A duel card's say who is matched, until when and what losing costs (`duelNote`), from whichever of the two the Lens opened; nothing once the window has closed. */
+  const duel = rules?.duel;
+  const said = effect === undefined && duel === undefined ? null : Object.fromEntries(ofKind.filter((p) => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken).flatMap((p): [Id, string][] => {
+    const names = { target: p.targetName ?? (p.on ? nameOf(p.on) : 'this character'), caster: nameOf(p.caster) };
+    const note = effect !== undefined ? disciplineNote(effect, p, { ...names, author: author === null ? 'the author' : nameOf(author) }, now) : duelNote(duel!, p, names, now);
     return note === null ? [] : [[p.id, note]];
   }));
   const shownView = said === null || Object.keys(said).length === 0 ? view : { ...view, notes: { ...said, ...view.notes } };
@@ -1490,7 +1500,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         />}
         {reportTo && <p className="kb-report-foot"><ReportLink post={reportTo.post} version={reportTo.version} kicker={reportTo.kicker} className="kb-report-link" /></p>}
         {!onVisit && !onForm && rules?.surface !== undefined && rowPlays[0] !== undefined && (
-          <SurfaceRows play={rowPlays[0].id} live={here.surfaces[rowPlays[0].id]?.live.join(',') ?? ''} nameOf={nameOf} faceOf={faceOf} card={card} />
+          <SurfaceRows play={rowPlays[0].id} live={here.surfaces[rowPlays[0].id]?.live.join(',') ?? ''} then={wallThen} near={nearThen} nameOf={nameOf} faceOf={faceOf} card={card} />
         )}
         </>}
       </div>

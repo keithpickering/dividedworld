@@ -1359,3 +1359,22 @@ describe('followed', () => {
     expect(followed).not.toHaveBeenCalled();
   });
 });
+
+describe('under a rewind\'s picture or in a moment', () => {
+  test('the author has no Draw tile and no Wash, and a scrub changes their own screen and is never sent, after every timer has passed', () => {
+    vi.useFakeTimers();
+    const { surface, shown, frame, root, unmount } = mount({ author: true, moment: { at: 1 } });
+    expect(screen.queryByRole('button', { name: 'Draw' })).toBeNull();
+    expect(shown.at(-1)).toMatchObject({ yours: false });
+    expect(shown.at(-1)!.controls.map((c) => ('label' in c ? c.label : ''))).toEqual(['Hold to scrub']);
+    const painted = vi.mocked(spray.paintWall).mock.calls.length;
+    drag(frame, [[0.1, 0.5], [0.9, 0.5]]);
+    act(() => { vi.advanceTimersByTime(20); });
+    expect(scrubbed(root)).toBe(1);
+    expect(vi.mocked(spray.paintWall).mock.calls.length).toBeGreaterThan(painted);
+    act(() => { vi.advanceTimersByTime(WASH_AFTER_MS * 100); });
+    unmount();
+    act(() => { vi.advanceTimersByTime(WASH_AFTER_MS * 100); });
+    expect(surface.wash).not.toHaveBeenCalled();
+  });
+});
