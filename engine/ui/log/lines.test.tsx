@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import type { Act, Log, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
-import { actsFollowed, actsNamed, endingSentence, lockoutEnd, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
+import { actsFollowed, actsNamed, endingSentence, lockoutEnd, actLink, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
 import { around, mergeLogs } from './useLog.ts';
 import type { KayfaApi } from '../data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
@@ -1261,6 +1261,35 @@ describe('the cosmetics lines', () => {
     expect(bare!.characters).toEqual([]);
   });
 
+  test('a gear that is a pair is found and given as a pair, and several copies are pairs', () => {
+    const paired: Words = { ...words, instance: { ...testInstance, gear: [{ key: 'shades', name: 'Shades', line: 'Indoors.', rarity: 'common', pair: true }] } };
+    const cosmetics: Log['cosmetics'] = [
+      { ...base, kind: 'found', outcome: 'gear', item: 'shades' },
+      { ...base, kind: 'granted', id: 'g1', at: '2026-11-08T12:00:00.000Z', item: 'shades', copies: 3 },
+      { ...base, kind: 'granted', id: 'g2', at: '2026-11-07T12:00:00.000Z', character: null, item: 'shades', copies: 1 },
+    ];
+    expect(logRows(data({ log: { ...empty, cosmetics }, mine }), paired, 600, null).map(said)).toEqual([
+      'Something happened to Pipewrench: you found a pair of Shades (common gear).',
+      'An admin gave you 3 pairs of Shades, through Pipewrench.',
+      'An admin gave you a pair of Shades.',
+    ]);
+  });
+
+  test('a gear this page cannot name is a piece of gear, found or given', () => {
+    expect(rowsOf([
+      { ...base, kind: 'found', outcome: 'gear', item: 'nosuchgear' },
+      { ...base, kind: 'granted', id: 'g1', at: '2026-11-08T12:00:00.000Z', item: 'nosuchgear', copies: 1 },
+      { ...base, kind: 'granted', id: 'g2', at: '2026-11-07T12:00:00.000Z', item: 'nosuchgear', copies: 2 },
+    ]).map(said)).toEqual([
+      'Something happened to Pipewrench: you found a piece of gear.',
+      'An admin gave you a piece of gear, through Pipewrench.',
+      'An admin gave you 2 pieces of gear, through Pipewrench.',
+    ]);
+    const [present] = logRows(data({ log: { ...empty, cosmetics: [{ ...base, kind: 'given', character: null, item: 'nosuchgear' }] }, mine }), w, 600, null);
+    expect(present!.what).toBe('You got a piece of gear from a present');
+    expect(said(present!)).toBe('You opened a present and a piece of gear is in your wardrobe now.');
+  });
+
   test('a trophy says who gave it, and why where the season or a demand did', () => {
     const lines = rowsOf([
       { ...base, kind: 'awarded', id: 'a1', trophy: 'bosss-pet', name: 'Boss\'s Pet', by: 'boss', byName: 'Sighbot' },
@@ -2488,6 +2517,7 @@ describe('a present and its gift', () => {
       const wrapOf = (cards: Log['cards']) => asGiver([{ card: 'typist', kind: 'played', act: 'box1', price: 0, at }, ...cards], [], [], new Map(acts.slice(0, 2).map((a) => [a.id, a]))).find((r) => r.key.startsWith('wrapped:'))!;
       expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }]))).toContain(' Typist has left the game since: your copy was refunded 1.00 orb, and it will not come back from the box.');
       expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 0, at }]))).toContain(' Typist has left the game since: your copy was refunded, and it will not come back from the box.');
+      expect(text(wrapOf([{ card: 'typist', kind: 'renamedOut', act: 'box1', price: 0, at }]))).toContain(' Typist has left the game since: your copy became another card in your hand, and it will not come back from the box.');
       expect(text(wrapOf([]))).not.toContain('has left the game since');
     });
   });
@@ -2642,5 +2672,65 @@ describe('the Trading Post\'s lines', () => {
   test('a card ledger row of a trade kind is no line of its own: the trade is its own source', () => {
     const ledger = (['escrowed', 'traded_out', 'unescrowed', 'traded_in'] as const).map((kind) => ({ card: 'whoops', kind, act: null, price: 0, at }) as unknown as Log['cards'][number]);
     expect(logRows(data({ log: { ...empty, cards: ledger }, mine: [char('p', 'Pipewrench', 'face')] }), w, 600, null)).toEqual([]);
+  });
+});
+
+/* The article before a card's name suits it, and a card the instance cannot name is "a card", never "an a card" (#2355). */
+describe('the article before a card\'s name', () => {
+  const w: Words = { ...words, instance: { ...testInstance, cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'autocorrect', name: 'Autocorrect' }] } };
+  const at = '2026-10-30T10:00:00.000Z';
+  const act = (id: string, kind: Act['kind'], character: string, over: Partial<Act> = {}): Act =>
+    ({ id, kind, character, thread: 'th', targetActId: null, seq: null, createdAt: at, payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, ...over });
+  const mine = [char('p', 'Pipewrench', 'heel')];
+  const posts = [act('post3', 'post', 'p', { seq: 3 }), act('post4', 'post', 's', { seq: 4 })];
+  const text = (log: Partial<Log>, acts: Act[], kind: string) => {
+    const read = data({ log: { ...empty, ...log }, mine, acts: new Map([...posts, ...acts].map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) });
+    return logRows(read, w, 600, null).find((r) => r.kind === kind)!.details.map((d) => (typeof d === 'string' ? d : d.text)).join('');
+  };
+  const cases = [['autocorrect', 'an Autocorrect', 'An Autocorrect'], ['nosuchcard', 'a card', 'A card']] as const;
+  for (const [key, mid, head] of cases) {
+    test(`a pierce past a Ward says "${mid}"`, () => {
+      const cast = act('k3', 'card', 'p', { targetActId: 'post4', payload: { card: 'whoops', reach: 'post', pierce: { by: 'pc', card: 'whoops', ward: key } } });
+      const cards = [{ card: 'whoops', kind: 'played' as const, act: 'k3', price: 75, at }];
+      expect(text({ cards }, [cast], 'played')).toContain(` got it past ${mid} that would have turned it away.`);
+    });
+    test(`a cast that was caught says "${mid}"`, () => {
+      const cast = act('k2', 'card', 'p', { targetActId: 'post4', payload: { card: 'whoops', caught: 'set1' } });
+      const cards = [{ card: 'whoops', kind: 'played' as const, act: 'k2', price: 75, at }];
+      const caught = [{ play: 'k2', card: 'whoops', post: 'post4', trap: key, spring: 'sp', price: 75, at }];
+      expect(text({ cards, caught }, [cast], 'caught')).toContain(` was caught by ${mid}; the cast cost`);
+    });
+    test(`a card that sprang opens its line "${head}"`, () => {
+      const spring = act('sp', 'spring', 's', { targetActId: 'post4', payload: { card: key, trigger: 'reply', outcome: { do: 'strike', card: 'whoops' } } });
+      const struck = act('k4', 'card', 's', { targetActId: 'post3', payload: { card: 'whoops', spring: 'sp' } });
+      expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck').startsWith(`${head} on `)).toBe(true);
+    });
+  }
+  test('a card that sprang on a post this page cannot read sprang on "a post"', () => {
+    const spring = act('sp', 'spring', 's', { targetActId: 'unread', payload: { card: 'autocorrect', trigger: 'reply', outcome: { do: 'strike', card: 'whoops' } } });
+    const struck = act('k4', 'card', 's', { targetActId: 'post3', payload: { card: 'whoops', spring: 'sp' } });
+    expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck')).toBe('An Autocorrect on a post laid Whoops! on your post #3.');
+  });
+  test('a link to a card play suits its name, on a post and beyond one, and is "your" for the reader\'s own', () => {
+    const read = data({ mine, acts: new Map(posts.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) });
+    const linked = (character: string, card: string, payload: object = {}) => {
+      const link = actLink(act('k5', 'card', character, { targetActId: 'post4', payload: { card, ...payload } }), read, w);
+      return typeof link === 'string' ? link : link!.text;
+    };
+    const beyond = { reach: 'character', character: 's' };
+    expect(linked('s', 'autocorrect')).toBe("an Autocorrect on Spritey's post #4");
+    expect(linked('s', 'autocorrect', beyond)).toBe('an Autocorrect on Spritey');
+    expect(linked('s', 'whoops')).toBe("a Whoops! on Spritey's post #4");
+    expect(linked('s', 'nosuchcard')).toBe("a card on Spritey's post #4");
+    expect(linked('p', 'autocorrect')).toBe("your Autocorrect on Spritey's post #4");
+    expect(linked('p', 'nosuchcard', beyond)).toBe('your card on Spritey');
+  });
+  test('copies renamed into a card this page cannot name are "another card" or "other cards", with no article before them', () => {
+    const out = { card: 'nosuchcard', kind: 'renamedOut' as const, act: null, price: 0, at };
+    const row = (cards: Log['cards']) => logRows(data({ log: { ...empty, cards } }), w, 600, null)[0]!;
+    const said = (cards: Log['cards']) => row(cards).details.join('');
+    expect(row([out]).characters).toEqual([]);
+    expect(said([out])).toBe('Your copy is another card now.');
+    expect(said([out, out])).toBe('Your 2 copies are other cards now.');
   });
 });

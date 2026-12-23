@@ -41,6 +41,8 @@ describe('a name after its article', () => {
   /* A silent h. */
   said('an', ['Hourglass', 'Honest Mistake', 'Honorary Cap', 'Heirloom Ring']);
   said('a', ['Honey Badger', 'Heist Mask', 'Hound Mask']);
+  /* Names the rules on their letters would misread: a silent-h look-alike, and a "u" said "you" or by its name. */
+  said('a', ['Honolulu Shirt', 'Unanimous Vote', 'Uranium Ring', 'USB Stick']);
   /* A number, by how it is read. */
   said('an', ['8 Ball', '80s Headband', '11th Hour', '18 Wheeler']);
   said('a', ['4D Chess', '1UP', '10-Gallon Hat', '110 Percent', '180 Turn']);
@@ -69,5 +71,23 @@ describe('a Random Event\'s line around its item', () => {
   });
   test('a line with no item is left as it is', () => {
     assert.deepEqual(eventWords('A {item} fell.', null), ['A ', ' fell.']);
+  });
+});
+
+describe('a name spoken of as a pair', () => {
+  const filled = (line: string) => eventWords(line, 'Shades', true).join('Shades');
+  test('is "a pair of", whatever its first letter', () => {
+    for (const name of ['Shades', 'Orange Mittens', '3D Glasses']) assert.equal(withArticle(name, true), `a pair of ${name}`);
+    assert.equal(withArticle('Orange Beanie', false), 'an Orange Beanie');
+  });
+  test('the article before the item becomes "a pair of", and keeps its capital', () => {
+    assert.equal(filled('You find a {item} under a bench.'), 'You find a pair of Shades under a bench.');
+    assert.equal(filled('An {item} fell.'), 'A pair of Shades fell.');
+    assert.equal(filled('A {item}? Yes, a {item}.'), 'A pair of Shades? Yes, a pair of Shades.');
+  });
+  test('with no article just before the item, nothing is added', () => {
+    assert.equal(filled('You find the {item}.'), 'You find the Shades.');
+    assert.equal(filled('You found {item}.'), 'You found Shades.');
+    assert.equal(filled('You find a loose {item}.'), 'You find a loose Shades.');
   });
 });
