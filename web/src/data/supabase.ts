@@ -1625,6 +1625,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const d = (await read(() => client.rpc('move_thread_names', { items: wanted.map((i) => ({ thread: i.thread, act: i.act })) }))).data;
       return Object.fromEntries(rowsOf(d).map((r) => [r['key'] as Id, { title: str(r['title']) ?? '', left: typeof r['left'] === 'string' ? r['left'] : null }]));
     },
+    /* STUB (the move announcement voice, Task 2): the build calls move_slots. */
+    async moveSlots() { return {}; },
     async moveNotice(id) {
       if (!idOk(id)) return null;
       const a = (await list(() => client.from('acts_public').select('*').eq('id', id).eq('kind', 'move').limit(1)))[0];

@@ -5063,6 +5063,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     })),
     boardNames: () => boards.map((b): BoardName => ({ id: b.id, slug: b.slug, name: boardNow(b).name, was: b.name })),
     movesNow: (ids) => movesNowOf(ids),
+    /* STUB (the move announcement voice, Task 2): the build reads the slots. */
+    moveSlots: () => ({}),
     moveNotice(id) {
       const a = acts.get(id);
       if (!a || a.kind !== 'move') return null;
