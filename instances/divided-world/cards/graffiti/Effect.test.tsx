@@ -659,6 +659,16 @@ describe('the Draw tile keeps its place as the body changes', () => {
     expect(screen.getByRole('button', { name: 'Draw' }).style.left).toBe('');
     more.remove();
     await frames();
+    expect(foot(cell).dataset.kbOwnLine).toBeUndefined();
+    /* What stands under the row is read again as its words change, though its size does not. */
+    const under = document.createElement('p');
+    under.textContent = 'short';
+    cell.append(under);
+    await frames();
+    vi.mocked(Element.prototype.getBoundingClientRect).mockClear();
+    under.firstChild!.nodeValue = 'a longer line';
+    await frames();
+    expect(vi.mocked(Element.prototype.getBoundingClientRect), 'measured again').toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Draw' }).style).toMatchObject(level);
   });
 

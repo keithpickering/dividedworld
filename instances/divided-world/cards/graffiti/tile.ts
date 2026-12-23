@@ -1,7 +1,7 @@
 /**
  * Where the Draw tile stands (issue #2461). It covers no word of the post and no reaction. It stands at the right of the body's foot, in the first of these places that is
- * clear: level with the last line of the reactions row; at the foot of the body itself, where there is no row (the ORIGIN box, a player's own post with no reaction on it);
- * over a row that is full. None of them takes any room. Where none is clear `tileSpot` answers null and the effect gives the tile a line of its own under the words, in the flow.
+ * clear: level with the last line of the reactions row; in the corner of the body itself, where there is no row (the ORIGIN box, a player's own post with no reaction on it)
+ * or something under the row leaves that corner clear; over a row that is full. None of them takes any room. Where none is clear `tileSpot` answers null and the effect gives the tile a line of its own under the words, in the flow.
  *
  * That line moves what stands under it, so a body that has it is read as it would lie without it (lines.ts `readBody`), and the answer does not turn on itself.
  */

@@ -31,15 +31,23 @@ function body(o: { line?: number; edited?: number; row?: string; under?: string 
 describe('partsOf', () => {
   test("is the area's own row and flow, never an effect's layer or a row deeper in", () => {
     const { cell } = body({ under: '<div class="kb-signature"><div class="kb-reactions"></div></div>' });
-    const { row, parts } = partsOf(cell);
+    const { row, over, under } = partsOf(cell);
     expect(row?.parentElement).toBe(cell);
-    expect(parts.map((el) => el.className || el.tagName)).toEqual(['DIV', 'P', 'kb-signature']);
+    expect([over.map((el) => el.tagName), under.map((el) => el.className)]).toEqual([['DIV', 'P'], ['kb-signature']]);
     row!.remove();
-    expect(partsOf(cell).row).toBeNull();
+    expect(partsOf(cell)).toMatchObject({ row: null, over: { length: 3 }, under: [] });
   });
 });
 
 describe('readBody', () => {
+  test('sees through an effect whose element has no box of its own, however deep, to the words in it', () => {
+    const b = body();
+    const plain = b.read();
+    const words = b.cell.firstElementChild!;
+    for (let i = 0; i < 2; i++) { const wrap = document.createElement('div'); wrap.style.display = 'contents'; words.replaceWith(wrap); wrap.append(words); }
+    expect(b.read()).toEqual(plain);
+  });
+
   test('with no line of the tile\'s: the words whole, the lines beside them, and the row\'s own tiles, with what only a screen reader is told left out', () => {
     expect(body().read()).toEqual({ area: e(0, 200), row: [e(150, 180, 0, 40), e(150, 180, 50, 90)], rest: [e(10, 90), e(100, 120, 0, 80)] });
   });

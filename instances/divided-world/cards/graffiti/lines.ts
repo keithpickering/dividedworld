@@ -21,11 +21,15 @@ function linesOf(el: Element): Edges[] {
 
 const moved = (r: Edges, up: number): Edges => ({ left: r.left, top: r.top - up, right: r.right, bottom: r.bottom - up });
 
+/** `el`, or what stands in it where it has no box of its own (`display: contents`: Laugh Track's root, and Stick Around's), whose rect says nothing of where its words are. */
+const boxed = (el: Element): HTMLElement[] => (getComputedStyle(el).display === 'contents' ? [...el.children].flatMap(boxed) : [el as HTMLElement]);
+
 /** What the content area holds in its flow, the reactions row apart: the effects' own layers lie over all of it, and are nothing the tile could cover. Only its own row: an ORIGIN box's area has none, and never answers with the row of the post it stands in. */
-export function partsOf(cell: HTMLElement): { readonly row: HTMLElement | null; readonly parts: readonly HTMLElement[] } {
-  const all = ([...cell.children] as HTMLElement[]).filter((el) => !el.hasAttribute('data-kb-band'));
-  const row = all.find((el) => el.classList.contains('kb-reactions')) ?? null;
-  return { row, parts: all.filter((el) => el !== row) };
+export function partsOf(cell: HTMLElement): { readonly row: HTMLElement | null; readonly over: readonly HTMLElement[]; readonly under: readonly HTMLElement[] } {
+  const all = [...cell.children].filter((el) => !el.hasAttribute('data-kb-band'));
+  const at = all.findIndex((el) => el.classList.contains('kb-reactions'));
+  if (at < 0) return { row: null, over: all.flatMap(boxed), under: [] };
+  return { row: all[at] as HTMLElement, over: all.slice(0, at).flatMap(boxed), under: all.slice(at + 1).flatMap(boxed) };
 }
 
 /**
@@ -35,19 +39,18 @@ export function partsOf(cell: HTMLElement): { readonly row: HTMLElement | null; 
  * foot could have, so a place found clear is still clear once the line is gone.
  */
 export function readBody(cell: HTMLElement, area: Edges, foot: Element): Body {
-  const { row, parts } = partsOf(cell);
+  const { row, over, under } = partsOf(cell);
   const line = foot.getBoundingClientRect().height;
-  const at = row ? [...cell.children].indexOf(row) : Infinity;
-  const under = (el: Element) => [...cell.children].indexOf(el) > at;
-  const over = parts.filter((el) => !under(el));
   const end = row ? row.getBoundingClientRect().top : area.bottom - (parseFloat(getComputedStyle(cell).paddingBottom) || 0);
   const flowEnd = Math.max(...over.map((el) => el.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(el).marginBottom) || 0)));
   const rise = end - flowEnd > 1 ? 0 : line;
   const box = (el: Element): Edges => el.getBoundingClientRect();
-  const rest = parts.flatMap((el): Edges[] => {
-    if (el.contains(foot)) { const r = box(el); return [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom - line }]; }
-    return linesOf(el).map((r) => moved(r, under(el) ? rise : line));
+  const words = over.flatMap((el): Edges[] => {
+    if (!el.contains(foot)) return linesOf(el).map((r) => moved(r, line));
+    const r = box(el);
+    return [{ left: r.left, top: r.top, right: r.right, bottom: r.bottom - line }];
   });
+  const rest = [...words, ...under.flatMap(linesOf).map((r) => moved(r, rise))];
   const tiles = row ? [...row.querySelectorAll(':scope > ul > li, :scope > button, :scope > p')].map((el) => moved(box(el), rise)) : [];
   return { area: { ...area, bottom: area.bottom - rise }, row: tiles, rest };
 }

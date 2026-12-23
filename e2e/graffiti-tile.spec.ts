@@ -19,7 +19,10 @@ const LONG = Array.from({ length: 260 }, (_, i) => ['paint', 'over', 'every', 's
 const EVERY = ['laughing', 'fire', 'hundred-points', 'heart', 'cursing', 'tomato', 'vomiting', 'red-flag', 'thumbs-up', 'folded-hands', 'light-bulb', 'salute', 'facepalm', 'thumbs-down', 'yawn', 'eye-roll'];
 
 interface World {
-  readonly post: 2 | 3;
+  /** The demo's #2 or #3, or #5: a post written long from the start, so it has no "Last edited" line, whose last line reaches the right edge. */
+  readonly post: 2 | 3 | 5;
+  /** Whose #5 is: the reader's own Pipewrench's (no "+ React"), or Spritey's. */
+  readonly own?: boolean;
   /** The post's words, or the demo's own one line. */
   readonly body?: string;
   /** How many of the kinds have been left on it, ten of each. */
@@ -27,6 +30,8 @@ interface World {
   /** Whether the post wears a wall (true unless told). */
   readonly wall?: boolean;
   readonly whoops?: boolean;
+  /** Another card played on the post, whose effect wraps the wall's. */
+  readonly under?: 'laugh-track' | 'stick-around';
   /** Spins a thread from the post, which draws it in an ORIGIN box. */
   readonly spun?: boolean;
 }
@@ -43,7 +48,8 @@ async function open(page: Page, w: World): Promise<void> {
         for (const card of ['graffiti', 'whoops', 'stick-around']) void g.__kbFake.closeCue(card);
         g.__kbWall = (async () => {
           const fake = g.__kbFake;
-          const target = (await fake.acts(v.thread, 1, 4)).find((a) => a.seq === w.post)!;
+          if (w.post === 5) fake.seed.post(v.thread, w.own ? v.characters.pipewrench : v.characters.spritey, `[right]${long}[/right]`);
+          const target = (await fake.acts(v.thread, 1, 5)).find((a) => a.seq === w.post)!;
           if (w.body) fake.seed.edit(target.id, target.character!, w.body === 'long' ? long : w.body);
           fake.seed.tally(target.id, Object.fromEntries(every.slice(0, w.kinds ?? 0).map((k) => [k, 10])));
           if (w.wall !== false) {
@@ -53,6 +59,7 @@ async function open(page: Page, w: World): Promise<void> {
             if (!drawn.ok) throw new Error(drawn.error);
           }
           if (w.whoops) fake.seed.card(v.characters.hooligan, target.id, 'whoops', { layer: 2 });
+          if (w.under) fake.seed.card(v.characters.hooligan, target.id, w.under, { layer: 2 });
           if (w.spun) {
             const made = await fake.spin(target.id, v.characters.hooligan, spun, 'Look at the state of it.');
             if (!made.ok) throw new Error(made.error);
@@ -147,6 +154,16 @@ for (const [size, use] of [['wide', { viewport: { width: 1280, height: 1100 } }]
         await open(page, w);
         const at = await clear(page, w);
         expect(at.area.bottom - at.tile.bottom, "in the area's foot").toBeLessThan(12);
+      });
+    }
+
+    /* Laugh Track's and Stick Around's own elements have no box (`display: contents`), so the words are not where a rect of the area's child says. */
+    for (const under of [undefined, 'laugh-track', 'stick-around'] as const) for (const spun of [false, true]) {
+      test(`a long post never edited${under ? `, under ${under}` : ''}${spun ? ', in an ORIGIN box' : ", the reader's own"}: the tile covers no word`, async ({ page }) => {
+        const w: World = { post: 5, own: !spun, spun, ...(under ? { under } : {}) };
+        await open(page, w);
+        if (under) await expect(page.locator(`${AREA(w)} ${under === 'laugh-track' ? '.dw-lt' : '.kb-hold-off'} .kb-graffiti`), 'the wall is inside the other card').toBeAttached();
+        await clear(page, w);
       });
     }
   });

@@ -234,15 +234,16 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         return at && { right: at.right - from.left, top: at.top - from.top };
       });
       setSpot((prev) => (prev && next && prev.right === next.right && prev.top === next.top ? prev : next));
-      const { row, parts: others } = cell ? partsOf(cell) : { row: null, parts: [] };
-      const seen = [tile, row, ...others].filter((el) => el !== null);
+      const { row, over, under } = cell ? partsOf(cell) : { row: null, over: [], under: [] };
+      const seen = [tile, row, ...over, ...under].filter((el) => el !== null);
       if (seen.length === parts.length && seen.every((el, i) => el === parts[i])) return;
       for (const el of parts) watch?.unobserve(el);
       for (const el of seen) watch?.observe(el);
       parts = seen;
       kids?.disconnect();
       if (cell) kids?.observe(cell, { childList: true });
-      if (row) kids?.observe(row, { childList: true, subtree: true, characterData: true });
+      /* A line that grows longer and no taller changes no size: the words of all but the post's own part are watched too. */
+      for (const el of [row, ...over, ...under]) if (el && !el.contains(f)) kids?.observe(el, { childList: true, subtree: true, characterData: true });
     };
     const measure = () => {
       if (queued) { cancelAnimationFrame(queued); queued = 0; }
