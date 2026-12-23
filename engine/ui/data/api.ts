@@ -784,8 +784,9 @@ export interface EffectState {
 /**
  * One row of a post's tails (`post_tails`, supabase/migrations/0149_card_writes.sql): what a writing card's play made for one version of its post.
  * Every row of every writing play on the post, in version order then play order, and the same for every reader: `text` is the generated words
- * (null where `failed`, and where `waiting`); `failed` is a flag and never the predicate; `waiting` is a job queued for a version that has no
- * row yet (`createdAt` null). The version is the post's own Act or an edit of it.
+ * (null where `failed`, where `waiting`, and where an admin has hidden the version, whose words the text may repeat: 0532); `failed` is a flag
+ * and never the predicate; `waiting` is a job queued for a version that has no row yet (`createdAt` null). The version is the post's own Act or
+ * an edit of it.
  */
 export interface Tail {
   readonly post: Id;
