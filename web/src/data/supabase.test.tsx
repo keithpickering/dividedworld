@@ -2837,6 +2837,43 @@ describe('reads by many ids', () => {
     expect(h.to('rpc/rewind_view')).toHaveLength(3);
   });
 
+  it('rewindPoints asks rewind_points once and reads each moment; an id that is none asks nothing, and a failed read throws', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/rewind_points`) return undefined;
+      if ((r.body as { post: string }).post === B) return json({ code: 'XX000', message: 'broken' }, 500);
+      return json([
+        { act: A, at: '2026-10-01T09:02:00+00:00', kind: 'first', card: null },
+        { act: C, at: '2026-10-01T09:05:00+00:00', kind: 'play', card: 'whoops' },
+      ]);
+    });
+    expect(await h.api.rewindPoints(A)).toEqual([
+      { act: A, at: '2026-10-01T09:02:00+00:00', kind: 'first', card: null },
+      { act: C, at: '2026-10-01T09:05:00+00:00', kind: 'play', card: 'whoops' },
+    ]);
+    expect(h.to('rpc/rewind_points')[0]!.body).toEqual({ post: A });
+    expect(await h.api.rewindPoints('not an id')).toEqual([]);
+    expect(h.to('rpc/rewind_points')).toHaveLength(1);
+    await expect(h.api.rewindPoints(B)).rejects.toThrow();
+  });
+
+  it('rewindView maps the picture as a moment of the rewind\'s own version and time, and the stand-in; a server with no picture key gives null', async () => {
+    const version = { ...ACT_ROW, id: C, current_payload: { body: 'then' }, edited_at: null, shown_edited_at: null };
+    const base = { play: A, post: C, at: '2026-10-01T09:02:00+00:00', version };
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/rewind_view`) return undefined;
+      const play = (r.body as { play: string }).play;
+      if (play === B) return json(base);
+      if (play === T) return json({ ...base, picture: null, standIn: null });
+      return json({ ...base, standIn: B, picture: { layers: [{ act: ACT_ROW, state: { v: 1 }, savedAt: '2026-10-01T09:01:00+00:00' }, { act: ACT_ROW, state: null, savedAt: null }] } });
+    });
+    const v = await h.api.rewindView(A);
+    expect(v?.standIn).toBe(B);
+    expect(v?.picture).toMatchObject({ version: v?.version, at: base.at, above: [], recorded: true });
+    expect(v?.picture?.layers.map((l) => l.state)).toEqual([{ state: { v: 1 }, savedAt: '2026-10-01T09:01:00+00:00' }, null]);
+    expect(await h.api.rewindView(B)).toMatchObject({ picture: null, standIn: null });
+    expect(await h.api.rewindView(T)).toMatchObject({ picture: null, standIn: null });
+  });
+
   it('spinMoment asks spin_moment once, reads what playMoment reads and its time, and reads a refusal as null', async () => {
     const h = harness((r) => {
       if (r.url.pathname !== `${REST}/rpc/spin_moment`) return undefined;

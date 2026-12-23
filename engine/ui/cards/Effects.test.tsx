@@ -542,7 +542,7 @@ describe('a rewind\'s present frames the post with the redrawer innermost', () =
   const soon = new Date(Date.now() + 3_600_000).toISOString();
   const T = (m: number) => `2026-10-29T12:0${m}:00.000Z`;
   const old: Act = { ...words, currentPayload: { body: 'old' } };
-  const rewind: Rewind = { play: 'play-clock', post: 'p1', at: T(0), version: old };
+  const rewind: Rewind = { play: 'play-clock', post: 'p1', at: T(0), version: old, picture: null, standIn: null };
   const rewinding: Act = { ...play('clock', 3), payload: { card: 'clock', message: '', config: {}, layer: 1, ends: soon } };
   const Show = () => { const lens = useLensStore(); useEffect(() => { lens.showPresent('play-clock'); }, [lens]); return null; };
   const frame = () => {

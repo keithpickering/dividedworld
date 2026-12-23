@@ -11,6 +11,8 @@
  */
 import { useEffect, useRef } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
+import { useShutCards } from '../../../../engine/ui/thread/cover.tsx';
+import { itsCurtains } from '../../cards/its-curtains.ts';
 
 const NO_COVER = { total: 0, shut: 0, open: () => {}, encore: () => {} };
 
@@ -28,16 +30,18 @@ export function ItsCurtainsEffect({ cover, show, followed, moment, children }: E
   const { total, shut, open, encore } = cover ?? NO_COVER;
   const has = cover !== undefined;
 
-  /* The curtain opening is the reader following the cue: fewer shut of the same total, seen as it happens (never on mount, and never in a moment). Said once. */
-  const was = useRef({ shut, total });
+  /* The curtain opening is the reader following the cue: fewer of its own shut, of the same total, seen as it happens (never on mount, and never in a moment). Said once.
+     `cover` counts every card's covers on the post, and a set over the curtain that opens is not the curtain opening (#2410), so its own are counted from the row's shut cards. */
+  const own = useShutCards().filter((card) => card === itsCurtains.key).length;
+  const was = useRef({ own, total });
   const followed1 = useRef(false);
   useEffect(() => {
     const before = was.current;
-    was.current = { shut, total };
-    if (!has || followed1.current || moment !== null || total !== before.total || shut >= before.shut) return;
+    was.current = { own, total };
+    if (!has || followed1.current || moment !== null || total !== before.total || own >= before.own) return;
     followed1.current = true;
     followed();
-  }, [has, shut, total, moment, followed]);
+  }, [has, own, total, moment, followed]);
 
   /* The Lens's tab: the reader's state, its one control (the press on the curtain, or Encore), and the way out while shut. */
   useEffect(() => {

@@ -10,7 +10,7 @@ import { useKayfa } from '../context.tsx';
 import { rowOfStrip, useRowFold } from '../thread/fold.tsx';
 import { useTipsStore } from '../tips/Tips.tsx';
 import { createCuePage, type CuePage } from './cue-page.ts';
-import type { CueMemory } from './cues.ts';
+import type { CueMemory, CuePlace } from './cues.ts';
 import type { CueGesture } from './cue-gestures.ts';
 import { Gesture } from './gestures.tsx';
 import type { CardUi } from './types.ts';
@@ -89,6 +89,9 @@ export function useFollowed(card: string): () => void {
   return useCallback(() => { if (cued) page.followed(card); }, [page, card, cued]);
 }
 
+/** Ends a card's cue on this page, for a control that opens a Lens for more than one card ("+N", cards/Marks.tsx). */
+export const useHideCue = (): ((card: string) => void) => useContext(CueCtx).hide;
+
 export interface MarkCue {
   /** The id of the cue's words while this mark's cue shows (what the mark is described by), else null. */
   readonly id: string | null;
@@ -101,14 +104,17 @@ export interface MarkCue {
 /**
  * A mark offers itself for the card's cue while the card's cue is still due and the mark hangs from a post's date row (a `header.kb-act-meta`, or the `.kb-fold-bar` of a folded post): a spun thread's
  * ORIGIN box, a character's postbit and a takeover's held strip show none. It registers the mark and watches its post's content area, the box that holds the
- * words, which the page's one observer judges; the store decides when the cue shows.
+ * words, which the page's one observer judges; the store decides when the cue shows. `place` is where the card's effect stands among the post's (`CuePlace`), which the strip works
+ * out for its marks (cards/Marks.tsx); a change of it is told to the store and the mark stays registered, so its clock runs on. "+N" offers itself once for each card it hides, all with the one button as `el`.
  */
-export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLElement | null>): MarkCue {
+export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLElement | null>, place?: CuePlace): MarkCue {
   const page = useContext(CueCtx);
   const id = useId();
   const live = useSyncExternalStore(page.subscribeLive, () => cue !== undefined && page.live(card), () => false);
   /* A row's strip is one node that its fold moves between the date row and the bar (thread/fold.tsx `FoldedRow`) without drawing it afresh: the mark registers again where it now hangs. */
   const inBar = useRowFold() !== null;
+  const placed = useRef(place);
+  placed.current = place;
   useEffect(() => {
     const mark = el.current;
     const row = rowOfStrip(mark?.closest('.kb-marks-anchor') ?? null);
@@ -119,10 +125,12 @@ export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLEleme
     /* The bar is what is watched while folded: the post's words are hidden then, and the cue's own words ask the reader to open them. */
     const area = bar ?? row.parentElement?.querySelector(':scope > [data-kb-content-area]');
     if (!area) return;
-    const withdraw = page.store.register(id, card, mark);
+    const withdraw = page.store.register(id, card, mark, placed.current);
     const unwatch = page.watch(area, (inView) => page.store.setInView(id, inView));
     return () => { unwatch(); withdraw(); };
   }, [page, id, card, live, el, inBar]);
+  /* The store keeps the place it has where nothing in it changed, so the object may be a new one on every draw. */
+  useEffect(() => { if (placed.current) page.store.setPlace(id, placed.current); }, [page, id, place?.pile, place?.rank, place?.under]);
   const subscribe = useCallback((l: () => void) => (live ? page.store.subscribe(l) : () => {}), [page, live]);
   const showing = useSyncExternalStore(subscribe, () => live && page.store.showing() === id, () => false);
   const close = useCallback(() => {
