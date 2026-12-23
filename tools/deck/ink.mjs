@@ -127,8 +127,8 @@ export async function aimInk(deck, rects, box) {
 
 /** With no more than this many points left on the words, the hand stops sweeping and rubs at the spots that are left, one after another. */
 const SPOTS = 320;
-/** With the words clear and no more than this many 16 px cells of ink left, the hand rubs at those the same way. */
-const PATCHES = 90;
+/** How far the hand rubs about a spot, px to each side and up and down: about the words, and wider with the words clear and more than `PATCHES` 16 px cells of ink left. */
+const RUB = { x: 34, y: 11 }, WIDE = { x: 90, y: 34 }, PATCHES = 90;
 /** The most the pointer moves in a quarter of a frame, px, as it goes over to the next spot and at all: a hand that changes its mind does not jump. */
 const REACH = 24, FASTEST = 60;
 /** The point from `a` to `b`, or `most` px of the way there where it is farther. */
@@ -147,7 +147,7 @@ export async function scrubInk(deck, { box, words, start, until, energy, allOver
   const { cam } = deck;
   const SIZE = 16, rnd = seeded(seed);
   const within = (p) => p.x > box.x + 2 && p.x < box.x + box.w - 2 && p.y > box.y + 2 && p.y < box.y + box.h - 2;
-  let hand = null, map = null, aimUntil = 0, p = start, down = false, stroke = -1, doneAt = null, phase = -1, closing = false, spot = null, onWords = false, way = 1, at = { x: start.x, y: start.y };
+  let hand = null, map = null, aimUntil = 0, p = start, down = false, stroke = -1, doneAt = null, phase = -1, closing = false, spot = null, rub = RUB, onWords = false, way = 1, at = { x: start.x, y: start.y };
   const center = (i) => ({ x: box.x + ((i % map.cols) + 0.5) * SIZE, y: box.y + (Math.floor(i / map.cols) + 0.5) * SIZE });
   for (let f = 0; f < most * F; f++) {
     const s = f / F;
@@ -158,14 +158,10 @@ export async function scrubInk(deck, { box, words, start, until, energy, allOver
       const still = s < allOver ? [] : (await cam.evaluate(INK_WORDS)).left;
       const cells = map.top.map((l, i) => i).filter((i) => map.top[i] >= 0);
       onWords = still.length > 0;
-      /* Once the words are clear, what is left of the ink is swept wide while there is much of it, and rubbed at spot by spot when there is little. */
-      if (onWords ? still.length <= SPOTS : s >= allOver && cells.length > 0 && cells.length <= PATCHES) closing = true;
-      else if (!onWords && closing) {
-        closing = false; spot = null;
-        /* The sweeps go on from where the rubbing left the hand. */
-        hand = buzz({ box, seed: seed + 50 + f, from: p, energy: energy[k][1] });
-      }
-      if (closing) {
+      /* Once the words are clear, what is left of the ink is rubbed off patch by patch, the near ones first. */
+      if (onWords ? still.length <= SPOTS : s >= allOver) closing = true;
+      if (closing && (onWords || cells.length)) {
+        rub = !onWords && cells.length > PATCHES ? WIDE : RUB;
         const left = onWords ? still : cells.map(center);
         /* The thickest of what is left near the hand: the point with the most of the rest around it, the farther ones counting for less. */
         const worth = (c) => left.filter((o) => Math.hypot(o.x - c.x, o.y - c.y) < 24).length / (1 + Math.hypot(c.x - p.x, c.y - p.y) / 300);
@@ -196,7 +192,7 @@ export async function scrubInk(deck, { box, words, start, until, energy, allOver
       if (closing && spot) {
         /* A quick rub about the spot, the hand drawn to it from where it is. */
         const t = s + q / (4 * F);
-        p = toward(p, { x: p.x + (spot.x + 34 * Math.sin(2 * Math.PI * 5.3 * t) - p.x) * 0.3, y: p.y + (spot.y + 11 * Math.sin(2 * Math.PI * 2.1 * t + 1) - p.y) * 0.3 }, REACH);
+        p = toward(p, { x: p.x + (spot.x + rub.x * Math.sin(2 * Math.PI * 5.3 * t) - p.x) * 0.3, y: p.y + (spot.y + rub.y * Math.sin(2 * Math.PI * 2.1 * t + 1) - p.y) * 0.3 }, REACH);
         to = p;
       } else {
         p = hand.step(0.25 / F);

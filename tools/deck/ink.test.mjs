@@ -11,7 +11,7 @@ const DONE = 'the page says it is done';
 function page({ inked, done }) {
   const cols = Math.ceil(box.w / STEP), rows = Math.ceil(box.h / STEP);
   const ink = Array.from({ length: cols * rows }, (_, i) => inked((i % cols) * STEP, Math.floor(i / cols) * STEP));
-  const all = ink.filter(Boolean).length, seen = { frames: 0, moves: [start], presses: 0, releases: 0, down: false };
+  const all = ink.filter(Boolean).length, seen = { frames: 0, moves: [start], presses: 0, releases: 0, down: false, near: [] };
   const points = () => ink.flatMap((on, i) => (on ? [{ x: box.x + (i % cols) * STEP, y: box.y + Math.floor(i / cols) * STEP }] : []));
   const onWords = () => points().filter((p) => p.x >= words.x && p.x <= words.x + words.w && p.y >= words.y && p.y <= words.y + words.h);
   const at = (x, y) => (ink[Math.floor((y - box.y) / STEP) * cols + Math.floor((x - box.x) / STEP)] ? 0 : -1);
@@ -31,6 +31,7 @@ function page({ inked, done }) {
     },
     async move(x, y) {
       seen.moves.push({ x, y });
+      if (!onWords().length) seen.near.push(points().some((p) => Math.hypot(p.x - x, p.y - y) < 60));
       if (seen.down) ink.forEach((on, i) => { if (on && Math.hypot(box.x + (i % cols) * STEP - x, box.y + Math.floor(i / cols) * STEP - y) < BRUSH) ink[i] = false; });
     },
     async press() { assert.equal(seen.down, false, 'pressed twice'); seen.down = true; seen.presses++; },
@@ -49,6 +50,13 @@ test('the hand washes the whole of the ink, past the words, and lets go', async 
   assert.ok(at !== null && at < 45, `done at ${at} s of scrubbing`);
   assert.equal(seen.down, false);
   assert.equal(seen.presses, seen.releases);
+});
+
+test('once the words are clear the hand works where ink still lies, not over what it has washed', async () => {
+  const { deck, seen } = page({ inked: wide, done: (left) => left < 0.05 });
+  await scrubInk(deck, spec);
+  const share = seen.near.filter(Boolean).length / seen.near.length;
+  assert.ok(share > 0.85, `the hand is by the ink ${(share * 100).toFixed(0)}% of the time`);
 });
 
 test('the hand never jumps: from sweeping to rubbing at spots and back it goes on from where it is', async () => {
