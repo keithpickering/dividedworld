@@ -322,6 +322,17 @@ describe('the other cards of a picture', () => {
     expect(within(lens).queryByText(/^Ends /u)).toBeNull();
   });
 
+  test('a card whose own effect speaks for it keeps its words where the rewind shows it, and its Lens says when it ended (#2549)', async () => {
+    const w = await world(['tale']);
+    await open(w);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'tale')).toEqual(['then']));
+    await userEvent.click(await within(post).findByRole('button', { name: /^Tale, 1 play, The tale so far\./u }));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    expect(within(lens).getByText('The tale so far')).toBeInTheDocument();
+    expect(within(lens).getByText(/^Ended [A-Z][a-z]{2} \d/u, { selector: '.kb-lens-ends' })).toBeInTheDocument();
+  });
+
   test('a thread’s card drawn by another’s effect joins that effect in the picture, or the live one played since, and never makes a second', async () => {
     const ends = (w: World) => new Date(w.fake.clock.now() + 60 * MINUTE).toISOString();
     const week = (w: World): Parameters<typeof open>[2] => (doc) => ({ ...doc, kept: [...doc.kept, {
