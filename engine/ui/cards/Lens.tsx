@@ -403,12 +403,13 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
   /* An effect's own view, with the catches the engine knows of beside its notes. */
   const view = !given || spent ? fallback : Object.keys(fallback.notes).length > 0 && !isBack(kind) ? { ...given, notes: { ...fallback.notes, ...given.notes } } : given;
   /* Where every play of the kind still shown is one the rewind shows again, the way out says it ended, whatever the effect's own view says. The engine's own words say what a card does while it is up, which an ended
-     one no longer does, so the heading is `ENDED_STATE` with no report; an effect's own view says what the rewind draws, and stays. */
+     one no longer does, so the heading is `ENDED_STATE` with no report, or how the kind was spent where `fallback` says; an effect's own view says what the rewind draws, and stays. A play the rewind hides is
+     still in force until it is over, so while one is, the kind says what it does. */
   const still = again.size === 0 ? [] : rewoundShown().filter((p) => p.card === kind);
-  if (still.length === 0 || !still.every((p) => again.has(p.id))) return view;
+  if (still.length === 0 || !still.every((p) => again.has(p.id)) || here.plays.some((p) => !again.has(p.id) && !playOver(p, now, keeping))) return view;
   const last = Math.max(...still.map((p) => again.get(p.id) ?? -Infinity));
   const { report: _report, ...rest } = view;
-  return { ...(given ? view : { ...rest, state: ENDED_STATE }), ends: Number.isFinite(last) ? endsWords(new Date(last).toISOString(), now) : 'Ended earlier' };
+  return { ...(given || spent ? view : { ...rest, state: ENDED_STATE }), ends: Number.isFinite(last) ? endsWords(new Date(last).toISOString(), now) : 'Ended earlier' };
 }
 const NO_AGAIN: ReadonlyMap<Id, number | null> = new Map();
 
