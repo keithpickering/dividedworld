@@ -165,12 +165,12 @@ test.describe('on a wide screen', () => {
     await expect(wallInk(page)).toBeVisible();
     await expect.poll(() => inked(page)).toBeGreaterThan(500);
     expect(await meter(page)).toBe(drawn);
-    /* A wall takes a Draw tile for any character at the body's top right (a card's own tile, never over the words' left). */
+    /* A wall takes a Draw tile for any character, at the right of the body's foot, off the words (issue #2461; e2e/graffiti-tile.spec.ts holds the place at every size). */
     const tile = await post(page).getByRole('button', { name: 'Draw' }).boundingBox();
     const body = (await post(page).locator('.kb-act-main').boundingBox())!;
     expect(tile).not.toBeNull();
-    expect(tile!.y).toBeGreaterThanOrEqual(body.y - 1);
-    expect(tile!.y, 'the tile sits 8px under the top of the body, not in its flow below the words').toBeLessThan(body.y + 20);
+    expect(tile!.y + tile!.height).toBeLessThanOrEqual(body.y + body.height);
+    expect(tile!.y + tile!.height, 'the tile stands at the foot of the body').toBeGreaterThan(body.y + body.height - 20);
     expect(tile!.x + tile!.width, 'and inside its right edge').toBeLessThanOrEqual(body.x + body.width + 1);
   });
 
@@ -697,16 +697,18 @@ for (const [where, viewport] of [['wide', { width: 1280, height: 800 }], ['on a 
     const { defaultBrowserType: _browser, ...pixel } = devices['Pixel 7'];
     test.use(viewport ? { viewport, reducedMotion: 'no-preference' } : { ...pixel, reducedMotion: 'no-preference' });
     /*
-     * Wide, the body's top goes at 60% of the window: low enough that the dock (351px over an 800px window) covers the body, and high enough
-     * that the Draw tile at the body's top right is clear of the HUD. Lower, the HUD covers the tile, so the click's own scroll to reach it
-     * would be the post's first move. (Until post bodies kept their min-height, the page was too short to put the post that low at all.)
+     * Wide, the body's top goes at 60% of the window: low enough that the dock (351px over an 800px window) covers the body. (Until post bodies kept their
+     * min-height, the page was too short to put the post that low at all.) The Draw tile is at the body's foot, so for it the body goes higher: low enough that the
+     * dock covers its foot, and high enough that the tile is clear of the HUD. Lower, the HUD covers the tile, so the click's own scroll to reach it would be the
+     * post's first move.
      */
     const share = viewport ? 0.6 : 0.7;
+    const tileShare = viewport ? 0.25 : 0.35;
     test('pressing the ghost on a post low in the window', async ({ page }) => {
       await expectJump(page, share, false, 'ghost');
     });
     test('the Draw tile on a wall', async ({ page }) => {
-      await expectJump(page, share, true, 'Draw tile');
+      await expectJump(page, tileShare, true, 'Draw tile');
     });
   });
 }

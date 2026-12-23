@@ -226,3 +226,15 @@ describe('unturned', () => {
     expect(inner.hasAttribute('style')).toBe(false);
   });
 });
+
+/* The box an effect paints is placed inside the row, so it is the row's own whatever turn a fold has it at (#2437, #2438). */
+test('bodyBox is the box with the row laid flat, where the body starts from the host and the host\'s own size', () => {
+  const root = mount('<div id="row" data-kb-post-row style="transform: rotateX(-88deg)"><div id="body" data-kb-content-area><div id="host">words</div></div></div>');
+  const [row, body, host] = ['#row', '#body', '#host'].map((q) => root.querySelector<HTMLElement>(q)!) as [HTMLElement, HTMLElement, HTMLElement];
+  const at = (el: HTMLElement, left: number, top: number, w: number, h: number) => { el.getBoundingClientRect = () => { const k = row.style.transform === 'none' ? 1 : 0.02; return { left, top: top * k, width: w, height: h * k, right: left + w, bottom: (top + h) * k, x: left, y: top * k, toJSON: () => ({}) }; }; };
+  at(body, 10, 100, 400, 300); at(host, 34, 124, 352, 200);
+  Object.defineProperty(body, 'clientWidth', { value: 400 }); Object.defineProperty(body, 'clientHeight', { value: 300 });
+  expect(bodyModule.bodyBox(host, body)).toEqual({ left: -24, top: -24, w: 400, h: 300 });
+  expect(bodyModule.bodyBox(host, null)).toEqual({ left: 0, top: 0, w: 352, h: 200 });
+  expect(row.style.transform).toBe('rotateX(-88deg)');
+});

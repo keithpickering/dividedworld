@@ -1083,3 +1083,20 @@ describe('the draw comes from the context\'s chance', () => {
     expect(seedOf('another')).not.toBe(a);
   });
 });
+
+/* A post opened from a fold is first measured while the fold swings its row, nearly edge on (thread/fold.tsx): the words' own box is read with the row laid flat, so the post is as sharp, and redrawn as often, as one with no fold (#2438). */
+test('in a row a fold is turning, the sharpness and the rate follow the words\' own box, not the sliver it is drawn as', () => {
+  const AREA = { w: 400, h: 200 }, OWN = { w: 400, h: 120 };
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(AREA.w);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(AREA.h);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const row = this.closest<HTMLElement>('[data-kb-post-row]');
+    const h = (this.hasAttribute('data-kb-content-area') ? AREA.h : OWN.h) * (row && row.style.transform !== 'none' ? 0.05 : 1);
+    return { x: 0, y: 0, left: 0, top: 0, right: 400, bottom: h, width: 400, height: h, toJSON: () => ({}) };
+  });
+  render(<div data-kb-post-row="" style={{ transform: 'rotateX(-87deg)' }}><div data-kb-content-area=""><GlitterBombEffect {...props()} /></div></div>);
+  expect(probe.share(box())).toBeCloseTo(0.6, 5);
+  /* The square root of 0.6 of the area, at a density of 1. */
+  expect(under().width).toBe(Math.round(400 * Math.sqrt(0.6)));
+  expect(document.querySelector<HTMLElement>('[data-kb-post-row]')!.style.transform).toBe('rotateX(-87deg)');
+});
