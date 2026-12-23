@@ -8,7 +8,7 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindFinished, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { drivesOfPlays } from './drives.ts';
 import { effectsOf, landing } from './land.ts';
@@ -1004,6 +1004,29 @@ describe('kindSpent', () => {
 
   test('is true for two plays that are both over', () => {
     expect(kindSpent([play({ caught: POST }), play({ instant: true })], NOW_MS, NO_KEEPS)).toBe(true);
+  });
+});
+
+describe('kindFinished', () => {
+  const p = play();
+  const clean = { [p.id]: { version: 1, state: { clean: true } } } as unknown as Parameters<typeof kindFinished>[3];
+  const rule = (drawsEffect?: { cleared?: (state: unknown) => boolean }) => [{ key: p.card, ...(drawsEffect ? { drawsEffect } : {}) }] as unknown as Parameters<typeof kindFinished>[4];
+
+  test('a live play whose card says its saved state clears it is finished; one with nothing saved, or saved and not clear, is not', () => {
+    const rules = rule({ cleared: (s) => (s as { clean: boolean }).clean });
+    expect(kindFinished([p], NOW_MS, NO_KEEPS, clean, rules)).toBe(true);
+    expect(kindFinished([p], NOW_MS, NO_KEEPS, {}, rules)).toBe(false);
+    expect(kindFinished([p], NOW_MS, NO_KEEPS, clean, rule({ cleared: () => false }))).toBe(false);
+  });
+
+  test('a saved state finishes no play of a card with no rules here, with no effect of its own, or that says nothing of clearing', () => {
+    for (const rules of [[], rule(), rule({})]) expect(kindFinished([p], NOW_MS, NO_KEEPS, clean, rules)).toBe(false);
+  });
+
+  test('a play shown as it stood is not finished by its end since', () => {
+    const over = play({ ends: new Date(NOW_MS - 1).toISOString() });
+    expect(kindFinished([over], NOW_MS, NO_KEEPS, {}, [])).toBe(true);
+    expect(kindFinished([over], NOW_MS, NO_KEEPS, {}, [], new Set([over.id]))).toBe(false);
   });
 });
 
