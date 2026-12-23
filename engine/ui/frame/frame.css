@@ -1148,14 +1148,6 @@ button.kb-hud-secret:hover {
   --kb-hud-lean: calc(tan(calc(var(--kb-glass-skew) * -1)) * (3.25rem + var(--kb-hud-side-gap)));
   /* Menu, the gap and Hand: the lower row's width, which also places the clock over Menu's leaning edge. */
   --kb-hud-row-width: calc(210px + var(--kb-hud-side-col-gap) + 170px);
-  /* The clock's room: from its left to 16px before the Alerts button, which stands at the right of the same corner (its left at 256px less its skew's 4.6px). */
-  --kb-hud-clock-room: calc(var(--kb-hud-row-width) - 170px - 4.6px - 16px);
-  /*
-   * The most the clock's words are drawn at. The room is in px and the words' sizes in rem, and the widest day and time ("May 28, 12:38 AM", 6.74
-   * times its own size wide) would wrap at the title's size and run its second line under Menu (issue #2492). A seventh of the room holds it on
-   * one line at any text size: 30.5px, where the title's size is 34px at 100% text.
-   */
-  --kb-hud-clock-most: calc(var(--kb-hud-clock-room) / 7);
 }
 
 .kb-hud-side {
@@ -1164,12 +1156,21 @@ button.kb-hud-secret:hover {
   position: relative;
 }
 
+/* The clock's words are sized against the column (below). The phone's cluster is as wide as what it holds, so it is no container. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-side {
+  container-type: inline-size;
+}
+
+/*
+ * The clock's words are drawn at most at 7.15% of the column, 30.5px of its 426px. The clock's room is 213px at every text size, and the widest day
+ * and time ("May 28, 12:38 AM", 6.74 times its own size wide) would wrap at the title's 34px and run its second line under Menu (issue #2492).
+ */
 .kb-hud-clock {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  /* Ends before the Alerts button: the date and time are never drawn under it. */
-  max-width: var(--kb-hud-clock-room);
+  /* Ends 16px before the Alerts button, which stands at the right of the same corner (its left at 256px less its skew's 4.6px): the date and time are never drawn under it. */
+  max-width: calc(var(--kb-hud-row-width) - 170px - 4.6px - 16px);
   /* The clock's calm is its box, so the box is its words' width, and the hand's fan lies on nothing of it. */
   width: fit-content;
   /* Over Menu's leaning edge: Menu's left plus the lean, which is the row's width short of the column's right. It is placed, not spaced (the corner's measures are the buttons' own widths), so it stands off the column's corner and takes no margin. */
@@ -1180,7 +1181,7 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-clock-label {
-  font-size: min(var(--kb-glass-type-label-size), var(--kb-hud-clock-most));
+  font-size: min(var(--kb-glass-type-label-size), 7.15cqw);
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
@@ -1189,7 +1190,7 @@ button.kb-hud-secret:hover {
 
 .kb-hud-clock-time {
   /* The settlement's day and time ("Oct 30, 8:17 AM") on one line of the clock's room, where the board's countdown is shorter and 44px. */
-  font-size: min(var(--kb-glass-type-title-size), var(--kb-hud-clock-most));
+  font-size: min(var(--kb-glass-type-title-size), 7.15cqw);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-pale);
