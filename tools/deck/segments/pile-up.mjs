@@ -399,7 +399,11 @@ export async function take(deck) {
         deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
       } else {
         tuneZ = await ev(z('.kb-row-cover .dw-tune'));
-        deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), and it is the one cover drawn`, tuneZ > curtainZ && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune'))`)));
+        /* The curtain stays on the page under the set, shut, as the next cover (`kb-row-under`, engine/ui/thread/cover.tsx), so the set's picture of
+           the post shows it and the set fades onto it; any other curtain is in that picture (instances/divided-world/ui/tune-it-out/row-picture.ts). */
+        deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), the curtain shut under it and in its picture`, tuneZ > curtainZ
+          && (await ev(`${POST}.querySelector('.kb-row-under .dw-curtain') !== null`))
+          && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune') || e.closest('.kb-row-under'))`)));
       }
     },
     /* The cap on the pile: the row held open through the landing, then slammed shut into a bar, which is outside every layer (segments/10-below-the-fold.mjs). */
