@@ -150,6 +150,8 @@ describe('a form opened after one that was left is not touched by the left play\
     /* The first play's own outcome is as it was: on its target, paid for, out of the hand, and said. */
     expect(p.plays.get(p.homes[where]).plays).toHaveLength(lands(how) ? 1 : 0);
     expect(p.now.player.cards.find((c) => c.card === key)?.held).toBe(lands(how) ? 2 : 3);
+    /* A Set costs only the card, and so does the cast that replies. */
+    expect(p.now.player.wallet?.balance).toBe(lands(how) && !down && key !== 'cutter' ? 437 : 462);
     if (how === 'success' || how === 'lost, and found on the target') expect(said()).toMatch(new RegExp(`^Played ${nameOf(key)} on `, 'u'));
     else expect(said()).not.toMatch(/^Played/u);
     /* And the form is one that plays. */
