@@ -27,7 +27,7 @@
  */
 import { pronounLabel, selfPronounLine, taggedName, words as pronounWords, type PronounSet } from '../rules/pronouns.ts';
 import type { Persona, Settings, SystemContent } from '../rules/types.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { careerText, type Career } from './career.ts';
 import { MEETING_DEMAND_KINDS, demandKind, demandProblems } from './demands.ts';
 import { PROFILE_MOST, type Memory } from './memory.ts';
@@ -363,7 +363,7 @@ export const MEETING_PARTS = [
 export function movesAsk(o: { readonly inherited: boolean }): string {
   const offered = MEETING_PARTS[0].fields.filter((f) => f === 'moves' || (f === 'inherited' && o.inherited));
   const list = offered.length > 1 ? `${offered.slice(0, -1).join(', ')} and ${offered[offered.length - 1]}` : offered[0];
-  return `Hold your meeting. This first turn is your moves: answer ${list}. A move's line is the post your move lands with, in your voice; the screens say what it does plainly.`;
+  return `Hold your meeting. This first turn is your moves: answer ${list}. ${MOVE_LINE_WORDS}`;
 }
 
 /**
@@ -683,6 +683,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
         ? `You named ${f.nomination.name} on ${new Date(f.nomination.since).toISOString().slice(0, 10)}. That stands unless you name someone else; naming ${f.nomination.name} again changes nothing. To name someone else:`
         : 'If you want, name your successor:'} successor {boss, why}, where boss is one of these keys and not your own: ${f.roster.map((r) => `${r.key} (${r.name}, ${pronounLabel(r.pronouns)})`).join('; ')}. An admin can hold or replace it.`]
       : ['Do not answer with a successor.']),
+    ...announcingText(f.boss),
     howYouAnswer(f, offered),
   ].join('\n\n');
 }

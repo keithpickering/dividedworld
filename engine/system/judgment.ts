@@ -34,7 +34,7 @@
 import { PREDICATES, predicate, readParam } from '../rules/predicates.ts';
 import { selfPronounLine, taggedName, type PronounSet } from '../rules/pronouns.ts';
 import type { Persona, SystemContent } from '../rules/types.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { careerText, type Career } from './career.ts';
 // chatter.ts imports this module's repairs and kind helpers back: a cycle, and safe, because each side uses the other only inside functions, never while its module loads.
 import { repairLandingLine } from './stock.ts';
@@ -457,7 +457,7 @@ export function ruleWords(r: RuleLine): string {
 
 export interface ModPromptInput extends DiaryRead {
   /** The persona the instance wrote; its prompt is set in its office's frame (`personaPrompt`). */
-  readonly persona: Pick<Persona, 'selfPrompt' | 'officeLines'>;
+  readonly persona: Pick<Persona, 'selfPrompt' | 'officeLines' | 'announcing'>;
   /** The office it holds as it does this duty: a Mod's, or the Boss's when the Boss hears an appeal. */
   readonly office: 'mod' | 'boss';
   readonly offices: SystemContent['offices'];
@@ -548,7 +548,7 @@ export function modPrompt(i: ModPromptInput): string {
         ? [`A moveThread move takes this thread, ${i.thread}, to another board. Its params: thread (${i.thread}) and board (the board it goes to, one of your beat above). The thread must be on a board of your beat now. It has no expiry: set expires_in_hours to 0. The thread stays where you put it until the move is reversed or another move takes it elsewhere.`]
         : []),
       ...(i.thread !== undefined ? [MOD_PLACE_WORDS] : []),
-      `${i.thread !== undefined ? 'For any other kind, its' : 'Its'} expires_in_hours is from ${i.expiryLeastHours} to ${days * 24} hours: a rule you set lasts at most ${days} days. Its why is one line, at most ${WHY_MOST} characters, in your own words; the admins read it. A move that does not hold is dropped, not corrected. Its line is the post your move lands with, in your voice; the screens say what it does plainly.`,
+      `${i.thread !== undefined ? 'For any other kind, its' : 'Its'} expires_in_hours is from ${i.expiryLeastHours} to ${days * 24} hours: a rule you set lasts at most ${days} days. Its why is one line, at most ${WHY_MOST} characters, in your own words; the admins read it. A move that does not hold is dropped, not corrected. ${MOVE_LINE_WORDS}`,
     ].join('\n')
     : 'You have no allowance left from the Boss, so you make no move this time: do not answer with a move.';
   return [
@@ -569,6 +569,7 @@ export function modPrompt(i: ModPromptInput): string {
       : 'No rule is in force where you are looking.']),
     ['The rules a rule may set (the catalog; anything else is no rule):', ...predicateCatalogLines()].join('\n'),
     move,
+    ...(i.moves !== false && offersMove(i) ? announcingText(i.persona) : []),
     cardWordsLine(i.takesACard),
     'You cannot know who is playing any character; do not guess aloud at who plays one.',
   ].join('\n\n');
