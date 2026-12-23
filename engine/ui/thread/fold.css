@@ -295,3 +295,25 @@
 .kb-act-grid:has(> .kb-row-layer) > .kb-act-meta[data-kb-landed] {
   z-index: calc(var(--kb-over-z) + 1);
 }
+
+/*
+ * The two empty elements a rewind's effect draws into (cards/brought.ts). `over` lies over its whole piece, above everything the card draws there, and `line` stands in the piece's own line of words.
+ * Neither takes a pointer, so what is under them is pressed as before. On a bar `over` follows the bar's corners; in a cover's host or a fill's layer it is cut to the row's (--kb-row-clip), also where
+ * the host or layer itself is drawn past the row's edge.
+ */
+.kb-brought-over {
+  position: absolute;
+  inset: 0;
+  z-index: 2147483647;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+[data-kb-row-layer] > .kb-brought-over {
+  clip-path: var(--kb-row-clip);
+}
+
+.kb-brought-line {
+  flex: none;
+  pointer-events: none;
+}

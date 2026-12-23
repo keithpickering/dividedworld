@@ -5,6 +5,7 @@
  * at a time, outermost first, and Encore shuts them all again. The next card's cover is on the page under the outer one (`div.kb-row-under`), shut, inert and told it is covered, so what is behind the outer one is there to be seen as it goes. The state is the reader's own, in the page's memory.
  */
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
+import { BroughtOver } from '../cards/brought.ts';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
 import { useStanding } from '../cards/standing.ts';
 import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
@@ -175,6 +176,8 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
       <CoveredCtx.Provider value={covered}>
         <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}cover:${card.key}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={C} settles={settles} card={card.key} plays={its} cover={state} post={post} released={released} release={old ? pastRelease : covered ? underRelease : release} {...(moment || old ? { moment: true } : {})} /></Suspense>
       </CoveredCtx.Provider>
+      {/* What a rewind brought back says so over itself (cards/brought.ts), outside the Suspense so it is there while the Cover loads. The drawn cover is outside the one under it. A moment's own row has no rewind, so none. */}
+      {old && <BroughtOver kind="cover" rank={covered ? 1 : 0} />}
     </div>
     );
   };
