@@ -2904,6 +2904,43 @@ describe('over the row', () => {
     expect(way(s)!.textContent).toBe(`Spritey First line of the post. ${smokedRestWay('Wave the smoke')}`);
   });
 
+  /* A fold turns the row as it swings the post open (thread/fold.tsx): that is when the post first has a size, and the swing's end changes none (#2437). */
+  test('while a fold turns the row, the aired lines are the ones in the band with the row laid flat', () => {
+    read.postbit = [{ top: 0.1, bottom: 0.2, text: 'Spritey' }];
+    const s = rowSetup({ states: { h1: { state: { aired: 0.5 }, savedAt: iso(NOW) } }, plays: [endless(30)] });
+    const row = s.container.querySelector<HTMLElement>('[data-kb-post-row]')!;
+    const said = `Spritey First line of the post. ${smokedRestWay('Wave the smoke')}`;
+    const flat = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const r = flat.call(this), k = row.style.transform === 'none' ? 1 : 0.02;
+      return { ...r, y: r.top * k, top: r.top * k, bottom: r.bottom * k, height: r.height * k, left: r.left, width: r.width, toJSON: () => r } as DOMRect;
+    };
+    row.style.transform = 'rotateX(-88deg)';
+    act(() => { for (const cb of sizeWatchers) cb(); });
+    expect(way(s)!.textContent, 'measured mid-swing').toBe(said);
+    act(() => { reword(<p>Edited.</p>); });
+    expect(way(s)!.textContent, 'and its lines read mid-swing').toBe(said);
+    expect(row.style.transform).toBe('rotateX(-88deg)');
+  });
+
+  test('around the words alone, the band\'s aired lines are the ones in it with the row laid flat', () => {
+    AREA = { left: 0, top: 0, width: 800, height: 700 };
+    const s = setup({ states: { h1: { state: { aired: 0.5 }, savedAt: iso(NOW) } }, plays: [endless(30)] });
+    const said = way(s)!.textContent;
+    expect(said).toContain('First line of the post.');
+    expect(said).not.toContain('Third line.');
+    const row = s.container;
+    row.setAttribute('data-kb-post-row', '');
+    const flat = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const r = flat.call(this), k = row.style.transform === 'none' ? 1 : 0.02;
+      return { y: r.top * k, top: r.top * k, bottom: r.bottom * k, height: r.height * k, x: r.left, left: r.left, right: r.right, width: r.width, toJSON: () => r } as DOMRect;
+    };
+    row.style.transform = 'rotateX(-88deg)';
+    act(() => { for (const cb of sizeWatchers) cb(); });
+    expect(way(s)!.textContent).toBe(said);
+  });
+
   test('under forced colors the mask is laid on the words and taken off them with the effect', () => {
     forced = true;
     const s = rowSetup();
