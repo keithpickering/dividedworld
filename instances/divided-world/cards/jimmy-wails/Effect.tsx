@@ -8,8 +8,9 @@
  * move it either way. Previous, next, a dot for each banner and "1 of 3" say where it stands. The photograph's credit is drawn once, under the slides, for
  * the banner on view. A drive with one banner is the banner alone.
  *
- * **Where it shows.** In a thread the drive has its buttons; in the ORIGIN box of a thread spun from the post, and in a play's moment (`still`: nothing
- * in a moment takes input or advances), the banners and the totals show and the buttons do not.
+ * **Where it shows.** In a thread the drive has its buttons; in the ORIGIN box of a thread spun from the post, and in a moment (`moment`, which a
+ * rewind's picture draws; or `still`), the banners and the totals show and the buttons do not. A moment's drive is as it stood, so it is never said
+ * to have ended.
  *
  * The amounts and the overhead are the economy's (`settings.cardEconomy` over the instance's own, the card's `reads`); a key the economy
  * lacks throws (economyOf) rather than show a price the server would refuse.
@@ -32,11 +33,7 @@ const GIFT_KEYS = ['jimmyWails.gift1', 'jimmyWails.gift2', 'jimmyWails.gift3', '
 export interface CarouselProps {
   readonly plays: readonly CardPlay[];
   readonly nameOf: EffectProps['nameOf'];
-  /*
-   * Every use of `still` in this file is the old still moment's, and is unreachable until issue #774: a moment draws neither this card nor any with a drive
-   * (`playsInMoment`, engine/ui/cards/Effects.tsx), since it holds no read of a drive's gifts. Plan 2 of docs/plans/2026-11-16-playable-moments-design.md replaces it.
-   */
-  /** True where nothing moves by itself (a play's moment). */
+  /** True where nothing moves by itself. */
   readonly still?: boolean;
 }
 
@@ -92,7 +89,7 @@ export function Carousel({ plays, nameOf, still = false }: CarouselProps) {
   );
 }
 
-export function JimmyWailsEffect({ post, drives, place, still, nameOf, give, moreGifts, wallet, children }: EffectProps) {
+export function JimmyWailsEffect({ post, drives, place, still, moment, nameOf, give, moreGifts, wallet, children }: EffectProps) {
   const { instance, settings } = useKayfa();
   const list = drives ?? [];
   const latest = list.at(-1);
@@ -101,7 +98,7 @@ export function JimmyWailsEffect({ post, drives, place, still, nameOf, give, mor
   const amounts = GIFT_KEYS.map((key) => economyOf(priced, key));
   const overhead = economyOf(priced, 'jimmyWails.overhead');
   const author = nameOf(post.character);
-  const common = { author, amounts, overhead, buttons: place === 'thread' && !still, wallet, give, moreGifts, nameOf } as const;
+  const common = { author, amounts, overhead, buttons: place === 'thread' && !still && moment === null, then: moment !== null, wallet, give, moreGifts, nameOf } as const;
   const driveOf = (d: DriveOf) => <Drive key={d.id} drive={d} {...common} />;
 
   return (

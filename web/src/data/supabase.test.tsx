@@ -2874,6 +2874,20 @@ describe('reads by many ids', () => {
     expect(await h.api.rewindView(T)).toMatchObject({ picture: null, standIn: null });
   });
 
+  it('rewindView reads a picture layer\'s past as surface_acts and drive_gifts answer, and leaves the key off where the server sends none', async () => {
+    const version = { ...ACT_ROW, id: C, current_payload: { body: 'then' }, edited_at: null, shown_edited_at: null };
+    const layer = (past?: unknown) => ({ act: ACT_ROW, state: null, savedAt: null, ...(past === undefined ? {} : { past }) });
+    const h = harness((r) => (r.url.pathname !== `${REST}/rpc/rewind_view` ? undefined : json({ play: A, post: C, at: '2026-10-01T09:02:00+00:00', version, picture: { layers: [
+      layer({ covered: 40, older: 2, acts: [{ ...ACT_ROW, id: B, kind: 'draw', share: 40, places: [{ grp: 0, place: null }] }] }),
+      layer({ drive: D, total: 100, count: 1, gifts: [{ id: B, character: C, name: 'Toad', amount: 100, at: '2026-10-01T09:01:00+00:00' }] }),
+      layer(),
+    ] } })));
+    const [wall, drive, plain] = (await h.api.rewindView(A))!.picture!.layers;
+    expect(wall!.past).toMatchObject({ covered: 40, older: 2, acts: [{ id: B, kind: 'draw', targetActId: null, currentPayload: { body: 'hello' }, share: 40, places: [{ grp: 0, place: null }] }] });
+    expect(drive!.past).toEqual({ id: D, total: 100, count: 1, gifts: [{ id: B, character: C, name: 'Toad', amount: 100, at: '2026-10-01T09:01:00+00:00' }] });
+    expect(plain).not.toHaveProperty('past');
+  });
+
   it('spinMoment asks spin_moment once, reads what playMoment reads and its time, and reads a refusal as null', async () => {
     const h = harness((r) => {
       if (r.url.pathname !== `${REST}/rpc/spin_moment`) return undefined;

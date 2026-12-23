@@ -2646,7 +2646,15 @@ export interface PlayAbove {
  */
 export interface PlayMoment {
   readonly version: Act;
-  readonly layers: readonly { readonly act: Act; readonly state: EffectState | null }[];
+  readonly layers: readonly {
+    readonly act: Act;
+    readonly state: EffectState | null;
+    /**
+     * In a rewind's picture (0517_rewind_walls.sql), a card that saves no state as it stood at the point: a wall as `surface_acts` would have answered then, a drive as `drive_gifts` would have (every play
+     * of the drive carries the same one). Absent on every other layer, on a landing's or a spin's moment, and on a rewind that landed before 0517.
+     */
+    readonly past?: SurfaceActs | DriveGifts | null;
+  }[];
   readonly above: readonly PlayAbove[];
   readonly recorded: boolean;
   /** The moment's time: the play's, or the spin's. */

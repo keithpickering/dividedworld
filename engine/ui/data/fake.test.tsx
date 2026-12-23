@@ -15,7 +15,7 @@ import { JOBS, jobHealth } from '../../rules/jobs.ts';
 import { momentParts } from '../cards/Effects.tsx';
 import type { CardUi } from '../cards/types.ts';
 import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
-import type { Act, Refusal, Slot, Tally } from './api.ts';
+import type { Act, Refusal, Slot, Tally, SurfaceActs } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
 import { createFake, FAKE_BACKEND_MARKER, TRADE_SCAN_MOST, START, TEST_CODE, TEST_LINK } from './fake.ts';
 import { cutLog, LOG_ROWS, micros } from './log-page.ts';
@@ -9976,5 +9976,95 @@ describe('what is no moment of a rewind and no part of a picture', () => {
     const view = await w.picture(point);
     expect(view.picture!.layers).toHaveLength(1);
     expect(view.standIn).toBeNull();
+  });
+});
+
+describe('a rewind\'s picture of a wall and a drive, as of its point (0517_rewind_walls.sql)', () => {
+  const ok = <T,>(value: T) => ({ ok: true as const, value });
+  const base = { alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), canApply: () => ok(undefined) };
+  const listed = (input: unknown, key: string) => (input as Record<string, unknown[]>)[key] as never;
+  const wall: CardRules = { ...base, key: 'wall', name: 'Wall', surface: { limitKey: 'wall.limit', mostLive: 10, coats: { line: 20, most: 40 },
+    validateDraw: (i) => ok({ strokes: listed(i, 'strokes'), payload: { box: { w: 60, h: 40 }, groups: [], strokes: listed(i, 'strokes') } }),
+    validateWash: (i) => ok({ cuts: (listed(i, 'cuts') as unknown as object[]).map((c) => ({ ...c, aspect: 1 })) as never, payload: { cuts: listed(i, 'cuts') } }) } };
+  const cards: CardRules[] = [
+    wall,
+    { ...base, key: 'appeal', name: 'Appeal', stack: 3, drive: { lasts: { unit: 'day', count: 7 }, gifts: ['giftSmall'], overhead: 'giftOverhead' } },
+    { ...base, key: 'mask', name: 'Mask', rarity: 'legendary', veil: 'author', lasts: { unit: 'day', count: 1 } },
+    { ...base, key: 'clock', name: 'Clock', rarity: 'rare', lasts: { unit: 'day', count: 1 }, rewind: { upTo: 'rare' }, drawsEffect: {} },
+  ];
+  const world: Instance = { ...instance, cards, machine: [], settings: { ...instance.settings, cardSettings: { ...instance.settings.cardSettings, 'wall.limit': 100 } } };
+  const dab = { strokes: [{ width: 0.04, aspect: 1, points: [[0.1, 0.5]] }] };
+  const pass = (draw: string) => ({ cuts: [{ draw, presses: Array.from({ length: 13 }, (_, k): [number, number] => [-0.5 + (k * 0.5) / 3, 0.5]), radius: 0.5 }] });
+  function setup() {
+    const fake = createFake({ instance: world });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: post } = fake.seed.thread('general', anaFace, 'Hello', 'The first words.');
+    fake.seed.cards(bo, { clock: 3, mask: 1 });
+    const wait = () => fake.clock.advance(3 * MINUTE);
+    const play = (card: string) => fake.seed.card(boFace, post, card, { message: '' });
+    const draw = async (on: string) => { fake.signInAs(bo); const done = await fake.draw(on, boFace, dab); if (!done.ok) throw new Error(done.error); return done.value.id; };
+    const wash = async (on: string, drawn: string) => { fake.signInAs(ana); expect((await fake.wash(on, anaFace, pass(drawn))).ok).toBe(true); fake.signInAs(bo); };
+    const edit = async (words: string) => { fake.signInAs(ana); expect((await fake.edit(post, anaFace, words)).ok).toBe(true); fake.signInAs(bo); return (await fake.history(post)).at(-1)!.id; };
+    const rewind = async (to: string) => { fake.signInAs(bo); const r = await fake.playCard('clock', boFace, post, { to }, ''); if (!r.ok) throw new Error(r.error); return r.value.id; };
+    const offered = async () => (await fake.rewindPoints(post)).map((m) => m.act);
+    wait();
+    return { fake, ana, bo, anaFace, boFace, post, wait, play, draw, wash, edit, rewind, offered };
+  }
+
+  test('a gift to a drive is a change of every play of it, whichever play the gift names, and a moment from before it is offered for each', async () => {
+    const s = setup();
+    const first = s.play('appeal');
+    s.wait();
+    const second = s.play('appeal');
+    s.wait();
+    /* The play that opened the drive is ended by an admin, so it is no moment's cover: the second is offered for the gift that names the first, or not at all. */
+    s.fake.seed.cardEnd(first);
+    expect(await s.offered()).not.toContain(second);
+    s.fake.seed.donation(s.boFace, first, 100);
+    expect(await s.offered()).toContain(second);
+  });
+
+  test('a wall is offered for a draw, and then for a wash, made after the moment', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    s.wait();
+    const drawn = await s.draw(on);
+    expect(await s.offered()).toContain(on);
+    s.wait();
+    const later = s.play('appeal');
+    s.wait();
+    expect(await s.offered()).not.toContain(later);
+    await s.wash(on, drawn);
+    expect(await s.offered()).toContain(later);
+  });
+
+  test('the picture cuts at the point, and a veil raised afterwards masks its washer as surface_acts does', async () => {
+    const s = setup();
+    const on = s.play('wall');
+    const drive = s.play('appeal');
+    const drawn = await s.draw(on);
+    s.wait();
+    await s.wash(on, drawn);
+    s.fake.seed.donation(s.boFace, drive, 100);
+    s.wait();
+    const point = await s.edit('The second words.');
+    s.wait();
+    const later = await s.draw(on);
+    s.fake.seed.donation(s.boFace, drive, 200);
+    const rewind = await s.rewind(point);
+    const layer = async (play: string) => (await s.fake.rewindView(rewind))!.picture!.layers.find((l) => l.act.id === play)!.past;
+    const wallNow = async () => (await layer(on)) as SurfaceActs;
+    expect((await wallNow()).acts.map((a) => a.id)).not.toContain(later);
+    expect((await wallNow()).acts.map((a) => [a.kind, a.character])).toEqual([['draw', s.boFace], ['wash', s.anaFace]]);
+    expect(await layer(drive)).toMatchObject({ id: drive, total: 100, count: 1 });
+    expect((await wallNow()).acts.find((a) => a.kind === 'wash')!.payload).not.toHaveProperty('takes');
+    s.fake.signInAs(s.bo);
+    expect((await s.fake.playCard('mask', s.boFace, s.post, {}, '')).ok).toBe(true);
+    const live = (await s.fake.surfaceActs(on))!.acts.find((a) => a.kind === 'wash')!;
+    expect(live.character).not.toBe(s.anaFace);
+    expect((await wallNow()).acts.find((a) => a.kind === 'wash')!.character).toBe(live.character);
   });
 });

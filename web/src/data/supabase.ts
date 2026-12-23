@@ -47,7 +47,7 @@ import { RARITIES, type Rarity } from '../../../engine/rules/cards.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
-  SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
+  SurfaceAct, SurfaceActs, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, RewindMoment, Refusal, ScreenSettings, Season, Session, Standing,
@@ -153,9 +153,9 @@ const beyond = (reach: string | undefined, fromPost: string | undefined): Record
 /** The characters a body puts words in the mouth of, as the act function reads them (engine/rules/actions.ts): nothing when there are none. */
 const framed = (framing: readonly string[] | undefined): Record<string, unknown> => (framing && framing.length > 0 ? { framing } : {});
 
-/** A draw or a wash as `surface_acts` carries it: the public Act, and a draw's `share`, the cells it owns now. */
+/** A draw or a wash as `surface_acts` carries it: the public Act, and a draw's `share`, the cells it owns now, and `places`, where its groups are attached in the version shown. */
 function toSurfaceAct(r: Row): SurfaceAct {
-  return { ...toAct(r), ...(typeof r['share'] === 'number' ? { share: r['share'] } : {}) };
+  return { ...toAct(r), ...(typeof r['share'] === 'number' ? { share: r['share'] } : {}), ...(Array.isArray(r['places']) ? { places: r['places'] as NonNullable<SurfaceAct['places']> } : {}) };
 }
 /** What draw_on_surface and wash_surface answer: the Act's projection, the cells now covered and the live Acts' ids. */
 function toSurfaceWritten(r: Row): SurfaceWritten {
@@ -296,6 +296,9 @@ function toThread(r: Row): ThreadSummary {
 }
 
 const toDriveGifts = (v: unknown): DriveGift[] => (Array.isArray(v) ? (v as Row[]) : []).map((g): DriveGift => ({ id: String(g['id']), character: typeof g['character'] === 'string' ? g['character'] : null, name: typeof g['name'] === 'string' ? g['name'] : null, amount: num(g['amount']), at: String(g['at']) }));
+/** A drive's row (`drive_gifts`, and a picture's `past`) and a wall's answer (`surface_acts`, and a picture's `past`). */
+const toDrive = (d: Row): DriveGifts => ({ id: String(d['drive']), total: num(d['total']), count: num(d['count']), gifts: toDriveGifts(d['gifts']) });
+const toWall = (d: Row): SurfaceActs => ({ covered: num(d['covered']), acts: rowsOf(d['acts']).map(toSurfaceAct), older: num(d['older']) });
 /** The picked option numbers of a ballot; anything else reads as none. */
 const toPicks = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : []);
 /** A poll's live numbers (`poll_counts`'s columns, as the `poll` event and cast_ballot's answer carry them). */
@@ -1038,8 +1041,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     });
     return toMoment(r.data);
   }
-  /** A layer of a moment or of a rewind's picture: the play and what it had saved. */
-  const toLayer = (l: Row) => ({ act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] } });
+  /** A layer of a moment or of a rewind's picture: the play and what it had saved; in a picture, a wall's or a drive's past (0517), mapped as the live reads map it, its key absent where the server sends none. */
+  const toLayer = (l: Row) => {
+    const past = l['past'];
+    return { act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] }, ...(isObject(past) ? { past: typeof past['drive'] === 'string' ? toDrive(past as Row) : toWall(past as Row) } : {}) };
+  };
   /** A moment as play_moment and spin_moment answer it, and as a thread's page carries it in `origin.moment`; null for none. */
   function toMoment(data: unknown): PlayMoment | null {
     const m = data as Row | null;
@@ -1964,7 +1970,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const wanted = [...new Set(drives)].filter(idOk).slice(0, 100);
       if (wanted.length === 0) return [];
       const r = await read(() => client.rpc('drive_gifts', { drives: wanted }));
-      return (Array.isArray(r.data) ? (r.data as Row[]) : []).map((d): DriveGifts => ({ id: String(d['drive']), total: num(d['total']), count: num(d['count']), gifts: toDriveGifts(d['gifts']) }));
+      return (Array.isArray(r.data) ? (r.data as Row[]) : []).map(toDrive);
     },
     async driveGiftsPage(drive, before) {
       if (!idOk(drive) || !idOk(before.id)) return { gifts: [], more: false };
@@ -1997,7 +2003,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const r = await read(() => client.rpc('surface_acts', { play }));
       const d = r.data as Row | null;
       if (!isObject(d)) return null;
-      return { covered: num(d['covered']), acts: rowsOf(d['acts']).map(toSurfaceAct), older: num(d['older']) };
+      return toWall(d);
     },
     characters,
     async characterCounts(id): Promise<CharacterCounts> {

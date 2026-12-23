@@ -1093,3 +1093,44 @@ describe('the frame with a slot', () => {
     expect(within(plate).queryByText('Nothing you do here is saved.')).toBeNull();
   });
 });
+
+describe('a wall and a drive in a picture whose layers carry the past', () => {
+  const drivey = rule('drivey', 'Drivey', { drive: { lasts: { unit: 'day', count: 1 }, gifts: [], overhead: '' } });
+  const withDrive: Instance = { ...instance, cards: [...instance.cards, drivey] };
+  const gift = { id: 'g1', character: 'c-caster', name: 'Toad', amount: 100, at: at(2) };
+  const tag = act('d1', 'draw', { strokes: [] }, 2);
+  const wallPast = { covered: 40, older: 1, acts: [{ ...tag, share: 40 }] };
+  const drivePast = { id: 'k2', total: 100, count: 1, gifts: [gift] };
+  const m = moment([
+    { act: card('k2', 'drivey', 1, { drive: 'k2' }), state: null, past: drivePast },
+    { act: card('k3', 'drivey', 2, { drive: 'k2' }), state: null, past: drivePast },
+    { act: card('k1', 'slabby', 3), state: null, past: wallPast },
+  ], [], at(4));
+
+  test('they are drawn: the wall with those tags, drawing and washing nothing; the drive closed, once, with its two plays; and the surface is the same object on the next draw', async () => {
+    let surface: EffectProps['surface'];
+    let drives: EffectProps['drives'];
+    const surfaces = new Set<unknown>();
+    const given = new Set<unknown>();
+    let calls: EffectProps | null = null;
+    const Slab = (p: EffectProps) => { surface = p.surface; surfaces.add(p.surface); calls = p; return <>{p.children}</>; };
+    const Drive = (p: EffectProps) => { drives = p.drives; given.add(p.drives); return <>{p.children}</>; };
+    const uis = [ui('slabby', { Effect: Slab }), ui('drivey', { Effect: Drive })];
+    const api = buildWorld({}, withDrive);
+    const spies = [vi.spyOn(api, 'draw'), vi.spyOn(api, 'wash'), vi.spyOn(api, 'surfaceActs'), vi.spyOn(api, 'driveGifts'), vi.spyOn(api, 'donate')];
+    const kayfa = { api, instance: withDrive, ui: { cards: uis, glass: {} }, settings: {} } as unknown as Kayfa;
+    const tree = () => <KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={m} place="thread" nameOf={() => ''} onView={() => {}}><span data-kb-words>then</span></MomentEffects></CueProvider></KayfaProvider>;
+    const view = render(tree());
+    view.rerender(tree());
+    expect(surface).toMatchObject({ covered: 40, most: 4000, acts: wallPast.acts });
+    surface!.near();
+    expect(await surface!.draw('k1', 'c-caster', {})).toMatchObject({ ok: false });
+    expect(await surface!.wash('k1', {})).toMatchObject({ ok: false });
+    expect(surfaces.size).toBe(1);
+    expect(drives).toEqual([{ id: 'k2', plays: [expect.objectContaining({ id: 'k2' }), expect.objectContaining({ id: 'k3' })], closes: new Date(Date.parse(at(2)) + 86_400_000).toISOString(), open: false, total: 100, count: 1, gifts: [gift], more: false }]);
+    expect(given.size).toBe(1);
+    await calls!.moreGifts('k2');
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    expect(momentParts(m, withDrive.cards, uis, () => '').named).toEqual([]);
+  });
+});

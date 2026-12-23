@@ -20,15 +20,16 @@ const rules = (key: string, name: string, extra: Partial<Rules> = {}): Rules => 
   key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0,
   validateConfig: (c) => ({ ok: true, value: c ?? {} }), canApply: () => ({ ok: true, value: undefined }), lasts: { unit: 'minute', count: 10 }, ...extra,
 });
-const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week', 'tale', 'inner', 'outer', 'type'];
+const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week', 'tale', 'inner', 'outer', 'type', 'wall', 'appeal'];
 const instance = {
   ...testInstance,
   cards: [
     rules('bend', 'Bend'), rules('shade', 'Shade', { stack: 3 }), rules('paint', 'Paint'), rules('hold', 'Hold'),
     rules('pen', 'Pen', { validateState: (s) => ({ ok: true, value: s }), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
-    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('type', 'Type'), rules('tale', 'Tale'), ...['inner', 'outer'].map((key) => rules(key, key, { validateState: (s) => ({ ok: true, value: s }), drawsEffect: { cleared: (s) => (s as { clean?: boolean } | null)?.clean === true } })), rules('week', 'Week', { reaches: ['thread'] }),
+    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('type', 'Type'), rules('tale', 'Tale'), rules('wall', 'Wall', { stack: 1, surface: { limitKey: 'wall.limit', mostLive: 10, coats: { line: 20, most: 40 }, validateDraw: (i) => ({ ok: true, value: { strokes: (i as { strokes: never }).strokes, payload: { box: { w: 60, h: 40 }, groups: [], strokes: (i as { strokes: never }).strokes } } }), validateWash: () => ({ ok: true, value: { cuts: [], payload: {} } }) } }), rules('appeal', 'Appeal', { drive: { lasts: { unit: 'day', count: 7 }, gifts: ['giftSmall'], overhead: 'giftOverhead' } }), ...['inner', 'outer'].map((key) => rules(key, key, { validateState: (s) => ({ ok: true, value: s }), drawsEffect: { cleared: (s) => (s as { clean?: boolean } | null)?.clean === true } })), rules('week', 'Week', { reaches: ['thread'] }),
     rules('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
   ],
+  settings: { ...testInstance.settings, cardSettings: { ...testInstance.settings.cardSettings, 'wall.limit': 100 } },
 };
 
 const mark = (key: string, p: EffectProps) => ({ 'data-kb-wrap': key, 'data-moment': p.moment === null ? 'live' : String(p.moment.at), 'data-redrawn': String(p.redrawn === true) });
@@ -42,6 +43,8 @@ const Tale = (p: EffectProps) => {
   useEffect(() => { show({ state: 'The tale so far', progress: null, controls: [], yours: false, notes: {} }); }, [show]);
   return <div {...mark('tale', p)}>{p.children}</div>;
 };
+/* Each `drives` the appeal's effect was ever handed. */
+const handed = new Set<unknown>();
 const Chips = (p: EffectProps) => <div {...mark('chips', p)} data-plays={p.plays.length} data-deck={String(p.reactions !== undefined)}>{p.children}</div>;
 /* Covers the whole post's words, and says it is standing. */
 const Mask = (p: EffectProps) => {
@@ -63,7 +66,7 @@ const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'T
 const ui = (key: string, Effect: CardUi['Effect'], extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, Effect, ...extra });
 const cards: CardUi[] = [
   ui('bend', Wrap('bend'), { foldsRow: true }), ui('shade', Wrap('shade'), { coversRow: true, Cover }), ui('paint', Wrap('paint'), { fillsRow: true }),
-  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('type', Wrap('type'), { redraws: true }), ui('tale', Tale), ...['inner', 'outer'].map((key) => ui(key, Wrap(key), { cue: { words: `Clear the ${key}!`, gesture: 'tap' } })), ui('clock', Wrap('clock')),
+  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('type', Wrap('type'), { redraws: true }), ui('tale', Tale), ...['inner', 'outer'].map((key) => ui(key, Wrap(key), { cue: { words: `Clear the ${key}!`, gesture: 'tap' } })), ui('clock', Wrap('clock')), ui('wall', Wrap('wall')), ui('appeal', (p: EffectProps) => { handed.add(p.drives); return <div {...mark('appeal', p)}>{p.children}</div>; }),
   /* A week on the thread, drawn by the chips' own effect on each post in it. */
   { key: 'week', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'week.', drawnBy: 'chips' },
 ];
@@ -78,7 +81,8 @@ afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-m
 /**
  * Ana's post. Before the point, the cards in `before`, each up for ten minutes (a `hold` and a `clock` of a day), worn off by the time Bo rewinds. After the rewind, the cards in `after`; between the point and the rewind, those in `between`.
  */
-async function world(before: readonly string[], after: readonly string[] = [], upFor = 10, between: readonly string[] = []) {
+type Act_ = (fake: ReturnType<typeof createFake>, old: Record<string, string>, bo: string, boFace: string) => Promise<void>;
+async function world(before: readonly string[], after: readonly string[] = [], upFor = 10, between: readonly string[] = [], beforePoint?: Act_, afterPoint?: Act_) {
   const fake = createFake({ instance });
   const ana = fake.seed.account('ana');
   const bo = fake.seed.account('bo');
@@ -93,6 +97,7 @@ async function world(before: readonly string[], after: readonly string[] = [], u
   const edit = async (words: string) => { fake.signInAs(ana); expect((await fake.edit(post, anaFace, words)).ok).toBe(true); return (await fake.history(post)).at(-1)!; };
   wait(1);
   const old = Object.fromEntries(before.map((c) => [c, play(c)]));
+  await beforePoint?.(fake, old, bo, boFace);
   wait(3);
   const point = await edit('The second words.');
   if (old.pen !== undefined) fake.seed.text(old.pen, point.id, { text: 'then tail' }, { quiet: true });
@@ -100,6 +105,7 @@ async function world(before: readonly string[], after: readonly string[] = [], u
   const third = await edit('The third words.');
   if (old.pen !== undefined) fake.seed.text(old.pen, third.id, { text: 'now tail' }, { quiet: true });
   between.forEach(play);
+  await afterPoint?.(fake, old, bo, boFace);
   wait(12);
   const rewind = async () => {
     fake.signInAs(bo);
@@ -438,5 +444,69 @@ describe('the tips of a post under a rewind with a picture', () => {
 
   test('offer none for a card the rewind hides, though it would lie outermost', async () => {
     expect((await first(await world(['inner'], [], 24 * 60, ['outer']))).words).toBe('Clear the inner!');
+  });
+});
+
+describe('a wall and a drive worn off since the point', () => {
+  test('are drawn from the picture, read nothing live, and the wall\'s Lens lists the picture\'s tags and says it is shown again', async () => {
+    const dab = (x: number) => ({ strokes: [{ width: 0.04, aspect: 1, points: [[x, 0.5]] }] });
+    let first = '';
+    let later = '';
+    const w = await world(['wall', 'appeal'], [], 10, [], async (fake, old, bo, boFace) => {
+      fake.signInAs(bo);
+      const a = await fake.draw(old.wall!, boFace, dab(0.1));
+      if (!a.ok) throw new Error(a.error);
+      first = a.value.id;
+      fake.seed.donation(boFace, old.appeal!, 100);
+    }, async (fake, old, bo, boFace) => {
+      fake.signInAs(bo);
+      const b = await fake.draw(old.wall!, boFace, dab(0.9));
+      if (!b.ok) throw new Error(b.error);
+      later = b.value.id;
+    });
+    const surfaces = vi.spyOn(w.fake, 'surfaceActs');
+    const gifts = vi.spyOn(w.fake, 'driveGifts');
+    await open(w);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'wall')).toEqual(['then']));
+    expect(moments(post, 'appeal')).toEqual(['then']);
+    await userEvent.click(within(post).getByRole('button', { name: /^Wall, /u }));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    await within(lens).findByText(/The rewind is showing it as it was\./u);
+    await waitFor(() => expect(lens.querySelectorAll('.kb-lens-draw')).toHaveLength(1));
+    expect(first).not.toBe(later);
+    expect(surfaces).not.toHaveBeenCalled();
+    expect(gifts).not.toHaveBeenCalled();
+  });
+});
+
+describe('a drive still up, drawn from the picture', () => {
+  test('reads no live gifts: they are in the picture, and the effect is handed the same drives however often the post is drawn', async () => {
+    /* A card already over the post since the rewind, so another play of it redraws the post without moving anything in the tree. */
+    const w = await world(['appeal'], ['chips'], 24 * 60, [], async (fake, old, _bo, boFace) => { fake.seed.donation(boFace, old.appeal!, 100); });
+    const gifts = vi.spyOn(w.fake, 'driveGifts');
+    await open(w);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'appeal')).toEqual(['then']));
+    await waitFor(() => expect(boxes(post, 'chips')[0]).toHaveAttribute('data-plays', '1'));
+    handed.clear();
+    act(() => { w.fake.seed.card(w.boFace, w.post, 'chips', { message: '', live: true }); });
+    await waitFor(() => expect(boxes(post, 'chips')[0]).toHaveAttribute('data-plays', '2'));
+    expect(handed.size).toBe(1);
+    expect(gifts).not.toHaveBeenCalled();
+  });
+});
+
+describe('a card shown again, in the Lens of a reader with a character', () => {
+  test('offers no React, no Spin thread and no As it landed', async () => {
+    const w = await world(['chips']);
+    await open(w, w.bo);
+    const post = await post1();
+    await userEvent.click(await within(post).findByRole('button', { name: /^Chips, /u }));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    await within(lens).findByText(/The rewind is showing it as it was\./u);
+    expect(within(lens).queryByRole('button', { name: /React/u })).toBeNull();
+    expect(within(lens).queryByRole('button', { name: /Spin thread/u })).toBeNull();
+    expect(within(lens).queryByRole('button', { name: /As it landed/u })).toBeNull();
   });
 });
