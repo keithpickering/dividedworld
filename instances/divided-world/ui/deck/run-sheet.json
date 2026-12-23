@@ -5,7 +5,8 @@
     "look": "house",
     "mode": "light",
     "play": true,
-    "seat": "snuckles",
+    "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "ink",
       "second-coat",
@@ -13,15 +14,15 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-000000000019",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-00000000001a",
         "real": true
       }
     ],
-    "beats": "Color picked; the ink lands, then a second and third coat; a reader scrubs in a humanlike pattern until the words come back"
+    "beats": "Color picked; the ink lands on Spritey's rant, then a second and third coat; a reader scrubs in a humanlike pattern until the words come back"
   },
   {
     "id": "02-kick-me",
@@ -29,46 +30,41 @@
     "look": "fan-site",
     "play": false,
     "seat": "roboto",
+    "world": "snapshot",
     "examples": [
       "sign",
       "boot-prints"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000c",
+        "post": "00000000-0000-4000-a000-00000000001e",
         "real": true
-      },
-      {
-        "post": "kick-me-own-1",
-        "real": false,
-        "author": "roboto"
       }
     ],
-    "beats": "The sign slaps onto the top border of the seat's own post (Kick Me is a Gimmick on the player's own post, #2244); readers boo and groan it and the sign splotches; Salty casts on it are handed back, each leaving a boot print"
+    "beats": "The sign slaps onto the top border of Snuckles's own post, played by Snuckles (Kick Me is a Gimmick on the player's own post, #2244); readers boo and groan it and the sign splotches; Salty casts on it are handed back, each leaving a boot print"
   },
   {
     "id": "03-autocorrect",
     "card": "autocorrect",
     "look": "midnight",
     "play": true,
-    "seat": "accountant",
+    "seat": "tweener",
+    "world": "snapshot",
     "examples": [
-      "one-word",
-      "long-post-phrase",
+      "front-door",
       "three-stacked"
     ],
     "posts": [
       {
-        "post": "autocorrect-own-1",
-        "real": false,
-        "author": "accountant"
+        "post": "00000000-0000-4000-a000-000000000015",
+        "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-000000000016",
         "real": true
       }
     ],
-    "beats": "Three examples: one word taped; a phrase taped everywhere in a long post; three corrections stacked. A reader peeks a strip; the author peels one"
+    "beats": "The Front Door's own post with its three corrections, the first played through the form; then a real thread: the post that asks, a scroll to its answer, and \"busy\" in it corrected three deep. A reader peeks a strip; the author peels one"
   },
   {
     "id": "04-feelin-fab",
@@ -76,6 +72,7 @@
     "look": "hot-rod",
     "play": false,
     "seat": "wholesome",
+    "world": "snapshot",
     "examples": [
       "pearl",
       "holo",
@@ -83,7 +80,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-00000000000f",
         "real": true
       }
     ],
@@ -96,24 +93,21 @@
     "mode": "dark",
     "play": false,
     "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "whole-thread"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-000000000006",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-000000000008",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000c",
-        "real": true
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-00000000000a",
         "real": true
       }
     ],
@@ -123,8 +117,27 @@
     "id": "06-steel-chair",
     "card": "steel-chair",
     "look": "blue-steel",
+    "looks": {
+      "chair": {
+        "look": "blue-steel"
+      },
+      "can": {
+        "look": "fan-site"
+      },
+      "ladder": {
+        "look": "house",
+        "mode": "light"
+      },
+      "extinguisher": {
+        "look": "midnight"
+      },
+      "three-chairs": {
+        "look": "blue-steel"
+      }
+    },
     "play": false,
-    "seat": "roboto",
+    "seat": "wholesome",
+    "world": "snapshot",
     "examples": [
       "chair",
       "can",
@@ -134,23 +147,23 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000000c",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-00000000000d",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000c",
+        "post": "00000000-0000-4000-a000-00000000000e",
         "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000d",
+        "post": "00000000-0000-4000-a000-00000000000f",
         "real": true
       }
     ],
-    "beats": "All four objects on four posts (chair, can, ladder, extinguisher), then the first post comes back into view with three chairs already on it, thrown in turn"
+    "beats": "All four objects on four posts (chair, can, ladder, extinguisher), each in a theme of its own, cut between them; then the first post comes back into view, in its own theme, with three chairs already on it, thrown in turn"
   },
   {
     "id": "07-whodunnit",

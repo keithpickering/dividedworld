@@ -1,6 +1,9 @@
 /**
- * Segment 6, Steel Chair (instances/divided-world/ui/deck/run-sheet.json): each of the four objects lands live on a post of its own (the chair, the can, the
- * ladder, the extinguisher), then the first post comes back into view already holding three chairs, and they are thrown one after another.
+ * Segment 6, Steel Chair (instances/divided-world/ui/deck/run-sheet.json), on the real thread "3 chair smackdown!!!!!!!": each of the four objects lands
+ * live on a post of its own (the chair, the can, the ladder, the extinguisher), each in a look of its own from the entry's `looks` (cut between them with
+ * `lookAs`: blue-steel, fan-site, house light, and midnight for the extinguisher, so its white smoke reads against the dark). Then the first post comes back
+ * into view, in its own look, already holding three chairs, and they are thrown one after another. Chadluminum (the `wholesome` film seat) casts them
+ * all and is the character in the HUD.
  *
  * What a play throws is rolled from its id (ui/steel-chair/objects.ts), and nine in ten are chairs. The backend's ids are one counter, so before each play
  * the take reads where it stands (a spare account's id), finds the first id ahead that rolls the object wanted (tools/deck/thrown.mjs), spends the ids in
@@ -9,24 +12,40 @@
  * The stack (the owner, on the take: the moment is three plays already there, thrown one after another, not three landings in a row). The two more chairs
  * are played on the first post while the camera is on the fourth and the first is out of the frame. A live play waits, withheld, for its post to be framed
  * (engine/ui/cards/landings.ts), so scrolling back would throw two landing cards at it. Under a cut the thread is drawn afresh from what the backend holds
- * (`__kbDeck.show`), which reads the post's three plays as plays already there, with no landing; the page is parked at its foot, where the first
- * post, the one that holds plays not yet thrown, is out of the frame (both checked after the cut: the first post out of the frame, and nothing thrown
- * under it). Then the first post comes into view and Steel Chair's own run throws its three chairs 0.35 s of the world's time apart.
+ * (`__kbDeck.show`), which reads the post's three plays as plays already there, with no landing; the look goes back to the first post's under the same
+ * cut, and the page is parked at its foot, where the first post, the one that holds plays not yet thrown, is out of the frame (both checked after the
+ * cut: the first post out of the frame, and nothing thrown under it). Then the first post comes into view and Steel Chair's own run throws its three
+ * chairs 0.35 s of the world's time apart.
  */
 import { thrownObject } from '../thrown.mjs';
-import { endTake, gesture, landed, postOf, scrollToPost, unfilmed } from '../take.mjs';
+import { endTake, gesture, landed, lookAs, postOf, scrollToPost, unfilmed, waitFor } from '../take.mjs';
 
 export const posts = [
-  '00000000-0000-4000-8000-00000000000a',
-  '00000000-0000-4000-8000-00000000000b',
-  '00000000-0000-4000-8000-00000000000c',
-  '00000000-0000-4000-8000-00000000000d',
+  '00000000-0000-4000-a000-00000000000c',
+  '00000000-0000-4000-a000-00000000000d',
+  '00000000-0000-4000-a000-00000000000e',
+  '00000000-0000-4000-a000-00000000000f',
 ];
+/* The thread of those posts. The sheet's entry opens it as the caster, so the HUD shows who throws. */
+export const stage = { view: 'thread:1' };
+const CASTER = 'wholesome';
 
 export async function take(deck) {
   const { cam } = deck;
-  await deck.check('the page wears the blue-steel look', `document.documentElement.getAttribute('data-kb-theme') === 'blue-steel'`);
+  const lookOf = (example) => deck.entry.looks?.[example]?.look ?? deck.entry.look;
+  const wears = (look) => `document.documentElement.getAttribute('data-kb-theme') === ${JSON.stringify(look)}`;
+  await deck.check(`the page wears the ${lookOf('chair')} look`, wears(lookOf('chair')));
   await deck.start();
+  /* The HUD shows a player in the middle of a game: a hand of chairs and Aura for the caster, read as they sign in again, under a cut. */
+  await cam.evaluate(`(() => { const d = window.__kbDeck, s = d.seatOf(${JSON.stringify(CASTER)}); d.fake.seed.wallet(s.account, 500); d.fake.seed.cards(s.account, { 'steel-chair': 8 }); })()`);
+  await unfilmed(deck, async (tick) => {
+    await cam.evaluate('window.__kbDeck.fake.signInAs(window.__kbDeck.reader)');
+    for (let n = 0; n < 0.5 * deck.fps; n++) await tick();
+    await cam.evaluate('window.__kbDeck.signBack()');
+    await waitFor(deck, tick, `/Hand\\s*8\\b/.test(document.querySelector('section[aria-label="Game HUD"]')?.textContent ?? '')`, "the HUD's hand of eight", 8);
+    for (let n = 0; n < 0.5 * deck.fps; n++) await tick();
+  });
+  await deck.check('the HUD plays the caster, with Aura and a hand', `(() => { const h = document.querySelector('section[aria-label="Game HUD"]')?.textContent ?? ''; return h.includes('Chadluminum') && !h.includes('Make a character') && /[1-9]\\.\\d\\d/.test(h) && !/Hand\\s*0\\b/.test(h); })()`);
   await gesture(deck);
   await deck.run(0.4);
   const post = (seq) => `document.getElementById('post-${seq}')`;
@@ -39,7 +58,7 @@ export async function take(deck) {
     let skip = 0;
     while (thrownObject(idAt(next + skip)) !== object) if (++skip > 600) throw new Error(`no id within 600 of ${probe} rolls a ${object}`);
     if (skip > 0) await deck.spare(skip);
-    const id = await deck.play({ seat: 'snuckles', card: 'steel-chair', seq });
+    const id = await deck.play({ seat: CASTER, card: 'steel-chair', seq, thread: found[0].thread });
     deck.assert(`the play on post ${seq} throws the ${object} (${id} rolls ${thrownObject(id)})`, id === idAt(next + skip) && thrownObject(id) === object);
     return id;
   };
@@ -58,9 +77,12 @@ export async function take(deck) {
   for (const key of posts) found.push(await postOf(deck, key));
   const objects = ['chair', 'can', 'ladder', 'extinguisher'];
   deck.note.plays = [];
+  const TOPS = [90, 90, 90, 130];
   for (const [i, object] of objects.entries()) {
     const key = posts[i], { seq } = found[i];
-    await scrollToPost(deck, key, i === 3 ? 130 : 90);
+    if (i > 0) await lookAs(deck, object);
+    await scrollToPost(deck, key, TOPS[i]);
+    if (i > 0) await deck.check(`post ${i + 1} is shown in the ${lookOf(object)} look`, wears(lookOf(object)));
     await deck.run(0.5);
     if (i === 0) deck.still('the post before the chair');
     const id = await toss(seq, object);
@@ -96,6 +118,7 @@ export async function take(deck) {
     await deck.check(`chair ${n} of three throws no landing at the first post while it is out of the frame`, `${post(seq)}.querySelector('.kb-landing-card') === null`);
   }
   /* Cut: the thread drawn afresh holds the three as plays already there; parked at the page's foot, where the first post is out of the frame, so nothing is thrown. */
+  /* The first post's look goes back on under the same cut: nothing is filmed between the two. */
   await unfilmed(deck, async (tick) => {
     await cam.evaluate(`(() => { window.__deckBefore = document.querySelector('article.kb-act'); window.__kbDeck.show('thread:${thread}'); })()`);
     const drawn = `(() => {
@@ -107,6 +130,12 @@ export async function take(deck) {
     for (let n = 0; !(await cam.evaluate(drawn)); n++) { if (n > 8 * deck.fps) throw new Error('the thread was never drawn again'); await tick(); }
     for (let n = 0; n < 1.5 * deck.fps; n++) await tick();
   });
+  await lookAs(deck, 'three-chairs');
+  await unfilmed(deck, async (tick) => {
+    await cam.evaluate('document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight');
+    for (let n = 0; n < 0.3 * deck.fps; n++) await tick();
+  });
+  await deck.check(`the page wears the ${lookOf('three-chairs')} look again`, wears(lookOf('three-chairs')));
   await deck.check('the thread drawn again holds no landing and nothing thrown', `document.querySelector('.kb-landing-card') === null && document.querySelector('.dw-chair-group') === null`);
   await deck.check('the first post is out of the frame again, at the page\'s foot', OUT);
 
