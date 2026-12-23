@@ -6,7 +6,7 @@
  * sheet's entry names no post, so the take says it by its number in the thread. No label.
  *
  * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and four
- * scribbles round it, `tagOf`), Whoops! (in a purple the wall has no line in), Feelin' Fab, Autocorrect, It's Curtains, Tune It Out, Below the Fold. Each is
+ * scribbles around it, `tagOf`), Whoops! (in a purple the wall has no line in), Feelin' Fab, Autocorrect, It's Curtains, Tune It Out, Below the Fold. Each is
  * asserted on the page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in
  * the words, the wall and the ink in `surface` (the ink over the wall), then the row's layers in `rowOrder` (the curtain, then the set), and last
  * the fold, which slams the row shut into its bar, outside every layer (segments/10-below-the-fold.mjs). The bar holds for a beat. Should the engine
@@ -76,9 +76,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * The take's tag: the owner's M, the painted M of Super Mario Sunshine (the stencil pack's `sunshine`, instances/divided-world/cards/graffiti/stencils.ts),
- * sprayed red in the middle of the post, where a reader sees it once Whoops!'s ink is scrubbed off, and round it four scribbles, each by another hand: a
- * quick cyan scrawl up on the left, a skinny pink curl low on the left, a lopsided lime tangle low on the right that starts under the M's leg, and a
- * short fat yellow slash at the top right. Their points are written out by hand, so nothing in them repeats evenly; most of the post stays bare.
+ * sprayed red in the middle of the post, where a reader sees it once Whoops!'s ink is scrubbed off, and around it four scribbles, each by another hand: a
+ * quick cyan scrawl up on the left, a lopsided lime tangle low on the right that starts under the M's leg, a short fat yellow slash at the top
+ * right, and a skinny pink curl low on the left (sprayed in that order). Their points are written out by hand, so nothing in them repeats evenly; most of the post stays bare.
  * A draw is groups or a stencil, never both, so the M is sprayed freehand from the stencil's strokes, in the tag's one group, larger than a stencil is
  * placed, and last, so it lies over what it crosses. The stock and fat lines run (instances/divided-world/cards/graffiti/drips.ts); the skinny one does not.
  * No mark leaves the post: a group that reaches past its box is moved back inside it (`placementOf`, instances/divided-world/cards/graffiti.ts).

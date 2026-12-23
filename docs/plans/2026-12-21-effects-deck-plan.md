@@ -490,7 +490,7 @@ PR: 15, after 10
   Autocorrect's peek; Feelin' Fab gives a reader no way out and stays. The take starts in the first of the sheet's seven
   looks and puts on the next, in its order of first appearance, on the frame each of the six layers clears; no landing
   changes the look. Graffiti's wall is the owner's Super Mario Sunshine M (the stencil pack's `sunshine`) sprayed red in
-  the middle, with four scribbles round it by different hands, their points written out by hand; the scrubbing hand
+  the middle, with four scribbles around it by different hands, their points written out by hand; the scrubbing hand
   reaches the M last. Whoops!'s ink is a purple the wall has no line in. Tune It Out's wrong channels are only the
   owner's Hotel Mario clips: the take seeds the screens' dice (`stage.chance`) with one whose deal is those, and asserts
   it, and the game's pool is not changed. The scrubs are kept short, by a faster, wider hand rather than a cut (a cut
