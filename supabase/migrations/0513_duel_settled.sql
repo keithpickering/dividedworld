@@ -354,14 +354,15 @@ begin
   select settled, (t ->> 'act')::uuid, t ->> 'reason', (t ->> 'amount')::numeric::integer from jsonb_array_elements(coalesce(tallied, '[]')) t;
 
   -- The duels this window decides, now the ledger is written, and before masks_change and reveal_season, so each ban is of the season the window is in and is owed to its Boss. The sums are read in one pass over
-  -- this window's ledger rows; a side with none is at 0. The lower sum is banned, both on a tie. Each duel is a block of its own: one that fails (a card whose `duel` a reseed dropped gives play_ban no days)
+  -- this window's ledger rows; a side with none is at 0, and the duels are taken in play order whatever joins the sums. The lower sum is banned, both on a tie. Each duel is a block of its own: one that fails (a card whose `duel` a reseed dropped gives play_ban no days)
   -- writes no ban and no row and leaves the settlement and the other duels standing.
   for duel in
     with sums as materialized (select l.character, sum(l.amount) as amount from ledger l where l.settlement = settled group by l.character)
     select d.play, d.caster, d.target, d.duel as numbers, coalesce(x.amount, 0) as caster_amount, coalesce(y.amount, 0) as target_amount
-    from duel_plays(window_start, window_end) d
+    from duel_plays(window_start, window_end) with ordinality d(play, caster, target, duel, nth)
     left join sums x on x.character = d.caster
     left join sums y on y.character = d.target
+    order by d.nth
   loop
     begin
       duel_days := (duel.numbers ->> 'banDays')::numeric::integer;

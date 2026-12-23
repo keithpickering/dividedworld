@@ -256,6 +256,21 @@ begin
   perform pg_temp.expect(duel_of(pg_temp.id('Dsx Long A')) is null, 'a duel no window decided holds its side');
 end $$;
 
+-- ---- In play order, whatever plan joins the sums ----
+-- With only merge joins left, the planner sorts the duels by a side's id. The plays are made in the opposite order of both sides' ids, so an order taken from the join shows.
+do $$
+declare ids uuid[]; plays uuid[] := '{}'; made uuid[];
+begin
+  for i in 1..8 loop perform pg_temp.fresh('Dsx Order ' || i); end loop;
+  select array_agg(v order by v desc) into ids from dsx where k like 'Dsx Order %';
+  for i in 1..4 loop plays := plays || pg_temp.duel('dsx', ids[i], ids[i + 4], pg_temp.h(168), pg_temp.h(169), pg_temp.h(160) + i * interval '1 minute'); end loop;
+  set local enable_hashjoin = off; set local enable_nestloop = off; set local plan_cache_mode = force_custom_plan;
+  perform pg_temp.settle(168, 169, (select jsonb_agg(jsonb_build_object('player', c.owner, 'character', c.id, 'reason', 'reaction.received', 'amount', case when c.id = any (ids[1:4]) then 1 else 2 end)) from characters c where c.id = any (ids)));
+  set local enable_hashjoin = on; set local enable_nestloop = on; set local plan_cache_mode = auto;
+  select array_agg((a.payload ->> 'play_act')::uuid order by a.created_at) into made from acts a where a.kind = 'ban' and a.payload ->> 'play_act' = any (plays::text[]);
+  perform pg_temp.expect(made = plays, format('the duels were decided in the order %s, not as played, %s', made, plays));
+end $$;
+
 -- ---- A dropped duel, banDays written 3.0, a failing duel ----
 create function pg_temp.fail_one() returns trigger language plpgsql as $$
 begin
@@ -266,15 +281,15 @@ create trigger dsx_fail_one before insert on duel_results for each row execute f
 do $$
 declare w bigint; alerts_before bigint; owed_before bigint; refused text;
 begin
-  perform pg_temp.match('Dsx Fail', pg_temp.h(168), pg_temp.h(192));
-  perform pg_temp.match('Dsx Drop', pg_temp.h(168), pg_temp.h(192), 'dsxdrop');
-  perform pg_temp.match('Dsx Dot', pg_temp.h(168), pg_temp.h(192), 'dsxdot');
+  perform pg_temp.match('Dsx Fail', pg_temp.h(169), pg_temp.h(192));
+  perform pg_temp.match('Dsx Drop', pg_temp.h(169), pg_temp.h(192), 'dsxdrop');
+  perform pg_temp.match('Dsx Dot', pg_temp.h(169), pg_temp.h(192), 'dsxdot');
   update card_kinds set duel = null where key = 'dsxdrop';
   -- It is still found, so the settlement warns of it (0001-settlement.ts reads the warning) rather than passing over it.
-  perform pg_temp.expect(exists (select 1 from duel_plays(pg_temp.h(168), pg_temp.h(192)) d where d.play = pg_temp.id('Dsx Drop') and d.duel is null), 'a duel whose card lost its duel is passed over in silence');
+  perform pg_temp.expect(exists (select 1 from duel_plays(pg_temp.h(169), pg_temp.h(192)) d where d.play = pg_temp.id('Dsx Drop') and d.duel is null), 'a duel whose card lost its duel is passed over in silence');
   select count(*) into alerts_before from alerts where act in (select id from acts where kind = 'ban');
   select count(*) into owed_before from bans_owed;
-  w := pg_temp.settle(168, 192, jsonb_build_array(pg_temp.entry('Dsx Fail A', 1), pg_temp.entry('Dsx Fail B', 2), pg_temp.entry('Dsx Drop A', 1), pg_temp.entry('Dsx Drop B', 2),
+  w := pg_temp.settle(169, 192, jsonb_build_array(pg_temp.entry('Dsx Fail A', 1), pg_temp.entry('Dsx Fail B', 2), pg_temp.entry('Dsx Drop A', 1), pg_temp.entry('Dsx Drop B', 2),
     pg_temp.entry('Dsx Dot A', 1), pg_temp.entry('Dsx Dot B', 2)));
   perform pg_temp.expect(pg_temp.results('Dsx Dot') = 1 and pg_temp.bans('Dsx Dot') = 1, 'a duel beside a dropped one and a failing one was not decided');
   perform pg_temp.expect((select payload -> 'days' from acts where kind = 'ban' and payload ->> 'play_act' = pg_temp.id('Dsx Dot')::text) = '3'::jsonb, 'banDays 3.0 did not ban for 3 days');
@@ -336,7 +351,7 @@ begin
   )
   insert into duel_sides (play, "character", opens, closes) select p.id, p.character, now() - interval '900 days' + (row_number() over ()) * interval '1 hour', now() - interval '800 days' + (row_number() over ()) * interval '1 hour' from posts p;
   analyze duel_sides;
-  select replace(replace(p.prosrc, 'duel_plays.window_start', quote_literal(pg_temp.h(168)) || '::timestamptz'), 'duel_plays.window_end', quote_literal(pg_temp.h(192)) || '::timestamptz') into body
+  select replace(replace(p.prosrc, 'duel_plays.window_start', quote_literal(pg_temp.h(169)) || '::timestamptz'), 'duel_plays.window_end', quote_literal(pg_temp.h(192)) || '::timestamptz') into body
   from pg_proc p where p.oid = 'duel_plays(timestamptz,timestamptz)'::regprocedure;
   execute 'explain (format json) ' || body into plan;
   perform pg_temp.expect(plan::text like '%duel_sides_by_opens%' and plan::text not like '%"Seq Scan", %"duel_sides"%', format('duel_plays reads %s', plan));
