@@ -1,7 +1,7 @@
 /**
- * A rewound post with its picture, as a story for the owner's eye (docs/plans/2026-12-22-time-machine-moments-plan.md, Task 3): a Whoops! splat partly washed and a Feelin' Fab whose time has run out,
- * both back under a Time Machine as they stood at the edit it returns to. Open it at 1440 by 1120; `Phone` is at 390 by 844. It stands beside the instance's own cards because a washed splat is
- * saved in Whoops!'s own strokes, which the engine does not know.
+ * A rewound post with its picture, as a story for the owner's eye (docs/plans/2026-12-22-time-machine-moments-plan.md, Task 3): a Whoops! splat its author has washed since, an Autocorrect
+ * strip its author has peeled since and a Kick Me sign whose time has run out, all back under a Time Machine as they stood at the edit it returns to. `Before` is the same post with no Time
+ * Machine. Open it at 1440 by 1120; `Phone` is at 390 by 844. It stands beside the instance's own cards because a washed splat is saved in Whoops!'s own strokes, which the engine does not know.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
@@ -20,9 +20,9 @@ const BODY = [
   'That is all, and I will not be taking questions.',
 ].join('\n\n');
 
-/* Passes of the brush across part of a 988x330 body, a brush apart: enough that the splat is plainly washed, never gone. */
+/* Passes of the brush across part of a 988x330 body, a brush apart: enough that the splat is plainly washed, with some left to see. */
 const WHERE = brushOf(BRUSH_PX, { w: 988, h: 330 });
-const WASHED = Array.from({ length: 8 }, (_, i) => {
+const WASHED = Array.from({ length: 12 }, (_, i) => {
   const y = 0.1 + i * WHERE.width * WHERE.aspect * 0.7;
   return packStroke({ tool: 'wash', ...WHERE, points: [[0, y], [0.7, y]] });
 });
@@ -30,7 +30,7 @@ const WASHED = Array.from({ length: 8 }, (_, i) => {
 /** What the page shows once the world's plays are done. */
 let made: Promise<string> = Promise.resolve('');
 
-const world: World = (fake, instance) => {
+const worldOf = (rewinds: boolean): World => (fake, instance) => {
   const board = instance.boards.find((b) => !b.system)!.slug;
   const first = instance.classes[0]!.key;
   const owner = fake.seed.account('story-author', { seasoned: true });
@@ -47,18 +47,22 @@ const world: World = (fake, instance) => {
   made = (async () => {
     wait(1);
     const splat = fake.seed.card(hooligan, post, cardOf(instance.cards, 'whoops').key, { message: '', config: { color: '#ffd93d', seed: 303 } });
-    fake.seed.card(hooligan, post, cardOf(instance.cards, 'feelin-fab').key, { message: '', layer: 2, ends: new Date(fake.clock.now() + 10 * MINUTE).toISOString() });
+    const tape = fake.seed.card(hooligan, post, cardOf(instance.cards, 'autocorrect').key, { message: '', config: { phrase: 'That is all', replacement: 'This is war' } });
+    fake.seed.card(hooligan, post, cardOf(instance.cards, 'kick-me').key, { message: '', ends: new Date(fake.clock.now() + 10 * MINUTE).toISOString() });
     wait(1);
     fake.signInAs(owner);
-    const saved = await fake.saveEffect(splat, author, { strokes: WASHED });
-    if (!saved.ok) throw new Error(`the wash was refused: ${saved.error}`);
     wait(1);
     const point = await fake.edit(post, author, `${BODY}\n\nEdit: still not taking questions.`);
     if (!point.ok) throw new Error(`the edit was refused: ${point.error}`);
     const to = (await fake.history(post)).at(-1)!.id;
     wait(1);
-    await fake.edit(post, author, 'The words as they stand now, after the second edit.');
+    /* The author cleans up after the edit: what a rewind to it undoes for everyone to see. */
+    for (const [play, state] of [[splat, { strokes: WASHED }], [tape, { peeled: [0] }]] as const) {
+      const saved = await fake.saveEffect(play, author, state);
+      if (!saved.ok) throw new Error(`the cleaning was refused: ${saved.error}`);
+    }
     wait(20);
+    if (!rewinds) { fake.signInAs(reader); return thread.thread; }
     fake.signInAs(caster);
     const answer = await fake.playCard(timeMachine.key, hooligan, post, { to }, '', 'post');
     if (!answer.ok) throw new Error(`the play was refused: ${answer.error}`);
@@ -85,11 +89,12 @@ function Rewound() {
 const meta: Meta<typeof Rewound> = {
   title: 'Boards/34 Time Machine/Picture',
   component: Rewound,
-  parameters: { world, layout: 'fullscreen' },
+  parameters: { world: worldOf(true), layout: 'fullscreen' },
 };
 export default meta;
 
 type Story = StoryObj<typeof Rewound>;
 
+export const Before: Story = { parameters: { world: worldOf(false) } };
 export const WashedAndWornOff: Story = {};
 export const WashedAndWornOffPhone: Story = { globals: { viewport: { value: 'glassPhone390', isRotated: false } } };
