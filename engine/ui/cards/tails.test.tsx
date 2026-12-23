@@ -556,7 +556,7 @@ describe('History reads only where the post has a writing play', () => {
 });
 
 describe('a play still waiting for its words, with the write job stopped', () => {
-  const LATE = /^This card's words are late: the job that writes them has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u;
+  const LATE = /^This card's words are late: the job that writes them has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\.$/u;
 
   test('says its words are late beside the post\'s effect (`WriteLateNote`), outside it; with the job running, or the words written, it says nothing', async () => {
     const running = seeded();

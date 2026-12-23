@@ -9245,6 +9245,24 @@ describe('the staff board holds a thread for each decision and each handover (04
     expect((await fake.thread(move.thread))!.title).toBe('Rename board');
   });
 
+  test('a machine move\'s title names the card or the pack its slot sells, and "a slot" where there is none', async () => {
+    const card = { key: 'blot', name: 'Ink Blot' } as CardRules;
+    const stocked: Instance = {
+      ...instance, cards: [card], packs: [{ key: 'bag', name: 'Mystery Bag', pulls: [] }, { key: 'kit', contents: ['blot'] }],
+      machine: [{ item: { card: 'blot' }, availability: 'onSale', price: 100 }, { item: { pack: 'bag' }, availability: 'onSale', price: 300 }, { item: { pack: 'kit' }, availability: 'onSale', price: 300 }],
+      system: { ...testSystem, threadTitles: { flashSale: 'Flash sale: {slotName}!' } },
+    };
+    const fake = createFake({ instance: stocked });
+    fake.seed.staff('boss', 'The Boss', 'boss');
+    const slots = [...(await fake.machine()).map((s) => s.id), 'no such slot'];
+    const titles: string[] = [];
+    for (const slot of slots) {
+      const id = fake.seed.move('boss', { board: 'general', name: 'x', lasting: { kind: 'flashSale', params: { slot, hours: 24 } } });
+      titles.push((await fake.thread((await fake.act(id))!.thread))!.title);
+    }
+    expect(titles).toEqual(['Flash sale: Ink Blot!', 'Flash sale: Mystery Bag!', 'Flash sale: kit!', 'Flash sale: a slot!']);
+  });
+
   test('a bundle\'s later parts land in the first part\'s thread', async () => {
     const fake = createFake({ instance });
     fake.seed.staff('boss', 'The Boss', 'boss');

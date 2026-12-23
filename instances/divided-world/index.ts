@@ -36,6 +36,8 @@ const copy = deepFreeze({
   banlistThreadTitle: 'Season {season}: Banlist',
   poundThreadTitle: 'Season {season}: The Pound',
   banlistEntry: 'Banned: {character}, {days} days, {rule}. [url={post}]The post that did it.[/url]',
+  banlistDuelLost: 'Banned: {character}, {days} days, for losing {card} to {against}, {amount} Aura to {againstAmount}. [url={post}]The post it was played on.[/url]',
+  banlistDuelTied: 'Banned: {character}, {days} days, for tying {card} with {against} at {amount} Aura. [url={post}]The post it was played on.[/url]',
 });
 
 /** A 2003 member rank from the settled season standing. The names are the owner's placeholders, and the thresholds are the owner's to set. */
