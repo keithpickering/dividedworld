@@ -161,7 +161,7 @@ export interface MoveKind {
   /**
    * The move as one short plain sentence for a staff member's moderation log and for the admin queue: "Renamed General to Pointless
    * Toast Palace" once it has landed, "Rename General to Pointless Toast Palace" while it waits (`plan`). `was` is the name the board
-   * had before the move, when the screen knows it; for a move that names a Boss, it is that Boss's name, when the screen knows it.
+   * had before the move, when the screen knows it; for a move that names a Boss, it is that Boss's name, when the screen knows it. A machine move's slot is named by `names`.
    */
   readonly parts: (params: Readonly<Record<string, unknown>>, was: string | null, tense: 'done' | 'plan', names?: MoveNames) => MoveParts;
 }
@@ -182,7 +182,15 @@ export interface MoveNames {
   readonly sourceId?: string;
   /** A trophy's name, for a move that gives one (params hold only its key). */
   readonly trophy?: string;
+  /** What a machine move's slot sells, by name (params hold only the slot's id). */
+  readonly slot?: string;
+  /** The slot's price as the move landed, before and after it, in hundredths of an orb; said only when both are given. */
+  readonly slotWas?: number;
+  readonly slotPrice?: number;
 }
+
+/** A price in hundredths of an orb as it is said, in orbs. */
+export const orbs = (hundredths: number): string => (hundredths / 100).toFixed(2);
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -334,7 +342,7 @@ export const PULL_SLOT: MoveKind = {
   plain: 'the pulling of {slotName} from the machine',
   derived: ['slotName'],
   template: (_p, role) => `${role} pulled a card from the machine. It cannot be bought there until this ends; it can still come out of a pack.`,
-  parts: (p, was, tense) => [tense === 'plan' ? 'Pull ' : 'Pulled ', was ?? 'a slot', ' from the machine'],
+  parts: (_p, _was, tense, names) => [tense === 'plan' ? 'Pull ' : 'Pulled ', names?.slot ?? 'a slot', ' from the machine'],
 };
 
 /**
@@ -364,7 +372,10 @@ export const REPRICE_SLOT: MoveKind = {
   plain: 'the repricing of {slotName} at the machine',
   derived: ['slotName'],
   template: (p, role) => `${role} marked a price at the machine ${num(p['percent']) > 100 ? 'up' : 'down'} to ${num(p['percent'])}% of what it was.`,
-  parts: (p, was, tense) => [tense === 'plan' ? 'Reprice ' : 'Repriced ', was ?? 'a slot', ` to ${num(p['percent'])}% of its price`],
+  parts: (p, _was, tense, names) => [
+    tense === 'plan' ? 'Reprice ' : 'Repriced ', names?.slot ?? 'a slot', ` to ${num(p['percent'])}% of its price`,
+    ...(names?.slotWas !== undefined && names.slotPrice !== undefined ? [`, from ${orbs(names.slotWas)} to ${orbs(names.slotPrice)} orbs`] : []),
+  ],
 };
 
 /** The Boss opens a hidden slot for a window of hours, then it is hidden again. A favor: it carries no demand, and its expiry is its window. */
@@ -390,7 +401,11 @@ export const FLASH_SALE: MoveKind = {
   plain: 'a flash sale on {slotName} at the machine',
   derived: ['slotName'],
   template: (p, role) => `${role} opened a flash sale at the machine on a slot that was hidden. It is on sale for ${num(p['hours'])} hours, then hidden again.`,
-  parts: (p, was, tense) => [tense === 'plan' ? 'Open a flash sale on ' : 'Opened a flash sale on ', was ?? 'a slot', ` for ${num(p['hours'])} hours`],
+  parts: (p, _was, tense, names) => [
+    tense === 'plan' ? 'Open a flash sale on ' : 'Opened a flash sale on ', names?.slot ?? 'a slot',
+    ...(names?.slotWas !== undefined && names.slotPrice !== undefined ? [` at ${orbs(names.slotPrice)} orbs`] : []),
+    ` for ${num(p['hours'])} hours`,
+  ],
 };
 
 /**

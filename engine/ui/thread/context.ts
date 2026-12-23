@@ -50,6 +50,8 @@ export interface ThreadContext {
   readonly moves?: ReadonlyMap<Id, MoveNow>;
   /** The boards' names, which a move's sentence names its boards by. Absent outside the thread screen. */
   readonly boardNames?: readonly BoardName[];
+  /** The debuted staff's public names (`staffNames`), which a nomination's sentence names its nominee by: undefined until read, and read only where the page holds a `nameSuccessor`. */
+  readonly staffNames?: readonly { readonly staff: string; readonly name: string }[];
   /** A character's name as the thread knows it, for a card tag's caster: "A character" where it could not be read, The System's for none. */
   readonly nameOf: (character: Id | null) => string;
   /** Whether a character is the stand-in a card's veil shows for a withheld author (office `anonymous`), as the thread knows it: false for none or one it could not read. An instance's effect reads it to tell a post still drawn under the stand-in from one that has its true character back. */

@@ -33,7 +33,7 @@ import { MEETING_DEMAND_KINDS, demandKind, demandProblems } from './demands.ts';
 import { PROFILE_MOST, type Memory } from './memory.ts';
 import { FEELING_MOST, ITEM_MOST, REASON_MOST, type WordAnswer, diaryLines, looseEndLines, stanceLine, type DiaryDay, type LooseEndFacts, type SeeOptions } from './recap.ts';
 import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/predicates.ts';
-import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
+import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, orbs, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
 import { BEAT_WHY, BUNDLE_WORDS, DUE_WHY, RECAP_MOST, announceRepair, beatsText, dependencyOrder, fillBundle, leadInText, ownRoles, plotText, pushOf, type AftermathFile, type PlannedAnnouncement, type PlannedBundle, type PlannedPart, type PlotRead, type ShownBeat } from './beats.ts';
 import type { PhaseAt } from './phases.ts';
 import { cutAtWord, repair, type Repaired, type Rule, type Trim } from './validate.ts';
@@ -891,7 +891,6 @@ export interface ReferenceIds {
 /** How many of each id the meeting hands the model: the lists are bounded here, whatever the instance holds. */
 export const REFERENCE_MOST = { boards: 50, threads: 25, characters: 80, machine: 60, trophies: 40 } as const;
 
-const orbs = (hundredths: number): string => (hundredths / 100).toFixed(2);
 const AVAILABILITY_WORDS = { onSale: 'on sale', soldOut: 'sold out', hidden: 'hidden' } as const;
 
 const oneLine = (s: string, n: number): string => s.replace(/\s+/g, ' ').trim().slice(0, n);
