@@ -5,7 +5,7 @@
  * tools/hype/stage.mjs's `openStage`: the stage drawn, the toasts and the preview server's address taken out of frame, the posts' pictures loaded.
  *
  * The page's own helpers are the stage's `window.__kbDeck` (the fake backend, the seats, the snapshot's ids). This adds `window.__deckTake`, the parts a
- * take plays with: `play` lands a card live, as the seat (a `FILM_CAST` key or `author:<name>`, `__kbDeck.seatOf`) it names through the backend's own play path or, given an id, as a real play was written (so its
+ * take plays with: `play` lands a card live, as the seat (a `DECK_CAST` key or `author:<name>`, `__kbDeck.seatOf`) it names through the backend's own play path or, given an id, as a real play was written (so its
  * landing draws and its sting sounds), `replay` lands a play of the snapshot again, and `postOf` finds a post by its number in a thread.
  */
 import { mkdirSync } from 'node:fs';
@@ -50,7 +50,7 @@ export const PARTS = `(() => {
     /**
      * A card landed live, so the page's landing draws and its sting sounds. Returns the play's id.
      *
-     * Without \`id\`: on post \`seq\` of \`thread\` (an index of the world's threads, 0 by default) by the seat \`seat\` (a FILM_CAST key or \`author:<name>\`), through the backend's own
+     * Without \`id\`: on post \`seq\` of \`thread\` (an index of the world's threads, 0 by default) by the seat \`seat\` (a DECK_CAST key or \`author:<name>\`), through the backend's own
      * play: the session is the seat's player's while the call is made, and the page's own player's again at once (\`__kbDeck.signBack\`). The seat's hand is given one of the card and a wallet
      * that covers the play, since a take is not about the economy. Throws with the server's words when the play is refused.
      *
