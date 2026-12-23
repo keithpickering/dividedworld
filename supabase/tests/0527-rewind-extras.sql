@@ -1,5 +1,5 @@
--- The models read what the board shows (supabase/migrations/0520_rewind_extras.sql; docs/plans/2026-12-22-time-machine-moments-plan.md, Task 7).
--- The acceptance file (0520-rewind-extras.acceptance.sql) holds the Spec's answers. This file holds what it does not: a sprung back beside a picture, a writing play's words for a hidden version, the masks of a veil in force,
+-- The models read what the board shows (supabase/migrations/0527_rewind_extras.sql; docs/plans/2026-12-22-time-machine-moments-plan.md, Task 7).
+-- The acceptance file (0527-rewind-extras.acceptance.sql) holds the Spec's answers. This file holds what it does not: a sprung back beside a picture, a writing play's words for a hidden version, the masks of a veil in force,
 -- what a wall's and a drive's items carry, a layer with nothing kept, and the size and reads of a busy wall's answer. The cards are this file's own (rx...).
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$

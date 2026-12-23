@@ -337,11 +337,11 @@ PR: 7, after 4
 
 **Files:**
 
-- `supabase/migrations/0520_rewind_extras.sql` (new): `extras_ids`, copied whole from its latest definition, with the
+- `supabase/migrations/0527_rewind_extras.sql` (new): `extras_ids`, copied whole from its latest definition, with the
   `play` rows of a post under a live rewind that has a picture taken from it.
 - `engine/system/extras.ts`: only if a play's line needs its state read differently; the shape is unchanged.
 
-Boundary: supabase/migrations/0520_rewind_extras.sql
+Boundary: supabase/migrations/0527_rewind_extras.sql
 
 Spec:
 
@@ -355,7 +355,7 @@ Spec:
 - `rewoundTo`, `body`, `poll` and `reactions` are as before. A post with no live rewind, and one whose rewind has no
   picture, answer as before, byte for byte.
 
-Acceptance: supabase/tests/0520-rewind-extras.acceptance.sql
+Acceptance: supabase/tests/0527-rewind-extras.acceptance.sql
 
 ## Review focus
 
