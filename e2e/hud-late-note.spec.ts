@@ -6,6 +6,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import type { E2eWindow } from './glass-screens.ts';
+import { signInUnseasonedOnBoard } from './onboarding.ts';
 
 test.use({ reducedMotion: 'reduce', bypassCSP: true });
 
@@ -24,20 +25,21 @@ const SIZES = [
   { width: 320, height: 640, text: '200' },
 ] as const;
 
+/** A settlement job that stopped days ago, seeded as the app makes its fake, before the boot reads it. */
+const seedLate = (page: Page) => page.addInitScript(() => {
+  let held: E2eWindow['__kbFake'] | undefined;
+  Object.defineProperty(globalThis, '__kbFake', {
+    configurable: true,
+    get: () => held,
+    set: (fake: E2eWindow['__kbFake']) => {
+      held = fake;
+      fake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+    },
+  });
+});
+
 async function open(page: Page, size: (typeof SIZES)[number], late: boolean): Promise<void> {
-  await page.addInitScript(([stopped, text]) => {
-    let held: E2eWindow['__kbFake'] | undefined;
-    Object.defineProperty(globalThis, '__kbFake', {
-      configurable: true,
-      get: () => held,
-      set: (fake: E2eWindow['__kbFake']) => {
-        held = fake;
-        if (stopped) fake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
-      },
-    });
-    /* Before the boot, so the app's own reading of the text size is the one drawn. */
-    new MutationObserver((_, o) => { if (document.documentElement) { document.documentElement.setAttribute('data-kb-text-size', text as string); o.disconnect(); } }).observe(document, { childList: true });
-  }, [late, size.text] as const);
+  if (late) await seedLate(page);
   await page.setViewportSize({ width: size.width, height: size.height });
   await page.goto('/b/general');
   await expect(page.locator('.kb-hud-hand')).toBeVisible();
@@ -127,3 +129,16 @@ for (const size of [SIZES[1], SIZES[3], SIZES[6]] as const) {
     expect(await cards(late)).toEqual(before);
   });
 }
+
+test('390px at 200% text: a tip on the phone, which covers the page, stands where it does with settlement running', async ({ page, context }) => {
+  const top = async (p: Page, late: boolean) => {
+    await p.setViewportSize({ width: 390, height: 844 });
+    if (late) await seedLate(p);
+    await signInUnseasonedOnBoard(p);
+    await p.evaluate(() => document.documentElement.setAttribute('data-kb-text-size', '200'));
+    await expect(p.locator('.kb-hud-late')).toHaveCount(late ? 1 : 0);
+    await settle(p);
+    return p.locator('.kb-tips-panel').evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  };
+  expect(await top(await context.newPage(), true)).toBe(await top(page, false));
+});

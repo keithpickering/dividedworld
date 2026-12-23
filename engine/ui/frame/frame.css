@@ -737,12 +737,15 @@ html[data-kb-float='sheet'] .kb-frame {
  * tab stop while it does (Hud.tsx). (`.kb-hud` in front, to win over the note's own rules in report.css.)
  */
 .kb-hud .kb-hud-late {
-  display: block;
+  /* The words are one column as wide as the bar's own, centered as the bar is. */
+  display: grid;
+  grid-template-columns: minmax(0, calc(1440px - var(--kb-hud-pad-left) - var(--kb-hud-pad-right)));
+  justify-content: center;
   max-height: max(calc(3lh + var(--tab-h)), calc((100dvh * 2 / 3 - var(--kb-hud-bar-measured, 0px)) / var(--kb-board-scale, 1) + var(--tab-h)));
   overflow-y: auto;
   color-scheme: dark;
   margin-bottom: calc(-1 * var(--tab-h));
-  padding: var(--kb-glass-space-2xs) max(var(--kb-hud-pad-right), calc((100% - 1440px) / 2 + var(--kb-hud-pad-right))) var(--kb-glass-space-2xs) max(var(--kb-hud-pad-left), calc((100% - 1440px) / 2 + var(--kb-hud-pad-left)));
+  padding: var(--kb-glass-space-2xs) var(--kb-hud-pad-right) var(--kb-glass-space-2xs) var(--kb-hud-pad-left);
   border-bottom: var(--tab-h) solid var(--kb-glass-field);
   line-height: var(--kb-glass-leading-snug);
   pointer-events: auto;
@@ -756,6 +759,7 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud .kb-hud-late {
+  grid-template-columns: minmax(0, calc(1440px - 2 * var(--kb-glass-space-m)));
   padding-inline: var(--kb-glass-space-m);
 }
 
