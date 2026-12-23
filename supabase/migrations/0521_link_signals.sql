@@ -1,5 +1,5 @@
 -- The network and vote-feeding signals, the admin's reads and closes, and the alert
--- (docs/plans/2026-12-18-one-account-design.md, sections 5, 8, 9 and 10; plan Task 2). It builds on 0504's link_flags, link_flag_closes and known_links.
+-- (docs/plans/2026-12-18-one-account-design.md, sections 5, 8, 9 and 10; plan Task 2). It builds on 0520's link_flags, link_flag_closes and known_links.
 --
 -- Two signals say that two accounts may be one person, both only for an admin to read, never a ruling:
 --  - 'network': the account function notes each sign-in's network (an HMAC of its IP, made with a secret there; this only compares keys), one row in
@@ -16,7 +16,7 @@
 -- `sent` or `refused` attempt has closed (a `failed` attempt is tried again, so it is still waiting). A burst of flags in one statement, or across two
 -- settlement runs while the first alert is unsent, is one email an admin. Its facts are {}: the mail says there is something to look at, never what.
 --
--- A second person's way through the door (#2007; 0504's address_allowances): on a door flag (which may name a login that has not opened its account yet, #2014), an admin types the exact address the newcomer replied
+-- A second person's way through the door (#2007; 0520's address_allowances): on a door flag (which may name a login that has not opened its account yet, #2014), an admin types the exact address the newcomer replied
 -- from (allow_door_address). It must fold into the flag's account's key and be no login's address yet; it is recorded, and the flag is closed as
 -- 'known'. admin_links lists the allowances not yet used, and remove_address_allowance takes one back. open_account, replaced here whole from
 -- 0341_conduct_mail.sql, writes the allowance's use when the new account's login has an allowed address, and records the pair as a known link once both accounts are open: when the
@@ -301,7 +301,7 @@ revoke execute on function note_network(uuid, text), flag_vote_feeding(timestamp
 grant execute on function note_network(uuid, text), flag_vote_feeding(timestamptz) to service_role;
 grant execute on function admin_links(), admin_address_set(), close_link_flag(bigint, text), remove_known_link(uuid, uuid), allow_door_address(bigint, text), remove_address_allowance(bigint) to authenticated;
 
--- settings_held (a trigger function, no grants), copied whole from 0490_outbox_kick.sql (its latest) with the `door` and `linkSignals` cases added.
+-- settings_held (a trigger function, no grants), copied whole from 0515_pound_setting.sql (its latest, taken from a replayed database) with the `door` and `linkSignals` cases added.
 create or replace function public.settings_held()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -419,6 +419,12 @@ begin
         and not exists (select 1 from jsonb_object_keys(v) k where k <> all (array['offerHours', 'openMost', 'linesMost', 'copiesMost']))
         and setting_whole(v -> 'offerHours', 1, 720) and setting_whole(v -> 'openMost', 1, 50) and setting_whole(v -> 'linesMost', 1, 20) and setting_whole(v -> 'copiesMost', 1, 500), false)
       then 'an object giving offerHours (how long an offer stays open, a whole number of hours from 1 to 720), openMost (the most offers one account holds open, 1 to 50), linesMost (the most lines on a side, 1 to 20) and copiesMost (the most copies on a side, 1 to 500), and no other field' end
+    -- The Pound (0515): letterPrice, fileHours, staleHours, lettersMost and rulingsPerDay, each a whole number in its bound, and no other field (engine/rules/instance.ts poundRule says the same).
+    when 'pound' then case when not coalesce(jsonb_typeof(v) = 'object'
+        and not exists (select 1 from jsonb_object_keys(v) k where k <> all (array['letterPrice', 'fileHours', 'staleHours', 'lettersMost', 'rulingsPerDay']))
+        and setting_whole(v -> 'letterPrice', 1, 10000) and setting_whole(v -> 'fileHours', 1, 720) and setting_whole(v -> 'staleHours', 1, 720)
+        and setting_whole(v -> 'lettersMost', 2, 20) and setting_whole(v -> 'rulingsPerDay', 0, 1000), false)
+      then 'an object giving letterPrice (what a letter costs, in hundredths, a whole number from 1 to 10000), fileHours (how long a file takes letters, 1 to 720), staleHours (how long a closed file waits for its ruling, 1 to 720), lettersMost (the most letters a file holds, 2 to 20) and rulingsPerDay (the most rulings in a day, 0 to 1000), and no other field' end
     -- Job health (0450): some of the scheduled jobs, each a grace of whole minutes from 1 to 1440; a job left out keeps its default.
     when 'jobGraceMinutes' then case when not coalesce(jsonb_typeof(v) = 'object'
         and not exists (select 1 from jsonb_each(v) e where e.key <> all (array['kayfabb-settle', 'kayfabb-meet', 'kayfabb-chatter', 'kayfabb-staff', 'kayfabb-write', 'kayfabb-mail', 'kayfabb-conceal', 'kayfabb-system-tick', 'kayfabb-search-rebuild', 'kayfabb-trade-expiry', 'kayfabb-view-counts', 'kayfabb-outbox']) or not setting_whole(e.value, 1, 1440)), false)

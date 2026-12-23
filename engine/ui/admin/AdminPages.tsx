@@ -3,7 +3,7 @@
  * tabs under a page's lead (`Tabs as="nav"`), Moves (the queue), Reports, The machine, Trophies, Jobs and Trades, the current one marked `aria-current="page"`. While any scheduled job is stopped, a plain line over the tabs says which and since when, linking to Jobs
  * (the job health design, section 3). While the instance has no admin address (Settings.conduct.adminAddress), a second plain line says so, since moderation
  * mail and the door's variant-address email both wait on someone being reachable by reply; the client holds no settings rows, so the strip learns it from the
- * dedicated one-boolean read `admin_address_set` (0505), once per page, and a read that fails or is refused shows nothing. The Admin tab of the menu
+ * dedicated one-boolean read `admin_address_set` (0521), once per page, and a read that fails or is refused shows nothing. The Admin tab of the menu
  * still opens the queue; a later admin page adds a tab here. Plain, out-of-character text like the pages around it; the strip stands in a calm of its own, as the lead above it does, so its words are legible on the smoke at a phone.
  */
 import { useEffect, useState } from 'react';
