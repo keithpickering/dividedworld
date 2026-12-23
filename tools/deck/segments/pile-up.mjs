@@ -58,10 +58,12 @@ export const posts = [];
 /**
  * The scrubbing hand. `energies` are [share of the scrub's expected length, energy of tools/hype/pointer.mjs's `buzz`], past 1 for a wider and
  * faster stroke than its desperate one: it warms up, works hardest, then tires. `tempo` runs the hand's own clock slower, so the wide stroke is not
- * also a blur. A splat is worked in rows `rowPx` apart, at `row` px a second, until less than `tail` of its paint is left; `stroke` is how many seconds
- * the button is held before the hand lifts (the card judges a layer clean when a stroke ends).
+ * also a blur. A splat is worked in rows `rowPx` apart, at `row` px a second, until less than `tail` of its paint is left; then the hand goes where the
+ * flecks are thickest (the most paint in a `cell`-px square), and presses there when it lifts, for rows swept over a wall that is mostly clean pass the
+ * last flecks at full speed: they lie along the splat's edges and between the rows. `stroke` is how many seconds the button is held before the hand lifts
+ * (the card judges a layer clean when a stroke ends).
  */
-export const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4], [0.8, 1.95]], tempo: 0.764, row: 900, rowPx: 100, tail: 0.01, stroke: 3.25 };
+export const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4], [0.8, 1.95]], tempo: 0.764, row: 900, rowPx: 100, tail: 0.2, cell: 90, stroke: 3.25 };
 /**
  * A wall is marks, not a sheet: a hand goes back along them as they were sprayed (`path`, the take's tag's scribbles, then its M's strokes), `row` px a
  * second, wide enough to take a mark's width as it goes, and holds the button longer; what is left after that it goes after speck by speck.
@@ -223,6 +225,14 @@ export const READINGS = `(() => {
     paint: (sel) => painted(sel).length,
     /** A point to press on, picked by \`r\` (0 to 1): solid paint where there is any, for a press on a thinned edge starts no stroke. */
     any(sel, r) { const solid = painted(sel, 250); const all = solid.length > 0 ? solid : painted(sel); const q = all[Math.floor(r * all.length)]; return q ? { x: q[0], y: q[1] } : null; },
+    /** The middle of the paint in the \`cell\`-px square that holds the most of it: where a patch of flecks is thickest. */
+    densest(sel, cell) {
+      const cells = new Map();
+      for (const [px, py] of painted(sel)) { const k = Math.floor(px / cell) + ',' + Math.floor(py / cell); const c = cells.get(k) ?? { n: 0, x: 0, y: 0 }; c.n++; c.x += px; c.y += py; cells.set(k, c); }
+      let best = null;
+      for (const c of cells.values()) if (!best || c.n > best.n) best = c;
+      return best ? { x: best.x / best.n, y: best.y / best.n } : null;
+    },
     nearest(sel, x, y, skip = 0) {
       const all = painted(sel).filter(([px, py]) => Math.hypot(px - x, py - y) >= skip);
       let best = null, d = Infinity;
@@ -320,6 +330,7 @@ export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, ro
   const F = deck.fps;
   const ev = (expr) => cam.evaluate(expr);
   const at = (x, y, skip = 0) => ev(`window.__pileUp.nearest(${JSON.stringify(sel)}, ${x}, ${y}, ${skip})`);
+  const thickest = () => ev(`window.__pileUp.densest(${JSON.stringify(sel)}, ${SC.cell})`);
   let box = await ev(`window.__pileUp.box(${JSON.stringify(sel)})`);
   const full = await ev(`window.__pileUp.paint(${JSON.stringify(sel)})`);
   let p = from;
@@ -344,7 +355,7 @@ export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, ro
       along += SC.row / F;
       hand.seek(pointAlong(SC.path, along));
     } else if (i % 6 === 0) {
-      const next = (await at(p.x, p.y, 40)) ?? (await at(p.x, p.y));
+      const next = SC.cell && byRows ? await thickest() : (await at(p.x, p.y, 40)) ?? (await at(p.x, p.y));
       if (next) hand.seek(next);
     }
     p = hand.step(SC.tempo / F);
@@ -366,7 +377,8 @@ export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, ro
       if (done) break;
       /* The rows are drawn over what is still painted. */
       if (byRows) { box = (await ev(`window.__pileUp.box(${JSON.stringify(sel)})`)) ?? box; rows = Math.max(1, Math.ceil(box.h / SC.rowPx)); }
-      const again = await ev(`window.__pileUp.any(${JSON.stringify(sel)}, ${rnd()})`);
+      const thick = SC.cell && byRows && left <= full * SC.tail ? await thickest() : null;
+      const again = thick ? await at(thick.x, thick.y) : await ev(`window.__pileUp.any(${JSON.stringify(sel)}, ${rnd()})`);
       if (again) {
         await reach(again, 0.35, p); p = again; await cam.press();
         /* A new hand where the pointer now is: the old one would carry on from where it was, and the held pointer would jump. */
