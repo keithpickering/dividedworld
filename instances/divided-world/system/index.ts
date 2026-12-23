@@ -14,6 +14,7 @@
  */
 import type { SystemContent } from '../../../engine/rules/types.ts';
 import { deepFreeze } from '../../../engine/rules/instance.ts';
+import { agency } from './agency.ts';
 import { fangame } from './personas/fangame.ts';
 import { ontopic } from './personas/ontopic.ts';
 import { qualityControl } from './personas/quality-control.ts';
@@ -41,10 +42,12 @@ export const system: SystemContent = Object.freeze({
   rosterStockHeading: 'The roster, as of the last settlement.',
   firstStaff: Object.freeze([ontopic.key, qualityControl.key]),
   firstMembers: Object.freeze([coolguy.key]),
+  // The staff character that rules on the letters for a character given up (the Pound): no office, one duty, outside the roster.
+  agency,
   // The Boss's own duties stay the season's Boss's; a visit's filing, a report's verdict and a patrol's finding are the Mod on the board's beat, and an appeal is
   // the Mod that filed (the Mod Bots plan, Task 7). A quiz visit's question is written by the visit's own Mod (the written quiz plan, Task 2): `filer`, the bot that
   // filed the act in question, whoever is on the board's beat now.
-  duties: Object.freeze({ meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'filer', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'filer', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' } as const),
+  duties: Object.freeze({ meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'filer', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'filer', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss', adoption: 'agency' } as const),
   stockLines,
   feeds,
   realWorld,

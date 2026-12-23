@@ -6,7 +6,7 @@
  *
  * The address dresses the stage: `look=<theme key>` is the forum's theme as the player's own preference (`default` when absent), and `mode=light|dark`
  * its mode (for `house`, which holds both); `as=<a FILM_CAST key>` is the seat: that seat's player is signed in and its character is the one the HUD plays
- * (no seat: a reader who holds no character; `seatAs` changes it in place); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded) and `view=end` the end card's
+ * (no seat: a reader who holds no character; `seatAs` changes it in place); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded), or a thread a take wrote on the fake (by its id), and `view=end` the end card's
  * ground (a screen of its own: the glass's air, moving, with the title lockup reading "Divided World" and its fact strip "dw.gripe", and no other words); `world=snapshot` reads `world.json`, and the sample (`world.sample.json`) is read otherwise, and always when `world.json` is absent.
  * The root says which it read in `data-deck-world` (`sample` or `snapshot`).
  *
@@ -59,6 +59,13 @@ interface Deck extends DeckWorld {
   readonly label: (cardKey: string) => void;
   /** Turns the label to going out; it is taken away once its out has played. */
   readonly unlabel: () => void;
+  /** The Front Door's own pictures of its cast, by name (front-door.ts), for a take that writes a post as one of them. */
+  readonly faces: Readonly<Record<string, { readonly square?: string; readonly portrait?: string }>>;
+  /**
+   * Makes another player, holding one character named `name` (in the Front Door's picture of that name where it has one, `faces`), and seats it under `key`,
+   * so `seatAs(key)` signs it in as it does a `FILM_CAST` seat: for a take whose players outnumber the film's cast. A key that is a seat already is refused.
+   */
+  readonly addSeat: (key: string, name: string) => { readonly account: string; readonly character: string };
 }
 declare global { interface Window { __kbDeck?: Deck } }
 
@@ -171,14 +178,29 @@ function Staged() {
       /* Each call is a fresh label (its own `take`), so its in plays from the start and its foot is read from the HUD as it is now. */
       label: (card) => { setLabeled((l) => ({ card, phase: 'in', take: (l?.take ?? 0) + 1 })); },
       unlabel: () => { setLabeled((l) => (l === null ? l : { ...l, phase: 'out' })); },
+      faces: Object.fromEntries(ui.frontDoor.cast.map((c) => [c.name, { square: c.avatarSquare, portrait: c.avatarPortrait }])),
+      addSeat: (key, name) => {
+        const seats = made!.seats as Record<string, { account: string; character: string }>;
+        if (seats[key] !== undefined) throw new Error(`the deck has a seat "${key}" already`);
+        const fake = api as Fake;
+        const account = fake.seed.account(`deck-seat-${key}`, { seasoned: true });
+        /* Its class is never revealed, as a snapshot character's is not (deck-world.ts). */
+        const character = fake.seed.character(account, name, 'jabroni', { at: fake.clock.now() - 29 * 24 * 3_600_000 });
+        const face = ui.frontDoor.cast.find((c) => c.name === name);
+        if (face) fake.seed.avatar(character, { square: face.avatarSquare, portrait: face.avatarPortrait });
+        seats[key] = { account, character };
+        return seats[key];
+      },
     };
     window.__kbDeck = deck;
     return () => { delete window.__kbDeck; };
-  }, [api, instance, ready]);
+  }, [api, instance, ui, ready]);
 
   if (!made) return <div data-deck-world={READ}><Frame><div aria-busy="true" /></Frame></div>;
   const [view, of = ''] = shown.view.split(':');
-  const thread = made.threads[Number.isInteger(Number(of)) && of !== '' ? Number(of) : made.threads.indexOf(of)] ?? made.threads[0]!;
+  /* A thread by its index or its id as seeded; else one a take wrote on the fake, by its id; else the first. */
+  const index = Number.isInteger(Number(of)) && of !== '' ? Number(of) : made.threads.indexOf(of);
+  const thread = made.threads[index] ?? (index === -1 && of !== '' ? of : made.threads[0]!);
   return (
     <div data-deck-world={READ} style={{ display: 'contents' }}>
       <HazeLoop />

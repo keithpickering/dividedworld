@@ -15,6 +15,7 @@ import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts'
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
 import { MOVE_KINDS } from '../system/moves.ts';
 import { DUTIES } from '../system/duties.ts';
+import { ADOPTION_LINE_MOST } from '../system/adoption.ts';
 import { CONCESSION_MOST } from '../system/quiz.ts';
 import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
@@ -340,6 +341,20 @@ function conductRule(v: unknown): string | null {
   return null;
 }
 
+/** The Pound's settings (`Settings.pound`), each a whole number in its bounds. Mirrors the `pound` branch of `settings_held`. */
+const POUND_BOUNDS = { letterPrice: [1, 10000], fileHours: [1, 720], staleHours: [1, 720], lettersMost: [2, 20], rulingsPerDay: [0, 1000] } as const;
+function poundRule(v: unknown): string | null {
+  const shape = 'an object giving letterPrice (what a letter costs, in hundredths, 1 to 10000), fileHours (how long a file takes letters, 1 to 720), staleHours (how long a closed file waits for its ruling before it refunds, 1 to 720), lettersMost (the most letters a file holds, 2 to 20) and rulingsPerDay (the most rulings in a day, 0 to 1000), each a whole number';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  const extra = strayAt(v as Record<string, unknown>, 'pound');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const [k, [least, most]] of Object.entries(POUND_BOUNDS)) {
+    const n = (v as Record<string, unknown>)[k];
+    if (!isWhole(n, least) || n > most) return `${shape}; "${k}" is not`;
+  }
+  return null;
+}
+
 /**
  * The cosmetics' settings (`Settings.cosmetics`): exactly the fields of CosmeticsSettings, each held as its own words say. Every
  * weight is a positive whole number, and only an event's `none` may be 0.
@@ -423,6 +438,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   staffRequests: STAFF_REQUESTS_KEYS,
   conduct: CONDUCT_KEYS,
   trading: Object.keys(TRADING_BOUNDS),
+  pound: Object.keys(POUND_BOUNDS),
   cosmetics: ['gear', 'trophies', 'events'],
   'cosmetics.gear': ['wornMost', 'reach'],
   'cosmetics.trophies': ['shownMost'],
@@ -574,6 +590,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   recap: recapRule,
   cosmetics: cosmeticsRule,
   trading: tradingRule,
+  pound: poundRule,
 };
 
 /**
@@ -1678,6 +1695,31 @@ function checkStockLines(set: StockLines | undefined, who: string | null): strin
   return out;
 }
 
+/** An agency's key: lower-case words joined by hyphens. */
+const AGENCY_KEY = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/** Problems with `system.agency`, which may be left out: a staff character outside the roster, with a key no one else has, a name and tagline as a persona of the developer's shape, and a prompt. */
+function agencyProblems(agency: SystemContent['agency'], rosterKeys: ReadonlySet<string>): string[] {
+  if (agency === undefined) return [];
+  if (!isPlain(agency)) return ['system.agency is not an object of key, name, tagline and selfPrompt'];
+  const out = personaShapeProblems(agency, 'the agency');
+  const key: unknown = agency.key;
+  if (typeof key !== 'string' || !AGENCY_KEY.test(key)) out.push('the agency\'s key is not lower-case words joined by hyphens');
+  else if (rosterKeys.has(key) || key === DEVELOPER_STAFF_KEY || key === ANONYMOUS_STAFF_KEY) out.push(`the agency's key "${key}" is taken: it is a roster key or one the engine reserves`);
+  if (typeof agency.selfPrompt !== 'string' || agency.selfPrompt.trim() === '') out.push('the agency has no selfPrompt');
+  return out;
+}
+
+/** Problems with `system.adoptionLines`, which may be left out: where given, both lines, each on one line of 1 to ADOPTION_LINE_MOST characters. */
+function adoptionLineProblems(lines: SystemContent['adoptionLines']): string[] {
+  if (lines === undefined) return [];
+  if (!isPlain(lines)) return ['system.adoptionLines is not an object of a placed line and a nobody line'];
+  return (['placed', 'nobody'] as const).filter((which) => {
+    const line: unknown = lines[which];
+    return typeof line !== 'string' || line.trim() === '' || line.length > ADOPTION_LINE_MOST || /[\n\v\f\r\u0085\u2028\u2029]/.test(line);
+  }).map((which) => `system.adoptionLines.${which} is not one line of 1 to ${ADOPTION_LINE_MOST} characters`);
+}
+
 function systemProblems(instance: Instance): string[] {
   const sys: SystemContent | undefined = instance.system;
   if (typeof sys !== 'object' || sys === null) return ['the instance has no system content (system)'];
@@ -1789,9 +1831,14 @@ function systemProblems(instance: Instance): string[] {
   for (const d of DUTIES) {
     const who = duties[d];
     if (typeof who !== 'string' || who === '') out.push(`duty "${d}" is assigned to no one`);
+    else if (d === 'adoption') {
+      if (who !== 'boss' && who !== 'agency') out.push(`duty "${d}" is assigned to "${who}"; only "boss" or "agency" does it`);
+      else if (who === 'agency' && sys.agency === undefined) out.push(`duty "${d}" is assigned to "agency", and the instance has no agency (system.agency)`);
+    } else if (who === 'agency') out.push(`duty "${d}" is assigned to "agency", which does only the ruling on letters`);
     else if (who !== 'boss' && who !== 'beat' && who !== 'filer' && !rosterKeys.has(who)) out.push(`duty "${d}" is assigned to "${who}", who is not "boss", "beat", "filer" or a staff member in the roster`);
   }
   for (const key of Object.keys(duties)) if (!(DUTIES as readonly string[]).includes(key)) out.push(`the duties name "${key}", which is not a duty`);
+  out.push(...agencyProblems(sys.agency, rosterKeys), ...adoptionLineProblems(sys.adoptionLines));
   out.push(...checkStockLines(sys.stockLines, null));
   for (const p of roster) {
     // One plain problem for a persona with no set at all, where checkStockLines would list every key as missing (or fail on a non-object).

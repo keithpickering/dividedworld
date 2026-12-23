@@ -1,0 +1,633 @@
+{
+ "alternates": [],
+ "looks": [
+  {
+   "look": "house light",
+   "cast": "feelin-fab",
+   "t": 0.5
+  },
+  {
+   "look": "fan-site",
+   "cast": "autocorrect",
+   "t": 2.2
+  },
+  {
+   "look": "midnight",
+   "cast": "graffiti",
+   "t": 5.517
+  },
+  {
+   "look": "hot-rod",
+   "cast": "whoops",
+   "t": 7.533
+  },
+  {
+   "look": "house dark",
+   "cast": "its-curtains",
+   "t": 9.55
+  },
+  {
+   "look": "blue-steel",
+   "cast": "tune-it-out",
+   "t": 11.567
+  },
+  {
+   "look": "minimal-green",
+   "cast": "below-the-fold",
+   "t": 13.683
+  }
+ ],
+ "order": {
+  "landed": [
+   "feelin-fab",
+   "autocorrect",
+   "graffiti",
+   "whoops",
+   "its-curtains",
+   "tune-it-out",
+   "below-the-fold"
+  ],
+  "cleared": [
+   "below-the-fold",
+   "tune-it-out",
+   "its-curtains",
+   "whoops",
+   "graffiti",
+   "autocorrect"
+  ]
+ },
+ "seats": [
+  {
+   "seat": "tweener",
+   "name": "D-Guy",
+   "look": "house light",
+   "t": 0
+  },
+  {
+   "seat": "accountant",
+   "name": "Serious Deer",
+   "look": "fan-site",
+   "t": 2.2
+  },
+  {
+   "seat": "snuckles",
+   "name": "Snuckles",
+   "look": "midnight",
+   "t": 5.517
+  },
+  {
+   "seat": "wholesome",
+   "name": "Chadluminum",
+   "look": "hot-rod",
+   "t": 7.533
+  },
+  {
+   "seat": "roboto",
+   "name": "Human Josh",
+   "look": "house dark",
+   "t": 9.55
+  },
+  {
+   "seat": "potato",
+   "name": "Couch Potato",
+   "look": "blue-steel",
+   "t": 11.567
+  },
+  {
+   "seat": "pixel",
+   "name": "Pixel Pusher",
+   "look": "minimal-green",
+   "t": 13.683
+  },
+  {
+   "seat": "replyguy",
+   "name": "Reply Guy",
+   "look": "house dark",
+   "t": 16.85
+  }
+ ],
+ "strips": {
+  "foil": {
+   "strips": [
+    {
+     "x": 254.8544921875,
+     "y": 8.129318237304688,
+     "w": 92.430908203125,
+     "h": 18.37060546875
+    },
+    {
+     "x": 383.0311279296875,
+     "y": 8.50006103515625,
+     "w": 95.21844482421875,
+     "h": 18.332046508789062
+    }
+   ],
+   "words": [
+    {
+     "x": 254.890625,
+     "y": 8.5,
+     "w": 68.515625,
+     "h": 18
+    },
+    {
+     "x": 383.0625,
+     "y": 8.5,
+     "w": 66.546875,
+     "h": 18
+    }
+   ]
+  }
+ },
+ "cleanup": {
+  "look": "house dark",
+  "t": 16.85
+ },
+ "clearedFrom": 18.25,
+ "set": {
+  "station": {
+   "x": 0.7096692252904176,
+   "y": 0.4317326517775655
+  },
+  "channels": [
+   {
+    "x": 0.29257472325116396,
+    "y": 0.5082490546628833
+   },
+   {
+    "x": 0.34773375862278044,
+    "y": 0.22145049227401614
+   },
+   {
+    "x": 0.9816592745482922,
+    "y": 0.8959616075735539
+   }
+  ],
+  "deal": [
+   "border-2",
+   "border-3",
+   "border-1"
+  ],
+  "shown": [
+   "border-2-C5jCgKRt.webm",
+   "border-3-PNu8vnVk.webm"
+  ],
+  "dealt": [
+   "border-2",
+   "border-3",
+   "border-1"
+  ],
+  "reveal": {
+   "at": 22.383,
+   "picture": 1,
+   "curtain": 1
+  }
+ },
+ "scrubs": {
+  "whoops": 14.3,
+  "graffiti": 9.1
+ },
+ "paint": {
+  "before": 6820,
+  "after": 130
+ },
+ "id": "pile-up",
+ "seed": "pile-up",
+ "frames": 3394,
+ "fps": 60,
+ "length": 56.56666666666667,
+ "peak": 0.7558,
+ "wall": 950.1,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post, before the first card",
+   "t": 0.5,
+   "file": ".runs/deck/stills/pile-up-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the strip on the foil",
+   "t": 5.517,
+   "file": ".runs/deck/stills/pile-up-2.png"
+  },
+  {
+   "n": 3,
+   "label": "all seven landed: the post slammed shut",
+   "t": 16.85,
+   "file": ".runs/deck/stills/pile-up-3.png"
+  },
+  {
+   "n": 4,
+   "label": "unfolded: the set over the row",
+   "t": 19.45,
+   "file": ".runs/deck/stills/pile-up-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the curtain open: the pile under it",
+   "t": 27.367,
+   "file": ".runs/deck/stills/pile-up-5.png"
+  },
+  {
+   "n": 6,
+   "label": "the ink scrubbed off: the wall under it",
+   "t": 42.467,
+   "file": ".runs/deck/stills/pile-up-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the tape peeked: the words under it",
+   "t": 55.567,
+   "file": ".runs/deck/stills/pile-up-7.png"
+  },
+  {
+   "n": 8,
+   "label": "the end: what a reader cannot clear",
+   "t": 56.567,
+   "file": ".runs/deck/stills/pile-up-8.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the thread is \"Finally, no more fangames!\", Hotel Mario's post the first and Snuckles's under it",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "no debut band is drawn in the thread",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "feelin-fab is cast: D-Guy is signed in, the HUD naming them with a hand, in the look house light",
+   "ok": true,
+   "t": 0
+  },
+  {
+   "label": "no landing is under way before feelin-fab is played",
+   "ok": true,
+   "t": 0.5
+  },
+  {
+   "label": "the post is not folded shut before feelin-fab is played",
+   "ok": true,
+   "t": 0.5
+  },
+  {
+   "label": "feelin-fab's landing is drawn",
+   "ok": true,
+   "t": 0.5
+  },
+  {
+   "label": "feelin-fab's landing is over",
+   "ok": true,
+   "t": 1.7
+  },
+  {
+   "label": "Feelin' Fab's foil is drawn in the `ground` band (ground)",
+   "ok": true,
+   "t": 2.2
+  },
+  {
+   "label": "autocorrect is cast on another player's screen: Serious Deer is signed in, the HUD naming them with a hand, in the look fan-site",
+   "ok": true,
+   "t": 2.2
+  },
+  {
+   "label": "no landing is under way before autocorrect is played",
+   "ok": true,
+   "t": 2.2
+  },
+  {
+   "label": "the post is not folded shut before autocorrect is played",
+   "ok": true,
+   "t": 2.2
+  },
+  {
+   "label": "autocorrect's landing is drawn",
+   "ok": true,
+   "t": 2.533
+  },
+  {
+   "label": "autocorrect's landing is over",
+   "ok": true,
+   "t": 3.717
+  },
+  {
+   "label": "the tape is in the line with the words, in no band",
+   "ok": true,
+   "t": 4.217
+  },
+  {
+   "label": "the tape is on the screen, its words \"spaghetti\" in frame",
+   "ok": true,
+   "t": 4.217
+  },
+  {
+   "label": "each strip covers its word on the foil (2 piece(s) on 2 word(s): 92×18 px (on the foil 92×18), covering 100% of its word; 95×18 px (on the foil 95×18), covering 100% of its word)",
+   "ok": true,
+   "t": 5.517
+  },
+  {
+   "label": "graffiti is cast on another player's screen: Snuckles is signed in, the HUD naming them with a hand, in the look midnight",
+   "ok": true,
+   "t": 5.517
+  },
+  {
+   "label": "no landing is under way before graffiti is played",
+   "ok": true,
+   "t": 5.517
+  },
+  {
+   "label": "the post is not folded shut before graffiti is played",
+   "ok": true,
+   "t": 5.517
+  },
+  {
+   "label": "graffiti's landing is drawn",
+   "ok": true,
+   "t": 5.85
+  },
+  {
+   "label": "graffiti's landing is over",
+   "ok": true,
+   "t": 7.033
+  },
+  {
+   "label": "Graffiti's wall is drawn in the `surface` band (surface)",
+   "ok": true,
+   "t": 7.533
+  },
+  {
+   "label": "the wall has paint on it",
+   "ok": true,
+   "t": 7.533
+  },
+  {
+   "label": "whoops is cast on another player's screen: Chadluminum is signed in, the HUD naming them with a hand, in the look hot-rod",
+   "ok": true,
+   "t": 7.533
+  },
+  {
+   "label": "no landing is under way before whoops is played",
+   "ok": true,
+   "t": 7.533
+  },
+  {
+   "label": "the post is not folded shut before whoops is played",
+   "ok": true,
+   "t": 7.533
+  },
+  {
+   "label": "whoops's landing is drawn",
+   "ok": true,
+   "t": 7.867
+  },
+  {
+   "label": "whoops's landing is over",
+   "ok": true,
+   "t": 9.05
+  },
+  {
+   "label": "Whoops!'s ink is drawn in the `surface` band (surface)",
+   "ok": true,
+   "t": 9.55
+  },
+  {
+   "label": "the ink is over the wall: its slot in the band comes after the wall's",
+   "ok": true,
+   "t": 9.55
+  },
+  {
+   "label": "its-curtains is cast on another player's screen: Human Josh is signed in, the HUD naming them with a hand, in the look house dark",
+   "ok": true,
+   "t": 9.55
+  },
+  {
+   "label": "the bands stack ground under surface (z -1, 10)",
+   "ok": true,
+   "t": 9.55
+  },
+  {
+   "label": "no landing is under way before its-curtains is played",
+   "ok": true,
+   "t": 9.55
+  },
+  {
+   "label": "the post is not folded shut before its-curtains is played",
+   "ok": true,
+   "t": 9.55
+  },
+  {
+   "label": "its-curtains's landing is drawn",
+   "ok": true,
+   "t": 9.883
+  },
+  {
+   "label": "its-curtains's landing is over",
+   "ok": true,
+   "t": 11.067
+  },
+  {
+   "label": "the curtain hangs over the bands (z 112 over 10)",
+   "ok": true,
+   "t": 11.567
+  },
+  {
+   "label": "tune-it-out is cast on another player's screen: Couch Potato is signed in, the HUD naming them with a hand, in the look blue-steel",
+   "ok": true,
+   "t": 11.567
+  },
+  {
+   "label": "no landing is under way before tune-it-out is played",
+   "ok": true,
+   "t": 11.567
+  },
+  {
+   "label": "the post is not folded shut before tune-it-out is played",
+   "ok": true,
+   "t": 11.567
+  },
+  {
+   "label": "tune-it-out's landing is drawn",
+   "ok": true,
+   "t": 11.9
+  },
+  {
+   "label": "tune-it-out's landing is over",
+   "ok": true,
+   "t": 13.083
+  },
+  {
+   "label": "the set is over the curtain (z 116 over 112), the curtain shut under it and in its picture",
+   "ok": true,
+   "t": 13.683
+  },
+  {
+   "label": "below-the-fold is cast on another player's screen: Pixel Pusher is signed in, the HUD naming them with a hand, in the look minimal-green",
+   "ok": true,
+   "t": 13.683
+  },
+  {
+   "label": "no landing is under way before below-the-fold is played",
+   "ok": true,
+   "t": 13.683
+  },
+  {
+   "label": "the post is not folded shut before below-the-fold is played",
+   "ok": true,
+   "t": 13.683
+  },
+  {
+   "label": "below-the-fold's landing is drawn",
+   "ok": true,
+   "t": 14.017
+  },
+  {
+   "label": "below-the-fold's landing is over",
+   "ok": true,
+   "t": 15.167
+  },
+  {
+   "label": "Below the Fold has slammed the post shut into its bar, the row hidden under it",
+   "ok": true,
+   "t": 15.55
+  },
+  {
+   "label": "the reader starts the clean-up: Reply Guy is signed in, the HUD naming them with a hand, in the look house dark",
+   "ok": true,
+   "t": 16.85
+  },
+  {
+   "label": "the post has unfolded",
+   "ok": true,
+   "t": 18.25
+  },
+  {
+   "label": "the set kept its station for the reader",
+   "ok": true,
+   "t": 19.45
+  },
+  {
+   "label": "every channel the set was dealt is one of the owner's cartoons (border-2, border-3, border-1)",
+   "ok": true,
+   "t": 19.45
+  },
+  {
+   "label": "the set showed a channel's clip as it was tuned",
+   "ok": true,
+   "t": 23
+  },
+  {
+   "label": "every clip the set showed is one of the owner's cartoons (border-2-C5jCgKRt.webm, border-3-PNu8vnVk.webm)",
+   "ok": true,
+   "t": 23
+  },
+  {
+   "label": "no station was dealt another clip while it was tuned (border-2, border-3, border-1)",
+   "ok": true,
+   "t": 23
+  },
+  {
+   "label": "the set has tuned in and gone",
+   "ok": true,
+   "t": 23
+  },
+  {
+   "label": "the curtain is what hides the post now",
+   "ok": true,
+   "t": 23
+  },
+  {
+   "label": "the set held on its station before it faded",
+   "ok": true,
+   "t": 24
+  },
+  {
+   "label": "the set's picture of the post, held at 22.38s, is the curtain under it (100% of it the curtain's red, against 100% once the set is gone)",
+   "ok": true,
+   "t": 24.017
+  },
+  {
+   "label": "the curtain has opened",
+   "ok": true,
+   "t": 26.367
+  },
+  {
+   "label": "the curtain open, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 92×18 px (on the foil 92×18), covering 100% of its word; 95×18 px (on the foil 95×18), covering 100% of its word)",
+   "ok": true,
+   "t": 27.367
+  },
+  {
+   "label": "the ink is on the post (6296 samples)",
+   "ok": true,
+   "t": 27.367
+  },
+  {
+   "label": "Whoops!'s ink is scrubbed away",
+   "ok": true,
+   "t": 41.667
+  },
+  {
+   "label": "the wall's paint is still there (6820 samples)",
+   "ok": true,
+   "t": 42.467
+  },
+  {
+   "label": "Graffiti's paint is scrubbed away",
+   "ok": true,
+   "t": 51.567
+  },
+  {
+   "label": "just before the peek, each strip covers its word as it did on the foil (2 piece(s) on 2 word(s): 92×18 px (on the foil 92×18), covering 100% of its word; 95×18 px (on the foil 95×18), covering 100% of its word)",
+   "ok": true,
+   "t": 52.367
+  },
+  {
+   "label": "the tape is peeked: 100% of the piece is lifted",
+   "ok": true,
+   "t": 55.567
+  },
+  {
+   "label": "a clip the set showed is in the score",
+   "ok": true,
+   "t": 56.567
+  },
+  {
+   "label": "every clip in the score has its source",
+   "ok": true,
+   "t": 56.567
+  },
+  {
+   "label": "the covers are still gone, the ink and the wall still clean",
+   "ok": true,
+   "t": 56.567
+  },
+  {
+   "label": "the foil, which a reader cannot clear, is still on the post",
+   "ok": true,
+   "t": 56.567
+  },
+  {
+   "label": "the post is open: its bar says so and its row is shown",
+   "ok": true,
+   "t": 56.567
+  },
+  {
+   "label": "the cards were cleared in the order a reader meets them (below-the-fold, tune-it-out, its-curtains, whoops, graffiti, autocorrect)",
+   "ok": true,
+   "t": 56.567
+  },
+  {
+   "label": "each of the seven casts was seen in the next of the sheet's seven looks (feelin-fab: house light, autocorrect: fan-site, graffiti: midnight, whoops: hot-rod, its-curtains: house dark, tune-it-out: blue-steel, below-the-fold: minimal-green)",
+   "ok": true,
+   "t": 56.567
+  },
+  {
+   "label": "the clean-up was all in one look, house dark, from before the fold was opened to the end",
+   "ok": true,
+   "t": 56.567
+  }
+ ],
+ "errors": []
+}
