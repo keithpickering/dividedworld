@@ -184,6 +184,11 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   const [reading, setReading] = useState<string | null>(null);
   const armed = armedHeld?.for === account ? armedHeld.card : null;
   const form = formHeld?.for === account ? formHeld : null;
+  const formNow = useRef(form);
+  formNow.current = form;
+  /* A form is open, or its post is being read for it: the read's answer is kept until the form closes. */
+  const coming = useRef(false);
+  coming.current = prepared.busy || prepared.data !== null;
   const said = saidHeld.for === account ? saidHeld.words : '';
   const setArmed = useCallback((card: string | null) => setArmedHeld(card === null ? null : { card, for: accountNow.current, faceDown: false }), []);
   const faceDown = armedHeld?.for === account && armedHeld.faceDown;
@@ -242,7 +247,17 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     if (composeNow.current !== null && card !== composeNow.current.card) { leave(() => { endCompose(false); apply(card); }); return; }
     apply(card);
   }, [apply, leave, endCompose, sendWindow]);
-  const { open: readOpen, early: readEarly, busy: readBusy, failed: readFailed } = prepared;
+  const { open: readOpen, early: readEarly, busy: readBusy, failed: readFailed, cancel: readCancel } = prepared;
+  /**
+   * A form's play is over: its card is armed no more. A form can be left while its play is still out, and the answer then finds the page as the player has made it since: a form opened after
+   * it, or one being read for, keeps its read and its armed card, and so does another card armed meanwhile. Answers whether the form that was played is still the one open.
+   */
+  const playOver = useCallback((played: { readonly card: string; readonly opening: number }): boolean => {
+    const here = formNow.current?.opening === played.opening;
+    if (here) readCancel();
+    if (here || (!coming.current && armedNow.current === played.card)) setArmed(null);
+    return here;
+  }, [readCancel, setArmed]);
   const openForm = useCallback((card: string, target: PlayTarget) => {
     const key = askOf(card, target);
     if (readBusy && reading === key) return;
@@ -426,14 +441,12 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
           seen={form.read}
           faceDown={faceDown && armed === form.card}
           onChoose={choose}
-          onSpent={() => { if (accountNow.current !== form.for) return; prepared.cancel(); setArmed(null); }}
+          onSpent={() => { if (accountNow.current === form.for) playOver(form); }}
           onClose={() => { setFormHeld(null); prepared.cancel(); }}
           onPlayed={() => {
             if (accountNow.current !== form.for) return;
             const target = form.target;
-            setFormHeld(null);
-            prepared.cancel();
-            setArmed(null);
+            if (playOver(form)) setFormHeld(null);
             setSaid(`Played ${nameOf(form.card)} on ${target.reach ? target.reach.name : `${target.author}'s post #${target.post?.seq ?? ''}`}.`);
           }}
         />
