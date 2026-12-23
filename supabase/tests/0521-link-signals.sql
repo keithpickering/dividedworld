@@ -137,6 +137,24 @@ begin
   perform pg_temp.expect(flag_vote_feeding(now()) = 0, 'a known pair was flagged again');
 end $$;
 
+-- ---- a mask that moved: each vote goes to who held the mask when the post was made (held_by, 0514) ----
+do $$
+declare
+  fan uuid := pg_temp.player('moved-fan');
+  was uuid := pg_temp.player('moved-was');
+  now_holds uuid := tests.account('lo-moved-now');
+  mask uuid;
+begin
+  mask := pg_temp.char_of(was);
+  perform pg_temp.vote(fan, was, 10);
+  perform move_mask(mask, now_holds, null, clock_timestamp());
+  perform pg_temp.expect(flag_vote_feeding(now()) = 1, 'votes on a moved mask''s old posts raised other than one flag');
+  perform pg_temp.expect(exists (select 1 from link_flags where signal = 'votes' and a = fan and b = was),
+    'votes on posts made before a mask moved did not name the account that held it then');
+  perform pg_temp.expect(not exists (select 1 from link_flags where signal = 'votes' and b = now_holds),
+    'votes on posts made before a mask moved named the account that holds it now');
+end $$;
+
 -- ---- who may reach what ----
 do $$
 begin

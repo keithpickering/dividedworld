@@ -72,6 +72,7 @@ const NOW = {
   move_mask: 'moves the owner itself, and writes the new stretch beside it',
   character_owner_agrees: 'holds the owner now to the newest stretch',
   characters_first_owner: 'writes a new mask\'s first stretch from its owner',
+  link_party: 'an admin\'s links page names the masks each account holds now, to judge whether two accounts are one person now',
   acts_self: 'pokes the open screens of whoever holds the mask now to read again; the poke says nothing itself',
   ban_lifts_self: 'pokes the open screens of whoever holds the mask now to read again; the poke says nothing itself',
   warn_reliefs_self: 'pokes the open screens of whoever holds the mask now to read again; the poke says nothing itself',
