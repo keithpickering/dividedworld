@@ -341,6 +341,33 @@ begin
   end loop;
 end $$;
 
+-- ---- An increased ruling after the mask moved: A hears the ruling, and B, who holds the mask now, hears of the warning or ban it adds; with no move the one alert tells it all ----
+do $$
+declare
+  a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b');
+  t uuid := tests.thread('Wo increased');
+  m uuid; ap uuid; hit jsonb; closed jsonb; filled integer; moves boolean; want text;
+begin
+  for filled, moves in select * from (values (1, true), (2, true), (2, false)) x(filled, moves) loop
+    m := pg_temp.mask(a, format('P up %s %s', filled, moves));
+    for i in 1..filled loop hit := infract(m, 'moderate', tests.post(m, t, 'bad'), 'wo-m1'); end loop;
+    if hit ->> 'ban' is not null then raise exception 'the bar filled before the appeal'; end if;
+    perform tests.become(a);
+    ap := (open_appeal(m, (hit ->> 'infraction')::uuid, 'No.') ->> 'appeal')::uuid;
+    perform tests.unbecome();
+    if moves then perform move_mask(m, b, ap, clock_timestamp()); end if;
+    perform pg_temp.quiet();
+    closed := close_appeal(ap, 'increased', null, 'wo-m1');
+    perform close_appeal(ap, 'increased', null, 'wo-m1');
+    want := case when filled = 2 then 'ban' else 'warning' end;
+    if (closed ->> 'ban' is not null) is distinct from (filled = 2) then raise exception 'an increase over % infraction(s): %', filled, closed; end if;
+    if pg_temp.alerts_of(a, 'ruling', 'appealAnswered') is distinct from 1::bigint or pg_temp.alerts_of(a, 'ruling') is distinct from 1::bigint then raise exception 'the increased ruling tells A once'; end if;
+    if pg_temp.alerts_of(b, 'ruling', want) is distinct from (case when moves then 1 else 0 end)::bigint or pg_temp.alerts_of(b, 'ruling') is distinct from (case when moves then 1 else 0 end)::bigint then
+      raise exception 'the % an increase adds tells who holds the mask now (moved: %): %', want, moves, pg_temp.alerts_of(b, 'ruling'); end if;
+    if moves and not exists (select 1 from alerts x where x.account = b and x.sub = want and x.act = (closed ->> case when filled = 2 then 'ban' else 'infraction' end)::uuid) then raise exception 'the alert of the % names its Act', want; end if;
+  end loop;
+end $$;
+
 -- ---- A punishment of A's time appealed by B: B is the appellant, A the player punished ----
 do $$
 declare
@@ -408,7 +435,7 @@ do $$
 declare
   a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b'); c uuid := pg_temp.who('c');
   t uuid := tests.thread('Wo quiz');
-  m uuid := pg_temp.mask(a, 'I M'); a2 uuid := pg_temp.mask(a, 'I A two'); b2 uuid := pg_temp.mask(b, 'I B two'); w uuid := pg_temp.mask(a, 'I W');
+  m uuid := pg_temp.mask(a, 'I M'); a2 uuid := pg_temp.mask(a, 'I A two'); b2 uuid := pg_temp.mask(b, 'I B two'); w uuid := pg_temp.mask(a, 'I W'); gone uuid := pg_temp.mask(a, 'I Gone');
   p uuid; v uuid; bank jsonb; wrong text; said text; why text;
 begin
   p := tests.post(pg_temp.mask(c, 'I Author'), t, 'visited');
@@ -430,6 +457,17 @@ begin
   perform move_mask(w, a, p, clock_timestamp());
   why := pg_temp.as_player(a, format('select intercept(%L, %L, %L)', w, v, wrong));
   if why is distinct from 'you''ve already answered this quiz with one of your characters' then raise exception 'A through a mask that came back: %', why; end if;
+  -- A's stretch of a mask ends when it moves: a try B makes through it afterwards is no try of A's. The move is an hour back, because every Act of this block has the block's own time.
+  perform move_mask(gone, b, p, now() - interval '1 hour');
+  p := tests.post(pg_temp.mask(c, 'I Author two'), t, 'visited too');
+  v := (start_visit(p, 'wo-m1', jsonb_build_object('rule_number', 1, 'board', (select x.board from threads x where x.id = t), 'band', 'minor', 'cause', 'rule', 'about_act', p, 'rule', 'Rule 1')) ->> 'visit')::uuid;
+  bank := bank_quiz_for(v);
+  perform write_visit_quiz(v, 'bank', bank ->> 'question', bank -> 'choices', bank ->> 'answer');
+  wrong := (select x from jsonb_array_elements_text(bank -> 'choices') x where x is distinct from bank ->> 'answer' limit 1);
+  why := pg_temp.as_player(b, format('select intercept(%L, %L, %L)', gone, v, wrong));
+  if why is not null then raise exception 'B''s try through that mask on the second visit: %', why; end if;
+  why := pg_temp.as_player(a, format('select intercept(%L, %L, %L)', a2, v, wrong));
+  if why is not null then raise exception 'A after B''s try through the mask A gave up: %', why; end if;
 end $$;
 
 -- ---- The day's report count, A->B->A: each player's own stretch, and it agrees with my_reports_left ----
