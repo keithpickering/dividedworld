@@ -138,6 +138,19 @@ describe('the row of a post under a rewind with a picture', () => {
     expect(moments(post, 'paint')).toEqual(['then']);
   });
 
+  test('is neither folded nor covered nor filled by a card played between the point and the rewind (#2385)', async () => {
+    const w = await world(['chips'], [], 24 * 60, ['bend', 'shade', 'paint']);
+    await open(w);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'chips')).toEqual(['then']));
+    expect(within(post).queryByRole('button', { name: /^Show post #/u })).toBeNull();
+    expect(covers(post)).toHaveLength(0);
+    expect(boxes(post, 'paint')).toHaveLength(0);
+    await present(post);
+    await waitFor(() => expect(covers(post)).toHaveLength(1));
+    expect(within(post).getByRole('button', { name: /^Show post #/u })).toBeInTheDocument();
+  });
+
   test('a cover in the picture releases nothing; one played after the rewind releases for real', async () => {
     const old = await world(['shade']);
     const release = vi.spyOn(old.fake, 'releaseEffect');
