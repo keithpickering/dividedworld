@@ -418,7 +418,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   if (momentAct && bodyOf) {
     const shown = (
       <MomentView
-        play={momentAct} held={here.plays} place={place} nameOf={nameOf} bodyOf={bodyOf} now={plain(words)}
+        play={momentAct} place={place} nameOf={nameOf} bodyOf={bodyOf} now={plain(words)}
         back={() => lens.showMoment(null)} onView={(card, view) => plays.setView(post.id, card, view)}
       />
     );
@@ -916,9 +916,7 @@ const MOMENT_READER: EffectProps['reader'] = Object.freeze({ author: false, cast
  * a moment is the same for every reader. Each effect is given the moment's row's `covered` (`CoveredCtx`), as a live post's is, so an
  * effect that starts on sight waits while a cover over the moment's row is shut.
  */
-export function MomentEffects({ moment, held = NO_PLAYS, place, nameOf, onView, lands, children }: {
-  /** The plays the page holds on the moment's post, for the count of casts a play had handed back by then (`withHandedOut`). */
-  readonly held?: readonly CardPlay[];
+export function MomentEffects({ moment, place, nameOf, onView, lands, children }: {
   readonly moment: PlayMoment; readonly place: EffectPlace;
   /** The moment's own play, thrown at the post as it was when this is drawn (a play's own moment; "As it was spun" gives none). Each mount arrives it again, so Reset (which remounts this) plays it again. */
   readonly lands?: Id;
@@ -936,12 +934,8 @@ export function MomentEffects({ moment, held = NO_PLAYS, place, nameOf, onView, 
   /* The play to land is withheld from the first frame, before it is arrived below, so its effect is never drawn and taken away again. */
   const [asked, setAsked] = useState(lands === undefined);
   const withheld = useMemo(() => (asked || lands === undefined || landing.has(lands) ? landing : new Set([...landing, lands])), [asked, lands, landing]);
-  /* The casts by the moment, whatever they draw: the moment's layers, and those the page holds that were over by then, which no layer has. */
-  const casts = useMemo(() => {
-    const layered = moment.layers.flatMap(({ act }) => playOf(act) ?? []);
-    const ids = new Set(layered.map((p) => p.id));
-    return playedBy([...layered, ...held.filter((p) => !ids.has(p.id))], momentTime(moment));
-  }, [moment, held]);
+  /* The casts by the moment, whatever they draw and whether or not they were over by then: its layers hold every card on the post before it. */
+  const casts = useMemo(() => moment.layers.flatMap(({ act }) => playOf(act) ?? []), [moment]);
   const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld), drawnNow(casts, withheld)), [here.plays, casts, withheld]);
   const above = parts.above !== null && !withheld.has(parts.above.id) ? parts.above : null;
   /* Where the moment's words are drawn, for the moment's landing host (Landing.tsx). */
