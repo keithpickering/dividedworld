@@ -172,10 +172,10 @@ const SCRIPT = `
       perform pg_temp.saw('spring');
     end loop;
     -- take_back: through a mask that is not the setter's, by a stranger, an ended back, and the real one.
-    perform pg_temp.saw('take_back wrong mask', pg_temp.say(format('take_back(%L, %L, %L) is not null', a, own, sets[3])));
-    perform pg_temp.saw('take_back stranger', pg_temp.say(format('take_back(%L, %L, %L) is not null', c, host, sets[3])));
-    perform pg_temp.saw('take_back ended', pg_temp.say(format('take_back(%L, %L, %L) is not null', a, m, pg_temp.id('ended'))));
-    perform pg_temp.saw('take_back', pg_temp.say(format('take_back(%L, %L, %L) is not null', a, m, sets[3])));
+    perform pg_temp.saw('take_back wrong mask', pg_temp.say(format('take_back(%L, %L, %L)', a, own, sets[3])));
+    perform pg_temp.saw('take_back stranger', pg_temp.say(format('take_back(%L, %L, %L)', c, host, sets[3])));
+    perform pg_temp.saw('take_back ended', pg_temp.say(format('take_back(%L, %L, %L)', a, m, pg_temp.id('ended'))));
+    perform pg_temp.saw('take_back', pg_temp.say(format('take_back(%L, %L, %L)', a, m, sets[3])));
     -- A hint, twice.
     perform pg_temp.saw('hint', pg_temp.say(format('fire_hint(%L, %L)', pg_temp.id('m8'), 'divisive')));
     perform pg_temp.saw('hint again', pg_temp.say(format('fire_hint(%L, %L)', pg_temp.id('m8'), 'divisive')));
@@ -193,7 +193,7 @@ const SCRIPT = `
     perform pg_temp.saw('save');
     -- An admin ends each: the sprung cards and their springs, the plays, and the lockout.
     foreach x in array plays || pg_temp.id('lockSpring') loop
-      perform pg_temp.saw('reverse_card', pg_temp.say(format('reverse_card(%L) is not null', x), adm));
+      perform pg_temp.saw('reverse_card', pg_temp.say(format('reverse_card(%L)', x), adm));
     end loop;
     -- Appeals: upheld, overturned and refunded, each asked twice.
     foreach said in array array['upheld', 'overturned', 'refunded'] loop
@@ -205,11 +205,11 @@ const SCRIPT = `
       perform tests.unbecome();
       perform pg_temp.saw('appeal');
       if said = 'refunded' then
-        perform pg_temp.saw('refund_appeal', pg_temp.say(format('refund_appeal(%L, %L) is not null', ap, 'failed')));
-        perform pg_temp.saw('refund_appeal again', pg_temp.say(format('refund_appeal(%L, %L) is not null', ap, 'failed')));
+        perform pg_temp.saw('refund_appeal', pg_temp.say(format('refund_appeal(%L, %L)', ap, 'failed')));
+        perform pg_temp.saw('refund_appeal again', pg_temp.say(format('refund_appeal(%L, %L)', ap, 'failed')));
       else
-        perform pg_temp.saw('close_appeal ' || said, pg_temp.say(format('close_appeal(%L, %L, null, %L) is not null', ap, said, 'wo-m1')));
-        perform pg_temp.saw('close_appeal again', pg_temp.say(format('close_appeal(%L, %L, null, %L) is not null', ap, said, 'wo-m1')));
+        perform pg_temp.saw('close_appeal ' || said, pg_temp.say(format('close_appeal(%L, %L, null, %L)', ap, said, 'wo-m1')));
+        perform pg_temp.saw('close_appeal again', pg_temp.say(format('close_appeal(%L, %L, null, %L)', ap, said, 'wo-m1')));
       end if;
     end loop;
     -- Reports: three, the fourth refused; one judged and one refunded, each twice.
@@ -225,15 +225,16 @@ const SCRIPT = `
       perform pg_temp.saw('open_report', said);
     end loop;
     for i in 1 .. 2 loop
-      perform pg_temp.saw('close_report', pg_temp.say(format('close_report(%L, %L, null, null, %L) is not null', reps[1], 'dismissed', 'wo-m1')));
-      perform pg_temp.saw('refund_report', pg_temp.say(format('refund_report(%L) is not null', reps[2])));
+      perform pg_temp.saw('close_report', pg_temp.say(format('close_report(%L, %L, null, null, %L)', reps[1], 'dismissed', 'wo-m1')));
+      perform pg_temp.saw('refund_report', pg_temp.say(format('refund_report(%L)', reps[2])));
     end loop;
-    perform pg_temp.saw('decide', pg_temp.say(format('decide(null, %L, %L) is not null', pg_temp.id('m4'), 'hide'), adm));
+    -- decide answers its new row's number, from a sequence the rollback does not turn back, so only that it is a number is compared.
+    perform pg_temp.saw('decide', pg_temp.say(format('regexp_replace(decide(null, %L, %L)::text, ''^[0-9]+$'', ''n'')', pg_temp.id('m4'), 'hide'), adm));
     -- The quiz: a first try, a second mask of the same player, the same mask again, another player.
-    perform pg_temp.saw('intercept', pg_temp.say(format('intercept(%L, %L, %L) is not null', m, pg_temp.id('visit'), wrong), a));
-    perform pg_temp.saw('intercept second mask', pg_temp.say(format('intercept(%L, %L, %L) is not null', own, pg_temp.id('visit'), wrong), a));
-    perform pg_temp.saw('intercept same mask', pg_temp.say(format('intercept(%L, %L, %L) is not null', m, pg_temp.id('visit'), wrong), a));
-    perform pg_temp.saw('intercept other player', pg_temp.say(format('intercept(%L, %L, %L) is not null', bm, pg_temp.id('visit'), wrong), b));
+    perform pg_temp.saw('intercept', pg_temp.say(format('intercept(%L, %L, %L)', m, pg_temp.id('visit'), wrong), a));
+    perform pg_temp.saw('intercept second mask', pg_temp.say(format('intercept(%L, %L, %L)', own, pg_temp.id('visit'), wrong), a));
+    perform pg_temp.saw('intercept same mask', pg_temp.say(format('intercept(%L, %L, %L)', m, pg_temp.id('visit'), wrong), a));
+    perform pg_temp.saw('intercept other player', pg_temp.say(format('intercept(%L, %L, %L)', bm, pg_temp.id('visit'), wrong), b));
     -- The pokes: an ended lockout, a lifted ban, a relief, the end of the lift, and a new ban.
     perform set_config('kayfabb.card_end_writer', 'on', true);
     insert into acts (character, kind, thread, target_act_id, payload) values (null, 'card_end', t, pg_temp.id('pokeSpring'), '{"why": "reversed", "by": "admin"}');
