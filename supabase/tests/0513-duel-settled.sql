@@ -63,7 +63,7 @@ declare tries integer := 0;
 begin
   loop
     perform pg_stat_clear_snapshot();
-    exit when exists (select 1 from pg_stat_activity where query like '%' || marker || '%' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
+    exit when exists (select 1 from pg_stat_activity where datname = current_database() and query like '%' || marker || '%' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
     tries := tries + 1;
     if tries > 1200 then raise exception 'the statement marked % never waited', marker; end if;
     perform pg_sleep(0.025);
