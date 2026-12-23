@@ -44,7 +44,8 @@ export function withArticle(name: string, pair?: boolean): string {
 
 /**
  * A Random Event's line, cut where `{item}` stands in it: the words before, between and after the found item's name. An "a" or "an" written just before
- * `{item}` becomes the one the name takes ("You find a {item}" is "You find an " before "Orange Beanie", and "You find a pair of " before a `pair`), and keeps its capital. No other word changes.
+ * `{item}` becomes the one the name takes ("You find a {item}" is "You find an " before "Orange Beanie", and "You find a pair of " before a `pair`), and
+ * keeps its capital. No other word changes.
  */
 export function eventWords(line: string, item: string | null, pair?: boolean): readonly string[] {
   const parts = line.split('{item}');

@@ -567,7 +567,7 @@ function cosmeticRows(data: LogData, words: Words): LogRow[] {
     if (e.kind === 'found') {
       let found: string;
       if (e.outcome === 'gear') {
-        const g = instance.gear.find((x) => x.key === e.item);
+        const g = gearOf(e.item);
         found = g ? `you found ${withArticle(g.name, g.pair)} (${g.rarity} gear)` : 'you found a piece of gear';
       } else if (e.outcome === 'card') {
         const c = instance.cards.find((x) => x.key === e.item);
@@ -995,8 +995,8 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const group = data.log.cards.filter(sameSeed);
       if (group[0] !== e) return;
       const became = becameOf(e, data, words.instance);
-      const now = became?.name ?? 'another card';
       /* "another card" stands for a name the page cannot read, and takes no article before it. */
+      const now = became?.name ?? 'another card';
       const n = group.length;
       rows.push({
         key: `renamed:${e.card}:${e.at}`, kind: 'retired', at: e.at, what: `${cardName(e.card)} is now ${now}`,

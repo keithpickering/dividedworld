@@ -1275,6 +1275,18 @@ describe('the cosmetics lines', () => {
     ]);
   });
 
+  test('a gear this page cannot name is a piece of gear, found or given', () => {
+    expect(rowsOf([
+      { ...base, kind: 'found', outcome: 'gear', item: 'nosuchgear' },
+      { ...base, kind: 'granted', id: 'g1', at: '2026-11-08T12:00:00.000Z', item: 'nosuchgear', copies: 1 },
+      { ...base, kind: 'granted', id: 'g2', at: '2026-11-07T12:00:00.000Z', item: 'nosuchgear', copies: 2 },
+    ]).map(said)).toEqual([
+      'Something happened to Pipewrench: you found a piece of gear.',
+      'An admin gave you a piece of gear, through Pipewrench.',
+      'An admin gave you 2 pieces of gear, through Pipewrench.',
+    ]);
+  });
+
   test('a trophy says who gave it, and why where the season or a demand did', () => {
     const lines = rowsOf([
       { ...base, kind: 'awarded', id: 'a1', trophy: 'bosss-pet', name: 'Boss\'s Pet', by: 'boss', byName: 'Sighbot' },
@@ -2502,6 +2514,7 @@ describe('a present and its gift', () => {
       const wrapOf = (cards: Log['cards']) => asGiver([{ card: 'typist', kind: 'played', act: 'box1', price: 0, at }, ...cards], [], [], new Map(acts.slice(0, 2).map((a) => [a.id, a]))).find((r) => r.key.startsWith('wrapped:'))!;
       expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }]))).toContain(' Typist has left the game since: your copy was refunded 1.00 orb, and it will not come back from the box.');
       expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 0, at }]))).toContain(' Typist has left the game since: your copy was refunded, and it will not come back from the box.');
+      expect(text(wrapOf([{ card: 'typist', kind: 'renamedOut', act: 'box1', price: 0, at }]))).toContain(' Typist has left the game since: your copy became another card in your hand, and it will not come back from the box.');
       expect(text(wrapOf([]))).not.toContain('has left the game since');
     });
   });
@@ -2690,8 +2703,10 @@ describe('the article before a card\'s name', () => {
       expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck').startsWith(`${head} on `)).toBe(true);
     });
   }
-  test('a copy renamed into a card this page cannot name is "another card", with no article before it', () => {
-    const rows = logRows(data({ log: { ...empty, cards: [{ card: 'nosuchcard', kind: 'renamedOut' as const, act: null, price: 0, at }] } }), w, 600, null);
-    expect(rows[0]!.details.join('')).toBe('Your copy is another card now.');
+  test('copies renamed into a card this page cannot name are "another card" or "other cards", with no article before them', () => {
+    const out = { card: 'nosuchcard', kind: 'renamedOut' as const, act: null, price: 0, at };
+    const said = (cards: Log['cards']) => logRows(data({ log: { ...empty, cards } }), w, 600, null)[0]!.details.join('');
+    expect(said([out])).toBe('Your copy is another card now.');
+    expect(said([out, out])).toBe('Your 2 copies are other cards now.');
   });
 });
