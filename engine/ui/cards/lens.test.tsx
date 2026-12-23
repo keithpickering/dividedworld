@@ -1942,7 +1942,7 @@ describe('a visit\'s tab', () => {
       stopped.fake.seed.job('kayfabb-staff', { lastOkAt: new Date(stopped.fake.clock.now() - 3 * 3_600_000).toISOString() });
       openVisit(stopped);
       const late = await press(stopped);
-      await waitFor(() => expect(within(late).getByRole('note')).toHaveTextContent(/^Filing is late: the check that files it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u));
+      await waitFor(() => expect(within(late).getByRole('note')).toHaveTextContent(/^Filing is late: the check that files it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\.$/u));
       cleanup();
       const open = visited({ challenge: QUIZ });
       open.fake.seed.job('kayfabb-staff', { lastOkAt: new Date(open.fake.clock.now() - 3 * 3_600_000).toISOString() });

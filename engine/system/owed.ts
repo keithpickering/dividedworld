@@ -7,7 +7,7 @@
 import type { Persona, SystemContent } from '../rules/types.ts';
 import { cutAtSentence } from './chatter.ts';
 import type { PostingOffice } from './pool.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, personaPrompt } from './prompt.ts';
 import { OWED_KEYS } from './stock.ts';
 import type { Trim } from './validate.ts';
 
@@ -49,11 +49,18 @@ function happened(o: Owed): string {
 
 const ASK = `Write the one post you make about it, in your own voice, at most ${OWED_LINE_MOST} characters.`;
 
-/** The system prompt, the message and the schema of an owed line's call. */
-export function owedLinePrompt(system: Pick<SystemContent, 'offices'>, persona: Pick<Persona, 'selfPrompt' | 'officeLines'>, office: PostingOffice, owed: Owed): { readonly system: string; readonly message: string; readonly schema: Record<string, unknown> } {
+const ASK_END = 'Say which move it was, by name, and how it ended.';
+
+/**
+ * The system prompt, the message and the schema of an owed line's call. A move's end also asks which move it was and how it ended. The announcing voice is for the speaker's own acts: its own move's end and
+ * its arrival, never a predecessor's move it set aside or a request that lapsed.
+ */
+export function owedLinePrompt(system: Pick<SystemContent, 'offices'>, persona: Pick<Persona, 'selfPrompt' | 'officeLines' | 'announcing'>, office: PostingOffice, owed: Owed): { readonly system: string; readonly message: string; readonly schema: Record<string, unknown> } {
+  const moveEnd = owed.key !== 'requestLapsed' && owed.key !== 'bossArrival';
+  const own = owed.key !== 'requestLapsed' && owed.key !== 'moveSuperseded';
   return {
-    system: personaPrompt(system, persona, office),
-    message: `${happened(owed)}\n\n${ASK}`,
+    system: [personaPrompt(system, persona, office), ...(own ? announcingText(persona) : [])].join('\n\n'),
+    message: `${happened(owed)}\n\n${moveEnd ? `${ASK} ${ASK_END}` : ASK}`,
     schema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'], additionalProperties: false },
   };
 }

@@ -1383,7 +1383,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const named = m.demand.params['board'];
     return { kind: m.demand.kind, params: { ...m.demand.params, ...(typeof named === 'string' ? { board: boards.find((b) => b.slug === named)?.id ?? named } : {}) } };
   };
-  /** The words a thread title's tokens take (`move_thread_title`, 0437): a board's, a character's, a group's and a trophy's name for the id or key a move's params hold; any other param as it stands. */
+  /** The words a thread title's tokens take (`move_thread_title`, 0437): a board's, a character's, a group's, a trophy's and a machine slot's card or pack's name for the id or key a move's params hold; any other param as it stands. */
   const titleToken = (token: string, params: Readonly<Record<string, unknown>>): string => {
     const named = (v: unknown): string => (typeof v === 'string' ? v : '');
     switch (token) {
@@ -1391,6 +1391,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       case 'characterName': return characters.get(named(params['character']))?.name ?? '';
       case 'groupName': return instance.groups.conferred.find((g) => g.key === named(params['group']))?.name ?? named(params['group']);
       case 'trophyName': return instance.trophies.kinds.find((k) => k.key === named(params['trophy']))?.name ?? named(params['trophy']);
+      case 'slotName': {
+        const item = slotRecs.find((r) => r.id === named(params['slot']))?.item;
+        if (!item) return 'a slot';
+        if ('card' in item) return instance.cards.find((c) => c.key === item.card)?.name ?? item.card;
+        return instance.packs.find((p) => p.key === item.pack)?.name ?? item.pack;
+      }
       default: return named(params[token]);
     }
   };

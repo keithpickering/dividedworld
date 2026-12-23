@@ -604,7 +604,7 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
       const mod = { allowance: standing.allowance, beat: standing.beat.map((b) => b.id.toLowerCase()), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards, ...(groups ? { groups: groups.facts } : {}) };
       return {
         facts: { answering, office: 'mod', thread: planned.thread, mod },
-        words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24 }),
+        words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
         schema: { office: 'mod', ...(groups ? { conferred: groups.conferred } : {}) },
       };
     }
@@ -618,7 +618,7 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     return {
       facts: { answering, office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength }),
+      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
       schema: { office: 'boss' },
       numbers: { weeklyMoves, bankCap },
     };

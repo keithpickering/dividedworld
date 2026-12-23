@@ -18,6 +18,7 @@ import { DUTIES } from '../system/duties.ts';
 import { ADOPTION_LINE_MOST } from '../system/adoption.ts';
 import { CONCESSION_MOST } from '../system/quiz.ts';
 import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
+import { ANNOUNCING_MOST } from '../system/prompt.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
 import { PRONOUN_FORMS, STAFF_TOKENS, STOCK_LINE_KEYS, STOCK_LINE_TOKENS } from '../system/stock.ts';
@@ -748,6 +749,8 @@ function packProblems(instance: Instance): string[] {
   const machine = Array.isArray(instance.machine) ? instance.machine : (out.push('the instance has no machine list'), []);
   for (const k of duplicates(packs, (p) => p.key)) out.push(`pack key "${k}" is used twice`);
   for (const pack of packs) {
+    const name: unknown = pack.name;
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || [...name].length > 60)) out.push(`pack "${pack.key}" has a name that is not 1 to 60 characters of text that is not blank`);
     const hasPulls = 'pulls' in pack && pack.pulls !== undefined;
     const hasContents = 'contents' in pack && pack.contents !== undefined;
     if (hasPulls && hasContents) { out.push(`pack "${pack.key}" has both pulls and contents; a pack is one or the other`); continue; }
@@ -1819,6 +1822,7 @@ function systemProblems(instance: Instance): string[] {
       const mostOk = isWhole(l['most'], 100) && l['most'] <= CHATTER_WORDS_MOST;
       if (!usualOk || !mostOk) out.push(`${who} has a length that fails: it is { usual, most }, \`usual\` one line of at most 80 characters and \`most\` a whole number from 100 to ${CHATTER_WORDS_MOST}`);
     }
+    if (p.announcing !== undefined && (!text(p.announcing) || p.announcing.length > ANNOUNCING_MOST)) out.push(`${who} has an announcing that fails: it is text that is not blank, at most ${ANNOUNCING_MOST} characters`);
     if (p.habits !== undefined) { const why = habitsProblem(p.habits); if (why) out.push(`${who} has habits that fail: ${why}`); }
     if (p.pronouns !== undefined) for (const why of pronounProblems(p.pronouns)) out.push(`${who} has pronouns that fail: ${why}`);
     const authoredMost = instance.settings?.bundleAuthoredMostParts;

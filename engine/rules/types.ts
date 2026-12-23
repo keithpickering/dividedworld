@@ -1116,6 +1116,12 @@ export interface Persona extends StaffSeed {
   readonly officeLines?: Readonly<Partial<Record<PostingOffice, string>>>;
   /** How long it writes: `usual` in words, for its prompt; `most`, the most characters of a reply. Left out, it keeps the engine's bound (staff voices design, section 3). */
   readonly length?: { readonly usual: string; readonly most: number };
+  /**
+   * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival, its farewell and its line on its
+   * season. The engine sets these words in its own frame (`announcingText`) and adds them only to the calls that may write such words. Some of those also answer or judge a player (a
+   * filing with a move to spend, a turn that may rule on a request), and the frame says that part keeps the usual way. Left out, those prompts say nothing of it. At most `ANNOUNCING_MOST` characters.
+   */
+  readonly announcing?: string;
   /** What it is into on its first day. */
   readonly startingHobby: string;
   /** A line of temperament, for an admin reading the roster and for the meeting to be told. */

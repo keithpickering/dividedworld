@@ -102,6 +102,8 @@ export interface LogData {
   readonly turns: readonly TurnAnnounced[];
   /** When the next settlement is (ISO), which a log with no line yet says its first will be; null where none is scheduled or the read failed. */
   readonly nextSettlement: string | null;
+  /** The end of the newest settled window the page knows of (boot's `lastSettledAt`, public): read before the log, or beside it on a first load. Absent or null: none is known. */
+  readonly lastSettled?: string | null;
   /** The Acts the lines name, and the posts the card plays among them landed on. */
   readonly acts: ReadonlyMap<Id, Act>;
   /** Names of the characters whose posts the lines name. */
@@ -925,7 +927,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     };
     const sentence = ui.cards.find((c) => c.key === key)?.logPlay?.(typeof config === 'object' && config !== null ? config as Readonly<Record<string, unknown>> : {}, recorded);
     const stopped = endedMatch(play);
-    return [...disciplineSaid(play), ...(stopped !== undefined ? [` An admin ended the match ${utcWhen(stopped)} UTC, so nobody was banned for it.`] : sentence ? [` ${sentence}`] : [])];
+    return [...disciplineSaid(play), ...(stopped !== undefined ? [` An admin ended the match ${utcWhen(stopped)} UTC, so nobody was banned for it.`] : neverSettled(play) ? [' The match was never settled, so nobody was banned for it.'] : sentence ? [` ${sentence}`] : [])];
   };
   /* When an admin ended a duel's play before its window closed (`my_cards_ended`, no duel decided for it): the card's words for what would happen are no longer true of it. */
   const endedMatch = (play: Act | undefined): string | undefined => {
@@ -933,6 +935,16 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     if (play === undefined || typeof closes !== 'string' || instance.cards.find((c) => c.key === play.payload.card)?.duel === undefined) return undefined;
     if (data.log.duels?.some((d) => d.play === play.id)) return undefined;
     return data.log.ended.find((e) => e.play === play.id && Date.parse(e.at) < Date.parse(closes))?.at;
+  };
+  /* Whether a duel can no longer be decided: a window after its own is settled and no result was written. A settlement that is only late has settled nothing past the
+     match's close, so the card's words stand until then. A result goes to whoever holds the character when it is written (`my_duels`), so a match of a character
+     that is no longer the player's says nothing here. */
+  const neverSettled = (play: Act | undefined): boolean => {
+    const closes = play?.payload.ends;
+    if (play === undefined || typeof closes !== 'string' || instance.cards.find((c) => c.key === play.payload.card)?.duel === undefined) return false;
+    if (data.log.duels?.some((d) => d.play === play.id)) return false;
+    if (!data.mine.some((c) => c.id === play.character || c.id === play.payload.character)) return false;
+    return [data.lastSettled, ...data.log.settlements.map((s) => s.endsAt)].some((at) => typeof at === 'string' && Date.parse(at) > Date.parse(closes));
   };
   /* What a play that is over when it lands (a heart, an Unban) did, from its own Act's payload as `tokens` is read: the points it took off the target's bar, or the bans it ended and when they were set to end. */
   const disciplineSaid = (play: Act | undefined): string[] => {

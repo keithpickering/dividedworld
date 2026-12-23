@@ -61,7 +61,7 @@ for (const late of [false, true]) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto('/b/general');
       await expect(page.locator('.kb-hud-clock-time')).toHaveText('Dec 30, 12:38 AM');
-      await expect(page.locator('.kb-hud-side > .kb-hidden-note')).toHaveCount(late ? 1 : 0);
+      await expect(page.locator('.kb-hud > .kb-hud-late')).toHaveCount(late ? 1 : 0);
       for (const width of [1920, 1440, 1280, 1152]) {
         await page.setViewportSize({ width, height: 900 });
         await textSize(page, size);

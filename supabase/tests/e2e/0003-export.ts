@@ -1172,6 +1172,12 @@ test('an instance exported and imported into a fresh database is the same instan
     // The duel play (0511): each side is still in it, by the one play (the table comparison above holds the rows themselves).
     const dueling = (url: string) => psqlOn(url, `select count(*) from duel_sides s join acts k on k.id = s.play where k.payload ->> 'card' = 'expduel' and duel_of(s.character) = s.play`).trim();
     assert.equal(dueling(fresh.toString()), '2', 'both sides of the duel play are in it in the imported instance');
+    // The duel decided and the ban it laid (0513, 0507): the player of the side that lost reads the same result and the same ban, in the one words the reads give, as they did of the old instance.
+    const duelAnswers = (url: string) => psqlOn(url, `begin; select set_config('request.jwt.claims', jsonb_build_object('sub', (select id from auth.users where email = 'exp-ann@test.invalid'), 'role', 'authenticated')::text, true); set local role authenticated;
+      select (select jsonb_agg(to_jsonb(d) order by d.play, d.character) from my_duels d) || (select jsonb_agg(to_jsonb(b)) from my_bans b where b.card is not null); rollback;`).split('\n').filter((l) => l.startsWith('[')).pop() ?? '';
+    const answered = duelAnswers(from);
+    assert.match(answered, /(?=.*"amount": 100\b)(?=.*"own_amount": 100\b)(?=.*"against_amount": 250\b)/, 'the fixture holds a duel decided and its ban, read by the one who lost');
+    assert.equal(duelAnswers(fresh.toString()), answered, 'the duel\'s result and the ban it laid answer the same after the round trip');
     assert.equal(payouts(fresh.toString()), payouts(from), 'the payout cards\' ledger row, scored_as row, starts and rode quadrant are in the imported instance');
     assert.equal(retirement(fresh.toString()), retirementHeld, 'the out-of-print card and pack kind, the renamed pair with its ledger rows, and the withdrawn card with its refund and withdrawal are in the imported instance as they were');
     // The post that quotes the No quote's post (Task 8) is in the imported instance: the quote was written before the No quote was played, and the import writes it as a replica.

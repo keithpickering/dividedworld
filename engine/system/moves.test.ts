@@ -404,3 +404,12 @@ test('every kind has a short title naming the thing and what was done to it, wit
   assert.equal(moveKind('renameBoard')?.title, 'Board renamed');
   assert.equal(moveKind('awardTrophy')?.title, 'Trophy awarded');
 });
+
+test('the machine\'s three moves name their slot in plain words, with the name SQL derives', () => {
+  const said = ['pullSlot', 'repriceSlot', 'flashSale'].map((k) => [moveKind(k)!.plain, moveKind(k)!.derived]);
+  assert.deepEqual(said, [
+    ['the pulling of {slotName} from the machine', ['slotName']],
+    ['the repricing of {slotName} at the machine', ['slotName']],
+    ['a flash sale on {slotName} at the machine', ['slotName']],
+  ]);
+});
