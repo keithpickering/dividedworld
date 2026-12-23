@@ -169,3 +169,10 @@ test('in a row a fold is turning, a line and the clearing are taken and found ag
     expect(row.style.transform).toBe('rotateX(-87deg)');
   } finally { row.remove(); }
 });
+
+test('a browser that measures no range finds no words on a line, and keeps the line where it was', () => {
+  root.innerHTML = '<span data-top="300">The resting line</span>';
+  (Range.prototype as { getClientRects?: unknown }).getClientRects = undefined;
+  expect(marksOn([root], box, 0, 600)).toEqual([]);
+  expect(bandsOf({ px: { top: 200, bottom: 220 }, words: [{ root: 0, start: 0, end: 16, len: 16 }] }, [root], box)).toEqual([{ top: 200, bottom: 220 }]);
+});
