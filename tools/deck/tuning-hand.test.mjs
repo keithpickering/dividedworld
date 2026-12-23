@@ -2,13 +2,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { beginnings, clipOf, clipsBeginOnce, LEAVE, leaveAt, LONGEST, oursAlone, pausesIn, roadOf, WATCH } from './tuning-hand.mjs';
+import { beginnings, clipOf, clipsBeginOnce, hunt, LEAVE, leaveAt, LONGEST, oursAlone, pausesIn, roadOf, WATCH } from './tuning-hand.mjs';
+import { fakeSet } from './tuning-set.mjs';
 import { stage as tuneItOut } from './segments/08-tune-it-out.mjs';
 import { stage as pileUp } from './segments/pile-up.mjs';
 
 const { fresh, settingsOf } = await import(new URL('../../instances/divided-world/ui/tune-it-out/tuning.ts', import.meta.url).href);
 const { seededRng } = await import(new URL('../../engine/ui/chance.ts', import.meta.url).href);
 const KEYS = JSON.parse(readFileSync(new URL('../../instances/divided-world/ui/tune-it-out/clips/clips.json', import.meta.url), 'utf8')).map((c) => c.key);
+
+/** The set a page keeps: its dice are thrown `before` times, and then the set is dealt `deals` times and the last is kept. */
+const keptOf = (chance, { before = 0, deals = 1 } = {}) => {
+  const random = seededRng(chance);
+  for (let i = 0; i < before; i++) random();
+  return Array.from({ length: deals }, () => fresh(random, 3, settingsOf({}), KEYS)).at(-1);
+};
+const TUNE_IT_OUT = keptOf(tuneItOut.chance), PILE_UP = keptOf(pileUp.chance, { before: 3, deals: 5 });
 
 /** A set the hunt can be made in: the dials at 0.5, one channel to the right, another and then the post to the left, and the third past the post. */
 const SET = { station: { x: 0.18, y: 0.2 }, dials: { x: 0.5, y: 0.5 }, channels: [{ x: 0.02, y: 0.9 }, { x: 0.35, y: 0.4 }, { x: 0.7, y: 0.8 }] };
@@ -34,15 +43,39 @@ test('roadOf: a set laid out any other way is refused, saying what is wrong with
   assert.throws(() => roadOf(channel(1, { y: 0.75 })), /Vertical hold has nothing to do/);
 });
 
-test("the two takes' seeds deal the owner's cartoons alone, laid out for the hunt", () => {
-  /* How many throws the page has made when each take's set deals: segments/pile-up.mjs says why its is 81. */
-  for (const { chance, before } of [{ ...tuneItOut, before: 0 }, { ...pileUp, before: 81 }]) {
-    const random = seededRng(chance);
-    for (let i = 0; i < before; i++) random();
-    const set = fresh(random, 3, settingsOf({}), KEYS);
-    assert.ok(oursAlone(set.deal), `${chance}: ${set.deal}`);
-    roadOf(set);
+test('roadOf: a second channel to be rolled past must be near level, and its hold need not be another', () => {
+  assert.equal(roadOf(channel(1, { y: 0.78 }), 'roll past').second.n, 1);
+  assert.throws(() => roadOf(SET, 'roll past'), /too fast to know/);
+  assert.throws(() => roadOf(with_({ channels: channel(1, { y: 0.78 }).channels, station: { x: 0.18, y: 0.82 } }), 'roll past'), /Vertical hold has nothing to do/);
+});
+
+/** The clip's pauses as measured, near enough: the hunt's own reading of the sound needs ffmpeg, which CI has none of. */
+const PAUSES = { 'border-2': [[2.3, 3.2], [4.7, 5.5], [6.9, 7.7], [15.4, 15.7]] };
+
+test("hunt: the pile-up's reader watches the first channel, rolls past the second, and finds the post, wherever the picture's roll stands", async () => {
+  for (const roll of [0, 0.25, 0.5, 0.75]) {
+    const set = fakeSet(PILE_UP, { roll }), seen = [], at = [];
+    const { watched } = await hunt(set.deck, { kept: PILE_UP, second: 'roll past', pauses: (key) => PAUSES[key], on: (key, n) => { seen.push([key, n]); at.push(set.frames.length); } });
+    assert.equal(set.phase, 'catch', 'the post is found');
+    const [first, second] = set.deck.note.caught;
+    assert.deepEqual(seen, [[first, 1], [second, 2]]);
+    assert.deepEqual(watched.map((w) => w.key), [first]);
+    assert.ok(watched[0].seconds >= WATCH - 0.05 && watched[0].seconds < 4, `watched ${watched[0].seconds} s`);
+    const clear = set.frames.filter((f) => f.on === PILE_UP.deal.indexOf(second) && f.snow < 0.12).length / 60;
+    assert.ok(clear > 0.5 && clear < 2, `the second is clear for ${clear} s: long enough to know, too short to be watched`);
+    const x = PILE_UP.channels[PILE_UP.deal.indexOf(first)].x, between = set.frames.slice(at[0], at[1]);
+    assert.ok(between.some((f) => f.x < x - 0.1 && f.on === 'post' && f.snow > 0.9), 'between the two they look the wrong way, where there is only snow');
+    assert.deepEqual(beginnings(set.score), { [first]: 1, [second]: 1 });
   }
+});
+
+test("the two takes' seeds deal the owner's cartoons alone, laid out for the hunt, and the pile-up's two wrong channels are not segment 08's", () => {
+  const caught = [[TUNE_IT_OUT, 'watch'], [PILE_UP, 'roll past']].map(([set, how]) => {
+    assert.ok(oursAlone(set.deal), `${set.deal}`);
+    const { first, second } = roadOf(set, how);
+    return [set.deal[first.n], set.deal[second.n]];
+  });
+  assert.equal(new Set(caught.flat()).size, 4, caught.join(' | '));
 });
 
 test('oursAlone and clipOf: only the owner\'s cartoons count, by the key at the front of the file\'s name', () => {

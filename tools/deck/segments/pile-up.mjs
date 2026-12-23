@@ -51,11 +51,14 @@ const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/
 const LOOKS = /** @type {[string, string?][]} */ ([...new Map(SHEET.filter((e) => e.look).map((e) => [`${e.look} ${e.mode ?? ''}`, e.mode ? [e.look, e.mode] : [e.look]])).values()]);
 /**
  * `chance` seeds the screens' dice, from which Tune It Out deals the reader's set: one whose deal is the owner's cartoons alone, laid out for the hunt
- * (`roadOf`). The set deals after every throw the page made before it, and how many those are goes with the seed itself (79, 81 or 83 in the seeds tried,
- * since the throws set some of the page's timers): `pv-322782` makes 81. It was found by dealing each seed offline at that depth and playing the likely
- * ones up to the set. A change to what lands before the set can change the count: the take then fails on the deal as the set lands, and wants another seed.
+ * (`roadOf`). The page throws three times as it opens and then deals the set five times as the card lands, keeping the last, so what a seed deals can be
+ * worked out without the page, as tuning-hand.test.mjs does. This one's two wrong channels are not segment 08's, and its first comes clear before that
+ * clip's one early pause wherever the picture's roll stands. A change to what throws before the set changes the deal: the take then fails on it as the set
+ * lands, and wants another seed.
  */
-export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pv-322782' };
+export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pu-2023408038' };
+/** The owner, 2026-12-23, for the second wrong channel: "sort of roll over the second wrong channel (growing less patient)". */
+const SECOND = 'roll past';
 /** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
 export const posts = [];
 /**
@@ -579,7 +582,7 @@ export async function take(deck) {
       } else {
         const kept = await ev(KEPT);
         deck.assert(`every channel the set was dealt is one of the owner's cartoons (${kept?.deal?.join(', ')})`, oursAlone(kept?.deal));
-        roadOf(kept);
+        roadOf(kept, SECOND);
         await onStatic("the caster's");
         tuneZ = await ev(z('.kb-row-cover .dw-tune'));
         /* The curtain stays on the page under the set, shut, as the next cover (`kb-row-under`, engine/ui/thread/cover.tsx), so the set's picture of
@@ -645,10 +648,9 @@ export async function take(deck) {
       const screen = await ev(SCREEN);
       if (screen?.phase === 'degauss') held = { buf, screen, t: deck.t };
     };
-    /* This set's second channel is most of Vertical hold's range from its first: at a slower pace it comes clear too late to be left at its first pause. */
-    const { watched, pointer } = await hunt(deck, { kept, pace: 0.55, each, on: (key, n) => { say(`channel ${n}: ${key}`); deck.still(`channel ${n}: ${key}`); } });
+    const { watched, pointer } = await hunt(deck, { kept, second: SECOND, each, on: (key, n) => { say(`channel ${n}: ${key}`); deck.still(`channel ${n}: ${key}`); } });
     p = pointer;
-    deck.assert(`two different clips were watched (${watched.map((w) => w.key).join(', ')})`, watched.length === 2 && watched[0].key !== watched[1].key);
+    deck.assert(`the two false channels are different clips (${deck.note.caught.join(', ')}), the first watched`, new Set(deck.note.caught).size === 2 && watched.length === 1 && watched[0].key === deck.note.caught[0]);
     for (let i = 0; i < 4 * F && (await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') !== null`)); i++) await each(await deck.frame());
     const after = await ev(KEPT);
     deck.note.set.dealt = after?.deal ?? null;
@@ -730,8 +732,10 @@ export async function take(deck) {
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
   /* The wall's canvas must be there to be clean: a wall that vanished (redrawn at a look change) has no paint either. */
   const WALL_GONE = `[...${POST}.querySelectorAll('.kb-graffiti-ink')].some((c) => c.width > 0 && c.height > 0) && window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
+  /* The last flecks: the hand goes after them for up to 2.5 s more, and leaves what will not come. */
+  const WALL_DONE = `${WALL_GONE} && (window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.002)} || (window.__pileUp.late = (window.__pileUp.late ?? 0) + 1) > ${2.5 * F})`;
   began = deck.t;
-  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: marked, length: lengthOf(marked) }));
+  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_DONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: marked, length: lengthOf(marked) }));
   deck.note.scrubs.graffiti = Number((deck.t - began).toFixed(2));
   deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
   cleared('graffiti');

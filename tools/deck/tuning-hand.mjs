@@ -47,10 +47,11 @@ const snowOf = (sig) => Math.min(1, 0.08 + sig.snow * 1.02);
 
 /**
  * The road the hunt takes through a set: which way the reader turns first (`way`, -1 or 1), the channel they catch that way (`first`), the one they
- * catch the other way (`second`), and the post beyond it. Throws naming what is wrong with a set laid out any other way.
- * @param {{ station: { x: number, y: number }, dials: { x: number, y: number }, channels: { x: number, y: number }[] }} set
+ * catch the other way (`second`), and the post beyond it. Throws naming what is wrong with a set laid out any other way. A second channel to be rolled past
+ * (`hunt`'s `second`) is one the hold nearly has already, so its picture is slow enough to know as it goes by.
+ * @param {{ station: { x: number, y: number }, dials: { x: number, y: number }, channels: { x: number, y: number }[] }} set @param {'watch' | 'roll past'} [secondly]
  */
-export function roadOf({ station, dials, channels }) {
+export function roadOf({ station, dials, channels }, secondly = 'watch') {
   const way = station.x > dials.x ? -1 : 1;
   /* How far along the first turn a place is: the post and the second channel are behind the dial, so theirs are below 0. */
   const along = (p) => (p.x - dials.x) * way;
@@ -68,7 +69,9 @@ export function roadOf({ station, dials, channels }) {
     /* The third is out of the way where the hand never turns the dial far enough toward it to make it the picture. */
     need(c.u > first.u ? c.u - first.u > 2 * ASTRAY + 0.02 : post - c.u > 0.1, 'the third channel is in the way');
   }
-  const hold = [Math.abs(first.y - dials.y), Math.abs(second.y - first.y), Math.abs(station.y - second.y)];
+  const watched = secondly === 'watch';
+  need(watched || Math.abs(second.y - first.y) <= 0.1, 'the second channel would roll by too fast to know');
+  const hold = watched ? [first.y - dials.y, second.y - first.y, station.y - second.y].map(Math.abs) : [first.y - dials.y, station.y - first.y].map(Math.abs);
   need(hold.every((d) => d >= 0.1), 'Vertical hold has nothing to do at one of the stops');
   return { way, first, second, post: station };
 }
@@ -144,17 +147,20 @@ const ROLL = `(() => { const b = document.querySelector('.dw-tune-chan-roll'), b
 /** The most a resting channel's seam may stand off the screen's edge, px: no more of the other picture than the bar itself. */
 export const SEAM_MOST = 16;
 
+/** How near Vertical hold is to a channel's place when its picture only creeps, in shares of the dial. */
+const NEARLY = 0.15;
+
 /**
  * The hunt, filmed, from the set as it opened to the lock. Asserts of each channel watched that its clip plays, that it is clear and rests whole, and that it
  * was watched for `WATCH` s or more. Returns what was watched, in order.
- * @param {any} deck @param {{ kept: any, seed?: number, pace?: number, second?: 'watch' | 'roll past', each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void | Promise<void> }} options
- *   `each` is awaited with every frame filmed; `on` is called while a channel is being watched;
- *   `pace` is how fast Vertical hold goes a long way, in shares of the dial a second;
+ * @param {any} deck @param {{ kept: any, seed?: number, pace?: number, pauses?: (key: string) => number[][], second?: 'watch' | 'roll past', each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void | Promise<void> }} options
+ *   `each` is awaited with every frame filmed; `on` is called while a channel is being watched, and as the second is rolled past;
+ *   `pace` is how fast Vertical hold goes a long way, in shares of the dial a second; `pauses` gives a clip's pauses;
  *   `second` is what the reader does with the second channel: watches it as they did the first, or, growing less patient, rolls on over it. `note.caught` holds both keys.
  */
-export async function hunt(deck, { kept, seed = 11, pace = 0.4, second: secondly = 'watch', each, on }) {
+export async function hunt(deck, { kept, seed = 11, pace = 0.4, pauses: pausesFor = pausesOf, second: secondly = 'watch', each, on }) {
   const { cam, fps: F } = deck;
-  const road = roadOf(kept);
+  const road = roadOf(kept, secondly);
   const dice = seeded(seed);
   let p = await pointerAt(deck), hand = null, glides = seed;
   const read = (name) => cam.evaluate(`(() => { const d = ${DIAL(name)}; return d ? Number(d.getAttribute('aria-valuenow')) / 1000 : null; })()`);
@@ -217,7 +223,7 @@ export async function hunt(deck, { kept, seed = 11, pace = 0.4, second: secondly
   };
   const watched = [];
   const watch = async (channel, n) => {
-    const key = kept.deal[channel.n], pauses = pausesOf(key);
+    const key = kept.deal[channel.n], pauses = pausesFor(key);
     await wait(0.1);
     const v = await cam.evaluate(CLIP), snow = await cam.evaluate(SNOW);
     deck.assert(`channel ${n}'s clip is on the screen and plays (${key}: ${v ? `${clipOf(v.src)}, paused ${v.paused}` : 'no clip'})`, v !== null && clipOf(v.src) === key && v.paused === false);
@@ -248,10 +254,12 @@ export async function hunt(deck, { kept, seed = 11, pace = 0.4, second: secondly
   await turn('Fine tuning', first.x - way * 0.024, 0.2);
   await look(0.15);
   await turn('Fine tuning', first.x, 0.1);
-  /* It rolls: Vertical hold through its place and back to it. */
-  const past = first.y + Math.sign(first.y - kept.dials.y) * 0.07;
-  await turn('Vertical hold', Math.min(0.99, Math.max(0.01, past)), 0.32);
-  await look(0.2);
+  /* It rolls: Vertical hold through its place and back to it, or, where it creeps already, straight home. */
+  if (Math.abs(first.y - kept.dials.y) > NEARLY) {
+    const past = first.y + Math.sign(first.y - kept.dials.y) * 0.07;
+    await turn('Vertical hold', Math.min(0.99, Math.max(0.01, past)), 0.32);
+    await look(0.2);
+  }
   await settle(first.y);
   await watch(first, 1);
   /* Looking again, on the way they were going: nothing there. */
@@ -268,8 +276,14 @@ export async function hunt(deck, { kept, seed = 11, pace = 0.4, second: secondly
     await settle(second.y);
     await watch(second, 2);
   } else {
-    await turn('Fine tuning', second.x, 0.42);
-    await look(0.3);
+    /* There is something: the hand slows, sees it is not the post, and goes on. */
+    const key = kept.deal[second.n];
+    await turn('Fine tuning', second.x + way * 0.02, 0.42);
+    await look(0.35);
+    const v = await cam.evaluate(CLIP), snow = await cam.evaluate(SNOW);
+    deck.assert(`channel 2 is seen as it is rolled past (${key}, the snow at ${snow})`, v !== null && clipOf(v.src) === key && v.paused === false && snow < 0.2);
+    if (on) await on(key, 2);
+    await turn('Fine tuning', second.x - way * 0.02, 0.1);
   }
   /* On from there, in no hurry, and the post comes up out of the snow. */
   await turn('Fine tuning', post.x + way * 0.075, 0.16);
