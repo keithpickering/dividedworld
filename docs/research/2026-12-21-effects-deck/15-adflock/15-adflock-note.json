@@ -1,4 +1,5 @@
 {
+ "playedAt": 1.2,
  "play": "00000000-0000-4000-8000-000000000052",
  "dealt": [
   "DOWNLOAD MORE RAM",
@@ -25,8 +26,8 @@
  "frames": 1306,
  "fps": 60,
  "length": 21.766666666666666,
- "peak": 0.7513,
- "wall": 194.8,
+ "peak": 0.7391,
+ "wall": 205.3,
  "stills": [
   {
    "n": 1,
@@ -170,7 +171,7 @@
    "t": 10.433
   },
   {
-   "label": "the Wiggler's window was dragged by its title bar (-250, 260 px)",
+   "label": "the Wiggler's window was dragged by its title bar (-250, 175 px)",
    "ok": true,
    "t": 11.95
   },
@@ -230,7 +231,7 @@
    "t": 20.867
   },
   {
-   "label": "the first 1.6 s are not silent (RMS 0.0453)",
+   "label": "the 1.45 s from the play are not silent (RMS 0.1298)",
    "ok": true,
    "t": 21.767
   }
