@@ -292,6 +292,23 @@ begin
   perform tests.unbecome();
 end $$;
 
+-- ---- A card Act with no record of its payment (no write makes one) tells who held the mask when it was made ----
+do $$
+declare
+  a uuid := pg_temp.who('a'); b uuid := pg_temp.who('b'); adm uuid := pg_temp.who('adm');
+  t uuid := tests.thread('Wo unpaid');
+  m uuid := pg_temp.mask(a, 'Y M'); p uuid; play uuid; cut timestamptz := now() - interval '1 hour';
+begin
+  p := tests.post(pg_temp.mask(pg_temp.who('c'), 'Y Host'), t, 'x');
+  play := tests.act(m, 'card', t, '{"card": "wo-plain", "message": "", "config": {}, "layer": 1}', p, cut - interval '1 hour');
+  perform move_mask(m, b, p, cut);
+  perform pg_temp.quiet();
+  perform tests.become(adm);
+  perform reverse_card(play);
+  perform tests.unbecome();
+  if pg_temp.alerts_of(a, 'cardEnded') is distinct from 1::bigint or pg_temp.alerts_of(b, 'cardEnded') is distinct from 0::bigint then raise exception 'the holder when the play was made: A % B %', pg_temp.alerts_of(a, 'cardEnded'), pg_temp.alerts_of(b, 'cardEnded'); end if;
+end $$;
+
 -- ---- Appeals, rulings and the pokes ----
 do $$
 declare

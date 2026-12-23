@@ -14,7 +14,7 @@
 --   9. refund_card_write (0458): the `refunded` alert goes to the payer, as the Aura does.
 --  10. decide (0423): the `conduct` alert goes to the version's author (conduct_author), as the mail does.
 --  11. land_rows (0359): a veil's caster_account is the account that paid (play_payer), else the owner now of the caster, who at a cast is the payer (the ledger row is written after).
---  12. reverse_card (0463): the caster's alert goes to play_payer (none for a staff play); that account is the actor of the target's alert, which stays on the owner now.
+--  12. reverse_card (0463): the caster's alert goes to play_payer, else who held the mask when the Act was made (no write of the game leaves a player's play without a payer); that account is the actor of the target's alert, which stays on the owner now.
 --  13. open_report (0357): the day's count is of the reports made while the caller held the mask, as my_reports_left (0517) counts.
 --  14. intercept (0500): one quiz try for each player, by who held each interceptor when it tried.
 --  15. take_back (0404): a live back a move left with no one to take it says so, in two refusals; every other case answers as before.
@@ -886,8 +886,9 @@ begin
   -- A gear box gives its copy back, unworn: an `unwrapped` row (in) for the giver naming the end (0463).
   insert into gear_ledger (account, gear, kind, act) select g.account, g.gear, 'unwrapped', written from gift_box g where g.box = p.id and g.gear is not null;
   -- The caster's alert (Task 4; for a lockout, the setter's, as the spring is the setter's Act): one, in this transaction, about the card_end, to the account the card came from (play_payer), whoever holds the mask
-  -- now. Every play a player's character makes was paid for, so only a staff play has no payer, and its end tells nobody. `acting` is null: the admin is not told apart from the caster.
-  told := play_payer(p.id);
+  -- now. Every play the game writes for a player's character has a payer. An Act with none is a staff play, whose end tells nobody, or one written with no record of its payment (as the SQL tests write them by
+  -- hand), whose end tells who held the mask when it was made. `acting` is null: the admin is not told apart from the caster.
+  told := coalesce(play_payer(p.id), holder_at(p.character, p.created_at));
   perform write_alert_to(told, p.character, 'cardEnded', null, written, null);
   -- The target's alert (Task 5; design section 3), found as my_cards_ended finds the target side: the post's author at post reach, the character at character reach, the thread's starter at thread reach,
   -- the locked character for a lockout, and none at board reach. `acting` is the account told as the caster, so a play on one's own other mask tells the caster alone.
