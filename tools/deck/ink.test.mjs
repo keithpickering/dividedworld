@@ -8,7 +8,7 @@ const SIZE = 16, STEP = 8, BRUSH = 26;
 const DONE = 'the page says it is done';
 
 /** A page with `coats` coats of ink wherever `inked` says, whose card refuses a press where `faint` says, and which `done(share of the ink left, points left on the words)` calls finished; it keeps what the pointer did. */
-function page({ inked, done, coats = 1, faint = () => false }) {
+function page({ inked, done, coats = 1, faint = (_x, _y) => false }) {
   const cols = Math.ceil(box.w / STEP), rows = Math.ceil(box.h / STEP);
   const ink = Array.from({ length: cols * rows }, (_, i) => (inked((i % cols) * STEP, Math.floor(i / cols) * STEP) ? coats : 0));
   const all = ink.filter(Boolean).length, seen = { frames: 0, moves: [start], presses: 0, releases: 0, down: false, near: [], crossed: 0, dragged: 0 };
