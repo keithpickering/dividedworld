@@ -22,6 +22,8 @@ end $$;
 create function pg_temp.calls(f text) returns bigint language sql as $$
   select coalesce((select calls from pg_stat_xact_user_functions where funcid = to_regprocedure(f)), 0) $$;
 create function pg_temp.scanned() returns bigint language sql as $$ select seq_tup_read from pg_stat_xact_user_tables where relname = 'characters' $$;
+-- The rows of duel_sides and play_reach read, by index or in order.
+create function pg_temp.duel_rows() returns bigint language sql as $$ select sum(seq_tup_read + coalesce(idx_tup_fetch, 0))::bigint from pg_stat_xact_user_tables where relname in ('duel_sides', 'play_reach') $$;
 set local track_functions = 'all';
 
 insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('dvx', 'Dvx Duel', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
@@ -159,7 +161,7 @@ do $$
 declare
   a uuid := pg_temp.c(511); b uuid := pg_temp.c(512); c uuid := pg_temp.c(513); other uuid := pg_temp.c(514);
   t uuid := tests.thread('Dvx moment'); opens timestamptz := now() + interval '10 hours'; closes timestamptz := now() + interval '34 hours'; cast_at timestamptz := now() - interval '2 hours';
-  duel uuid; plain uuid; over uuid; side uuid; on_post uuid; k uuid; s uuid; m jsonb; want jsonb; early uuid; q uuid; rw uuid; back uuid;
+  duel uuid; plain uuid; over uuid; side uuid; on_post uuid; k uuid; s uuid; m jsonb; want jsonb; early uuid; q uuid; rw uuid; back uuid; rows bigint;
 begin
   duel := pg_temp.duel(a, b, opens, closes, cast_at, t);
   -- Another card played by a on c marks c alone, and a duel of a's that closed before the moment is not in it.
@@ -181,6 +183,17 @@ begin
     perform pg_temp.expect(m = want, format('spin_moment of a post by the %s has above it %s', case side when a then 'caster' else 'target' end, m));
     perform pg_temp.expect(play_moment(early) -> 'above' = '[]', 'a moment before the duel was cast shows it');
   end loop;
+  -- An old moment reads none of the duels its author has cast long since: 60 of them, whose rows it would find in duel_sides and play_reach.
+  k := tests.act(c, 'card', t, '{"card": "dvxpost", "reach": "post"}', tests.post(a, t, 'An old one.', now() - interval '3 hours'), now() - interval '1 hour');
+  s := tests.act(c, 'spin', t, jsonb_build_object('body', 'Spun.', 'at', (select x.target_act_id from acts x where x.id = k)), k, now() - interval '30 minutes');
+  perform pg_temp.duel(a, other, now() + g * interval '20 days', now() + g * interval '20 days' + interval '1 day', now() + g * interval '20 days' - interval '1 hour', t) from generate_series(1, 60) g;
+  analyze duel_sides; analyze play_reach;
+  rows := pg_temp.duel_rows();
+  perform pg_temp.expect(jsonb_array_length(play_moment(k) -> 'above') = 1, 'an old moment lost its duel');
+  perform pg_temp.expect(pg_temp.duel_rows() - rows < 30, format('an old moment of a play read %s rows of duels', pg_temp.duel_rows() - rows));
+  rows := pg_temp.duel_rows();
+  perform pg_temp.expect(jsonb_array_length(spin_moment(s) -> 'above') = 1, 'an old spin''s moment lost its duel');
+  perform pg_temp.expect(pg_temp.duel_rows() - rows < 30, format('an old moment of a spin read %s rows of duels', pg_temp.duel_rows() - rows));
   -- The duel's own moment does not list it above itself, and a post by neither side has none.
   perform pg_temp.expect(play_moment(duel) -> 'above' = '[]', 'the duel is above its own moment');
   k := tests.act(a, 'card', t, '{"card": "dvxpost", "reach": "post"}', tests.post(other, t, 'Not in it.', now() - interval '3 hours'), now() - interval '1 hour');

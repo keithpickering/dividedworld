@@ -12,7 +12,7 @@
 --
 -- Locks: as 0513. The settlement holds both sides of every duel, in id order and for no key update, before any wallet; play_bans asks for its own again, in id order, for a caller that holds none.
 -- Ways out: as 0513. Masks: no owner is read but by write_alert and acts_self, as before, each to its own player's channel; a player who owns two of a hundred's banned characters is told to read their own things again once, not twice.
--- Busy instance: a settlement's cost grows with the bans it writes, and no longer with the characters there are for each. A moment's caster side is one probe of duel_sides_by_character. Cost: no model call.
+-- Busy instance: a settlement's cost grows with the bans it writes, and no longer with the characters there are for each. A moment's caster side is one probe of duel_sides_by_character, over the duels open then or soon after and none begun long since. Cost: no model call.
 
 CREATE OR REPLACE FUNCTION public.act_self_characters(in_act uuid)
  RETURNS SETOF uuid
@@ -539,7 +539,7 @@ begin
         union all
         -- The caster's side of a duel: play_reach holds the target's, so the target's is left to the arm above.
         select x.play, x.reach, x.ends_at, d."character" as of_target from duel_sides d join play_reach x on x.play = d.play
-        where d."character" = on_post.character and d.closes > k.created_at and x.ends_at > k.created_at and x.ends_at <= k.created_at + bound.character and x.character is distinct from d."character"
+        where d."character" = on_post.character and d.closes > k.created_at and d.closes <= k.created_at + bound.character and x.ends_at > k.created_at and x.ends_at <= k.created_at + bound.character and x.character is distinct from d."character"
         union all
         select x.play, x.reach, x.ends_at, x.thread as of_target from play_reach x where x.thread = on_post.thread and x.ends_at > k.created_at and x.ends_at <= k.created_at + bound.thread
         union all
@@ -602,7 +602,7 @@ begin
         union all
         -- The caster's side of a duel: play_reach holds the target's, so the target's is left to the arm above.
         select x.play, x.reach, x.ends_at, d."character" as of_target from duel_sides d join play_reach x on x.play = d.play
-        where d."character" = on_post.character and d.closes > s.created_at and x.ends_at > s.created_at and x.ends_at <= s.created_at + bound.character and x.character is distinct from d."character"
+        where d."character" = on_post.character and d.closes > s.created_at and d.closes <= s.created_at + bound.character and x.ends_at > s.created_at and x.ends_at <= s.created_at + bound.character and x.character is distinct from d."character"
         union all
         select x.play, x.reach, x.ends_at, x.thread as of_target from play_reach x where x.thread = on_post.thread and x.ends_at > s.created_at and x.ends_at <= s.created_at + bound.thread
         union all
