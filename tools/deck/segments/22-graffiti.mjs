@@ -1,6 +1,6 @@
 /**
  * 22, Graffiti (instances/divided-world/ui/deck/run-sheet.json), hot-rod, seat roboto reading Spritey's "I forgot what it was. But it exists". Serious Deer's play makes
- * the post a wall with a first tag, D-Guy and then Chadluminum add to it, and the reader scrubs the scrawl off the post's words with the sponge. A reader's scrub is on their own screen only (graffiti/Effect.tsx): the wall's
+ * the post a wall with a first tag, Reply Guy and then Chadluminum add to it, and the reader scrubs the scrawl off the post's words with the sponge. A reader's scrub is on their own screen only (graffiti/Effect.tsx): the wall's
  * saved Acts are checked to be what they were.
  *
  * The first tag goes with the play (`deck.play`'s `first`): a surface card is refused without its first draw.

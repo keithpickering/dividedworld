@@ -1,5 +1,5 @@
 /**
- * 21, Jimmy Wails (instances/divided-world/ui/deck/run-sheet.json), house light, D-Guy reading Spritey's "What is a pointless post?". Three seats hang an appeal on the one post,
+ * 21, Jimmy Wails (instances/divided-world/ui/deck/run-sheet.json), house light, Reply Guy reading Spritey's "What is a pointless post?". Three seats hang an appeal on the one post,
  * live, one after another (the second and third wait for the landing before them): one drive, three banners. Then the reader turns the donation carousel by its
  * own buttons, and the one drive stays under each. Each play names the plate the server would have drawn for it (`drawn`), so the three banners are three photographs.
  */
