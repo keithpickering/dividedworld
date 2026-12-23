@@ -1,27 +1,34 @@
 /**
- * Laugh Track (segment 9 of the run sheet): a studio audience on cue. `fan-site`, D-Guy's seat (`tweener`), who casts; a reader then meets the cues.
+ * Laugh Track (segment 9 of the run sheet): a studio audience on cue, on two of the owner's posts. `fan-site`, Reply Guy's seat (`tweener`), who casts;
+ * Chadluminum (`wholesome`) then reads and meets the cues.
  *
- * The play form's post is thread 0's "It is not B flat. It is closer to a B."; the sheet's other post, "Where is the mustard.", on thread 1, takes a second
- * play of the card, for the boo. Then:
- *   1. the form     D-Guy opens the hand and arms Laugh Track on the B flat post. The two phrases are typed under a cut; on film the second cue's sound is picked
- *                   (cheer; the first keeps the laugh a cue starts with). Asserted: the form holds both cues and their sounds, and is on film at most 2 s.
+ * The play form's post is Spritey's "I killed 99 zombies but a witch ain't one" (thread 6, "Left 4 Dead"); a second play of the card, for the boo, lands
+ * on Snuckles's "Y'all like beans?" (thread 7, "What is a pointless post?"). Then:
+ *   1. the form     Reply Guy opens the hand and arms Laugh Track on the zombies post. The two phrases are typed under a cut, the punch line first; on film the
+ *                   second cue's sound is picked (cheer; the first keeps the laugh a cue starts with). Asserted: the form holds both cues and their sounds,
+ *                   and is on film at most 2 s.
  *   2. the landing  the card is thrown; the label comes in on the hit.
- *   3. the reader   a cut to a reader. The pointer finds "not B flat" (the audience laughs) and then "closer" (it cheers). Asserted for each: the place is marked
- *                   heard and offers its replay (the deck is filmed without captions).
- *   4. the mustard  a cut to the second thread; the caster's second Laugh Track lands there, and the pointer finds "mustard" (a boo). Same assertions.
+ *   3. the reader   a cut to Chadluminum reading. The pointer finds the cues in reading order: "killed 99 zombies" (the audience cheers), then "a witch ain't one"
+ *                   (it laughs), and moves off each so its words are read. Asserted for each: the place is marked heard and offers its replay (the deck is
+ *                   filmed without captions).
+ *   4. the beans    a cut to the second thread, in `hot-rod` (the run sheet's look for the boo), framed with the long post above the short one. The
+ *                   caster's second Laugh Track is played, the page scrolls down to the short post, where the card lands, and the pointer finds "beans" (a boo).
+ *                   Same assertions.
  *   5. the end      the label goes out; all three reactions have been heard.
  * After the render, the score is asked for each reaction's own file (by its bytes' hash), started inside the film.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { endTake, gesture, landed, playThroughForm, point, scrollToPost, seatAs, tap, unfilmed, postOf, waitFor } from '../take.mjs';
+import { endTake, gesture, landed, lookAs, playThroughForm, point, scrollToPost, seatAs, tap, unfilmed, postOf, waitFor } from '../take.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-000000000011'];
+export const posts = ['00000000-0000-4000-a000-000000000025', '00000000-0000-4000-a000-000000000028'];
+export const stage = { view: 'thread:6' };
 const [FIRST, SECOND] = posts;
 const CASTER = 'tweener';
-const CUES = [{ phrase: 'not B flat', sound: 'laugh' }, { phrase: 'closer', sound: 'cheer' }];
-const BOO = { phrase: 'mustard', sound: 'boo' };
-const SECOND_THREAD = `[...document.querySelectorAll('h1')].map((h) => h.textContent).join('|') === 'Rate my sandwich'`;
+const READER = 'wholesome';
+const CUES = [{ phrase: "a witch ain't one", sound: 'laugh' }, { phrase: 'killed 99 zombies', sound: 'cheer' }];
+const BOO = { phrase: 'beans', sound: 'boo' };
+const SECOND_THREAD = `[...document.querySelectorAll('h1')].map((h) => h.textContent).join('|') === 'What is a pointless post?'`;
 const VERB = { laugh: 'laughs', cheer: 'cheers', boo: 'boos' };
 
 const CUE = (i) => `document.querySelectorAll('form.kb-play .kb-play-config-cue')[${i}]`;
@@ -56,9 +63,25 @@ async function hear(deck, seq, sound, seed) {
   await deck.check(`${sound}: the place now offers "Replay: the audience ${VERB[sound]}"`, `(${cue}.getAttribute('aria-label') ?? '').endsWith('Replay: the audience ${VERB[sound]}')`);
 }
 
+/** Takes the pointer off the cue, under its line, so the words and their glow are read. */
+async function moveOff(deck, seq, sound, seed) {
+  const at = await deck.cam.evaluate(`(() => { const r = document.querySelector('#post-${seq} .dw-lt-cue[data-sound="${sound}"]').getBoundingClientRect(); return { x: r.right, y: r.bottom }; })()`);
+  await point(deck, { x: at.x + 60, y: at.y + 75 }, 0.4, seed);
+}
+
+/** Scrolls the page down `by` px over `seconds`, filmed, easing in and out. */
+async function scrollDown(deck, by, seconds) {
+  const from = await deck.cam.evaluate('document.scrollingElement.scrollTop');
+  await deck.run(seconds, async (t) => {
+    const k = Math.min(1, (t + 1 / deck.fps) / seconds);
+    await deck.cam.evaluate(`document.scrollingElement.scrollTop = ${from + by * k * k * (3 - 2 * k)}`);
+  });
+}
+
 export async function take(deck) {
   const { cam } = deck;
   const first = await postOf(deck, FIRST);
+  await deck.check('the thread shown is "Left 4 Dead"', `[...document.querySelectorAll('h1')].map((h) => h.textContent).join('|') === 'Left 4 Dead'`);
   await scrollToPost(deck, FIRST);
 
   await deck.start();
@@ -99,37 +122,43 @@ export async function take(deck) {
   await landed(deck, FIRST, { label: 'laugh-track' });
   await deck.run(0.3);
   deck.still('the card on the post, the label in');
-  await deck.run(0.8);
+  await deck.run(0.5);
 
   /* --- the reader ---------------------------------------------------------------------------------------------------------------------------------------- */
-  await seatAs(deck, null);
+  await seatAs(deck, READER);
   await scrollToPost(deck, FIRST);
   await deck.check('the reader sees the post with both places cued', `document.querySelectorAll('#post-${first.seq} .dw-lt-cue').length >= 2`);
   await deck.run(0.3);
-  await hear(deck, first.seq, 'laugh', 31);
-  await deck.run(1.1);
-  await hear(deck, first.seq, 'cheer', 32);
-  await deck.run(0.5);
-  deck.still('the reader has found the laugh and the cheer');
-  await deck.run(0.7);
+  await hear(deck, first.seq, 'cheer', 31);
+  await deck.run(0.6);
+  await moveOff(deck, first.seq, 'cheer', 34);
+  await hear(deck, first.seq, 'laugh', 32);
+  await deck.run(0.3);
+  await moveOff(deck, first.seq, 'laugh', 35);
+  deck.still('the reader has found the cheer and the laugh');
+  await deck.run(0.6);
 
   /* --- the second post ----------------------------------------------------------------------------------------------------------------------------------- */
   await unfilmed(deck, async (tick) => {
-    await cam.evaluate(`window.__kbDeck.show('thread:1')`);
+    await cam.evaluate(`window.__kbDeck.show('thread:7')`);
     await waitFor(deck, tick, SECOND_THREAD, 'the second thread alone on the page');
     /* The redrawn screen's entrance is over before the film goes on. */
     for (let i = 0; i < 1.5 * deck.fps; i++) await tick();
   });
+  await lookAs(deck, 'boo');
   await deck.check('the second thread alone is on the page', SECOND_THREAD);
-  await scrollToPost(deck, SECOND, 180);
+  await scrollToPost(deck, SECOND, 500);
   const second = await postOf(deck, SECOND);
   await deck.run(0.3);
   await deck.play({ seat: CASTER, card: 'laugh-track', seq: second.seq, thread: second.thread, config: { cues: [BOO] } });
+  /* The reader scrolls on down to the short post: a landing waits until its post is framed. */
+  await scrollDown(deck, 270, 0.7);
   await landed(deck, SECOND);
-  await deck.run(0.8);
+  await deck.run(0.4);
   await hear(deck, second.seq, 'boo', 33);
-  await deck.run(0.7);
-  deck.still('the mustard post: the audience boos');
+  await deck.run(0.3);
+  await moveOff(deck, second.seq, 'boo', 36);
+  deck.still('the beans post: the audience boos');
   await endTake(deck, 1.0);
   await deck.check('the label has gone before the last frame', `document.querySelector('.kb-deck-label') === null`);
   deck.still('end: all three heard');

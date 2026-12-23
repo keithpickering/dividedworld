@@ -30,12 +30,13 @@ export interface Standing {
 
 const NONE_PAST: ReadonlySet<Id> = new Set();
 
-/** The picture's cards that are drawn from it. One no moment draws (`playsInMoment`: a takeover, a surface, a drive) stays the live post's, drawn, marked and ended as it is today, so nothing says the rewind shows it again. */
+/** The picture's cards that are drawn from it. One no moment draws (`playsInMoment`: a takeover, or a wall or a drive whose layer holds no past) stays the live post's, drawn, marked and ended as it is today, so nothing says the rewind shows it again. */
 function usePictured(): (rewound: Rewound) => ReadonlySet<Id> {
   const { instance, ui } = useKayfa();
   return useCallback((rewound) => {
-    const live = new Set(ui.cards.filter((c) => c.Effect !== undefined && !playsInMoment(instance.cards.find((r) => r.key === c.key), c)).map((c) => c.key));
-    const left = rewound.shown.filter((p) => rewound.past.has(p.id) && live.has(p.card));
+    const holds = new Set((rewound.picture?.layers ?? []).flatMap((l) => (l.past == null ? [] : [l.act.id])));
+    const live = (play: CardPlay) => { const c = ui.cards.find((u) => u.key === play.card); return c?.Effect !== undefined && !playsInMoment(instance.cards.find((r) => r.key === c.key), c, holds.has(play.id)); };
+    const left = rewound.shown.filter((p) => rewound.past.has(p.id) && live(p));
     return left.length === 0 ? rewound.past : new Set([...rewound.past].filter((id) => !left.some((p) => p.id === id)));
   }, [instance.cards, ui.cards]);
 }

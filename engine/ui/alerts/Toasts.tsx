@@ -33,7 +33,7 @@ import { useToastKinds } from './toast-kinds.ts';
 import { toastsNow } from './toast-fresh.ts';
 import { remember, type Arrival } from './useAlertFeed.ts';
 import { readTrapActs } from './trap-reads.ts';
-import { plainText, wordsFor, type Way, type WordsContext } from './words.ts';
+import { duelFoe, plainText, wordsFor, type Way, type WordsContext } from './words.ts';
 import './toasts.css';
 
 /** How many show at once, and how long each stays (unpaused). */
@@ -84,6 +84,11 @@ async function read(api: KayfaApi, a: Arrival, base: Pick<WordsContext, 'instanc
           const author = ended?.targetActId ? acts.get(ended.targetActId)?.character : null;
           if (author) for (const c of await api.characters([author])) names.set(c.id, c.name);
         } catch { /* the words fall back to "a post" */ }
+      }
+      /* A duel's ban says who it was against (its own catch: a failed read costs the toast that name alone). */
+      const foe = a.kind === 'ruling' && a.sub === 'ban' ? duelFoe(play) : undefined;
+      if (foe !== undefined) {
+        try { for (const c of await api.characters([foe])) names.set(c.id, c.name); } catch { /* the words say "the other character" */ }
       }
       const target = play?.kind === 'card' && play.targetActId ? play.targetActId : null;
       if (target) for (const x of await api.actsById([target])) acts.set(x.id, x);

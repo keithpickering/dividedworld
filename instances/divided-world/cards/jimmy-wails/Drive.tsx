@@ -10,6 +10,7 @@
  *   computed with `giftSplit`, the split the database makes. The author's character name is public.
  * - **The result** of a gift goes to a polite live region, and a refusal shows the database's own words there.
  * - **Closed, in the ORIGIN box, or in a moment:** no buttons. A closed drive says "This drive has ended. It raised 4.20 in 11 gifts." and keeps its wall.
+ *   A moment's drive (`then`) is handed closed to take no gift, and may well be open today, so it says only "Raised 4.20 in 11 gifts".
  */
 import { useId, useState } from 'react';
 import { giftSplit } from '../../../../engine/rules/cards.ts';
@@ -26,6 +27,8 @@ export interface DriveProps {
   readonly overhead: number;
   /** Whether the buttons are drawn at all: not in an ORIGIN box, nor in a play's moment. A closed drive draws none whatever this says. */
   readonly buttons: boolean;
+  /** The drive as it stood at a moment. */
+  readonly then?: boolean;
   readonly wallet: EffectProps['wallet'];
   readonly give: EffectProps['give'];
   readonly moreGifts: EffectProps['moreGifts'];
@@ -37,7 +40,7 @@ export const raisedWords = (total: number, count: number): string => `${figure(t
 
 type Result = { readonly refused: boolean; readonly text: string };
 
-export function Drive({ drive, author, amounts, overhead, buttons, wallet, give, moreGifts, nameOf }: DriveProps) {
+export function Drive({ drive, author, amounts, overhead, buttons, then = false, wallet, give, moreGifts, nameOf }: DriveProps) {
   const id = useId();
   const [pointed, setPointed] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -67,7 +70,7 @@ export function Drive({ drive, author, amounts, overhead, buttons, wallet, give,
 
   return (
     <div className="dw-jw-drive" data-open={drive.open ? 'true' : 'false'}>
-      {drive.open
+      {drive.open || then
         ? <p className="dw-jw-total">Raised {raisedWords(drive.total, drive.count)}</p>
         : <p className="dw-jw-total">This drive has ended. It raised {raisedWords(drive.total, drive.count)}.</p>}
       {showing ? (
