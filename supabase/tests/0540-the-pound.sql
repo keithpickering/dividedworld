@@ -1,4 +1,4 @@
--- Giving up, waiting and taking back (supabase/migrations/0532_the_pound.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 7), beside 0519-the-pound.acceptance.sql, which holds give_up and reclaim end to end, the
+-- Giving up, waiting and taking back (supabase/migrations/0540_the_pound.sql; docs/plans/2026-12-21-the-pound-plan.md, Task 7), beside 0519-the-pound.acceptance.sql, which holds give_up and reclaim end to end, the
 -- race of the two with another account, and a duel card on a waiting mask. This file holds what that one leaves open: the refusals that must tell nothing, the Acts only the two writers make, what a waiting mask's traps,
 -- presence, presents, trophies and settlement do, the Turns, the times of a stay, and the races with the roster, a Turn and an admin. The accounts, masks and cards are this file's own (pd..., Pd ...). Races first.
 

@@ -981,7 +981,7 @@ export interface ClassRules {
 export interface Copy {
   /** The title of a season's Roster Report thread, with `{season}` where the season's number goes (the season's thread, `seasons.turns_thread`). */
   readonly rosterThreadTitle: string;
-  /** The title of a season's Pound thread, with `{season}` (`seasons.pound_thread`); the season's first give-up opens it (0532). Needed before the Pound is lit. */
+  /** The title of a season's Pound thread, with `{season}` (`seasons.pound_thread`); the season's first give-up opens it (0540). Needed before the Pound is lit. */
   readonly poundThreadTitle?: string;
   /** The title of a season's Staff Meetings thread, with `{season}` (`seasons.meetings_thread`). Where it is left out, the minutes are not posted (0439). */
   readonly meetingsThreadTitle?: string;
