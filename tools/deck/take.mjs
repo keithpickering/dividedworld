@@ -354,7 +354,7 @@ export async function endTake(deck, seconds) {
 }
 
 /** Where the drawn pointer is (camera.mjs's `drawPointer` moves it with the real one), or near the middle of the view before its first move. */
-const pointerAt = (deck) => deck.cam.evaluate(`(() => {
+export const pointerAt = (deck) => deck.cam.evaluate(`(() => {
   const m = /translate\\((-?[\\d.]+)px,\\s*(-?[\\d.]+)px\\)/.exec(document.getElementById('kb-hype-pointer')?.style.transform ?? '');
   const x = m ? Number(m[1]) : -1, y = m ? Number(m[2]) : -1;
   return x >= 0 && y >= 0 ? { x, y } : { x: innerWidth * 0.52, y: innerHeight * 0.5 };
