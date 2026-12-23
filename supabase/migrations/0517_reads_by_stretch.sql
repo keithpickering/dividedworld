@@ -2,6 +2,7 @@
 -- section 3). Each read below asked for the characters that are the caller's now; each now asks who held the mask at the row's own moment, so a mask that moves leaves its old rows
 -- with the player who made them and shows its next player none. A mask that never moved has one stretch, from -infinity to infinity, and reads as it did.
 -- Each view and function is copied whole from its latest definition on main, named above it, with only the ownership test changed.
+-- following_thread's plan settings are written out, since 0368 set them with an alter and a replaced function keeps only the settings its definition states.
 --
 --   1. my_stretches            new: the caller's own stretches, stretches_of(auth.uid()). A view checks the functions it calls against whoever reads the view, so the views cannot call
 --                              stretches_of, which takes any account and which no API role but service_role may run. This one takes no argument and answers the caller alone.
@@ -424,7 +425,7 @@ create or replace view my_followed_threads as
 
 -- following_thread, from 0059
 create or replace function following_thread(in_thread uuid) returns boolean
-language plpgsql stable security definer set search_path = public, pg_temp as $$
+language plpgsql stable security definer set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
 declare
   caller uuid := signed_in_account();
   chosen boolean;
