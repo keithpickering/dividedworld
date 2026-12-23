@@ -407,6 +407,24 @@ describe('RewindPoints on its own', () => {
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   });
 
+  test('a sprung back\'s lockout running out has the moments read again, with no change to the store', async () => {
+    const w = await world(false, true, []);
+    const { post, read: held } = await prior(w);
+    const at = new Date(w.fake.clock.now()).toISOString();
+    const until = new Date(w.fake.clock.now() + 10 * MINUTE).toISOString();
+    const set: Act = { ...post, id: 'set-1', kind: 'set', targetActId: w.opener, createdAt: at, payload: {} };
+    const spring: Act = { ...set, id: 'spring-1', kind: 'spring', payload: { card: 'late', trigger: 'cast', did: 'lockedOut', until, set: 'set-1', by: 'other' } };
+    const read = vi.spyOn(w.fake, 'rewindPoints').mockResolvedValue([]);
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: w.fake.clock.now() });
+    onTestFinished(() => { vi.useRealTimers(); });
+    const { store } = await host(w, { post, read: { ...held, plays: [set, spring] } });
+    expect(store.get(w.opener).plays[0]!.revealed?.until).toBe(until);
+    expect(await screen.findByText('Nothing to rewind on this post')).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+    await act(async () => { w.fake.clock.advance(11 * MINUTE); vi.advanceTimersByTime(11 * MINUTE); });
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  });
+
   test('an admin ending a play whose time had already run out has the moments read again', async () => {
     const w = await world(false, true, []);
     const worn = w.fake.seed.card(w.boFace, w.opener, 'timed', { message: '', ends: new Date(w.fake.clock.now() + MINUTE).toISOString() });
