@@ -514,8 +514,8 @@ export interface Settings {
 
 /** `Settings.pound` (the Pound design, `docs/plans/2026-12-21-the-pound-design.md`). Each a whole number. */
 export interface PoundSettings {
-  /** What one letter costs, in hundredths of an Aura, 1 to 10000. */
-  readonly letterPrice: number;
+  /** What one letter costs, 1 to 10000. */
+  readonly letterPrice: Hundredths;
   /** How long a file takes letters, from its first, before it closes to be ruled on, in hours, 1 to 720. */
   readonly fileHours: number;
   /** How long after it closes a file not ruled on is given up: every letter's price comes back and the character waits again. Hours, 1 to 720. */

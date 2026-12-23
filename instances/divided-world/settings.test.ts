@@ -238,7 +238,7 @@ test('Divided World trades for a week, five offers at once, eight lines and sixt
   assert.deepEqual(defaults.trading, { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 });
 });
 
-test('Divided World\'s pound asks half an Aura a letter, takes letters for a day, refunds after two unruled, holds eight and rules twenty times a day', () => {
+test('Divided World\'s pound asks half an orb of Aura a letter, takes letters for a day, refunds after two unruled, holds eight and rules twenty times a day', () => {
   assert.deepEqual(defaults.pound, { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 });
   assert.deepEqual(playtest.pound, defaults.pound);
 });
