@@ -1,25 +1,27 @@
 /**
- * Present For You (segment 18), from the author's seat: Chadluminum's own post, a box another player leaves on it (the landing), and the unwrap: the
- * box pressed, the question answered, the lid off, the confetti and the card inside rising out with the line that says what it was.
+ * Present For You (segment 18), from the author's seat: Spritey's own post, a box Chadluminum leaves on it (the landing), and the unwrap: the box
+ * pressed, the question answered, the lid off, the confetti and the card inside rising out with the line that says what it was.
  *
  * `deck.play` passes no gift, and a present is refused without one, so this take plays it through the backend's own play with the gift (the same path).
  * The box holds a card to give (Feelin' Fab), so what comes out of it is seen as itself.
  */
 import { glide } from '../../hype/pointer.mjs';
-import { endTake, gesture, landed, postOf, scrollToPost, writePost } from '../take.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
-export const posts = ['present-own-1'];
+const POST = '00000000-0000-4000-a000-00000000002f';
+export const posts = [POST];
+/* The author's own screen, on the post's thread: the run sheet's seat is the one who leaves the box. */
+export const stage = { as: 'author:Spritey', view: 'thread:10' };
 
 export async function take(deck) {
   const { cam } = deck;
   const F = deck.fps;
   const ev = (src) => cam.evaluate(src);
 
-  await writePost(deck, { seat: 'wholesome', key: 'present-own-1', body: 'I sat up with the vending machine so nobody else had to. No need to thank me.' });
-  const own = await postOf(deck, 'present-own-1');
+  const own = await postOf(deck, POST);
   const post = `document.getElementById('post-${own.seq}')`;
-  await cam.until(`Boolean(${post}) && [...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "Chadluminum's post on the page" });
-  await scrollToPost(deck, 'present-own-1', 100);
+  await cam.until(`Boolean(${post}) && [...document.querySelectorAll('img.kb-bb-img')].every((i) => i.complete && i.naturalWidth > 0)`, { label: "Spritey's post on the page" });
+  await scrollToPost(deck, POST, 100);
   const BOX = `${post}.querySelector('.dw-present-face')`;
   const middle = (sel) => ev(`(() => { const e = ${sel}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 
@@ -28,12 +30,12 @@ export async function take(deck) {
   let p = { x: cam.css.width + 30, y: 500 };
   await cam.move(p.x, p.y);
   await deck.run(0.6);
-  await deck.check("Chadluminum's post stands with no present on it", `!(${BOX})`);
+  await deck.check("Spritey's post stands with no present on it", `!(${BOX})`);
   deck.still("start: the author's post");
 
-  /* Snuckles leaves the box. */
+  /* Chadluminum leaves the box. */
   const said = await ev(`(async () => {
-    const d = window.__kbDeck, fake = d.fake, s = d.seats.snuckles;
+    const d = window.__kbDeck, fake = d.fake, s = d.seatOf('wholesome');
     const [act] = await fake.acts(d.threads[${own.thread}], ${own.seq}, ${own.seq});
     fake.signInAs(s.account);
     try {
@@ -41,10 +43,10 @@ export async function take(deck) {
       fake.seed.wallet(s.account, 900);
       const r = await fake.playCard('present-for-you', s.character, act.id, { paper: 'royal', ribbon: 'gold' }, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'feelin-fab', config: {}, how: 'give' });
       return r.ok ? 'ok' : r.error;
-    } finally { fake.signInAs(d.seats.wholesome.account); }
+    } finally { d.signBack(); }
   })()`);
   deck.assert(`the present was left on the post (${said})`, said === 'ok');
-  await landed(deck, 'present-own-1', { label: 'present-for-you' });
+  await landed(deck, POST, { label: 'present-for-you' });
   await deck.run(1.2);
   await deck.check('the box sits on the post, under its words', `Boolean(${BOX}) && ${BOX}.getBoundingClientRect().height > 80`);
   deck.still('the box on the post');

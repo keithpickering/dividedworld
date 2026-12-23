@@ -372,6 +372,7 @@
   {
     "id": "18-present-for-you",
     "card": "present-for-you",
+    "world": "snapshot",
     "look": "fan-site",
     "play": false,
     "seat": "wholesome",
@@ -380,16 +381,11 @@
     ],
     "posts": [
       {
-        "post": "present-own-1",
-        "real": false,
-        "author": "wholesome"
-      },
-      {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000002f",
         "real": true
       }
     ],
-    "beats": "From the author's seat: the unwrap"
+    "beats": "From the author's seat: a box left on the post, the question, the unwrap and the gift"
   },
   {
     "id": "19-you-were-saying",
