@@ -399,6 +399,18 @@ describe('placing a popover overlay', () => {
     expect(d.style.maxHeight).toBe(`${700 - 4}px`);
   });
 
+  test('a HUD that grows under an open sheet (a settlement becomes late) moves the sheet up on its own, with no scroll or resize', async () => {
+    windowOf(400, 844);
+    geo.hud = rect(0, 700, 400, 144);
+    const d = await openIt();
+    geo.hud = rect(0, 630, 400, 214);
+    document.documentElement.style.setProperty('--kb-hud-measured', '214px');
+    await frame();
+    await frame();
+    document.documentElement.style.removeProperty('--kb-hud-measured');
+    expect(d.style.bottom).toBe('214px');
+  });
+
   test('a HUD that is not laid out (no height) is no HUD: the sheet stands on the window\'s foot', async () => {
     windowOf(400, 844);
     geo.hud = rect(0, 0, 0, 0);

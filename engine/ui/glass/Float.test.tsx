@@ -437,6 +437,18 @@ describe('placing again', () => {
     expect(view.container.ownerDocument.querySelector<HTMLElement>('.kb-float-box')!.style.height).toBe(`${600 - 2 * DOCK_INSET}px`);
   });
 
+  test('a HUD that grows under an open float (a settlement becomes late) places it again on its own, with no scroll or resize', async () => {
+    const s = stage();
+    const view = mount(s, false);
+    const box = view.container.ownerDocument.querySelector<HTMLElement>('.kb-float-box')!;
+    document.querySelector<HTMLElement>('.kb-hud')!.getBoundingClientRect = rectOf({ top: 600, left: 0, right: 1000, bottom: 800 });
+    document.documentElement.style.setProperty('--kb-hud-measured', '200px');
+    await frame();
+    await frame();
+    document.documentElement.style.removeProperty('--kb-hud-measured');
+    expect(box.style.height).toBe(`${600 - 2 * DOCK_INSET}px`);
+  });
+
   test('never from an anchor that has left the page', async () => {
     const s = stage();
     const target: { current: HTMLElement | null } = { current: s.anchor };
