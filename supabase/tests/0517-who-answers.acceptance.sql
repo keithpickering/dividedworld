@@ -49,15 +49,15 @@ begin
   -- ---- write_alert_to ----
   n := (select count(*) from alerts);
   perform write_alert_to(a, m, 'quote', null, p, b);
-  if (select count(*) from alerts) <> n + 1 or (select count(*) from alerts where account = a and character = m and kind = 'quote' and act = p and sub is null) <> 1 then
+  if (select count(*) from alerts) is distinct from n + 1 or (select count(*) from alerts where account = a and character = m and kind = 'quote' and act = p and sub is null) is distinct from 1 then
     raise exception 'write_alert_to did not write one alert to the account named';
   end if;
   perform write_alert_to(a, m, 'ruling', 'letterChosen', p, null);
-  if (select count(*) from alerts where account = a and kind = 'ruling' and sub = 'letterChosen') <> 1 then raise exception 'write_alert_to with no actor wrote no alert with its sub'; end if;
+  if (select count(*) from alerts where account = a and kind = 'ruling' and sub = 'letterChosen') is distinct from 1 then raise exception 'write_alert_to with no actor wrote no alert with its sub'; end if;
   n := (select count(*) from alerts);
   perform write_alert_to(null, m, 'quote', null, p, b);
   perform write_alert_to(a, m, 'quote', null, p, a);
-  if (select count(*) from alerts) <> n then raise exception 'write_alert_to wrote for no account, or for the actor'; end if;
+  if (select count(*) from alerts) is distinct from n then raise exception 'write_alert_to wrote for no account, or for the actor'; end if;
   n := pg_temp.alerts_of(b);
   perform write_alert(m, 'quote', null, q);
   if pg_temp.alerts_of(b) <> n + 1 then raise exception 'write_alert no longer tells the owner now'; end if;
@@ -73,7 +73,7 @@ begin
   perform tests.unbecome();
   spring := (said -> 'sprung' ->> 'id')::uuid;
   if spring is null then raise exception 'the quote did not spring the trap: %', said; end if;
-  if (select count(*) from alerts where kind = 'trapSprang' and account = a and act = spring) <> 1 then raise exception 'A, who set the trap, was not told it sprang'; end if;
+  if (select count(*) from alerts where kind = 'trapSprang' and account = a and act = spring) is distinct from 1 then raise exception 'A, who set the trap, was not told it sprang'; end if;
   if exists (select 1 from alerts where kind = 'trapSprang' and account = b) then raise exception 'B was told of a trap A set'; end if;
 
   -- ---- A gift on a drive on an old post pays the mask's player now ----
