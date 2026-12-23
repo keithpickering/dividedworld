@@ -47,18 +47,21 @@ export async function take(deck) {
     await deck.check(label, expr);
   };
   const pct = (x) => `${(100 * x).toFixed(0)}%`;
-  /** The mess stands: ink over most of the words, and one strip of tape that says the correction. */
+  /** The mess stands: ink over most of the words, and one strip of tape that says the correction. The aimed splat leaves a word or two at the edges bare; with a
+   * fifth of the words bare a viewer reads the post instead of seeing the mess. */
   const mess = async (where) => {
     const { words, of } = await ev(INK_UNDER);
     deck.assert(`${where}, ink covers the post's words (${pct(words)} of the ${of} words at least half under it)`, words > 0.8);
     await deck.check(`${where}, "${PHRASE}" is taped over with "${REPLACEMENT}"`, `${strips}.length === 1 && ${strips}[0].textContent.trim() === ${Q(REPLACEMENT)}`);
   };
-  /** No ink anywhere on the strip of tape. */
-  const BARE_TAPE = `(() => {
+  /** The share of the strip of tape that lies under ink, and that none of it does. */
+  const INKED_TAPE = `(() => {
     const r = ${strips}[0].getBoundingClientRect();
-    for (let x = r.left + 2; x < r.right; x += 6) for (let y = r.top + 2; y < r.bottom; y += 5) if (window.__deckInk.at(x, y, 40) >= 0) return false;
-    return true;
+    let n = 0, inked = 0;
+    for (let x = r.left + 2; x < r.right; x += 6) for (let y = r.top + 2; y < r.bottom; y += 5) { n++; if (window.__deckInk.at(x, y, 40) >= 0) inked++; }
+    return inked / n;
   })()`;
+  const BARE_TAPE = `${INKED_TAPE} === 0`;
   /** Where the ink's box (the post's content area) and the words' block stand now, in the view's px. */
   const placed = async () => {
     const { box: area, rects } = await ev(INK_WORDS);
@@ -169,6 +172,7 @@ export async function take(deck) {
   await inHud('Johnny');
   await deck.check('the tape plays on the author\'s screen too', TAPED);
   await mess('back on the author\'s screen');
+  await deck.check('the ink hides the correction', `${INKED_TAPE} > 0.9`);
   await deck.run(2.4);
   deck.still('the author\'s post is a mess again');
   const again = await placed();
