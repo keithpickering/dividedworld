@@ -1,5 +1,5 @@
 /**
- * 21, Jimmy Wails (instances/divided-world/ui/deck/run-sheet.json), house light, Snuckles reading "Rate my sandwich". Three seats hang an appeal on the one post,
+ * 21, Jimmy Wails (instances/divided-world/ui/deck/run-sheet.json), house light, D-Guy reading Spritey's "What is a pointless post?". Three seats hang an appeal on the one post,
  * live, one after another (the second and third wait for the landing before them): one drive, three banners. Then the reader turns the donation carousel by its
  * own buttons, and the one drive stays under each. Each play names the plate the server would have drawn for it (`drawn`), so the three banners are three photographs.
  */
@@ -7,17 +7,17 @@ import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
-export const stage = { view: 'thread:1' };
-export const posts = ['00000000-0000-4000-8000-00000000000f'];
+export const stage = { view: 'thread:7' };
+export const posts = ['00000000-0000-4000-a000-000000000027'];
 const POST = posts[0];
 
 /* --- the take --------------------------------------------------------------------------------------------------------------------------------------------- */
 
 /* The seat, its appeal, and the plate drawn for it (instances/divided-world/ui/jimmy-wails/plates.ts's keys). */
 const APPEALS = [
-  ['wholesome', 'I gave my pickle to a stranger. All I have left is turkey.', 'blue-shirt'],
-  ['accountant', 'One chip. No one should have to lunch like this.', 'red-wall'],
-  ['snuckles', 'My sandwich scored a 4 and I cannot afford a second opinion.', 'dark-logo'],
+  ['wholesome', 'If everyone reading this gave one point, this post would have one.', 'blue-shirt'],
+  ['accountant', 'I read this post to the end. I will never get that time back.', 'red-wall'],
+  ['roboto', 'Lincoln never got to see the replies. Do not let it happen to me.', 'dark-logo'],
 ];
 
 export async function take(deck) {
@@ -40,7 +40,7 @@ export async function take(deck) {
   await deck.start();
   await gesture(deck);
   await deck.frame();
-  deck.still('the start: the sandwich post, nothing on it');
+  deck.still('the start: the post, nothing on it');
   await deck.run(0.3);
 
   /* --- three plays, one drive ----------------------------------------------------------------------------------------------------------------------------- */

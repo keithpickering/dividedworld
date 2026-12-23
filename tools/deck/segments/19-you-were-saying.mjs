@@ -1,18 +1,19 @@
 /**
- * Segment 19, You Were Saying? (docs/plans/2026-12-21-effects-deck-plan.md, Task 14). The seat is `tweener`, the author of `saying-own-1`, a post this
- * take writes through the fake before the film starts.
- *   1. short tail on a long post: the card lands on `saying-own-1` (the label goes in on the hit), the cursor types nothing, the old voice's words come.
- *   2. long tail on a short post: the same on the thread's "It is not B flat" post.
+ * Segment 19, You Were Saying? (docs/plans/2026-12-23-deck-real-posts-plan.md, Task 5), on "Look At My Wiggler Sprites". Its opening post's author,
+ * Spritey, is signed in throughout: the film's cast play the cards, and the erasing is the author's own.
+ *   1. short tail on a long post: the card lands on the Wiggler sheet's post (the label goes in on the hit), the cursor types nothing, the old voice's words come.
+ *   2. long tail on a short post: the same on Hotel Mario's answer under it.
  *   3. three chained: two more plays on that post, each continuing from the one before.
  *   4. the author holds the mouse on their own post's tail until it is erased, which the post keeps ("Erased.").
- * The old voice's words are written by the take through the fake's `seed.text`, which stands where the server's generation does.
+ * The posts' words are the owner's. The old voice's are written by the take through the fake's `seed.text`, which stands where the server's generation does.
  */
 import { glide } from '../../hype/pointer.mjs';
-import { endTake, gesture, landed, postOf, scrollToPost, writePost } from '../take.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
-const OWN = 'saying-own-1';
-const SHORT = '00000000-0000-4000-8000-00000000000b';
+export const stage = { view: 'thread:2', as: 'author:Spritey' };
+const OWN = '00000000-0000-4000-a000-000000000012';
+const SHORT = '00000000-0000-4000-a000-000000000013';
 export const posts = [OWN, SHORT];
 
 const article = (seq) => `document.getElementById('post-${seq}')`;
@@ -40,34 +41,30 @@ async function filmUntil(deck, label, expr, max = 8) {
 /* --- the take ---------------------------------------------------------------------------------------------------------------------------------------- */
 
 const CARD = 'you-were-saying';
-const BODY = 'I have been standing at the vending machine for most of my lunch break, and I want it on the record that the hum is not the compressor. I unplugged it. I asked the janitor, who says it has never had a compressor. I put my ear to the glass next to the pretzels, and the note went up when I mentioned the pretzels. I am not saying the machine is alive. I am not saying that I apologized to it. What I am saying is that when I walked away just now, it';
+const OWN_TOP = -20;
 /* Each play's words, as the old voice would run on. */
 const TAILS = {
-  own: ' asked me to stay.',
-  long: ' My aunt taught choir for thirty years. She listened to it for an hour and said it is a B, but a tired one. She has not gone home. She is harmonizing.',
-  second: ' My uncle went to fetch her.',
-  third: ' He sings bass now.',
+  own: ', who has no legs.',
+  long: ' I asked the man at the front desk. He looked at the floor for a long time and said we do not talk about the wiggler here. Then he gave me a key with no number on it.',
+  second: ' I went up to see the room.',
+  third: ' It was walking.',
 };
 
 export async function take(deck) {
   const { cam } = deck;
   const say = (m) => console.log(`  ... @${deck.t.toFixed(2)}s ${m}`);
 
-  const own = await writePost(deck, { seat: 'tweener', key: OWN, body: BODY });
+  const own = await postOf(deck, OWN);
   const short = await postOf(deck, SHORT);
   /* A real play of the card on one of the posts is landed in the place of the take's first play on that post. */
   const real = await realPlays(deck, CARD, posts);
   const realOn = (key) => real.find((p) => p.key === key)?.id;
 
-  /* The written post is D-Guy's first on the thread, so their debut's band stands over it; writePost has brought it to rest in its cut, so the film opens on it drawn. */
-  const band = `[...document.querySelectorAll('.kb-event-window')].filter((w) => w.compareDocumentPosition(${article(own.seq)}) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1)`;
-  await deck.check("the debut's band over the written post is drawn, at rest", `${band}?.getAttribute('data-kb-phase') === 'rest'`);
-
   const typed = (seq, i) => `([...(${article(seq)}?.querySelectorAll('[data-kb-tail] [data-play]') ?? [])].map((s) => s.textContent)[${i}] ?? null)`;
   /* A card played live on the post, its hit, and its words arriving `wait` seconds after it: the cursor types nothing until they do. */
-  const lands = async (seat, key, post, words, steps, /** @type {{ wait?: number, label?: string, replay?: string }} */ { wait = 0.5, label, replay } = {}) => {
+  const lands = async (seat, key, post, words, steps, /** @type {{ wait?: number, label?: string, replay?: string, message?: string }} */ { wait = 0.5, label, replay, message = '' } = {}) => {
     await filmUntil(deck, `no landing is left before the next card (${key})`, `!(${LANDING})`);
-    const play = replay ? await deck.replay(replay) : await deck.play({ seat, card: CARD, seq: post.seq, thread: post.thread, config: { steps } });
+    const play = replay ? await deck.replay(replay) : await deck.play({ seat, card: CARD, seq: post.seq, thread: post.thread, config: { steps }, message });
     const hit = await landed(deck, key, { label });
     if (label) LABELED.set(deck, hit);
     await run(deck, wait);
@@ -85,8 +82,9 @@ export async function take(deck) {
     for (let i = 1; i <= n; i++) { const u = i / n; await set(from + (to - from) * u * u * (3 - 2 * u)); await frame(deck); }
   };
 
-  await scrollToPost(deck, OWN, 260);
-  await cam.move(1250, 180);
+  /* The sheet's foot, the words under it and the answer: the tail types clear of the HUD. */
+  await scrollToPost(deck, OWN, OWN_TOP);
+  await cam.move(1290, 440);
   await deck.start();
   await gesture(deck);
   await run(deck, 0.5);
@@ -94,8 +92,7 @@ export async function take(deck) {
 
   /* --- 1. a short tail on a long post ------------------------------------------------------------------------------------------------------------------- */
   say('example 1');
-  /* No real play here: the take writes this post itself, so no play in the world can name it. */
-  await lands('accountant', OWN, own, TAILS.own, 0, { label: CARD });
+  await lands('accountant', OWN, own, TAILS.own, 0, { label: CARD, replay: realOn(OWN), message: 'Famous last words' });
   await filmUntil(deck, 'example 1: the short tail has typed after the long post', `${typed(own.seq, 0)} === ${JSON.stringify(TAILS.own)}`);
   await run(deck, 0.7);
   deck.still('a short tail on a long post');
@@ -103,7 +100,7 @@ export async function take(deck) {
   /* --- 2. a long tail on a short post ------------------------------------------------------------------------------------------------------------------- */
   say('example 2');
   await scroll(SHORT, 130, 0.7);
-  await lands('snuckles', SHORT, short, TAILS.long, 4, { replay: realOn(SHORT) });
+  await lands('tweener', SHORT, short, TAILS.long, 4, { replay: realOn(SHORT) });
   await filmUntil(deck, 'example 2: the long tail has typed after the short post', `${typed(short.seq, 0)} === ${JSON.stringify(TAILS.long)}`);
   await run(deck, 0.3);
   deck.still('a long tail on a short post');
@@ -119,10 +116,10 @@ export async function take(deck) {
   /* --- 4. the author erases their own -------------------------------------------------------------------------------------------------------------------- */
   say('the author erases');
   await filmUntil(deck, 'the last landing is over', `!(${LANDING})`);
-  await scroll(OWN, 260, 0.7);
+  await scroll(OWN, OWN_TOP, 0.7);
   await filmUntil(deck, "the author's tail is whole on their post", `${typed(own.seq, 0)} === ${JSON.stringify(TAILS.own)}`);
   const at = await cam.evaluate(`(() => { const r = ${article(own.seq)}.querySelector('[data-kb-tail] [data-play]').getClientRects()[0]; return { x: r.left + Math.min(46, r.width / 2), y: r.top + r.height * 0.6 }; })()`);
-  const path = glide({ x: 1250, y: 180 }, at, 0.7, { seed: 19 });
+  const path = glide({ x: 1290, y: 440 }, at, 0.7, { seed: 19 });
   for (let i = 1; i <= 0.7 * deck.fps; i++) { const p = path.at(i / deck.fps); await cam.move(p.x, p.y); await frame(deck); }
   await cam.press();
   await frame(deck);

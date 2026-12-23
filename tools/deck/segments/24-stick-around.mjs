@@ -1,7 +1,7 @@
 /**
- * Segment 24, Stick Around (instances/divided-world/ui/deck/run-sheet.json), house dark, on "I have been told I hum too.".
+ * Segment 24, Stick Around (instances/divided-world/ui/deck/run-sheet.json), house dark, on Snuckles's "I see you browsin you freaky fangame fan".
  *   1. the seat `tweener` plays the card through the hand and the play form; it lands and the label goes in on the hit.
- *   2. the seat changes to the reader, who scrolls the thread, stops on the post and is pulled into the full-screen view.
+ *   2. the seat changes to `accountant`, who cast nothing: a reader, who scrolls the thread, stops on the post and is pulled into the full-screen view.
  *   3. the reader breaks free with a hard scroll: the wheel, turned hard past the post's end, fills the bar until it is full.
  * The sheet's beat has one play, through the form: where the world holds a real play of the card on the post, the take stops and says so, since how a
  * real play fits is the owner's question.
@@ -15,7 +15,8 @@
 import { endTake, gesture, landed, playThroughForm, point, postOf, scrollToPost, seatAs } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000c'];
+export const stage = { view: 'thread:14' };
+export const posts = ['00000000-0000-4000-a000-00000000003b'];
 const POST = posts[0];
 const CARD = 'stick-around';
 const LABEL_HOLD = 3;
@@ -72,7 +73,7 @@ export async function take(deck) {
   /* --- 2. the reader is pulled in ---------------------------------------------------------------------------------------------------------------------- */
   say('the reader');
   await cam.evaluate(`void (window.__deckFinger = setInterval(() => window.dispatchEvent(new Event('touchstart')), 30))`);
-  await seatAs(deck, null);
+  await seatAs(deck, 'accountant');
   await deck.check('the reader is not yet held: the post is in its thread', `${VIEW} === null && ${post}.querySelector('[data-kb-hold="held"]') !== null`);
   /* The reader starts above the post (or at the page's head, where it is already high) and scrolls down onto it. */
   const span = await cam.evaluate(`(() => { const r = ${post}.getBoundingClientRect(); return { top: r.top + document.scrollingElement.scrollTop, h: r.height, room: innerHeight, max: document.scrollingElement.scrollHeight - innerHeight }; })()`);
@@ -89,7 +90,7 @@ export async function take(deck) {
   await until('the reader is pulled into the takeover', `${VIEW} !== null && ${post}.querySelector('[data-kb-hold="lifted"]') !== null`, 5);
   say('pulled in');
   await run(0.9);
-  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I have been told I hum too.') && ${VIEW}.textContent.includes('I legally certify')`);
+  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I see you browsin you freaky fangame fan') && ${VIEW}.textContent.includes('I legally certify')`);
   deck.still('the takeover');
 
   /* --- 3. a hard scroll breaks free --------------------------------------------------------------------------------------------------------------------- */

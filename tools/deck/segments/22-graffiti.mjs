@@ -1,46 +1,67 @@
 /**
- * 22, Graffiti (instances/divided-world/ui/deck/run-sheet.json), hot-rod, seat roboto reading the vending machine post. Snuckles's play makes the post a wall with a
- * first tag, D-Guy adds to it, and the reader scrubs a patch clear with the sponge. A reader's scrub is on their own screen only (graffiti/Effect.tsx): the wall's
+ * 22, Graffiti (instances/divided-world/ui/deck/run-sheet.json), hot-rod, seat roboto reading Spritey's "I forgot what it was. But it exists". Serious Deer's play makes
+ * the post a wall with a first tag, D-Guy and then Chadluminum add to it, and the reader scrubs the scrawl off the post's words with the sponge. A reader's scrub is on their own screen only (graffiti/Effect.tsx): the wall's
  * saved Acts are checked to be what they were.
  *
  * The first tag goes with the play (`deck.play`'s `first`): a surface card is refused without its first draw.
  */
 import { buzz, glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
+import { STENCILS } from '../../../instances/divided-world/cards/graffiti/stencils.ts';
 import { realPlays } from './real-plays.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000a'];
+export const stage = { view: 'thread:8' };
+export const posts = ['00000000-0000-4000-a000-00000000002a'];
 const POST = posts[0];
 
 /* --- the wall --------------------------------------------------------------------------------------------------------------------------------------------- */
 
 /** A call to the fake as `seat`'s player, the page's own player signed back in at once. The script sees `d`, `fake` and `s` (the seat). */
 const asSeat = (deck, seat, script) => deck.cam.evaluate(`(async () => {
-  const d = window.__kbDeck, fake = d.fake, s = d.seats[${JSON.stringify(seat)}];
+  const d = window.__kbDeck, fake = d.fake, s = d.seatOf(${JSON.stringify(seat)});
   fake.signInAs(s.account);
-  try { ${script} } finally { fake.signInAs(d.seat === null ? d.reader : d.seats[d.seat].account); }
+  try { ${script} } finally { d.signBack(); }
 })()`);
 
-/** Strokes are written in shares of the post's content area (0 to 1, across and down) and sent in ems from its center. */
-const draw = (box, strokes) => ({
-  box,
-  groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: strokes.map(([can, cap, points]) => ({ can, cap, points: points.map(([x, y]) => [Math.round((x - 0.5) * box.w * 100) / 100, Math.round((y - 0.5) * box.h * 100) / 100]) })) }],
+/** A curve through hand-written points, so a line of a few of them is as loose as a wrist and not a row of corners. @param {[number, number][]} pts @returns {[number, number][]} */
+function loose(pts) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [p0, p1, p2, p3] = [pts[i - 1] ?? pts[i], pts[i], pts[i + 1], pts[i + 2] ?? pts[i + 1]];
+    for (let k = 0; k < 6; k++) {
+      const t = k / 6, at = (/** @type {0 | 1} */ n) => 0.5 * (2 * p1[n] + (p2[n] - p0[n]) * t + (2 * p0[n] - 5 * p1[n] + 4 * p2[n] - p3[n]) * t * t + (3 * p1[n] - p0[n] - 3 * p2[n] + p3[n]) * t * t * t);
+      out.push([at(0), at(1)]);
+    }
+  }
+  return [...out, pts[pts.length - 1]];
+}
+/** One of the owner's hand-drawn stencils (cards/graffiti/stencils.ts) sprayed freehand: `size` ems across, its middle at (x, y) ems from the wall's, leaning `lean` degrees. */
+const drawn = (key, can, x, y, size, lean) => STENCILS[key].strokes.map((s) => {
+  const r = (lean * Math.PI) / 180;
+  return { can, cap: s.cap, points: s.points.map(([u, v]) => [x + ((u - 0.5) * Math.cos(r) - (v - 0.5) * Math.sin(r)) * size, y + ((u - 0.5) * Math.sin(r) + (v - 0.5) * Math.cos(r)) * size]) };
 });
-const wave = (x0, x1, y, amp, turns) => Array.from({ length: 60 }, (_, i) => [x0 + (x1 - x0) * (i / 59), y + amp * Math.sin((i / 59) * Math.PI * 2 * turns)]);
-
-/** The first tag: a big red wave, a lime underline and "HUM" in teal. */
-const FIRST = [
-  ['red', 'fat', wave(0.34, 0.95, 0.3, 0.1, 1.5)],
-  ['teal', 'stock', [[0.06, 0.25], [0.06, 0.8]]], ['teal', 'stock', [[0.13, 0.25], [0.13, 0.8]]], ['teal', 'stock', [[0.06, 0.52], [0.13, 0.52]]],
-  ['teal', 'stock', [[0.17, 0.25], [0.17, 0.72], [0.19, 0.8], [0.22, 0.8], [0.24, 0.72], [0.24, 0.25]]],
-  ['teal', 'stock', [[0.28, 0.8], [0.28, 0.25], [0.325, 0.6], [0.37, 0.25], [0.37, 0.8]]],
-  ['yellow', 'stock', wave(0.42, 0.9, 0.78, 0.05, 3)],
-];
-/** The second character's: a flat note and its sound lines in pink and orange. */
-const SECOND = [
-  ['pink', 'stock', [[0.62, 0.42], [0.62, 0.9], [0.66, 0.82], [0.66, 0.68], [0.62, 0.7]]],
-  ['orange', 'stock', wave(0.7, 0.94, 0.56, 0.08, 2)],
-];
+/** The scrawl over the post's words, by hand: what the reader scrubs off. */
+const SCRAWL = [[-30.3, -9.4], [-26.4, -11.0], [-21.9, -11.3], [-16.0, -10.8], [-14.8, -10.1], [-19.6, -9.5], [-25.6, -9.7], [-29.1, -8.3], [-24.2, -7.9], [-18.3, -9.0], [-13.7, -8.8], [-12.9, -7.6], [-17.1, -6.8]];
+/**
+ * The wall, one draw after another, each by another hand: a smiley and a scrawl through the words, somebody's mustache on the smiley (crooked, and not
+ * where a mustache goes), then a crown that misses its head, a heart, and a zigzag straight through it. The marks are the owner's
+ * hand-drawn stencils at sizes and leans of their own, and two scribbles; nothing is lined up with anything (the owner, 2026-12-23: haphazard, never
+ * arranged). Points are ems from the middle of the wall, whose size is `box`.
+ * @param {{ w: number, h: number }} box
+ */
+export function wallOf(box) {
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const draw = (strokes) => ({ box, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: strokes.map((s) => ({ ...s, points: s.points.map(([x, y]) => [r2(x), r2(y)]) })) }] });
+  return [
+    { seat: 'accountant', draw: draw([...drawn('smiley', 'yellow', -3.6, 1.2, 17, -9), { can: 'red', cap: 'stock', points: loose(SCRAWL) }]) },
+    { seat: 'tweener', draw: draw(drawn('mustache', 'purple', -1.1, 3.1, 14.5, 13)) },
+    { seat: 'wholesome', draw: draw([
+      ...drawn('crown', 'orange', 5.2, -6.3, 9.8, 31),
+      ...drawn('heart', 'pink', 16.8, 4.9, 6.6, -17),
+      { can: 'lime', cap: 'stock', points: loose([[11.6, 9.3], [14.9, 2.6], [18.3, 8.1], [18.9, 0.7], [22.6, 4.9], [21.4, -3.3], [26.7, 0.9], [23.8, -6.4], [29.4, -5.0], [27.6, -9.3]]) },
+    ]) },
+  ];
+}
 
 /* --- the take --------------------------------------------------------------------------------------------------------------------------------------------- */
 
@@ -69,10 +90,10 @@ export async function take(deck) {
   /* --- the wall under the post ---------------------------------------------------------------------------------------------------------------------------- */
   const box = await cam.evaluate(`(() => { const a = ${post}.querySelector('[data-kb-content-area]'); const em = parseFloat(getComputedStyle(a.querySelector('.kb-bbcode') ?? a).fontSize); return { w: Math.round((a.clientWidth / em) * 100) / 100, h: Math.round((a.clientHeight / em) * 100) / 100, px: { w: a.clientWidth, h: a.clientHeight, em } }; })()`);
   deck.note.box = box;
-  const sent = { w: box.w, h: box.h };
-  /* A real play of the card on the post is landed in the place of the take's own. Its replay carries no strokes: the first tag is drawn on it as Snuckles once it has landed. */
+  const wall = wallOf({ w: box.w, h: box.h });
+  /* A real play of the card on the post is landed in the place of the take's own. Its replay carries no strokes: the first tag is drawn on it as its caster here once it has landed. */
   const [real] = await realPlays(deck, 'graffiti', posts);
-  deck.note.play = real ? await deck.replay(real.id) : await deck.play({ seat: 'snuckles', card: 'graffiti', seq, thread, first: draw(sent, FIRST) });
+  deck.note.play = real ? await deck.replay(real.id) : await deck.play({ seat: wall[0].seat, card: 'graffiti', seq, thread, first: wall[0].draw });
   const labeledAt = await landed(deck, POST, { label: 'graffiti' });
   const IDLE = `!document.querySelector('.kb-landing-card') && !document.querySelector('.kb-landing-flood')`;
   const INK = (x0, y0, x1, y1) => `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'); if (!c || !c.width) return 0;
@@ -81,8 +102,8 @@ export async function take(deck) {
     let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   const ALL = `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   for (let i = 0; i < 4 * deck.fps && !(await cam.evaluate(IDLE)); i++) await deck.frame();
-  if (real) await asSeat(deck, 'snuckles', `
-    const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(draw(sent, FIRST))});
+  if (real) await asSeat(deck, wall[0].seat, `
+    const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(wall[0].draw)});
     if (!done.ok) throw new Error('the first tag was refused: ' + done.error);
     return true;`);
   await deck.run(0.4);
@@ -90,14 +111,19 @@ export async function take(deck) {
   await deck.check(`the landing is over and the post is a wall with the first tag on it (${one} painted px)`, `${IDLE} && ${one} > 2000`);
   deck.still('the wall under the post: the first tag');
 
-  /* --- a second character adds to it ----------------------------------------------------------------------------------------------------------------------- */
-  await asSeat(deck, 'tweener', `
-    const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(draw(sent, SECOND))});
-    if (!done.ok) throw new Error('the second tag was refused: ' + done.error);
-    return true;`);
-  await deck.run(0.7);
-  const two = await cam.evaluate(ALL);
-  deck.assert(`D-Guy's tag is on the wall too (${one} then ${two} painted px)`, two > one + 500);
+  /* --- two more hands add to it ---------------------------------------------------------------------------------------------------------------------------- */
+  let painted = one;
+  for (const { seat, draw } of wall.slice(1)) {
+    await asSeat(deck, seat, `
+      const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(draw)});
+      if (!done.ok) throw new Error('a tag was refused: ' + done.error);
+      return true;`);
+    await deck.run(0.75);
+    const now = await cam.evaluate(ALL);
+    deck.assert(`${seat}'s tag is on the wall too (${painted} then ${now} painted px)`, now > painted + 500);
+    painted = now;
+  }
+  deck.still('the wall: three hands');
   if (deck.t - labeledAt < 3) await deck.run(3 - (deck.t - labeledAt));
   await cam.evaluate('window.__kbDeck.unlabel()');
 
@@ -105,13 +131,14 @@ export async function take(deck) {
   const saved = `(async () => { const s = await window.__kbDeck.fake.surfaceActs(${JSON.stringify(deck.note.play)}); return JSON.stringify([s.covered, s.acts.map((a) => a.id)]); })()`;
   const before = await cam.evaluate(saved);
   const area = await cam.evaluate(`(() => { const r = ${post}.querySelector('[data-kb-content-area]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
-  /* The patch is over the "HU" at the left of the tag: small enough that the hand goes over each letter several times. */
-  const patch = { x: area.x + area.w * 0.04, y: area.y + area.h * 0.22, w: area.w * 0.2, h: area.h * 0.62 };
+  /* The patch is the scrawl over the words, with the width of its line around it. */
+  const xs = SCRAWL.map(([x]) => area.x + area.w / 2 + x * box.px.em), ys = SCRAWL.map(([, y]) => area.y + area.h / 2 + y * box.px.em), pad = box.px.em;
+  const patch = { x: Math.min(...xs) - pad, y: Math.max(area.y, Math.min(...ys) - pad), w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) + pad - Math.max(area.y, Math.min(...ys) - pad) };
   const inPatch = INK(patch.x, patch.y, patch.x + patch.w, patch.y + patch.h);
   const paintedBefore = await cam.evaluate(inPatch);
   deck.assert(`the patch is painted before the scrub (${paintedBefore} px)`, paintedBefore > 500);
-  /* The press is on paint: the first leg of the H. */
-  const first = { x: area.x + area.w * 0.06, y: area.y + area.h * 0.45 };
+  /* The press is on paint: where the scrawl turns back at its right end. */
+  const first = { x: xs[4], y: ys[4] };
   await goTo(first, 0.7, 7);
   await cam.press();
   await deck.frame();
@@ -138,9 +165,9 @@ export async function take(deck) {
   const paintedAfter = await cam.evaluate(inPatch);
   deck.assert(`the patch is clear (${paintedAfter} of ${paintedBefore} px left)`, paintedAfter < paintedBefore * 0.12);
   const rest = await cam.evaluate(ALL);
-  deck.assert(`the rest of the wall is still painted (${rest} px)`, rest > (two - paintedBefore) * 0.7);
+  deck.assert(`the rest of the wall is still painted (${rest} px)`, rest > (painted - paintedBefore) * 0.7);
   deck.assert('the scrub is the reader\'s screen only: the saved wall is what it was', (await cam.evaluate(saved)) === before);
-  deck.still('the end: a patch scrubbed clear, the words readable');
+  deck.still('the end: the words scrubbed clear, the rest of the wall left');
   /* The take's last sounds are scheduled a little past 0.9 s after the still: a shorter foot ends the film before them and the score is refused. */
   await endTake(deck, 1.2);
 }

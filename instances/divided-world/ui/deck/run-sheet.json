@@ -404,6 +404,7 @@
     "mode": "dark",
     "play": false,
     "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "short-tail-long-post",
       "long-tail-short-post",
@@ -411,12 +412,11 @@
     ],
     "posts": [
       {
-        "post": "saying-own-1",
-        "real": false,
-        "author": "tweener"
+        "post": "00000000-0000-4000-a000-000000000012",
+        "real": true
       },
       {
-        "post": "00000000-0000-4000-8000-00000000000b",
+        "post": "00000000-0000-4000-a000-000000000013",
         "real": true
       }
     ],
@@ -428,13 +428,14 @@
     "look": "midnight",
     "play": false,
     "seat": "accountant",
+    "world": "snapshot",
     "examples": [
       "orbit",
       "caught"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000010",
+        "post": "00000000-0000-4000-a000-000000000036",
         "real": true
       }
     ],
@@ -446,14 +447,15 @@
     "look": "house",
     "mode": "light",
     "play": false,
-    "seat": "snuckles",
+    "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "carousel",
       "three-plays"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000027",
         "real": true
       }
     ],
@@ -465,13 +467,14 @@
     "look": "hot-rod",
     "play": false,
     "seat": "roboto",
+    "world": "snapshot",
     "examples": [
       "wall",
       "scrub-patch"
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000a",
+        "post": "00000000-0000-4000-a000-00000000002a",
         "real": true
       }
     ],
@@ -483,6 +486,7 @@
     "look": "fan-site",
     "play": true,
     "seat": "wholesome",
+    "world": "snapshot",
     "examples": [
       "fabric",
       "drumroll",
@@ -491,7 +495,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000034",
         "real": true
       }
     ],
@@ -504,6 +508,7 @@
     "mode": "dark",
     "play": true,
     "seat": "tweener",
+    "world": "snapshot",
     "examples": [
       "sentence",
       "takeover",
@@ -511,7 +516,7 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000c",
+        "post": "00000000-0000-4000-a000-00000000003b",
         "real": true
       }
     ],
