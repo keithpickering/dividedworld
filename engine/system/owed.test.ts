@@ -119,6 +119,13 @@ test('a lapsed request and a predecessor\'s superseded move are written the same
   }
 });
 
+test('a Boss that set aside its own move writes the line in its announcing voice, and one with a named maker does not', () => {
+  const voiced = { ...persona, announcing: 'Shout it.' };
+  const superseded = (maker: string | null): Owed => ({ key: 'moveSuperseded', facts: { move: 'Close the thread', why: 'it ran long', ended: 'it was superseded', maker } });
+  assert.equal(owedLinePrompt(testSystem, voiced, 'boss', superseded(null)).system, `${personaPrompt(testSystem, persona, 'boss')}\n\n${announcingText(voiced)[0]}`);
+  assert.equal(owedLinePrompt(testSystem, voiced, 'boss', superseded('Other Boss')).system, personaPrompt(testSystem, persona, 'boss'));
+});
+
 test('the announcing voice is its own paragraph after the persona\'s prompt, and the old voice\'s document is unchanged', () => {
   const voiced = { ...persona, announcing: 'Shout it.' };
   assert.equal(owedLinePrompt(testSystem, voiced, 'boss', fixture('bossArrival')).system, `${personaPrompt(testSystem, persona, 'boss')}\n\n${announcingText(voiced)[0]}`);

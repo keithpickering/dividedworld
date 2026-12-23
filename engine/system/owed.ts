@@ -52,12 +52,12 @@ const ASK = `Write the one post you make about it, in your own voice, at most ${
 const ASK_END = 'Say which move it was, by name, and how it ended.';
 
 /**
- * The system prompt, the message and the schema of an owed line's call. A move's end also asks which move it was and how it ended. The announcing voice is for the speaker's own acts: its own move's end and
- * its arrival, never a predecessor's move it set aside or a request that lapsed.
+ * The system prompt, the message and the schema of an owed line's call. A move's end also asks which move it was and how it ended. The announcing voice is for the speaker's own acts: its own move's end
+ * (one it set aside itself too: its maker is null) and its arrival, never a predecessor's move it set aside or a request that lapsed.
  */
 export function owedLinePrompt(system: Pick<SystemContent, 'offices'>, persona: Pick<Persona, 'selfPrompt' | 'officeLines' | 'announcing'>, office: PostingOffice, owed: Owed): { readonly system: string; readonly message: string; readonly schema: Record<string, unknown> } {
   const moveEnd = owed.key !== 'requestLapsed' && owed.key !== 'bossArrival';
-  const own = owed.key !== 'requestLapsed' && owed.key !== 'moveSuperseded';
+  const own = owed.key !== 'requestLapsed' && (owed.key !== 'moveSuperseded' || owed.facts.maker === null);
   return {
     system: [personaPrompt(system, persona, office), ...(own ? announcingText(persona) : [])].join('\n\n'),
     message: `${happened(owed)}\n\n${moveEnd ? `${ASK} ${ASK_END}` : ASK}`,
