@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, rewindStandIn, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
@@ -197,7 +197,9 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const author = writingCharacters.find((c) => c.id === owner(post)) ?? null;
   /* The totals a blind play withholds, judged as the reactions row judges them (`useTotalsWithheld`): an effect is given the post's counts only where the row shows them. */
   const landed = useMemo(() => drawnNow(here.plays, notYet), [here.plays, notYet]);
-  const { withheld } = useTotalsWithheld(landed, owner(post));
+  const { withheld } = useTotalsWithheld(plays, post.id, owner(post));
+  /* A post signed by the stand-in under a rewind takes no card on its author, as under a live veil, where the post's character is the stand-in: its postbit has no mark for one. */
+  const signedOver = picture !== null && rewindStandIn(rewound!, instance.cards) !== null;
   const localKinds = useMemo(() => localKindsOf(landed, instance.cards), [landed, instance.cards]);
   const staged = useStaged();
   /* The post's ink registry, one for all its effects (claims.ts). */
@@ -274,7 +276,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const above = [
     { reach: 'board' as const, drawn: board === null ? [] : onBoard.plays, of: onBoard },
     { reach: 'thread' as const, drawn: onThread.plays, of: onThread },
-    { reach: 'character' as const, drawn: post.character === null ? [] : onAuthor.plays, of: onAuthor },
+    { reach: 'character' as const, drawn: post.character === null || signedOver ? [] : onAuthor.plays, of: onAuthor },
   ].map((l) => ({ ...l, drawn: l.drawn.filter((p) => p.reach === l.reach) }));
   const now = useUntil(above.flatMap((l) => l.drawn));
 

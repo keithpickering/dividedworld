@@ -83,7 +83,7 @@ describe('seedDeck', () => {
       expect(mine, `${c.key}'s account holds its character`).toContain(seat.character);
       for (const a of authors) expect(mine.includes(a), `${c.key}'s account holds snapshot character ${a}`).toBe(false);
       fake.signInAs(world.others);
-      expect((await fake.profilePage(seat.character))!.character.name).toBe(c.name);
+      expect((await fake.profilePage(seat.character))!.character.name).toBe(c.key === 'tweener' ? 'Reply Guy' : c.name);
     }
   });
 

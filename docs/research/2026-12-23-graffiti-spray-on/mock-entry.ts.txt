@@ -1,0 +1,68 @@
+// @ts-nocheck
+import { paintWall } from './instances/divided-world/cards/graffiti/spray.ts';
+import { STENCILS } from './instances/divided-world/cards/graffiti/stencils.ts';
+import { CANS } from './instances/divided-world/cards/graffiti.ts';
+function loose(pts) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [p0, p1, p2, p3] = [pts[i - 1] ?? pts[i], pts[i], pts[i + 1], pts[i + 2] ?? pts[i + 1]];
+    for (let k = 0; k < 6; k++) {
+      const t = k / 6, at = (/** @type {0 | 1} */ n) => 0.5 * (2 * p1[n] + (p2[n] - p0[n]) * t + (2 * p0[n] - 5 * p1[n] + 4 * p2[n] - p3[n]) * t * t + (3 * p1[n] - p0[n] - 3 * p2[n] + p3[n]) * t * t * t);
+      out.push([at(0), at(1)]);
+    }
+  }
+  return [...out, pts[pts.length - 1]];
+}
+const drawn = (key, can, x, y, size, lean) => STENCILS[key].strokes.map((s) => {
+  const r = (lean * Math.PI) / 180;
+  return { can, cap: s.cap, points: s.points.map(([u, v]) => [x + ((u - 0.5) * Math.cos(r) - (v - 0.5) * Math.sin(r)) * size, y + ((u - 0.5) * Math.sin(r) + (v - 0.5) * Math.cos(r)) * size]) };
+});
+const SCRAWL = [[-30.3, -9.4], [-26.4, -10.9], [-21.9, -11.0], [-16.0, -10.6], [-14.8, -10.1], [-19.6, -9.5], [-25.6, -9.7], [-29.1, -8.3], [-24.2, -7.9], [-18.3, -9.0], [-13.7, -8.8], [-12.9, -7.6], [-17.1, -6.8]];
+function wallOf(box) {
+  const r2 = (n) => Math.round(n * 100) / 100;
+  /* A group for each mark: the card keeps a whole group in from the edge by its widest line, and would push the scrawl off the words for the smiley's fat eyes. */
+  const draw = (...marks) => ({ box, groups: marks.map((strokes) => ({ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: strokes.map((s) => ({ ...s, points: s.points.map(([x, y]) => [r2(x), r2(y)]) })) })) });
+  return [
+    { seat: 'accountant', draw: draw(drawn('smiley', 'yellow', -3.6, 1.6, 17, -9), [{ can: 'red', cap: 'stock', points: loose(SCRAWL) }]) },
+    { seat: 'tweener', draw: draw(drawn('mustache', 'purple', -1.1, 3.1, 14.5, 13)) },
+    { seat: 'wholesome', draw: draw(drawn('crown', 'orange', 5.2, -6.3, 9.8, 31)) },
+    { seat: 'accountant', draw: draw(drawn('heart', 'pink', 16.8, 4.9, 6.6, -17)) },
+    { seat: 'tweener', draw: draw([{ can: 'lime', cap: 'stock', points: loose([[11.6, 9.3], [14.9, 2.6], [18.3, 8.1], [18.9, 0.7], [22.6, 4.9], [21.4, -3.3], [26.7, 0.9], [23.8, -6.4], [29.4, -5.0], [27.6, -9.3]]) }]) },
+  ];
+}
+
+const DUR = 0.8;
+const AT = [0.5, 1.95, 3.0, 4.25, 5.3];
+let W: any, box: any, cv: HTMLCanvasElement, tip: HTMLElement, mist: HTMLCanvasElement, L: any;
+const len = (p: number[][]) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0]! - p[i]![0]!, q[1]! - p[i]![1]!), 0);
+/* The draw as far as the share u of its path; and where the nozzle is. */
+function cut(draw: any, u: number) {
+  const strokes = draw.groups.flatMap((g: any, gi: number) => g.strokes.map((s: any) => ({ s, gi, l: Math.max(len(s.points), 0.8) })));
+  const total = strokes.reduce((a: number, b: any) => a + b.l, 0);
+  let left = total * u; const groups = draw.groups.map((g: any) => ({ ...g, strokes: [] as any[], live: true })); let nib: any = null;
+  for (const { s, gi, l } of strokes) {
+    if (left <= 0) break;
+    if (left >= l) { groups[gi].strokes.push(s); nib = [s.points.at(-1), s.can]; left -= l; continue; }
+    const pts: number[][] = [s.points[0]]; let go = left; left = 0;
+    for (let i = 1; i < s.points.length && go > 0; i++) { const a = s.points[i - 1], b = s.points[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]); const k = Math.min(1, d ? go / d : 1); pts.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); go -= d; }
+    groups[gi].strokes.push({ ...s, points: pts }); nib = [pts.at(-1), s.can];
+  }
+  return { draw: { box: draw.box, groups: groups.filter((g: any) => g.strokes.length) }, nib };
+}
+(window as any).setup = (b: any, px: any) => {
+  box = { w: px.w, h: px.h }; L = px; W = wallOf(b); cv = document.querySelector('#c')!; mist = document.querySelector('#m')!; tip = document.querySelector('#can')!;
+  for (const c of [cv, mist]) { c.width = Math.ceil(box.w * 2); c.height = Math.ceil(box.h * 2); }
+};
+(window as any).at = (t: number, mode: string) => {
+  const done: any[] = []; let going: any = null, k = 0;
+  W.forEach((w: any, i: number) => { const u = (t - AT[i]!) / DUR; if (u >= 1) done.push({ kind: 'draw', id: 'd' + i, payload: w.draw }); else if (u > 0) { going = w.draw; k = u; } });
+  const ease = k < 0.5 ? 2 * k * k * 0.6 + 0.4 * k : 0.6 * (1 - 2 * (1 - k) ** 2) + 0.4 * k;
+  tip.style.display = 'none';
+  let nib: any = null, draft: any = null;
+  if (going && mode !== 'mist') { const c = cut(going, ease); nib = c.nib; draft = { kind: 'draw', payload: c.draw }; }
+  paintWall(cv.getContext('2d')!, box, 2, done, draft);
+  const mx = mist.getContext('2d')!; mx.clearRect(0, 0, mist.width, mist.height);
+  if (going && mode === 'mist') { paintWall(mx, box, 2, [{ kind: 'draw', id: 'g', payload: going }]); mist.style.opacity = String(k); mist.style.filter = `blur(${(1 - k) * 9}px)`; }
+  if (nib && mode === 'can') { const em = box.w / going.box.w; tip.style.display = 'block'; const x = box.w / 2 + nib[0][0] * em, y = box.h / 2 + nib[0][1] * em; const col = Math.max(0, Math.min(4, Math.floor(x / box.w * 5))), row = Math.max(0, Math.min(4, Math.floor(y / box.h * 5))); tip.style.transform = `translate(${x - 36}px, ${y - 0.12 * 72}px)`; tip.style.setProperty('--c', (CANS as any)[nib[1]]); tip.style.setProperty('--p', `${-col * 72}px ${-row * 72}px`); }
+};
+(window as any).AT = AT;

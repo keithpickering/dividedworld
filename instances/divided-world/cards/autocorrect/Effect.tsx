@@ -69,7 +69,7 @@ import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail, release
 import { savedAfterPeel } from './peel.ts';
 import { Voice, type Loop } from './voice.ts';
 import { fibersAt, filmAlpha, filmSize, GLOSS_ALPHA, GLOSS_STOPS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
-import { dealWords, dropsInPieces, exposed, flapOf, piecesOf, rollDiameter, roomOf, stripsOf, stuckOf, type Measure, type SavedTape, type TapeStrip } from './tape.ts';
+import { dealWords, dropsInPieces, exposed, flapOf, piecesOf, rollDiameter, roomOf, shownAt, stripsOf, stuckOf, type Measure, type SavedTape, type TapeStrip } from './tape.ts';
 import './autocorrect.css';
 
 /** A pending pick's hand moves past this many px and the press is a peek instead; the corner waits this long into a still hold (feel design, section 1). */
@@ -978,7 +978,9 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
         putLocal(strip.play, strip.index, { shares: handsNow().sharesOf(strip.key), drops: handsNow().dropsOf(strip.key) });
         queue(strip.play);
       } else if (ev.kind === 'off' && strip) {
-        say(`Peeled. Under it: “${model.current.text.slice(strip.from, strip.to)}”.`);
+        /* What shows there now: another strip may still lie under this one. The strip that came off is live until the next render, so it is left out here. */
+        const { text: words, live: before } = model.current;
+        say(`Peeled. Under it: “${shownAt(words, strip, before.filter((s) => s.key !== strip.key))}”.`);
         focusAfter(strip);
       } else if (ev.kind === 'drop') {
         if (!torn.has(ev.piece)) void soundNow.current.play('autocorrect.pop', ONCE);
