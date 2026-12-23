@@ -36,15 +36,15 @@ begin
     'settings', jsonb_build_object('systemEnabled', true, 'structuralHoldHours', 24,
       'economy', jsonb_build_object('machine.pullMost', 2, 'machine.moveDaysMost', 7, 'machine.repriceLeast', 50, 'machine.repriceMost', 200, 'machine.flashHoursLeast', 24, 'machine.flashHoursMost', 48),
       'systemLines', jsonb_build_object('moveLanded', jsonb_build_array('It is done: {move}.'), 'moveMet', jsonb_build_array('Met: {move}.'), 'moveExpired', jsonb_build_array('Expired: {move}.')),
-      'systemMoveWords', jsonb_build_object('pullSlot', 'the pulling of a card from the machine', 'repriceSlot', 'the repricing of a slot at the machine', 'flashSale', 'a flash sale at the machine')),
+      'systemMoveWords', jsonb_build_object('pullSlot', 'the pulling of {slotName} from the machine', 'repriceSlot', 'the repricing of {slotName} at the machine', 'flashSale', 'a flash sale on {slotName} at the machine')),
     'classes', '[]'::jsonb, 'boards', '[]'::jsonb, 'cards', '[]'::jsonb,
     'system', jsonb_build_object('announcementsTitle', 'Announcements', 'firstBoss', 'mv-boss',
       'staff', jsonb_build_array(jsonb_build_object('key', 'mv-boss', 'name', 'Machine Boss', 'title', 'Boss', 'signature', 'Hi', 'beats', '[]'::jsonb)),
       'firstStaff', '[]'::jsonb,
       'moves', jsonb_build_array(
-        jsonb_build_object('key', 'pullSlot', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss')),
-        jsonb_build_object('key', 'repriceSlot', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss')),
-        jsonb_build_object('key', 'flashSale', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss'))),
+        jsonb_build_object('key', 'pullSlot', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss'), 'derived', jsonb_build_array('slotName')),
+        jsonb_build_object('key', 'repriceSlot', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss'), 'derived', jsonb_build_array('slotName')),
+        jsonb_build_object('key', 'flashSale', 'structural', false, 'shapesBoard', false, 'offices', jsonb_build_array('boss'), 'derived', jsonb_build_array('slotName'))),
       'demands', jsonb_build_array(jsonb_build_object('key', 'postsOnBoard'))));
   perform seed_instance(seed);
 

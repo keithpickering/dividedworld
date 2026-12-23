@@ -187,6 +187,8 @@ declare
                            'staff_stickies(uuid)', 'board_page_ids(uuid,integer,integer)',
                            -- The title of a moved thread and the board it left, for a move's sentence (0327): public facts.
                            'move_thread_names(jsonb)',
+                           -- Which card or pack a machine move is about, with its price at the landing (0523): public facts; a slot asked for by its own id is answered to an admin alone, in the function.
+                           'move_slots(jsonb)',
                            -- Conduct (0340). The player's doors: the code accepted, a report to admins and the caller's own bar and log. The admin's: deciding and reading a version's words,
                            -- each refused to anyone who is not an admin. And the two functions acts_public calls as its reader: whether a version is hidden, a public fact
                            -- of its id as acts_public's `hidden` is, what the layer of a quoting post's body comes to, and what a payload shows.
