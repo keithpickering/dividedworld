@@ -1469,6 +1469,19 @@ describe('a drawing that arrives', () => {
     expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
   });
 
+  /* "What it costs": a group that takes more than 6 ms to lay is laid every other frame. */
+  test.each([['every frame where it is quick to lay', 0, 10], ['every other frame where it is slow to lay', 7, 5]])('is laid %s', (_name, takes, paints) => {
+    const w = stage();
+    const of = spray.Wall.of.bind(spray.Wall);
+    const lay = vi.spyOn(spray.Wall, 'of').mockImplementation((...args) => { clock += takes; return of(...args); });
+    w.change({ acts: [...BASE, other('b', 0.6)] });
+    frames(1);
+    vi.mocked(spray.paintWall).mockClear();
+    frames(10);
+    expect(vi.mocked(spray.paintWall).mock.calls.length).toBe(paints);
+    lay.mockRestore();
+  });
+
   test('sounds once as each starts, and three in a row are all heard', () => {
     const w = stage();
     w.change({ acts: [...BASE, other('b', 0.4), other('c', 0.6), other('d', 0.8)] });

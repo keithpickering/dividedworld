@@ -378,7 +378,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
     if (!ctx) return;
     paintWall(ctx, sz.box, density, wall(), draftAct.current);
   }, [wall]);
-  sprayScreen.current = { paint: paintNow, nib: (id) => wall().nibOf(id) };
+  sprayScreen.current = { lay: () => { wall(); }, paint: paintNow, nib: (id) => wall().nibOf(id) };
   const schedulePaint = useCallback(() => {
     if (paintQueued.current) return;
     paintQueued.current = requestAnimationFrame(paintNow);

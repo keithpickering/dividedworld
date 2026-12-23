@@ -20,7 +20,7 @@ import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { SurfaceAct } from '../../../../engine/ui/data/api.ts';
 import { CANS, type Can } from '../graffiti.ts';
-import { FRESH_MS, MOST_ARRIVING, NO_ARRIVALS, finished, putUp, readWall, shareAt, type Arrivals } from './arrival.ts';
+import { FRESH_MS, MOST_ARRIVING, NO_ARRIVALS, SPRAY_MS, finished, putUp, readWall, shareAt, type Arrivals } from './arrival.ts';
 import { CAN_SHEET, canPosition, poseAt } from './can-sheet.ts';
 import type { Nib } from './spray.ts';
 
@@ -29,8 +29,12 @@ const MINE = 'mine';
 /** The ids of the drawings each page has had on a wall, by the backend it reads, which is one for the page. */
 const shownBy = new WeakMap<object, Set<string>>();
 
-/** What the hook asks of the wall's painter: paint it now, and say where the can is on a draw part way on. */
+/** Laying the group going on that takes longer than this is done every other frame (plan Task 1, "What it costs"). */
+const LAY_MS = 6;
+
+/** What the hook asks of the wall's painter: lay it as `shown` has it, paint it now, and say where the can is on a draw part way on. */
 export interface SprayScreen {
+  lay(): void;
   paint(): void;
   nib(id: string): Nib | null;
 }
@@ -68,6 +72,8 @@ export function useSpray(options: SprayOptions) {
     /** The draw going on and the frame it started at. */
     front: null as { readonly id: string; readonly at: number } | null,
     share: 0,
+    /** The last lay was slow, so the next frame is left out. */
+    skip: false,
     /** Counts every change of what `shown` answers. */
     rev: 0,
     frame: 0,
@@ -164,6 +170,11 @@ export function useSpray(options: SprayOptions) {
     if (!inView() || motionReduced()) { giveUp(); return; }
     let id = s.arrivals.queue[0];
     if (id === undefined) return;
+    if (s.skip && s.front?.id === id && time - s.front.at < SPRAY_MS) {
+      s.skip = false;
+      s.frame = requestAnimationFrame(tick);
+      return;
+    }
     if (s.front?.id !== id) begin(id, time);
     s.share = shareAt(time - s.front!.at);
     if (s.share >= 1) {
@@ -173,6 +184,9 @@ export function useSpray(options: SprayOptions) {
       settle();
     }
     s.rev += 1;
+    const from = performance.now();
+    latest.current.screen.current?.lay();
+    s.skip = performance.now() - from > LAY_MS;
     latest.current.screen.current?.paint();
     place();
     if (s.arrivals.queue.length > 0) s.frame = requestAnimationFrame(tick);
