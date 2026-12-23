@@ -162,6 +162,16 @@ describe('the title lockup (the glass language design, section 3; the glass look
     expect(Array.from(slab.children).map((c) => c.tagName + '.' + c.className)).toEqual(['SPAN.kb-glass-pane-face', 'SPAN.kb-glass-pane-edge', expect.stringMatching(/^H1\./)]);
   });
 
+  test('a bare head draws its title in the display role with no slab: no pane, face, edge or spill behind it', () => {
+    const { container } = renderInWorld(<PageHead bare inset title="Error" lead="Something went wrong." />);
+    const h1 = container.querySelector('h1')!;
+    expect(h1).toHaveClass('kb-page-head-title', 'kb-glass-display');
+    expect(container.querySelector('.kb-page-head-slab')).toBeNull();
+    expect(container.querySelector('[data-kb-pane="slab"]')).toBeNull();
+    expect(container.querySelector('.kb-glass-pane-face, .kb-glass-pane-edge')).toBeNull();
+    expect(h1.parentElement).toHaveClass('kb-page-head-bare');
+  });
+
   test('the title\'s words stand in a block that holds their face box, which the heading (a flow root) gives back, so the sheared words are never wider than their box', () => {
     const { container } = renderInWorld(<PageHead title="Your characters" count="(3 of 6)" />);
     const h1 = container.querySelector('h1')!;
