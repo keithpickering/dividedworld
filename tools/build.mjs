@@ -79,6 +79,7 @@ export const STEPS = [
   'node tools/check-flags.mjs',
   'node tools/test-acceptance-red.mjs',
   'node tools/test-mutants.mjs',
+  'node tools/test-mutation-judge.mjs',
   'node tools/test-release-workflows.mjs',
   'node tools/check-release-workflows.mjs',
   'node tools/test-e2e-cost.mjs',
@@ -221,7 +222,7 @@ export const OUTSIDE_THE_BUILD = {
   'tools/check-job-health.mjs': 'reads job_status() from a live database, named by --db and refused when it is this machine, which the build has not got; it runs hourly in .github/workflows/job-health.yml, and its refusals, its comparison and its retry are driven red in the build by tools/test-job-health.mjs',
   'tools/check-data-api.mjs': 'reads and sets a deployed project\'s Data API pool through Supabase\'s management API, which the build has not got; it runs in the release workflow, and its refusals, its comparison and its retry are driven red in the build by tools/test-data-api.mjs',
   'tools/check-acceptance-red.mjs': 'needs a base ref, Postgres and a browser, which the build has not got; it runs in the acceptance workflow, against a PR\'s base, and tools/test-acceptance-red.mjs drives its judgment, its report parsers and one real run on a fixture pack red in the build',
-  'tools/check-mutants.mjs': 'needs a base ref and a PR\'s description, which the build has not got; it runs in .github/workflows/mutation.yml against a PR\'s base, and tools/test-mutants.mjs drives its parts and a real Stryker run on a fixture red in the build',
+  'tools/check-mutants.mjs': 'needs a base ref and a PR\'s description, which the build has not got; it runs in .github/workflows/mutation.yml against a PR\'s base, and tools/test-mutants.mjs drives its parts and a real Stryker run on a fixture red in the build, as tools/test-mutation-judge.mjs does the check run as separate jobs',
   'tools/test-e2e.mjs': 'needs a browser, which the build does not have; the web app\'s keyboard flows run in .github/workflows/web.yml under Playwright, against vite preview of the in-memory backend',
 };
 

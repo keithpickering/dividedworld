@@ -5,36 +5,48 @@
 # sections 6 and 7; docs/plans/2026-12-09-acceptance-tests-design.md, section 6).
 # Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref and the PR's description.
 #
+# Three jobs (#2462). `plan` picks the sample and deals the test files into groups, once. `group` is a matrix over the
+# plan's own list of runs, one job for each, so each group has a machine to itself. `mutation` reads what they left and
+# gives the check's one answer; it is the only one whose name a reader of the PR's checks needs, and its log names every
+# survivor and problem. They hand each other files, as artifacts of this run named `mutation-part-<which>-<head sha>`:
+# the plan, and each run's result, which carries the plan's random id, the head and the run's own name.
+# A group that is missing is never a pass. `mutation` starts with `always()`, since GitHub skips a job whose `needs`
+# failed, and a skipped check is not a failed one. It is told by GitHub how the plan and the group jobs ended, and wants
+# `success` whatever the files say; tools/mutation-judge.mjs refuses a file that is missing, unreadable, for another head,
+# another run or another plan (an earlier attempt's). No step or job may continue on an error. tools/test-mutants.mjs holds
+# this file's shape, each line of it driven red, and tools/test-mutation-judge.mjs drives each refusal red.
+# Re-running the failed jobs of a run is sound: the plan and the groups that passed keep their files, and a group that ran
+# again leaves a result for the same plan.
+#
 # `edited` is among the types because the answers live in the description: a survivor is answered by editing the body.
 # An edit does not run Stryker again. A full run that ends with no problem uploads its survivors as the artifact
 # `mutation-survivors-<head sha>` (14 days). An edit that changes the body (an "answers" run) looks for the newest unexpired
-# artifact of the PR's head, downloads it, and judges the new description against it with tools/mutation-answers.mjs, which
-# imports only Node's own modules: no `npm ci`, seconds instead of minutes. No artifact (expired, or the full run ended with
-# a problem or was cancelled) and the answers run is a full run. Any other event is a full run. tools/test-mutants.mjs
-# fails if `edited` is dropped, if the body or the head reaches a `run:` line, if the answers path installs, if the
-# artifact's name lacks the head sha or its retention is not 14 days, if a body edit shares a concurrency group with full
-# runs, or if the timeout is under the largest raised limit plus 10.
+# artifact of the PR's head and downloads it, in `plan`, which does nothing else then: no group runs, and `mutation` judges
+# the new description against it with tools/mutation-answers.mjs. No artifact (expired, or the full run ended with
+# a problem or was cancelled) and the answers run is a full run. Any other event is a full run. `mutation` runs only tools
+# that import Node's own modules: no `npm ci`, either way.
 # The lookup accepts only an artifact whose producing run was on the PR's head (`.workflow_run.head_sha` is the head):
 # a fork PR may change this file and upload `mutation-survivors-<another PR's sha>` with no survivors, and the name alone
-# would let it pass that PR's answers run. A failed lookup, download or unzip leaves `found` unset and the job runs in
-# full; it never fails the job. The answers path installs nothing, caches nothing and checks out one commit. The upload
+# would let it pass that PR's answers run. A failed lookup, download or unzip leaves `found` unset and the check runs in
+# full; it never fails the job. The answers path installs nothing, caches nothing and checks out one commit. Each upload
 # overwrites, so a manual re-run of a run that already uploaded does not fail with a 409.
 # The body is untrusted text: it goes into an environment variable and then a file, never into the script by
-# ${{ }}, which would let a description run a command. The head is passed by environment variable too.
+# ${{ }}, which would let a description run a command. Nothing else goes into a script that way either; the head and the
+# run's name are passed by environment variable too. The groups are not given the body: the plan holds the limit.
 # paths-ignore docs/** as web.yml and sql.yml: a change to documents has no production line to mutate.
 # Draft skip and per-PR concurrency as build.yml, and this one cancels a run in progress: an edit or a push makes it stale.
-# The concurrency group ends in a kind: `meta` (a title-only edit: the job's `if:` skips it, and it gets its own group so
+# The concurrency group ends in a kind: `meta` (a title-only edit: the jobs' `if:` skips it, and it gets its own group so
 # cancel-in-progress cannot kill a Stryker run), `answers` (a body edit: it must not cancel a full run of the same ref, and
 # one full run is cancelled only by another full run or a newer answers edit of its own kind), and `run` (everything else).
 # Steps run under `bash -euo pipefail` (defaults.run.shell), as in acceptance.yml, so a failed `git merge-base` inside
 # `$( )` fails the step.
 #
-# The check is capped at 30 minutes in all (CHECK_LIMIT_MINUTES in tools/check-mutants.mjs), dry runs included. A PR's
-# description may raise its own limit to 45 at most (MAX_LIMIT_MINUTES) with a line `Mutation limit: <N> minutes
-# (<reason>)` citing the issue or PR where the owner approved it; the check reads it from the body it is given, so the
-# body still never reaches a `run:` line, and the line must be in the description before the push it is for (an edit
-# runs only the answers). The job's 55 leave 10 for checkout and npm ci past the largest limit, so the limit ends a hang
-# and never a run that was working.
+# The check is capped at 30 minutes in all (CHECK_LIMIT_MINUTES in tools/check-mutants.mjs), dry runs included, and the
+# split raises nothing: each group has the cap less the minutes the plan used (its timing run, at most 5). What the split
+# gives is the machine. A PR's description may raise its own limit to 45 at most (MAX_LIMIT_MINUTES) with a line `Mutation
+# limit: <N> minutes (<reason>)` citing the issue or PR where the owner approved it; the plan reads it from the body it is
+# given, and the line must be in the description before the push it is for (an edit runs only the answers). A group job's
+# 55 leave 10 for checkout and npm ci past the largest limit, so the limit ends a hang and never a run that was working.
 # A run the cap ends leaves its picks untested: the build splits the PR along its plan's tasks; a one-task PR that still
 # runs past the cap is the owner's question.
 name: Mutation
@@ -52,10 +64,14 @@ concurrency:
   group: mutation-${{ github.ref }}-${{ github.event.action == 'edited' && (github.event.changes.body == null && 'meta' || 'answers') || 'run' }}
   cancel-in-progress: true
 jobs:
-  mutation:
+  plan:
     if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
+    name: mutation plan
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 20
+    outputs:
+      found: ${{ steps.saved.outputs.found }}
+      runs: ${{ steps.plan.outputs.runs }}
     steps:
       - name: Look for the saved result of this head
         id: saved
@@ -65,38 +81,116 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          mkdir -p "$RUNNER_TEMP/saved"
+          mkdir -p "$RUNNER_TEMP/saved" "$RUNNER_TEMP/part"
           id=$(gh api "repos/$REPO/actions/artifacts?name=mutation-survivors-$HEAD_SHA&per_page=100" | jq -r --arg h "$HEAD_SHA" '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $h)] | sort_by(.created_at) | last | .id // empty') || id=""
           if [ -n "$id" ] && gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip" && unzip -o -q "$RUNNER_TEMP/saved.zip" -d "$RUNNER_TEMP/saved" && [ -f "$RUNNER_TEMP/saved/survivors.json" ]; then
+            cp "$RUNNER_TEMP/saved/survivors.json" "$RUNNER_TEMP/part/saved.json"
             echo "found=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v4
-        with: { fetch-depth: "${{ steps.saved.outputs.found == 'true' && 1 || 0 }}" }
+        if: steps.saved.outputs.found != 'true'
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: "${{ steps.saved.outputs.found != 'true' && 'npm' || '' }}" }
+        if: steps.saved.outputs.found != 'true'
+        with: { node-version: 22, cache: npm }
       - name: Install
         if: steps.saved.outputs.found != 'true'
         run: npm ci --no-audit --no-fund
       - name: Write the description to a file
+        if: steps.saved.outputs.found != 'true'
         env:
           BODY: ${{ github.event.pull_request.body }}
         run: printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
-      - name: Judge the description against the saved result
-        if: steps.saved.outputs.found == 'true'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node tools/mutation-answers.mjs --saved "$RUNNER_TEMP/saved/survivors.json" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA"
-      - name: Mutate the sample of the changed lines
+      - name: Pick the sample and deal the groups
+        id: plan
         if: steps.saved.outputs.found != 'true'
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          mkdir -p "$RUNNER_TEMP/part"
           git fetch --no-tags origin "$BASE_REF"
           base=$(git merge-base FETCH_HEAD HEAD)
-          node tools/check-mutants.mjs --base "$base" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --survivors-out "$RUNNER_TEMP/survivors.json"
+          node tools/check-mutants.mjs --base "$base" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --plan-out "$RUNNER_TEMP/part/plan.json"
+          runs=$(jq -c '[.runs[].name]' "$RUNNER_TEMP/part/plan.json")
+          echo "runs=$runs" >> "$GITHUB_OUTPUT"
+      - name: Hand on the plan, or the saved result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-part-plan-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/part
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+  group:
+    needs: plan
+    if: needs.plan.outputs.found != 'true' && needs.plan.outputs.runs != '[]'
+    name: mutation group (${{ matrix.run }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: mutation-part-plan-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/plan
+      - name: Mutate the sample against this group's tests
+        env:
+          RUN: ${{ matrix.run }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/part"
+          node tools/check-mutants.mjs --run "$RUN" --plan "$RUNNER_TEMP/plan/plan.json" --head "$HEAD_SHA" --result-out "$RUNNER_TEMP/part/$RUN.json"
+      - name: Hand on the group's result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-part-${{ matrix.run }}-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/part
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+  mutation:
+    needs: [plan, group]
+    if: always() && github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-part-*-${{ github.event.pull_request.head.sha }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/parts
+      - name: Write the description to a file
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+      - name: Judge the description against the saved result
+        if: needs.plan.outputs.found == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tools/mutation-answers.mjs --saved "$RUNNER_TEMP/parts/saved.json" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA"
+      - name: Judge the groups' results
+        if: needs.plan.outputs.found != 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLAN_JOB: ${{ needs.plan.result }}
+          GROUP_JOBS: ${{ needs.group.result }}
+        run: node tools/mutation-judge.mjs --dir "$RUNNER_TEMP/parts" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --plan-job "$PLAN_JOB" --group-jobs "$GROUP_JOBS" --survivors-out "$RUNNER_TEMP/survivors.json"
       - name: Keep the survivors for a description edit
-        if: always() && steps.saved.outputs.found != 'true'
+        if: always() && needs.plan.outputs.found != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: mutation-survivors-${{ github.event.pull_request.head.sha }}
