@@ -14,7 +14,7 @@ import type { E2eWindow } from './glass-screens.ts';
  * Each case names the defect that turns it red, its poison, and `KB_POISON=<key>[,<key>]` (or `all`) plants it, as e2e/season-two-cards.spec.ts does: in the page, after the sign is drawn, never by skipping the action.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run.
  */
-const POISON_KEYS = ['kick-rest-print', 'kick-stuck', 'kick-no-print', 'kick-dry', 'kick-under'] as const;
+const POISON_KEYS = ['kick-rest-print', 'kick-stuck', 'kick-no-print', 'kick-dry', 'kick-under', 'kick-marks', 'kick-slide'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/kick-me.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: (typeof POISON_KEYS)[number]): boolean => POISONED.has(key) || POISONED.has('all');
@@ -275,4 +275,75 @@ test('Kick Me: at stage 3 the post\'s first line of words is not under the sign'
   const scale = box.frame.width / manifest.frame.w;
   const reaches = box.frame.top + (manifest.border + manifest.below * manifest.signWidth) * scale;
   expect(box.line!.top, 'the first line of words is clear of the sign (px below its lowest edge)').toBeGreaterThanOrEqual(reaches - 1);
+});
+
+/** Kinds that fold no row and cover nothing, so each is one more mark in the post's date row and leaves the sign as it is. */
+const QUIET = ['hype-up', 'heat-magnet', 'this', 'sweet-heat', 'thick-skin'] as const;
+/** Casts the first `n` of QUIET on sign A's post, live, by a character of the demo. */
+const mark = (page: Page, from: number, to: number) => page.evaluate((kinds) => {
+  const w = globalThis as E2eWindow;
+  const { post } = (globalThis as unknown as { __kick: { post: string } }).__kick;
+  for (const kind of kinds) w.__kbFake.seed.card(w.__kbDemo.characters.spritey, post, kind, { live: true, message: '' });
+}, QUIET.slice(from, to));
+
+/** Where the first sign of `area` stands beside the marks of `row`, in px: from its tape's right end to the leftmost mark, and from the area's left edge to its tape's left end. The tape's ends are the frame's columns 28 and 403 of 432. */
+const stands = (page: Page, area: string, row: string) => page.evaluate(({ area, row }) => {
+  const box = document.querySelector(area)!.getBoundingClientRect();
+  const frame = document.querySelector(`${area} .dw-kick-frame`)!.getBoundingClientRect();
+  const lefts = [...document.querySelectorAll(`${row} .kb-mark, ${row} .kb-mark-plus`)].map((m) => m.getBoundingClientRect().left);
+  const px = frame.width / 432;
+  return { marks: lefts.length, clear: Math.min(...lefts) - (frame.left + 403 * px), inside: frame.left + 28 * px - box.left };
+}, { area, row });
+
+/**
+ * Motion is reduced, so a card that lands is drawn at once. Poison `kick-marks`: the sign told of one mark's room however many there are, as it was before #2549; fails at "the sign is clear of". Poison `kick-slide`:
+ * the frame takes the marks' reach as it is and never the one a kick holds (Effect.tsx sets it on the frame; Effect.test.tsx says when); fails at "a reach held on the frame is where the sign stands".
+ */
+test('Kick Me: the sign stands clear of the post\'s marks, however many, wide and on a phone, with the Lens open and in an ORIGIN box', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  if (poisoned('kick-slide')) await page.addStyleTag({ content: '.dw-kick-frame { --dw-kick-reach: inherit !important; }' });
+  if (poisoned('kick-marks')) await page.addStyleTag({ content: '.dw-kick-layer { --dw-kick-reach: 64px !important; }' });
+  const POST = 'article[data-kb-seq="2"]';
+  const clear = async (what: string, marks: number, area = `${POST} .kb-act-main`, row = `${POST} header.kb-act-meta`) => {
+    await expect.poll(async () => (await stands(page, area, row)).marks, { message: `${what}: its marks are drawn` }).toBe(marks);
+    await expect.poll(async () => (await stands(page, area, row)).clear, { message: `the sign is clear of ${what}` }).toBeGreaterThan(0);
+    expect((await stands(page, area, row)).inside, `the sign is inside the area's left edge with ${what}`).toBeGreaterThanOrEqual(-0.5);
+  };
+  const [wide, phone] = [{ width: 1280, height: 800 }, { width: 390, height: 844 }];
+  await clear('one mark', 1);
+  await page.setViewportSize(phone);
+  await clear('one mark on a phone', 1);
+  /* A card lands on a post the reader has in view, so the post is brought there. */
+  await page.locator(POST).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await mark(page, 0, 2);
+  await clear('three kinds on a phone', 3);
+  await page.setViewportSize(wide);
+  await clear('three marks', 3);
+  const held = await page.locator(`${POST} .dw-kick-frame`).evaluate((el: HTMLElement) => {
+    const before = el.getBoundingClientRect().left;
+    el.style.setProperty('--dw-kick-reach', '400px');
+    const after = el.getBoundingClientRect().left;
+    el.style.removeProperty('--dw-kick-reach');
+    return before - after;
+  });
+  expect(held, 'a reach held on the frame is where the sign stands').toBeGreaterThan(50);
+  await page.locator(POST).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await mark(page, 2, 5);
+  await clear('four marks and "+2"', 5);
+  await page.locator(`${POST} .kb-mark`).first().click();
+  await expect(page.locator(`${POST} .kb-mark`).first()).toHaveAttribute('aria-expanded', 'true');
+  await clear('five with the Lens open beside the thread', 5);
+  const spun = await page.evaluate(async () => {
+    const w = globalThis as E2eWindow;
+    const { post } = (globalThis as unknown as { __kick: { post: string } }).__kick;
+    const made = await w.__kbFake.spin(post, w.__kbDemo.characters.hooligan, 'Spun off', 'Taking this elsewhere.');
+    if (!made.ok) throw new Error(`the spin was refused: ${made.error}`);
+    return made.value.thread.id;
+  });
+  await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, spun);
+  await expect(page.locator('.kb-origin-area .dw-kick-frame')).toHaveCount(1, { timeout: 15_000 });
+  await clear('five on an ORIGIN box', 5, '.kb-origin-area', '.kb-origin-head');
+  await page.setViewportSize(phone);
+  await clear('three on an ORIGIN box on a phone', 3, '.kb-origin-area', '.kb-origin-head');
 });
