@@ -4,8 +4,9 @@
  * caught, or is face down gives the row back, as `useRowFilling` counts the plays it draws; one still landing has not taken it yet (`cards/useLanding.ts`).
  */
 import { useLensStore } from '../cards/Lens.tsx';
-import { useShownMoment, useShownPresent } from '../cards/Moment.tsx';
-import { actsOnPost, hiddenByRewind, livePlays, useAt, useRewound, usePlays, type Plays } from '../cards/plays.ts';
+import { useShownMoment } from '../cards/Moment.tsx';
+import { actsOnPost, livePlays, useAt, type Plays } from '../cards/plays.ts';
+import { useStanding } from '../cards/standing.ts';
 import type { CardUi } from '../cards/types.ts';
 import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 
@@ -16,13 +17,9 @@ import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 export function useLooseReactions({ plays, actId, eligible, cards }: {
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly cards: readonly CardUi[];
 }): boolean {
-  const own = usePlays(plays, actId).plays;
+  const { plays: own, hidden } = useStanding(plays, actId);
   const { withheld } = usePostLanding(plays, actId);
-  const rewound = useRewound(plays, actId);
-  const lens = useLensStore();
-  const shownPresent = useShownPresent(lens);
-  const moment = useShownMoment(lens);
-  const hidden = hiddenByRewind(rewound, rewound !== null && shownPresent === rewound.rewind.play);
+  const moment = useShownMoment(useLensStore());
   /* A shown moment replaces the effects (`PostEffects`): the post's own plays are not drawn live, so the row gives its tiles back. */
   const replaced = moment !== null && own.some((p) => p.id === moment);
   const drawing = eligible && !replaced ? drawnNow(own, withheld).filter((p) => !hidden.has(p.id) && cards.find((c) => c.key === p.card)?.drawsReactions === true) : [];
