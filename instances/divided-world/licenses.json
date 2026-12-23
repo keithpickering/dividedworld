@@ -105,6 +105,44 @@
   },
   {
     "files": [
+      "ui/avatars/spritey-portrait.webp",
+      "ui/avatars/spritey-square.webp"
+    ],
+    "maker": "Keith Pickering",
+    "terms": "layer",
+    "work": "Spritey",
+    "note": "Drawn by Keith Pickering. This license covers this image only; the character Spritey is Keith Pickering's own and is not licensed here."
+  },
+  {
+    "files": [
+      "ui/avatars/johnny-portrait.webp",
+      "ui/avatars/johnny-square.webp"
+    ],
+    "maker": "Photographer not established",
+    "terms": {
+      "name": "Not licensed here",
+      "url": "https://en.wikipedia.org/wiki/The_Room"
+    },
+    "work": "Johnny",
+    "source": "https://en.wikipedia.org/wiki/The_Room",
+    "note": "A photograph of the lead of The Room (2003). It is not Divided World's to license, and it is not offered under this folder's terms."
+  },
+  {
+    "files": [
+      "ui/avatars/grok-portrait.webp",
+      "ui/avatars/grok-square.webp"
+    ],
+    "maker": "Not established",
+    "terms": {
+      "name": "Not licensed here",
+      "url": "https://knowyourmeme.com/memes/big-grin-never-ever"
+    },
+    "work": "Grok (the Big Grin)",
+    "source": "https://knowyourmeme.com/memes/big-grin-never-ever",
+    "note": "The Big Grin, a rage comic face. Know Your Meme says the oldest documented comic using it was submitted to deviantArt by ActiveMobius on 2009-04-14; who first drew the face is not established. It is not Divided World's to license, and it is not offered under this folder's terms."
+  },
+  {
+    "files": [
       "ui/avatars/gabe.png"
     ],
     "maker": "Keith Pickering",

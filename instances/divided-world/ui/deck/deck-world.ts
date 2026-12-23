@@ -5,19 +5,28 @@
  *
  * Three groups of people, and none shares a player with another:
  *  - the seats: one player for each `FILM_CAST` key, holding that one character, who may play cards as it does;
- *  - `others`: one stand-in player who holds every character of the snapshot, so a seat is never the author of a post it reads;
+ *  - `others`: one stand-in player who holds every character of the snapshot, so a seat is never the author of a post it reads. A take sits as this
+ *    player, with one of those characters in the HUD, for a beat that is the author's own (`authors`), so the player has been welcomed as the seats have;
  *  - the reader the stage is opened as, who holds nothing (the caller signs them in).
  * A snapshot character is made with no reveal and no turn, so a reader's view of it shows no class: the snapshot was read by a reader, who could not
  * see one, and a class is private (CLAUDE.md, "A response never proves a private fact"). The snapshot's own class Acts (an unmask) are therefore not seeded;
- * only the words are. A page's `under` replies, a spin's opening and a post's quote are not seeded either (the deck's takes write their own where a segment
+ * only the words are. A page's `under` replies, a spin's opening and a post's quoted target are not seeded either (the deck's takes write their own where a segment
  * needs one). The snapshot's plays are kept as data and none is landed: a take lands each live, so its landing draws and its sting sounds. A take replays one under its
  * own id (tools/deck/stage.mjs's `replay`), since a card's drawing is rolled from it, so a snapshot's play ids must not be in the fake's own sequence
  * (`00000000-0000-4000-8000-<counter>`), which this world's Acts have already taken from.
+ *
+ * What the snapshot cannot hold is put in as it is seeded (docs/plans/2026-12-23-deck-real-posts-plan.md, Task 1): a character's pictures, by name
+ * (./pictures.ts); the bundled Wiggler sheet's address in place of its file's name, which is all a file written by plain Node can say; and the seeded
+ * post's id in a `[quote=…]` that names a post of the snapshot. The posts are seeded in order of time, so that a quoted post is there before the post
+ * that quotes it, whichever thread is listed first. Last comes a thread the film never opens, holding an earlier post of each character: the backend
+ * takes a character's first post as its debut and draws a plate for it (`entrancesOf`, engine/ui/data/fake.ts), and no character here is new.
  */
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import type { Character, StaffProfile } from '../../../../engine/ui/data/api.ts';
 import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
+import sheet from '../front-door/wiggler-sheet.gif?url';
 import { FILM_CAST } from '../hype/stage-world.ts';
+import { PICTURES } from './pictures.ts';
 
 const HOUR = 3_600_000;
 
@@ -44,6 +53,8 @@ export interface DeckWorld {
   readonly seats: Readonly<Record<string, { readonly account: string; readonly character: string }>>;
   /** The account that holds every snapshot character. */
   readonly others: string;
+  /** Each snapshot character that is no staff, by its name: `others` and the character, for a take that sits as it. */
+  readonly authors: Readonly<Record<string, { readonly account: string; readonly character: string }>>;
   /** The snapshot's plays, none of them landed. */
   readonly plays: readonly DeckPlay[];
   /** The snapshot's own ids to the fake's: a character, a post's Act and a play, for a take that names what the snapshot named. */
@@ -69,10 +80,9 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
     seats[c.key] = { account, character };
   });
 
-  const others = fake.seed.account('deck-others');
+  const others = fake.seed.account('deck-others', { seasoned: true });
   const characters: Record<string, string> = {};
   const acts: Record<string, string> = {};
-  const threads: string[] = [];
   const plays: DeckPlay[] = [];
 
   /* Everyone the snapshot names, by its id: a profile's character, else a page's person (a caster who wrote nothing is only in `people`). */
@@ -101,30 +111,41 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
       const sp = staffProfiles.get(c.staff);
       if (sp) fake.seed.staffProfile(c.staff, { interests: sp.interests, mood: sp.mood, signature: sp.signature, at: Date.parse(sp.at) || at });
     } else {
-      id = fake.seed.character(others, c?.name ?? fallbackName, HIDDEN_CLASS, { at });
+      const name = c?.name ?? fallbackName;
+      id = fake.seed.character(others, name, HIDDEN_CLASS, { at });
+      if (Object.hasOwn(PICTURES, name)) fake.seed.avatar(id, PICTURES[name]!);
     }
     characters[snapId] = id;
     return id;
   };
   const isStaff = (snapId: string) => known.get(snapId)?.staff !== undefined;
 
-  const done = new Set<string>();
-  for (const t of snapshot.threads) {
-    if (done.has(t.id)) continue;
-    done.add(t.id);
-    const posts = t.pages.flatMap((p) => p.acts).filter((a) => a.kind === 'post' && a.character !== null).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-    const [head, ...rest] = posts;
-    if (head === undefined) continue;
-    const opened = fake.seed.thread('general', resolve(head.character!), t.thread.title, (head.currentPayload as { body: string }).body, { at: Date.parse(head.createdAt) });
-    threads.push(opened.thread);
-    acts[head.id] = opened.act;
-    for (const a of rest) {
-      const body = (a.currentPayload as { body: string }).body;
-      const at = Date.parse(a.createdAt);
-      const who = resolve(a.character!);
-      acts[a.id] = isStaff(a.character!) ? fake.seed.staffPost(who, opened.thread, body, { at }) : fake.seed.post(opened.thread, who, body, { at });
-    }
+  const words = (act: { readonly currentPayload: unknown }) => (act.currentPayload as { body: string }).body
+    .replace(/\[quote=([^\]]+)\]/g, (whole, id: string) => (Object.hasOwn(acts, id) ? `[quote=${acts[id]}]` : whole))
+    .replaceAll('[img]wiggler-sheet.gif[/img]', `[img]${sheet}[/img]`);
+
+  /* Each thread's posts in its own order, and the threads taken from as their next post's time comes (the first listed, where two are alike). */
+  const queues = snapshot.threads.filter((t, i) => snapshot.threads.findIndex((o) => o.id === t.id) === i).map((t) => ({
+    title: t.thread.title,
+    posts: t.pages.flatMap((p) => p.acts).filter((a) => a.kind === 'post' && a.character !== null).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)),
+    next: 0,
+    opened: '',
+  })).filter((q) => q.posts.length > 0);
+  const nextAt = (q: (typeof queues)[number]) => Date.parse(q.posts[q.next]!.createdAt);
+  for (;;) {
+    let q: (typeof queues)[number] | undefined;
+    for (const other of queues) if (other.next < other.posts.length && (q === undefined || nextAt(other) < nextAt(q))) q = other;
+    if (q === undefined) break;
+    const a = q.posts[q.next++]!;
+    const at = Date.parse(a.createdAt);
+    const who = resolve(a.character!);
+    if (q.opened === '') {
+      const opened = fake.seed.thread('general', who, q.title, words(a), { at });
+      q.opened = opened.thread;
+      acts[a.id] = opened.act;
+    } else acts[a.id] = isStaff(a.character!) ? fake.seed.staffPost(who, q.opened, words(a), { at }) : fake.seed.post(q.opened, who, words(a), { at });
   }
+  const threads = queues.map((q) => q.opened);
 
   /* The plays are kept with the fake's own ids for the post and the caster where the snapshot's names are known, and the snapshot's own where they are not. */
   const seen = new Set<string>();
@@ -148,5 +169,18 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
       }
     }
   }
-  return { threads, seats, others, plays, ids: { characters, acts } };
+  /* After the plays, so a character who only cast one is here too, and no id above moves. */
+  const authors: Record<string, { account: string; character: string }> = {};
+  for (const [snapId, c] of known) if (c.staff === undefined) authors[c.name] = { account: others, character: resolve(snapId) };
+
+  /* The earlier posts, after everything whose ids a take may be pinned to: dated before every post of the snapshot. */
+  const writers = Object.entries(characters).filter(([snapId]) => !isStaff(snapId)).map(([, id]) => id);
+  let earlier = '';
+  writers.forEach((character, i) => {
+    const at = first - HOUR - (writers.length - i) * 60_000;
+    if (earlier === '') earlier = fake.seed.thread('general', character, 'Before the film', 'Hi.', { at }).thread;
+    else fake.seed.post(earlier, character, 'Hi.', { at });
+  });
+
+  return { threads, seats, others, authors, plays, ids: { characters, acts } };
 }
