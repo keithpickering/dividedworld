@@ -739,6 +739,36 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
     expect(document.activeElement).toBe(container.querySelector('.kb-mark[data-kb-card="one"]'));
   });
 
+  test('in a row a fold is turning, focus moves to the mark of the card over the link as it lies with the row flat (#2437)', () => {
+    stub();
+    const flat = () => document.querySelector<HTMLElement>('[data-kb-post-row]')!.style.transform === 'none';
+    /* "above" covers the words where the link is drawn while the row is turned, "over" where it lies once the row is flat. */
+    const switches: ((on: boolean) => void)[] = [];
+    const effect = (from: number, to: number) => function Cover({ children, obscure }: EffectProps): ReactNode {
+      const [on, set] = useState(false);
+      useEffect(() => { switches.push(set); }, []);
+      useEffect(() => { obscure(on ? { at: (x) => x >= from && x < to, version: 1 } : null); }, [obscure, on]);
+      return <>{children}</>;
+    };
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('above', { Effect: effect(0, 100) }), ui('over', { Effect: effect(300, 500) })], glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    store.add([play('above', 1), play('over', 2)]);
+    const { container } = render(
+      <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+        <article className="kb-act" data-kb-post-row="" style={{ transform: 'rotateX(-86deg)' }}>
+          <button type="button" className="kb-mark" data-kb-card="above">mark</button><button type="button" className="kb-mark" data-kb-card="over">mark</button>
+          <PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={POST} /></PostEffects>
+        </article>
+      </RouterProvider></PlayerProvider></KayfaProvider>,
+    );
+    const link = container.querySelector<HTMLElement>('a')!;
+    link.getBoundingClientRect = () => ({ left: flat() ? 300 : 0, width: 100, top: 0, height: 10 }) as DOMRect;
+    link.focus();
+    act(() => { for (const set of switches) set(true); });
+    expect(link.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(container.querySelector('.kb-mark[data-kb-card="over"]'));
+  });
+
   test('focus on a link that stays open is not moved', () => {
     stub();
     const { container } = mount();

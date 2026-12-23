@@ -85,3 +85,17 @@ describe('shownWords judged against a cover', () => {
     expect(judged(STRETCH, (x) => x < 90)).toBe('ab cd');
   });
 });
+
+/* A copy made while a fold is swinging the post open is of the words clear of the cover with the row laid flat, as the words are judged (judge.ts, #2437). */
+test('a copy from a row a fold is turning is judged with the row laid flat', () => {
+  document.body.innerHTML = '<div data-kb-post-row style="transform: rotateX(-86deg)"><div class="kb-bb">open shut</div></div>';
+  const row = document.querySelector<HTMLElement>('[data-kb-post-row]')!, body = document.querySelector<HTMLElement>('.kb-bb')!;
+  const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+  Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value(this: Range) { const left = row.style.transform === 'none' && this.toString() === 'shut' ? 100 : 0; return [{ left, right: left + 100, top: 0, bottom: 10, width: 100, height: 10 }]; } });
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(body);
+    expect(shownWords(body, range, (x) => x >= 100, 'copy')).toBe('open');
+    expect(row.style.transform).toBe('rotateX(-86deg)');
+  } finally { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; }
+});

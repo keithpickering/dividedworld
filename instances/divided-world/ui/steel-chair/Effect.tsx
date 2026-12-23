@@ -108,7 +108,7 @@ import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useGameSound } from '../../../../engine/ui/audio/useGameSound.ts';
-import { bodyBox, bodyOf, placeLayer, sameBox, setBend, wordsBoxOf, type Bend, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, placeLayer, sameBox, setBend, unturned, wordsBoxOf, type Bend, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { useBand, useSharedBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { endsWords } from '../../../../engine/ui/cards/marks.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
@@ -523,7 +523,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       /* The words box (the engine's, where the effect's children draw the words); where there is none the host is measured, and nothing bends the words. */
       const wordsEl = wordsBoxOf(el) ?? el;
       const b = bodyBox(el, body);
-      const w = wordsEl.getBoundingClientRect(), h = el.getBoundingClientRect();
+      /* The words, the host and the text's own box, with the row laid flat, as the area is read (a fold may be swinging it open). */
+      const { w, h, text } = unturned(el, () => {
+        const host = el.getBoundingClientRect();
+        return { w: wordsEl.getBoundingClientRect(), h: host, text: textBox(wordsEl, host.left + b.left, host.top + b.top) };
+      });
       /* Where the words box stands is read from the client rects of the box and the host, whose difference a transform on both leaves alone: the
          hit's shake is on the content area (or the host), which moves every rect in the post by the same few px, so a size callback that fires
          mid-shake stores the place a callback at rest would, changes no coordinate and wakes nothing. Its size is its layout size (`offset*`), as
@@ -535,8 +539,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       const moved = !sameBox(b, box) || !sameGeo(geoNow, g);
       box = b;
       /* The throw aims at the box the text takes, which on a short post is far narrower than the words box (as wide as the content area). */
-      target = textBox(wordsEl, h.left + b.left, h.top + b.top)
-        ?? { left: g.left, top: g.top, width: g.width, height: g.height };
+      target = text ?? { left: g.left, top: g.top, width: g.width, height: g.height };
       placeLayer(dentLayer, b);
       placeLayer(glowLayer, b);
       if (moved) { geoNow = g; setGeo(g); }

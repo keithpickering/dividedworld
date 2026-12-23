@@ -8,7 +8,7 @@
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CoveredRange } from '../bbcode/cover.tsx';
-import { liftedOver } from './body.ts';
+import { liftedOver, unturned } from './body.ts';
 import { heldStretch, judgeWords, keepHeld, reachable, reselect, selectionTouches } from './judge.ts';
 import { markOf } from './marks.ts';
 import type { Covers } from './obscure.ts';
@@ -350,9 +350,11 @@ export function useJudgedWords(box: HTMLElement | null, covers: Covers, { attr =
     heldLinks.current = waiting;
     const active = document.activeElement;
     if (!on || !(active instanceof HTMLElement) || !hid.includes(active)) return;
-    const at = active.getBoundingClientRect();
     const keyed = covers.keyed();
-    const card = (keyed.find(([, c]) => (c.reading ?? c.at)(at.left + at.width / 2, at.top + at.height / 2)) ?? keyed[0])?.[0];
+    const card = unturned(box, () => {
+      const at = active.getBoundingClientRect();
+      return (keyed.find(([, c]) => (c.reading ?? c.at)(at.left + at.width / 2, at.top + at.height / 2)) ?? keyed[0])?.[0];
+    });
     if (card !== undefined) markOf(box, card)?.focus({ preventScroll: true });
   }, [box, covers, isCovered, selecting, split, lingering, on, drawn, now.version, released, holds, tabs]);
 

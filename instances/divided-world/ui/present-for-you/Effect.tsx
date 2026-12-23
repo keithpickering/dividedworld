@@ -52,7 +52,7 @@ import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { CARD_GONE_WHY, markOf } from '../../../../engine/ui/cards/marks.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
-import { bodyBox, bodyOf } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, unturned } from '../../../../engine/ui/cards/body.ts';
 import { useBand, type EffectBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
 import { ButtonRow, GlassButton } from '../../../../engine/ui/glass/Button.tsx';
@@ -337,7 +337,9 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const measure = (id: Id): { readonly area: HTMLElement; readonly geo: Geo } | null => {
     const host = slot.current, sprite = faces.current.get(id)?.querySelector('.dw-present-sprite');
     if (!host || !sprite) return null;
-    const body = bodyOf(host), at = bodyBox(host, body), s = sprite.getBoundingClientRect(), h = host.getBoundingClientRect();
+    const body = bodyOf(host), at = bodyBox(host, body);
+    /* With the row laid flat, as the area is read. */
+    const [s, h] = unturned(host, () => [sprite.getBoundingClientRect(), host.getBoundingClientRect()] as const);
     const left = s.left - h.left - at.left, top = s.top - h.top - at.top, scale = s.width / manifest.frame.w;
     return { area: body ?? host, geo: { area: { width: at.w, height: at.h }, drawn: { left, top, width: s.width }, spout: { x: left + manifest.mouth.x * scale, y: top + manifest.mouth.y * scale } } };
   };
