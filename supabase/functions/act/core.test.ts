@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, afterTheAnswer, forgetHintSettings, handleAction, runAction } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
-import { landsOn } from '../../../engine/rules/cards.ts';
+import { landsOn, type CardEffect, type CardTarget } from '../../../engine/rules/cards.ts';
 import { contentOf, mapPlaces } from '../../../engine/rules/anchor.ts';
 import { BROKE, LOST_ANSWER, NOT_RUN } from '../../../engine/ui/data/api.ts';
 
@@ -640,6 +640,33 @@ test('a request with a reach the card lacks is refused before SQL is asked anyth
   const out = await runAction(dbs, reaching, { action: 'playCard', card: 'whoops', character: id, reach: 'character', target, post: target, config: { color: 'red' } });
   assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { field: 'reach', error: 'this card lands on a post' } });
   assert.deepEqual(calls, []);
+});
+
+// The duel's cast (0511): its refusals are the database's, raised with the refusal hint, and reach the player in their own words. The rules before SQL leave the duel to it: neither a live play of the card on the target nor the
+// caster as target is answered here.
+const faceOff = { ...sparkle, key: 'face-off', name: 'Face Off', duel: { banDays: 3, restDays: 7 }, canApply: (t: CardTarget, e: readonly CardEffect[]) => landsOn(faceOff, t, e) };
+// A duel card asks the instance for the two heads of its ban's Banlist entry (0509).
+const dueling = { ...instance, cards: [...instance.cards, faceOff], copy: { ...instance.copy, banlistDuelLost: '[url={post}]Lost[/url]', banlistDuelTied: '[url={post}]Tied[/url]' } };
+
+test('a duel\'s refusals come back from the database in its own words, a live duel on the target and oneself included', async () => {
+  const live = { card: 'face-off', act: 'g', reach: 'character', ends: new Date(Date.now() + 1e6).toISOString() };
+  for (const [code, words, on] of [
+    ['23505', 'Birch is already in Face Off until 2026-11-09 08:00 UTC', target],
+    ['55000', 'Birch was in Face Off and rests until 2026-11-09 08:00 UTC', target],
+    ['55000', 'Birch is banned until 2026-11-09 08:00 UTC, and a banned character cannot be in Face Off', target],
+    ['22023', 'a character cannot play Face Off on itself', id],
+    ['22023', 'Face Off lands on a player\'s character', target],
+  ] as const) {
+    const calls: string[] = [];
+    const db: Db = { rpc: async (fn) => {
+      calls.push(fn);
+      if (fn === 'play_card') throw new DatabaseError(`play_card: ${words}`, code, 400, words, REFUSAL_HINT);
+      return (fn === 'whoami' ? whoami : fn === 'card_target_reach' ? { reach: 'character', character: on, effects: [live], above: {} } : fn === 'instance_settings' ? { economy: instance.settings.economy } : null) as never;
+    } };
+    const out = await runAction({ player: db, service: db }, dueling, { action: 'playCard', card: 'face-off', character: id, reach: 'character', target: on, post });
+    assert.deepEqual({ status: out.status, body: out.body }, { status: 400, body: { error: words, code } }, words);
+    assert.ok(calls.includes('play_card'), words);
+  }
 });
 
 test('a target card_target_reach does not find is refused in its reach\'s words', async () => {
