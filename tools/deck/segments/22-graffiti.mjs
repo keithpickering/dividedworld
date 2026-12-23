@@ -53,15 +53,16 @@ const SCRAWL = [[-30.3, -9.4], [-26.4, -10.9], [-21.9, -11.0], [-16.0, -10.6], [
  */
 export function wallOf(box) {
   const r2 = (n) => Math.round(n * 100) / 100;
-  const draw = (strokes) => ({ box, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: strokes.map((s) => ({ ...s, points: s.points.map(([x, y]) => [r2(x), r2(y)]) })) }] });
+  /* A group for each mark: the card keeps a whole group in from the edge by its widest line, and would push the scrawl off the words for the smiley's fat eyes. */
+  const draw = (...marks) => ({ box, groups: marks.map((strokes) => ({ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: strokes.map((s) => ({ ...s, points: s.points.map(([x, y]) => [r2(x), r2(y)]) })) })) });
   return [
-    { seat: 'accountant', draw: draw([...drawn('smiley', 'yellow', -3.6, 1.2, 17, -9), { can: 'red', cap: 'stock', points: loose(SCRAWL) }]) },
+    { seat: 'accountant', draw: draw(drawn('smiley', 'yellow', -3.6, 1.6, 17, -9), [{ can: 'red', cap: 'stock', points: loose(SCRAWL) }]) },
     { seat: 'tweener', draw: draw(drawn('mustache', 'purple', -1.1, 3.1, 14.5, 13)) },
-    { seat: 'wholesome', draw: draw([
-      ...drawn('crown', 'orange', 5.2, -6.3, 9.8, 31),
-      ...drawn('heart', 'pink', 16.8, 4.9, 6.6, -17),
-      { can: 'lime', cap: 'stock', points: loose([[11.6, 9.3], [14.9, 2.6], [18.3, 8.1], [18.9, 0.7], [22.6, 4.9], [21.4, -3.3], [26.7, 0.9], [23.8, -6.4], [29.4, -5.0], [27.6, -9.3]]) },
-    ]) },
+    { seat: 'wholesome', draw: draw(
+      drawn('crown', 'orange', 5.2, -6.3, 9.8, 31),
+      drawn('heart', 'pink', 16.8, 4.9, 6.6, -17),
+      [{ can: 'lime', cap: 'stock', points: loose([[11.6, 9.3], [14.9, 2.6], [18.3, 8.1], [18.9, 0.7], [22.6, 4.9], [21.4, -3.3], [26.7, 0.9], [23.8, -6.4], [29.4, -5.0], [27.6, -9.3]]) }],
+    ) },
   ];
 }
 
