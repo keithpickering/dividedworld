@@ -125,8 +125,8 @@ begin
       and count(distinct b.created_at) = count(*)
     from acts b join acts k on k.id = (b.payload ->> 'play_act')::uuid where b.kind = 'ban' and k.id = any (plays)), 'the bans are not in play order');
   perform pg_temp.expect((select count(*) from alerts x join acts b on b.id = x.act where (b.payload ->> 'play_act')::uuid = any (plays)) = (select count(*) from acts b where b.kind = 'ban' and (b.payload ->> 'play_act')::uuid = any (good)), 'an alert too few or too many');
-  -- The first hundred at once, and the two with a failure once at once and then each of their 150 alone. A call that raised is not counted: those two hundreds, and the two failing duels.
-  perform pg_temp.expect(singles = 3 + 150 - 4, format('the duels were decided in %s goes', singles));
+  -- The first hundred in one go; the two lists with a failing duel in halves, at most seven that hold for each. A call that raised is not counted.
+  perform pg_temp.expect(singles between 3 and 1 + 7 + 7, format('the duels were decided in %s goes', singles));
   perform pg_temp.expect(coalesce(current_setting('kayfabb.warn_writer', true), '') <> 'on', 'the warn writer was left on');
 end $$;
 drop trigger dvx_fail_some on duel_results;
@@ -148,7 +148,7 @@ begin
   perform pg_temp.expect((select array_agg(x ->> 'who') from jsonb_array_elements(r) x) = array[a::text, b::text] and (select bool_and(exists (select 1 from acts k where k.id = (x ->> 'ban')::uuid and k.payload ->> 'character' = x ->> 'who' and (k.payload ->> 'until')::timestamptz = (x ->> 'until')::timestamptz)) from jsonb_array_elements(r) x),
     format('play_bans answers %s', r));
   foreach role in array array['anon', 'authenticated', 'service_role'] loop
-    foreach f in array array['play_bans(jsonb)', 'duels_decide(bigint,jsonb)'] loop
+    foreach f in array array['play_bans(jsonb)', 'duels_decide(bigint,jsonb)', 'duels_settle(bigint,jsonb)'] loop
       perform pg_temp.expect(not has_function_privilege(role, f, 'execute'), role || ' runs ' || f);
     end loop;
   end loop;

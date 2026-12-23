@@ -6,9 +6,9 @@
 --   3. play_bans            new: writes the bans of any number of sides, in the order asked, in one statement. Acts has some 70 indexes and 30 checks that each statement sets up again, which was most of what was left of a ban.
 --   4. play_ban             one ban through play_bans, which is now the one writer of a play's ban.
 --   5. duels_decide         new: the bans and the duel_results rows of a list of duels, all or none.
---   6. apply_settlement     decides the duels a hundred at a time, each hundred in a block of its own. Where one of a hundred fails, that hundred is undone whole and its duels are decided one at a time, each in a block of its own,
---                           so a duel that fails still leaves every other standing and warns as it did. A window with no duels runs what it ran.
---   7. play_moment, spin_moment   the caster's side of a duel is in the plays above, as reach_effects and effects_above have it (0511): a moment shows the mark on both characters' posts.
+--   6. duels_settle         new: decides a list in one block; where a duel in it fails, each half in a block of its own, down to that duel alone, so it still leaves every other standing and warns as it did.
+--   7. apply_settlement     decides the duels through duels_settle, a hundred at a time. A window with no duels runs what it ran.
+--   8. play_moment, spin_moment   the caster's side of a duel is in the plays above, as reach_effects and effects_above have it (0511): a moment shows the mark on both characters' posts.
 --
 -- Locks: as 0513. The settlement holds both sides of every duel, in id order and for no key update, before any wallet; play_bans asks for its own again, in id order, for a caller that holds none.
 -- Ways out: as 0513. Masks: no owner is read but by write_alert and acts_self, as before, each to its own player's channel; a player who owns two of a hundred's banned characters is told to read their own things again once, not twice.
@@ -148,6 +148,27 @@ begin
 end $$;
 revoke execute on function duels_decide(bigint, jsonb) from public, anon, authenticated, service_role;
 
+-- Decides a list of duels, in play order, and never fails for one of them. The list is one block: where a duel in it fails, all of it is undone and each half is decided the same way, so a duel that fails ends in a block of its own, writes
+-- no ban and no row and warns, and every other is decided. One failing duel of a hundred costs about seven more goes, not a hundred.
+create function duels_settle(settled bigint, duels jsonb) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  many integer := jsonb_array_length(duels);
+begin
+  begin
+    perform duels_decide(settled, duels);
+    return;
+  exception when others then
+    if many <= 1 then
+      raise warning 'apply_settlement: the duel of play % was not decided: % (%)', duels -> 0 ->> 'play', sqlerrm, sqlstate;
+      return;
+    end if;
+  end;
+  perform duels_settle(settled, jsonb_path_query_array(duels, '$[0 to $last]', jsonb_build_object('last', many / 2 - 1)));
+  perform duels_settle(settled, jsonb_path_query_array(duels, '$[$first to last]', jsonb_build_object('first', many / 2)));
+end $$;
+revoke execute on function duels_settle(bigint, jsonb) from public, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.apply_settlement(window_start timestamp with time zone, window_end timestamp with time zone, entries jsonb, class_totals jsonb DEFAULT '{}'::jsonb, paid jsonb DEFAULT '[]'::jsonb, shares jsonb DEFAULT '[]'::jsonb, crowd jsonb DEFAULT '[]'::jsonb, tallied jsonb DEFAULT '[]'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -169,7 +190,6 @@ declare
   crowd_most integer;
   problem text;
   hundred record;
-  duel jsonb;
 begin
   -- One settlement at a time, whoever runs it.
   perform pg_advisory_xact_lock(hashtext('kayfabb.apply_settlement'));
@@ -417,9 +437,8 @@ begin
   select settled, (t ->> 'act')::uuid, t ->> 'reason', (t ->> 'amount')::numeric::integer from jsonb_array_elements(coalesce(tallied, '[]')) t;
 
   -- The duels this window decides, now the ledger is written, and before masks_change and reveal_season, so each ban is of the season the window is in and is owed to its Boss. The sums are read in one pass over
-  -- this window's ledger rows; a side with none is at 0, and the duels are taken in play order whatever joins the sums. They are decided a hundred at a time (duels_decide), since a statement for each ban costs several times the ban.
-  -- One that fails (a card whose `duel` a reseed dropped gives its ban no days) undoes its hundred, whose duels are then decided one at a time, each in a block of its own: it writes no ban and no row and leaves the settlement and the
-  -- other duels standing.
+  -- this window's ledger rows; a side with none is at 0, and the duels are taken in play order whatever joins the sums. They are decided a hundred at a time, since a statement for each ban costs several times the ban.
+  -- One that fails (a card whose `duel` a reseed dropped gives its ban no days) writes no ban and no row and leaves the settlement and the other duels standing (duels_settle).
   for hundred in
     with sums as materialized (select l.character, sum(l.amount) as amount from ledger l where l.settlement = settled group by l.character)
     select jsonb_agg(jsonb_build_object('play', d.play, 'caster', d.caster, 'target', d.target, 'numbers', d.duel, 'caster_amount', coalesce(x.amount, 0), 'target_amount', coalesce(y.amount, 0)) order by d.nth) as duels
@@ -429,17 +448,7 @@ begin
     group by (d.nth - 1) / 100
     order by (d.nth - 1) / 100
   loop
-    begin
-      perform duels_decide(settled, hundred.duels);
-    exception when others then
-      for duel in select e.v from jsonb_array_elements(hundred.duels) with ordinality e(v, nth) order by e.nth loop
-        begin
-          perform duels_decide(settled, jsonb_build_array(duel));
-        exception when others then
-          raise warning 'apply_settlement: the duel of play % was not decided: % (%)', duel ->> 'play', sqlerrm, sqlstate;
-        end;
-      end loop;
-    end;
+    perform duels_settle(settled, hundred.duels);
   end loop;
 
   -- Masks change at the tally, and the season's last window reveals it, in this transaction:
