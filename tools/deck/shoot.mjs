@@ -15,7 +15,7 @@
  *   export async function take(deck)    required. The stage is open and drawn, the pointer drawn and the page settled; nothing is filmed yet.
  *   export const posts = [...]          required of a sheet segment (segments.test.mjs): the post keys it names (snapshot Act ids, or keys it writes itself),
  *                                       each one of its run-sheet entry's posts, as is every such key written in its source.
- *   export const stage = { look, mode, as, view, world }    optional. The stage's address; a sheet segment's default is its entry's `look`, `mode`,
+ *   export const stage = { look, mode, as, view, world, chance }    optional. The stage's address; a sheet segment's default is its entry's `look`, `mode`,
  *                                       `seat` (as `as`); the proof, which is not on the sheet, says its own.
  * `deck` holds:
  *   deck.id, deck.entry (the sheet's entry, or null for the proof), deck.seed, deck.fps (60), deck.css, deck.cam (the camera: evaluate, until, move,

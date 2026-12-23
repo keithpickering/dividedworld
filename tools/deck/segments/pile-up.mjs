@@ -1,29 +1,32 @@
 /**
  * The pile-up (docs/plans/2026-12-21-effects-deck-plan.md, Task 15, and its owner's answers of 2026-12-22, which take Hot Box out of the
- * design's eight): the run sheet's seven cards landed on one post, one after another, each with its landing, and a reader clearing every layer
- * that has a way out. Post 2 of the first thread,
- * a reader's seat (no `as`), starting in the house theme light. The sheet's entry names no post, so the take says it by its number in the thread. No label.
+ * design's eight, and of the owner's watch of the take, which took Steel Chair out, since its hit replayed after every later card, and landed Below
+ * the Fold last): the run sheet's seven cards landed on one post, one after another, each with its landing, capped off by slamming it shut, and a
+ * reader clearing every layer that has a way out. Post 2 of the first thread, a reader's seat (no `as`), starting in the house theme light. The
+ * sheet's entry names no post, so the take says it by its number in the thread. No label.
  *
- * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry), Whoops!, Steel Chair,
- * Feelin' Fab, Autocorrect, It's Curtains, Tune It Out. Each is asserted on the page where the effect bands draw it
- * (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in the words, the wall and the ink in `surface` (the
- * ink over the wall), the chair in `thrown`, then the row's layers in `rowOrder` (the curtain, then the set). Should the engine refuse a card the sheet
- * holds an alternate for (Below the Fold for It's Curtains, AdFlock for Tune It Out), the alternate is landed and cleared in its place (the fold's bar,
- * which is outside every layer, first of all; the pop-ups after the curtain) and `note.alternates` says so. A card played under the shut fold has no
- * landing, and is recorded in `note.unlanded`. After the Steel Chair's landing the take also waits for the throw itself (the chair's dent drawn and the
- * post no longer settling), so no card is played while the chair is still on its way.
+ * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and a few
+ * scribbles, `tagOf`), Whoops! (in a purple the wall has no line in), Feelin' Fab, Autocorrect, It's Curtains, Tune It Out, Below the Fold. Each is
+ * asserted on the page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in
+ * the words, the wall and the ink in `surface` (the ink over the wall), then the row's layers in `rowOrder` (the curtain, then the set), and last
+ * the fold, which slams the row shut into its bar, outside every layer (segments/10-below-the-fold.mjs). The bar holds for a beat. Should the engine
+ * refuse Tune It Out, the sheet's alternate, AdFlock, is landed and cleared in its place (its pop-ups after the curtain) and `note.alternates` says so.
  *
- * The five clears, outermost first: Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press, Whoops!'s scrub, Graffiti's scrub
- * (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then Autocorrect's peek. Steel Chair and
- * Feelin' Fab give a reader no way out, so they stay. The two scrubs are a quick hand's: over the splat wide and fast, warming up and then tiring
- * (`SCRUB`); over the wall calmer, going back along the lines as they were sprayed (`WALL_HAND`).
+ * Tune It Out's wrong channels in this film are the owner's own cartoons alone (`HOTEL_MARIO`): the reader's deal comes from the screens' own dice,
+ * and `stage.chance` seeds them with one whose deal is those (the game's pool is not changed). The take asserts it of the deal the set kept, and of
+ * every clip it showed.
  *
- * The seven looks are the sheet's, in its order of first appearance: the take starts in the first, puts on the second at the hit of the last card's
- * landing, and one more on the frame each of the five layers clears.
+ * The six clears, outermost first: Below the Fold's bar (pressed open), Tune It Out's two dials (by keys, as e2e/tune-dial.ts), It's Curtains' press,
+ * Whoops!'s scrub, Graffiti's scrub (the wall is under the ink, so it comes after it; a reader's scrub of a wall is theirs for the visit), then
+ * Autocorrect's peek. Feelin' Fab gives a reader no way out, so it stays. The two scrubs are a quick hand's: over the splat wide and fast, warming up
+ * and then tiring (`SCRUB`); over the wall going back along the marks as they were sprayed, the scribbles first and the M last (`WALL_HAND`). The note
+ * records each scrub's length (`note.scrubs`).
+ *
+ * The seven looks are the sheet's, in its order of first appearance: the take starts in the first, and puts on one more on the frame each of the six
+ * layers clears. No landing changes the look.
  */
 import { readFileSync } from 'node:fs';
 import { buzz, glide, seeded } from '../../hype/pointer.mjs';
-import { thrownObject } from '../thrown.mjs';
 
 /* The stencil pack, by URL: the tools' type check takes no import path that ends in .ts. */
 const { STENCILS } = await import(new URL('../../../instances/divided-world/cards/graffiti/stencils.ts', import.meta.url).href);
@@ -31,7 +34,13 @@ const { STENCILS } = await import(new URL('../../../instances/divided-world/card
 const SHEET = JSON.parse(readFileSync(new URL('../../../instances/divided-world/ui/deck/run-sheet.json', import.meta.url), 'utf8'));
 /** The sheet's looks, in its segments' order of first appearance. */
 const LOOKS = /** @type {[string, string?][]} */ ([...new Map(SHEET.filter((e) => e.look).map((e) => [`${e.look} ${e.mode ?? ''}`, e.mode ? [e.look, e.mode] : [e.look]])).values()]);
-export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1] };
+/**
+ * `chance` seeds the screens' dice, from which Tune It Out deals the reader's channels: the first of `pile-up-0` to `pile-up-15` whose deal is the
+ * owner's cartoons alone (`HOTEL_MARIO`), found by running the take to the deal under each; `pile-up-4` deals border-3, island-1 and island-2. The
+ * deal also depends on how many dice the page threw before the set mounted, so a change to anything landed before it can change the deal: the take
+ * asserts it, and a seed is then chosen again the same way.
+ */
+export const stage = { look: LOOKS[0][0], mode: LOOKS[0][1], chance: 'pile-up-4' };
 /** The sheet names no post for this take: it films the stage's own thread (tools/deck/segments.test.mjs). */
 export const posts = [];
 /**
@@ -40,74 +49,71 @@ export const posts = [];
  * also a blur. A splat is worked in rows `rowPx` apart, at `row` px a second, until less than `tail` of its paint is left; `stroke` is how many seconds
  * the button is held before the hand lifts (the card judges a layer clean when a stroke ends).
  */
-const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4], [0.8, 1.95]], tempo: 0.764, row: 900, rowPx: 100, tail: 0.01, stroke: 3.25 };
+export const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4], [0.8, 1.95]], tempo: 0.764, row: 900, rowPx: 100, tail: 0.01, stroke: 3.25 };
 /**
- * A wall is a few lines, not a sheet: a calmer hand goes back along them as they were sprayed (`path`, the take's own tag), `row` px a second, and
- * holds the button longer; what is left after that it goes after speck by speck.
+ * A wall is lines of loops, not a sheet: a hand goes back along them as they were sprayed (`path`, the middles of the take's tag's loop lines, then its
+ * M), `row` px a second, wide enough to take a line's loops either side as it goes, and holds the button longer; what is left after that it goes after
+ * speck by speck. `WALL_SECONDS` is how long the scrub is expected to take.
  */
-const WALL_HAND = { ...SCRUB, energies: [[0, 0.6], [0.08, 0.9], [0.2, 1.2], [0.6, 1.05], [0.8, 0.85]], tempo: 0.9, row: 300, stroke: 8 };
+export const WALL_HAND = { ...SCRUB, energies: [[0, 1.6], [0.08, 2.2], [0.2, 2.6], [0.6, 2.4], [0.8, 2.0]], tempo: 1, row: 620, stroke: 8 };
+export const WALL_SECONDS = 12;
 const SEQ = 2;
-/** The seed of the take's tag: the hand that sprays it (`tagOf`). */
-const TAG_SEED = 23;
+/**
+ * The owner's cartoons, the only wrong channels this film's set shows (instances/divided-world/ui/tune-it-out/clips/clips.json): the reader's deal comes
+ * from the screens' own dice, which `stage.chance` seeds, and the seed is one whose deal is these alone. The game's pool is not changed.
+ */
+const HOTEL_MARIO = ['border-1', 'border-2', 'border-3', 'island-1', 'island-2'];
+/** Whether a clip's URL is one of the owner's cartoons (the build may add a hash to its name: `border-1-AbC123.webm`). @param {string} src */
+const isOurs = (src) => HOTEL_MARIO.some((k) => src.split('/').at(-1).startsWith(`${k}-`) || src.split('/').at(-1).startsWith(`${k}.`));
+/** The order the take clears the layers in, outermost first: AdFlock, standing in for Tune It Out, is cleared after the curtain. @param {boolean} flocked */
+const CLEARS = (flocked) => (flocked ? ['below-the-fold', 'its-curtains', 'adflock', 'whoops', 'graffiti', 'autocorrect'] : ['below-the-fold', 'tune-it-out', 'its-curtains', 'whoops', 'graffiti', 'autocorrect']);
+/** Whoops!'s ink: a purple the wall has no line in, so the two are told apart as the ink comes off. */
+const INK = '#8a3ffc';
 const POST = `document.getElementById('post-${SEQ}')`;
+/** The post's article, which holds its row and the fold's bar (tools/deck/take.mjs's `ARTICLE`). */
+const ARTICLE = `${POST}.closest('article')`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * The take's tag, around the owner's M: the painted M of Super Mario Sunshine (the stencil pack's `sunshine`,
- * instances/divided-world/cards/graffiti/stencils.ts) sprayed red in the middle of the post, where a reader sees it once Whoops!'s ink is scrubbed off,
- * and around it the card's own art's curls (instances/divided-world/ui/cards/graffiti/art.webp): loose lines of loops in cyan, pink and lime, three lines
- * either side of the M, one over another, crossing where they meet. The M is the last thing sprayed, so it lies
- * over the loops. A draw is groups or a stencil, never both, so the M is sprayed freehand from the stencil's strokes, in the tag's one group, larger
- * than a stencil is placed. Every line is a stock cap's, so the card's painter lets it run (instances/divided-world/cards/graffiti/drips.ts).
- * A curl is a loop thrown back over the line as it goes on (x = run + across sin, y = rise cos, in radians of the hand's turn), and each loop's size,
- * lean and run is the hand's, from `seeded(seed)`, so the take sprays the same tag every time.
- * `em` is the drawer's box in ems; the points are ems from its middle, as one box-attached group at the middle draws them. Its lines are in the
- * order they are sprayed, which is the order a hand scrubbing them goes back along. `stencils` is the pack the M is read from.
- * @param {{ w: number, h: number }} em @param {number} seed @param {Record<string, { strokes: readonly { cap: string, points: readonly (readonly [number, number])[] }[] }>} [stencils]
+ * The take's tag: the owner's M, the painted M of Super Mario Sunshine (the stencil pack's `sunshine`, instances/divided-world/cards/graffiti/stencils.ts),
+ * sprayed red in the middle of the post, where a reader sees it once Whoops!'s ink is scrubbed off, and round it three scribbles, each by another hand: a
+ * quick cyan scrawl up on the left, a lopsided lime tangle low on the right that starts under the M's leg, and a short fat yellow slash at the top right,
+ * with a skinny pink squiggle low on the left. Their points are written out by hand, so nothing in them repeats evenly; most of the post stays bare.
+ * A draw is groups or a stencil, never both, so the M is sprayed freehand from the stencil's strokes, in the tag's one group, larger than a stencil is
+ * placed, and last, so it lies over what it crosses. The stock and fat lines run (instances/divided-world/cards/graffiti/drips.ts); the skinny one does not.
+ * No mark leaves the post: a group that reaches past its box is moved back inside it (`placementOf`, instances/divided-world/cards/graffiti.ts).
+ * `em` is the drawer's box in ems; the points are ems from its middle, as one box-attached group at the middle draws them. It returns the `draw`, and
+ * the `hand`: the lines a hand scrubbing the wall goes back along, in ems as the draw's points are, the scribbles first and the M's strokes last.
+ * `stencils` is the pack the M is read from.
+ * @param {{ w: number, h: number }} em @param {Record<string, { strokes: readonly { cap: string, points: readonly (readonly [number, number])[] }[] }>} [stencils]
  */
-export function tagOf(em, seed, stencils = STENCILS) {
+export function tagOf(em, stencils = STENCILS) {
   if (!stencils.sunshine) throw new Error("the stencil pack has no `sunshine` (the owner's M, PR #2399): the pile-up's tag is sprayed around it");
-  const rnd = seeded(seed);
   const r2 = (n) => Math.round(n * 100) / 100;
-  const jitter = (n, by) => n * (1 + (rnd() * 2 - 1) * by);
-  /** A line of curls from `x0` to `x1` (shares of the box's width, its loops' outer edges) about height `y` (a share of its height). */
-  const curls = (can, y, x0, x1, { loops, rise, across, tilt }) => {
-    const left = (x0 - 0.5) * em.w, right = (x1 - 0.5) * em.w, mid = (y - 0.5) * em.h;
-    const run = (right - left) / (loops * 2 * Math.PI);
-    /* Each loop's own size, and how far it runs, the hand's; the next loop's are eased toward along the turn, so the line never jumps. */
-    const sizes = Array.from({ length: loops + 1 }, () => ({ rise: jitter(rise, 0.3), across: jitter(across, 0.25), run: jitter(run, 0.3), dy: (rnd() * 2 - 1) * 1.1 }));
-    const points = [];
-    let x = left;
-    const STEPS = 18;
-    /* From a quarter turn before the first loop's foot (the line comes in from the left) to a quarter turn past the last (it trails off). */
-    for (let i = -STEPS / 4; i <= loops * STEPS + STEPS / 4; i++) {
-      const t = (i / STEPS) * 2 * Math.PI, k = Math.max(0, Math.min(loops - 1, Math.floor(i / STEPS))), f = Math.max(0, Math.min(1, i / STEPS - k));
-      const ease = (a, b) => a + (b - a) * (0.5 - Math.cos(f * Math.PI) / 2);
-      const s = { rise: ease(sizes[k].rise, sizes[k + 1].rise), across: ease(sizes[k].across, sizes[k + 1].across), run: ease(sizes[k].run, sizes[k + 1].run), dy: ease(sizes[k].dy, sizes[k + 1].dy) };
-      if (i > -STEPS / 4) x += s.run * ((2 * Math.PI) / STEPS);
-      const px = x + s.across * Math.sin(t), py = mid + s.dy + tilt * (x - left) + s.rise * Math.cos(t) - s.rise * 0.15;
-      points.push([px, py]);
-    }
-    /* The hand's runs add up to more or less than the line it meant: the line is stretched across to lie from `x0` to `x1`, loops and all. */
-    const xs = points.map(([px]) => px), lo = Math.min(...xs), k = (right - left) / (Math.max(...xs) - lo);
-    return { can, cap: 'stock', points: points.map(([px, py]) => [r2(left + (px - lo) * k), r2(py)]) };
-  };
   /** A drawing of the stencil pack, `size` ems across, its middle at (x, y) in shares of the box. */
   const drawn = (key, can, x, y, size) => stencils[key].strokes.map((s) => ({
     can, cap: s.cap === 'skinny' ? 'skinny' : 'stock',
     points: s.points.map(([u, v]) => [r2((x - 0.5) * em.w + (u - 0.5) * size), r2((y - 0.5) * em.h + (v - 0.5) * size)]),
   }));
+  const scribbles = [
+    /* A quick back-and-forth scrawl, shading up on the left: each pass a different length, leaning down to the right. */
+    { can: 'cyan', cap: 'stock', points: [[-30.2, -8.9], [-27.7, -9.3], [-24.1, -9.9], [-21.4, -10.3], [-19.9, -10.3], [-19.1, -10.0], [-19.6, -9.6], [-22.1, -8.8], [-25.9, -7.9], [-28.7, -7.1], [-30.0, -6.6], [-30.3, -6.3], [-29.3, -6.2], [-26.1, -6.6], [-21.5, -7.4], [-18.1, -7.8], [-16.6, -7.7], [-16.3, -7.4], [-17.2, -6.9], [-20.0, -6.1], [-23.9, -5.2], [-26.9, -4.4], [-28.2, -3.9], [-28.4, -3.6], [-27.8, -3.5], [-25.8, -3.9], [-22.9, -4.6], [-20.3, -4.9], [-18.4, -4.5], [-16.9, -3.7], [-15.8, -3.1]] },
+    /* A lopsided tangle: from under the M's right leg, a loose loop, a tighter one leaning the other way, and a tail flicked up. */
+    { can: 'lime', cap: 'stock', points: [[3.2, 9.4], [3.8, 9.4], [4.5, 9.4], [5.5, 9.3], [6.5, 9.3], [7.5, 9.2], [8.5, 9.0], [9.5, 8.8], [10.4, 8.5], [11.5, 8.0], [12.5, 7.5], [13.5, 7.0], [14.4, 6.4], [15.2, 5.8], [15.8, 5.2], [16.3, 4.6], [16.6, 3.9], [16.9, 3.2], [17.0, 2.5], [17.1, 1.9], [17.0, 1.3], [16.9, 0.8], [16.6, 0.4], [16.1, 0.0], [15.6, -0.3], [14.9, -0.5], [14.2, -0.6], [13.6, -0.7], [13.1, -0.6], [12.6, -0.4], [12.1, 0.0], [11.6, 0.6], [11.1, 1.1], [10.7, 1.8], [10.5, 2.4], [10.4, 2.9], [10.5, 3.4], [10.8, 4.0], [11.2, 4.6], [11.7, 5.2], [12.3, 5.7], [12.9, 6.1], [13.6, 6.4], [14.4, 6.6], [15.2, 6.7], [16.2, 6.7], [17.2, 6.6], [18.2, 6.5], [19.1, 6.2], [19.8, 5.9], [20.4, 5.5], [21.0, 4.9], [21.5, 4.2], [21.9, 3.4], [22.3, 2.7], [22.6, 2.0], [22.7, 1.4], [22.7, 0.9], [22.6, 0.4], [22.4, -0.1], [22.1, -0.6], [21.7, -0.9], [21.4, -1.2], [21.1, -1.3], [20.8, -1.2], [20.4, -1.0], [19.9, -0.7], [19.5, -0.3], [19.2, 0.1], [19.0, 0.5], [18.9, 0.9], [19.0, 1.3], [19.2, 1.8], [19.6, 2.3], [20.0, 2.8], [20.5, 3.3], [21.0, 3.6], [21.6, 3.8], [22.2, 3.8], [23.0, 3.8], [23.8, 3.6], [24.7, 3.3], [25.5, 3.0], [26.2, 2.6], [26.8, 2.2], [27.3, 1.7], [27.7, 1.0], [28.1, 0.2], [28.4, -0.6], [28.6, -1.3], [28.8, -2.0], [29.0, -2.4]] },
+    /* A short fat slash, a little bowed, high on the right. */
+    { can: 'yellow', cap: 'fat', points: [[17.6, -9.4], [19.1, -8.8], [20.9, -7.9], [22.4, -7.0], [23.6, -6.1], [24.5, -5.2], [25.1, -4.6]] },
+    /* A skinny curl low on the left, wound out from its middle and let go. */
+    { can: 'pink', cap: 'skinny', points: [[-21.0, 7.0], [-20.8, 6.9], [-20.6, 6.7], [-20.3, 6.5], [-20.0, 6.3], [-19.7, 6.2], [-19.5, 6.2], [-19.4, 6.3], [-19.2, 6.6], [-19.1, 6.9], [-19.1, 7.2], [-19.1, 7.5], [-19.2, 7.8], [-19.4, 8.0], [-19.7, 8.3], [-20.0, 8.5], [-20.4, 8.7], [-20.7, 8.9], [-21.1, 8.9], [-21.5, 8.8], [-21.9, 8.7], [-22.4, 8.5], [-22.8, 8.2], [-23.2, 7.9], [-23.4, 7.6], [-23.5, 7.2], [-23.6, 6.8], [-23.5, 6.3], [-23.4, 5.8], [-23.2, 5.3], [-22.9, 5.0], [-22.5, 4.7], [-21.9, 4.5], [-21.3, 4.3], [-20.6, 4.2], [-20.0, 4.1], [-19.4, 4.2], [-18.9, 4.4], [-18.3, 4.7], [-17.8, 5.0], [-17.3, 5.4], [-16.9, 5.9], [-16.6, 6.3], [-16.5, 6.8], [-16.5, 7.3], [-16.6, 7.8], [-16.7, 8.3], [-16.8, 8.8], [-16.9, 9.1]] },
+  ];
+  const m = drawn('sunshine', 'red', 0.5, 0.5, 19);
+  /** Whether every point of a line lies within 1.6 ems of a point of another line. */
+  const beside = (a, b) => a.every(([x, y]) => b.some(([u, v]) => Math.hypot(u - x, v - y) <= 1.6));
   return {
-    box: em,
-    groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: [
-      curls('cyan', 0.27, 0.03, 0.35, { loops: 3, rise: 2.7, across: 2.9, tilt: -0.04 }),
-      curls('pink', 0.5, 0.05, 0.37, { loops: 3, rise: 3, across: 3, tilt: 0.03 }),
-      curls('lime', 0.74, 0.02, 0.34, { loops: 3, rise: 2.7, across: 2.9, tilt: -0.03 }),
-      curls('lime', 0.73, 0.65, 0.98, { loops: 3, rise: 2.7, across: 2.9, tilt: 0.03 }),
-      curls('pink', 0.51, 0.63, 0.96, { loops: 3, rise: 3, across: 3, tilt: -0.03 }),
-      curls('cyan', 0.26, 0.66, 0.97, { loops: 3, rise: 2.7, across: 2.9, tilt: 0.04 }),
-      ...drawn('sunshine', 'red', 0.5, 0.5, 19),
-    ] }],
+    draw: { box: em, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: [...scribbles, ...m] }] },
+    /* The scribbles, round the post from the top left (the scrawl, the curl, the tangle, the slash), then the M's own strokes: the M is the last thing
+       a scrubbing hand reaches, as it was the last thing sprayed. A stroke laid beside one before it (the stencil lays each arch twice, for the width of
+       the brush) is gone along once: the hand's sponge takes both. */
+    hand: [scribbles[0], scribbles[3], scribbles[1], scribbles[2], ...m.filter((st, i) => i === 0 || !beside(st.points, m[i - 1].points))].map((st) => st.points),
   };
 }
 
@@ -125,7 +131,7 @@ export function alternateFor(entry, card, error) {
 }
 
 /** The page's readings the take asks for, installed once: the paint left on a surface's canvases and the nearest of it to a point. */
-const READINGS = `(() => {
+export const READINGS = `(() => {
   const post = () => ${POST};
   const canvases = (sel) => [...post().querySelectorAll(sel)].filter((c) => c.width > 0 && c.height > 0);
   const painted = (sel, over = 40) => {
@@ -170,6 +176,22 @@ function pointAlong(line, d) {
 }
 
 /**
+ * The lines a hand goes back along, joined into one: each in turn, from whichever of its ends is nearer where the hand is by then.
+ * @param {{ x: number, y: number }[][]} lines @param {{ x: number, y: number }} from
+ */
+export function wallPath(lines, from) {
+  const out = [];
+  let at = from;
+  for (const line of lines) {
+    const ahead = Math.hypot(line[0].x - at.x, line[0].y - at.y) <= Math.hypot(line.at(-1).x - at.x, line.at(-1).y - at.y);
+    const way = ahead ? line : [...line].reverse();
+    out.push(...way);
+    at = way.at(-1);
+  }
+  return out;
+}
+
+/**
  * Scrubs a surface's paint off with a mouse held down: the hand goes to paint, presses and works over it, its energy rising and then tiring, until
  * `gone` says so. With `rows` (a splat, which covers its box) it goes back and forth down what is still painted, row by row; without
  * (a wall's lines), and for the last specks of a splat, it goes after the nearest paint. A hand given a `path` goes along it first. It lifts and presses again
@@ -177,7 +199,7 @@ function pointAlong(line, d) {
  * where it ends. `seconds` is how long this scrub is expected to take: the hand's energy rises and falls over that length. `gone` is asked after
  * every filmed frame, so the take's look changes on the frame the layer clears.
  */
-async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false, with: SC = SCRUB }) {
+export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, rows: byRows = false, with: SC = SCRUB }) {
   const { cam } = deck;
   const F = deck.fps;
   const ev = (expr) => cam.evaluate(expr);
@@ -259,19 +281,19 @@ export async function take(deck) {
   const putOn = (/** @type {[string, string?]} */ [key, mode]) => ev(`(() => { void window.__kbDeck.look(${JSON.stringify(key)}${mode ? `, ${JSON.stringify(mode)}` : ''}); })()`);
   let look = 0;
   /* The change under way: put on once, then looked for on each filmed frame that follows, whatever the hand does meanwhile. */
-  let due = /** @type {{ to: [string, string?], how: 'cleared' | 'landed', card: string, frames: number } | null} */ (null);
-  const changeLook = async (card, how = /** @type {'cleared' | 'landed'} */ ('cleared')) => {
-    due = { to: LOOKS[++look], how, card, frames: 0 };
+  let due = /** @type {{ to: [string, string?], card: string, frames: number } | null} */ (null);
+  const changeLook = async (card) => {
+    due = { to: LOOKS[++look], card, frames: 0 };
     await putOn(due.to);
   };
   const seeLook = async () => {
     if (!due) return;
-    const { to, how, card } = due, frames = ++due.frames, ok = await ev(worn(to)), name = to.join(' ');
+    const { to, card } = due, frames = ++due.frames, ok = await ev(worn(to)), name = to.join(' ');
     if (!ok && frames < 6) return;
     due = null;
-    deck.assert(`${card} has ${how}, and the look is ${name} within ${frames} frame(s) of it`, ok);
-    if (how === 'cleared') deck.note.order.cleared.push(card);
-    deck.note.looks.push({ look: name, [how]: card, t: Number(deck.t.toFixed(3)) });
+    deck.assert(`${card} has cleared, and the look is ${name} within ${frames} frame(s) of it`, ok);
+    deck.note.order.cleared.push(card);
+    deck.note.looks.push({ look: name, cleared: card, t: Number(deck.t.toFixed(3)) });
   };
   const nextLook = async (cleared) => {
     await changeLook(cleared);
@@ -308,17 +330,15 @@ export async function take(deck) {
   /* ---- the landings ----------------------------------------------------------------------------------------------------------------------------------- */
   /* Tune It Out's channels hold a still copy of the post, which can carry a landing card caught mid-flight, so what is inside the set is not counted. */
   const LANDING = `[...document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')].some((e) => !e.closest('.dw-tune'))`;
-  const SHUT_FOLD = `${POST}.querySelector('.kb-fold-toggle[aria-expanded="false"]') !== null`;
+  const SHUT_FOLD = `${ARTICLE}.querySelector('.kb-fold-toggle[aria-expanded="false"]') !== null`;
+  const ROW_HIDDEN = `${ARTICLE}.querySelector('[data-kb-post-row]')?.hidden === true`;
   const band = (sel) => `(${POST}.querySelector(${JSON.stringify(sel)})?.closest('div[data-kb-band]')?.getAttribute('data-kb-band') ?? null)`;
   const z = (sel) => `Number(${POST}.querySelector(${JSON.stringify(sel)})?.closest('[data-kb-row-layer]')?.style.zIndex ?? NaN)`;
-  /* The hit: the flood of the card's color starts to open (engine/ui/cards/Landing.tsx), with the hit's sound and the shake. */
-  const HIT = `[...document.querySelectorAll('.kb-landing-flood')].some((f) => !f.closest('.dw-tune') && f.getAnimations({ subtree: true }).some((a) => a.effect.getTiming().delay > 0 && a.currentTime >= a.effect.getTiming().delay))`;
-  /* With `onHit`, the sheet's last card by default, the look changes on the landing's hit (at once for a play that has no landing). */
-  const land = async (wanted, spec, settle = 0.5, onHit = wanted === deck.entry.cards.at(-1)) => {
+  /* No landing changes the look: the looks change on the clears alone. */
+  const land = async (wanted, spec, settle = 0.5) => {
     let card = wanted, id;
-    /* Under Below the Fold's shut bar the engine has no words to land on: the play is at rest at once, and the reader meets it on unfolding. */
-    const unseen = await ev(SHUT_FOLD);
     deck.assert(`no landing is under way before ${card} is played`, !(await ev(LANDING)));
+    deck.assert(`the post is not folded shut before ${card} is played`, !(await ev(SHUT_FOLD)));
     try { id = await deck.play({ card, seq: SEQ, ...spec }); } catch (e) {
       const alt = alternateFor(deck.entry, wanted, e);
       if (!alt) throw e;
@@ -327,18 +347,8 @@ export async function take(deck) {
       card = alt.card;
       id = await deck.play({ card, seq: SEQ, seat: spec.seat });
     }
-    if (unseen) {
-      (deck.note.unlanded ??= []).push(card);
-      if (onHit) { await changeLook(card, 'landed'); while (due) { await deck.frame(); await seeLook(); } }
-    } else {
-      deck.assert(`${card}'s landing is drawn`, await until(LANDING, 3));
-      if (onHit) {
-        deck.assert(`${card}'s landing hits`, await until(HIT, 3));
-        await changeLook(card, 'landed');
-        while (due) { await deck.frame(); await seeLook(); }
-      }
-      deck.assert(`${card}'s landing is over`, await until(`!(${LANDING})`, 8));
-    }
+    deck.assert(`${card}'s landing is drawn`, await until(LANDING, 3));
+    deck.assert(`${card}'s landing is over`, await until(`!(${LANDING})`, 8));
     await deck.run(settle);
     deck.note.order.landed.push(card);
     say(`${card} landed`);
@@ -351,36 +361,30 @@ export async function take(deck) {
   };
 
   const em = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(), f = parseFloat(getComputedStyle(b).fontSize); return { w: Math.round((r.width / f) * 10) / 10, h: Math.round((r.height / f) * 10) / 10 }; })()`);
-  const tag = tagOf(em, TAG_SEED);
+  /* A dry run before the owner's M is in the stencil pack names a pack to read it from instead, and says so, loudly, on the console and in the note. */
+  let pack = STENCILS;
+  if (process.env.PILE_UP_DRY_STENCILS) {
+    const from = process.env.PILE_UP_DRY_STENCILS;
+    console.warn(`\n  !!! DRY RUN: the pile-up's M is read from ${from}, not the repository's stencil pack. This footage is not the take. !!!\n`);
+    pack = (await import(new URL(from, `file://${process.cwd()}/`).href)).STENCILS;
+    deck.note.dryRun = { stencils: from };
+  }
+  const tag = tagOf(em, pack);
   const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
-  let zs = [], chair = '', curtainZ = 0, folded = false, flocked = false;
+  let zs = [], curtainZ = 0, flocked = false, tuneZ = 0;
   /* The clips the set showed while it was tuned: only a shown channel's clip goes to the mixer (instances/divided-world/ui/tune-it-out/Cover.tsx). */
   const shown = new Set();
   /* Each of the sheet's cards: who lands it, and what the page then shows. */
   const LANDINGS = {
     graffiti: async () => {
-      await land('graffiti', { seat: 'snuckles', first: tag });
+      await land('graffiti', { seat: 'snuckles', first: tag.draw });
       await layer("Graffiti's wall", '.kb-graffiti-ink', 'surface');
       deck.assert('the wall has paint on it', (await ev(`window.__pileUp.paint('.kb-graffiti-ink')`)) > 100);
     },
     whoops: async () => {
-      await land('whoops', { seat: 'wholesome', config: { color: '#ff3d7f' } }, 0.5);
+      await land('whoops', { seat: 'wholesome', config: { color: INK } }, 0.5);
       await layer("Whoops!'s ink", '.kb-whoops-ink', 'surface');
       deck.assert('the ink is over the wall: its slot in the band comes after the wall\'s', await ev(`Boolean(${POST}.querySelector('.kb-graffiti-ink').compareDocumentPosition(${POST}.querySelector('.kb-whoops-ink')) & Node.DOCUMENT_POSITION_FOLLOWING)`));
-    },
-    'steel-chair': async () => {
-      /* The object thrown is rolled from the play's id, and one in ten is not a chair: ids are spent first for the id this play takes to roll one. */
-      await deck.spare(1);
-      ({ id: chair } = await land('steel-chair', { seat: 'roboto' }, 0));
-      deck.note.chair = chair;
-      /* The next card waits for the throw itself, not for a time: the chair has hit (its dent is drawn) and the effect no longer says it is moving
-         the post (engine/ui/cards/settling.ts). It holds whether the throw runs under the landing or after it (#2376). */
-      const SETTLED = `${POST}.querySelector('.dw-chair-dent[data-play="${chair}"]') !== null && !${POST}.matches('[data-kb-settling]') && ${POST}.querySelector('[data-kb-settling]') === null`;
-      deck.assert('the chair has hit and settled', await until(SETTLED, 10));
-      await deck.run(0.3);
-      deck.assert(`the Steel Chair threw a chair (the play's id rolls ${thrownObject(chair)})`, thrownObject(chair) === 'chair');
-      await layer('the chair', '.dw-chair-layer', 'thrown');
-      deck.assert('the chair draws as a solid', await ev(`${POST}.querySelector('.dw-chair-layer')?.getAttribute('data-dw-chair-drawing') === 'solid'`));
     },
     'feelin-fab': async () => {
       await land('feelin-fab', { seat: 'tweener' });
@@ -391,33 +395,34 @@ export async function take(deck) {
       deck.assert('the tape is in the line with the words, in no band', (await ev(`${POST}.querySelector('.dw-ac-piece') !== null`)) && (await ev(band('.dw-ac-piece'))) === null);
     },
     'its-curtains': async () => {
-      zs = await ev(`['ground', 'surface', 'thrown'].map((b) => Number(getComputedStyle(${POST}.querySelector('div[data-kb-band="' + b + '"]')).zIndex))`);
-      deck.assert(`the bands stack ground under surface under thrown (z ${zs.join(', ')})`, zs[0] < zs[1] && zs[1] < zs[2]);
-      folded = (await land('its-curtains', { seat: 'wholesome', config: { fabric: 'red' } })).card === 'below-the-fold';
-      if (folded) {
-        deck.assert('Below the Fold has folded the post to its bar', await until(SHUT_FOLD, 3));
-      } else {
-        curtainZ = await ev(z('.kb-row-cover .dw-curtain'));
-        deck.assert(`the curtain hangs over the bands (z ${curtainZ} over ${zs[2]})`, curtainZ > zs[2]);
-      }
+      zs = await ev(`['ground', 'surface'].map((b) => Number(getComputedStyle(${POST}.querySelector('div[data-kb-band="' + b + '"]')).zIndex))`);
+      deck.assert(`the bands stack ground under surface (z ${zs.join(', ')})`, zs[0] < zs[1]);
+      await land('its-curtains', { seat: 'wholesome', config: { fabric: 'red' } });
+      curtainZ = await ev(z('.kb-row-cover .dw-curtain'));
+      deck.assert(`the curtain hangs over the bands (z ${curtainZ} over ${zs[1]})`, curtainZ > zs[1]);
     },
     'tune-it-out': async () => {
       flocked = (await land('tune-it-out', { seat: 'accountant' }, 0.6)).card === 'adflock';
       if (flocked) {
         deck.assert('no pop-up is drawn while the cover over the post is shut', (await ev(ADS)) === 0);
-      } else if (!folded) {
-        const tuneZ = await ev(z('.kb-row-cover .dw-tune'));
-        deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), and it is the one cover drawn`, tuneZ > curtainZ && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune'))`)));
       } else {
-        deck.assert('the fold is outside the set: the post is still its bar', await ev(SHUT_FOLD));
+        tuneZ = await ev(z('.kb-row-cover .dw-tune'));
+        deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), and it is the one cover drawn`, tuneZ > curtainZ && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune'))`)));
       }
+    },
+    /* The cap on the pile: the row held open through the landing, then slammed shut into a bar, which is outside every layer (segments/10-below-the-fold.mjs). */
+    'below-the-fold': async () => {
+      await land('below-the-fold', { seat: 'roboto' }, 0);
+      deck.assert('Below the Fold has slammed the post shut into its bar, the row hidden under it', await until(`${SHUT_FOLD} && ${ROW_HIDDEN}`, 4));
     },
   };
   for (const card of deck.entry.cards) {
     if (!Object.hasOwn(LANDINGS, card)) throw new Error(`the take has no landing for the sheet's card "${card}"`);
     await LANDINGS[card]();
   }
-  deck.still(folded || flocked ? 'all seven landed' : 'all seven landed: the set over the row');
+  /* The bar holds for a beat: the pile, slammed shut. */
+  await deck.run(1.3);
+  deck.still('all seven landed: the post slammed shut');
 
   /* A press of the hand at the middle of what `expr` finds. */
   const tap = async (expr, seconds) => {
@@ -428,22 +433,25 @@ export async function take(deck) {
     await cam.release();
   };
 
-  /* ---- Below the Fold, where it stands in for the curtain: its bar, outside every layer ---------------------------------------------------------------- */
-  if (folded) {
-    await deck.run(0.8);
-    await tap(`${POST}.querySelector('.kb-fold-toggle')`, 0.9);
-    deck.assert('the post has unfolded', await until(`!(${SHUT_FOLD})`, 3));
-    await nextLook('below-the-fold');
-    await deck.run(1.4);
-  }
+  /* ---- Below the Fold: its bar, outside every layer, reopened ----------------------------------------------------------------------------------------- */
+  await tap(`${ARTICLE}.querySelector('.kb-fold-toggle')`, 0.9);
+  deck.assert('the post has unfolded', await until(`!(${SHUT_FOLD}) && !(${ROW_HIDDEN})`, 3));
+  await nextLook('below-the-fold');
+  await deck.run(1.2);
+  deck.still(flocked ? 'unfolded: the pile under it' : 'unfolded: the set over the row');
 
   /* ---- Tune It Out: the two dials, by keys ------------------------------------------------------------------------------------------------------------ */
   if (!flocked) {
     const DIAL = (name) => `document.querySelector('.dw-tune [role=slider][aria-label="${name}"]')`;
     const read = (name) => ev(`(() => { const d = ${DIAL(name)}; return d ? Number(d.getAttribute('aria-valuenow')) / 1000 : null; })()`);
     const press = (name, key) => ev(`(() => { const d = ${DIAL(name)}; if (!d) return; d.focus({ preventScroll: true }); d.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true })); })()`);
-    const kept = await ev(`(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`);
+    const KEPT = `(() => { try { for (const k of Object.keys(localStorage)) { if (!k.startsWith('kb-reader:')) continue; const v = JSON.parse(localStorage.getItem(k)); if (v?.station) return v; } return null; } catch { return null; } })()`;
+    const kept = await ev(KEPT);
     deck.assert('the set kept its station for the reader', kept?.station);
+    /* The film's wrong channels are the owner's own cartoons alone (`HOTEL_MARIO`), dealt by the screens' dice from `stage.chance`. */
+    const ours = (deal) => Array.isArray(deal) && deal.length > 0 && deal.every((k) => HOTEL_MARIO.includes(k));
+    deck.note.set = { station: kept.station, channels: kept.channels, deal: kept.deal };
+    deck.assert(`every channel the set was dealt is one of the owner's cartoons (${kept.deal?.join(', ')})`, ours(kept.deal));
     const SHOWN = `(() => { const v = document.querySelector('.dw-tune video.dw-tune-clip'); return v && !v.hidden ? v.currentSrc : ''; })()`;
     const dialBox = await ev(`(() => { const r = ${DIAL('Fine tuning')}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await reach(dialBox, 0.8);
@@ -467,14 +475,19 @@ export async function take(deck) {
       if (c) shown.add(c);
     }
     deck.assert('the set showed a channel\'s clip as it was tuned', shown.size > 0);
+    deck.note.set.shown = [...shown].map((c) => c.split('/').at(-1));
+    deck.assert(`every clip the set showed is one of the owner's cartoons (${deck.note.set.shown.join(', ')})`, [...shown].every(isOurs));
+    const after = await ev(KEPT);
+    deck.note.set.dealt = after?.deal ?? null;
+    deck.assert(`no station was dealt another clip while it was tuned (${after?.deal?.join(', ')})`, after === null || ours(after.deal));
     deck.assert('the set has tuned in and gone', await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`));
     await nextLook('tune-it-out');
-    if (!folded) deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
+    deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
     await deck.run(1.0);
   }
 
   /* ---- It's Curtains: a press ------------------------------------------------------------------------------------------------------------------------- */
-  if (!folded) {
+  {
     const face = await ev(`(() => { const r = ${POST}.querySelector('.kb-row-cover .dw-curtain-button').getBoundingClientRect(); return { x: r.left + r.width * 0.52, y: r.top + r.height * 0.55 }; })()`);
     await reach(face, 0.9);
     await deck.run(0.8);
@@ -520,20 +533,24 @@ export async function take(deck) {
   const INK_GONE = `(() => { const w = ${POST}.querySelector('.kb-whoops'); if (!w) return true; return (w.getAttribute('data-kb-layers') ?? '').split(' ').every((l) => l === 'clean') || window.__pileUp.paint('.kb-whoops-ink') === 0; })()`;
   const inked = await ev(`window.__pileUp.paint('.kb-whoops-ink')`);
   deck.assert(`the ink is on the post (${inked} samples)`, inked > 0);
+  let began = deck.t;
   deck.assert("Whoops!'s ink is scrubbed away", await scrub('.kb-whoops-ink', INK_GONE, 31, 14, true));
+  deck.note.scrubs = { whoops: Number((deck.t - began).toFixed(2)) };
   await nextLook('whoops');
   await deck.run(0.8);
   deck.still('the ink scrubbed off: the wall under it');
 
-  /* Where the tag's lines lie on the screen: its points are ems from the middle of the post's words box. They are gone along in the order they were
-     sprayed, every other one from its end, so the hand turns back at the end of a line rather than crossing the post to start the next. */
+  /* Where the hand's lines lie on the screen: their points are ems from the middle of the post's words box. They are gone along in the order they were
+     sprayed (the loops, then the M), each from whichever of its ends is nearer the hand, so it never crosses the post to start the next. */
   const mid = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, f: parseFloat(getComputedStyle(b).fontSize) }; })()`);
-  const sprayed = tag.groups[0].strokes.flatMap((s, i) => { const line = s.points.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f })); return i % 2 ? line.reverse() : line; });
+  const sprayed = wallPath(tag.hand.map((line) => line.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f }))), p);
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);
   deck.assert(`the wall's paint is still there (${walled} samples)`, walled > 100);
   /* The wall's canvas must be there to be clean: a wall that vanished (redrawn at a look change) has no paint either. */
   const WALL_GONE = `[...${POST}.querySelectorAll('.kb-graffiti-ink')].some((c) => c.width > 0 && c.height > 0) && window.__pileUp.paint('.kb-graffiti-ink') <= ${Math.floor(walled * 0.02)}`;
-  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, 9, false, { ...WALL_HAND, path: sprayed, length: lengthOf(sprayed) }));
+  began = deck.t;
+  deck.assert("Graffiti's paint is scrubbed away", await scrub('.kb-graffiti-ink', WALL_GONE, 41, WALL_SECONDS, false, { ...WALL_HAND, path: sprayed, length: lengthOf(sprayed) }));
+  deck.note.scrubs.graffiti = Number((deck.t - began).toFixed(2));
   deck.note.paint = { before: walled, after: await ev(`window.__pileUp.paint('.kb-graffiti-ink')`) };
   await nextLook('graffiti');
   await deck.run(0.8);
@@ -569,7 +586,9 @@ export async function take(deck) {
   if (!flocked) deck.assert('a clip the set showed is in the score', clips.some((c) => shown.has(c)));
   deck.assert('every clip in the score has its source', clips.every(Boolean));
   deck.assert('the covers are still gone, the ink and the wall still clean', (await ev(`${POST}.querySelector('.kb-row-cover') === null`)) && (await ev(INK_GONE)) && (await ev(WALL_GONE)));
-  deck.assert('the chair and the foil, which a reader cannot clear, are still on the post', await ev(`${POST}.querySelector('.dw-chair-layer') !== null && ${POST}.querySelector('.dw-fab-foil') !== null`));
+  deck.assert('the foil, which a reader cannot clear, is still on the post', await ev(`${POST}.querySelector('.dw-fab-foil') !== null`));
+  deck.assert(`the post is open: its bar says so and its row is shown`, !(await ev(SHUT_FOLD)) && !(await ev(ROW_HIDDEN)));
+  deck.assert(`the cards were cleared in the order a reader meets them (${deck.note.order.cleared.join(', ')})`, deck.note.order.cleared.join(' ') === CLEARS(flocked).join(' '));
   deck.assert(`all seven looks were worn (${deck.note.looks.map((l) => l.look).join(', ')})`, LOOKS.length === 7 && look === LOOKS.length - 1);
   deck.still('the end: what a reader cannot clear');
 }
