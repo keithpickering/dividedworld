@@ -293,6 +293,7 @@
   {
     "id": "14-this",
     "card": "this",
+    "world": "snapshot",
     "look": "house",
     "mode": "light",
     "play": true,
@@ -304,11 +305,11 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-00000000000f",
+        "post": "00000000-0000-4000-a000-000000000031",
         "real": true
       }
     ],
-    "beats": "Phrase and words picked; the highlighter swipe and the note, three on one post"
+    "beats": "Phrase and words picked through the play form; the highlighter swipe and the note, then two more players' THISes, three on one post, and the post on the screen of a reader who cast none (Hotel Mario's)."
   },
   {
     "id": "15-adflock",
