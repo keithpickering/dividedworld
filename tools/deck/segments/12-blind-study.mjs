@@ -79,7 +79,9 @@ export async function take(deck) {
   deck.assert(`totals-withheld: the row says they are hidden ("${after.line}"), and the post wears the card's mark`, /^Reaction totals are hidden on this post until /.test(after.line ?? '') && after.mark);
   deck.still('the totals withheld, and the line saying so');
   const line = await middleOf(deck, seq, '.kb-reactions-line');
-  await point(deck, { x: line.x + 330, y: line.y - 60 }, 1.2, 11);
+  /* Over the end of the line, where the totals were, and out to its right. */
+  await point(deck, { x: line.x + 110, y: line.y - 6 }, 0.7, 11);
+  await point(deck, { x: line.x + 250, y: line.y - 30 }, 0.5, 12);
   await deck.run(0.8);
   await endTake(deck, 1.2);
   await deck.check('the label has gone before the last frame', `document.querySelector('.kb-deck-label') === null`);

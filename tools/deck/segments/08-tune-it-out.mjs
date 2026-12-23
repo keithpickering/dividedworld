@@ -46,8 +46,8 @@ const COLORED = (find) => `(() => {
 })()`;
 /** What one arrow press turns a dial, as a share of its range: the card's `tuneItOut.step` (ui/tune-it-out/tuning.ts's `DIAL_STEP`). */
 const STEP = 0.008;
-/** The card's roll, as it ships (tuning.ts's `FALLBACK`): how wide the hold's falloff is, the most screens a second, and the bar between the two pictures, px. */
-const ROLL_WIDTH = 0.18, MOST_ROLL = 2.2, BAR = 18;
+/** The card's roll, as it ships (tuning.ts's `FALLBACK`): how wide the hold's falloff is, and the most screens a second. */
+const ROLL_WIDTH = 0.18, MOST_ROLL = 2.2;
 /** The most a resting channel's seam may stand off the screen's edge, px: no more of the other picture than the bar itself. */
 const SEAM_MOST = 16;
 
@@ -134,7 +134,7 @@ export async function take(deck) {
   };
   /* The channel's strip as the set draws it (Cover.tsx): two screen-high pictures and the bar between them, scrolled by the roll. Only read. The seam is
      off the screen's edge by the smaller of how far the strip is past a whole picture and how far short of the next. */
-  const ROLL = `(() => { const b = document.querySelector('.dw-tune-chan-roll'); return b && b.clientHeight ? { s: b.scrollTop, period: b.clientHeight + ${BAR} } : null; })()`;
+  const ROLL = `(() => { const b = document.querySelector('.dw-tune-chan-roll'), bar = b?.querySelector('.dw-tune-blank'); return b && bar && b.clientHeight ? { s: b.scrollTop, period: b.clientHeight + bar.offsetHeight } : null; })()`;
   const seamOff = async () => { const r = await cam.evaluate(ROLL); return r === null ? null : Math.min(r.s, r.period - r.s); };
   /* Vertical hold turned to a channel as a hand would turn it: held a little off the place so the picture creeps, slower as the seam nears the edge
      (the roll's speed follows how far the hold is off, tuning.ts's `signal`), and turned home as it gets there, where the roll stops. */

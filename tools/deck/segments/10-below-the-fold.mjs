@@ -77,8 +77,8 @@ export async function take(deck) {
     const el = ${article}.querySelector('[data-kb-post-row] .kb-bb');
     if (!el || el.textContent.trim() !== ${JSON.stringify(words)}) return false;
     const range = document.createRange(); range.selectNodeContents(el);
-    const r = range.getClientRects()[0];
-    return Boolean(r) && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    const lines = [...range.getClientRects()];
+    return lines.length > 0 && lines.every((r) => el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)));
   })()`);
   await deck.run(0.8);
   deck.still('open: the words readable');

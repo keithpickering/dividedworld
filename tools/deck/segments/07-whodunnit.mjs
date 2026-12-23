@@ -3,9 +3,9 @@
  * reads; the card is played by another seat (Serious Deer's player), on a post neither of them wrote: Snuckles's, the second of the owner's thread about
  * a favorite Mario fangame.
  *
- * The film opens low on the page, with Spritey's opening line over the top of Snuckles's post, and scrolls down to Snuckles's post as the pointer goes to its
- * author, since a landing waits until its post is framed. Then:
- *   1. 0 to 2 s    Asserted: the postbit names the author, and the post wears no card.
+ * The film opens low on the page, with Spritey's opening line over the top of Snuckles's post, and scrolls down to Snuckles's post, since a
+ * landing waits until its post is framed. Then:
+ *   1. to 2.2 s    the pointer glides to the post's author. Asserted: the postbit names the author, and the post wears no card.
  *   2. the play    the card is thrown at the post; on the frame its flood starts to open (the hit) the label comes in.
  *   3. the landing Asserted: the postbit and its picture are the instance's stand-in ("Anonymous", "Could be anyone."), and the post wears the card's mark.
  *   4. the end     the pointer crosses the stand-in; the label goes out. Whodunnit? wears off with time, so the take ends on it settled.
