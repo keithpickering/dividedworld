@@ -149,8 +149,10 @@ begin
        select infraction, character, at, band, points, rule_number, rule, mod_name, post, post_seq, thread, expires_at, relief, emptied_at, card_relief, fall_play from my_infractions order by at desc, infraction limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'infractions') is distinct from 1 then raise exception 'infractions: %', doc -> 'sources' -> 'infractions'; end if;
   if doc -> 'sources' -> 'bans' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
-       select ban, character, at, days, until, infraction, rule, thread, ruling, own_until, lifted_at, lifted_card from my_bans order by at desc, ban limit 200) r))
+       select ban, character, at, days, until, infraction, rule, thread, ruling, own_until, lifted_at, lifted_card, play, card, against, against_name, own_amount, against_amount from my_bans order by at desc, ban limit 200) r))
      or jsonb_array_length(doc -> 'sources' -> 'bans') is distinct from 1 then raise exception 'bans: %', doc -> 'sources' -> 'bans'; end if;
+  -- The caller's decided duels (0513): this caller has none; 0513-duel-settled.acceptance.sql holds their rows.
+  if doc -> 'sources' -> 'duels' is distinct from '[]'::jsonb then raise exception 'duels: %', doc -> 'sources' -> 'duels'; end if;
   if doc -> 'sources' -> 'falls' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
        select infraction, character, at, post, post_seq, thread, rule, points, mod_name, taker_name from my_falls_taken order by at desc, infraction limit 200) r)) then raise exception 'falls: %', doc -> 'sources' -> 'falls'; end if;
   if doc -> 'sources' -> 'reports' is distinct from pg_temp.arr((select jsonb_agg(to_jsonb(r)) from (
@@ -168,7 +170,7 @@ begin
        select move, at, thread, character, from_board, to_board, title, from_name, to_name from my_threads_moved order by at desc, move limit 200) r)) then raise exception 'moved: %', doc -> 'sources' -> 'moved'; end if;
   -- The caller's trades (0485): this caller made none here; 0485-trade-reads.sql holds their rows.
   if doc -> 'sources' -> 'trades' is distinct from '[]'::jsonb then raise exception 'trades: %', doc -> 'sources' -> 'trades'; end if;
-  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 25 then raise exception 'twenty-five sources, not %', (select count(*) from jsonb_object_keys(doc -> 'sources')); end if;
+  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 26 then raise exception 'twenty-six sources, not %', (select count(*) from jsonb_object_keys(doc -> 'sources')); end if;
   -- The polls' two sources (0396) are this caller's own and empty here (0396-poll-reads.sql holds their rows).
   if doc -> 'sources' -> 'ballots' is distinct from '[]'::jsonb or doc -> 'sources' -> 'pollCloses' is distinct from '[]'::jsonb then raise exception 'ballots and pollCloses: %, %', doc -> 'sources' -> 'ballots', doc -> 'sources' -> 'pollCloses'; end if;
   if doc::text like '%' || b1::text || '"%' and exists (select 1 from jsonb_array_elements(doc -> 'sources' -> 'ledger') x where x ->> 'character' = b1::text) then raise exception 'another player''s ledger line is in the page'; end if;
@@ -239,7 +241,7 @@ begin
   -- A signed-in caller with nothing: empty sources, no error.
   perform tests.become(nobody);
   doc := log_page(null);
-  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 25 or exists (select 1 from jsonb_each(doc -> 'sources') e where e.value is distinct from '[]'::jsonb) then raise exception 'a caller with nothing reads twenty-five empty sources: %', doc -> 'sources'; end if;
+  if (select count(*) from jsonb_object_keys(doc -> 'sources')) is distinct from 26 or exists (select 1 from jsonb_each(doc -> 'sources') e where e.value is distinct from '[]'::jsonb) then raise exception 'a caller with nothing reads twenty-six empty sources: %', doc -> 'sources'; end if;
   perform tests.unbecome();
 
   -- A visitor is refused.

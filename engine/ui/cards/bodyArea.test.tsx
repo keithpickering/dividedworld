@@ -195,3 +195,34 @@ describe('wordsBoxOf', () => {
     expect(bodyModule.wordsBoxOf(root.querySelector<HTMLElement>('#area')!)).toBeNull();
   });
 });
+
+/* A fold turns a post's row as it swings (thread/fold.tsx), so boxes read then are the turned ones; `unturned` gives a reader the row's own (#2435). */
+describe('unturned', () => {
+  const turned = () => {
+    const root = mount('<div id="outer" data-kb-post-row><div id="inner" data-kb-post-row><p id="host">words</p></div></div>');
+    const [outer, inner, host] = ['#outer', '#inner', '#host'].map((q) => root.querySelector<HTMLElement>(q)!) as [HTMLElement, HTMLElement, HTMLElement];
+    outer.style.transform = 'rotateX(-88deg)';
+    inner.style.transform = 'rotateX(-40deg)';
+    return { outer, inner, host, turns: () => [outer.style.transform, inner.style.transform] };
+  };
+
+  test('reads with every row around the element laid flat, then gives each its turn back', () => {
+    const { host, turns } = turned();
+    expect(bodyModule.unturned(host, turns)).toEqual(['none', 'none']);
+    expect(turns()).toEqual(['rotateX(-88deg)', 'rotateX(-40deg)']);
+  });
+
+  test('gives the turns back when the read throws', () => {
+    const { host, turns } = turned();
+    expect(() => bodyModule.unturned(host, () => { throw new Error('no layout'); })).toThrow('no layout');
+    expect(turns()).toEqual(['rotateX(-88deg)', 'rotateX(-40deg)']);
+  });
+
+  test('writes nothing on a row at rest', () => {
+    const { outer, inner, host, turns } = turned();
+    outer.style.removeProperty('transform');
+    inner.removeAttribute('style');
+    expect(bodyModule.unturned(host, turns)).toEqual(['', '']);
+    expect(inner.hasAttribute('style')).toBe(false);
+  });
+});
