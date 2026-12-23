@@ -1,6 +1,6 @@
 /**
  * Segment 5, Feelin' Glam (instances/divided-world/ui/deck/run-sheet.json): one play on the thread of the fangames, and every post in it steps up a
- * level of Feelin' Fab's rainbow, here from none to level 1. D-Guy (tweener) casts it from the first post: the play lands live there, then the view
+ * level of Feelin' Fab's rainbow, here from none to level 1. Reply Guy (`tweener`) casts it from the first post: the play lands live there, then the view
  * scrolls down the thread and finds the rainbow on each of its three real posts.
  *
  * Glam reaches a thread, so it is played with `reach: 'thread'`: cast on the thread, from the post framed.

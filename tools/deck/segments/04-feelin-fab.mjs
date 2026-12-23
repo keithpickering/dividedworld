@@ -2,7 +2,7 @@
  * Segment 4, Feelin' Fab (instances/divided-world/ui/deck/run-sheet.json): on the thread "3 chair smackdown!!!!!!!", three plays land live on Johnny's
  * post, so its foil steps from pearl (level 1) to holo (level 2) to prism (level 3), and after each the pointer sweeps across the post so the foil's light
  * shifts. The take opens on Snuckles's post with Johnny's words under it, so the conversation reads, then scrolls down until Johnny's post is whole in the
- * frame; the plays are Chadluminum's, Serious Deer's and D-Guy's. The foil also moves on its own (an idle drift
+ * frame; the plays are Chadluminum's, Serious Deer's and Reply Guy's. The foil also moves on its own (an idle drift
  * and shimmer), so its pixels changing says nothing of the pointer: the take reads the light itself, as the page sends it to the foil's worker. The level is the count of plays up on the post
  * (ui/feelin-fab/Effect.tsx); the finish key the server draws plays no part in it, so none is passed.
  */

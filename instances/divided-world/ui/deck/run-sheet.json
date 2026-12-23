@@ -56,11 +56,15 @@
     ],
     "posts": [
       {
+        "post": "00000000-0000-4000-a000-000000000015",
+        "real": true
+      },
+      {
         "post": "00000000-0000-4000-a000-000000000016",
         "real": true
       }
     ],
-    "beats": "The Front Door's own post with its three corrections, the first played through the form; then \"busy\" on a real post, three corrections deep. A reader peeks a strip; the author peels one"
+    "beats": "The Front Door's own post with its three corrections, the first played through the form; then a real thread: the post that asks, a scroll to its answer, and \"busy\" in it corrected three deep. A reader peeks a strip; the author peels one"
   },
   {
     "id": "04-feelin-fab",

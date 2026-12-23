@@ -3,8 +3,9 @@
  *   1. The Front Door's own example. The thread "Look At My Wiggler Sprites" (its first five posts, words and corrections read from front-door.ts by
  *      tools/deck/front-door.mjs) is written on the fake before the film. Reply Guy, signed in, plays post #5's first correction through the hand and
  *      the play form; Chadluminum's two land live, one after another, and the finished line is held.
- *   2. A cut to the real thread "How is your sex life?", as Serious Deer (who casts nothing there). On Hotel Mario's post "busy" is corrected three
- *      deep by D-Guy, Chadluminum and Human Josh, each tape covering the last and each longer than the one before, so the line makes room for it.
+ *   2. A cut to the real thread "How is your sex life?", as Serious Deer (who casts nothing there). Johnny's post is held long enough to
+ *      read, then the view scrolls down to Hotel Mario's answer. On it "busy" is corrected three deep by Reply Guy, Chadluminum and Human Josh, each tape
+ *      covering the last and each longer than the one before, so the line makes room for it.
  *   3. Serious Deer peeks the top strip: drags it by one end, holds it up, lets it lay back.
  *   4. The author, Hotel Mario, peels the top strip off for good, and the correction under it reads. Autocorrect's tape is stuck on for the author for
  *      `autocorrect.holdHours` (24) after it lands, so all three plays are stamped 25 hours old by the fake's clock as they land (live, with their
@@ -13,16 +14,17 @@
 import { frontDoorThread } from '../front-door.mjs';
 import { endTake, gesture, landed, playThroughForm, point, postOf, scrollToPost, seatAs, tap, unfilmed, waitFor } from '../take.mjs';
 
-const LISA = '00000000-0000-4000-a000-000000000016';
-export const posts = [LISA];
+/** Johnny's post, which sets the joke up, and Hotel Mario's under it, which the corrections are played on. */
+const JOHNNY = '00000000-0000-4000-a000-000000000015', LISA = '00000000-0000-4000-a000-000000000016';
+export const posts = [JOHNNY, LISA];
 export const stage = { view: 'thread:3' };
 
 /** The Front Door's post the film plays on, as `writePost` would register it: the fifth of its thread. */
 const DEMO = 'front-door-5';
 /** The sheet's picture at the address the camera answers: the bundled one is not drawn on the stage (Deck.board.stories.tsx, `SHEET`). */
 const SHEET = 'https://dw.gripe/hype/wiggler-sheet.gif';
-/** Who plays each of the Front Door's corrections here: Reply Guy a seat of its own, Chadluminum the film's. */
-const CASTER = { 'Reply Guy': 'replyguy', Chadluminum: 'wholesome' };
+/** Who plays each of the Front Door's corrections here: both are the film's seats. */
+const CASTER = { 'Reply Guy': 'tweener', Chadluminum: 'wholesome' };
 /** The real post's three corrections of "busy", each longer than the last. */
 const PHRASE = 'busy';
 const STACK = [
@@ -30,6 +32,8 @@ const STACK = [
   { seat: 'wholesome', replacement: 'Beautiful' },
   { seat: 'roboto', replacement: 'TRAMP!!! HOW COULD YOU LOVE HIM???' },
 ];
+/** How long Johnny's words are held to be read, seconds. */
+const HOLD_JOHNNY = 4;
 /** How fast the author pulls the tape, px a second: under `autocorrect.pace` (90), past which a hand gets ahead of the roll and tears it. */
 const PULL = 82;
 /** Where the pointer rests between its parts: empty room in the post, under its words, clear of the HUD's buttons. */
@@ -60,9 +64,7 @@ export async function take(deck) {
   deck.assert('the Front Door\'s fifth post carries three corrections, the first Reply Guy\'s', landing.length === 2 && opening.by === 'Reply Guy');
   const written = await cam.evaluate(`(() => {
     const d = window.__kbDeck, seed = d.fake.seed, now = d.fake.clock.now(), DAY = 86400000, MIN = 60000;
-    const guy = d.addSeat('replyguy', 'Reply Guy');
-    seed.wallet(guy.account, 500);
-    seed.cards(guy.account, { autocorrect: 3 });
+    const guy = d.seatOf('tweener');
     /* Reply Guy's first post, days before, in a thread of its own: the post in this one is no entrance. */
     seed.thread('general', guy.character, 'Hello.', 'Hello.', { at: now - 9 * DAY });
     const posts = ${Q(five)};
@@ -74,7 +76,7 @@ export async function take(deck) {
     d.show('thread:' + made.thread);
     return { thread: made.thread };
   })()`);
-  await seatAs(deck, 'replyguy');
+  await seatAs(deck, 'tweener');
   const five5 = await postOf(deck, DEMO);
   await deck.check(`the thread is "${door.title}", post #5 Hotel Mario's and no entrance in it`,
     `document.querySelector('.kb-thread[data-kb-thread="${written.thread}"]') !== null && ${post(five5.seq)}.textContent.includes(${Q(demo.body)}) && ${post(five5.seq)}.closest('article').textContent.includes(${Q(door.cast[demo.by])}) && document.querySelector('[data-kb-debut]') === null`);
@@ -138,12 +140,29 @@ export async function take(deck) {
     await waitFor(deck, tick, `((a) => a !== null && a !== window.__deckBefore)(document.querySelector('article.kb-act'))`, 'the other thread drawn', 8);
   });
   await seatAs(deck, 'accountant');
-  const lisa = await postOf(deck, LISA);
-  /* Mid-view, the foot of Johnny's post above it. A landing waits until 85% of the post's content area is clear of the toolbar and the HUD, which leaves
-     no room for Johnny's words above. */
-  const TOP_AT = 210;
-  await scrollToPost(deck, LISA, TOP_AT);
+  const johnny = await postOf(deck, JOHNNY), lisa = await postOf(deck, LISA);
+  await scrollToPost(deck, JOHNNY);
   await inHud('Serious Deer');
+  /* Every line of a post's words is in the view: under the toolbar and above the HUD. */
+  const reads = (seq) => `(() => {
+    const words = ${post(seq)}.querySelector('.kb-bb'), hud = document.querySelector('section[aria-label="Game HUD"]').getBoundingClientRect().top;
+    const range = document.createRange(); range.selectNodeContents(words);
+    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+    return lines.length > 0 && lines.every((r) => r.top > 48 && r.bottom < hud);
+  })()`;
+  await deck.check('Johnny\'s words are in the view', reads(johnny.seq));
+  await deck.run(HOLD_JOHNNY);
+  deck.still('Johnny asks');
+  /* Down to the answer, eased, as a wheel would take it, until it stands mid-view with the foot of Johnny's post above it: a landing waits until 85% of
+     the post's content area is clear of the toolbar and the HUD, which leaves no room for Johnny's words above. */
+  const TOP_AT = 210, SCROLL = 1.1;
+  const { scrolled, by } = await cam.evaluate(`({ scrolled: document.scrollingElement.scrollTop, by: ${post(lisa.seq)}.getBoundingClientRect().top - ${TOP_AT} })`);
+  deck.assert('the answer is further down than Johnny\'s post', by > 0);
+  await deck.run(SCROLL, async (t) => {
+    const u = Math.min(1, (t + 1 / F) / SCROLL);
+    await cam.evaluate(`document.scrollingElement.scrollTop = ${scrolled + by * u * u * (3 - 2 * u)}`);
+  });
+  await deck.check('Hotel Mario\'s answer is in the view', reads(lisa.seq));
   await deck.run(0.8);
   deck.still('the real post before');
   for (const [i, c] of STACK.entries()) {

@@ -1,7 +1,7 @@
 /**
  * Segment 1, Whoops! on `house` light (the run sheet's `01-whoops`), on the thread "The system always gets me down": Spritey's rant, the first post, with
  * Snuckles's "Hear, hear!" under it.
- *   1. The rant stands bare long enough to see its words. D-Guy plays Whoops! on it through the hand and the play form, picking Cyan; the label is in on
+ *   1. The rant stands bare long enough to see its words. Reply Guy plays Whoops! on it through the hand and the play form, picking Cyan; the label is in on
  *      the hit. Where ink lands is rolled from the play's id (tools/deck/inkseed.mjs). No splat in reach covers every word of a post this long, so the ids
  *      before the one that leaves the fewest bare are spent, and the take asserts the play took it.
  *   2. A second coat in magenta (Chadluminum) and a third in lime (Human Josh), each by a live play, each id chosen for the words the ink so far leaves bare.
