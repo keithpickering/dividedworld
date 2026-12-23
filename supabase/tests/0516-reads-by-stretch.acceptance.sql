@@ -142,7 +142,7 @@ end $$;
 
 -- ---- my_duels, where the database has it: by the settlement's applied_at, not by when the duel was played ----
 do $$
-declare a uuid; b uuid; c uuid; m uuid; other uuid; t uuid; post uuid; play uuid; sid bigint; cut timestamptz := now() - interval '1 day'; n integer; got text;
+declare a uuid; b uuid; c uuid; m uuid; other uuid; t uuid; post uuid; play uuid; caster uuid; target uuid; ban uuid; sid bigint; cut timestamptz := now() - interval '1 day'; n integer; got text;
   plays uuid[] := '{}';
   applied timestamptz[] := array[now() - interval '25 hours', now() - interval '1 day', now() - interval '23 hours'];
 begin
@@ -157,14 +157,21 @@ begin
   -- Three duels, all played before T, m on either side. They are applied an hour before T, at T and an hour after T; every window ends before T.
   for n in 1 .. 3 loop
     post := tests.post(other, t, 'Played from here ' || n, cut - interval '20 days');
-    play := tests.act(m, 'card', t, jsonb_build_object('card', 'rsd-duel', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', other, 'targetName', 'Rsd Other',
+    caster := case when n = 2 then other else m end;
+    target := case when n = 2 then m else other end;
+    play := tests.act(caster, 'card', t, jsonb_build_object('card', 'rsd-duel', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', target, 'targetName', case when n = 2 then 'Rsd Moved' else 'Rsd Other' end,
       'starts', cut - interval '19 days', 'ends', cut - interval '18 days'), post, cut - interval '19 days' + n * interval '1 minute');
     execute 'insert into duel_sides (play, "character", opens, closes) values ($1, $2, $4, $5), ($1, $3, $4, $5)' using play, m, other, cut - interval '19 days', cut - interval '18 days';
     insert into settlements (starts_at, ends_at, season, applied_at)
       select cut - (12 - n) * interval '1 day', cut - (11 - n) * interval '1 day', id, applied[n] from seasons where ends_at is null
       returning id into sid;
-    execute 'insert into duel_results (settlement, play, caster, target, caster_amount, target_amount) values ($1, $2, $3, $4, 100, 250)'
-      using sid, play, case when n = 2 then other else m end, case when n = 2 then m else other end;
+    -- The side with less, or both on a tie, has its ban (duel_results' own check): here the caster.
+    perform set_config('kayfabb.warn_writer', 'on', true);
+    ban := tests.act(null, 'ban', t, jsonb_build_object('character', caster, 'days', 3, 'until', applied[n] + interval '3 days', 'season', 1, 'play_act', play,
+      'duel', jsonb_build_object('card', 'rsd-duel', 'caster', caster, 'target', target, 'caster_amount', 100, 'target_amount', 250)), null, applied[n]);
+    perform set_config('kayfabb.warn_writer', '', true);
+    execute 'insert into duel_results (settlement, play, caster, target, caster_amount, target_amount, caster_ban) values ($1, $2, $3, $4, 100, 250, $5)'
+      using sid, play, caster, target, ban;
     plays := plays || play;
   end loop;
   perform move_mask(m, b, tests.post(other, t, 'cause'), cut);

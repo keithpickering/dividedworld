@@ -1,1 +1,0 @@
--- Stub for the acceptance tests of The Pound, Task 3: the build writes the real migration here.
