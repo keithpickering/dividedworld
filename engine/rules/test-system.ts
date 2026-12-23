@@ -30,7 +30,7 @@ export const testCosmeticsContent: Pick<Instance, 'gear' | 'trophies' | 'events'
   events: { lines: [] },
 };
 
-export const systemSettings: Pick<Settings, 'modBots' | 'warnBar' | 'apology' | 'owedLines' | 'conduct' | 'staffRequests' | 'systemEnabled' | 'oldVoice' | 'startingPack' | 'cardWriteSettleSeconds' | 'oldVoiceWindow' | 'oldVoiceTokenizer' | 'oldVoicePromptFloor' | 'cardWriteFullShare' | 'cardWriteTopUps' | 'pronouns' | 'meetingCron' | 'phases' | 'inheritanceGraceDays' | 'rosterRecentExcluded' | 'structuralHoldHours' | 'microEventDailyCalls' | 'digestThreads' | 'digestBoards' | 'digestBoardDays' | 'movedStubDays' | 'farewellWindowHours' | 'talkingPointsHours' | 'meetingFloorDays' | 'bundleMostParts' | 'bundleAuthoredMostParts' | 'digestExcerpts' | 'digestConversations' | 'digestPolls' | 'digestSpins' | 'digestPlays' | 'digestStandoutDays' | 'digestExcerptChars' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'pool' | 'boardNameMaxLength' | 'moveExpiryMostDays' | 'moveExpiryLeastHours' | 'demandCheckMinutes' | 'demandChecksPerTick' | 'modelTiers' | 'recap' | 'cosmetics' | 'trading'> = {
+export const systemSettings: Pick<Settings, 'modBots' | 'warnBar' | 'apology' | 'owedLines' | 'conduct' | 'staffRequests' | 'systemEnabled' | 'oldVoice' | 'startingPack' | 'cardWriteSettleSeconds' | 'oldVoiceWindow' | 'oldVoiceTokenizer' | 'oldVoicePromptFloor' | 'cardWriteFullShare' | 'cardWriteTopUps' | 'pronouns' | 'meetingCron' | 'phases' | 'inheritanceGraceDays' | 'rosterRecentExcluded' | 'structuralHoldHours' | 'microEventDailyCalls' | 'digestThreads' | 'digestBoards' | 'digestBoardDays' | 'movedStubDays' | 'farewellWindowHours' | 'talkingPointsHours' | 'meetingFloorDays' | 'bundleMostParts' | 'bundleAuthoredMostParts' | 'digestExcerpts' | 'digestConversations' | 'digestPolls' | 'digestSpins' | 'digestPlays' | 'digestStandoutDays' | 'digestExcerptChars' | 'memoryOpinions' | 'memoryGrudges' | 'memoryWheelhouse' | 'memoryRealWorld' | 'pool' | 'boardNameMaxLength' | 'moveExpiryMostDays' | 'moveExpiryLeastHours' | 'demandCheckMinutes' | 'demandChecksPerTick' | 'modelTiers' | 'recap' | 'cosmetics' | 'trading' | 'pound'> = {
   systemEnabled: false,
   oldVoice: true,
   startingPack: null,
@@ -54,6 +54,7 @@ export const systemSettings: Pick<Settings, 'modBots' | 'warnBar' | 'apology' | 
   modelTiers: { strong: 'claude-opus-5-5', steady: 'test-steady', light: 'claude-haiku-5-5' },
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
   trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
+  pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
   cosmetics: { gear: { wornMost: 12, reach: 0.4 }, trophies: { shownMost: 3 }, events: { windowMinutes: 15, dayMost: 4, outcomes: { line: 70, gear: 20, card: 10 }, gearRarity: { common: 80, uncommon: 17, rare: 3 }, cardRarity: { common: 80, uncommon: 17, rare: 3 }, eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 } } },
 };
 
@@ -73,7 +74,7 @@ export const testSystem: SystemContent = {
   rosterHeadings: { newcomers: 'New faces', announced: 'Turns announced', landed: 'Turns taking effect', reveals: 'Reveals' },
   rosterStockHeading: 'The roster, as of the last settlement.',
   firstStaff: ['bot-a'],
-  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'boss', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' },
+  duties: { meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'boss', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'beat', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss', adoption: 'boss' },
   stockLines: Object.fromEntries(STOCK_LINE_KEYS.map((k) => [k, ['A line.']])) as unknown as SystemContent['stockLines'],
   feeds: [], realWorld: [], scrubWords: ['badword'], wheelhouse: [],
   nameStyle: () => [],

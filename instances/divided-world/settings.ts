@@ -223,6 +223,11 @@ export const defaults: Settings = deepFreeze<Settings>({
    * eight lines and sixty copies on each side.
    */
   trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
+  /**
+   * The Pound (`docs/plans/2026-12-21-the-pound-design.md`): a letter costs half an orb of Aura, a file takes letters for a day and refunds them where it is still unruled two days after it closed,
+   * a file holds eight letters and at most twenty files are ruled on in a day.
+   */
+  pound: { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 },
   /** A board's name is at most 60 characters, whoever proposes it. */
   boardNameMaxLength: 60,
   /** A starting point: no move runs longer than six weeks. */
