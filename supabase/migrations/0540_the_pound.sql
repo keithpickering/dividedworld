@@ -22,6 +22,8 @@
 --  14. roster_newcomers (0440)  neither Act makes a mask a newcomer, and its first public Act is looked for past them.
 --  15. instance_thread_rows (0451)
 --                               lists the Pound thread.
+--  16. waiting (0514)          the same answer, as plpgsql with a kept plan, as 0466 made the screens' other helpers: presence_listed calls it, so every page with an online box does, and a `language sql` function
+--                               Postgres cannot inline is planned again by every query that calls it. Its grants and its rights (the caller's) are as they were.
 --
 -- Unchanged, with the reason: draw_pool and event_pool read a card kind's retired_at, not a character's; random_event, set_avatar, donate, set_card, take_back, set_outfit, show_trophies, react and acting go through played_by;
 -- wash_surface and save_effect_state answer the post's own player for the mask that wrote it without asking played_by, so a waiting mask's posts are still washed; character_entrances names its kinds, neither of these.
@@ -30,13 +32,21 @@
 -- Ways out: a waiting mask's player takes it back while a slot is free (a full roster is opened by giving up another), or an admin retires it. A season's Pound thread ends with nothing to end.
 -- Masks: give_up asks ownership before anything else, and reclaim refuses a mask that is not waiting, another player's stay, a staff character and no character in one sentence and one code, before it takes a lock. Waiting itself is
 -- public (the give_up Act), so the refusals and reads of it prove nothing private.
--- Busy instance: waiting() is called once for each candidate row (Postgres does not inline a SQL function whose body has a sub-select), two index probes each (pound_stays_by_character, pound_leaves' key), about 4 microseconds a call. Every give_up and reclaim of a season waits on the season's row, each briefly.
+-- Busy instance: waiting() is called once for each candidate row, two index probes each (pound_stays_by_character, pound_leaves' key), from a plan kept for the connection. Every give_up and reclaim of a season waits on the season's row, each briefly.
 -- Cost: no model call.
 
 -- Loads pg_trgm's library before suggest_characters below is made again with its threshold: an undeclared parameter is one only a superuser may set, and Supabase's postgres is not one.
 select extensions.word_similarity('a', 'b');
 
 alter table seasons add column pound_thread uuid references threads (id);
+
+create or replace function waiting(of_character uuid) returns boolean
+language plpgsql stable set plan_cache_mode = 'force_generic_plan' set jit = off as $$
+begin
+  return exists (
+    select 1 from public.pound_stays s
+    where s."character" = waiting.of_character and not exists (select 1 from public.pound_leaves l where l.stay = s.id));
+end $$;
 
 alter table acts drop constraint acts_kind_check;
 alter table acts add constraint acts_kind_check check (kind = any (array['post', 'spin', 'card', 'edit', 'tally', 'reveal', 'unmask', 'move', 'move_end', 'move_keep', 'set', 'spring', 'update', 'card_end', 'announce', 'describe', 'infraction', 'ban', 'visit', 'visit_join', 'visit_end', 'report', 'report_verdict', 'intercept', 'appeal', 'appeal_ruling', 'take_back', 'donation', 'draw', 'wash', 'poll', 'ballot', 'poll_close', 'open_gift', 'give_up', 'reclaim']));
