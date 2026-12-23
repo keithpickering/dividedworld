@@ -1608,7 +1608,7 @@ describe('a rewind with a picture, in the store', () => {
     expect(ids(got(plays).past)).toEqual([worn.id]);
   });
 
-  test('a picture’s card the page never sent is over, however it ended, until the page or a page of older plays sends it', () => {
+  test('a picture’s card the page never sent is over, however it ended, until a page that holds the plays in force sends it', () => {
     const plays = createPlays();
     const cut = mud(8);
     const held = mud(8);
@@ -1626,7 +1626,10 @@ describe('a rewind with a picture, in the store', () => {
     expect(playOver(find(held.id), NOW, new Set())).toBe(false);
     plays.setRewinds([viewOf(r, [held, cut])]);
     expect(find(cut.id).gone).toBe(true);
-    expect(plays.add([cut], { older: true })).toBe(true);
+    /* A page of older plays holds only plays that are over. */
+    expect(plays.add([cut], { older: true })).toBe(false);
+    expect(find(cut.id).gone).toBe(true);
+    expect(plays.add([cut])).toBe(true);
     expect(find(cut.id).gone).toBeUndefined();
     plays.setRewinds([viewOf(r, [cut])]);
     expect(find(cut.id).gone).toBeUndefined();

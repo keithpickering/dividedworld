@@ -101,7 +101,7 @@ export interface CardPlay {
   readonly reversed?: true;
   /** The post's author opened this present (an `open_gift` Act names it): the box is over, though no admin ended it and its giver's gift was tried then. Engine words say so (`openedWords`), never an admin's end's. */
   readonly opened?: true;
-  /** Held only from a rewind's picture (`Plays.setRewinds`): the page sends every play in force, and left this one out, so it is over. How or when it ended may not be known. Gone once a page of plays sends it. */
+  /** Held only from a rewind's picture (`Plays.setRewinds`): the page sends every play in force, and left this one out, so it is over. How or when it ended may not be known. Cleared when a page of the plays in force sends it. */
   readonly gone?: true;
   /** What the open Act said of the box (`openingOf`): when and by whom it was opened, how it came out and what was inside, all public. Absent for an open from before the payload named `inside`; `opened` is true either way. */
   readonly opening?: Opening;
