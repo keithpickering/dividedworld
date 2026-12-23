@@ -160,6 +160,32 @@ begin
     'votes on posts made before a mask moved named the account that holds it now');
 end $$;
 
+-- ---- the vote check asks who held the mask once per post voted on, never once per reaction ----
+-- holder_at (0519) is a SQL function with a subquery, so the planner never inlines it: called in a per-reaction filter it scans character_owners for every
+-- reaction in the window, under the lock a sign-in on a shared network waits for. Counted here by the function's own call count, so the plan cannot hide it.
+do $$
+declare
+  author uuid := pg_temp.player('calls-author');
+  t uuid := tests.thread('Lo calls thread');
+  post uuid;
+  before bigint;
+  calls bigint;
+  posts bigint;
+  i integer;
+begin
+  post := tests.post(pg_temp.char_of(author), t, 'Lo calls post');
+  for i in 1..8 loop
+    insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at)
+      select post, pg_temp.char_of(p), p, 'up', 1, now() - interval '1 day' from (select pg_temp.player('calls-fan-' || i) as p) f;
+  end loop;
+  set local track_functions = 'all';
+  before := coalesce(pg_stat_get_xact_function_calls('public.holder_at(uuid, timestamptz)'::regprocedure), 0);
+  perform flag_vote_feeding(now());
+  calls := coalesce(pg_stat_get_xact_function_calls('public.holder_at(uuid, timestamptz)'::regprocedure), 0) - before;
+  select count(distinct r.act) into posts from reactions r where r.created_at >= now() - interval '14 days' and r.created_at < now();
+  perform pg_temp.expect(calls <= posts, format('the vote check asked holder_at %s times for %s posts voted on: once per reaction, not once per post', calls, posts));
+end $$;
+
 -- ---- who may reach what ----
 do $$
 begin

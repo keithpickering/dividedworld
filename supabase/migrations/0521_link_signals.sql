@@ -83,13 +83,22 @@ declare
   made integer;
 begin
   perform pg_advisory_xact_lock(hashtext('link_signals'));
-  with votes as (
-    -- One scan of the window's reactions by reactions_created; an Act has one author, so a distinct (act, reactor) is one vote. The author is who held
-    -- the mask when the post was made (holder_at, 0519: the newest stretch from before the Act, by character_owners' primary key), so a mask that has
-    -- moved since credits its old posts' votes to the player who wrote them. A staff character has no stretch, so no vote for it counts, as before.
-    select distinct r.act, r.reactor_account as reactor, holder_at(x.character, x.created_at) as author
-    from reactions r join acts x on x.id = r.act
-    where r.created_at >= "until" - days * interval '1 day' and r.created_at < "until" and holder_at(x.character, x.created_at) <> r.reactor_account
+  with voted as (
+    -- One scan of the window's reactions by reactions_created; an Act has one author, so a distinct (act, reactor) is one vote.
+    select distinct r.act, r.reactor_account as reactor
+    from reactions r
+    where r.created_at >= "until" - days * interval '1 day' and r.created_at < "until"
+  ), authors as materialized (
+    -- The author is who held the mask when the post was made (holder_at, 0519: the newest stretch from before the Act, by character_owners' primary
+    -- key), so a mask that has moved since credits its old posts' votes to the player who wrote them. holder_at is never inlined (its body is a
+    -- subquery), so it is asked once per post voted on (materialized, so the planner cannot fold it into the join), never once per reaction. A staff character has no stretch: its posts have no author, and no
+    -- vote for one counts.
+    select p.act, holder_at(x.character, x.created_at) as author
+    from (select distinct act from voted) p join acts x on x.id = p.act
+  ), votes as (
+    select v.act, v.reactor, w.author
+    from voted v join authors w on w.act = v.act
+    where w.author is not null and w.author <> v.reactor
   ), totals as (
     select reactor, count(*) as n from votes group by reactor having count(*) >= least_votes
   ), shares as (
