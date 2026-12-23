@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pointAt, rewindConfig, rewindPoints, rewindPointProblem, REWIND_PICK, REWIND_IN_GRACE, REWIND_SAME, type Version } from './rewind.ts';
+import { pointAt, rewindConfig, rewindMoments, rewindOffered, rewindPoints, rewindPointProblem, REWIND_PICK, REWIND_IN_GRACE, REWIND_SAME, type MomentPlay, type Version } from './rewind.ts';
 
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-21T12:00:00.000Z');
@@ -76,4 +76,40 @@ test('rewindPointProblem: no point, a version that is not the post\'s, a version
   assert.equal(rewindPointProblem('e1', post, edits, [playOf('w', 20 * MIN)], grace, now, () => false), REWIND_SAME, 'a play that no longer shows');
   assert.equal(problem('post', edits, [], new Date(T0 + MIN)), REWIND_SAME, 'a point that has not come yet');
   assert.equal(problem('e0', [edit('e0', MIN), edit('e1', 10 * MIN)]), REWIND_IN_GRACE, 'the grace is said before the same');
+});
+
+const momentPlay = (id: string, ms: number, over: Partial<MomentPlay> = {}): MomentPlay => ({ id, card: 'c', at: at(ms), end: null, changed: null, eligible: true, shows: false, ...over });
+const offered = (edits: readonly Version[], plays: readonly MomentPlay[]): string[] => rewindMoments(post, edits, plays, grace, now).map((m) => m.act);
+
+test('rewindMoments: an edit at exactly the grace is no moment and is not after the first one', () => {
+  assert.deepEqual(offered([edit('at-grace', 2 * MIN)], []), []);
+  assert.deepEqual(offered([edit('at-grace', 2 * MIN), edit('later', 10 * MIN)], []), ['post']);
+});
+
+test('rewindMoments: an edit inside the grace is no moment, and still counts as saved after an earlier one', () => {
+  assert.deepEqual(offered([edit('quick', MIN)], [momentPlay('a', MIN / 2)]), ['a']);
+});
+
+test('rewindMoments: an edit or a shown play at exactly a moment is not after it', () => {
+  assert.deepEqual(offered([edit('e', 10 * MIN)], [momentPlay('a', 10 * MIN, { shows: true })]), ['post']);
+});
+
+test('rewindMoments: a play ending at exactly now has ended, and one ending just after has not', () => {
+  assert.deepEqual(offered([], [momentPlay('a', 10 * MIN, { end: now.toISOString() })]), ['a']);
+  assert.deepEqual(offered([], [momentPlay('a', 10 * MIN, { end: at(60 * MIN + 1) })]), []);
+});
+
+test('rewindMoments: a change at exactly the moment is not after it', () => {
+  assert.deepEqual(offered([], [momentPlay('a', 10 * MIN, { changed: at(10 * MIN) })]), []);
+});
+
+test('rewindMoments: a change after a play ended does not keep it up', () => {
+  const plays = [momentPlay('a', 10 * MIN, { end: at(20 * MIN), changed: at(40 * MIN) }), momentPlay('b', 30 * MIN, { eligible: true })];
+  assert.deepEqual(offered([], plays), ['a']);
+});
+
+test('rewindOffered leaves out nothing for the cap', () => {
+  const plays = Array.from({ length: 101 }, (_, i) => momentPlay(`p${String(i).padStart(3, '0')}`, (3 + i * 0.25) * MIN, { end: at((3.1 + i * 0.25) * MIN) }));
+  assert.equal(rewindOffered(post, [], plays, grace, now).length, 101);
+  assert.equal(rewindMoments(post, [], plays, grace, now).length, 100);
 });

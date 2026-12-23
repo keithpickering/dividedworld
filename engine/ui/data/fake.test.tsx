@@ -8683,8 +8683,8 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
   const frozen = (ends: string) => `this post's Clock turns away cards up to rare until ${refusalTime(ends)}`;
   const PICK = 'pick a point from this post\'s History';
   /** Ana's post, edited past the grace so its first version is a point; Bo plays the cards. */
-  async function setup() {
-    const fake = createFake({ instance: world });
+  async function setup(instanceOf: Instance = world) {
+    const fake = createFake({ instance: instanceOf });
     const ana = fake.seed.account('ana');
     const bo = fake.seed.account('bo');
     const boss = fake.seed.account('boss', { admin: true });
@@ -8799,6 +8799,142 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
     await played(s);
     s.fake.clock.advance(DAY + MINUTE);
     expect((await s.fake.playCard('blot', s.boFace, s.opener, {}, '')).ok).toBe(true);
+  });
+
+  /** The layers of a rewind's picture as [play, saved state]. */
+  const pictured = async (s: Setup, id: string) => (await s.fake.rewindView(id))!.picture!.layers.map((l) => [l.act.id, l.state?.state ?? null]);
+  const rewindTo = async (s: Setup, to: string) => must(await s.fake.playCard('clock', s.boFace, s.opener, { to }, ''));
+  const saveOn = async (s: Setup, play: string, v: number) => {
+    s.fake.signInAs(s.ana);
+    must(await s.fake.saveEffect(play, s.anaFace, { v }));
+    s.fake.signInAs(s.bo);
+  };
+  const editTo = async (s: Setup, words: string) => {
+    s.fake.signInAs(s.ana);
+    must(await s.fake.edit(s.opener, s.anaFace, words));
+    s.fake.signInAs(s.bo);
+    return (await s.fake.history(s.opener)).at(-1)!.id;
+  };
+  const blotOn = (s: Setup, options?: Parameters<typeof s.fake.seed.card>[3]) => s.fake.seed.card(s.boFace, s.opener, 'blot', { message: '', ...options });
+
+  test('the picture has a state copied at an edit and saved over since, and one copied when a back was set or sprung', async () => {
+    for (const copy of ['edit', 'set', 'spring'] as const) {
+      const s = await setup();
+      s.fake.clock.advance(MINUTE);
+      const a = blotOn(s);
+      await saveOn(s, a, 1);
+      s.fake.clock.advance(MINUTE);
+      let point: string;
+      if (copy === 'edit') point = await editTo(s, 'Third.');
+      else {
+        const back = s.fake.seed.set(s.anaFace, s.opener, 'snare');
+        if (copy === 'spring') {
+          s.fake.clock.advance(MINUTE);
+          await saveOn(s, a, 2);
+          s.fake.clock.advance(MINUTE);
+          s.fake.seed.spring(back);
+        }
+        s.fake.clock.advance(MINUTE);
+        point = blotOn(s);
+      }
+      s.fake.clock.advance(MINUTE);
+      await saveOn(s, a, 9);
+      const rw = await rewindTo(s, point);
+      expect((await pictured(s, rw.id)).find(([id]) => id === a)?.[1], copy).toEqual({ v: copy === 'spring' ? 2 : 1 });
+    }
+  });
+
+  test('a copy a spin kept does not count', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const a = blotOn(s);
+    const onAna = s.fake.seed.reach(s.boFace, 'character', s.anaFace, 'blot', { post: s.opener });
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 1);
+    s.fake.signInAs(s.ana);
+    const spun = must(await s.fake.spin(onAna, s.anaFace, 'Spun', 'Spun words.', undefined, s.opener));
+    expect((await s.fake.spinMoment(spun.act.id))!.layers.find((l) => l.act.id === a)?.state?.state).toEqual({ v: 1 });
+    s.fake.signInAs(s.bo);
+    s.fake.clock.advance(MINUTE);
+    /* A play with no moment of its own keeps no copy, so the spin's is the only one of the first save. */
+    const b = blotOn(s, { unrecorded: true });
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 9);
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id)).find(([id]) => id === a)?.[1]).toBeNull();
+  });
+
+  test('nothing is copied when the grace ends: a card saved inside it and again later has no state as first posted', async () => {
+    const s = await setup();
+    const fresh = s.fake.seed.post(s.thread, s.anaFace, 'Fresh.');
+    const a = s.fake.seed.card(s.boFace, fresh, 'blot', { message: '' });
+    await saveOn(s, a, 1);
+    s.fake.clock.advance(5 * MINUTE);
+    await saveOn(s, a, 2);
+    const rw = must(await s.fake.playCard('clock', s.boFace, fresh, { to: fresh }, ''));
+    expect(await pictured(s, rw.id)).toEqual([[a, null]]);
+  });
+
+  test('a play up to exactly the point is not in the picture; one played at it, cut, spent or run out since is; a refunded one leaves', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const t = s.fake.clock.now();
+    const ran = blotOn(s, { at: t - MINUTE, ends: new Date(t).toISOString() });
+    const later = blotOn(s, { at: t - MINUTE, ends: new Date(t + MINUTE).toISOString() });
+    const there = blotOn(s, { at: t });
+    const point = blotOn(s, { at: t, id: '00000000-0000-4000-8000-0000000000aa' });
+    s.fake.clock.advance(5 * MINUTE);
+    const rw = await rewindTo(s, point);
+    const ids = (await pictured(s, rw.id)).map(([id]) => id);
+    expect(ids).not.toContain(ran);
+    expect(ids).toEqual(expect.arrayContaining([later, there, point]));
+  });
+
+  test('a state saved at exactly the point counts, and an edit saved exactly as the grace ends is inside it', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const a = blotOn(s);
+    const at = s.fake.clock.now() + MINUTE;
+    s.fake.clock.advance(MINUTE);
+    await saveOn(s, a, 1);
+    const b = blotOn(s, { at, unrecorded: true });
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id))[0]).toEqual([a, { v: 1 }]);
+
+    const fresh = s.fake.seed.post(s.thread, s.anaFace, 'Fresh.');
+    const edge = s.fake.seed.edit(fresh, s.anaFace, 'Fresh, fixed.', { at: Date.parse((await s.fake.act(fresh))!.createdAt) + 2 * MINUTE });
+    expect(await s.fake.playCard('clock', s.boFace, fresh, { to: edge }, '')).toEqual(refused('that version was saved in the edit grace window, so it is part of the post as first posted', 'config'));
+  });
+
+  test('a rewind card landed with no point has no picture to show', async () => {
+    const s = await setup();
+    s.fake.clock.advance(MINUTE);
+    const seeded = s.fake.seed.card(s.boFace, s.opener, 'clock', { message: '' });
+    expect(await s.fake.rewindView(seeded)).toBeNull();
+  });
+
+  test('a play whose write is refunded after the rewind landed leaves the picture', async () => {
+    const scribe = { ...blot, key: 'scribe', name: 'Scribe', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] as string[] }) } };
+    const s = await setup({ ...world, cards: [...world.cards, scribe] });
+    s.fake.clock.advance(MINUTE);
+    const a = s.fake.seed.card(s.boFace, s.opener, 'scribe', { message: '' });
+    s.fake.clock.advance(MINUTE);
+    const b = blotOn(s);
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    const rw = await rewindTo(s, b);
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([a, b]);
+    s.fake.seed.text(a, (await s.fake.history(s.opener)).at(-1)?.id ?? s.opener, { failed: true });
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([b]);
+  });
+
+  test('rewindPoints answers no moment for an id that is no post', async () => {
+    const s = await setup();
+    const a = blotOn(s);
+    expect(await s.fake.rewindPoints(a)).toEqual([]);
+    expect(await s.fake.rewindPoints('00000000-0000-4000-8000-00000000ffff')).toEqual([]);
   });
 
   test('an edit during the rewind lands, and rewindView still gives the version at the point', async () => {

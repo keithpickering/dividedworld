@@ -2662,11 +2662,25 @@ export interface Rewind {
   readonly post: Id;
   readonly at: string;
   readonly version: Act;
-  readonly picture?: PlayMoment | null;
-  readonly standIn?: Id | null;
+  /**
+   * The cards that were up on the post at the point, each with the state it stood in then (rewind_view's `picture`, 0510_rewind_moments.sql), fixed
+   * as the rewind landed: `layers` are the picture's, `version` and `at` the rewind's own, `above` is empty and `recorded` true. Null for a rewind
+   * that has none.
+   */
+  readonly picture: PlayMoment | null;
+  /** The instance's anonymous stand-in where the picture holds a card with an author veil, else null. */
+  readonly standIn: Id | null;
 }
 
-export interface RewindMoment { readonly act: Id; readonly at: string; readonly kind: 'first' | 'edit' | 'play'; readonly card: string | null }
+/** A moment a rewind of a post may name (rewind_points, 0510_rewind_moments.sql): the Act it names, its time, what it is, and a play's card. */
+export interface RewindMoment {
+  readonly act: Id;
+  readonly at: string;
+  /** `first` is the post as first posted (the post's own Act, at its time plus the edit grace). */
+  readonly kind: 'first' | 'edit' | 'play';
+  /** The play's card key; null for the others. */
+  readonly card: string | null;
+}
 
 /* ------------------------------------------------------------- one call per screen ---- */
 
@@ -3286,6 +3300,7 @@ export interface KayfaApi {
   playMoment(play: Id): Promise<PlayMoment | null>;
   /** A rewind play's view (`Rewind`), read once when asked for; null for an id that is no rewind play on a post. Any signed-in reader may read it. */
   rewindView(play: Id): Promise<Rewind | null>;
+  /** The moments a rewind of a post may name, oldest first, at most 101; none for an id that is no post. The same for every signed-in reader. */
   rewindPoints(post: Id): Promise<readonly RewindMoment[]>;
   /** A spin's moment (`PlayMoment`, 0351), read once when asked for; null for an id that is no spin, or a spin that names no post. Any signed-in reader may read it. */
   spinMoment(spin: Id): Promise<PlayMoment | null>;

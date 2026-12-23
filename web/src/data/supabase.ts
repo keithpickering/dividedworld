@@ -50,7 +50,7 @@ import type {
   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
-  Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
+  Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, RewindMoment, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
   Boot, BoardPage, BoardRef, BoardStub, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
@@ -1038,11 +1038,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     });
     return toMoment(r.data);
   }
+  /** A layer of a moment or of a rewind's picture: the play and what it had saved. */
+  const toLayer = (l: Row) => ({ act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] } });
   /** A moment as play_moment and spin_moment answer it, and as a thread's page carries it in `origin.moment`; null for none. */
   function toMoment(data: unknown): PlayMoment | null {
     const m = data as Row | null;
     if (!m) return null;
-    const layers = (m['layers'] as Row[]).map((l) => ({ act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] } }));
+    const layers = (m['layers'] as Row[]).map(toLayer);
     return {
       version: toAct(m['version']),
       layers,
@@ -1056,7 +1058,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   /** A rewind as rewind_view answers it, and as a thread's page carries it in `rewinds`; null for none. */
   function toRewind(data: unknown): Rewind | null {
     if (!isObject(data) || !isObject(data['version']) || typeof data['play'] !== 'string' || typeof data['post'] !== 'string' || typeof data['at'] !== 'string') return null;
-    return { play: data['play'], post: data['post'], at: data['at'], version: toAct(data['version']) };
+    const version = toAct(data['version']);
+    const picture = data['picture'];
+    return {
+      play: data['play'], post: data['post'], at: data['at'], version,
+      /* A server from before 0510 sends neither key. */
+      picture: isObject(picture) ? { version, layers: rowsOf(picture['layers']).map(toLayer), above: [], recorded: true, at: data['at'] } : null,
+      standIn: str(data['standIn']),
+    };
   }
 
   /**
@@ -1894,8 +1903,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!idOk(play)) return null;
       return momentOf(() => client.rpc('play_moment', { play }));
     },
-    async rewindPoints() {
-      return [];
+    async rewindPoints(post) {
+      /* One read of the moments (rewind_points, 0510); an id that is no post has none. */
+      if (!idOk(post)) return [];
+      const rows = await list(() => client.rpc('rewind_points', { post }));
+      return rows.map((x) => ({ act: String(x['act']), at: String(x['at']), kind: x['kind'] as RewindMoment['kind'], card: str(x['card']) }));
     },
     async rewindView(play) {
       /* One read of the rewind's view (rewind_view, 0412); an id that is no rewind play on a post is null, or refused in words, which is null here. */

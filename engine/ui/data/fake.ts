@@ -29,7 +29,7 @@ import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/ca
 import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
 import { fillOffer, offerProblem, picksProblem, type GiveLine, type Holdings, type Item as TradeItem, type Pick as TradePick, type WantLine } from '../../rules/trades.ts';
-import { pointAt, rewindConfig, rewindPointProblem } from '../../rules/rewind.ts';
+import { rewindConfig, rewindMoments, rewindOffered, REWIND_IN_GRACE, REWIND_PICK, REWIND_SAME, type MomentPlay, type Version } from '../../rules/rewind.ts';
 import { fromBits, fromCoatString, legacyCoats, minusCoats, paintedCount, PAINTED, type Coats } from '../../rules/surface.ts';
 import { contentOf, mapPlace, mapPlaces, type Attachment } from '../../rules/anchor.ts';
 import { frameProblem } from '../../rules/frame.ts';
@@ -59,7 +59,7 @@ import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
   AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
-  Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
+  Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, RewindMoment, PageOrigin,
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
   Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
@@ -1766,6 +1766,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     /* A play on a post's or on a character's (cast from a post, 0352) takes its moment; a thread's and a board's take none. */
     if ((rec.kind === 'card' || rec.kind === 'set' || rec.kind === 'spring') && rec.target !== null && (onPost(rec) || rec.payload.reach === 'character')) takeMoment(rec);
     if (rec.kind === 'spin' && typeof rec.payload.at === 'string') takeSpinMoment(rec);
+    if (rec.kind === 'edit' && rec.target !== null) takeEditStates(rec);
+    /* After the cuts above, as the server's picture is taken once the play's rows are written. */
+    if (rec.kind === 'card' && rec.target !== null && typeof rec.payload.rewind_at === 'string' && onPost(rec)) takeRewindPicture(rec);
     queueWrites(rec);
     return rec;
   }
@@ -2287,6 +2290,60 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** The layers on a post as a snapshot keeps them: every card, set and spring on it, with what it had saved. */
   const layersOn = (post: ActRec, but: Id) => [...acts.values()].filter((a) => a.id !== but && a.target === post.id && (a.kind === 'card' || a.kind === 'set' || a.kind === 'spring') && onPost(a))
     .map((a) => ({ layer: a.id, saved: effects.has(a.id) ? { ...effects.get(a.id)! } : null }));
+  /** edit_states (0510), by layer: what take_edit_states copied as each edit landed, a state saved since every copy of its layer. Nothing is copied as the grace ends. */
+  const editStates = new Map<Id, { state: unknown; at: number }[]>();
+  /** Every copy of a layer's state that a rewind's picture reads: the plays' moments and the edits (never a spin's). */
+  const copiesOf = (layer: Id): { state: unknown; at: number }[] => [
+    ...[...moments.values()].flatMap((m) => m.layers.flatMap((l) => (l.layer === layer && l.saved ? [l.saved] : []))),
+    ...(editStates.get(layer) ?? []),
+  ];
+  function takeEditStates(edit: ActRec) {
+    for (const { layer, saved } of layersOn(acts.get(edit.target!)!, edit.id)) {
+      if (saved && !copiesOf(layer).some((c) => c.at >= saved.at)) editStates.set(layer, [...(editStates.get(layer) ?? []), saved]);
+    }
+  }
+  /** When the event that ended a play happened (play_post.over_at): an admin's end or an open, a pierce that spent it, or a cut; null where none has. */
+  const overAt = (play: Id): number | null => {
+    const times = [...acts.values()].filter((a) => ((a.kind === 'card_end' || a.kind === 'open_gift') && a.target === play) || (a.kind === 'card' && (a.payload.pierce as { by?: unknown } | undefined)?.by === play)).map((a) => a.at);
+    const cut = cutBy(play);
+    if (cut) times.push(cut.at);
+    return times.length === 0 ? null : Math.min(...times);
+  };
+  const adminEnded = (play: Id): boolean => [...acts.values()].some((a) => a.kind === 'card_end' && a.target === play);
+  /**
+   * A post's plays as its moments need them (rewind_plays, and rewind_offered's test of what still shows). A play is eligible where it is a card on the post's own reach that took, was not caught or over as it landed, was never ended by an admin and
+   * is no rewind; it shows when it is a face-up play in force, or a back that sprang into a lockout still live, as play_post has it.
+   */
+  const momentPlays = (post: ActRec): MomentPlay[] => playRows(new Set([post.id])).filter((r) => onPost(r.act)).map((r) => {
+    const a = r.act;
+    const eligible = a.kind === 'card' && r.took && a.payload.caught === undefined && a.payload.instant !== true && !adminEnded(a.id) && instance.cards.find((c) => c.key === r.kind)?.rewind === undefined;
+    const ends = Math.min(r.ends ?? Infinity, overAt(a.id) ?? Infinity);
+    const saved = effects.get(a.id);
+    return {
+      id: a.id, card: r.kind, at: iso(a.at), end: ends === Infinity ? null : iso(ends), changed: saved ? iso(saved.at) : null, eligible,
+      shows: (r.kind !== '' || r.sprung) && (holdsPlace(r, now()) || (r.lockUntil !== null && r.lockUntil > now())),
+    };
+  });
+  const momentVersion = (a: ActRec): Version => ({ id: a.id, at: iso(a.at) });
+  /** What `rewindMoments` and `rewindOffered` are asked of a post: its Act, its edits and its plays, against the grace and the clock. */
+  const momentsAsked = (post: ActRec) => [momentVersion(post), edits(post).map(momentVersion), momentPlays(post), settings.editGrace, new Date(now())] as const;
+  /** rewind_points (0510): the moments a rewind of the post may name; none for an id that is no post. */
+  function rewindPoints(id: Id): readonly RewindMoment[] {
+    const post = acts.get(id);
+    return post && isPost(post.kind) ? rewindMoments(...momentsAsked(post)) : [];
+  }
+  /** rewind_pictures and rewind_layers (0510): for each rewind that has a picture, its layers as they stood at its point, by played time then id. */
+  const pictures = new Map<Id, readonly { layer: Id; saved: { state: unknown; at: number } | null }[]>();
+  function takeRewindPicture(rewind: ActRec) {
+    const point = Date.parse(rewind.payload.rewind_at as string);
+    const up = momentPlays(acts.get(rewind.target!)!).filter((p) => p.eligible && Date.parse(p.at) <= point && (p.end === null || Date.parse(p.end) > point))
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : 1));
+    pictures.set(rewind.id, up.map((p) => {
+      const current = effects.get(p.id);
+      const newest = [...(current ? [current] : []), ...copiesOf(p.id)].filter((c) => c.at <= point).sort((a, b) => b.at - a.at)[0];
+      return { layer: p.id, saved: newest ? { ...newest } : null };
+    }));
+  }
   /** take_spin_moment (0351): a spin that names a post keeps the post's version then and every layer on it then. */
   const spinMoments = new Map<Id, { version: Id; layers: readonly { layer: Id; saved: { state: unknown; at: number } | null }[] }>();
   function takeSpinMoment(spin: ActRec) {
@@ -2337,19 +2394,30 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const post = acts.get(k.target);
     if (!post || !isPost(post.kind)) return null;
     const point = Date.parse(k.payload.rewind_at);
-    return { play: k.id, post: post.id, at: iso(point), version: shownVersion(post, edits(post).filter((e) => e.at <= point).at(-1) ?? post), picture: null, standIn: null };
+    const version = shownVersion(post, edits(post).filter((e) => e.at <= point).at(-1) ?? post);
+    /* A play an admin has ended since, or whose write was refunded, has left the picture; one cut, spent or run out stays. */
+    const layers = pictures.get(k.id)?.filter((l) => !untakenPlays.has(l.layer) && !adminEnded(l.layer));
+    const picture: PlayMoment | null = layers === undefined ? null : {
+      version, above: [], recorded: true, at: iso(point),
+      layers: layers.map((l) => ({ act: publicAct(acts.get(l.layer)!), state: l.saved ? { state: l.saved.state, savedAt: iso(l.saved.at) } : null })),
+    };
+    const veiled = layers?.some((l) => instance.cards.find((c) => c.key === acts.get(l.layer)!.payload.card)?.veil === 'author') === true;
+    return { play: k.id, post: post.id, at: iso(point), version, picture, standIn: veiled ? standIn().id : null };
   }
   /**
-   * The point a rewind's configuration names on a post, in ms, or why it is none (`rewindPointProblem`, the server's words and order). A play shows when it is a face-up play in force on the post, or a back that sprang into a lockout still live, as
-   * rewind_point_problem reads play_post.
+   * The point a rewind's configuration names on a post, in ms, or why it is none (rewind_point_problem's three sentences, in its order): no version of the post and no eligible play on it; an edit inside the grace; or a moment that is not offered.
+   * A moment `rewindPoints` leaves out for its cap is offered here.
    */
   function rewindPointOf(post: ActRec, config: unknown): string | { at: number } {
     const to = rewindConfig(config);
-    const showing = playRows(new Set([post.id])).filter((r) => (r.kind !== '' || r.sprung) && onPost(r.act) && (holdsPlace(r, now()) || (r.lockUntil !== null && r.lockUntil > now()))).map((r) => ({ id: r.act.id, at: iso(r.act.at) }));
-    const why = rewindPointProblem(to.ok ? to.value.to : undefined, { id: post.id, at: iso(post.at) }, edits(post).map((e) => ({ id: e.id, at: iso(e.at) })), showing, settings.editGrace, new Date(now()), () => true);
-    if (why !== null) return why;
-    const version = acts.get((to as { value: { to: string } }).value.to)!;
-    return { at: Date.parse(pointAt({ id: post.id, at: iso(post.at) }, { id: version.id, at: iso(version.at) }, settings.editGrace)!) };
+    if (!to.ok) return to.why;
+    const named = acts.get(to.value.to);
+    const asked = momentsAsked(post);
+    const version = named && (named.id === post.id || (named.kind === 'edit' && named.target === post.id));
+    if (!named || !(version || asked[2].some((p) => p.id === named.id && p.eligible))) return REWIND_PICK;
+    if (named.kind === 'edit' && named.at <= post.at + span(settings.editGrace)) return REWIND_IN_GRACE;
+    const moment = rewindOffered(...asked).find((m) => m.act === named.id);
+    return moment ? { at: Date.parse(moment.at) } : REWIND_SAME;
   }
   /** play_moment (0072, 0352): the moment's version as the post shows it then, the play and its layers, and the plays above live then. A play on a character is on its cast-from post. */
   function playMoment(id: Id): PlayMoment | null {
@@ -5585,7 +5653,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     playMoment,
     rewindView,
-    rewindPoints: () => [],
+    rewindPoints,
     spinMoment,
     myReleases: (plays) => plays.filter((play) => me() !== null && releases.has(`${me()!.id} ${play}`)),
     releaseEffect,
