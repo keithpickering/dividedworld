@@ -87,7 +87,7 @@ export const ALLOWED_READS = Object.freeze([
   // The player's own veiled posts (0357_post_veils.sql): the live author veils on posts of the caller's own characters, filtered on the server; thread_page reads it for its `veiled`, and the author's player learns a post is theirs from it alone.
   'my_veiled_posts',
   // The player's own punishments, reports and appeals for the log (0111_mod_screens.sql): each filtered to the caller's own characters on the server.
-  'my_infractions', 'my_bans', 'my_falls_taken', 'my_group_moves', 'my_cosmetic_log', 'my_reports', 'my_appeals', 'my_reports_left',
+  'my_infractions', 'my_bans', 'my_duels', 'my_falls_taken', 'my_group_moves', 'my_cosmetic_log', 'my_reports', 'my_appeals', 'my_reports_left',
   // Polls (0395, 0396): a poll's counts, characters counted and no owner read, the same for every caller; the caller's own ballots, a secret one's character and picks included, and an admin's closes of the caller's own polls (the log's).
   // thread_page and log_page read them; the web reads them through those and through cast_ballot's answer.
   'poll_counts', 'my_ballots', 'my_poll_closes',
