@@ -173,12 +173,12 @@ describe('the slots of machine moves', () => {
       const boards = await fake.boardNames();
       const to = boards.find((b) => b.slug === 'minus-world')!.id;
       vi.spyOn(fake, failing).mockImplementation(() => { throw new Error('refused'); });
-      const view = renderIn(fake, <>
-        <p><MoveSentence kind="moveThread" params={{ thread, board: to }} boards={boards} tense="done" act={move} /></p>
-        <p><MoveSentence kind="pullSlot" params={{ slot }} boards={[]} tense="done" act={pull} /></p>
-      </>);
+      const ofThread = <p key="thread"><MoveSentence kind="moveThread" params={{ thread, board: to }} boards={boards} tense="done" act={move} /></p>;
+      const ofSlot = <p key="slot"><MoveSentence kind="pullSlot" params={{ slot }} boards={[]} tense="done" act={pull} /></p>;
+      /* The read that fails is asked first, so a failure that reached the other would show. */
+      const view = renderIn(fake, <>{failing === 'moveSlots' ? [ofSlot, ofThread] : [ofThread, ofSlot]}</>);
       await waitFor(() => expect([...view.container.querySelectorAll('p')].map(said)).toEqual(failing === 'moveSlots'
-        ? ['Moved Best bread, ranked from Pointless Toast Palace to Minus World', 'Pulled a slot from the machine']
+        ? ['Pulled a slot from the machine', 'Moved Best bread, ranked from Pointless Toast Palace to Minus World']
         : ['Moved a thread to Minus World', 'Pulled Whoops! from the machine']));
     });
   }
