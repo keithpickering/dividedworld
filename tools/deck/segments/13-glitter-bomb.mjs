@@ -77,6 +77,8 @@ export async function take(deck) {
   await to(640, 450, 0.45);
   await deck.check('the pointer carries glitter off the post', carrying);
   deck.still('the drag: glitter riding the pointer');
+  await deck.check('nothing is in the air over the second post yet', `!(${flying(two)})`);
+  let again = false;
   {
     /* The hand keeps sweeping down while the page rolls up to the second post. */
     const paths = [[1080, 380], [560, 450], [1040, 500]].map(([x, y], i, all) => { const from = i === 0 ? p : { x: all[i - 1][0], y: all[i - 1][1] }; return glide(from, { x, y }, 0.5, { seed: 150 + i, settle: false }); });
@@ -86,7 +88,9 @@ export async function take(deck) {
       await scroll(first + (second - first) * e);
       p = paths[k].at(t - k * 0.5 + 1 / F);
       await cam.move(p.x, p.y);
+      again ||= await ev(flying(two));
     });
+    deck.assert('it bursts again over the second post as the page reaches it', again);
     await deck.check('the drawn pointer swept down with the page', `(() => { const m = /translate\\((-?[\\d.]+)px,\\s*(-?[\\d.]+)px\\)/.exec(document.getElementById('kb-hype-pointer')?.style.transform ?? ''); return m !== null && Math.hypot(Number(m[1]) - ${p.x}, Number(m[2]) - ${p.y}) < 4; })()`);
   }
   await to(620, 260, 0.5);

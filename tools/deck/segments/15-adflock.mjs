@@ -79,15 +79,20 @@ export async function take(deck) {
 
   /* --- the card lands, and the flock arrives -------------------------------------------------------------------------------------------------------- */
   await wait(1.2);
-  await deck.check("the sheet's picture and the line under it are seen clear", `document.querySelectorAll('.dw-ad').length === 0 && [...document.querySelectorAll('#post-${at.seq} img.kb-bb-img')].some((i) => i.getBoundingClientRect().height > 200)`);
+  await deck.check("the sheet's picture and the line under it are seen clear", `(() => {
+    const hud = document.querySelector('section[aria-label="Game HUD"]').getBoundingClientRect().top, post = document.getElementById('post-${at.seq}');
+    const words = post.querySelector('[data-kb-words-box]').getBoundingClientRect(), pic = post.querySelector('[data-kb-words-box] img.kb-bb-img')?.getBoundingClientRect();
+    return document.querySelectorAll('.dw-ad').length === 0 && pic !== undefined && pic.height > 200 && pic.top > 0 && words.bottom > pic.bottom && words.bottom < hud;
+  })()`);
   deck.still('the post before the card lands');
   deck.note.playedAt = deck.t;
   deck.note.play = await deck.play({ seat: 'accountant', card: 'adflock', seq: at.seq, thread: at.thread });
   await landed(deck, key, { label: 'adflock' });
   for (let i = 0; i < 3 * F && (await cam.evaluate(count)) === 0; i++) await deck.frame();
-  await deck.check('an ad popped onto the post, with its popup sound', `${count} === 1`);
-  for (let i = 0; i < 8 * F && (await cam.evaluate(count)) < DEALT.length; i++) await deck.frame();
-  await deck.check('the whole flock arrived, one window at a time', `${count} === ${DEALT.length}`);
+  await deck.check('an ad popped onto the post', `${count} === 1`);
+  const arrived = [1];
+  for (let i = 0; i < 8 * F && arrived.at(-1) < DEALT.length; i++) { await deck.frame(); const now = await cam.evaluate(count); if (now !== arrived.at(-1)) arrived.push(now); }
+  deck.assert(`the whole flock arrived, one window at a time (${arrived.join(', ')})`, arrived.length === DEALT.length && arrived.every((c, i) => c === i + 1));
   deck.note.dealt = (await ads()).map((a) => a.title);
   deck.assert(`the deal is the seed's (${deck.note.dealt.join(', ')})`, JSON.stringify(deck.note.dealt) === JSON.stringify(DEALT));
   await clean('as the flock arrived');
