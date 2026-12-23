@@ -1644,7 +1644,7 @@ button.kb-hud-secret:hover {
 
 /*
  * The cards stand over the HUD's clock, as the board draws them. A larger text size widens the clock
- * under them (its label and time grow with the text and reach the cards' left edge), and a card over
+ * under them (its label grows with the text, and a long time reaches the cards' left edge at any size), and a card over
  * a player's words is a card over words they cannot read, so at any size but the board's own the arc
  * stands clear above the HUD, every row of it: its row's top moved to the clock's, less 5px, which puts its foot at the clock's top.
  */

@@ -341,7 +341,7 @@ for (const [label, viewport, want, layout] of [['the Main layout, 1440 wide', { 
 /*
  * The HUD's geometry is main's (read at 82599ef, at 1440 and 390): no word moves, the glass keeps its
  * height and no box takes a tap from the controls beside it. A box sized by its words is measured a pixel
- * or two apart by two Chromiums' text metrics (CI's clock is 132px wide where a local one is 134), so
+ * or two apart by two Chromiums' text metrics (CI's clock was 132px wide where a local one was 134), so
  * each box is held within HUD_SLACK of main's, the board comparer's size tolerance, and the height exactly.
  */
 const HUD_SLACK = 4;
@@ -362,8 +362,8 @@ test.describe('the HUD keeps its geometry', () => {
   test('at 1440', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, { name: 'HUD', path: '/b/general' });
-    /* The clock stands over Menu's leaning edge, 26px right and 13px down of where it stood before the right side's restyle (PR #951; engine/ui/frame/frame.css: `--kb-hud-row-width` sets its left, `--kb-hud-clock-top` its top). */
-    nearly(await read(page), { height: 212, avatar: [59, 72, 84, 84], select: [256, 129, 151, 52], aura: [500, 10, 452, 29], orbs: [500, 47, 452, 113], clock: [1006, 72, 134, 34] });
+    /* The clock stands over Menu's leaning edge, 26px right and 13px down of where it stood before the right side's restyle (PR #951; engine/ui/frame/frame.css: `--kb-hud-row-width` sets its left, `--kb-hud-clock-top` its top). Its words are 120px wide and 30px tall where they were 134 and 34: they are drawn at most at the size that holds the longest time on one line (`--kb-hud-clock-most`, issue #2492). */
+    nearly(await read(page), { height: 212, avatar: [59, 72, 84, 84], select: [256, 129, 151, 52], aura: [500, 10, 452, 29], orbs: [500, 47, 452, 113], clock: [1002, 68, 120, 30] });
   });
   test('at 390', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
