@@ -235,6 +235,7 @@ select 'function', n, m, w from (values
   ('staff_stickies', 'no author', 'a board''s pinned staff threads: ids and the time each was pinned'),
   ('board_page_ids', 'no author', 'a board page''s thread ids: listed threads, newest activity first'),
   ('move_thread_names', 'no author', 'the titles and boards of the threads a move names'),
+  ('move_slots', 'no author', 'the card or pack and the price a move on the machine names'),
   ('boot', 'swept', 'the app''s first read: the caller''s own characters and public settings'),
   ('boss_roster_names', 'no author', 'staff names'),
   ('cutting_acts', 'no author', 'the ids of the card Acts that cut a given list of plays (0405): ids alone, of Acts whose cut acts_public already shows; the Acts are read through acts_public by id, which applies every veil'),

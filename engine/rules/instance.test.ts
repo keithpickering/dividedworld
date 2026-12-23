@@ -1411,6 +1411,16 @@ test('a pack has pulls, and leaves only cards that exist', () => {
   assert.match(said(stocked({ packs: [{ key: 'p', pulls: [{ weights: { common: 1 } }], leaves: ['ghost'] }], machine: [] })), /pack "p" leaves out "ghost".*no such card/);
 });
 
+test('a pack\'s name, where it has one, is text of 1 to 60 characters that is not blank, whatever else is wrong with the pack', () => {
+  const pulls = [{ weights: { common: 1 } }];
+  assert.deepEqual(instanceProblems(stocked({ packs: [{ key: 'p', name: 'Bag', pulls }, { key: 'q', pulls }] })), []);
+  for (const name of ['', '  ', 'n'.repeat(61), 7, null]) {
+    assert.match(said(stocked({ packs: [{ key: 'p', name, pulls } as never], machine: [] })), /pack "p" has a name/, JSON.stringify(name));
+  }
+  assert.match(said(stocked({ packs: [{ key: 'p', name: '', pulls, contents: ['a'] } as never], machine: [] })), /pack "p" has a name/, 'a pack that is both');
+  assert.match(said(stocked({ packs: [{ key: 'p', name: '' } as never], machine: [] })), /pack "p" has a name/, 'a pack that is neither');
+});
+
 test('a pack key is used once', () => {
   const p = { key: 'p', pulls: [{ weights: { common: 1 } }] };
   assert.match(said(stocked({ packs: [p, p], machine: [] })), /pack key "p" is used twice/);
