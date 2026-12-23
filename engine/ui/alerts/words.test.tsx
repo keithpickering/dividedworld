@@ -765,6 +765,10 @@ describe('a duel\'s ban that cannot be read whole', () => {
     expect(ban({ play_act: 'p', duel: { card: 'whoops', caster: 'x', target: 'y', caster_amount: 1, target_amount: 2 } })).toBe(PLAIN);
   });
 
+  test('says no reason where the ban\'s Act was not read: it may be a duel\'s', () => {
+    expect(said(r, ctx([])).detail).toBe(PLAIN);
+  });
+
   test('names the card, or "a card" where the instance has dropped it', () => {
     const duel = { card: 'gone', caster: 'cAsh', target: 'cBirch', caster_amount: 1, target_amount: 2 };
     expect(ban({ play_act: 'p', duel })).toBe(`It settled lower than the other character in a card. ${PLAIN}`);

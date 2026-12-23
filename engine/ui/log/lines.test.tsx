@@ -2776,6 +2776,9 @@ describe('a duel in the log', () => {
 
   test('a tie, and a tie where only one side was overturned says each end', () => {
     expect(of('duel', { duels: [side({ theirs: 100, againstUntil: UNTIL })] }).map(said)).toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both, until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    /* The settlement stamps the two bans a microsecond apart (play_bans, 0516): one time to a reader, so one time said. */
+    expect(of('duel', { duels: [side({ theirs: 100, until: '2026-11-05T10:00:00.123456+00:00', againstUntil: '2026-11-05T10:00:00.123457+00:00' })] }).map(said))
+      .toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both, until Nov 5 · 10:00 UTC. ${TAIL}`]);
     expect(of('duel', { duels: [side({ theirs: 100, againstUntil: OVER })] }).map(said))
       .toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both: Pipewrench until Nov 5 · 10:00 UTC and Birch until Nov 3 · 12:30 UTC. ${TAIL}`]);
   });
@@ -2790,7 +2793,7 @@ describe('a duel in the log', () => {
     const lost = of('ban', { bans: [banOf()] })[0]!;
     expect(said(lost)).toBe(`Pipewrench lost Face Off to Birch, 1.00 Aura to 2.50, and was banned for 3 days. It ${BAN_TAIL}`);
     expect(lost.appealBan).toEqual({ ban: 'ban1', character: 'p', until: '2099-11-05T10:00:00.000Z', days: 3, rule: null });
-    expect(of('ban', { bans: [banOf({ days: 1 }, { theirs: 100 })] }).map(said)).toEqual([`Pipewrench tied Face Off with Birch at 1.00 Aura, and was banned for 1 day. A tie bans both. It ${BAN_TAIL}`]);
+    expect(of('ban', { bans: [banOf({ days: 1 }, { theirs: 100 })] }).map(said)).toEqual([`Pipewrench tied Face Off with Birch at 1.00 Aura, and was banned for 1 day. It ${BAN_TAIL}`]);
   });
 
   test('a ban a card lifted', () => {

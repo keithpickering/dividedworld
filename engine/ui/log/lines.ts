@@ -781,7 +781,7 @@ function modRows(data: LogData, words: Words): LogRow[] {
     const long = plural(b.days, 'day', 'days');
     if (!b.duel) return `${name}'s warn bar filled${b.rule ? ` with ${b.rule}` : ''}, so ${pronounsOf(b.character).they} ${pronounsOf(b.character).was} banned for ${long} and the bar was emptied.`;
     const card = cardNameOf(words.instance, b.duel.card) ?? 'a card';
-    if (b.duel.own === b.duel.theirs) return `${name} tied ${card} with ${b.duel.againstName} at ${plain(b.duel.own)} Aura, and was banned for ${long}. A tie bans both.`;
+    if (b.duel.own === b.duel.theirs) return `${name} tied ${card} with ${b.duel.againstName} at ${plain(b.duel.own)} Aura, and was banned for ${long}.`;
     return `${name} lost ${card} to ${b.duel.againstName}, ${plain(b.duel.own)} Aura to ${plain(b.duel.theirs)}, and was banned for ${long}.`;
   };
 
@@ -789,14 +789,14 @@ function modRows(data: LogData, words: Words): LogRow[] {
   for (const d of data.log.duels ?? []) {
     const name = nameOf(d.character);
     const only = `The ban is on ${name} only. It did not change the warn bar, and it does not make a later ban longer.`;
-    /* When each side's ban ends now, an appeal's ruling or a lift read in, so a tie's two may differ. */
+    /* When each side's ban ends now, an appeal's ruling or a lift read in, so a tie's two may differ. Compared as they are said: a settlement stamps the two a microsecond apart. */
     const until = (iso: string | null) => (iso === null ? '' : ` until ${utcWhen(iso)} UTC`);
     let said: string;
     if (d.own < d.theirs) said = `${name} settled at ${plain(d.own)} Aura in this window and ${d.againstName} at ${plain(d.theirs)}, so ${name} was banned${until(d.until)}. ${only}`;
     else if (d.own > d.theirs) said = `${name} settled at ${plain(d.own)} Aura in this window and ${d.againstName} at ${plain(d.theirs)}, so ${d.againstName} was banned${until(d.againstUntil)}. ${name} was not banned.`;
     else {
       const both = d.until === null || d.againstUntil === null ? 'A tie bans both.'
-        : d.until === d.againstUntil ? `A tie bans both, until ${utcWhen(d.until)} UTC.`
+        : utcWhen(d.until) === utcWhen(d.againstUntil) ? `A tie bans both, until ${utcWhen(d.until)} UTC.`
         : `A tie bans both: ${name} until ${utcWhen(d.until)} UTC and ${d.againstName} until ${utcWhen(d.againstUntil)} UTC.`;
       said = `${name} and ${d.againstName} both settled at ${plain(d.own)} Aura in this window. ${both} ${only}`;
     }

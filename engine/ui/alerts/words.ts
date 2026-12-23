@@ -316,11 +316,11 @@ function duelOf(act: Act | undefined): { readonly card: string; readonly other: 
 /** The other side of a duel's ban, whose public name its words say: what a reader of the page's names asks for. */
 export const duelFoe = (act: Act | undefined): Id | undefined => duelOf(act)?.other;
 
-/** Why the ban was laid, then how it ends. A play's ban (`play_act`) says nothing of a warn bar, even where the duel cannot be read. */
+/** Why the ban was laid, then how it ends. A play's ban (`play_act`) says nothing of a warn bar, even where the duel cannot be read, and an Act that was not read gives no reason. */
 function banDetail(act: Act | undefined, ctx: WordsContext): string {
   const ends = 'The ban ends by itself; you can appeal it to the Boss.';
   const duel = duelOf(act);
-  if (duel === null) return act?.payload.play_act !== undefined || act?.payload.duel !== undefined ? ends : `The warn bar filled. ${ends}`;
+  if (duel === null) return act === undefined || act.payload.play_act !== undefined || act.payload.duel !== undefined ? ends : `The warn bar filled. ${ends}`;
   const other = ctx.names?.get(duel.other) ?? 'the other character';
   const card = cardName(duel.card, ctx) ?? 'a card';
   return duel.own === duel.theirs ? `It tied with ${other} in ${card}, which bans both. ${ends}` : `It settled lower than ${other} in ${card}. ${ends}`;
