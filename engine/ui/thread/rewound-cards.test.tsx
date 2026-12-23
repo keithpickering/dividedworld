@@ -225,18 +225,15 @@ describe('the other cards of a picture', () => {
     expect(boxes(post, 'clock')).toHaveLength(1);
   });
 
-  test('a card cut since is drawn as it stood, and its Lens row says when it ended', async () => {
-    const w = await world(['chips'], ['mask']);
-    const cutAt = (await w.fake.act(w.later.mask!))!.createdAt;
-    await open(w, w.boss, (doc) => ({ ...doc, plays: doc.plays.map((a) => (a.id === w.later.mask ? { ...a, payload: { ...a.payload, cut: { play: w.old.chips!, card: 'chips' } } } : a)) }));
+  test('a card cut since is drawn as it stood, and its Lens row says it ended when the cutting card was played', async () => {
+    /* The cutting play names what it ended; the cut card's own time is far off, so the cut is what ended it. */
+    const w = await world(['chips'], ['mask'], 24 * 60);
+    await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.map((a) => (a.id === w.later.mask ? { ...a, payload: { ...a.payload, cut: { play: w.old.chips!, card: 'chips' } } } : a)) }));
     const post = await post1();
     await waitFor(() => expect(moments(post, 'chips')).toEqual(['then']));
     await userEvent.click(within(post).getByRole('button', { name: /^Chips, /u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    const ends = (await w.fake.act(w.old.chips!))!.payload.ends as string;
-    /* Its own time ran out before the cut, so the earlier of the two is the one said. */
-    expect(Date.parse(ends)).toBeLessThan(Date.parse(cutAt));
-    const when = new Date(ends).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const when = new Date((await w.fake.act(w.later.mask!))!.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     expect(await within(lens).findByText(`Ended ${when}. The rewind is showing it as it was.`)).toBeInTheDocument();
   });
 
