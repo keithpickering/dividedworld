@@ -1552,3 +1552,88 @@ describe('the caster\'s own answer, after a plain read already drew the play', (
     expect(landings.state(POST).run?.play).toBe(a.id);
   });
 });
+
+describe('a rewind with a picture, in the store', () => {
+  const at = (h: number) => `2026-11-14T${String(h).padStart(2, '0')}:00:00.000Z`;
+  const NOW = Date.parse(at(12));
+  const mud = (h: number, payload: Partial<Act['payload']> = {}) => card({ createdAt: at(h), payload: { card: 'mud', ...payload } });
+  const rewindPlay = () => card({ createdAt: at(11), payload: { card: 'time-machine', ends: '2026-11-17T11:00:00.000Z' } });
+  const viewOf = (play: Act, layers: readonly Act[] | null, over: Partial<Rewind> = {}): Rewind => {
+    const version: Act = { ...card({ kind: 'post' }), id: POST, currentPayload: { body: 'old words' } };
+    return {
+      play: play.id, post: POST, at: at(9), version, standIn: null,
+      picture: layers === null ? null : { version, above: [], recorded: true, at: at(9), layers: layers.map((a) => ({ act: a, state: null })) },
+      ...over,
+    };
+  };
+  const got = (plays: ReturnType<typeof createPlays>) => rewoundOf(plays.get(POST), NOW, new Set(), new Set())!;
+  const ids = (list: Iterable<{ id: string } | string>) => [...list].map((p) => (typeof p === 'string' ? p : p.id)).sort();
+
+  test('shows the picture, the rewind and what came after it; hides what was played between; a play over by the point is only unseen', () => {
+    const plays = createPlays();
+    const over = mud(7, { ends: at(8) });
+    const pictured = mud(8);
+    const between = mud(10);
+    const r = rewindPlay();
+    const after = mud(12);
+    plays.add([over, pictured, between, r, after]);
+    plays.setRewinds([viewOf(r, [pictured])]);
+    const rewound = got(plays);
+    expect(ids(rewound.shown)).toEqual(ids([pictured, r, after]));
+    expect(ids(rewound.past)).toEqual([pictured.id]);
+    expect(ids(rewound.hidden)).toEqual([between.id]);
+    expect(ids(rewound.unseen)).toEqual(ids([over, between]));
+  });
+
+  test('keeps a face-down card set at or before the point, which no picture holds', () => {
+    const plays = createPlays();
+    const back = card({ kind: 'set', createdAt: at(8), payload: {} });
+    const r = rewindPlay();
+    plays.add([back, r]);
+    plays.setRewinds([viewOf(r, [])]);
+    expect(ids(got(plays).shown)).toEqual(ids([back, r]));
+    expect(got(plays).past.size).toBe(0);
+  });
+
+  test('puts a picture’s card the page never held in the store, with no place in the billing and no count of its own', () => {
+    const plays = createPlays();
+    const worn = mud(8, { ends: at(9) });
+    const r = rewindPlay();
+    plays.add([r]);
+    plays.setCounts([{ post: POST, card: 'mud', all: 3, took: 3 }]);
+    plays.setRewinds([viewOf(r, [worn])]);
+    expect(ids(plays.get(POST).plays)).toEqual(ids([r, worn]));
+    expect(ids(plays.get(POST).billed)).toEqual([r.id]);
+    expect(plays.get(POST).counts.get('mud')).toEqual({ all: 3, took: 3 });
+    expect(ids(got(plays).past)).toEqual([worn.id]);
+  });
+
+  test('takes a picture read again, so a card an admin has ended since leaves it, and the end heard live leaves it at once', () => {
+    const plays = createPlays();
+    const one = mud(7);
+    const two = mud(8);
+    const r = rewindPlay();
+    plays.add([one, two, r]);
+    plays.setRewinds([viewOf(r, [one, two])]);
+    expect(plays.setRewinds([viewOf(r, [one])])).toBe(true);
+    expect(ids(got(plays).past)).toEqual([one.id]);
+    expect(plays.setRewinds([viewOf(r, [one], { standIn: 'stand' })])).toBe(true);
+    plays.add([card({ kind: 'card_end', targetActId: one.id, payload: {} })]);
+    expect(got(plays).past.size).toBe(0);
+    expect(ids(got(plays).shown)).toEqual([r.id]);
+  });
+
+  test('a view with no picture is as before', () => {
+    const plays = createPlays();
+    const before = mud(8);
+    const between = mud(10);
+    const r = rewindPlay();
+    plays.add([before, between, r]);
+    plays.setRewinds([viewOf(r, null)]);
+    expect(ids(got(plays).shown)).toEqual(ids([before, r]));
+    expect(ids(got(plays).hidden)).toEqual([between.id]);
+    expect(ids(got(plays).unseen)).toEqual([between.id]);
+    expect(got(plays).past.size).toBe(0);
+    expect(got(plays).picture).toBeNull();
+  });
+});
