@@ -209,6 +209,29 @@ describe('the store: marks of one pile', () => {
     expect(store.showing()).toBe('smoke');
   });
 
+  test('one that went with its effect is due again when the effect is up again at the same rank, as an opened cover is', () => {
+    const store = made();
+    mark(store, 'cover', at(-1));
+    wait(CUE_DELAY_MS);
+    store.setPlace('cover', over());
+    expect(store.showing()).toBeNull();
+    store.setPlace('cover', at(-1));
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('cover');
+  });
+
+  test('one that only moved in its pile while it was up, and whose effect finished once it was out of view, still has its turn', () => {
+    const store = made();
+    mark(store, 'smoke', at(0));
+    wait(CUE_DELAY_MS);
+    store.setPlace('smoke', at(1));
+    store.setInView('smoke', false);
+    store.setPlace('smoke', over());
+    store.setInView('smoke', true);
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('smoke');
+  });
+
   test.each(['told of its new place', 'offered again'])('an effect up again and finished before its tip shows waits behind the live ones, as any does: the mark is %s', (how) => {
     const store = made();
     mark(store, 'smoke', at(0));
