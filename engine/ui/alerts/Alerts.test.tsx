@@ -569,6 +569,21 @@ describe('Older, for the lines that name more than the rows do (0423, section 9)
   });
 });
 
+describe('a duel\'s ban on an older page', () => {
+  test('names the other side of the duel, which no row names', async () => {
+    const w = world({ mark: null });
+    const real = await w.fake.alertsPage(null);
+    vi.spyOn(w.fake, 'alertsPage').mockResolvedValueOnce({ ...real, alerts: [...real.alerts, ...Array.from({ length: ALERTS_PAGE - real.alerts.length }, (_, i) => filler(i + 1, w.pipe))] });
+    const ban = { id: 'ban-d', character: null, kind: 'ban', thread: w.thread, targetActId: null, seq: null, createdAt: iso(T0 - 100 * MIN), payload: { character: w.pipe, until: iso(T0), play_act: 'p', duel: { card: 'face-off', caster: w.pipe, target: 'c-birch', caster_amount: 1, target_amount: 2 } }, currentPayload: {}, editedAt: null, shownEditedAt: null };
+    vi.spyOn(w.fake, 'alerts').mockResolvedValueOnce([{ kind: 'ruling', sub: 'ban', act: 'ban-d', character: w.pipe, at: iso(T0 - 101 * MIN), thread: w.thread, name: 'Pipewrench', title: null, count: null }]);
+    vi.spyOn(w.fake, 'actsById').mockImplementation(async (ids) => [ban].filter((a) => ids.includes(a.id)) as never);
+    vi.spyOn(w.fake, 'characters').mockImplementation(async (ids) => [{ id: 'c-birch', name: 'Birch' }].filter((c) => ids.includes(c.id)) as never);
+    await show(w);
+    await userEvent.click(await screen.findByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(rows().map((r) => r.textContent).join(' ')).toContain('It settled lower than Birch'));
+  });
+});
+
 describe('a page that cannot read everything', () => {
   test('without the player\'s characters there are no filters, and the rows are all there', async () => {
     const w = world();
