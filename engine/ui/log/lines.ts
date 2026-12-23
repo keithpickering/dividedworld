@@ -195,17 +195,14 @@ const aCard = (instance: Instance, key: unknown): string => {
 export function actLink(act: Act | undefined, data: Pick<LogData, 'acts' | 'names' | 'mine'> & Partial<Pick<LogData, 'titles'>>, words: Words, own?: string): Segment | null {
   if (!act) return null;
   if (act.kind === 'card') {
-    const place = placeOf(act, data);
-    if (place !== null) {
-      const card = cardNameOf(words.instance, String(act.payload.card)) ?? 'card';
-      return `${data.mine.some((c) => c.id === act.character) ? 'your' : 'a'} ${card} on ${place}`;
-    }
-    const post = act.targetActId ? data.acts.get(act.targetActId) : undefined;
-    const card = cardNameOf(words.instance, String(act.payload.card)) ?? 'card';
-    const target = post && post.seq !== null ? postWords(post, data, own) : 'a post';
     const mine = data.mine.some((c) => c.id === act.character);
+    const card = mine ? `your ${cardNameOf(words.instance, String(act.payload.card)) ?? 'card'}` : aCard(words.instance, act.payload.card);
+    const place = placeOf(act, data);
+    if (place !== null) return `${card} on ${place}`;
+    const post = act.targetActId ? data.acts.get(act.targetActId) : undefined;
+    const target = post && post.seq !== null ? postWords(post, data, own) : 'a post';
     const href = post && post.seq !== null ? threadHref(post.thread, pageOf(post.seq, words.postsPerPage), post.seq) : null;
-    const text = `${mine ? 'your' : 'a'} ${card} on ${target}`;
+    const text = `${card} on ${target}`;
     return href ? { text, href } : text;
   }
   if (act.seq === null) return null;

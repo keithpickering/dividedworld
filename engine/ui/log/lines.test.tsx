@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import type { Act, Log, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
-import { actsFollowed, actsNamed, endingSentence, lockoutEnd, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
+import { actsFollowed, actsNamed, endingSentence, lockoutEnd, actLink, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
 import { around, mergeLogs } from './useLog.ts';
 import type { KayfaApi } from '../data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
@@ -2703,6 +2703,20 @@ describe('the article before a card\'s name', () => {
       expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck').startsWith(`${head} on `)).toBe(true);
     });
   }
+  test('a link to a card play suits its name, on a post and beyond one, and is "your" for the reader\'s own', () => {
+    const read = data({ mine, acts: new Map(posts.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) });
+    const linked = (character: string, card: string, payload: object = {}) => {
+      const link = actLink(act('k5', 'card', character, { targetActId: 'post4', payload: { card, ...payload } }), read, w);
+      return typeof link === 'string' ? link : link!.text;
+    };
+    const beyond = { reach: 'character', character: 's' };
+    expect(linked('s', 'autocorrect')).toBe("an Autocorrect on Spritey's post #4");
+    expect(linked('s', 'autocorrect', beyond)).toBe('an Autocorrect on Spritey');
+    expect(linked('s', 'whoops')).toBe("a Whoops! on Spritey's post #4");
+    expect(linked('s', 'nosuchcard')).toBe("a card on Spritey's post #4");
+    expect(linked('p', 'autocorrect')).toBe("your Autocorrect on Spritey's post #4");
+    expect(linked('p', 'nosuchcard', beyond)).toBe('your card on Spritey');
+  });
   test('copies renamed into a card this page cannot name are "another card" or "other cards", with no article before them', () => {
     const out = { card: 'nosuchcard', kind: 'renamedOut' as const, act: null, price: 0, at };
     const said = (cards: Log['cards']) => logRows(data({ log: { ...empty, cards } }), w, 600, null)[0]!.details.join('');
