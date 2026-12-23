@@ -1205,6 +1205,30 @@ describe('a field grows as its drawing goes on', () => {
     expect(put, 'the last step').toBeLessThan(area);
   });
 
+  test('the patches of what was added that lie side by side in a row are drawn as one, whichever way the line goes', () => {
+    fakeCanvases();
+    const left = [draw('a', group([[18, 0], [-18, 0], [-18, 12], [18, 12]], {}, 'fat'))];
+    const on = layout(), screen = canvasOf();
+    const ctx = screen.getContext('2d') as CanvasRenderingContext2D;
+    const made = watchCanvases();
+    let was = Wall.of(left, on, [], null, new Map([['a', 0.1]]));
+    paintWall(ctx, BOX, 1, was);
+    const puts = made.map((c) => {
+      const g = c.getContext('2d') as unknown as { putImageData: (i: ImageData, x: number, y: number) => void };
+      const real = g.putImageData.bind(g);
+      const blocks: { x: number; y: number; w: number }[] = [];
+      g.putImageData = (img, x, y) => { blocks.push({ x, y, w: img.width }); real(img, x, y); };
+      return blocks;
+    });
+    /* Two steps laid before one paint, the second to the left of the first. */
+    for (const share of [0.2, 0.3]) was = Wall.of(left, on, [], was, new Map([['a', share]]));
+    paintWall(ctx, BOX, 1, was);
+    const all = puts.flat();
+    expect(all.length).toBeGreaterThan(0);
+    expect(Math.max(...all.map((b) => b.w))).toBeLessThan(was.groups[0]!.gw * was.groups[0]!.rs);
+    expect(puts.flatMap((blocks) => blocks.filter((b) => blocks.some((o) => o.y === b.y && o.x + o.w === b.x)))).toEqual([]);
+  });
+
   test('a press part way has the group laid again, and it ends as the wall built whole with that press', () => {
     const on = layout();
     const half = Wall.of(ACTS, on, [], null, shares(1, 0.3));

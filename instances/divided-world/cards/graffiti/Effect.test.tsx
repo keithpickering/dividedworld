@@ -1573,6 +1573,39 @@ describe('a drawing that arrives', () => {
     expect(inkAt(lastWall(), 0.5, 0.2)).toBe(true);
   });
 
+  test('a landing that ends with no opened puts up what it held off the wall, and sprays none of it', () => {
+    const w = stage();
+    w.change({ landing: 'covered', acts: [...BASE, other('b', 0.6)] });
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(false);
+    w.change({ landing: null });
+    expect(inkAt(lastWall(), 0.5, 0.6)).toBe(true);
+    expect(w.seen(ONE)).toEqual([]);
+  });
+
+  test('under reduced motion a drawing held off the wall by its landing is painted when that opens, with no change of the Acts', () => {
+    reduced = true;
+    const w = stage({ landing: 'covered' });
+    expect(inkAt(lastWall(), 0.5, 0.2)).toBe(false);
+    w.change({ landing: 'opened' });
+    expect(inkAt(lastWall(), 0.5, 0.2)).toBe(true);
+  });
+
+  test('whose drawing is the reader\'s own follows the characters they act as now', () => {
+    const w = stage();
+    player.value = { session: { signedIn: true, account: 'acct-1' }, hudCharacter: { id: 'c9' }, actingCharacters: [{ id: 'c9' }] };
+    w.change({ acts: [...BASE, { ...other('b', 0.4), character: 'c9' }] });
+    expect(w.seen(ONE)).toEqual([]);
+    w.change({ acts: [...BASE, { ...other('b', 0.4), character: 'c9' }, { ...other('d', 0.6), character: 'c1' }] });
+    expect(w.seen(ONE)).toEqual(['d']);
+  });
+
+  test('the can is in the band in front of the wall', () => {
+    const w = stage();
+    w.change({ acts: [...BASE, other('b', 0.4)] });
+    frames(3);
+    expect(document.querySelector('[data-kb-spray-can]')?.closest('[data-kb-band]')?.getAttribute('data-kb-band')).toBe('air');
+  });
+
   test('a press on the wall while a drawing goes on over it is kept to the end, and the paint that comes after is on top', () => {
     const w = stage();
     /* The arriving drawing crosses the middle of the body where the press is not: the press takes from the older stripe alone. */
