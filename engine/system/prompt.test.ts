@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { personaPrompt } from './prompt.ts';
+import { ANNOUNCING_MOST, announcingText, personaPrompt } from './prompt.ts';
 import { POSTING_OFFICES } from './pool.ts';
 
 const offices = {
@@ -28,4 +28,10 @@ test('each posting office takes its own premise and rules', () => {
     assert.ok(text.includes(offices[o].premise) && text.includes(offices[o].answerRules), o);
     for (const other of POSTING_OFFICES.filter((p) => p !== o)) assert.ok(!text.includes(offices[other].premise) && !text.includes(offices[other].answerRules), `${o} holds ${other}'s`);
   }
+});
+
+test('an announcing voice is trimmed into the engine\'s frame, and its most is 1,000 characters', () => {
+  assert.equal(ANNOUNCING_MOST, 1000);
+  assert.deepEqual(announcingText({ announcing: ' \n Shout it. \t' }), announcingText({ announcing: 'Shout it.' }));
+  assert.ok(announcingText({ announcing: 'Shout it.' })[0]!.startsWith('Announcing your own acts. Shout it. This is only for words about'));
 });

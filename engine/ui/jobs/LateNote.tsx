@@ -1,7 +1,7 @@
 /**
  * The plain glass note a waiting state adds under its own words once the job it waits on has stopped (design, section 4). The glass speaking
- * out of character and truthfully: it names the job's last good run in the viewer's own short time, says nothing is lost, and says admins can
- * see it. It shows nothing while the job runs and nothing while the health is not known, so a read that failed is never a reason to say a job
+ * out of character and truthfully: it names the job's last good run in the viewer's own short time, and says nothing
+ * is lost. It shows nothing while the job runs and nothing while the health is not known, so a read that failed is never a reason to say a job
  * stopped (`useJobLate`). It carries the class of `ConcealingNote`'s strip, so every waiting note looks as one.
  */
 import type { JobName } from '../../rules/jobs.ts';
@@ -17,7 +17,7 @@ export interface LateWhen {
   readonly missed: string;
 }
 
-export const LATE_TAIL = 'Nothing is lost, and it catches up as soon as the job runs again. The admins can see this.';
+export const LATE_TAIL = 'Nothing is lost, and it catches up as soon as the job runs again.';
 
 export function LateNote({ job, lead, tail = LATE_TAIL, className }: {
   readonly job: JobName;

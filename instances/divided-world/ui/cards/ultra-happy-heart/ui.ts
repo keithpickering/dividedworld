@@ -12,6 +12,6 @@ export const ui: CardUi = {
   summary: "Ends a banned character's ban at once.",
   status: 'Ended a ban',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
-  effect: () => "Ends a character's ban at once. It still counts toward the length of their next ban this season.",
+  effect: () => "Ends a character's ban at once. A ban from a full warn bar still counts toward the length of their next ban this season.",
   landsOn: 'A banned character, from any of its posts',
 };

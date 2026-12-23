@@ -30,6 +30,7 @@ import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
 import { useModalLayer } from '../modal.tsx';
 import type { GlassSurface } from '../types.ts';
+import { onHudInset } from '../frame/hud-inset.ts';
 import { hudTopOf, placePopover } from './place.ts';
 import { CloseCross, DialogBar, FRAME, FRAME_SCROLL, FRAME_SCROLLS, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
@@ -200,10 +201,13 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
     /* Its own content changing size (a refusal shown, a count changed) can move it to the other side or past the HUD. */
     const grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
     grown?.observe(el);
+    /* The HUD can grow or shrink by itself (a settlement becomes late, frame/Hud.tsx), which moves the foot this stands on. */
+    const unwatchHud = onHudInset(soon);
     return () => {
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', onScroll, true);
       grown?.disconnect();
+      unwatchHud();
       if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [anchor, box, sheetBelow, present]);

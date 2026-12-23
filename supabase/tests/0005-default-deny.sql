@@ -25,7 +25,7 @@ declare
                            'reading', 'my_reactions', 'thread_view_counts',
                            'pip_styles', 'account_preferences', 'character_profiles',
                            'class_reveals', 'turns_announced',
-                           'my_characters', 'my_wallet', 'my_ledger', 'my_ledger_shares', 'my_crowd_paid', 'my_scored_as', 'my_wallet_events', 'my_card_ledger', 'my_posts_played_on', 'my_posts_written_on', 'my_draws', 'my_walls_drawn_on', 'screen_settings', 'thread_list', 'character_post_counts', 'season_size', 'board_counts', 'current_standings', 'current_season',
+                           'my_characters', 'my_wallet', 'my_ledger', 'my_ledger_shares', 'my_crowd_paid', 'my_scored_as', 'my_wallet_events', 'my_card_ledger', 'my_posts_played_on', 'my_effects_saved', 'my_posts_written_on', 'my_draws', 'my_walls_drawn_on', 'screen_settings', 'thread_list', 'character_post_counts', 'season_size', 'board_counts', 'current_standings', 'current_season',
                            'staff_now', 'staff_office_now', 'staff_profile_now', 'boards_now', 'moves_log', 'bars_now', 'face_down', 'gift_box', 'my_face_down', 'my_caught', 'my_cards_ended', 'my_gives', 'my_veiled_posts', 'play_reach', 'play_moments', 'play_moment_layers', 'spin_moments', 'spin_moment_layers',
                            -- A rewind's picture and the states copied at edits (0510): ids, saved states and times a signed-in player already reads, written by triggers alone.
                            'edit_states', 'rewind_pictures', 'rewind_layers',
@@ -187,6 +187,8 @@ declare
                            'staff_stickies(uuid)', 'board_page_ids(uuid,integer,integer)',
                            -- The title of a moved thread and the board it left, for a move's sentence (0327): public facts.
                            'move_thread_names(jsonb)',
+                           -- Which card or pack a machine move is about, with its price at the landing (0523): public facts; a slot asked for by its own id is answered to an admin alone, in the function.
+                           'move_slots(jsonb)',
                            -- Conduct (0340). The player's doors: the code accepted, a report to admins and the caller's own bar and log. The admin's: deciding and reading a version's words,
                            -- each refused to anyone who is not an admin. And the two functions acts_public calls as its reader: whether a version is hidden, a public fact
                            -- of its id as acts_public's `hidden` is, what the layer of a quoting post's body comes to, and what a payload shows.

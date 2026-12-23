@@ -2853,6 +2853,77 @@ describe('a duel in the log', () => {
     }
   });
 
+  /* The match's window opens at STARTS and closes Nov 2 · 10:00. `lastSettled` is the newest settled window's end. */
+  const CLOSES = '2026-11-02T10:00:00.000Z';
+  const LATER = '2026-11-03T10:00:00.000Z';
+  const NEVER = 'The match was never settled, so nobody was banned for it.';
+  const PRESENT = 'Whichever earns less Aura in that window is banned.';
+  const settledBy = (lastSettled: string | null | undefined, over: { log?: Partial<Log>; mine?: LogData['mine']; act?: Act; words?: Words } = {}) => said(logRows(data({
+    log: { ...empty, cards: [{ card: 'face-off', kind: 'played', act: 'k1', price: 0, at: STARTS }], ...over.log }, mine: over.mine ?? [mine[0]!], acts: new Map([['k1', over.act ?? play()]]), names: new Map([['b', 'Birch']]),
+    ...(lastSettled === undefined ? {} : { lastSettled }),
+  }), over.words ?? coming, 600, null).find((r) => r.kind === 'played')!);
+
+  test('a match whose settlement is only late keeps the card\'s words, however long past its close', () => {
+    const late: Words = { ...coming, now: Date.parse('2026-12-01T00:00:00.000Z') };
+    /* Nothing settled that this page knows of; the window before the match; a window cut short inside it. */
+    for (const last of [undefined, null, STARTS, '2026-11-02T09:59:59.999Z']) {
+      const text = settledBy(last, { words: late });
+      expect(text, String(last)).toContain(PRESENT);
+      expect(text, String(last)).not.toContain('never settled');
+    }
+  });
+
+  test('a match whose own window was the last one settled keeps the card\'s words: its row may be newer than this page', () => {
+    expect(settledBy(CLOSES)).toContain(PRESENT);
+    expect(settledBy('2026-11-02T10:00:00+00:00')).not.toContain('never settled');
+  });
+
+  test('a match no settlement decided says so once a later window is settled, in place of what the card said would happen', () => {
+    const text = settledBy(LATER);
+    expect(text).toContain(NEVER);
+    expect(text).not.toContain(PRESENT);
+  });
+
+  test('a later window among the log\'s own settlements is enough, where the page knows no newer one', () => {
+    const settlements = [{ id: 9, startsAt: CLOSES, endsAt: LATER, lines: [], shares: [] }] as unknown as Log['settlements'];
+    for (const last of [undefined, null, STARTS]) expect(settledBy(last, { log: { settlements } })).toContain(NEVER);
+  });
+
+  test('a decided match never says it was not settled', () => {
+    const text = settledBy(LATER, { log: { duels: [side()] } });
+    expect(text).toContain(PRESENT);
+    expect(text).not.toContain('never settled');
+  });
+
+  test('a match an admin ended says that, and not that it was never settled', () => {
+    const text = settledBy(LATER, { log: { ended: stopped('2026-11-01T12:00:00.000Z') } });
+    expect(text).toContain(ADMIN);
+    expect(text).not.toContain('never settled');
+  });
+
+  test('an end an admin made after the window closed, before its late settlement, leaves it never settled', () => {
+    expect(settledBy(LATER, { log: { ended: stopped('2026-11-02T11:00:00.000Z') } })).toContain(NEVER);
+  });
+
+  test('a match whose character is no longer the player\'s keeps the card\'s words: its result is told to whoever holds the character', () => {
+    const other = { ...mine[0]!, id: 'z', name: 'Zed' };
+    expect(settledBy(LATER, { mine: [other] })).toContain(PRESENT);
+  });
+
+  test('a play that is no duel, or a duel whose play says no close, never says it was not settled', () => {
+    expect(settledBy(LATER, { act: play({ card: testInstance.cards[0]!.key }) })).not.toContain('never settled');
+    expect(settledBy(LATER, { act: play({ ends: undefined }) })).toContain(PRESENT);
+  });
+
+  test('and for the one it was played on, a match no settlement decided', () => {
+    const log = { ...empty, playsOnMine: [{ play: 'k1', post: 'post4', at: STARTS, reach: 'character' as const, targetName: 'Birch', targetCharacter: 'b' }] };
+    const birch = { ...mine[1]!, id: 'b', name: 'Birch' };
+    const on = (lastSettled: string) => said(logRows(data({ log, mine: [birch], acts: new Map([['k1', play()]]), names: new Map([['p', 'Pipewrench']]), lastSettled }), coming, 600, null).find((r) => r.kind === 'onMine')!);
+    expect(on(CLOSES)).toContain(PRESENT);
+    expect(on(LATER)).toContain(NEVER);
+    expect(on(LATER)).not.toContain(PRESENT);
+  });
+
   test('a timed card that is no duel keeps its words when an admin ends it early: there was no match', () => {
     const key = testInstance.cards[0]!.key;
     const other: Words = { ...coming, ui: { ...coming.ui, cards: [{ ...coming.ui.cards[0]!, key, logPlay: () => 'It lasts a day.' }] } };

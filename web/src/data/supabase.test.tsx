@@ -2423,11 +2423,8 @@ describe('the log', () => {
           ? rows([{ id: PACK, pack: 'starter', bought_at: '2026-10-29T16:00:00+00:00' }])
           : rows([{ id: PACK, pack: 'booster', price: 450, repriced: true, contents: ['dud', 'whoops'], bought_at: '2026-10-29T17:00:00+00:00', opened_at: '2026-10-29T17:00:00+00:00', source: 'bought' }, { id: B, pack: 'starter', price: 0, repriced: false, contents: null, bought_at: '2026-10-29T16:00:00+00:00', opened_at: null, source: 'welcome' }]);
       }
-      if (name === 'my_posts_played_on') {
-        return r.url.searchParams.get('select') === 'play,post,saved_at'
-          ? rows([{ play: C, post: A, saved_at: '2026-10-29T23:00:00+00:00' }])
-          : rows([{ play: C, post: A, at: '2026-10-29T21:16:00+00:00', reach: 'post', target_name: null, target_character: B }]);
-      }
+      if (name === 'my_posts_played_on') return rows([{ play: C, post: A, at: '2026-10-29T21:16:00+00:00', reach: 'post', target_name: null, target_character: B }]);
+      if (name === 'my_effects_saved') return rows([{ play: C, post: A, saved_at: '2026-10-29T23:00:00+00:00' }]);
       if (name === 'my_posts_written_on') {
         return rows([{ play: C, post: A, version: A, failed: false, opening: true, over: false, at: '2026-10-29T22:30:00+00:00' }, { play: C, post: A, version: SET, failed: true, opening: false, over: false, at: '2026-10-29T22:20:00+00:00' }]);
       }
@@ -2522,10 +2519,11 @@ describe('the log', () => {
     expect([duels?.url.searchParams.get('order'), duels?.url.searchParams.get('limit'), duels?.url.searchParams.get('select')]).toEqual(['ends_at.desc,settlement.asc,character.asc,play.asc', '200', 'settlement,starts_at,ends_at,play,card,character,against,against_name,amount,against_amount,ban,ban_until,against_ban_until']);
     const [bans] = h.to('my_bans');
     expect(bans?.url.searchParams.get('select')).toBe('ban,character,at,days,until,infraction,rule,thread,ruling,own_until,lifted_at,lifted_card,play,card,against,against_name,own_amount,against_amount');
-    const [plays, saves] = h.to('my_posts_played_on');
+    const [plays] = h.to('my_posts_played_on');
+    const [saves] = h.to('my_effects_saved');
     expect(plays?.url.searchParams.get('order')).toBe('at.desc');
     expect(saves?.url.searchParams.get('order')).toBe('saved_at.desc');
-    expect(saves?.url.searchParams.get('saved_at')).toBe('not.is.null');
+    expect([saves?.url.searchParams.get('select'), saves?.url.searchParams.get('saved_at'), saves?.url.searchParams.get('limit')]).toEqual(['play,post,saved_at', null, '200']);
     const [written] = h.to('my_posts_written_on');
     expect([written?.url.searchParams.get('order'), written?.url.searchParams.get('limit')]).toEqual(['at.desc,play.asc,version.asc', '200']);
     /* The surface's two views (0317): newest first by when each landed, then in a fixed order, a page long. */
@@ -2555,9 +2553,10 @@ describe('the log', () => {
     expect(h.to('my_wallet_events')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
     expect(h.to('my_card_ledger')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
     expect(h.to('my_packs')[0]?.url.searchParams.get('bought_at')).toBe(`lte.${before}`);
-    const [plays, saves] = h.to('my_posts_played_on');
+    const [plays] = h.to('my_posts_played_on');
+    const [saves] = h.to('my_effects_saved');
     expect(plays?.url.searchParams.get('at')).toBe(`lte.${before}`);
-    expect(saves?.url.searchParams.getAll('saved_at')).toEqual(['not.is.null', `lte.${before}`]);
+    expect(saves?.url.searchParams.getAll('saved_at')).toEqual([`lte.${before}`]);
     expect(h.to('my_face_down')[0]?.url.searchParams.getAll('ended_at')).toEqual(['not.is.null', `lte.${before}`]);
     expect(h.to('my_posts_written_on')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
     for (const name of ['my_draws', 'my_walls_drawn_on']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
@@ -2599,6 +2598,8 @@ describe('the log', () => {
     for (const name of ['my_wallet_events', 'my_card_ledger', 'my_posts_played_on']) {
       expect(h.to(name).some((q) => [...q.url.searchParams.values()].includes(`eq.${S1}`))).toBe(true);
     }
+    /* The saves at the one instant come in a fixed order, so one page of them follows the last with none twice or missed. */
+    expect(h.to('my_effects_saved').filter((q) => q.url.searchParams.get('saved_at') === `eq.${S1}`).map((q) => q.url.searchParams.get('order'))).toEqual(['play.asc']);
   });
 
   it('reads an instant whole however many rows it holds, a page of rows at a time, to an end past the last row', async () => {

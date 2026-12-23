@@ -34,7 +34,7 @@ describe('Divided World\'s cards in the owner\'s words', () => {
     const keys = COPY.map((c) => c.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect([...keys].sort()).toEqual(instance.cards.map((c) => c.key).sort());
-    expect(instance.cards).toHaveLength(57);
+    expect(instance.cards).toHaveLength(58);
   });
 
   test('every card\'s rows are the copy\'s, value for value', () => {
@@ -612,6 +612,24 @@ const COPY: readonly Entry[] = [
     "tagline": "Reply right under a post."
   },
   {
+    "key": "loser-leaves-town",
+    "name": "Loser Leaves Town",
+    "rows": {
+      "rarity": "Legendary",
+      "alignment": "Salty",
+      "type": "Move",
+      "landsOn": "A character, from any of its posts",
+      "lasts": "One settlement window",
+      "max": "1 at a time per character",
+      "faceDown": "Can set",
+      "extra": "None"
+    },
+    "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post's character at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
+    "effect": "Matches your character with another, from the next settlement to the one after. Whichever earns less Aura in that window is banned for 3 days, and a tie bans both. The ban doesn't touch the warn bar or make a later ban longer, and it can be appealed. After a match, a character can't be in another for 7 days.",
+    "summary": "Two characters face each other for one settlement window. Whichever earns less Aura is banned for 3 days.",
+    "tagline": "One of you is leaving."
+  },
+  {
     "key": "main-event",
     "name": "Main Event",
     "rows": {
@@ -985,7 +1003,7 @@ const COPY: readonly Entry[] = [
       "extra": "None"
     },
     "faceDownNote": null,
-    "effect": "Shows the post as it was at an earlier moment you pick: its words, and every card on it as it looked then. Nothing you clean is saved. While this card is active, no card rare or lower can be played on it.",
+    "effect": "Shows the post as it was at an earlier point you pick. While this card is active, no card rare or lower can be played on it.",
     "summary": "For 3 days, shows a post as it was at a chosen point. No card rare or lower can be played on it.",
     "tagline": "Go back to better days."
   },
@@ -1039,7 +1057,7 @@ const COPY: readonly Entry[] = [
       "extra": "None"
     },
     "faceDownNote": null,
-    "effect": "Ends a character's ban at once. It still counts toward the length of their next ban this season.",
+    "effect": "Ends a character's ban at once. A ban from a full warn bar still counts toward the length of their next ban this season.",
     "summary": "Ends a banned character's ban at once.",
     "tagline": "End a ban on the spot."
   },
