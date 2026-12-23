@@ -33,7 +33,7 @@
  "hitAt": 2.333,
  "after": {
   "counts": [],
-  "line": "Reaction totals are hidden on this post until Dec 26, 9:51 AM.",
+  "line": "Reaction totals are hidden on this post until Dec 26, 10:42 AM.",
   "mark": true
  },
  "id": "12-blind-study",
@@ -41,8 +41,8 @@
  "frames": 432,
  "fps": 60,
  "length": 7.2,
- "peak": 0.6694,
- "wall": 114.1,
+ "peak": 0.6726,
+ "wall": 145.3,
  "stills": [
   {
    "n": 1,
@@ -96,7 +96,7 @@
    "t": 4
   },
   {
-   "label": "totals-withheld: the row says they are hidden (\"Reaction totals are hidden on this post until Dec 26, 9:51 AM.\"), and the post wears the card's mark",
+   "label": "totals-withheld: the row says they are hidden (\"Reaction totals are hidden on this post until Dec 26, 10:42 AM.\"), and the post wears the card's mark",
    "ok": true,
    "t": 4
   },
