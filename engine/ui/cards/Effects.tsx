@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, duelCards, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, PAST_SLOT, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
@@ -843,7 +843,7 @@ function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: read
   if (kept && kept.rules === rules && kept.ui === ui) return kept;
   /* What is drawn does not depend on names, so the parts are made with none. */
   const parts = momentParts(moment, rules, ui, () => '');
-  const store = createPlays(duelCards({ cards: rules }));
+  const store = createPlays();
   /* The moment's own play on a character is in the store too (it is `above`, not drawn among the post's layers), so the moment's landing host finds it to throw. */
   store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id) || a.id === parts.above?.id));
   store.setStates(parts.states);

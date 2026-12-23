@@ -2853,6 +2853,15 @@ describe('a duel in the log', () => {
     }
   });
 
+  test('a timed card that is no duel keeps its words when an admin ends it early: there was no match', () => {
+    const key = testInstance.cards[0]!.key;
+    const other: Words = { ...coming, ui: { ...coming.ui, cards: [{ ...coming.ui.cards[0]!, key, logPlay: () => 'It lasts a day.' }] } };
+    const log = { ...empty, cards: [{ card: key, kind: 'played' as const, act: 'k1', price: 0, at: STARTS }], ended: [{ ...stopped('2026-11-01T12:00:00.000Z')[0]!, card: key }] };
+    const got = logRows(data({ log, mine: [mine[0]!], acts: new Map([['k1', play({ card: key })]]), names: new Map([['b', 'Birch']]) }), other, 600, null);
+    expect(said(got.find((r) => r.kind === 'played')!)).toContain('It lasts a day.');
+    expect(got.map(said).join(' ')).not.toContain('ended the match');
+  });
+
   test('and for the one it was played on', () => {
     const log = { ...empty, playsOnMine: [{ play: 'k1', post: 'post4', at: STARTS, reach: 'character' as const, targetName: 'Birch', targetCharacter: 'q' }], ended: [{ ...stopped('2026-11-01T12:00:00.000Z')[0]!, side: 'onMine' as const }] };
     const on = logRows(data({ log, mine: [mine[1]!], acts: new Map([['k1', play({ character: 'q' })]]), names: new Map([['p', 'Pipewrench']]) }), coming, 600, null).find((r) => r.kind === 'onMine')!;

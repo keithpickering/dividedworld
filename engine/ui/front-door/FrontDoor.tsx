@@ -41,7 +41,7 @@ import type { CueMemory } from '../cards/cues.ts';
 import { LensProvider, useLensStore } from '../cards/Lens.tsx';
 import { useShownMoment } from '../cards/Moment.tsx';
 import { PostMarks } from '../cards/Marks.tsx';
-import { createPlays, duelCards, type Plays } from '../cards/plays.ts';
+import { createPlays, type Plays } from '../cards/plays.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Character, Id, SurfaceAct } from '../data/api.ts';
 import { Blocks, DASH, type Fill } from '../guide/render.tsx';
@@ -237,7 +237,7 @@ export function FrontDoor() {
   const stores = useMemo<Stores>(() => {
     const n = door.posts.length;
     const playActs: Act[][] = [];
-    const plays = createPlays(duelCards(instance));
+    const plays = createPlays();
     const tallies = createTallies();
     const acts: Act[] = [];
     door.posts.forEach((post, i) => {

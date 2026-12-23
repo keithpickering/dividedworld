@@ -825,4 +825,14 @@ describe('a duel\'s ban, toasted', () => {
     await send(b, { ...quote('r1', { kind: 'ruling', sub: 'ban', act: 'ban1' }), character: 'cAsh' } as never);
     await waitFor(() => expect(toasts()[0]).toHaveTextContent('It settled lower than Birch in a card.'));
   });
+
+  test('a ban from the bar has no other side, so no name is asked for', async () => {
+    const b = backend({ toasts: ['ruling'] });
+    const banAct = { id: 'ban1', character: null, kind: 'ban', thread: 't1', targetActId: null, seq: null, createdAt: NOW, payload: { character: 'cAsh', until: NOW, infraction: 'i1' }, currentPayload: {}, editedAt: null, shownEditedAt: null };
+    vi.mocked(b.api.actsById).mockResolvedValue([banAct] as never);
+    mount(b);
+    await send(b, { ...quote('r1', { kind: 'ruling', sub: 'ban', act: 'ban1' }), character: 'cAsh' } as never);
+    await waitFor(() => expect(toasts()[0]).toHaveTextContent('The warn bar filled.'));
+    expect(vi.mocked(b.api.characters).mock.calls.flatMap(([ids]) => ids)).not.toContain(undefined);
+  });
 });

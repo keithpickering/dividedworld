@@ -139,7 +139,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
    * saved states and releases for them are given to this store, here, so `ThreadPage` stays a plain mirror of the document. `origin` is the newest origin the pages read carried
    * (the ticket of the read that carried it is `originTicket`).
    */
-  const originPlays = useMemo(() => createPlays(duels), [duels]);
+  const originPlays = useMemo(() => createPlays(), []);
   /* The polls of a thread spun from a poll or a ballot: the origin's poll and its voters, in a store apart from the page's (the box is the origin thread's). */
   const originPolls = useMemo(() => createPolls(() => ++tickets.current), []);
   const originTicket = useRef(-1);
