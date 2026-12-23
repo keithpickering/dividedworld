@@ -42,21 +42,21 @@ delete from dvx_base where b is null;
 create function pg_temp.d(d integer) returns timestamptz language sql as $$ select b + d * interval '1 day' from dvx_base $$;
 
 -- A duel written as the cast writes it.
-create function pg_temp.duel(a uuid, b uuid, opens timestamptz, closes timestamptz, at timestamptz, t uuid, post uuid default null) returns uuid language plpgsql as $$
+create function pg_temp.duel(a uuid, b uuid, opens timestamptz, closes timestamptz, at timestamptz, t uuid, post uuid default null, card text default 'dvx') returns uuid language plpgsql as $$
 declare act uuid;
 begin
-  act := tests.act(a, 'card', t, jsonb_build_object('card', 'dvx', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', b, 'targetName', 'x', 'starts', opens, 'ends', closes),
+  act := tests.act(a, 'card', t, jsonb_build_object('card', card, 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', b, 'targetName', 'x', 'starts', opens, 'ends', closes),
                    coalesce(post, tests.post(b, t, 'Played from here.', at - interval '1 minute')), at);
   insert into play_reach (play, reach, "character", ends_at) values (act, 'character', b, closes);
   insert into duel_sides (play, "character", opens, closes) values (act, a, opens, closes), (act, b, opens, closes);
   return act;
 end $$;
--- `many` duels for the window of day `day`, between characters 1 and 2, 3 and 4, and so on, in that play order.
-create function pg_temp.duels(many integer, day integer) returns uuid[] language plpgsql as $$
+-- `many` duels for the window of day `day`, between characters `past` + 1 and 2, 3 and 4, and so on, in that play order; those of a later `past` half a second after.
+create function pg_temp.duels(many integer, day integer, card text default 'dvx', past integer default 0) returns uuid[] language plpgsql as $$
 declare t uuid := tests.thread('Dvx duels'); made uuid[] := '{}';
 begin
   for i in 1..many loop
-    made := made || pg_temp.duel(pg_temp.c(2 * i - 1), pg_temp.c(2 * i), pg_temp.d(day), pg_temp.d(day + 1), pg_temp.d(day) - interval '1 hour' + i * interval '1 second', t);
+    made := made || pg_temp.duel(pg_temp.c(past + 2 * i - 1), pg_temp.c(past + 2 * i), pg_temp.d(day), pg_temp.d(day + 1), pg_temp.d(day) - interval '1 hour' + (i + sign(past) / 2) * interval '1 second', t, null, card);
   end loop;
   return made;
 end $$;
@@ -133,6 +133,42 @@ begin
 end $$;
 drop trigger dvx_fail_some on duel_results;
 
+-- ---- Duels whose card lost its `duel` split no hundred ----
+insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('dvxdrop', 'Dvx Drop', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
+do $$
+declare plays uuid[]; dropped uuid[]; goes bigint; s bigint;
+begin
+  plays := pg_temp.duels(50, 4);
+  dropped := pg_temp.duels(50, 4, 'dvxdrop', 100);
+  update card_kinds set duel = null where key = 'dvxdrop';
+  goes := pg_temp.calls('duels_decide(bigint,jsonb)');
+  s := (apply_settlement(pg_temp.d(3), pg_temp.d(4), '[]') ->> 'settlement')::bigint;
+  s := (apply_settlement(pg_temp.d(4), pg_temp.d(5), '[]') ->> 'settlement')::bigint;
+  goes := pg_temp.calls('duels_decide(bigint,jsonb)') - goes;
+  perform pg_temp.expect((select array_agg(r.play order by k.created_at) from duel_results r join acts k on k.id = r.play where r.settlement = s) = plays, 'a dropped duel took another with it, or was decided');
+  -- The two are cast by turns, so all 100 are in one hundred of the play order.
+  perform pg_temp.expect((select count(*) from duel_plays(pg_temp.d(4), pg_temp.d(5)) with ordinality x(play, caster, target, duel, nth) where x.play = any (dropped) and x.nth % 2 = 0) = 50, 'setup: the duels are not by turns');
+  perform pg_temp.expect(goes = 1, format('50 duels beside 50 dropped ones were decided in %s goes', goes));
+end $$;
+
+-- ---- Whom one statement of many Acts tells: a player once, and only of the kinds that tell ----
+do $$
+declare mine uuid := tests.account('dvx-two'); a uuid := tests.character(mine, 'Dvx Two A'); b uuid := tests.character(mine, 'Dvx Two B'); c uuid := pg_temp.c(520); play uuid; ban jsonb; t uuid := tests.thread('Dvx told'); before bigint;
+begin
+  play := pg_temp.duel(a, b, pg_temp.d(20), pg_temp.d(21), pg_temp.d(19), t);
+  perform play_bans(jsonb_build_array(jsonb_build_object('who', a, 'play', play, 'days', 1, 'caster_amount', 1, 'target_amount', 1), jsonb_build_object('who', b, 'play', play, 'days', 1, 'caster_amount', 1, 'target_amount', 1)));
+  perform pg_temp.expect((select count(*) from broadcasts_due where topic = 'account:' || mine and event = 'self') = 1, 'a player with both sides of a duel is not told once of two bans');
+  -- A ban of a's and a card on c, in one statement: the card's character is told by its alert, never by `self`.
+  select k.payload into ban from acts k where k.kind = 'ban' and k.payload ->> 'play_act' = play::text and k.payload ->> 'character' = a::text;
+  select count(*) into before from broadcasts_due where event = 'self' and topic = 'account:' || (select account from dvx where n = 520);
+  perform set_config('kayfabb.warn_writer', 'on', true);
+  insert into acts (character, kind, thread, payload, target_act_id) values (null, 'ban', t, ban, null),
+    (b, 'card', t, jsonb_build_object('card', 'dvxplain', 'reach', 'character', 'character', c), tests.post(c, t, 'Told of nothing.'));
+  perform set_config('kayfabb.warn_writer', '', true);
+  perform pg_temp.expect((select count(*) from broadcasts_due where topic = 'account:' || mine and event = 'self') = 2, 'a ban beside another kind of Act told its player of nothing');
+  perform pg_temp.expect((select count(*) from broadcasts_due where event = 'self' and topic = 'account:' || (select account from dvx where n = 520)) = before, 'a card beside a ban told its character''s player');
+end $$;
+
 -- ---- play_bans: all or none, and no API role's ----
 do $$
 declare play uuid; a uuid := pg_temp.c(501); b uuid := pg_temp.c(502); before bigint; bad jsonb; good jsonb; r jsonb; f text; role text;
@@ -182,6 +218,8 @@ begin
     m := spin_moment(s) -> 'above';
     perform pg_temp.expect(m = want, format('spin_moment of a post by the %s has above it %s', case side when a then 'caster' else 'target' end, m));
     perform pg_temp.expect(play_moment(early) -> 'above' = '[]', 'a moment before the duel was cast shows it');
+    s := tests.act(c, 'spin', t, jsonb_build_object('body', 'Spun early.', 'at', on_post), early, cast_at - interval '15 minutes');
+    perform pg_temp.expect(spin_moment(s) -> 'above' = '[]', 'a spin before the duel was cast shows it');
   end loop;
   -- An old moment reads none of the duels its author has cast long since: 60 of them, whose rows it would find in duel_sides and play_reach.
   k := tests.act(c, 'card', t, '{"card": "dvxpost", "reach": "post"}', tests.post(a, t, 'An old one.', now() - interval '3 hours'), now() - interval '1 hour');

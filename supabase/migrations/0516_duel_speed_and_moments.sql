@@ -7,7 +7,7 @@
 --   4. play_ban             one ban through play_bans, which is now the one writer of a play's ban.
 --   5. duels_decide         new: the bans and the duel_results rows of a list of duels, all or none.
 --   6. duels_settle         new: decides a list in one block; where a duel in it fails, each half in a block of its own, down to that duel alone, so it still leaves every other standing and warns as it did.
---   7. apply_settlement     decides the duels through duels_settle, a hundred at a time. A window with no duels runs what it ran.
+--   7. apply_settlement     decides the duels through duels_settle, a hundred at a time, and each whose card has no `duel` left by itself. A window with no duels runs what it ran.
 --   8. play_moment, spin_moment   the caster's side of a duel is in the plays above, as reach_effects and effects_above have it (0511): a moment shows the mark on both characters' posts.
 --
 -- Locks: as 0513. The settlement holds both sides of every duel, in id order and for no key update, before any wallet; play_bans asks for its own again, in id order, for a caller that holds none.
@@ -445,8 +445,10 @@ begin
     from duel_plays(window_start, window_end) with ordinality d(play, caster, target, duel, nth)
     left join sums x on x.character = d.caster
     left join sums y on y.character = d.target
-    group by (d.nth - 1) / 100
-    order by (d.nth - 1) / 100
+    -- A duel whose card has no `duel` left is never decided, so it is a list of its own and undoes no other's.
+    cross join lateral (select d.duel is null as dropped, case when d.duel is null then d.nth else (d.nth - 1) / 100 end as part) g
+    group by g.dropped, g.part
+    order by g.dropped, g.part
   loop
     perform duels_settle(settled, hundred.duels);
   end loop;
