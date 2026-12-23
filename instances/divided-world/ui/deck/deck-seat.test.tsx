@@ -160,6 +160,12 @@ describe('the address', () => {
     expect(deck.read).toBe('snapshot');
     expect(document.querySelector('[data-deck-world="snapshot"]')).not.toBeNull();
     expect(Object.keys(deck.authors).sort()).toEqual(['Grok', 'Hotel Mario', 'Johnny', 'Snuckles', 'Spritey']);
+    for (const [name, { character }] of Object.entries(deck.authors)) {
+      const file = name.toLowerCase().replace(' ', '');
+      const drawn = (await deck.fake.profilePage(character))!.character;
+      expect(drawn.avatarSquare).toMatch(new RegExp(`${file}[-_]square`));
+      expect(drawn.avatarPortrait).toMatch(new RegExp(`${file}[-_]portrait`));
+    }
   });
 
   test('`as=author:<name>` seats that author, the HUD playing it', async () => {

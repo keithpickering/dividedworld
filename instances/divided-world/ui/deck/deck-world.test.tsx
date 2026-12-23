@@ -45,6 +45,23 @@ describe('seedDeck', () => {
     expect(got.filter((a) => a.kind === 'post').map((a) => a.id)).toEqual(posts.map((a: any) => world.ids.acts[a.id]));
   });
 
+  test('a thread\'s posts are seeded by their seq, however the snapshot lists them', async () => {
+    const snap: any = structuredClone(sample);
+    const posts = snap.threads[0].pages[0].acts.filter((a: any) => a.kind === 'post');
+    snap.threads[0].pages[0].acts.reverse();
+    const { fake, world } = seeded(snap);
+    const got = await fake.acts(world.threads[0]!, 1, 100);
+    expect(got.filter((a) => a.kind === 'post').map((a) => a.id)).toEqual(posts.map((a: any) => world.ids.acts[a.id]));
+  });
+
+  test('a thread of the snapshot with no post is not seeded', async () => {
+    const snap: any = structuredClone(sample);
+    snap.threads[0].pages[0].acts = snap.threads[0].pages[0].acts.filter((a: any) => a.kind !== 'post');
+    const { fake, world } = seeded(snap);
+    expect(world.threads).toHaveLength(1);
+    expect((await fake.thread(world.threads[0]!))!.title).toBe(snap.threads[1].thread.title);
+  });
+
   test('a character who only cast a play has an author entry and an entrance', async () => {
     const snap: any = structuredClone(sample);
     const page = snap.threads[0].pages[0];

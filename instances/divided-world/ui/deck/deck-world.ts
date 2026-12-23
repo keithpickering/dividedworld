@@ -180,11 +180,11 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
   /* The earlier posts, after everything whose ids a take may be pinned to: dated before every post of the snapshot. */
   const writers = Object.entries(characters).filter(([snapId]) => !isStaff(snapId)).map(([, id]) => id);
   let earlier = '';
-  writers.forEach((character, i) => {
-    const at = first - HOUR - (writers.length - i) * 60_000;
+  const at = first - HOUR;
+  for (const character of writers) {
     if (earlier === '') earlier = fake.seed.thread('general', character, 'Before the film', 'Hi.', { at }).thread;
     else fake.seed.post(earlier, character, 'Hi.', { at });
-  });
+  }
 
   return { threads, seats, others, authors, plays, ids: { characters, acts } };
 }
