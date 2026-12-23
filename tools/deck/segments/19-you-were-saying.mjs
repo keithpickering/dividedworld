@@ -49,7 +49,7 @@ const OWN_TOP = -20;
 const TAILS = {
   own: ' being in control of himself and doing what ever you want him too do! Please give me your suggestions on how we can take the idea from here, or if there is anything else that should be included as well (or any other ideas for Sprites',
   short: " What does it do if you run into one...oh! You see the sky, and then there are little lights all around your house. Oh no, he didn't fall down; that was me jumping up to his head before I could stop myself",
-  second: ' I said sorry to the wiggler.',
+  second: ' from saying sorry to the wiggler.',
   third: ' He is still walking.',
 };
 /* The hold's two cuts: how many characters are left on the post where each ends. */

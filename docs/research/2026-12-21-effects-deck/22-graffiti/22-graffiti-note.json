@@ -8,14 +8,14 @@
    "em": 15
   }
  },
- "play": "00000000-0000-4000-8000-00000000001c",
+ "play": "00000000-0000-4000-8000-000000000052",
  "id": "22-graffiti",
  "seed": "22-graffiti",
  "frames": 706,
  "fps": 60,
  "length": 11.766666666666667,
- "peak": 0.6716,
- "wall": 205.9,
+ "peak": 0.6717,
+ "wall": 211.6,
  "stills": [
   {
    "n": 1,
@@ -31,40 +31,56 @@
   },
   {
    "n": 3,
-   "label": "the scrub at its hardest",
-   "t": 7.95,
+   "label": "the wall: three hands",
+   "t": 3.417,
    "file": ".runs/deck/stills/22-graffiti-3.png"
   },
   {
    "n": 4,
-   "label": "the end: a patch scrubbed clear, the words readable",
-   "t": 10.567,
+   "label": "the scrub at its hardest",
+   "t": 7.95,
    "file": ".runs/deck/stills/22-graffiti-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the end: the words scrubbed clear, the rest of the wall left",
+   "t": 10.567,
+   "file": ".runs/deck/stills/22-graffiti-5.png"
   }
  ],
  "asserts": [
   {
-   "label": "the landing is over and the post is a wall with the first tag on it (219898 painted px)",
+   "label": "the card moves no mark of the wall: each lands where it was drawn",
+   "ok": true,
+   "t": 0.317
+  },
+  {
+   "label": "the landing is over and the post is a wall with the first tag on it (114703 painted px)",
    "ok": true,
    "t": 1.917
   },
   {
-   "label": "D-Guy's tag is on the wall too (219898 then 257135 painted px)",
+   "label": "tweener's tag is on the wall too (114703 then 139843 painted px)",
    "ok": true,
-   "t": 2.617
+   "t": 2.667
   },
   {
-   "label": "the patch is painted before the scrub (46923 px)",
+   "label": "wholesome's tag is on the wall too (139843 then 263493 painted px)",
+   "ok": true,
+   "t": 3.417
+  },
+  {
+   "label": "the patch is painted before the scrub (45821 px)",
    "ok": true,
    "t": 3.633
   },
   {
-   "label": "the patch is clear (1959 of 46923 px left)",
+   "label": "the patch is clear (738 of 45821 px left)",
    "ok": true,
    "t": 10.567
   },
   {
-   "label": "the rest of the wall is still painted (207305 px)",
+   "label": "the rest of the wall is still painted (218410 px)",
    "ok": true,
    "t": 10.567
   },
