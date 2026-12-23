@@ -126,10 +126,10 @@ export function beginnings(score) {
   return n;
 }
 
-/** For a take's `after`: the clips watched are all the score plays, and each begins in it once. @param {any} deck @param {any} score @param {string[]} watched */
-export function clipsBeginOnce(deck, score, watched) {
+/** For a take's `after`: the clips the hand caught are all the score plays, and each begins in it once. @param {any} deck @param {any} score @param {string[]} caught */
+export function clipsBeginOnce(deck, score, caught) {
   const n = beginnings(score);
-  deck.assert(`no clip starts from its beginning twice (${Object.entries(n).map(([k, c]) => `${k}: ${c}`).join(', ')})`, Object.keys(n).sort().join(' ') === [...watched].sort().join(' ') && Object.values(n).every((c) => c === 1));
+  deck.assert(`no clip starts from its beginning twice (${Object.entries(n).map(([k, c]) => `${k}: ${c}`).join(', ')})`, Object.keys(n).sort().join(' ') === [...caught].sort().join(' ') && Object.values(n).every((c) => c === 1));
 }
 
 /** The set's own page, as the takes read it. */
@@ -145,10 +145,11 @@ export const SEAM_MOST = 16;
 /**
  * The hunt, filmed, from the set as it opened to the lock. Asserts of each channel watched that its clip plays, that it is clear and rests whole, and that it
  * was watched for `WATCH` s or more. Returns what was watched, in order.
- * @param {any} deck @param {{ kept: any, seed?: number, each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void | Promise<void> }} options
- *   `each` is awaited with every frame filmed; `on` is called while a channel is being watched.
+ * @param {any} deck @param {{ kept: any, seed?: number, second?: 'watch' | 'roll past', each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void | Promise<void> }} options
+ *   `each` is awaited with every frame filmed; `on` is called while a channel is being watched;
+ *   `second` is what the reader does with the second channel: watches it as they did the first, or, growing less patient, rolls on over it. `note.caught` holds both keys.
  */
-export async function hunt(deck, { kept, seed = 11, each, on }) {
+export async function hunt(deck, { kept, seed = 11, second: secondly = 'watch', each, on }) {
   const { cam, fps: F } = deck;
   const road = roadOf(kept);
   const dice = seeded(seed);
@@ -254,14 +255,19 @@ export async function hunt(deck, { kept, seed = 11, each, on }) {
   await turn('Fine tuning', first.x + way * ASTRAY, 0.27);
   await look(0.55);
   /* Round, back past where they were, and on: another. */
-  await turn('Fine tuning', second.x + way * 0.055, 0.42);
-  await look(0.25);
-  await turn('Fine tuning', second.x, 0.12);
-  /* Vertical hold a little the wrong way first. */
-  await turn('Vertical hold', Math.min(0.99, Math.max(0.01, first.y - Math.sign(second.y - first.y) * 0.05)), 0.2);
-  await look(0.15);
-  await settle(second.y);
-  await watch(second, 2);
+  if (secondly === 'watch') {
+    await turn('Fine tuning', second.x + way * 0.055, 0.42);
+    await look(0.25);
+    await turn('Fine tuning', second.x, 0.12);
+    /* Vertical hold a little the wrong way first. */
+    await turn('Vertical hold', Math.min(0.99, Math.max(0.01, first.y - Math.sign(second.y - first.y) * 0.05)), 0.2);
+    await look(0.15);
+    await settle(second.y);
+    await watch(second, 2);
+  } else {
+    await turn('Fine tuning', second.x, 0.42);
+    await look(0.3);
+  }
   /* On from there, in no hurry, and the post comes up out of the snow. */
   await turn('Fine tuning', post.x + way * 0.075, 0.16);
   await look(0.3);
@@ -269,5 +275,6 @@ export async function hunt(deck, { kept, seed = 11, each, on }) {
   await look(0.25);
   await turn('Vertical hold', post.y, 0.28);
   deck.note.watched = watched;
+  deck.note.caught = [first, second].map((c) => kept.deal[c.n]);
   return { watched, pointer: p };
 }

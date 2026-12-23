@@ -781,6 +781,6 @@ export async function after(deck, { score, wav }) {
     deck.assert(`${cast}'s landing is heard (RMS ${loud.toFixed(4)})`, loud > 0.005);
   }
   /* The set's clips play through the mixer; AdFlock, standing in for it, has none. */
-  if (deck.note.watched) clipsBeginOnce(deck, score, deck.note.watched.map((w) => w.key));
+  if (deck.note.caught) clipsBeginOnce(deck, score, deck.note.caught);
   spraysHeard(deck, score, deck.note.sprayed);
 }

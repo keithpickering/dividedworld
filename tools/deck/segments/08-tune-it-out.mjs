@@ -32,6 +32,13 @@ const CASTER = 'tweener';
 const FABBER = 'roboto';
 /** How long the label holds, in seconds, as Graffiti's does (segments/22-graffiti.mjs): it covers a corner of the set, and is gone before a clip is watched. */
 const LABEL_HOLD = 3;
+/**
+ * What the reader does with the second wrong channel: 'watch' or 'roll past'. The owner, 2026-12-23, on the take with both watched: "If we need to cut more
+ * length in the final, we can retake it again without the second 3.6s pause so they sort of roll over the second wrong channel (growing less patient)."
+ * That retake is this one word and a shoot; no film has been shot with it yet.
+ * @type {'watch' | 'roll past'}
+ */
+const SECOND = 'watch';
 /** How many of a canvas's pixels are colored, as a share: the canvas drawn small and read back. 0 where there is no canvas or nothing drawn. */
 const COLORED = (find) => `(() => {
   const c = ${find};
@@ -123,11 +130,11 @@ export async function take(deck) {
     if (p === 'catch' && locked === null) locked = await dials();
     if (p === 'degauss' && held === null) { held = await cam.evaluate(COLORED(PICTURE)); deck.still('the station: the post on the screen as the lock comes'); }
   };
-  const { watched } = await hunt(deck, { kept, each: watch, on: async (key, n) => { await deck.check(`the label is off the set while channel ${n} is watched`, `document.querySelector('.kb-deck-label') === null`); say(`channel ${n}: ${key}`); deck.still(`false channel ${n}: a clip playing`); } });
+  const { watched } = await hunt(deck, { kept, second: SECOND, each: watch, on: async (key, n) => { await deck.check(`the label is off the set while channel ${n} is watched`, `document.querySelector('.kb-deck-label') === null`); say(`channel ${n}: ${key}`); deck.still(`false channel ${n}: a clip playing`); } });
   for (let i = 0; i < 3 * F && (await cam.evaluate(PHASE)) !== null; i++) { await watch(); await deck.frame(); }
   deck.assert('the set locked: its phase left `tuning` while it was on the page', sawLock);
   deck.assert(`both dials have moved before the lock: Fine tuning ${opened.x} to ${locked?.x}, Vertical hold ${opened.y} to ${locked?.y}`, locked !== null && Math.abs(locked.x - opened.x) > 0.01 && Math.abs(locked.y - opened.y) > 0.01);
-  deck.assert(`the two false channels play different clips (${watched.map((w) => w.key).join(', ')})`, watched.length === 2 && watched[0].key !== watched[1].key);
+  deck.assert(`the two false channels are different clips (${deck.note.caught.join(', ')}), ${SECOND === 'watch' ? 'both' : 'the first'} watched`, new Set(deck.note.caught).size === 2 && watched.length === (SECOND === 'watch' ? 2 : 1));
   const again = await cam.evaluate(`(() => { try { return JSON.parse(localStorage.getItem('kb-reader:${deck.note.play}')); } catch { return null; } })()`);
   deck.assert(`no station was dealt another clip while it was tuned (${again?.deal?.join(', ')})`, oursAlone(again?.deal));
   deck.note.pictureFoil = held;
@@ -141,7 +148,7 @@ export async function take(deck) {
   deck.still('end: the post, tuned in');
 }
 
-/** No clip is heard starting over: each of the two watched begins once in the score, and nothing else is played. */
+/** No clip is heard starting over: each of the two caught begins once in the score, and nothing else is played. */
 export async function after(deck, { score }) {
-  clipsBeginOnce(deck, score, deck.note.watched.map((w) => w.key));
+  clipsBeginOnce(deck, score, deck.note.caught);
 }

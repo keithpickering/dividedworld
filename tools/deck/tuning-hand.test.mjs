@@ -72,7 +72,7 @@ test('leaveAt: a channel is watched for WATCH s and then to a pause with time to
 });
 
 const score = (...plays) => ({ media: { 1: { src: '/a/border-1-x.webm' }, 2: { src: '/a/border-2-x.webm' }, 3: { src: '/a/border-1-x.webm' } }, events: plays.map(([node, at, action = 'play']) => ({ t: 0, op: 'media', node, args: [action, at] })) });
-const judged = (s, watched) => { const said = []; clipsBeginOnce({ assert: (_, ok) => said.push(ok) }, s, watched); return said; };
+const judged = (s, caught) => { const said = []; clipsBeginOnce({ assert: (_, ok) => said.push(ok) }, s, caught); return said; };
 
 test('beginnings and clipsBeginOnce: a clip that starts over on a second set is caught, and one that goes on from where it was is not', () => {
   const once = score([1, 0], [1, 2, 'pause'], [1, 2], [2, 0]);
@@ -83,6 +83,6 @@ test('beginnings and clipsBeginOnce: a clip that starts over on a second set is 
   const twice = score([1, 0], [2, 0], [3, 0]);
   assert.deepEqual(beginnings(twice), { 'border-1': 2, 'border-2': 1 });
   assert.deepEqual(judged(twice, ['border-1', 'border-2']), [false]);
-  assert.deepEqual(judged(once, ['border-1']), [false], 'a clip nobody watched began too');
-  assert.deepEqual(judged(score([1, 0]), ['border-1', 'border-2']), [false], 'a clip watched is not in the score');
+  assert.deepEqual(judged(once, ['border-1']), [false], 'a clip nobody caught began too');
+  assert.deepEqual(judged(score([1, 0]), ['border-1', 'border-2']), [false], 'a clip caught is not in the score');
 });
