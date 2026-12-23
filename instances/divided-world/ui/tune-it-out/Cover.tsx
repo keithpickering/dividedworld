@@ -11,6 +11,9 @@
  * same `roll` as the post's box, so the two wrap alike. The first frame holds the live picture (the drawn channel's canvas, or the clip's video, with the subtitles); the second holds a copy of it, since a video or a canvas cannot stand in two places:
  * a second canvas that is drawn from the first (or from the video, cropped as `object-fit: cover` crops it) at each frame, and a second subtitle box that is written with the first. The strip is out of the way, and nothing is copied, while no channel shows.
  *
+ * On the post's own station the screen shows the row as it is under the set, its effects and a cover shut under this one included (row-picture.ts; issue #2396), and at the fade the picture is taken away and the row itself is what the
+ * set fades from, so nothing is swapped when the set goes.
+ *
  * The reader's station, dials, channels and dealt keys are theirs alone, in their browser (`readerMemory`); nothing is sent until the lock, which is the reader's own release. A reader already
  * released is never covered. Reduced motion shows the snow as a still pattern that thins and the hold as a tear line that straightens, and the reveal as a crossfade.
  */
@@ -19,15 +22,16 @@ import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
 import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
 import { readerMemory, type ReaderMemory } from '../../../../engine/ui/cards/reader-memory.ts';
-import { LOADING_MARK, SETTLING_MARK } from '../../../../engine/ui/cards/settling.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { channelOf, LIBRARY } from './channels.ts';
 import { cueAt, parseSrt, type Cue } from './srt.ts';
 import { Dial } from './Dial.tsx';
 import { NOISE, noiseFrames } from './noise.ts';
 import { coverCrop } from './picture.ts';
+import { pictureOf, type RowPicture } from './row-picture.ts';
 import { dialTurned, setSetWords } from './status.ts';
 import { catchRoll, deal, fresh, nudge, placeChannels, rollText, settingsOf, signal, slip, snowText, stateWords, type Config, type Plane } from './tuning.ts';
 import art from './art/manifest.json';
@@ -46,6 +50,9 @@ const WATCHING = 0.6;
 const CHANNEL_CANVAS_W = 480;
 /** The black bar between a roll's two copies, in px (the CSS's `.dw-tune-blank` height is the same): the post's roll and the channel's wrap over the same distance plus this. */
 const BAR = 18;
+
+/** Under reduced motion no frames run, so this is how often the still picture is brought up to the row: an effect's code may load, and its ink be drawn, after the set came up. */
+export const STILL_MS = 500;
 
 /** How long a run of turns waits, with no more, before it is written to the browser. */
 const KEEP_MS = 250;
@@ -143,6 +150,8 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
   const { settings, chance } = useKayfa();
   const cfg = useMemo(() => settingsOf(settings.cardSettings), [settings.cardSettings]);
   const reduced = useFeel() === null;
+  /* Under another card's shut cover the set stands at rest (`CardUi.Cover`): it is never near, and nothing it was left on locks. */
+  const covered = useCovered();
   const memory = useMemo(() => (forgets ? FORGETS : readerMemory(play.id, parseKept)), [play.id, forgets]);
   /* A reader released when the set mounts is never covered; one released by this set's own lock stays to finish the reveal. */
   const through = useRef(released).current;
@@ -171,8 +180,8 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
     timers.current.add(t);
   };
   /* The latest of what the timers and the frame loop read, so each is made once. */
-  const live = useRef<{ cover: RowCover; release: CoverProps['release']; sig: ReturnType<typeof signal>; phase: Phase; surge: boolean; cfg: Config; on: ReturnType<typeof channelOf>; kept: Kept; showCue: () => void; strip: 'chan' | 'clip' | null }>({ cover, release, sig, phase, surge, cfg, on, kept, showCue: () => {}, strip: null });
-  live.current = { cover, release, sig, phase, surge, cfg, on, kept, showCue: live.current.showCue, strip: live.current.strip };
+  const live = useRef<{ cover: RowCover; release: CoverProps['release']; sig: ReturnType<typeof signal>; phase: Phase; surge: boolean; cfg: Config; on: ReturnType<typeof channelOf>; kept: Kept; showCue: () => void; strip: 'chan' | 'clip' | null; shows: boolean }>({ cover, release, sig, phase, surge, cfg, on, kept, showCue: () => {}, strip: null, shows: false });
+  live.current = { cover, release, sig, phase, surge, cfg, on, kept, showCue: live.current.showCue, strip: live.current.strip, shows: live.current.shows };
   /* What the frame loop measured when the picture was made, so it reads no layout at a frame. */
   const size = useRef({ row: 0, screen: 0, canvasW: CHANNEL_CANVAS_W, canvasH: CHANNEL_CANVAS_W / 2 });
   const chanCtx = useRef<CanvasRenderingContext2D | null>(null);
@@ -216,7 +225,11 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
   /* Whether the post is near enough to be drawn: the picture, the frames and the clip are made only then, and let go when it is far. A set that is revealing keeps them. */
   const drawn = (near || view > 0 || phase !== 'tuning') && !through;
 
-  /* The screen's picture of the post: the row's own cells, drawn twice (so a roll wraps) at the row's width, out of reach of a press and of a screen reader. It is made while the post is near and dropped when it is far. */
+  /*
+   * The screen's picture of the post (row-picture.ts): the row as it is drawn under the set, twice (so a roll wraps) at the row's own size, out of reach of a press and of a screen reader. It is made while the
+   * post is near and dropped when it is far; the frames bring it up to the row.
+   */
+  const picture = useRef<RowPicture | null>(null);
   useLayoutEffect(() => {
     const el = root.current;
     const grid = el ? rowOf(el) : null;
@@ -225,55 +238,45 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
     if (!el || !grid || !holder || !screen || !drawn) return;
     /* What the frames need of the layout, read here and not in a frame: the row's height and the channel canvas's size. */
     const measure = (): void => {
-      size.current.row = (holder.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+      size.current.row = (holder.firstElementChild?.firstElementChild as HTMLElement | null | undefined)?.offsetHeight ?? 0;
       const w = Math.min(CHANNEL_CANVAS_W, screen.clientWidth || CHANNEL_CANVAS_W);
       size.current.canvasW = w;
       size.current.canvasH = Math.max(1, Math.round((w * (screen.clientHeight || 1)) / (screen.clientWidth || 1)));
       size.current.screen = screen.clientHeight;
       for (const c of [chan.current, chanCopy.current]) if (c && (c.width !== w || c.height !== size.current.canvasH)) { c.width = w; c.height = size.current.canvasH; }
     };
-    const build = (): void => {
+    const fit = (): void => {
       el.style.setProperty('--dw-tune-w', `${grid.clientWidth}px`);
-      const copy = (): Element => {
-        const c = grid.cloneNode(true) as HTMLElement;
-        for (const child of [...c.children]) if (child.classList.contains('kb-row-cover')) child.remove();
-        for (const withId of c.querySelectorAll('[id]')) withId.removeAttribute('id');
-        c.removeAttribute('id');
-        c.removeAttribute('inert');
-        c.removeAttribute('data-dw-tune-set');
-        /* The engine's marks on the row's content area say what the live row is doing; a copy is a picture, and a mark copied onto it would never be taken off (the engine never saw the copy). */
-        for (const marked of c.querySelectorAll(`[${SETTLING_MARK}], [${LOADING_MARK}]`)) { marked.removeAttribute(SETTLING_MARK); marked.removeAttribute(LOADING_MARK); }
-        return c;
-      };
-      const bar = document.createElement('div');
-      bar.className = 'dw-tune-blank';
-      holder.replaceChildren(copy(), bar, copy());
+      el.style.setProperty('--dw-tune-h', `${grid.clientHeight}px`);
       measure();
     };
-    build();
-    if (typeof ResizeObserver !== 'function') return () => holder.replaceChildren();
-    const rows = new ResizeObserver(build);
+    const made = pictureOf(grid, holder);
+    picture.current = made;
+    fit();
+    const gone = (): void => { picture.current = null; made.stop(); };
+    if (typeof ResizeObserver !== 'function') return gone;
+    const rows = new ResizeObserver(fit);
     rows.observe(grid);
     const screens = new ResizeObserver(measure);
     screens.observe(screen);
-    return () => { rows.disconnect(); screens.disconnect(); holder.replaceChildren(); };
+    return () => { rows.disconnect(); screens.disconnect(); gone(); };
   }, [drawn]);
 
   /* How much of the post shows, and whether it is near the view: nothing runs without the first, and no clip loads without the second. Where the browser cannot say, the post is taken as near and never as showing, so it stays silent. */
   useEffect(() => {
     const el = root.current;
-    if (!el || through) return;
+    if (!el || through || covered) return;
     if (typeof IntersectionObserver !== 'function') { setNear(true); return; }
     const seen = new IntersectionObserver((es) => { setView(es.at(-1)?.intersectionRatio ?? 0); }, { threshold: Array.from({ length: 11 }, (_, i) => i / 10) });
     const closeBy = new IntersectionObserver((es) => { setNear(es.at(-1)?.isIntersecting ?? false); }, { rootMargin: '100% 0px' });
     seen.observe(el);
     closeBy.observe(el);
     return () => { seen.disconnect(); closeBy.disconnect(); };
-  }, [through]);
+  }, [through, covered]);
 
   /* The lock: the reader is released on every device, and the reveal runs to the row's opening. */
   useEffect(() => {
-    if (through || phase !== 'tuning' || !sig.locked) return;
+    if (through || covered || phase !== 'tuning' || !sig.locked) return;
     if (!forgets) void live.current.release?.(play.id);
     const finish = (): void => {
       /* The dial the reader was on goes with the set: focus is handed to the post, so it does not drop to the page. The row is inert while the cover is drawn, so it is taken once the engine has opened it. */
@@ -289,7 +292,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
     later(CATCH_MS, () => setPhase('degauss'));
     later(CATCH_MS + DEGAUSS_MS, () => setPhase('fade'));
     later(REVEAL_MS, finish);
-  }, [through, phase, sig.locked, play.id, reduced, forgets]);
+  }, [through, covered, phase, sig.locked, play.id, reduced, forgets]);
 
   /* A channel plays its segment, and then the signal slips: its station moves away, the dials are left on static, and the snow surges. */
   /* A drawn channel runs for the segment; a clip runs to its own end (`ended`). Both slip the station through here, and a slip forgets where the reader was in it. */
@@ -301,7 +304,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
     setSurge(true);
     later(SURGE_MS, () => setSurge(false));
   };
-  const listening = tuning && typeof sig.on === 'number' && sig.snow < WATCHING && on?.clip === undefined ? sig.on : null;
+  const listening = tuning && !covered && typeof sig.on === 'number' && sig.snow < WATCHING && on?.clip === undefined ? sig.on : null;
   useEffect(() => {
     if (listening === null || through) return;
     const t = setTimeout(() => slipStation(listening), cfg.segmentMs);
@@ -401,6 +404,9 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
   /* The static as it is drawn (the snow canvas's opacity): a faint floor while the picture is clear, full in a slip's surge, none once past tuning. The hiss is this,
      and a channel's sound is mixed against it, so what is heard is what is seen (docs/plans/2026-11-30-loops-before-unlock-design.md, section 2). */
   const snowShown = !tuning ? 0 : surge ? 1 : Math.min(1, 0.08 + sig.snow * 1.02);
+  /* Whether the post's own station is to be seen: the picture is brought up to the row only then. Another channel's strip is over it, and full snow hides it. */
+  const shows = drawn && phase !== 'fade' && phase !== 'open' && strip === null && snowShown < 1;
+  live.current.shows = shows;
   useEffect(() => {
     const live1 = tuning ? view : 0;
     hiss.current?.setGain(live1 * snowShown);
@@ -414,10 +420,10 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
 
   /*
    * The frames: the snow cycles, the picture rolls with the hold, a drawn channel is drawn, and the lock catches the roll with a bounce. It runs only while the post is near, and
-   * not under reduced motion; it stops once the reveal is past the catch, since only the screen's styles move then. It reads no layout (`size`, measured when the picture was made),
+   * not under reduced motion; it runs through the lock's wobble, so what moves in the post is not a stale picture as the set fades, and stops at the fade, when the row itself shows. It reads no layout (`size`, measured when the picture was made),
    * and the contexts and images are kept.
    */
-  const running = drawn && phase !== 'open' && phase !== 'degauss' && phase !== 'fade';
+  const running = drawn && phase !== 'open' && phase !== 'fade';
   useEffect(() => {
     if (!running || reduced) return;
     const sctx = snow.current?.getContext('2d') ?? null;
@@ -444,6 +450,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
       }
       const scroller = rollBox.current;
       if (scroller) scroller.scrollTop = Math.round((roll % 1) * (size.current.row + BAR));
+      if (L.shows) picture.current?.paint();
       const stripBox = chanRoll.current;
       if (stripBox) stripBox.scrollTop = Math.round((roll % 1) * (size.current.screen + BAR));
       const at = Math.floor(now / 80) % images.length;
@@ -474,6 +481,12 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
       }
     };
   }, [running, reduced]);
+  useEffect(() => {
+    if (!reduced || !shows) return;
+    picture.current?.paint(true);
+    const again = setInterval(() => picture.current?.paint(true), STILL_MS);
+    return () => clearInterval(again);
+  }, [reduced, shows]);
   /* Under reduced motion the snow is one still frame and a drawn channel one still picture. */
   useEffect(() => {
     if (!reduced || through) return;
