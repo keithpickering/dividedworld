@@ -470,7 +470,8 @@
     "world": "snapshot",
     "examples": [
       "wall",
-      "scrub-patch"
+      "scrub-patch",
+      "drawn-over-again"
     ],
     "posts": [
       {
@@ -478,7 +479,7 @@
         "real": true
       }
     ],
-    "beats": "The wall under a post; a reader scrubs a patch clear"
+    "beats": "The card lands and the wall fills at once; a reader scrubs the words clear, and another player draws over them straight away"
   },
   {
     "id": "23-its-curtains",

@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAPS_EM, graffiti, placementOf, SPONGE_EM } from '../../instances/divided-world/cards/graffiti.ts';
-import { wallOf } from './segments/22-graffiti.mjs';
+import { overOf, wallOf } from './segments/22-graffiti.mjs';
 
 /* The post's content area in the take, in ems. */
 const box = { w: 65.87, h: 23.47 };
@@ -34,4 +34,15 @@ test('the scrawl is the red one, over the words at the top left, and no other ma
     const clear = 1 + SPONGE_EM / 2 + CAPS_EM[cap] / 2;
     for (const [x, y] of points) assert.ok(x > x1 + clear || y > y1 + clear || x < x0 - clear || y < y0 - clear, `a mark is within the sponge's reach at ${x}, ${y}`);
   }
+});
+
+test('the drawing that goes up again is one the card accepts where it is, in other cans, along the whole line of words', () => {
+  const { draw } = overOf(box), v = graffiti.surface.validateDraw(draw);
+  assert.ok(v.ok, v.why);
+  for (const g of draw.groups) assert.deepEqual(placementOf(draw.box, g), { k: 1, dx: 0, dy: 0 });
+  const strokes = draw.groups.flatMap((g) => g.strokes);
+  assert.ok(strokes.every((s) => s.can !== 'red'));
+  /* The post's one line is the wall's first, about 11 ems wide and one high. */
+  const [x0, x1] = spanOf([strokes[0]], 0), [y0, y1] = spanOf([strokes[0]], 1);
+  assert.ok(x0 < -30 && x1 > -20 && y0 > -11 && y1 < -9.5, `the brow lies at ${x0} to ${x1}, ${y0} to ${y1}`);
 });
