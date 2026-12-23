@@ -60,7 +60,7 @@ import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWord
 import { disciplineNote, FALL_ENDS } from './discipline.ts';
 import { CARD_BACK, asThen, backOver, defaultView, endedAt, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, usePlays, useRewound, type Plays } from './plays.ts';
 import { dayAndTime } from '../characters/format.ts';
-import { useStanding } from './standing.ts';
+import { usePast, useStanding } from './standing.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { onceFor } from './once.ts';
 import { Stopwatch, VisitPanel, readVisit } from './Visit.tsx';
@@ -291,7 +291,7 @@ export function useMomentThen(store: Plays, post: Id, then?: ReadonlySet<Id>): R
   const moment = useSyncExternalStore(lens.subscribe, () => (shown === null ? undefined : lens.kept(shown)), () => undefined);
   const onPost = shown !== null && store.get(post).plays.some((p) => p.id === shown);
   /* A rewind's picture is drawn as it stood too. None while the present is shown. */
-  const { past } = useStanding(store, post);
+  const { past } = usePast(store, post);
   return useMemo(() => {
     if (!onPost || !moment) return past.size === 0 ? then : new Set([...(then ?? []), ...past]);
     const drawn = momentParts(moment, instance.cards, ui.cards, () => '').drawn.map((p) => p.id);
@@ -308,7 +308,7 @@ export function useMomentThen(store: Plays, post: Id, then?: ReadonlySet<Id>): R
 export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (character: Id | null) => string, postAt?: string, shown?: ReadonlySet<Id>): CardView {
   const { api, instance, settings, ui } = useKayfa();
   const then = useMomentThen(store, post, shown);
-  const { rewound, past } = useStanding(store, post);
+  const { past, shown: rewoundShown } = usePast(store, post);
   const given = useCardView(store, post, kind);
   /*
    * What this kind's words read of the post, as one string: its plays (who, when, caught by what, ending when, starting when, revealed as what, configured how) and
@@ -402,7 +402,7 @@ export function useResolvedView(store: Plays, post: Id, kind: string, nameOf?: (
   /* An effect's own view, with the catches the engine knows of beside its notes. */
   const view = !given || spent ? fallback : Object.keys(fallback.notes).length > 0 && !isBack(kind) ? { ...given, notes: { ...fallback.notes, ...given.notes } } : given;
   /* Where every play of the kind still shown is one the rewind shows again, the way out says it ended, whatever the effect's own view says. */
-  const still = again.size === 0 ? [] : rewound!.shown.filter((p) => p.card === kind);
+  const still = again.size === 0 ? [] : rewoundShown().filter((p) => p.card === kind);
   if (still.length === 0 || !still.every((p) => again.has(p.id))) return view;
   const last = Math.max(...still.map((p) => again.get(p.id) ?? -Infinity));
   return { ...view, ends: Number.isFinite(last) ? endsWords(new Date(last).toISOString(), now) : 'Ended earlier' };
