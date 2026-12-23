@@ -118,6 +118,39 @@ begin
   perform extensions.dblink_disconnect('dv_c');
   return got;
 end $$;
+-- An admin's end of a veil is held open, and so is the setter's row; the quote comes, waits for the end, and once that commits must wait for the setter's row too. Answers the quote's error, or raises where it did not wait.
+create function pg_temp.end_then_row(boss uuid, veil uuid, setter_row uuid, who uuid, stmt text) returns text language plpgsql as $$
+declare got text; quote_pid integer; holder integer; step integer; tries integer;
+begin
+  perform extensions.dblink_connect('dv_h', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_connect('dv_s', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_connect('dv_c', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_exec('dv_h', 'begin');
+  perform * from extensions.dblink('dv_h', format('select tests.become(%L)::text', boss)) as x(n text);
+  perform * from extensions.dblink('dv_h', format('select reverse_card(%L)::text', veil)) as x(n text);
+  perform extensions.dblink_exec('dv_s', 'begin');
+  perform * from extensions.dblink('dv_s', format('select id::text from characters where id = %L for no key update', setter_row)) as x(n text);
+  select x.p into quote_pid from extensions.dblink('dv_c', 'select pg_backend_pid()') as x(p integer);
+  perform extensions.dblink_send_query('dv_c', format('select tests.raced(%L, %L)', who, stmt));
+  for step in 1..2 loop
+    select x.p into holder from extensions.dblink(case step when 1 then 'dv_h' else 'dv_s' end, 'select pg_backend_pid()') as x(p integer);
+    tries := 0;
+    while not (holder = any (pg_blocking_pids(quote_pid))) loop
+      if extensions.dblink_is_busy('dv_c') = 0 or tries > 800 then
+        raise exception 'the quote did not wait for %', case step when 1 then 'the end of the veil' else 'the setter''s row once the veil had ended' end;
+      end if;
+      tries := tries + 1;
+      perform pg_sleep(0.025);
+    end loop;
+    perform extensions.dblink_exec(case step when 1 then 'dv_h' else 'dv_s' end, 'commit');
+  end loop;
+  select r into got from extensions.dblink_get_result('dv_c') as x(r text);
+  perform * from extensions.dblink_get_result('dv_c') as x(r text);
+  perform extensions.dblink_disconnect('dv_h');
+  perform extensions.dblink_disconnect('dv_s');
+  perform extensions.dblink_disconnect('dv_c');
+  return got;
+end $$;
 create function pg_temp.duels_among(r jsonb) returns bigint language sql as $$
   select count(distinct play) from duel_sides where "character" in (select (x.value ->> 'c')::uuid from jsonb_array_elements(r) x) $$;
 create function pg_temp.quoted(quoter jsonb, setter jsonb) returns boolean language sql as $$
@@ -130,6 +163,11 @@ declare
   r jsonb; got text; said text[]; low jsonb; high jsonb; low_id uuid; high_id uuid; kind text; two jsonb;
   casts text[]; i integer; n integer; boss uuid; veil uuid;
 begin
+  -- No autoanalyze in this file's own database: the races below commit rows enough to bring one on, and one that lands between two of the counts under "Every back costs the same reads" moves a plan and makes them uneven
+  -- (they are then uneven as often with no duel card among the three). Said for each table, since autovacuum has no setting for one database.
+  perform tests.commit($sql$do $q$ declare t regclass; begin
+    for t in select c.oid::regclass from pg_class c where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace loop execute format('alter table %s set (autovacuum_enabled = false)', t); end loop;
+  end $q$; $sql$);
   perform tests.commit($sql$
     insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('dvx', 'Dv Duel', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
     insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts) values ('dvplain', 'Dv Plain', 'salty', 'legendary', 'cast', '{character}', interval '1 day');
@@ -233,7 +271,7 @@ begin
     perform tests.commit(pg_temp.veil_sql(r -> 2, r -> 0));
     select v.play into veil from post_veils_live v where v.post = (r #>> '{0,p}')::uuid;
     if i = 1 then
-      got := pg_temp.held(boss, format('select reverse_card(%L)::text', veil), (r #>> '{1,u}')::uuid, pg_temp.quote_sql(r -> 1, r -> 0));
+      got := pg_temp.end_then_row(boss, veil, (r #>> '{0,c}')::uuid, (r #>> '{1,u}')::uuid, pg_temp.quote_sql(r -> 1, r -> 0));
     else
       got := pg_temp.held((r #>> '{1,u}')::uuid, replace(pg_temp.quote_sql(r -> 1, r -> 0), 'select post', 'select p::text from (select post') || ' as p) x', boss, format('select reverse_card(%L)', veil));
     end if;
