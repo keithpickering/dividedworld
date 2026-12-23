@@ -11,7 +11,7 @@
  * `stage.chance` seeds with one whose deal is those, laid out for the hunt (`roadOf`; the game's pool is not changed). The take asserts it of the deal the set kept, read again after the dials
  * have turned, and of every clip it showed.
  *
- *   1. The post, at rest, shining. The card is thrown; its label goes in on the hit's frame.
+ *   1. The post, at rest, shining. The card is thrown; its label goes in on the hit's frame, and out `LABEL_HOLD` s later.
  *   2. Static: the set opens on it. A reader's station, channels and dials are dealt from the screens' own dice, so the seed also names a deal that opens far
  *      from everything. Asserted: the screen is mostly snow on the first frame the set is drawn; the set's box covers the post's row and its phase is `tuning`.
  *   3. The hunt (tools/deck/tuning-hand.mjs, one for this take and the pile-up): the reader does not know where the post is. They turn through static, go
@@ -19,7 +19,7 @@
  *      stays at the screen's edge, and it is watched for 3 s or more, to a pause in its speech. The two clips differ, and neither begins twice (`after`).
  *   4. The station: on from there, the post comes up out of the snow and the set locks. Asserted: both dials have left where they opened; the phase left
  *      `tuning` while the set was on the page; the set's picture of the post holds the foil; and the set has gone, so the post is the reader's, its foil still on it.
- *   5. The label goes out and the post rests.
+ *   5. The post rests.
  */
 import { ARTICLE, endTake, gesture, landed, point, postOf, scrollToPost, unfilmed, waitFor } from '../take.mjs';
 import { clipsBeginOnce, DIAL, hunt, oursAlone, SNOW, STATIC } from '../tuning-hand.mjs';
@@ -30,6 +30,8 @@ export const stage = { view: 'thread:0', chance: 'tune-it-out-623777' };
 
 const CASTER = 'tweener';
 const FABBER = 'roboto';
+/** How long the label holds, in seconds, as Graffiti's does (segments/22-graffiti.mjs): it covers a corner of the set, and is gone before a clip is watched. */
+const LABEL_HOLD = 3;
 /** How many of a canvas's pixels are colored, as a share: the canvas drawn small and read back. 0 where there is no canvas or nothing drawn. */
 const COLORED = (find) => `(() => {
   const c = ${find};
@@ -113,19 +115,21 @@ export async function take(deck) {
   const dials = async () => ({ x: await read('Fine tuning'), y: await read('Vertical hold') });
   const PICTURE = `document.querySelector('.dw-tune canvas.dw-fab-foil')`;
   /* As the lock comes the screen shows the post's own picture (its roll catching, then its wobble, before the fade): kept and stilled there, with how much of it the foil colors. */
+  let labeled = true;
   const watch = async () => {
+    if (labeled && deck.t - deck.note.labelAt >= LABEL_HOLD) { labeled = false; await cam.evaluate('window.__kbDeck.unlabel()'); say('label out'); }
     const p = await cam.evaluate(PHASE);
     if (p !== null && p !== 'tuning') sawLock = true;
     if (p === 'catch' && locked === null) locked = await dials();
     if (p === 'degauss' && held === null) { held = await cam.evaluate(COLORED(PICTURE)); deck.still('the station: the post on the screen as the lock comes'); }
   };
-  const { watched } = await hunt(deck, { kept, each: watch, on: (key, n) => { say(`channel ${n}: ${key}`); deck.still(`false channel ${n}: a clip playing`); } });
+  const { watched } = await hunt(deck, { kept, each: watch, on: async (key, n) => { await deck.check(`the label is off the set while channel ${n} is watched`, `document.querySelector('.kb-deck-label') === null`); say(`channel ${n}: ${key}`); deck.still(`false channel ${n}: a clip playing`); } });
   for (let i = 0; i < 3 * F && (await cam.evaluate(PHASE)) !== null; i++) { await watch(); await deck.frame(); }
   deck.assert('the set locked: its phase left `tuning` while it was on the page', sawLock);
   deck.assert(`both dials have moved before the lock: Fine tuning ${opened.x} to ${locked?.x}, Vertical hold ${opened.y} to ${locked?.y}`, locked !== null && Math.abs(locked.x - opened.x) > 0.01 && Math.abs(locked.y - opened.y) > 0.01);
   deck.assert(`the two false channels play different clips (${watched.map((w) => w.key).join(', ')})`, watched.length === 2 && watched[0].key !== watched[1].key);
   const again = await cam.evaluate(`(() => { try { return JSON.parse(localStorage.getItem('kb-reader:${deck.note.play}')); } catch { return null; } })()`);
-  deck.assert(`no station was dealt another clip while it was tuned (${again?.deal?.join(', ')})`, again === null || oursAlone(again.deal));
+  deck.assert(`no station was dealt another clip while it was tuned (${again?.deal?.join(', ')})`, oursAlone(again?.deal));
   deck.note.pictureFoil = held;
   deck.assert(`the set's picture of the post has the foil on it (${held === null ? 'never seen' : `${Math.round(held * 100)}% of it colored`})`, held !== null && held > 0.5);
   await deck.check('the set has gone: the post is the reader\'s', `document.querySelector('.dw-tune') === null`);

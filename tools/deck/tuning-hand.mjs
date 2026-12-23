@@ -13,7 +13,8 @@
  * is first the picture, goes on from where it was while it is the channel nearest the dial, and is taken down when another is nearer (Cover.tsx), so the
  * hand passes from the first channel's side to the second's once, and `clipsBeginOnce` holds the score to it.
  *
- * A channel is watched for `WATCH` seconds and then to the next pause in its speech, so a turn of the dial does not cut a line. The Hotel Mario clips
+ * A channel is watched for `WATCH` seconds and then to the next pause in its speech long enough to turn away in (`LEAVE`): the hand reaches for Fine tuning
+ * as the line ends, so it turns in the pause and cuts no line. The Hotel Mario clips
  * have no subtitle files, so the pauses are read from their sound (`pausesOf`). No length here is shaped by how long the take runs.
  */
 import { spawnSync } from 'node:child_process';
@@ -34,6 +35,8 @@ export const oursAlone = (deal) => Array.isArray(deal) && deal.length > 0 && dea
 
 /** The least a channel is watched once it is clear, in seconds. */
 export const WATCH = 3;
+/** How long a pause must still have to run as the dial is turned, in seconds: a channel has gone into the snow by then. */
+export const LEAVE = 0.45;
 /** How far past the first channel the dial runs as it is first caught, and how far past it the reader goes looking the wrong way, as shares of the dial. */
 const PAST = 0.09, ASTRAY = 0.16;
 /** The least snow, as the set draws it (Cover.tsx's `snowShown`), that reads as nothing but static. */
@@ -60,7 +63,7 @@ export function roadOf({ station, dials, channels }) {
   need(second.u - post >= 0.15, 'the post is not beyond the second channel');
   need(last - first.u >= ASTRAY, 'there is no room past the first channel to go the wrong way');
   for (const c of by) if (c !== first && c !== second) {
-    /* Another channel is out of the way where it is never the nearest to the dial, wherever the hand turns it. */
+    /* The third is out of the way where the hand never turns the dial far enough toward it to make it the picture. */
     need(c.u > first.u ? c.u - first.u > 2 * ASTRAY + 0.02 : post - c.u > 0.1, 'the third channel is in the way');
   }
   const hold = [Math.abs(first.y - dials.y), Math.abs(second.y - first.y), Math.abs(station.y - second.y)];
@@ -86,7 +89,7 @@ export function pausesIn(samples, rate, { least = 0.2, under = 15 } = {}) {
   return out;
 }
 
-/** The pauses in one of the owner's cartoons, read from the library's own file. @param {string} key */
+/** The pauses in one of the owner's cartoons, read from the library's own file by ffmpeg, which CI's runner has none of: no test calls this. @param {string} key */
 export function pausesOf(key) {
   const file = fileURLToPath(new URL(`../../instances/divided-world/ui/tune-it-out/clips/${key}.webm`, import.meta.url));
   const out = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '8000', '-f', 'f32le', '-'], { maxBuffer: 1 << 26 });
@@ -94,10 +97,14 @@ export function pausesOf(key) {
   return pausesIn(new Float32Array(out.stdout.buffer.slice(out.stdout.byteOffset, out.stdout.byteOffset + (out.stdout.length & ~3))), 8000);
 }
 
-/** Where in a clip the reader has watched enough: the first pause at least `WATCH` s on from `clear`, a moment into it; `WATCH` s on where the clip pauses no more. @param {number} clear @param {number[][]} pauses */
+/**
+ * Where in a clip the dial is turned away: in the first pause that has `LEAVE` s still to run once the clip has been watched for `WATCH` s, just as it
+ * begins. Throws where the clip has no such pause left. @param {number} clear @param {number[][]} pauses
+ */
 export function leaveAt(clear, pauses) {
-  const next = pauses.find(([from, to]) => to - 0.1 >= clear + WATCH);
-  return next ? Math.max(clear + WATCH, next[0] + 0.1) : clear + WATCH;
+  const next = pauses.find(([from, to]) => to - Math.max(from, clear + WATCH) >= LEAVE - 1e-9);
+  if (!next) throw new Error(`the clip has no pause to leave it in after ${clear + WATCH} s`);
+  return Math.max(clear + WATCH, next[0]);
 }
 
 /**
@@ -138,7 +145,7 @@ export const SEAM_MOST = 16;
 /**
  * The hunt, filmed, from the set as it opened to the lock. Asserts of each channel watched that its clip plays, that it is clear and rests whole, and that it
  * was watched for `WATCH` s or more. Returns what was watched, in order.
- * @param {any} deck @param {{ kept: any, seed?: number, each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void }} options
+ * @param {any} deck @param {{ kept: any, seed?: number, each?: (buf: any) => Promise<void>, on?: (key: string, n: number) => void | Promise<void> }} options
  *   `each` is awaited with every frame filmed; `on` is called while a channel is being watched.
  */
 export async function hunt(deck, { kept, seed = 11, each, on }) {
@@ -153,12 +160,17 @@ export async function hunt(deck, { kept, seed = 11, each, on }) {
   /* A moment's look before the next turn: no two the same. */
   const look = (s) => wait(s * (0.8 + dice() * 0.5));
   const press = (name, key, times) => cam.evaluate(`(() => { for (let i = 0; i < ${times}; i++) { const d = ${DIAL(name)}; if (!d) return; d.focus({ preventScroll: true }); d.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true, cancelable: true })); } })()`);
-  const reach = async (name) => {
-    if (hand === name) return;
+  /* The pointer's way to a dial, a frame at a time; null when the hand is on it. */
+  const wayTo = async (name) => {
+    if (hand === name) return null;
     const to = await cam.evaluate(`(() => { const r = ${DIAL(name)}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    const s = 0.4 + dice() * 0.15, path = glide(p, to, s, { seed: glides++ });
-    for (let i = 0; i < Math.round(s * F); i++) { p = path.at((i + 1) / F); await cam.move(p.x, p.y); await frame(); }
+    const s = 0.4 + dice() * 0.15, path = glide(p, to, s, { seed: glides++ }), frames = Math.round(s * F);
     hand = name;
+    return { frames, step: async (i) => { p = path.at((i + 1) / F); await cam.move(p.x, p.y); } };
+  };
+  const reach = async (name) => {
+    const way = await wayTo(name);
+    for (let i = 0; way && i < way.frames; i++) { await way.step(i); await frame(); }
   };
   /* A dial turned to `to` at about `pace` of its range a second: it starts and ends slow and is uneven between, and the arrows follow it. */
   const turn = async (name, to, pace) => {
@@ -197,6 +209,7 @@ export async function hunt(deck, { kept, seed = 11, each, on }) {
       }
       await frame();
     }
+    deck.assert('Vertical hold brings the channel to rest in 8 s', false);
   };
   const watched = [];
   const watch = async (channel, n) => {
@@ -207,9 +220,12 @@ export async function hunt(deck, { kept, seed = 11, each, on }) {
     /* The snow is 0.08 on a clear picture and `STATIC` is the least that reads as static: under 0.2 there is no more than a grain on it. */
     deck.assert(`channel ${n} is clear (the snow is at ${snow})`, snow < 0.2);
     const until = leaveAt(v.time, pauses);
-    let now = v, seam = 0;
+    /* The hand reaches for the other dial as the line ends, and is on it as the pause begins. */
+    const way = await wayTo('Fine tuning');
+    let now = v, seam = 0, reached = 0;
     for (let i = 0; i < 20 * F && now && now.time < until; i++) {
-      if (on && i === F) on(key, n);
+      if (on && i === F) await on(key, n);
+      if (way && reached < way.frames && until - now.time <= way.frames / F + 1e-6) await way.step(reached++);
       await frame();
       now = await cam.evaluate(CLIP);
       const r = await cam.evaluate(ROLL);
@@ -217,7 +233,7 @@ export async function hunt(deck, { kept, seed = 11, each, on }) {
     }
     const seconds = Number(((now?.time ?? v.time) - v.time).toFixed(2));
     watched.push({ key, from: Number(v.time.toFixed(2)), seconds, seam, until: Number(deck.t.toFixed(2)) });
-    deck.assert(`channel ${n} is watched for ${seconds} s, from ${v.time.toFixed(2)} s of ${key} to a pause in its speech`, seconds >= WATCH - 0.05);
+    deck.assert(`channel ${n} is watched for ${seconds} s, from ${v.time.toFixed(2)} s of ${key} to a pause in its speech at ${until.toFixed(2)} s`, seconds >= WATCH - 0.05 && now !== null && now.time >= until);
     deck.assert(`channel ${n} rests whole while it is watched: its seam is at most ${seam} px from the screen's edge`, seam <= SEAM_MOST);
   };
 
@@ -235,7 +251,7 @@ export async function hunt(deck, { kept, seed = 11, each, on }) {
   await settle(first.y);
   await watch(first, 1);
   /* Looking again, on the way they were going: nothing there. */
-  await turn('Fine tuning', first.x + way * ASTRAY, 0.2);
+  await turn('Fine tuning', first.x + way * ASTRAY, 0.27);
   await look(0.55);
   /* Round, back past where they were, and on: another. */
   await turn('Fine tuning', second.x + way * 0.055, 0.42);
