@@ -140,7 +140,12 @@ export async function take(deck) {
 
   /* --- 0. the rant, bare ------------------------------------------------------------------------------------------------------------------------- */
   await scrollToPost(deck, POST);
-  const bare = await cam.evaluate(`(() => { const w = ${WORDS}; return { rects: w.rects.length, clear: w.left.length === 0, shown: ${post}.querySelector('.kb-act-main').getBoundingClientRect().top > 0 }; })()`);
+  /* In view: inside the browser window, above the HUD. */
+  const bare = await cam.evaluate(`(() => {
+    const w = ${WORDS}, main = ${post}.querySelector('.kb-act-main'), top = main.getBoundingClientRect().top + main.clientTop;
+    const hud = document.querySelector('section[aria-label="Game HUD"]').getBoundingClientRect().top;
+    return { rects: w.rects.length, clear: w.left.length === 0, shown: w.rects.every(([, y, , h]) => top + y > 48 && top + y + h < hud) };
+  })()`);
   deck.assert(`the rant stands bare, all ${bare.rects} of its words on screen`, bare.clear && bare.shown && bare.rects === written.split(/\s+/).length);
   await deck.run(1.2);
   deck.still('the rant bare');

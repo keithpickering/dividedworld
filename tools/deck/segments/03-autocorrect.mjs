@@ -127,7 +127,7 @@ export async function take(deck) {
   const line = [opening, ...landing].reduce((text, c) => text.replace(c.phrase, c.replacement), demo.body);
   await until(`the finished line is taped, left to right "${says.join('", "')}"`, `${inks(five5.seq)} === ${Q(says.join(' | '))}`);
   deck.note.finished = line;
-  deck.assert(`the line reads "…${line.slice(line.indexOf('Come'))}"`, line.endsWith('Come fight me like a Goomba and I\'ll show ya how to do the Mario.'));
+  deck.assert(`the Front Door's own corrections make its line "…${line.slice(line.indexOf('Come'))}"`, line.endsWith('Come fight me like a Goomba and I\'ll show ya how to do the Mario.'));
   await deck.run(0.9);
   deck.still('the Front Door\'s finished line');
 

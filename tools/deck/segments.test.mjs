@@ -24,8 +24,8 @@ const SEGMENTS = [
 /** Post keys as a module's source writes them: a snapshot Act id, or a post a take writes itself (`autocorrect-own-1`). */
 const WRITTEN = /(['"`])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z-]+-own-\d+)\1/g;
 
-/** The film's Snuckles named as a seat in a module's source: the key alone in quotes, or read off an object. `author:Snuckles`, the real one, is neither. */
-const SNUCKLES = /(['"`])snuckles\1|\.snuckles\b/;
+/** The film's Snuckles named as a seat in a module's source: the key, in small letters, however it is written. `author:Snuckles`, the real one, has a capital. */
+const SNUCKLES = /\bsnuckles\b/;
 
 /** What is wrong with how a module filmed as `stage` seats the film's Snuckles. @param {string} id @param {{ world?: string, as?: string }} stage @param {string} source */
 function snucklesFaults(id, stage, source) {
@@ -64,7 +64,7 @@ test('no module filmed on the real posts seats the film\'s Snuckles', async () =
 
 test('the film\'s Snuckles in a made-up module on the real posts is caught, however it is named, and the real one is not', () => {
   const real = { world: 'snapshot' };
-  for (const source of ["await seatAs(deck, 'snuckles');", 'deck.play({ seat: "snuckles" })', "const casters = ['tweener', `snuckles`];", 'd.seats.snuckles.account', "d.seats['snuckles']"]) {
+  for (const source of ["await seatAs(deck, 'snuckles');", 'deck.play({ seat: "snuckles" })', "const casters = ['tweener', `snuckles`];", 'd.seats.snuckles.account', "d.seats['snuckles']", 'const LEFT = { snuckles: [1, 2] };', 'const { snuckles } = d.seats;']) {
     assert.match(snucklesFaults('99-made-up', real, source).join(), /names the film's Snuckles/, source);
     assert.deepEqual(snucklesFaults('99-made-up', {}, source), [], `on the sample: ${source}`);
   }
