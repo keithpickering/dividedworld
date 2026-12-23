@@ -29,6 +29,8 @@ import { FILM_CAST } from '../hype/stage-world.ts';
 import { PICTURES } from './pictures.ts';
 
 const HOUR = 3_600_000;
+/** The Aura each player a take can sit as starts with, in hundredths: a HUD on film shows some, and it is what stage.mjs's `play` gives a caster. */
+const AURA = 500;
 
 /** One play of the snapshot, kept as data: the post it was on, who cast it, and everything a take needs to land it again alike. */
 export interface DeckPlay {
@@ -77,10 +79,12 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
     const account = fake.seed.account(`deck-seat-${c.key}`, { seasoned: true });
     const character = fake.seed.character(account, c.name, c.revealed?.class ?? HIDDEN_CLASS, { at: now - (29 * 24 - i) * HOUR });
     fake.seed.avatar(character, { square: c.avatarSquare, portrait: c.avatarPortrait });
+    fake.seed.wallet(account, AURA);
     seats[c.key] = { account, character };
   });
 
   const others = fake.seed.account('deck-others', { seasoned: true });
+  fake.seed.wallet(others, AURA);
   const characters: Record<string, string> = {};
   const acts: Record<string, string> = {};
   const plays: DeckPlay[] = [];

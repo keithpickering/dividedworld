@@ -5,6 +5,7 @@ import { allowSoftwareMotion } from '../../../../engine/ui/glass/haze-motion.ts'
 import { hudKey } from '../../../../engine/ui/player.tsx';
 import { buildWorld, renderIn, testGlass } from '../../../../engine/ui/test-world.tsx';
 import { instance } from '../../index.ts';
+import { SERVE } from '../../../../tools/hype/stage.mjs';
 import { forceFogLevel } from '../hot-box/ladder.ts';
 import { allowSoftware } from '../steel-chair/solid.ts';
 import meta, { Stage } from './Deck.board.stories.tsx';
@@ -154,5 +155,14 @@ describe('the address', () => {
     expect(deck.seat).toBe('author:Johnny');
     await playing('Johnny');
     expect(localStorage.getItem(hudKey(deck.others))).toBe(deck.authors['Johnny']!.character);
+  });
+
+  /* A post draws a picture only from an https address; any other stays on the page as `[img]…[/img]`, which no wait for the posts' pictures notices. */
+  test('the Wiggler post draws its sheet, from the address the camera answers', async () => {
+    await at('?world=snapshot&view=thread:2');
+    await waitFor(() => expect(document.querySelector('#post-1')).not.toBeNull(), { timeout: 5000 });
+    const post = document.querySelector('#post-1')!.closest('article')!;
+    expect([...post.querySelectorAll('img.kb-bb-img')].map((i) => i.getAttribute('src'))).toEqual(Object.keys(SERVE));
+    expect(post.textContent).not.toContain('[img]');
   });
 });

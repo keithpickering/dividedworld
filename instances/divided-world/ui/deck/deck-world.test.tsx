@@ -76,6 +76,16 @@ describe('seedDeck', () => {
     expect((await fake.preferences()).welcomedAt).toBeTruthy();
   });
 
+  test('every player a take can sit as has some Aura, for the HUD', async () => {
+    const { fake, world } = seeded(sample);
+    const accounts = [world.others, ...Object.values(world.seats).map((s) => s.account)];
+    expect(accounts.length).toBeGreaterThan(1);
+    for (const account of accounts) {
+      fake.signInAs(account);
+      expect((await fake.wallet()).balance).toBe(500);
+    }
+  });
+
   /* The file holds the words as written; the bundle's address is put in as the world is seeded, since Node cannot load the sheet. */
   test('world.json holds the Wiggler sheet\'s placeholder and no other address [holds]', () => {
     const text = JSON.stringify(real);

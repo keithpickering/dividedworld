@@ -89,7 +89,14 @@ const LOOK = ASKED.get('look') ?? 'default';
 const MODE = ASKED.get('mode');
 const VIEW = ASKED.get('view') ?? 'thread:0';
 const SEAT = ASKED.get('as');
-const SNAPSHOT = ASKED.get('world') === 'snapshot' ? FILES['./world.json'] : undefined;
+/**
+ * The Wiggler sheet's address on the stage. A post draws a picture only from an https address, and the bundled file's (what `seedDeck` puts in) is the page's own,
+ * which a preview serves over http: so the stage names the address the camera answers for the same file (tools/hype/stage.mjs's `SERVE`), as the hype stage's post does.
+ */
+const SHEET = 'https://dw.gripe/hype/wiggler-sheet.gif';
+const drawable = (shot: DeckSnapshot | undefined): DeckSnapshot | undefined =>
+  shot && (JSON.parse(JSON.stringify(shot).replaceAll('[img]wiggler-sheet.gif[/img]', `[img]${SHEET}[/img]`)) as DeckSnapshot);
+const SNAPSHOT = ASKED.get('world') === 'snapshot' ? drawable(FILES['./world.json']) : undefined;
 const READ: 'sample' | 'snapshot' = SNAPSHOT === undefined ? 'sample' : 'snapshot';
 
 let made: (DeckWorld & { readonly reader: string }) | null = null;
