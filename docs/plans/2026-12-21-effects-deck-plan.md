@@ -504,8 +504,8 @@ PR: 15, after 10
   owner's Hotel Mario clips: the take seeds the screens' dice (`stage.chance`) with one whose deal is those, and asserts
   it, and the game's pool is not changed. The scrubs are kept short, by a faster, wider hand rather than a cut (a cut
   skips the page's time while the score keeps its own, so the sound after it would drift), and by a hand that goes after
-  the last flecks where they are thickest rather than sweeping rows over a wall already clean: the take runs about 56.6 s,
-  Whoops!'s scrub 14.3 s and Graffiti's 9.2 s. No label. If the engine refuses Tune It Out, AdFlock replaces it, and the
+  the last flecks where they are thickest rather than sweeping rows over a wall already clean: the take runs 56.6 s,
+  Whoops!'s scrub 14.3 s and Graffiti's 9.1 s. No label. If the engine refuses Tune It Out, AdFlock replaces it, and the
   take's JSON says so.
 - Owner's answers (2026-12-22, PR #2216): to #2301, Hot Box leaves the pile-up, whose smoke rolled back over the later
   clears and hid them; to #2300, Graffiti's scrub is a clear, the engine's own way out for a reader. The end card is
