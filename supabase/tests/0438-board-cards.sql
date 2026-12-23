@@ -135,7 +135,7 @@ begin
   f := spring_facts(null::face_down, 'quote', null, null);
   if f.announce_thread is not null then raise exception 'spring_facts still names an announcements thread: %', f.announce_thread; end if;
   if (select pg_get_functiondef('spring_facts(face_down, text, uuid, text)'::regprocedure)) like '%systemAnnouncements%' then raise exception 'spring_facts still reads the announcements setting'; end if;
-  if (select pg_get_functiondef('lay_sprung(uuid, text, jsonb, uuid, text, uuid, uuid)'::regprocedure)) like '%systemAnnouncements%' then raise exception 'lay_sprung still reads the announcements setting'; end if;
+  if (select pg_get_functiondef('lay_sprung(uuid, text, jsonb, uuid, text, uuid, uuid, timestamptz, timestamptz)'::regprocedure)) like '%systemAnnouncements%' then raise exception 'lay_sprung still reads the announcements setting'; end if;
   if (select pg_get_functiondef(p.oid) from pg_proc p where p.proname = 'place_cast' and p.pronamespace = 'public'::regnamespace) like '%systemAnnouncements%' then raise exception 'place_cast still reads the announcements setting'; end if;
   insert into settings (key, value) values ('systemAnnouncements', to_jsonb(ann::text));
 end $$;
