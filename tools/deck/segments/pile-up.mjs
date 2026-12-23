@@ -25,6 +25,7 @@
  * The seven looks are the sheet's, in its order of first appearance: the take starts in the first, and puts on one more on the frame each of the six
  * layers clears. No landing changes the look.
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { buzz, glide, seeded } from '../../hype/pointer.mjs';
 
@@ -73,6 +74,23 @@ const POST = `document.getElementById('post-${SEQ}')`;
 /** The post's article, which holds its row and the fold's bar (tools/deck/take.mjs's `ARTICLE`). */
 const ARTICLE = `${POST}.closest('article')`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * How much of a rectangle of a filmed frame is the curtain's red: the share of its pixels whose red is strong and well over their green and blue. A
+ * frame is the camera's JPEG at any scale; `rect` is in the page's CSS pixels and `css` the page's size, so the frame is first scaled to that. It is
+ * what says Tune It Out's picture of the post shows the curtain under the set, as the curtain itself does once the set is gone.
+ * @param {Buffer} jpeg @param {{ x: number, y: number, w: number, h: number }} rect @param {{ width: number, height: number }} css
+ */
+export function redShare(jpeg, rect, css) {
+  const r = { x: Math.max(0, Math.round(rect.x)), y: Math.max(0, Math.round(rect.y)) };
+  r.w = Math.min(css.width - r.x, Math.round(rect.w)); r.h = Math.min(css.height - r.y, Math.round(rect.h));
+  if (r.w <= 0 || r.h <= 0) throw new Error(`redShare: the rectangle ${JSON.stringify(rect)} is not on the ${css.width}×${css.height} page`);
+  const out = spawnSync('ffmpeg', ['-loglevel', 'error', '-f', 'image2pipe', '-i', 'pipe:0', '-vf', `scale=${css.width}:${css.height},crop=${r.w}:${r.h}:${r.x}:${r.y}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { input: jpeg, maxBuffer: 64 * 1024 * 1024 });
+  if (out.status !== 0 || out.stdout.length !== r.w * r.h * 3) throw new Error(`redShare: ffmpeg could not read the frame (${out.stderr?.toString().trim() || `${out.stdout.length} bytes`})`);
+  let red = 0;
+  for (let i = 0; i < out.stdout.length; i += 3) { const [R, G, B] = [out.stdout[i], out.stdout[i + 1], out.stdout[i + 2]]; if (R >= 110 && R >= 1.8 * G && R >= 1.8 * B) red++; }
+  return red / (r.w * r.h);
+}
 
 /**
  * The take's tag: the owner's M, the painted M of Super Mario Sunshine (the stencil pack's `sunshine`, instances/divided-world/cards/graffiti/stencils.ts),
@@ -403,6 +421,7 @@ export async function take(deck) {
            the post shows it and the set fades onto it; any other curtain is in that picture (instances/divided-world/ui/tune-it-out/row-picture.ts). */
         deck.assert(`the set is over the curtain (z ${tuneZ} over ${curtainZ}), the curtain shut under it and in its picture`, tuneZ > curtainZ
           && (await ev(`${POST}.querySelector('.kb-row-under .dw-curtain') !== null`))
+          && (await ev(`${POST}.querySelector('.dw-tune .dw-curtain') !== null`))
           && (await ev(`[...${POST}.querySelectorAll('.dw-curtain')].every((e) => e.closest('.dw-tune') || e.closest('.kb-row-under'))`)));
       }
     },
@@ -454,6 +473,10 @@ export async function take(deck) {
     const STEP = 0.008;
     /* The keys come at a hand's uneven pace: 3 to 6 frames apart. */
     const beat = seeded(71);
+    /* The set's last frame held on the station before it fades (its `degauss`, Cover.tsx), and where its screen is: its picture of the post then is
+       held against the curtain itself once the set is gone. */
+    let held = null;
+    const SCREEN = `(() => { const t = ${POST}.querySelector('.kb-row-cover .dw-tune'); const s = t?.querySelector('.dw-tune-screen'); if (!s) return null; const r = s.getBoundingClientRect(); return { phase: t.getAttribute('data-phase'), x: r.left, y: r.top, w: r.width, h: r.height }; })()`;
     for (let i = 0, next = 0; i < 30 * F; i++) {
       if (await ev(`${POST}.querySelector('.kb-row-cover .dw-tune') === null`)) break;
       if (i === next) {
@@ -466,9 +489,11 @@ export async function take(deck) {
           break;
         }
       }
-      await deck.frame();
+      const buf = await deck.frame();
       const c = await ev(SHOWN);
       if (c) shown.add(c);
+      const screen = await ev(SCREEN);
+      if (screen?.phase === 'degauss') held = { buf, screen, t: deck.t };
     }
     deck.assert('the set showed a channel\'s clip as it was tuned', shown.size > 0);
     deck.note.set.shown = [...shown].map((c) => c.split('/').at(-1));
@@ -480,6 +505,14 @@ export async function take(deck) {
     await nextLook('tune-it-out');
     deck.assert('the curtain is what hides the post now', await until(`${POST}.querySelector('.kb-row-cover .dw-curtain-button') !== null`, 3));
     await deck.run(1.0);
+    /* The reveal has no jump: what the set showed of the post as it held on the station, inside its glass, is the curtain the reader then sees there. */
+    deck.assert('the set held on its station before it faded', held !== null);
+    if (held) {
+      const { x, y, w, h } = held.screen, inner = { x: x + w * 0.15, y: y + h * 0.2, w: w * 0.7, h: h * 0.6 };
+      const pic = redShare(held.buf, inner, deck.css), now = redShare(await deck.frame(), inner, deck.css);
+      deck.note.set.reveal = { at: Number(held.t.toFixed(3)), picture: Number(pic.toFixed(3)), curtain: Number(now.toFixed(3)) };
+      deck.assert(`the set's picture of the post, held at ${held.t.toFixed(2)}s, is the curtain under it (${(pic * 100).toFixed(0)}% of it the curtain's red, against ${(now * 100).toFixed(0)}% once the set is gone)`, now > 0.15 && pic >= now * 0.6);
+    }
   }
 
   /* ---- It's Curtains: a press ------------------------------------------------------------------------------------------------------------------------- */
