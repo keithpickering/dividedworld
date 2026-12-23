@@ -15,8 +15,9 @@ const groups = draws.flatMap((d) => d.groups);
 const marks = groups.flatMap((g) => g.strokes);
 const spanOf = (strokes, n) => { const all = strokes.flatMap((s) => s.points.map((p) => p[n])); return [Math.min(...all), Math.max(...all)]; };
 
-test('the card accepts every draw of the wall, by a different hand each', () => {
-  assert.equal(new Set(wallOf(box).map((d) => d.seat)).size, 3);
+test('the card accepts every draw of the wall, each by another hand than the one before', () => {
+  const seats = [...wallOf(box), overOf(box)].map((d) => d.seat);
+  for (const [i, seat] of seats.entries()) assert.notEqual(seat, seats[i - 1], `drawing ${i + 1}`);
   for (const d of draws) { const v = graffiti.surface.validateDraw(d); assert.ok(v.ok, v.why); }
 });
 
