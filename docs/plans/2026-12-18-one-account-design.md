@@ -80,11 +80,14 @@ Fighter Application, plus a throwaway-domain list. No third-party service.
 - **A minimum time on the page** before a request that may make a login, measured as how long the page was open
   (`shownFor`, from #1494: a skewed device clock cannot lock anyone out). One that comes too soon is answered as any
   request is, and nothing is sent; "ask again" (the answer's own words) is the way out.
-- **Hourly limits** of 10 requests per IP and 3 per folded address (#1494's numbers), counted before anything else is
-  judged. The address key is the fold's, so `+1`, `+2`, `+3` share three. The refusal is the same words for every
-  address and says when to try again.
+- **Hourly limits** of 10 requests per IP and 3 for one folded address from one IP (#1494's numbers), counted before
+  anything else is judged. The address key is the fold's with the IP's, so `+1`, `+2`, `+3` from one IP share three. The
+  refusal is the same words for every address and says when to try again.
+  - *Added after the owner's answer on #2275 (2026-12-22)*: the limit counts an address per IP, so another IP's asks
+    never hold the address's owner; with no IP key the address is not counted, and Auth's per-address interval and the
+    project's email cap (#2278) bound mail to one address.
 - **The IP header the instance trusts** is a setting (#1494's open question 1). A self-hosted instance without
-  Cloudflare names its own proxy's header, or none, and then only the address is counted. Divided World names
+  Cloudflare names its own proxy's header, or none, and then nothing is counted and the miss is logged. Divided World names
   `cf-connecting-ip`.
 - **Throwaway domains are refused**, from a list in the engine that a tool refreshes from the public
   disposable-email-domains list (CC0). The refusal says to use an address you keep. It depends on the domain alone, so
@@ -190,7 +193,8 @@ Two settings, each optional with the engine's defaults, so the two-release rule
 (`docs/plans/2026-11-27-release-order-design.md`) does not bite: functions that predate them never read them, and the
 new functions accept their absence.
 
-- `door`: `{ ipHeader, perIp, perAddress, minSeconds, throwaway }`. Defaults `null`, 10, 3, 2, `true`. Divided World
+- `door`: `{ ipHeader, perIp, perAddress, minSeconds, throwaway }`. Defaults `null`, 10, 3, 2, `true`. `perIp` is asks
+  from one IP, an hour; `perAddress` is asks for one address from one IP, an hour. Divided World
   sets `ipHeader: 'cf-connecting-ip'`.
 - `linkSignals`: `{ votes, days, share, networkDays }`. Defaults 10, 14, 0.5, 30.
 
