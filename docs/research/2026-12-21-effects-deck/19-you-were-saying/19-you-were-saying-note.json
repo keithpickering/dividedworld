@@ -1,11 +1,11 @@
 {
  "id": "19-you-were-saying",
  "seed": "19-you-were-saying",
- "frames": 1017,
+ "frames": 1475,
  "fps": 60,
- "length": 16.95,
- "peak": 0.6726,
- "wall": 256.2,
+ "length": 24.583333333333332,
+ "peak": 0.673,
+ "wall": 694.7,
  "stills": [
   {
    "n": 1,
@@ -15,32 +15,32 @@
   },
   {
    "n": 2,
-   "label": "a short tail on a long post",
-   "t": 2.5,
+   "label": "the real words on a long post",
+   "t": 7.867,
    "file": ".runs/deck/stills/19-you-were-saying-2.png"
   },
   {
    "n": 3,
-   "label": "a long tail on a short post",
-   "t": 8.517,
+   "label": "the real words on a short post",
+   "t": 14.867,
    "file": ".runs/deck/stills/19-you-were-saying-3.png"
   },
   {
    "n": 4,
    "label": "three chained",
-   "t": 11.517,
+   "t": 17.983,
    "file": ".runs/deck/stills/19-you-were-saying-4.png"
   },
   {
    "n": 5,
    "label": "the author's hold, part way through",
-   "t": 14.317,
+   "t": 21.583,
    "file": ".runs/deck/stills/19-you-were-saying-5.png"
   },
   {
    "n": 6,
    "label": "erased: the post is the author's again",
-   "t": 16.95,
+   "t": 24.583,
    "file": ".runs/deck/stills/19-you-were-saying-6.png"
   }
  ],
@@ -51,74 +51,79 @@
    "t": 0.5
   },
   {
-   "label": "example 1: the short tail has typed after the long post",
+   "label": "example 1: the real words have typed after the long post",
    "ok": true,
-   "t": 1.8
+   "t": 7.167
   },
   {
    "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
    "ok": true,
-   "t": 3.2
+   "t": 8.567
   },
   {
-   "label": "example 2: the long tail has typed after the short post",
+   "label": "example 2: the real words have typed after the short post",
    "ok": true,
-   "t": 8.217
-  },
-  {
-   "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
-   "ok": true,
-   "t": 8.517
+   "t": 14.567
   },
   {
    "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
    "ok": true,
-   "t": 9.683
+   "t": 14.867
+  },
+  {
+   "label": "no landing is left before the next card (00000000-0000-4000-a000-000000000013)",
+   "ok": true,
+   "t": 16.033
   },
   {
    "label": "example 3: three tails are chained on the short post, in play order",
    "ok": true,
-   "t": 10.717
+   "t": 17.183
   },
   {
    "label": "the last landing is over",
    "ok": true,
-   "t": 11.517
+   "t": 17.983
   },
   {
    "label": "the author's tail is whole on their post",
    "ok": true,
-   "t": 12.217
+   "t": 18.683
   },
   {
    "label": "the hold erases from the end",
    "ok": true,
-   "t": 13.117
+   "t": 19.583
   },
   {
-   "label": "the hold is part way through (10 of 18 characters left)",
+   "label": "the hold is part way through (105 of 233 characters left)",
    "ok": true,
-   "t": 14.317
+   "t": 21.583
+  },
+  {
+   "label": "the hold is part way through (12 of 233 characters left)",
+   "ok": true,
+   "t": 21.583
   },
   {
    "label": "the tail is erased entirely and gone from the post",
    "ok": true,
-   "t": 15.95
+   "t": 23.583
   },
   {
    "label": "the author's clear is saved (the post's status says Erased.)",
    "ok": true,
-   "t": 15.95
+   "t": 23.583
   },
   {
    "label": "the label has been taken off before the end",
    "ok": true,
-   "t": 16.95
+   "t": 24.583
   },
   {
    "label": "the take has sound (peak 0.673)",
    "ok": true,
-   "t": 16.95
+   "t": 24.583
   }
  ],
  "errors": []
