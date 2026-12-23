@@ -65,7 +65,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   plan:
-    if: (github.event.action != 'edited' || github.event.changes.body != null)
+    if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
     name: mutation plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -90,13 +90,6 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.saved.outputs.found != 'true'
         with: { fetch-depth: 0 }
-      - name: TEMPORARY proof, on the diff of 2445
-        if: steps.saved.outputs.found != 'true'
-        run: |
-          mine=$(git rev-parse HEAD)
-          git fetch --no-tags origin ed30ba3ed6dc4af6541e566521421797b7a21753
-          git checkout -q --detach ed30ba3ed6dc4af6541e566521421797b7a21753
-          git checkout "$mine" -- tools/check-mutants.mjs tools/mutation-judge.mjs tools/mutation-answers.mjs tools/stryker-sample.mjs
       - uses: actions/setup-node@v4
         if: steps.saved.outputs.found != 'true'
         with: { node-version: 22, cache: npm }
@@ -117,7 +110,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/part"
           git fetch --no-tags origin "$BASE_REF"
-          base=51f6db88b169a2894110a604ff211628a34bf486
+          base=$(git merge-base FETCH_HEAD HEAD)
           node tools/check-mutants.mjs --base "$base" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --plan-out "$RUNNER_TEMP/part/plan.json"
           runs=$(jq -c '[.runs[].name]' "$RUNNER_TEMP/part/plan.json")
           echo "runs=$runs" >> "$GITHUB_OUTPUT"
@@ -142,12 +135,6 @@ jobs:
         run: ${{ fromJSON(needs.plan.outputs.runs) }}
     steps:
       - uses: actions/checkout@v4
-      - name: TEMPORARY proof, on the diff of 2445
-        run: |
-          mine=$(git rev-parse HEAD)
-          git fetch --no-tags --depth=1 origin ed30ba3ed6dc4af6541e566521421797b7a21753
-          git checkout -q --detach ed30ba3ed6dc4af6541e566521421797b7a21753
-          git checkout "$mine" -- tools/check-mutants.mjs tools/mutation-judge.mjs tools/mutation-answers.mjs tools/stryker-sample.mjs
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - name: Install
@@ -174,7 +161,7 @@ jobs:
           overwrite: true
   mutation:
     needs: [plan, group]
-    if: always() && (github.event.action != 'edited' || github.event.changes.body != null)
+    if: always() && github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
