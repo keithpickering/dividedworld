@@ -317,3 +317,8 @@
   flex: none;
   pointer-events: none;
 }
+
+/* While nothing is drawn in it, it is no flex item, so the bar's gap is not counted twice around it. */
+.kb-brought-line:empty {
+  position: absolute;
+}

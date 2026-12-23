@@ -25,6 +25,12 @@ test('a rewound row\'s `over` and `line` take no pointer, and the bar under them
   const cover = await post.locator('.kb-fold-bar > .kb-brought-over').boundingBox();
   expect(cover!.width).toBeCloseTo(bar!.width, 0);
   expect(cover!.height).toBeCloseTo(bar!.height, 0);
+  /* An empty `line` takes no room: the number stands one gap from what follows it, as on a bar no rewind brought back. */
+  const between = await post.locator('.kb-fold-bar').evaluate((el) => {
+    const edge = (part: string) => el.querySelector(part)!.getBoundingClientRect();
+    return edge('.kb-fold-gap').left - edge('.kb-fold-seq').right - parseFloat(getComputedStyle(el).columnGap);
+  });
+  expect(between).toBeCloseTo(0, 0);
   /* A press where it lies reaches the toggle under it. */
   await post.locator('.kb-fold-bar').click();
   await expect(post.getByRole('button', { name: /^Hide post #/u })).toBeVisible();
