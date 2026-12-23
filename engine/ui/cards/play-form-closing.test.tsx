@@ -1,0 +1,312 @@
+/**
+ * What the play form shows from the press of Play to its last frame (issue #2544): while a play is out, and as the form closes after it, the form keeps what it showed at the press, though the
+ * play is already on the target (its own answer, a live broadcast or a read brings it) and the wallet has already paid. A form that goes on (a refusal, a caught cast, an answer that never
+ * came for a play that is not there) reads the target afresh. Most cases draw the form on its own over a store the test holds, with a host that keeps it mounted after `onPlayed`, so what a
+ * closing form would show stands still to be read; the last draws the whole Frame at full motion and reads every frame of a real close. The cards are the engine's own test cards.
+ */
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { landsOn, ok, type CardRules, type Reach } from '../../rules/cards.ts';
+import type { Instance } from '../../rules/types.ts';
+import type { Act, Answer, Id } from '../data/api.ts';
+import { createFake } from '../data/fake.ts';
+import { Frame } from '../frame/Frame.tsx';
+import { LoadedThread } from '../loaded.tsx';
+import { hudKey } from '../player.tsx';
+import { renderIn, testCutter, testInstance } from '../test-world.tsx';
+import type { PlayTarget } from './play.tsx';
+import { PlayForm } from './PlayForm.tsx';
+import { createPlays } from './plays.ts';
+import type { CardUi } from './types.ts';
+
+vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+vi.setConfig({ testTimeout: 20_000 });
+
+const DAY = 86_400_000;
+const card = (key: string, name: string, extra: Partial<CardRules> = {}): CardRules => ({
+  key, name, alignment: 'salty', rarity: 'common', playPrice: () => 0, validateConfig: (c) => ok(c ?? {}),
+  canApply: (t, e, _config, now) => landsOn({ key, ...(extra.reaches ? { reaches: extra.reaches } : {}), ...(extra.stack ? { stack: extra.stack } : {}) }, t, e, now), ...extra,
+});
+const reaching = (key: string, name: string, reach: Reach, extra: Partial<CardRules> = {}) => card(key, name, { reaches: [reach], lasts: { unit: 'day', count: 1 }, ...extra });
+const rules: CardRules[] = [
+  /* One to a post, and dearer by 0.10 for each play the post carries: its own landing changes the rule's answer, the price and the wallet. */
+  card('tap', 'Tap', { playPrice: (_settings, _target, _config, effects) => 25 + 10 * (effects?.length ?? 0) }),
+  card('note', 'Note', { stack: 3 }),
+  card('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'day', count: 1 }, rewind: { upTo: 'rare' } }),
+  reaching('sparkle', 'Sparkle', 'character'),
+  reaching('rumble', 'Rumble', 'board'),
+  reaching('vibes', 'Vibes', 'thread', { reaches: ['thread', 'board', 'character'], play: 'use', gimmick: { kind: 'price', flavors: ['salty'], add: 5 } }),
+  reaching('needle', 'Needle', 'character', { play: 'use', gimmick: { kind: 'pierce', upTo: 'uncommon' } }),
+  testCutter,
+];
+const instance: Instance = { ...testInstance, cards: rules, settings: { ...testInstance.settings, economy: { 'test.price': 100 } } };
+const cards: CardUi[] = rules.map(({ key }) => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.` }));
+
+class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
+beforeEach(() => {
+  vi.stubGlobal('IntersectionObserver', Observer);
+  Element.prototype.scrollIntoView = vi.fn();
+  localStorage.clear();
+  document.documentElement.setAttribute('data-kb-motion', 'reduce');
+});
+afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+/* On the wall clock, so a play beyond a post is live against the time the server writes; `ahead` is what `edited` puts it on by. */
+let ahead = 0;
+function world() {
+  ahead = 0;
+  const fake = createFake({ instance, now: () => Date.now() + ahead });
+  const me = fake.seed.account('me');
+  const other = fake.seed.account('other');
+  const pipe = fake.seed.character(me, 'Pipewrench', 'heel');
+  const gloomba = fake.seed.character(other, 'Gloomba', 'heel');
+  const { thread, act: theirs } = fake.seed.thread('general', gloomba, 'a thread', 'the first post');
+  const mine = fake.seed.post(thread, pipe, 'my own post');
+  fake.seed.cards(me, Object.fromEntries(rules.map((r) => [r.key, 3])));
+  fake.seed.wallet(me, 462);
+  fake.signInAs(me);
+  localStorage.setItem(hudKey(me), pipe);
+  return { fake, me, other, pipe, gloomba, thread, theirs, mine };
+}
+type World = ReturnType<typeof world>;
+
+/** The author edits the post an hour on, past the grace an edit has, so a rewind has a moment to go back to and the form a new length to say. */
+async function edited(w: World) { ahead += 3_600_000; w.fake.signInAs(w.other); expect((await w.fake.edit(w.theirs, w.gloomba, 'now it is longer than it was')).ok).toBe(true); w.fake.signInAs(w.me); }
+
+/** The form alone, on a post or beyond one. `onPlayed` is the host being told to close; this one leaves the form where it is. */
+async function open(w: World, key: string, on: Id | null, more: Partial<PlayTarget> = {}, faceDown = false) {
+  const post = on === null ? null : (await w.fake.act(on))!;
+  const plays = createPlays();
+  if (on !== null) plays.add((await w.fake.postPlays([on])).plays);
+  const onPlayed = vi.fn();
+  const board = (await w.fake.thread(w.thread))!.board;
+  const target: PlayTarget = { post, board, title: 'a thread', author: 'Gloomba', to: `/t/${w.thread}`, plays, know: async () => {}, ...more };
+  renderIn(w.fake, <PlayForm card={key} target={target} faceDown={faceDown} onClose={() => {}} onPlayed={onPlayed} />, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  const dialog = await screen.findByRole('dialog', { name: rules.find((r) => r.key === key)!.name });
+  const button = await within(dialog).findByRole('button', { name: /^(?:Play|Set face down) as Pipewrench$/u });
+  await waitFor(() => { if (more.reach?.reach !== 'board' && key !== 'clock' && key !== 'cutter') expect(button).toBeEnabled(); });
+  return { dialog, button, plays, onPlayed, board, user: userEvent.setup() };
+}
+
+/** What the form draws, as a reader sees it: its words, its field values, and which of its controls can be pressed. */
+const drawn = (dialog: HTMLElement) => ({
+  words: dialog.textContent,
+  controls: [...dialog.querySelectorAll<HTMLInputElement>('button, input, textarea, select')].map((el) => `${el.textContent || el.id.replace(/^.*-/u, '')}${el.value ? `=${el.value}` : ''}${el.checked ? ' on' : ''}${el.disabled ? ' off' : ''}`),
+});
+/** Every different thing the form draws from now until `stop`. */
+function watch(dialog: HTMLElement) {
+  const seen: ReturnType<typeof drawn>[] = [];
+  const look = () => { const now = drawn(dialog); if (JSON.stringify(now) !== JSON.stringify(seen.at(-1))) seen.push(now); };
+  const observer = new MutationObserver(look);
+  observer.observe(dialog, { subtree: true, childList: true, characterData: true, attributes: true });
+  return () => { look(); observer.disconnect(); return seen; };
+}
+/** The form drew one thing from the press on: what it showed then, with its play button off. */
+function expectStill(seen: ReturnType<typeof drawn>[], pressed: ReturnType<typeof drawn>) {
+  expect([...new Set(seen.map((s) => s.words))]).toEqual([pressed.words]);
+  const off = pressed.controls.map((c) => (/^(?:Play|Set face down) as Pipewrench$/u.test(c) ? `${c} off` : c));
+  expect(seen.at(-1)!.controls).toEqual(off);
+  /* It goes off once, at the press, and never comes back on. */
+  expect(seen.map((s) => s.controls).filter((c) => JSON.stringify(c) !== JSON.stringify(off) && JSON.stringify(c) !== JSON.stringify(pressed.controls))).toEqual([]);
+  expect(seen.length).toBeLessThanOrEqual(2);
+}
+
+/** Holds the next play's answer until it is given; the play itself is made at once, as a broadcast that beats the answer would find it. */
+function hold(w: World, how: 'playCard' | 'setCard' = 'playCard') {
+  let give!: (answer?: Answer<Act> | Error) => void;
+  const given = new Promise<Answer<Act> | Error | undefined>((resolve) => { give = resolve; });
+  const sent = vi.spyOn(w.fake, how).mockImplementationOnce(async () => { const answer = await given; if (answer instanceof Error) throw answer; return answer!; });
+  return { give, sent };
+}
+
+describe('a play that goes through: the form shows to its last frame what it showed at the press', () => {
+  test('a cast on a post, whose rule, price and wallet the play has changed', async () => {
+    const w = world();
+    const { dialog, button, plays, onPlayed, user } = await open(w, 'tap', w.theirs);
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    expect(plays.get(w.theirs).plays.map((p) => p.card)).toEqual(['tap']);
+    await act(async () => {});
+    expect(pressed.words).toContain('4.62 → 4.37 solid');
+    expectStill(stop(), pressed);
+  });
+
+  test('a Set on one\'s own post', async () => {
+    const w = world();
+    const { dialog, button, plays, onPlayed, user } = await open(w, 'tap', w.mine, {}, true);
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    expect(plays.get(w.mine).plays.map((p) => p.faceDown)).toEqual([true]);
+    await act(async () => {});
+    expectStill(stop(), pressed);
+  });
+
+  test('a card on a character', async () => {
+    const w = world();
+    const { dialog, button, plays, onPlayed, user } = await open(w, 'sparkle', w.theirs, { reach: { reach: 'character', target: w.gloomba, name: 'Gloomba' } });
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    expect(plays.get(w.gloomba).plays.map((p) => p.card)).toEqual(['sparkle']);
+    await act(async () => {});
+    expectStill(stop(), pressed);
+  });
+
+  test('a rewind: its moments are not read again for its own landing', async () => {
+    const w = world();
+    await edited(w);
+    const { dialog, button, onPlayed, user } = await open(w, 'clock', w.theirs);
+    await user.click((await within(dialog).findByRole('radio', { name: /^As first posted/u })).closest('label')!);
+    await waitFor(() => expect(button).toBeEnabled());
+    const points = vi.spyOn(w.fake, 'rewindPoints');
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expectStill(stop(), pressed);
+    expect(points).not.toHaveBeenCalled();
+  });
+
+  test('a play whose answer was lost, found on the post by the read after it', async () => {
+    const w = world();
+    const { dialog, button, onPlayed, user } = await open(w, 'tap', w.theirs);
+    const real = w.fake.playCard.bind(w.fake);
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => { await real(...args); throw new Error('lost'); });
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expectStill(stop(), pressed);
+  });
+
+  test('a second press while it closes sends nothing', async () => {
+    const w = world();
+    const sent = vi.spyOn(w.fake, 'playCard');
+    const { dialog, button, onPlayed, user } = await open(w, 'note', w.theirs);
+    await user.click(button);
+    await waitFor(() => expect(onPlayed).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    await user.click(within(dialog).getByRole('button', { name: 'Play as Pipewrench' }));
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('while the play\'s answer is out the form holds still, and a refusal has it read afresh', () => {
+  /* What the page can learn meanwhile: each case's change, and the words it puts in the form once the form reads again. */
+  const cases: readonly [string, (w: World, at: { plays: PlayTarget['plays']; board: Id }) => Promise<void>, string][] = [
+    ['the same card on the post (a live broadcast that beats the answer)', async (w, { plays }) => { const id = w.fake.seed.card(w.gloomba, w.theirs, 'tap', { message: '' }); plays.add([(await w.fake.act(id))!], { arrived: true }); }, 'This post already carries that card.'],
+    ['a price added in the thread', async (w, { plays }) => { const id = w.fake.seed.reach(w.gloomba, 'thread', w.thread, 'vibes', { ends: Date.now() + DAY }); plays.add([(await w.fake.act(id))!]); }, 'Vibes adds 0.05 in this thread.'],
+    ['a price added on the board', async (w, { plays, board }) => { const id = w.fake.seed.reach(w.gloomba, 'board', board, 'vibes', { ends: Date.now() + DAY }); plays.add([(await w.fake.act(id))!]); }, 'Vibes adds 0.05 on this board.'],
+    ['a price added on the author', async (w, { plays }) => { const id = w.fake.seed.reach(w.gloomba, 'character', w.gloomba, 'vibes', { post: w.theirs, ends: Date.now() + DAY }); plays.add([(await w.fake.act(id))!]); }, 'Vibes adds 0.05 on this character.'],
+    ['a pierce on the caster', async (w, { plays }) => { const id = w.fake.seed.reach(w.pipe, 'character', w.pipe, 'needle', { post: w.mine, ends: Date.now() + DAY }); plays.add([(await w.fake.act(id))!]); }, 'This Move uses up your Needle.'],
+    ['an edit of the post', edited, '28 characters long'],
+  ];
+  test.each(cases)('%s', async (_name, change, words) => {
+    const w = world();
+    const { dialog, button, plays, onPlayed, board, user } = await open(w, 'tap', w.theirs);
+    const { give, sent } = hold(w);
+    const pressed = drawn(dialog);
+    const stop = watch(dialog);
+    await user.click(button);
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    await act(async () => { await change(w, { plays, board }); await new Promise((r) => setTimeout(r, 20)); });
+    expectStill(stop(), pressed);
+    expect(dialog).not.toHaveTextContent(words);
+    await act(async () => { give({ ok: false, error: 'the server says no' }); });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The server says no.');
+    await waitFor(() => expect(dialog).toHaveTextContent(words));
+    expect(onPlayed).not.toHaveBeenCalled();
+  });
+
+  test('the refusal is said at once, not after the read that follows it, and the form already reads the post by then', async () => {
+    const w = world();
+    const { dialog, button, plays, user } = await open(w, 'tap', w.theirs);
+    const { give, sent } = hold(w);
+    vi.spyOn(w.fake, 'postPlays').mockReturnValue(new Promise(() => {}));
+    await user.click(button);
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    const id = w.fake.seed.card(w.gloomba, w.theirs, 'tap', { message: '' });
+    const first = (await w.fake.act(id))!;
+    await act(async () => { plays.add([first]); });
+    await act(async () => { give({ ok: false, error: 'this post already carries that card' }); });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This post already carries that card.');
+    expect(within(dialog).getByRole('status', { name: 'Cost' })).toHaveTextContent('This post already carries that card.');
+  });
+
+  test('a rewind reads its moments again', async () => {
+    const w = world();
+    await edited(w);
+    const { dialog, button, plays, user } = await open(w, 'clock', w.theirs);
+    await user.click((await within(dialog).findByRole('radio', { name: /^As first posted/u })).closest('label')!);
+    await waitFor(() => expect(button).toBeEnabled());
+    const { give, sent } = hold(w);
+    await user.click(button);
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    /* The newest thing on a post is no moment to go back to: a card landing makes the edit before it one. */
+    const id = w.fake.seed.card(w.gloomba, w.theirs, 'note', { message: '' });
+    const note = (await w.fake.act(id))!;
+    await act(async () => { plays.add([note]); await new Promise((r) => setTimeout(r, 20)); });
+    expect(within(dialog).queryByRole('radio', { name: /^Edit of /u })).toBeNull();
+    await act(async () => { give({ ok: false, error: 'no' }); });
+    expect(await within(dialog).findByRole('radio', { name: /^Edit of /u })).toBeInTheDocument();
+  });
+
+  test('an answer that never came, for a play that is not on the post: the form reads the post and can be played again', async () => {
+    const w = world();
+    const { dialog, button, user } = await open(w, 'tap', w.theirs);
+    const { give, sent } = hold(w);
+    await user.click(button);
+    await waitFor(() => expect(sent).toHaveBeenCalled());
+    w.fake.seed.card(w.gloomba, w.theirs, 'note', { message: '' });
+    await act(async () => { give(new Error('lost')); });
+    const again = await within(dialog).findByRole('button', { name: 'Play again anyway' });
+    /* The note that landed meanwhile is in the price: 0.25 and 0.10 for it. */
+    await waitFor(() => expect(dialog).toHaveTextContent('To pay now0.35'));
+    expect(again).toBeEnabled();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Your play is not on the post yet.');
+  });
+
+  test('a caught cast, whose form stays: it reads the wallet and the post again, and can be left', async () => {
+    const w = world();
+    const { dialog, button, onPlayed, user } = await open(w, 'cutter', w.theirs);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Your reply' }), 'Excuse me.');
+    const real = w.fake.playCard.bind(w.fake);
+    vi.spyOn(w.fake, 'playCard').mockImplementationOnce(async (...args) => {
+      const answer = await real(...args);
+      w.fake.seed.wallet(w.me, 300);
+      return answer.ok ? { ok: true, value: { ...answer.value, payload: { ...answer.value.payload, caught: 'a-set' } } } : answer;
+    });
+    await user.click(button);
+    await waitFor(() => expect(within(dialog).getByRole('status', { name: 'What came of the play' })).toHaveTextContent('Your reply was not posted.'));
+    await waitFor(() => expect(dialog).toHaveTextContent('3.00 → 3.00 solid'));
+    expect(onPlayed).not.toHaveBeenCalled();
+  });
+});
+
+test('in the page, every frame of the close shows what the press showed', async () => {
+  document.documentElement.setAttribute('data-kb-motion', 'full');
+  const w = world();
+  renderIn(w.fake, <Frame><LoadedThread thread={w.thread} /></Frame>, { path: `/t/${w.thread}`, instance, cards, settings: { postMaxLength: 1000, cardEconomy: (await w.fake.settings()).cardEconomy } });
+  await screen.findByRole('article', { name: /^Post 2 /u });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: /^Hand, \d+ postcards?/u }));
+  await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Tap, /u }));
+  await user.click(within(document.getElementById('post-1')!).getByRole('button', { name: 'Play Tap on post 1' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Tap' });
+  const button = within(dialog).getByRole('button', { name: 'Play as Pipewrench' });
+  await waitFor(() => expect(button).toBeEnabled());
+  const pressed = drawn(dialog);
+  const stop = watch(dialog);
+  await user.click(button);
+  await waitFor(() => expect(dialog.isConnected).toBe(false), { timeout: 3000 });
+  expect((await w.fake.postPlays([w.theirs])).plays).toHaveLength(1);
+  expectStill(stop(), pressed);
+});

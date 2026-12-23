@@ -12,6 +12,7 @@ import { Choice } from '../glass/Choice.tsx';
 import type { Act, Id, RewindMoment } from '../data/api.ts';
 import { REWIND_LEGEND, REWIND_NOTHING, momentWords } from './lens-words.ts';
 import { playOver, useAt, usePlays, type Plays } from './plays.ts';
+import { useStill, type Held } from './still.ts';
 
 /** How much of a version's words is said beneath its moment. */
 export const PREVIEW_MOST = 80;
@@ -28,8 +29,10 @@ const NO_KEEPS: ReadonlySet<string> = new Set();
 /** What the last read answered, and for which post. */
 type Read = { readonly post: Id; readonly moments: readonly RewindMoment[] | 'failed'; readonly versions: readonly Act[] };
 
-export function RewindPoints({ post, plays, config, onChange }: {
+export function RewindPoints({ post, plays, held, config, onChange }: {
   readonly post: Act; readonly plays: Plays;
+  /** Set while the form holds still what it reads (still.ts): its own play lands then, and the moments are not read again for it. */
+  readonly held: Held;
   readonly config: Readonly<Record<string, unknown>> | undefined;
   readonly onChange: (config: Readonly<Record<string, unknown>>) => void;
 }) {
@@ -39,7 +42,7 @@ export function RewindPoints({ post, plays, config, onChange }: {
   const ends = home.plays.flatMap((p) => [p.ends, p.revealed?.until].flatMap((t) => (t === undefined ? [] : [Date.parse(t)])));
   const now = useAt(ends);
   /* Changes when a play lands on the post, or one on it ends, by its time passing (`!`) or by an act (`x`), which may come after its time has passed. */
-  const playsKey = home.plays.map((p) => `${p.id}${playOver(p, now, NO_KEEPS) ? '!' : ''}${playOver(p, -Infinity, NO_KEEPS) ? 'x' : ''}`).join(' ');
+  const playsKey = useStill(held, home.plays.map((p) => `${p.id}${playOver(p, now, NO_KEEPS) ? '!' : ''}${playOver(p, -Infinity, NO_KEEPS) ? 'x' : ''}`).join(' '));
   useEffect(() => {
     let live = true;
     const id = post.id;

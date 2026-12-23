@@ -299,7 +299,7 @@ describe('RewindPoints on its own', () => {
       const [shown, setShown] = useState<Act>(post);
       return (
         <>
-          <RewindPoints post={shown} plays={store} config={config} onChange={setConfig} />
+          <RewindPoints post={shown} plays={store} held={{ current: false }} config={config} onChange={setConfig} />
           <output data-config>{JSON.stringify(config ?? null)}</output>
           <button type="button" onClick={() => setShown({ ...shown, editedAt: '2026-01-01T00:00:00.000Z' })}>bump</button>
           <button type="button" onClick={() => setShown({ ...shown, id: 'another-post' })}>other</button>

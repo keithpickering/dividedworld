@@ -23,6 +23,10 @@
  * A play is not sent twice. An answer that never came back may have gone through, so the form reads
  * the wallet, the hand and the post again, and only if the play is still not on the post does it
  * offer to play again, in so many words ("Play again anyway").
+ *
+ * From the press of Play the form holds still what a play changes (`useStill`: the post, its plays, the wallet): its own play is on the target
+ * before the form is gone, and a form that read it then would say the card cannot land there and price it a second time (issue #2544). A form
+ * that goes on (a refusal, a caught cast, an answer that never came) lets go and reads them as they are now.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, words } from '../../rules/pronouns.ts';
@@ -56,6 +60,7 @@ import { landingsOf } from './landings.ts';
 import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './plays.ts';
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
+import { useStill } from './still.ts';
 import type { PlayTarget } from './play.tsx';
 import { conditionWords, countOf, fieldOfRefusal, noConditions, SetConditions, whenOf, type ConditionsDraft, type Field, type Problems } from './SetConditions.tsx';
 import './play.css';
@@ -91,7 +96,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const names = useRefusalNames();
   /* Priced as the server will charge (withCardEconomy): a surcharge an admin has tuned is the one shown. */
   const priced = useMemo(() => withCardEconomy(instance.settings, screen.cardEconomy), [instance.settings, screen.cardEconomy]);
-  const player = usePlayer();
+  /* Set from the press until the form goes on without closing; a form that closes keeps it to its last frame. */
+  const still = useRef(false);
+  const signedIn = usePlayer();
+  const player = useStill(still, signedIn);
   const id = useId();
   const [config, setConfig] = useState<Readonly<Record<string, unknown>> | undefined>(undefined);
   /* The card a card that wraps another holds, and its configuration (`ConfigFormProps.wrap`): sent apart from `config`, so it never joins the box's payload. */
@@ -140,7 +148,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       : document.getElementById(`${id}-${field}`);
     to?.focus();
   }, [placed, whenOpen, id]);
-  const account = player.session.account;
+  /* Never held still: an answer is dropped by the account the screen is on now. */
+  const account = signedIn.session.account;
   /*
    * The account the screen is on now, read after every wait: an answer for another one is dropped. These checks are defense in
    * depth behind PlayProvider (play.tsx), which reads the form as nothing in the very commit an account changes and unmounts it,
@@ -152,7 +161,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   accountNow.current = account;
   /* The post as it stands: its edits change its length and so its price, and the click's copy is only where it starts. */
   const [live, setLive] = useState(() => seen.reduce<Act | null>((held, a) => (a.id === target.post?.id && isPost(a.kind) ? (held ? newer(held, a) : a) : held), target.post));
-  const post = live !== null && target.post !== null && live.id === target.post.id ? live : target.post;
+  const post = useStill(still, live !== null && target.post !== null && live.id === target.post.id ? live : target.post);
   const postId = target.post?.id ?? null;
   const postThread = target.post?.thread ?? null;
   useEffect(() => {
@@ -186,8 +195,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   /* How the card is played (the card mechanic's design, section 1; the face-down Moves design, section 8). */
   const how = rules ? playOf(rules) : 'cast';
   /* Read on every render: a play landing on the post meanwhile (live) changes what it can take. The plays that hold a place in the stack, as the server counts it: a spent fall holds its place, though it draws no layer. */
-  const homePlays = usePlays(target.plays, home);
-  const version = usePostVersion(home);
+  const homePlays = useStill(still, usePlays(target.plays, home));
+  const version = useStill(still, usePostVersion(home));
   const carried = stackPlays(homePlays.plays, api.now());
   /*
    * The post is one of the player's own characters'. `waysOn` says which ways a cast card lands there, the same answer the post's mark
@@ -197,7 +206,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
    * A remembered Set face down never opens a card as a set that cannot be one, since `setting` follows `ways`. A set card is set there alone.
    */
   /* The acting character's live pierce, if any: a ward at or below it does not turn this cast away, and the cast spends it. */
-  const pierceUp = usePierce(player.hudCharacter?.id ?? null, target.plays);
+  const pierceUp = useStill(still, usePierce(player.hudCharacter?.id ?? null, target.plays));
   const pierce = pierceUp?.upTo;
   const ownPost = !beyond && post !== null && player.actingCharacters.some((c) => c.id === post.character);
   /* A card that replies writes its reply with the play, face up (`faceUpOnly`): its form holds the editor and offers no face-down choice, and waysOn never says it sets. */
@@ -219,9 +228,9 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   const lands = !rules || !goal ? { ok: false as const, why: 'there is no such card' }
     : beyond ? landingOn(rules, goal, carried, context) : landing(rules, post!, carried, context);
   /* The live price effects above the target, from the plays the page holds on its thread, board and author (a post's) or the ones the reach was read with: each says which card adds what, where. */
-  const onThread = usePlays(target.plays, postThread ?? '');
-  const onBoard = usePlays(target.plays, target.board ?? '');
-  const onAuthor = usePlays(target.plays, post?.character ?? '');
+  const onThread = useStill(still, usePlays(target.plays, postThread ?? ''));
+  const onBoard = useStill(still, usePlays(target.plays, target.board ?? ''));
+  const onAuthor = useStill(still, usePlays(target.plays, post?.character ?? ''));
   const raises = useMemo(() => {
     if (!rules || setting || how !== 'cast') return [];
     const effect = (reach: 'thread' | 'board' | 'character') => (p: CardPlay): CardEffect => ({ card: p.card, act: p.id, reach, ...(p.ends ? { ends: p.ends } : {}) });
@@ -408,6 +417,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       closing.current = true;
       onPlayed(); return;
     }
+    still.current = false;
     setAgain(true);
     setRefusal(`${words === null ? 'No answer came back.' : sentence(words, names)} ${looked ? `Your play is not on the ${beyond?.reach ?? 'post'} yet.` : `The ${beyond?.reach ?? 'post'} could not be checked for it.`} Press “${verb} again anyway” to ${verb.toLowerCase()} it again.`);
   };
@@ -424,6 +434,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     setCaught(false);
     setSpent(false);
     closing.current = false;
+    still.current = true;
     try {
       let answer;
       try {
@@ -440,6 +451,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       if (answer.ok) await landed(answer.value);
       else if (answer.uncertain) await look(answer.error, before, (setting ? setter : hud).id);
       else {
+        still.current = false;
         /* A refusal that belongs to a condition stands beside its field, which takes the focus; any other is the form's alert. */
         const field = when ? fieldOfRefusal(answer.error) : null;
         if (field !== null) {
@@ -451,8 +463,8 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         try { await read(); } catch { /* the refusal stands; the next read is the live one */ }
       }
     } finally {
-      setBusy(false);
-      if (!closing.current) release();
+      /* A form that closes stays busy, so a press as it goes never plays a second card. */
+      if (!closing.current) { still.current = false; setBusy(false); release(); }
     }
   };
 
@@ -509,7 +521,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           )}
           {ownBoth && !setting && <p className="kb-play-both">You play both. It costs the same; your log will say so.</p>}
           {setting && <p className="kb-play-sets" data-kb-sets>{springs}</p>}
-          {rules.rewind !== undefined && post && !beyond && <RewindPoints post={post} plays={target.plays} config={config} onChange={setConfig} />}
+          {rules.rewind !== undefined && post && !beyond && <RewindPoints post={post} plays={target.plays} held={still} config={config} onChange={setConfig} />}
           {rules.rewind === undefined && Config && post && <div><Config config={config} onChange={setConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} {...(gimmicks ? { gimmicks } : {})} {...(wrap ? { wrap } : {})} /></div>}
           {conditional && post && (
             <SetConditions id={id} open={whenOpen} onToggle={() => setWhenOpen((o) => !o)} draft={draft} onChange={(next) => { setPlaced(null); setDraft(next); }} lockedSays={lockedSays} words={watched!.text} count={countOf(when)} problems={shown} />
