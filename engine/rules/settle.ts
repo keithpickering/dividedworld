@@ -96,6 +96,8 @@
  *   what whoever held that character left there. A class is scored for none of the time away, though an away does not cut its stretch, so a give-up
  *   and reclaim never starts a per-call halving or cap again. A player who first reacted to an Act in that time has arrived there: a held vote never
  *   counts them as arriving later, and counts them as there already where they came before its own player's first reaction.
+ * - What an earlier window paid on a vote whose Act's character missed part of it is read from the vote's own reactions, so the input says when no window
+ *   was settling (`unsettled`: before the first season, and between two): a reaction left then was paid by the next window that settled the vote, or by none.
  * - A card's payout is a contribution with no class, so it is in no class's season total (`byClass`).
  * - A play an admin reversed before the window's end is not in the input, nor are the votes on it
  *   (settlement_input and estimate_input leave it out), so there is no filter for it here.
@@ -419,13 +421,24 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
   const rowOf = (rs: readonly Reaction[], weight: number): PaidVote => ({
     player: rs[0]!.player, act: rs[0]!.act, weight, shares: Object.fromEntries(QUADRANTS.map((q) => [q, rs.filter((r) => r.quadrant === q).length / rs.length])) as Record<Quadrant, number>,
   });
-  const beforeWindow = (rs: readonly Reaction[]) => rs.filter((r) => r.at < window.from);
+  /* Whether a time before the window fell where no window settled it: in one of the input's `unsettled` spans, searched and never scanned. */
+  const unsettled = input.unsettled ?? [];
+  const inGap = (t: number) => {
+    const span = unsettled[firstWhere(unsettled.length, (i) => t < unsettled[i]!.to)];
+    return span !== undefined && (span.from === null || t >= span.from);
+  };
+  /* The reactions, in time order, that a vote's last settled window counted: those up to the last one a window settled, with any left between
+     seasons before it. None where no window settled one: the vote is new. */
+  const settledOf = (rs: readonly Reaction[]) => {
+    let n = rs.length;
+    while (n > 0 && (rs[n - 1]!.at >= window.from || inGap(rs[n - 1]!.at))) n -= 1;
+    return rs.slice(0, n);
+  };
   /* What earlier windows paid, which knows a vote only as its Act's character has it. Read whole, a vote with a reaction that missed the character
-     was paid on its reactions before the window instead. One that reached the character with nothing stored was settled by no window (one left
-     between seasons), so the vote is new, as `payVotes` has it; where every earlier one missed the character nothing says so, and it is read as
-     paid. Only shares are read from such a row, and its weight where another player's card counts the players it drew, so where none was stored
-     it weighs a whole vote. With the shared vote off nothing was paid, and a vote is one reaction: a row made here is then of a vote before the
-     window that missed the character, which nothing reads. */
+     was paid on the reactions its last settled window counted instead (`settledOf`), and is new where no window settled one. Only shares are read
+     from such a row, and its weight where another player's card counts the players it drew, so where none was stored it weighs a whole vote. With
+     the shared vote off nothing was paid, and a vote is one reaction: a row made here is then of a vote before the window that missed the
+     character, which nothing reads. */
   const stored: readonly PaidVote[] = sharedVote ? input.paid ?? [] : [];
   const paidWhole = (): readonly PaidVote[] => {
     if (!missed) return stored;
@@ -434,9 +447,8 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
     const rows = new Map(stored.map((p) => [pairKey(p), p]));
     for (const [k, rs] of votes) {
       if (rs.every((r) => kept.has(r))) continue;
-      const earlier = beforeWindow(rs);
-      const row = rows.get(k);
-      if (earlier.length && (row || !earlier.some((r) => kept.has(r)))) rows.set(k, rowOf(earlier, row?.weight ?? 1));
+      const earlier = settledOf(rs);
+      if (earlier.length) rows.set(k, rowOf(earlier, rows.get(k)?.weight ?? 1));
     }
     return [...rows.values()];
   };
@@ -514,7 +526,7 @@ export function settle(input: SettlementInput, instance: Instance, options: Sett
       const prior: PaidVote[] = [];
       for (const [player, { kept }] of changed) {
         const row = wholePrior.get(pairKey({ player, act }));
-        const earlier = beforeWindow(kept);
+        const earlier = settledOf(kept);
         if (row && earlier.length) prior.push(rowOf(earlier, row.weight));
       }
       const moved = payVotes([...changed.values()].flatMap((v) => v.kept), window, prior, () => ({ character: act, at: 0 }), halving);
