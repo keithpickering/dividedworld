@@ -406,8 +406,8 @@
     "seat": "tweener",
     "world": "snapshot",
     "examples": [
-      "short-tail-long-post",
-      "long-tail-short-post",
+      "real-tail-long-post",
+      "real-tail-short-post",
       "three-chained"
     ],
     "posts": [
@@ -420,7 +420,7 @@
         "real": true
       }
     ],
-    "beats": "Three examples: a short tail on a long post; a long tail on a short post; three chained. The author erases one with a hold"
+    "beats": "Three examples: the card's real words on a long post; its real words on a short post; three chained. The author erases the first with a hold"
   },
   {
     "id": "20-heads-will-roll",
@@ -520,7 +520,7 @@
         "real": true
       }
     ],
-    "beats": "Played with the card's own sentence; the reader is pulled into the takeover and breaks free with a hard scroll"
+    "beats": "Played with the card's own sentence; the reader is pulled into the takeover, hauls at the scroll while the bar slips back between pushes, and breaks free with the hardest"
   },
   {
     "id": "pile-up",
