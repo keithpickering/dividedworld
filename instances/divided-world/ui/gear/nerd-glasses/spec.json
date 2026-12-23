@@ -1,0 +1,7 @@
+{
+  "family": "eyewear",
+  "params": { "shape": "nerd-glasses" },
+  "views": ["front", "three-quarter-left", "three-quarter-right"],
+  "default": "front",
+  "worn": "head"
+}

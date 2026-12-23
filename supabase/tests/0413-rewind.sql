@@ -1,7 +1,7 @@
 -- The rewind, the first half (supabase/migrations/0413_rewind.sql; docs/plans/2026-11-21-time-machine-plan.md, Task 2; design docs/plans/2026-11-21-time-machine-design.md, sections 3, 4.1, 4.2, 6 and 7).
 -- A rewind card shows a post as of an earlier point of its history and freezes the post while it is up. This half holds:
 --   * the column card_kinds.rewind and its check; card_kinds_problem takes a good rewind and names each poison in the engine's words (engine/rules/instance.ts, rewindProblems);
---   * rewind_point_at: the post (its time plus the edit grace), an edit inside the grace (null), an edit past it, another post's edit (null);
+--   * rewind_point_at: the post (its time plus the edit grace), an edit inside the grace (null), an edit past it, a play on the post (its own time, 0510), another post's edit (null);
 --   * rewind_point_problem: each of the engine's three sentences in order, and null for an offered point, with a play still showing or ended, a back, and a point still to come;
 --   * live_rewind and rewind_refusal: the live plays, latest first, the exact words (the engine's rewindWords), the rarity cut-off, `passing`, the end by time and by an admin;
 --   * card_target carries `rewind: { upTo }` on a live rewind's effect;
@@ -130,7 +130,7 @@ begin
   perform pg_temp.expect(rewind_point_at(p, e_out) = base + interval '10 minutes', format('an edit past the grace gives its own time: %s', rewind_point_at(p, e_out)));
   perform pg_temp.expect(rewind_point_at(p, q_out) is null, 'another post''s edit named a point');
   perform pg_temp.expect(rewind_point_at(p, q) is null, 'another post named a point');
-  perform pg_temp.expect(rewind_point_at(p, played) is null, 'a card Act on the post, past the grace, named a point (only an edit is a version)');
+  perform pg_temp.expect(rewind_point_at(p, played) = base + interval '10 minutes', format('a play on the post names its own time (0510): %s', rewind_point_at(p, played)));
   perform pg_temp.expect(rewind_point_at(p, null) is null, 'no version named a point');
   perform pg_temp.expect(rewind_point_at(p, gen_random_uuid()) is null, 'a version that is no Act named a point');
   perform pg_temp.expect(rewind_point_at(null, p) is null, 'no post named a point');

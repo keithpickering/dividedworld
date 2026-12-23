@@ -21,6 +21,11 @@
   overflow: hidden;
   box-sizing: border-box;
   background: #23180d;
+}
+
+/* The set's own words. Not on the set as a whole: the screen's picture of the post is in it, and is to have the color and the type the post has. */
+.dw-tune-panel,
+.dw-tune-how {
   color: #e9d9b8;
   font: 13px/1.4 Verdana, Geneva, sans-serif;
 }
@@ -46,6 +51,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  isolation: isolate; /* the row's own levels (a cover under the set stands at 100 and more) stay in the picture, under the snow */
 }
 
 .dw-tune-pic {
@@ -54,7 +60,8 @@
   transform-origin: 50% 0;
 }
 
-.dw-tune-pic > * { width: 100%; box-sizing: border-box; }
+.dw-tune-pic > [data-dw-shell] { display: contents !important; } /* no box, whatever its class gives it (row-picture.ts) */
+.dw-tune-pic > [data-dw-shell] > [data-kb-post-row] { width: 100%; box-sizing: border-box; min-height: var(--dw-tune-h, 0); } /* the room the set gives the row, so what fills the row is as tall in the picture */
 .dw-tune-pic > .dw-tune-blank,
 .dw-tune-chan-pic > .dw-tune-blank { height: 18px; background: #000; }
 
@@ -333,8 +340,11 @@
 }
 
 /* The reveal: the frame and the dials fade and slide away (the bezel and the shine fade with the vignette), and the screen grows to the whole row, with the picture where it was. */
-.dw-tune[data-phase='fade'] { background: transparent; transition: background 0.6s ease; }
 .dw-tune[data-phase='fade'] .dw-tune-screen { right: 0; bottom: 0; }
+/* The row under the set is where its picture was, so from here the row itself shows and nothing is swapped when the set goes: the picture and the grounds behind it are gone at once, not faded, or they would darken the post. */
+.dw-tune[data-phase='fade']:not([data-dw-crossfade='true']) { background: none; }
+.dw-tune[data-phase='fade']:not([data-dw-crossfade='true']) .dw-tune-screen { background: none; }
+.dw-tune[data-phase='fade']:not([data-dw-crossfade='true']) .dw-tune-roll { visibility: hidden; }
 .dw-tune[data-phase='fade'] .dw-tune-vignette,
 .dw-tune[data-phase='fade'] .dw-tune-bezel,
 .dw-tune[data-phase='fade'] .dw-tune-glass,

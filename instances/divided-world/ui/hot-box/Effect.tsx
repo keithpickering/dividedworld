@@ -84,7 +84,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { areaOfRow, bodyBox, bodyOf, liftedOver, rowOf, wordsBoxOf, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { areaOfRow, bodyBox, bodyOf, liftedOver, ROW_LAYERS, rowOf, wordsBoxOf, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { endsWords, spanMs } from '../../../../engine/ui/cards/marks.ts';
 import { TIMER_MOST, useAt } from '../../../../engine/ui/cards/plays.ts';
 import { makeTileLayer, type TileDraw, type TileLayer } from '../../../../engine/ui/cards/tiles.ts';
@@ -423,7 +423,7 @@ function rowLines(host: HTMLElement, grid: HTMLElement): { top: number; bottom: 
   const base = host.getBoundingClientRect().top;
   const found: { bottom: number; text: string }[] = [];
   for (const child of grid.children) {
-    if (!(child instanceof HTMLElement) || child.classList.contains('kb-row-layer') || child.classList.contains('kb-row-cover')) continue;
+    if (!(child instanceof HTMLElement) || child.matches(ROW_LAYERS)) continue;
     const r = child.getBoundingClientRect();
     if (r.height <= 0 || r.width <= 0) continue;
     for (const l of readLines(child, { w: r.width, h: r.height })) found.push({ bottom: px(l.bottom * r.height + r.top - base), text: l.text });
@@ -576,7 +576,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     const here = hostRef.current, grid = here ? rowOf(here) : null;
     if (!grid) return wordsRef.current ? [wordsRef.current] : [];
     const area = areaOfRow(grid), words = rowWordsOf(grid);
-    const parts = [...grid.children].filter((c) => c instanceof HTMLElement && c !== area && !c.classList.contains('kb-row-layer') && !c.classList.contains('kb-row-cover'));
+    const parts = [...grid.children].filter((c) => c instanceof HTMLElement && c !== area && !c.matches(ROW_LAYERS));
     return words ? [...parts, words] : parts;
   }, []);
   /*
