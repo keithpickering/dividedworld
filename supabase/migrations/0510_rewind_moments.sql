@@ -260,14 +260,14 @@ begin
   select * into v from acts e where e.kind = 'edit' and e.target_act_id = on_post.id and e.created_at <= point order by e.created_at desc, e.id desc limit 1;
   if v.id is null then v := on_post; end if;
   if exists (select 1 from rewind_pictures r where r.play = k.id) then
-    -- The laterals keep each layer a few probes by key (offset 0 keeps the generic plan from turning either into a join over the whole of play_post or of the view's union).
-    select jsonb_build_object('layers', coalesce(jsonb_agg(jsonb_build_object('act', to_jsonb(a), 'state', l.state, 'savedAt', l.saved_at) order by a.created_at, a.id), '[]'::jsonb)),
+    -- Each layer's Act is read by act_projection, whose plan of acts_public the connection keeps already, so no second plan of that view is kept here. The lateral keeps each layer a probe of play_post by key (offset 0 keeps the generic plan from turning it
+    -- into a join over the whole table).
+    select jsonb_build_object('layers', coalesce(jsonb_agg(jsonb_build_object('act', act_projection(l.layer), 'state', l.state, 'savedAt', l.saved_at) order by pp.played_at, l.layer), '[]'::jsonb)),
            coalesce(bool_or(exists (select 1 from card_kinds ck where ck.key = pp.kind and ck.veil = 'author')), false)
       into picture, veiled
     from rewind_layers l
-    cross join lateral (select p.kind from play_post p where p.play = l.layer and p.took
+    cross join lateral (select p.kind, p.played_at from play_post p where p.play = l.layer and p.took
                         and not exists (select 1 from acts e where e.kind = 'card_end' and e.target_act_id = l.layer) offset 0) pp
-    cross join lateral (select * from acts_public x where x.id = l.layer offset 0) a
     where l.play = k.id;
   end if;
   return jsonb_build_object('play', k.id, 'post', on_post.id, 'at', point,
