@@ -201,4 +201,7 @@
 @media (max-width: 599px) {
   .kb-brought-line .dw-tm-osd { padding-inline: 4px; gap: 4px; }
   .kb-brought-line .dw-tm-osd + .dw-tm-osd { display: none; }
+  /* A small phone's bar with many marks has not even that: the word wraps out of its box whole, as the date does, and leaves the arrow. */
+  .kb-brought-line .dw-tm-osd { flex-wrap: wrap; align-content: flex-start; justify-content: center; height: 20px; box-sizing: border-box; overflow: hidden; }
+  .kb-brought-line .dw-tm-arrow { height: 16px; } /* as tall as the letters, so it keeps to the middle of the row with no word beside it */
 }

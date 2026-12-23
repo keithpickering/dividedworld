@@ -125,16 +125,17 @@ async function openPiece(page: Page, name: string, kind: string) {
 test('5. on the bar the band travels the bar\'s height and shivers, and reduced motion draws none', async ({ page }) => {
   await openPiece(page, 'bar-shut', 'bar');
   const track = piece(page, 'bar').locator('.dw-tm-track');
-  const seen: { y: number; x: string }[] = [];
-  for (let i = 0; i < 24; i++) {
-    seen.push(await track.evaluate((el) => ({ y: new DOMMatrix(getComputedStyle(el).transform).m42, x: getComputedStyle(el).backgroundPositionX })));
-    await page.waitForTimeout(137);
-  }
+  /* The band's own animations, running, and then read at times across one drift, so a busy machine's missed frames change nothing. */
+  expect(await track.evaluate((el) => el.getAnimations().map((a) => a.playState)), 'the drift and the shiver run').toEqual(['running', 'running']);
+  const seen = await track.evaluate((el) => [0, 90, 170, 1500, 2990].map((t) => {
+    for (const a of el.getAnimations()) { a.pause(); a.currentTime = t; }
+    return { y: new DOMMatrix(getComputedStyle(el).transform).m42, x: getComputedStyle(el).backgroundPositionX };
+  }));
   const bar = (await page.locator('.kb-fold-bar').boundingBox())!;
   const ys = seen.map((s) => s.y);
   expect((await track.boundingBox())!.height, 'the band is 12 px').toBe(12);
   expect(Math.min(...ys), 'it starts over the bar').toBeLessThan(0);
-  expect(Math.max(...ys), 'and reaches its foot').toBeGreaterThan(bar.height * 0.6);
+  expect(Math.max(...ys), 'and reaches its foot').toBeGreaterThan(bar.height * 0.9);
   expect(new Set(seen.map((s) => s.x)).size, 'it shivers').toBeGreaterThan(1);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('.dw-tm-track')).toHaveCount(0);
@@ -196,18 +197,22 @@ test('8. the bar\'s focus outline is drawn over the tape', async ({ page }) => {
 /* Where the bar is too narrow for all of it, the name gives way, then the date drops whole, and nothing leaves the bar. Its poisons are the line held at its width (`flex: none`) and the date left to be cut mid-letter. */
 test('9. a narrow bar keeps "Show post" on it, and its date whole or not at all', async ({ page }) => {
   const dates: Record<number, string> = {};
-  for (const width of [390, 600, 640, 700, 800, 1440]) {
+  for (const width of [320, 360, 390, 600, 640, 700, 800, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await openPiece(page, 'bar-crowded', 'bar');
     const found = await page.evaluate(() => {
       const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
       const bar = box('.kb-fold-bar'), toggle = box('.kb-fold-words'), line = box('.kb-brought-line'), readout = box('.kb-brought-line .dw-tm-readout'), name = document.querySelector('.kb-fold-name')!;
-      const [word, date] = [...document.querySelectorAll('.kb-brought-line .dw-tm-osd')].map((e) => e.getBoundingClientRect());
+      const [, date] = [...document.querySelectorAll('.kb-brought-line .dw-tm-osd')].map((e) => e.getBoundingClientRect());
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.kb-brought-line .dw-tm-osd')!.lastChild!);
+      const letters = range.getBoundingClientRect();
       const shown = date!.height > 0 && date!.top < readout.bottom - 1;
       return {
         /* Within the bar's own padding: what is pushed past it is on its way off the bar. */
         toggle: toggle.left >= bar.left && box('.kb-fold-toggle').right <= bar.right - parseFloat(getComputedStyle(document.querySelector('.kb-fold-bar')!).paddingRight) + 0.5,
-        word: word!.right <= line.right + 0.5,
+        /* The letters, which wrap out of their box whole where the line has no room for them. */
+        word: letters.top >= readout.bottom - 1 ? 'dropped' : letters.right <= line.right + 0.5 ? 'whole' : 'cut',
         date: !shown ? (date!.height === 0 ? 'none' : 'dropped') : date!.right <= line.right + 0.5 ? 'whole' : 'cut',
         nameCut: name.scrollWidth > name.clientWidth + 1,
         height: readout.height,
@@ -215,7 +220,8 @@ test('9. a narrow bar keeps "Show post" on it, and its date whole or not at all'
     });
     dates[width] = found.date;
     expect(found.toggle, `${width}: "Show post" is on the bar`).toBe(true);
-    expect(found.word, `${width}: the word is whole`).toBe(true);
+    expect(found.word, `${width}: the word is never cut`).not.toBe('cut');
+    if (width >= 390) expect(found.word, `${width}: the word is there`).toBe('whole');
     expect(found.date, `${width}: the date is never cut`).not.toBe('cut');
     expect(found.height, `${width}: the read-out is one row`).toBeLessThan(25);
     if (found.date === 'dropped') expect(found.nameCut, `${width}: the name gave way first`).toBe(true);
