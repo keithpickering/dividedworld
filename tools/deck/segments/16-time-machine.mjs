@@ -20,6 +20,8 @@ export const posts = [POST];
 const AUTHOR = 'author:Johnny', CASTER = 'tweener', TAPER = 'wholesome';
 export const stage = { view: 'thread:3', as: AUTHOR };
 
+/** How long the card's label is in, seconds. */
+const LABEL_HOLD = 3;
 const F = 60, HOUR = 3_600_000;
 const Q = (v) => JSON.stringify(v);
 const INK = '#ff2bd6';
@@ -153,7 +155,7 @@ export async function take(deck) {
     },
   });
   /* `landed` is called at once: it waits for this play's hit, and takes a card already hit when it looks as an earlier landing's. */
-  await landed(deck, POST, { label: 'time-machine' });
+  const labeledAt = await landed(deck, POST, { label: 'time-machine' });
   await point(deck, REST, 0.4, 7);
   await until('the rewind streaks across the post', `${post}.querySelector('[data-tm-streak]') !== null`, 2);
   await deck.run(0.3);
@@ -161,8 +163,10 @@ export async function take(deck) {
   const TAPED = `/PLAY/.test(${post}.querySelector('.dw-tm-layer .dw-tm-readout')?.textContent ?? '')`;
   await until('the tape plays', TAPED, 2);
   await mess('after the cast');
-  /* The moment of the shot, held. */
-  await deck.run(3.2);
+  /* The moment of the shot, held. The label goes during it, so it does not stand over both players' screens for the rest of the take. */
+  let labeled = true;
+  await deck.run(3.2, async () => { if (labeled && deck.t - labeledAt >= LABEL_HOLD) { labeled = false; await ev('window.__kbDeck.unlabel()'); } });
+  deck.assert('the label has gone in the hold', !labeled);
   deck.still('the mess is back');
 
   /* --- 3. and on the author's screen ----------------------------------------------------------------------------------------------------------------------- */
