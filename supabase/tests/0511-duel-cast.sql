@@ -1,11 +1,12 @@
 -- The duel's cast (supabase/migrations/0511_duel_cast.sql; docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 6), beside the plan's 0511-duel-cast.acceptance.sql, which holds what a cast writes, its mark, the
 -- table's refusals and the two crossing casts. This file holds what that one leaves open:
 --   * a filing and a second cast held uncommitted while a cast waits on a side's row;
+--   * the two rows are taken in id order, whichever side casts;
 --   * each refusal and a landing cast under one account and under two;
 --   * the whole way from the cast to the Banlist head;
 --   * a cast a Ward turns away, and a Ward on a side in a duel;
 --   * restDays written as 7.0, and a card whose `duel` a reseed dropped;
---   * each side once in effects_above, no `starts` on another card's mark, the truncate guard and the lookup by character's index.
+--   * each side once in effects_above, no `starts` on another card's mark, the update, delete and truncate guards and the lookup by character's index.
 -- The cards and characters are this file's own (dt..., Dt ...).
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -71,8 +72,38 @@ end $$;
 create function pg_temp.race_cast(a jsonb, b jsonb) returns text language sql as $$
   select format('select play_card(%L, %L, %L, %L, %L, 0, %L, %L, %L)', a ->> 'u', 'dtrace', a ->> 'c', b ->> 'c', '{}', '', 'character', b ->> 'p') $$;
 
+-- The lower id's row is held, a cast between the two is sent and seen to wait on it, and then the higher id's row is asked for with no wait: answers why it is not free, or null.
+create function pg_temp.holds_higher(cast_stmt text, low uuid, high uuid) returns text language plpgsql as $$
+declare tries integer := 0; why text; landed text;
+begin
+  perform extensions.dblink_connect('dt_h', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_connect('dt_c', current_setting('kayfabb.scratch_url'));
+  perform extensions.dblink_exec('dt_h', 'begin');
+  perform * from extensions.dblink('dt_h', format('select id::text from characters where id = %L for no key update', low)) as x(n text);
+  perform extensions.dblink_send_query('dt_c', format('select tests.raced(null, %L)', replace(cast_stmt, 'select', 'select /* dt_o */')));
+  loop
+    perform pg_stat_clear_snapshot();
+    exit when exists (select 1 from pg_stat_activity where query like '%dt_o%' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
+    tries := tries + 1;
+    if tries > 1200 then raise exception 'the cast did not wait for the lower row'; end if;
+    perform pg_sleep(0.025);
+  end loop;
+  begin
+    perform * from extensions.dblink('dt_h', format('select id::text from characters where id = %L for no key update nowait', high)) as x(n text);
+  exception when others then
+    why := sqlerrm;
+  end;
+  perform extensions.dblink_exec('dt_h', case when why is null then 'commit' else 'rollback' end);
+  select r into landed from extensions.dblink_get_result('dt_c') as x(r text);
+  perform * from extensions.dblink_get_result('dt_c') as x(r text);
+  perform extensions.dblink_disconnect('dt_h');
+  perform extensions.dblink_disconnect('dt_c');
+  if landed is not null then raise exception 'the cast did not land once the rows were free: %', landed; end if;
+  return why;
+end $$;
+
 do $$
-declare r jsonb; got text; said text[]; n integer;
+declare r jsonb; got text; said text[]; n integer; low jsonb; high jsonb;
 begin
   perform tests.commit($sql$
     insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('dtrace', 'Dt Race', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}');
@@ -92,6 +123,15 @@ begin
     said := tests.race_service(pg_temp.race_cast(r -> 0, r -> 1), pg_temp.race_cast(r -> 2, r -> 0));
     select count(*) into n from acts where kind = 'card' and character in ((r #>> '{0,c}')::uuid, (r #>> '{2,c}')::uuid);
     perform pg_temp.expect(n = 1 and coalesce(said[1], said[2]) like '%is already in Dt Race until %', format('round %s: %s landed, answered %s', i, n, said));
+  end loop;
+
+  -- Both rows are taken in id order, so a cast waiting on the lower holds nothing of the higher, whichever side casts: crossing casts can never hold one each.
+  for i in 1..2 loop
+    r := pg_temp.racers('Order' || i, 2);
+    select x.value into low from jsonb_array_elements(r) x order by (x.value ->> 'c')::uuid limit 1;
+    select x.value into high from jsonb_array_elements(r) x order by (x.value ->> 'c')::uuid desc limit 1;
+    got := pg_temp.holds_higher(case when i = 1 then pg_temp.race_cast(low, high) else pg_temp.race_cast(high, low) end, (low ->> 'c')::uuid, (high ->> 'c')::uuid);
+    perform pg_temp.expect(got is null, format('a cast by the %s id, waiting on the lower row, holds the higher: %s', case when i = 1 then 'lower' else 'higher' end, got));
   end loop;
 
   -- A filing that bans A, held open while A's cast waits, refuses the cast once it commits.
@@ -275,9 +315,13 @@ begin
   perform pg_temp.expect(pg_temp.cast(a, c, 'dtplain') is not null and pg_temp.cast(c, b, 'dtplain') is not null, 'a duel locks another card out');
 end $$;
 
--- ---- duel_sides is not truncated, on a replica either ----
+-- ---- duel_sides is not updated or deleted from, nor truncated, on a replica either ----
 do $$
 begin
+  -- `where true`, so the refusal is the table's own trigger's and not pg-safeupdate's, which stops a statement with no where before any trigger is asked.
+  perform pg_temp.expect(exists (select 1 from duel_sides), 'setup: duel_sides is empty');
+  perform pg_temp.expect(pg_temp.said('update duel_sides set closes = closes + interval ''1 day'' where true') ->> 'code' = '55000', 'duel_sides takes an update');
+  perform pg_temp.expect(pg_temp.said('delete from duel_sides where true') ->> 'code' = '55000', 'duel_sides takes a delete');
   perform pg_temp.expect(pg_temp.said('truncate duel_sides') ->> 'code' = '55000', 'duel_sides takes a truncate');
   set local session_replication_role = replica;
   perform pg_temp.expect(pg_temp.said('truncate duel_sides') ->> 'code' = '55000', 'duel_sides takes a truncate from a replica');
