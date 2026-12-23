@@ -5,8 +5,8 @@
  * reader clearing every layer that has a way out. Post 2 of the first thread, a reader's seat (no `as`), starting in the house theme light. The
  * sheet's entry names no post, so the take says it by its number in the thread. No label.
  *
- * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and a few
- * scribbles, `tagOf`), Whoops! (in a purple the wall has no line in), Feelin' Fab, Autocorrect, It's Curtains, Tune It Out, Below the Fold. Each is
+ * The landings, in the order of the sheet's `cards`: Graffiti (with its caster's first tag, which a play of it must carry: the owner's M and four
+ * scribbles round it, `tagOf`), Whoops! (in a purple the wall has no line in), Feelin' Fab, Autocorrect, It's Curtains, Tune It Out, Below the Fold. Each is
  * asserted on the page where the effect bands draw it (docs/plans/2026-12-18-effect-bands-design.md, section 2): the foil in `ground`, the tape in
  * the words, the wall and the ink in `surface` (the ink over the wall), then the row's layers in `rowOrder` (the curtain, then the set), and last
  * the fold, which slams the row shut into its bar, outside every layer (segments/10-below-the-fold.mjs). The bar holds for a beat. Should the engine
@@ -51,9 +51,9 @@ export const posts = [];
  */
 export const SCRUB = { energies: [[0, 1.5], [0.08, 2.15], [0.2, 2.7], [0.6, 2.4], [0.8, 1.95]], tempo: 0.764, row: 900, rowPx: 100, tail: 0.01, stroke: 3.25 };
 /**
- * A wall is lines of loops, not a sheet: a hand goes back along them as they were sprayed (`path`, the middles of the take's tag's loop lines, then its
- * M), `row` px a second, wide enough to take a line's loops either side as it goes, and holds the button longer; what is left after that it goes after
- * speck by speck. `WALL_SECONDS` is how long the scrub is expected to take.
+ * A wall is marks, not a sheet: a hand goes back along them as they were sprayed (`path`, the take's tag's scribbles, then its M's strokes), `row` px a
+ * second, wide enough to take a mark's width as it goes, and holds the button longer; what is left after that it goes after speck by speck.
+ * `WALL_SECONDS` is how long the scrub is expected to take.
  */
 export const WALL_HAND = { ...SCRUB, energies: [[0, 1.6], [0.08, 2.2], [0.2, 2.6], [0.6, 2.4], [0.8, 2.0]], tempo: 1, row: 620, stroke: 8 };
 export const WALL_SECONDS = 12;
@@ -76,9 +76,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * The take's tag: the owner's M, the painted M of Super Mario Sunshine (the stencil pack's `sunshine`, instances/divided-world/cards/graffiti/stencils.ts),
- * sprayed red in the middle of the post, where a reader sees it once Whoops!'s ink is scrubbed off, and round it three scribbles, each by another hand: a
- * quick cyan scrawl up on the left, a lopsided lime tangle low on the right that starts under the M's leg, and a short fat yellow slash at the top right,
- * with a skinny pink squiggle low on the left. Their points are written out by hand, so nothing in them repeats evenly; most of the post stays bare.
+ * sprayed red in the middle of the post, where a reader sees it once Whoops!'s ink is scrubbed off, and round it four scribbles, each by another hand: a
+ * quick cyan scrawl up on the left, a skinny pink curl low on the left, a lopsided lime tangle low on the right that starts under the M's leg, and a
+ * short fat yellow slash at the top right. Their points are written out by hand, so nothing in them repeats evenly; most of the post stays bare.
  * A draw is groups or a stencil, never both, so the M is sprayed freehand from the stencil's strokes, in the tag's one group, larger than a stencil is
  * placed, and last, so it lies over what it crosses. The stock and fat lines run (instances/divided-world/cards/graffiti/drips.ts); the skinny one does not.
  * No mark leaves the post: a group that reaches past its box is moved back inside it (`placementOf`, instances/divided-world/cards/graffiti.ts).
@@ -240,7 +240,7 @@ export async function scrubOff({ deck, sel, gone, seed, from, reach, seconds, ro
       left = await ev(`window.__pileUp.paint(${JSON.stringify(sel)})`);
       if (left < mark * 0.97) { mark = left; still = 0; } else still++;
     }
-    /* The hand lifts every five seconds (a stroke is counted when it ends), and after two with nothing coming off, and presses on paint somewhere
+    /* The hand lifts after `stroke` seconds (a stroke is counted when it ends), and after two with nothing coming off, and presses on paint somewhere
        else: a press that falls on a drip or a fleck starts no stroke. */
     if (++stroke >= SC.stroke * F || still >= 10) {
       await cam.release();
@@ -361,15 +361,7 @@ export async function take(deck) {
   };
 
   const em = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(), f = parseFloat(getComputedStyle(b).fontSize); return { w: Math.round((r.width / f) * 10) / 10, h: Math.round((r.height / f) * 10) / 10 }; })()`);
-  /* A dry run before the owner's M is in the stencil pack names a pack to read it from instead, and says so, loudly, on the console and in the note. */
-  let pack = STENCILS;
-  if (process.env.PILE_UP_DRY_STENCILS) {
-    const from = process.env.PILE_UP_DRY_STENCILS;
-    console.warn(`\n  !!! DRY RUN: the pile-up's M is read from ${from}, not the repository's stencil pack. This footage is not the take. !!!\n`);
-    pack = (await import(new URL(from, `file://${process.cwd()}/`).href)).STENCILS;
-    deck.note.dryRun = { stencils: from };
-  }
-  const tag = tagOf(em, pack);
+  const tag = tagOf(em);
   const ADS = `${POST}.querySelectorAll('.dw-ad').length`;
   let zs = [], curtainZ = 0, flocked = false, tuneZ = 0;
   /* The clips the set showed while it was tuned: only a shown channel's clip goes to the mixer (instances/divided-world/ui/tune-it-out/Cover.tsx). */
@@ -541,7 +533,7 @@ export async function take(deck) {
   deck.still('the ink scrubbed off: the wall under it');
 
   /* Where the hand's lines lie on the screen: their points are ems from the middle of the post's words box. They are gone along in the order they were
-     sprayed (the loops, then the M), each from whichever of its ends is nearer the hand, so it never crosses the post to start the next. */
+     sprayed (the scribbles, then the M), each from whichever of its ends is nearer the hand, so it never crosses the post to start the next. */
   const mid = await ev(`(() => { const b = ${POST}.querySelector('.kb-act-main'), r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, f: parseFloat(getComputedStyle(b).fontSize) }; })()`);
   const sprayed = wallPath(tag.hand.map((line) => line.map(([x, y]) => ({ x: mid.x + x * mid.f, y: mid.y + y * mid.f }))), p);
   const walled = await ev(`window.__pileUp.paint('.kb-graffiti-ink')`);

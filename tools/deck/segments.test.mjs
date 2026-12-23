@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { alternateFor } from './segments/pile-up.mjs';
+import { alternateFor, tagOf, wallPath } from './segments/pile-up.mjs';
 import { readSheet, segmentFile } from './shoot.mjs';
 
 const SEGMENTS = [
@@ -44,4 +44,30 @@ test('pile-up: a refused card is replaced by the sheet\'s alternate for it, and 
   assert.equal(alternateFor(entry, 'its-curtains', refused), null);
   assert.equal(alternateFor(entry, 'whoops', refused), null);
   assert.equal(alternateFor(entry, 'tune-it-out', new Error('the thread has no post 2')), null);
+});
+
+test('pile-up: the tag is the owner\'s M in red in the middle, sprayed last over four scribbles, and a hand reaches the M last', () => {
+  const em = { w: 60, h: 20 };
+  const { draw, hand } = tagOf(em);
+  assert.equal(draw.groups.length, 1, 'one group: a draw is groups or a stencil, never both');
+  const strokes = draw.groups[0].strokes;
+  const reds = strokes.map((s, i) => (s.can === 'red' ? i : -1)).filter((i) => i >= 0);
+  assert.ok(reds.length > 0, 'the M is sprayed');
+  assert.equal(reds[0], strokes.length - reds.length, 'the M\'s strokes are the last sprayed');
+  assert.deepEqual([...new Set(strokes.slice(0, reds[0]).map((s) => s.can))].sort(), ['cyan', 'lime', 'pink', 'yellow']);
+  const ms = strokes.slice(reds[0]).flatMap((s) => s.points);
+  const mx = (Math.min(...ms.map(([x]) => x)) + Math.max(...ms.map(([x]) => x))) / 2, my = (Math.min(...ms.map(([, y]) => y)) + Math.max(...ms.map(([, y]) => y))) / 2;
+  assert.ok(Math.abs(mx) < 3 && Math.abs(my) < 3, `the M is in the middle of the post (${mx}, ${my})`);
+  assert.ok(Math.max(...ms.map(([x]) => x)) - Math.min(...ms.map(([x]) => x)) > 10, 'the M is drawn large');
+  /* The hand's first four lines are the scribbles; every line after them is one of the M's strokes. */
+  const mLines = new Set(strokes.slice(reds[0]).map((s) => JSON.stringify(s.points)));
+  assert.ok(hand.slice(0, 4).every((l) => !mLines.has(JSON.stringify(l))), 'the scribbles come first');
+  assert.ok(hand.length > 4 && hand.slice(4).every((l) => mLines.has(JSON.stringify(l))), 'the M comes last');
+  assert.throws(() => tagOf(em, {}), /no `sunshine`/, 'a pack without the owner\'s M is refused, never sprayed without it');
+});
+
+test('pile-up: the wall\'s hand goes along each line from whichever end is nearer', () => {
+  const a = [{ x: 0, y: 0 }, { x: 10, y: 0 }], b = [{ x: 30, y: 0 }, { x: 12, y: 0 }];
+  assert.deepEqual(wallPath([a, b], { x: -1, y: 0 }), [a[0], a[1], b[1], b[0]]);
+  assert.deepEqual(wallPath([a], { x: 11, y: 0 }), [a[1], a[0]]);
 });
