@@ -4744,6 +4744,18 @@ describe('a card that writes: its tails, as post_tails and the worker leave them
     expect((await fake.tails([post])).some((r) => r.play === lost && r.text !== null)).toBe(false);
   });
 
+  test('a text for a hidden version is held back: its row stays, with a null text that neither failed nor waits, and a failure stays a failure', async () => {
+    const { fake, face, post } = world();
+    const kept = fake.seed.card(face, post, 'typewriter');
+    const lost = fake.seed.card(face, post, 'typewriter');
+    fake.seed.text(kept, post, { text: 'a' }, { quiet: true });
+    fake.seed.text(lost, post, { failed: true }, { quiet: true });
+    const before = await fake.tails([post]);
+    fake.seed.hide(post, 'hideUntilEdited');
+    expect(await fake.tails([post])).toEqual([{ ...before[0]!, text: null }, before[1]]);
+    expect(before.map((r) => [r.text, r.failed, r.waiting])).toEqual([['a', false, false], [null, true, false]]);
+  });
+
   test('a play that did not take is refused in plain words, not as an admin\'s end', async () => {
     const { fake, face, post } = world();
     const lost = fake.seed.card(face, post, 'typewriter');

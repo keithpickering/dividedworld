@@ -27,6 +27,9 @@ export const currentVersion = (rows: readonly Tail[]): Id | null => versionsOf(r
  *   had", design section 3), and is `{ failed: true }` only where the row failed and there is no earlier text.
  * - `version` (History, a moment): the version's own text and nothing else. A failed row, a waiting job and no row all draw none.
  *
+ * A row whose text is null and that neither failed nor waits is one the server holds back while its version is hidden (post_tails, 0528): it
+ * draws what no row draws, and still counts as a version of the post.
+ *
  * Read from the rows alone: nothing here depends on who reads or who owns what.
  */
 export function resolveWritten(rows: readonly Tail[], versions: readonly Id[], drawn: Id | null, mode: WrittenMode): ReadonlyMap<Id, Written> {
