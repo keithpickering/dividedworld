@@ -19,7 +19,7 @@ import type { HintSettings } from './hints.ts';
 import type { AlertKind } from './alerts.ts';
 import type { PhaseName, PhaseOverrides, PhaseSettings } from '../system/phases.ts';
 import type { Condition, Due } from '../system/conditions.ts';
-import type { PoolTrigger, PostingOffice } from '../system/pool.ts';
+import type { PostingOffice, SettingTrigger } from '../system/pool.ts';
 import type { PronounSet } from './pronouns.ts';
 import type { Calendar } from '../system/calendar.ts';
 
@@ -78,8 +78,11 @@ export interface PoolSettings {
   readonly notesRead: number;
   /** How many of a thread's newest public posts a pool persona is shown when it writes in it (`chatter`), each cut to `digestExcerptChars`. */
   readonly chatterThreadPosts: number;
-  /** Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. */
-  readonly strengths: Readonly<Record<PoolTrigger, number>>;
+  /**
+   * Each trigger's strength: a candidate's score is its trigger's strength times its persona's priority. A whole number, at least 1. `chain` alone may be left
+   * out (the staff loop's design, section 3): the engine's `CHAIN_STRENGTH` stands for it.
+   */
+  readonly strengths: Readonly<Record<SettingTrigger, number>> & { readonly chain?: number };
   /**
    * The back-off (the staff loop's design, section 1): a persona's reason to quote a post that sits on `d` staff posts in a row is kept with odds `keep` to the
    * power `d` (`keepOdds`). `keep` is above 0 and at most 1; 1 backs nothing off.
@@ -446,6 +449,16 @@ export interface Settings {
    * for, how a day's pick is made, and the numbers the pool's other readers share (notes, cards, priority). A starting point each.
    */
   readonly pool: PoolSettings;
+  /**
+   * The Door's numbers (the one-account plan, Task 3), read through doorOf: the header a proxy sets the caller's address in (null for none), how many
+   * asks for a code from one IP (perIp) and for one address from one IP (perAddress), an hour, how many seconds a sign-in must wait, and whether throwaway addresses are refused. Optional; the default where left out.
+   */
+  readonly door?: { readonly ipHeader: string | null; readonly perIp: number; readonly perAddress: number; readonly minSeconds: number; readonly throwaway: boolean };
+  /**
+   * The link signals' numbers (the one-account plan, Task 3), read through linkSignalsOf: the votes a link needs, its days, the share of them that must agree,
+   * and the days a network is counted over. Optional; the default where left out.
+   */
+  readonly linkSignals?: { readonly votes: number; readonly days: number; readonly share: number; readonly networkDays: number };
   /** The Mod Bots' numbers: allowances, rule lengths, visits, patrols, reports, appeals, tails and the targeting cap. */
   readonly modBots: ModBotSettings;
   /** The warn bar and the ban ladder: points by band, how long they last, and how long each ban in a season runs. */
@@ -505,6 +518,22 @@ export interface Settings {
   readonly cosmetics: CosmeticsSettings;
   /** The Trading Post's numbers: how long an offer stays open, how many one account holds open, and how large an offer may be. */
   readonly trading: TradingSettings;
+  /** The Pound's numbers: what a letter costs, how long a file takes letters and waits for its ruling, and how many letters and rulings there are. */
+  readonly pound: PoundSettings;
+}
+
+/** `Settings.pound` (the Pound design, `docs/plans/2026-12-21-the-pound-design.md`). Each a whole number. */
+export interface PoundSettings {
+  /** What one letter costs, 1 to 10000. */
+  readonly letterPrice: Hundredths;
+  /** How long a file takes letters, from its first, before it closes to be ruled on, in hours, 1 to 720. */
+  readonly fileHours: number;
+  /** How long after it closes a file not ruled on is given up: every letter's price comes back and the character waits again. Hours, 1 to 720. */
+  readonly staleHours: number;
+  /** The most letters one file holds, 2 to 20. */
+  readonly lettersMost: number;
+  /** The most files the agency rules on in a day, 0 to 1000. */
+  readonly rulingsPerDay: number;
 }
 
 /** `Settings.trading` (the Trading Post design, `docs/plans/2026-11-21-trading-post-design.md`). Each a whole number. */
@@ -638,7 +667,12 @@ export interface InputReaction {
 /** A character, its player (private), and the classes it has held, oldest first. */
 export interface InputCharacter {
   readonly id: string;
+  /** Who holds it at the window's end, who is paid what it earns; while it waits in the Pound, the player who gave it up. */
   readonly player: string;
+  /** Earlier holders, oldest first, each until the instant the next one's hold began. Absent: none. */
+  readonly before?: readonly { readonly player: string; readonly until: number }[];
+  /** When it was in the Pound, oldest first, each from the instant it went until the instant it came out; `to` null while it still is. Absent: never. */
+  readonly away?: readonly { readonly from: number; readonly to: number | null }[];
   readonly classes: readonly { readonly class: string; readonly from: number }[];
   /** The times of the character's reveals (its `unmask` Acts) before the window's end, oldest first. */
   readonly reveals?: readonly number[];
@@ -688,6 +722,12 @@ export interface SettlementInput {
     /** The net crowd floor in hundredths paid so far on the vote, by quadrant (absent: none), so a take-back is never more than was paid. */
     readonly floored?: Readonly<Partial<Record<Quadrant, number>>>;
   }[];
+  /**
+   * The spans before this window that no window settled, oldest first and apart: before the first (`from` null), and between two seasons. A reaction
+   * left in one was paid by no window until the next that settled its vote. Absent: read as if every
+   * earlier time was settled. An estimate's input leaves it out: with no shared vote nothing reads it.
+   */
+  readonly unsettled?: readonly { readonly from: number | null; readonly to: number }[];
 }
 
 /* ------------------------------------------------------ what a class's rules are given ---- */
@@ -950,6 +990,14 @@ export interface Copy {
    * `{post}` (the post's link target, once, inside a `[url=…]`). A persona's own line goes under it. Comes with `banlistThreadTitle`, or neither.
    */
   readonly banlistEntry?: string;
+  /**
+   * The code line of the Banlist entry of a ban a card's match laid, for the side that lost it: `{character}` (the banned character's name), `{days}`, `{card}` (the card's name), `{against}` (the other side's name),
+   * `{amount}` and `{againstAmount}` (what each settled at, as Aura with two decimals) and `{post}` (the post the card was played from, once, inside a `[url=…]`). Needed, with `banlistDuelTied`, where the instance
+   * has a Banlist and a card with a `duel`. A persona's own line goes under it.
+   */
+  readonly banlistDuelLost?: string;
+  /** The same line for a match that ended in a tie, which bans both sides; the same tokens. */
+  readonly banlistDuelTied?: string;
 }
 
 /**
@@ -1074,6 +1122,12 @@ export interface Persona extends StaffSeed {
   readonly officeLines?: Readonly<Partial<Record<PostingOffice, string>>>;
   /** How long it writes: `usual` in words, for its prompt; `most`, the most characters of a reply. Left out, it keeps the engine's bound (staff voices design, section 3). */
   readonly length?: { readonly usual: string; readonly most: number };
+  /**
+   * How it writes about what it did itself: a move's line, how its own move ended, its minutes, announcements and descriptions, its arrival, its farewell and its line on its
+   * season. The engine sets these words in its own frame (`announcingText`) and adds them only to the calls that may write such words. Some of those also answer or judge a player (a
+   * filing with a move to spend, a turn that may rule on a request), and the frame says that part keeps the usual way. Left out, those prompts say nothing of it. At most `ANNOUNCING_MOST` characters.
+   */
+  readonly announcing?: string;
   /** What it is into on its first day. */
   readonly startingHobby: string;
   /** A line of temperament, for an admin reading the roster and for the meeting to be told. */
@@ -1122,8 +1176,22 @@ export interface Persona extends StaffSeed {
   readonly concessions: readonly string[];
 }
 
-/** Who does a duty: the season's Boss, the bot on the board's beat, the bot that filed, or a staff member by key. */
-export type DutyAssignee = 'boss' | 'beat' | 'filer' | (string & {});
+/** Who does a duty: the season's Boss, the bot on the board's beat, the bot that filed, or a staff member by key; `agency` (`SystemContent.agency`) does `adoption` alone. */
+export type DutyAssignee = 'boss' | 'beat' | 'filer' | 'agency' | (string & {});
+
+/** The agency that places characters given up: a staff character with the one duty `adoption` and no office, so `selfPrompt` is the whole of who it is (the Pound design). */
+export interface Agency {
+  readonly key: string;
+  readonly name: string;
+  readonly tagline: string;
+  readonly selfPrompt: string;
+}
+
+/** The stock lines under a ruling, for when the model's line cannot stand (engine/system/adoption.ts): one for a placement, one for none. */
+export interface AdoptionLines {
+  readonly placed: string;
+  readonly nobody: string;
+}
 
 /** A feed an instance lets The System read for outside material: plain code fetches it; no model searches the web. */
 export interface FeedSource {
@@ -1168,6 +1236,10 @@ export interface SystemContent {
    */
   readonly firstMembers?: readonly string[];
   readonly duties: Readonly<Record<Duty, DutyAssignee>>;
+  /** Who rules on the letters where `duties.adoption` is `agency`. Not in the roster, and its key is no roster key. */
+  readonly agency?: Agency;
+  /** The instance's stock lines under a ruling; the engine's own (`ADOPTION_LINES`) where it gives none. */
+  readonly adoptionLines?: AdoptionLines;
   readonly stockLines: StockLines;
   readonly feeds: readonly FeedSource[];
   /** Subjects never amplified (politics, real tragedies); a starting list admins edit. */

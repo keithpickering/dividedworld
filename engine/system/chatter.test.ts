@@ -5,7 +5,7 @@ import { READ_WORDS, readThread, type ReadCandidate, type ReadPost, type ThreadR
 import { testSystem } from '../rules/test-system.ts';
 import { parse } from '../bbcode/parse.ts';
 import { PITCH_PREMISE, PITCH_RULE, pitchSchema, repairPitch, chatterCompletion, chatterPrompt, pointsAge, chatterSchema, repairChatter, repairRuling, rulingWords, STAFF_TURN_PREMISE, TURN_PREMISE, CHATTER_RULE, CHATTER_WORDS_MOST, CHATTER_TOKENS, SOURCE_LINE_MOST, sourceLine, withSourceLine, type OfferedCard, type RepairFacts, type ChatterInput } from './chatter.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { noteMost } from './memory.ts';
 import { PRONOUN_PRESETS, type PronounSet } from '../rules/pronouns.ts';
 import { repair } from './validate.ts';
@@ -218,6 +218,11 @@ test('a hot trigger\'s reason names the post it replies to, and oldFlame names t
   assert.ok(turf.system.includes('Why you are posting: a thread you made has gotten hot; you are replying to its most reacted post today.'), 'homeTurf');
   const beat = chatterPrompt({ ...base, trigger: 'hotOnBeat' });
   assert.ok(beat.system.includes('Why you are posting: a thread on one of your beats is among the hottest today; you are replying to its most reacted post.'), 'hotOnBeat');
+});
+
+test('a chain pick says the staff have been going back and forth and the character has not been part of it', () => {
+  const system = chatterPrompt({ ...base, trigger: 'chain' }).system;
+  assert.ok(system.includes('Why you are posting: the staff have been going back and forth in this thread for a while, and you have not been part of it.'), system);
 });
 
 test('a re-aimed pick says someone spoke up, in place of the trigger\'s reason; otherwise the reason is the trigger\'s', () => {
@@ -1458,4 +1463,15 @@ test('withSourceLine: a line the words would still swallow once closed is left o
   assert.equal(withSourceLine(words, line, 20_000), words);
   // A tag read as text sits on a real one of its name, and the closer would land on it and show: it is not written, so the real tag still takes the line.
   for (const stacked of ['[b][b=1]x', '[quote][quote=]x']) assert.equal(withSourceLine(stacked, F7_LINE, 20_000), stacked, stacked);
+});
+
+test('a posting turn with no ruling is the same with or without an announcing', () => {
+  const voiced = { ...persona, announcing: 'Shout it.' };
+  assert.deepEqual(chatterPrompt({ ...base, persona: voiced }), chatterPrompt(base));
+});
+
+test('the ruling words end with the announcing voice on a line of its own', () => {
+  const f = { office: 'mod' as const, daysMost: 3, structuralHoldHours: 24, allowance: 1, beat: [] };
+  assert.equal(rulingWords({ ...f, announcing: 'Shout it.' }), `${rulingWords(f)}\n${announcingText({ announcing: 'Shout it.' })[0]}`);
+  assert.ok(rulingWords(f).includes(`The move carries a "line". ${MOVE_LINE_WORDS} Leave it out and your stock line stands.`));
 });

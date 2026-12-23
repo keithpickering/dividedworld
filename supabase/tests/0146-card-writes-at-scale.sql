@@ -1,4 +1,5 @@
--- What my_posts_written_on (supabase/migrations/0149_card_writes.sql, rewritten by 0344_writes_start_from_the_caller.sql) reads at a busy instance's
+-- What my_posts_written_on (supabase/migrations/0149_card_writes.sql, rewritten by 0344_writes_start_from_the_caller.sql and
+-- 0517_reads_by_stretch.sql) reads at a busy instance's
 -- scale, with the statistics of an instance that has no plays yet. This is a file of its own because that state cannot be built inside
 -- 0146-card-writes.sql: the cases there write a few plays before any analyze here could run, and a planner that has seen even a few plays no longer
 -- prices a scan of the plays' partial index (acts_card_created, `kind = 'card'`) as cheaper than a probe of acts_layers. The statistics here are those
@@ -33,7 +34,8 @@ begin
   if view_rows is distinct from 100 or own_posts is distinct from 100 then raise exception '% statistics: the caller reads % rows over % posts, not 100 over 100', state, view_rows, own_posts; end if;
   if acts_read > 2 * own_posts + 256 then raise exception '% statistics: the read touched % rows of acts for a caller with % posts: %', state, acts_read, own_posts, plan; end if;
   if texts_read > view_rows + 256 then raise exception '% statistics: the read touched % rows of card_texts for % rows: %', state, texts_read, view_rows, plan; end if;
-  if txt not like '%characters\_owner%' or txt not like '%card\_texts\_play\_version\_key%'
+  -- The read starts from the caller's stretches (0517), which 0514-character-owners.sql holds to the indexes of character_owners.
+  if txt not like '%"Function Name": "my\_stretches"%' or txt not like '%card\_texts\_play\_version\_key%'
      or exists (select 1 from jsonb_path_query(plan, '$.**') n where jsonb_typeof(n) = 'object' and n ->> 'Node Type' = 'Seq Scan' and n ->> 'Relation Name' in ('acts', 'card_texts', 'characters')) then
     raise exception '% statistics: the read is not index-led: %', state, plan;
   end if;

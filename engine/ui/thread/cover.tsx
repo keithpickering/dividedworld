@@ -2,14 +2,15 @@
  * The state of a post's covers for this reader, and the presses that change it, given to a card that covers the row
  * (`CardUi.coversRow`; `EffectProps.cover`). A cover is the card's `Cover`, which the engine mounts over a post's whole row
  * (`div.kb-row-cover`, inside the row's grid) for each live play of the card on the post's own reach; the reader opens them one
- * at a time, outermost first, and Encore shuts them all again. The state is the reader's own, in the page's memory.
+ * at a time, outermost first, and Encore shuts them all again. The next card's cover is on the page under the outer one (`div.kb-row-under`), shut, inert and told it is covered, so what is behind the outer one is there to be seen as it goes. The state is the reader's own, in the page's memory.
  */
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { useStanding } from '../cards/standing.ts';
 import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { Loading } from '../cards/Loading.tsx';
 import { createSettling, LOAD_PREFIX, markAreaIn, useSettle, type Settling } from '../cards/settling.ts';
-import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
+import type { CardPlay, CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
 
 export type { CoverProps, RowCover };
 
@@ -29,6 +30,15 @@ export function behindCovers(card: { readonly key: string; readonly coversRow?: 
   return true;
 }
 
+/**
+ * Whether what is shut over the row holds back the tip of a mark of `card` (issue #2410): a tip never asks for something the reader cannot reach. A shut fold (`folded`) hides the whole
+ * row, so only its own card's may show. Else, while a cover is shut, only a card's that no shut cover is over; the bar of a fold that is open is over none of them, but it has nothing left to ask.
+ */
+export function tipHeldBack(card: { readonly key: string; readonly coversRow?: true; readonly fillsRow?: true; readonly foldsRow?: true }, folded: boolean, shut: readonly string[], order: readonly string[] | undefined): boolean {
+  if (folded) return card.foldsRow !== true;
+  return shut.length > 0 && (card.foldsRow === true || behindCovers(card, shut, order));
+}
+
 /** The row's shut cards, outermost first (`RowCovering.shutCards`): what a play landing in the row is drawn under. Empty outside a row. */
 export const ShutCardsCtx = createContext<readonly string[]>([]);
 
@@ -38,13 +48,14 @@ export const useShutCards = (): readonly string[] => useContext(ShutCardsCtx);
 export const LIVE_STATE = 'live';
 
 const NONE_OPENED: ReadonlySet<string> = new Set();
+const NONE_LEFT: ReadonlyMap<string, number> = new Map();
 
 export const RowCoverCtx = createContext<RowCover | null>(null);
 
 /** The post's covers for this reader; null where a post is drawn with no row of its own. */
 export const useRowCover = (): RowCover | null => useContext(RowCoverCtx);
 
-/** True while any cover over this post is shut for this reader. A card's `Effect` may provide it where there is no row (`CoveredCtx.Provider`). */
+/** True while any cover over this post is shut for this reader, and for a card's `Cover` while another card's is shut over it. A card's `Effect` may provide it where there is no row (`CoveredCtx.Provider`). */
 export const CoveredCtx = createContext(false);
 
 export const useCovered = (): boolean => useContext(CoveredCtx);
@@ -58,7 +69,7 @@ export interface RowCovering {
   readonly shutCards: readonly string[];
   /** The level an over-ink box stands at in this row while a fill layer is up (`overInkZ`). */
   readonly overZ: number;
-  /** The `div.kb-row-cover` holding the card's `Cover`, to be drawn first inside the grid; null while none is shut. */
+  /** The `div.kb-row-cover` holding the card's `Cover`, and the `div.kb-row-under` holding the next card's, to be drawn first inside the grid; null while none is shut. */
   readonly host: ReactNode;
 }
 
@@ -79,6 +90,12 @@ const ROW_Z_STEP = 4;
  */
 export const overInkZ = (order: readonly string[] | undefined, cover: string | undefined): number => (cover === undefined ? rowZ(order, '') + 1 : rowZ(order, cover) - 3);
 
+/** The release of a cover that is under another: nothing the reader does is done to it. */
+const underRelease: CoverProps['release'] = async () => ({ ok: false, error: 'this cover is under another' });
+/** The release of a cover in a rewind's picture: the card is shown as it stood, so nothing is released from it. */
+const pastRelease: CoverProps['release'] = async () => ({ ok: false, error: 'nothing in a moment is saved' });
+const nothing = (): void => {};
+
 /** A card's `Cover`, given the `settling` bound to the row's store and the card: the engine clears the card's mark when the cover goes. */
 function BoundCover({ Cover, settles, card, ...props }: Omit<CoverProps, 'settling'> & { readonly Cover: ComponentType<CoverProps>; readonly settles: Settling; readonly card: string }) {
   const settling = useSettle(settles, `cover:${card}`);
@@ -93,7 +110,7 @@ function BoundCover({ Cover, settles, card, ...props }: Omit<CoverProps, 'settli
  * drawn cover is the latest play not yet opened; `open` adds its id and `encore` clears the set. While the host draws a Cover, every child of the grid but the host is made `inert`,
  * so nothing under it can be focused or pressed; only what the effect marked is lifted again.
  */
-export function useRowCovering({ plays, actId, eligible, now, cards, grid, post, order, release, stateKey = LIVE_STATE, moment = false }: {
+export function useRowCovering({ plays, actId, eligible, now, cards, grid, post, order, release, stateKey, moment = false }: {
   readonly plays: Plays; readonly actId: string; readonly eligible: boolean; readonly now: number; readonly cards: readonly CardUi[]; readonly grid: RefObject<HTMLElement | null>; readonly post: string;
   /** `InstanceUi.rowOrder`. */
   readonly order?: readonly string[] | undefined;
@@ -105,24 +122,35 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
   readonly moment?: boolean;
 }): RowCovering {
   const here = usePlays(plays, actId);
+  const { rewound, picture, past, plays: standing } = useStanding(plays, actId);
+  const key = stateKey ?? (picture ? `rewind:${rewound!.rewind.play}` : LIVE_STATE);
   /* A play that has not landed yet covers nothing (`useLanding.ts`). */
-  const own = drawnNow(here.plays, usePostLanding(plays, actId).withheld);
+  const own = drawnNow(standing, usePostLanding(plays, actId).withheld);
   /* Outermost first: by the instance's rank, and the latest play first among the plays of one card (the sort is stable, and the plays run latest first before it). */
   const covering = eligible ? livePlays(own, now).filter((p) => !p.reach && cards.find((c) => c.key === p.card)?.coversRow === true).reverse().sort((a, b) => rowRank(order, a.card) - rowRank(order, b.card)) : [];
   const total = covering.length;
   /* Ids of plays gone from `covering` are harmless: they are never looked up. */
   const [openedBy, setOpenedBy] = useState<ReadonlyMap<string, ReadonlySet<string>>>(() => new Map());
-  const opened = openedBy.get(stateKey) ?? NONE_OPENED;
+  const opened = openedBy.get(key) ?? NONE_OPENED;
   const stillShut = covering.filter((p) => !opened.has(p.id));
   const shut = stillShut.length;
   const next = stillShut[0];
-  const open = useCallback(() => { if (next) setOpenedBy((was) => new Map(was).set(stateKey, new Set(was.get(stateKey)).add(next.id))); }, [next?.id, stateKey]);
-  const encore = useCallback(() => setOpenedBy((was) => new Map(was).set(stateKey, new Set())), [stateKey]);
+  const open = useCallback(() => { if (next) setOpenedBy((was) => new Map(was).set(key, new Set(was.get(key)).add(next.id))); }, [next?.id, key]);
+  const encore = useCallback(() => setOpenedBy((was) => new Map(was).set(key, new Set())), [key]);
   const rowCover = useMemo<RowCover | null>(() => (total > 0 ? { shut, total, open, encore } : null), [total, shut, open, encore]);
   const shown = next ? cards.find((c) => c.key === next.card) : undefined;
   const Cover = shown?.Cover;
   const same = shown ? stillShut.filter((p) => p.card === shown.key) : [];
   const drawn = Boolean(rowCover && Cover);
+  /* The next card's cover, on the page under the drawn one: the plays the reader comes to once the drawn card's are open. Its state is the one it will have then, and it opens nothing meanwhile. */
+  const after = drawn ? stillShut.find((p) => p.card !== shown!.key) : undefined;
+  const beneath = after ? cards.find((c) => c.key === after.card) : undefined;
+  const under = after && beneath?.Cover ? { card: beneath, Cover: beneath.Cover, plays: stillShut.filter((p) => p.card === after.card) } : undefined;
+  /* A cover the reader was at when another landed over it leaves as it always did, with its sounds and an opening it had begun, and a fresh one stands under: the count is of the times a card's has, and is in its key. */
+  const [at, setAt] = useState<{ readonly card: string | undefined; readonly left: ReadonlyMap<string, number> }>({ card: undefined, left: NONE_LEFT });
+  const atCard = drawn ? shown!.key : undefined;
+  if (at.card !== atCard) setAt({ card: atCard, left: at.card === undefined ? at.left : new Map(at.left).set(at.card, (at.left.get(at.card) ?? 0) + 1) });
+  const underCover = useMemo<RowCover>(() => ({ shut: shut - same.length, total, open: nothing, encore: nothing }), [shut, same.length, total]);
   /* What its covers say about still taking their place (CoverProps.settling): the content area the grid holds is marked while any is busy, as a post's effects mark it (cards/settling.ts). */
   const settles = useMemo(createSettling, []);
   useEffect(() => {
@@ -138,10 +166,19 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
   /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. */
-  const host = drawn && Cover && rowCover ? (
-    <div className="kb-row-cover" data-kb-row-layer="" data-kb-leaves={shown?.leavesRow ? '' : undefined} style={{ zIndex: rowZ(order, next!.card) }}>
-      <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}cover:${next!.card}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={Cover} settles={settles} card={next!.card} plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></Suspense>
+  const hostOf = (card: CardUi, C: ComponentType<CoverProps>, its: readonly CardPlay[], state: RowCover, covered: boolean): ReactNode => {
+    /* A cover of nothing but the picture's cards stands as in a moment: it releases nothing, and nothing released from the card now is told to it. A card played since keeps the real release. */
+    const old = its.every((p) => past.has(p.id));
+    const released = old ? new Set([...here.released].filter((id) => !past.has(id))) : here.released;
+    return (
+    <div key={`${card.key}:${at.left.get(card.key) ?? 0}`} className={covered ? 'kb-row-under' : 'kb-row-cover'} data-kb-row-layer="" data-kb-leaves={card.leavesRow ? '' : undefined} style={{ zIndex: rowZ(order, card.key) }}>
+      <CoveredCtx.Provider value={covered}>
+        <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}cover:${card.key}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={C} settles={settles} card={card.key} plays={its} cover={state} post={post} released={released} release={old ? pastRelease : covered ? underRelease : release} {...(moment || old ? { moment: true } : {})} /></Suspense>
+      </CoveredCtx.Provider>
     </div>
-  ) : null;
-  return { covering: total > 0, shut, overZ: overInkZ(order, drawn ? next!.card : undefined), shutCards: stillShut.map((p) => p.card), rowCover, host };
+    );
+  };
+  /* Keyed by card (and by the count above) in one list, so the cover that was under is the very one the reader is given when the outer one goes. */
+  const host = drawn && Cover && rowCover ? [hostOf(shown!, Cover, same, rowCover, false), under ? hostOf(under.card, under.Cover, under.plays, underCover, true) : null] : null;
+  return { covering: total > 0, shut, overZ: overInkZ(order, drawn ? (under?.card.key ?? next!.card) : undefined), shutCards: stillShut.map((p) => p.card), rowCover, host };
 }

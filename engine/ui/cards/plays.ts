@@ -9,8 +9,8 @@
  * (`readPlays`), never one per post ("Weigh a design at the scale of a busy instance"), and a play
  * that arrives live is added to the post it names whichever page that post is on.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { Act, ActKind, EffectState, Id, KayfaApi, KindCount, PostPlaysRead, Rewind, SurfaceAct, SurfaceNow } from '../data/api.ts';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { Act, ActKind, EffectState, Id, KayfaApi, KindCount, PlayMoment, PostPlaysRead, Rewind, SurfaceAct, SurfaceNow } from '../data/api.ts';
 import type { InstanceUi } from '../types.ts';
 import { useKayfa } from '../context.tsx';
 import { BEYOND_POST, fallsOn, type BeyondPost, type CardRules } from '../../rules/cards.ts';
@@ -20,6 +20,7 @@ import type { CardPlay, CardUi, CardView, KitControl, LocalKind, Opening } from 
 import { endsWords, keptEndedWords } from './marks.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 import { landingsOf, type Arrival } from './landings.ts';
+import { usePostLanding } from './useLanding.ts';
 
 /**
  * The kind every card set face down is drawn as: one back, the same for every card, so two cards set face down look alike to everyone
@@ -50,14 +51,15 @@ export function shownPlays(plays: readonly CardPlay[], now: number): readonly Ca
 }
 
 /**
- * These plays as the ones named in `then` stood in a moment (an ORIGIN box draws them as they were, so an end since is no part of what it shows): those plays without `reversed`, the states
- * that can come after a moment (an admin's end, a cutting card's cut). `untaken` is no such state (a play that never took never did, then or now), so it is kept. The same array where nothing changes.
+ * These plays as the ones named in `then` stood in a moment (an ORIGIN box draws them as they were, so an end since is no part of what it shows): those plays without the states
+ * that can come after a moment (an admin's end, an opening, a cutting card's cut, and `gone`). `untaken` is no such state (a play that never took never did, then or now), so it is kept. The same array where nothing changes.
  */
 export function asThen(plays: readonly CardPlay[], then: ReadonlySet<Id> | undefined): readonly CardPlay[] {
-  if (then === undefined || !plays.some((p) => (p.reversed || p.opened || p.cut) && then.has(p.id))) return plays;
+  const since = (p: CardPlay) => p.reversed || p.opened || p.cut || p.gone;
+  if (then === undefined || !plays.some((p) => since(p) && then.has(p.id))) return plays;
   return plays.map((p) => {
-    if (!(p.reversed || p.opened || p.cut) || !then.has(p.id)) return p;
-    const { reversed: _reversed, opened: _opened, cut: _cut, ...kept } = p;
+    if (!since(p) || !then.has(p.id)) return p;
+    const { reversed: _reversed, opened: _opened, cut: _cut, gone: _gone, ...kept } = p;
     return kept;
   });
 }
@@ -159,9 +161,15 @@ export function playOf(act: Act): CardPlay | null {
  * marks are drawn as a post's are.
  */
 export const homeOf = (play: Pick<CardPlay, 'post' | 'on'>): Id => play.on ?? play.post;
+/**
+ * Every place a play is kept and drawn (the Loser Leaves Town plan, Task 10): a duel is on both its characters, so a play on a character whose card is in `duels`
+ * (`duelCards`) is under the character it landed on and then under its caster, and any other play under its one home (`homeOf`).
+ */
+export const homesOf = (play: Pick<CardPlay, 'card' | 'reach' | 'on' | 'post' | 'caster'>, duels: ReadonlySet<string>): readonly Id[] =>
+  play.reach === 'character' && play.on !== undefined && play.caster !== null && duels.has(play.card) ? [play.on, play.caster] : [homeOf(play)];
 
 /** Whether a play is up on its post's own reach: not a reach beyond the post, caught, ended, cut, untaken or face down. What `PostEffects` draws, and what `useRowFilling` lays a layer for. */
-export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && !p.opened && !p.cut && !p.untaken && !p.faceDown && !p.reach;
+export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.faceDown && !p.reach;
 
 /**
  * The plays in force: all but a play an admin ended (`reversed`: its layer is off), a play that did not take (`untaken`: its text never
@@ -169,7 +177,7 @@ export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && 
  * a card or pins a thread reads this; the marks and the Lens read `markedPlays`, which keeps an ended play on a post to say so.
  */
 export function livePlays(plays: readonly CardPlay[], now: number): readonly CardPlay[] {
-  const live = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !p.spent && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
+  const live = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.instant && !p.spent && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
   return live.length === plays.length ? plays : live;
 }
 
@@ -185,7 +193,7 @@ export function inForce(play: CardPlay, now: number, keeps: boolean): boolean {
   /* A sprung back is over, unless its spring locked someone out and that lockout is still live (the owner, #984: Set, then Up now, then Ended). */
   if (play.faceDown && play.revealed) return lockoutLive(play, now);
   if (play.faceDown) return play.takenBack === undefined && !backOver(play, now);
-  if (play.cut || play.untaken || play.instant || play.spent) return false;
+  if (play.cut || play.gone || play.untaken || play.instant || play.spent) return false;
   return keeps || play.ends === undefined || Date.parse(play.ends) > now;
 }
 
@@ -196,7 +204,7 @@ export function inForce(play: CardPlay, now: number, keeps: boolean): boolean {
  * In a moment, a play named there is judged as it stood: its timed end does not count.
  */
 export function playOver(p: CardPlay, now: number, keeps: ReadonlySet<string>, then?: ReadonlySet<Id>): boolean {
-  if (p.caught || p.reversed || p.opened || p.cut || p.untaken || p.instant || p.spent) return true;
+  if (p.caught || p.reversed || p.opened || p.cut || p.gone || p.untaken || p.instant || p.spent) return true;
   if (p.revealed && !((then?.has(p.id) && p.revealed.until !== undefined) || lockoutLive(p, now))) return true;
   if (then?.has(p.id)) return false;
   return p.ends !== undefined && Date.parse(p.ends) <= now && !keeps.has(p.card);
@@ -213,28 +221,75 @@ export function rewoundPlays(plays: readonly CardPlay[], rewind: Pick<Rewind, 'a
   return kept.length === plays.length ? plays : kept;
 }
 
-/** What a post shows under a live rewind: its view (the words), and its plays split into those drawn and those hidden (`rewoundPlays`). */
+/** What a post shows under a live rewind: its view (the words), and its plays split into those drawn and those hidden. */
 export interface Rewound {
   readonly rewind: Rewind; readonly shown: readonly CardPlay[]; readonly hidden: readonly CardPlay[];
+  /** The picture the view holds, the cards as they stood at the point, or null for a view with none (a rewind cast before there were pictures). */
+  readonly picture: PlayMoment | null;
+  /** The ids of the picture's cards that are drawn as they stood, less any an admin has ended or a refund has taken since the rewind landed. Empty where there is no picture. */
+  readonly past: ReadonlySet<Id>;
+  /** The ids of every held play that is not in `shown`: the hidden ones, and, under a picture, those already over at the point, which neither show nor are hidden. */
+  readonly unseen: ReadonlySet<Id>;
   /** Whether the rewind lets a play of any reach show on this post (`rewoundPlays`' rule), for the plays above it (a thread's, a character's) that fall on it. */
   readonly shows: (play: CardPlay) => boolean;
 }
 
+/** The picture's plays still in it (`Rewound.past`) whose card wears `veil`. */
+const veiling = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[], veil: NonNullable<CardRules['veil']>): readonly CardPlay[] =>
+  rewound.shown.filter((p) => rewound.past.has(p.id) && cards.some((c) => c.key === p.card && c.veil === veil));
+
+/** The character a rewound post is signed by, or null where it is its author's: the view's stand-in while the picture still holds an author veil (an admin may have ended it since the rewind landed). */
+export const rewindStandIn = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[]): Id | null =>
+  veiling(rewound, cards, 'author').length === 0 ? null : rewound.rewind.standIn;
+
+/** The totals veils of a rewound post's picture: they hide the totals on screen for as long as the rewind draws them, whether or not their own time is up. */
+export const rewindTotalsVeils = (rewound: Rewound, cards: readonly Pick<CardRules, 'key' | 'veil'>[]): readonly CardPlay[] => veiling(rewound, cards, 'totals');
+
 /**
  * The rewind a post is drawn under at `now`, or null. A rewind is live while its play is held and not over (`playOver`: its time is up, an admin ended it, it did not take); where more than one is live (a rarer
- * one over a lesser), the latest played is drawn (design, 4.2). A view whose play the store does not hold is not live, since it cannot be judged.
+ * one over a lesser), the latest played is drawn (design, 4.2). A view whose play the store does not hold is not live, since it cannot be judged. Nor is one whose play is among `withheld`, the plays still
+ * landing on the post (`landings.ts`): the landing's cover shuts on the post as it was (docs/plans/2026-12-16-play-landing-design.md, section 2), so a rewind already up stays drawn until then.
+ *
+ * With a picture, what shows is the picture's cards, whatever their time since, the rewind and what was played after it, and a card set face down at or before the point, which no picture holds. A card played
+ * after the point and before the rewind is hidden; one already over at the point is in neither list.
  */
-export function rewoundOf(here: Pick<PostPlays, 'plays' | 'rewinds'>, now: number, keeps: ReadonlySet<string>): Rewound | null {
+export function rewoundOf(here: Pick<PostPlays, 'plays' | 'rewinds'>, now: number, keeps: ReadonlySet<string>, withheld: ReadonlySet<Id>): Rewound | null {
   let best: { readonly rewind: Rewind; readonly play: CardPlay } | null = null;
   for (const rewind of here.rewinds) {
     const play = here.plays.find((p) => p.id === rewind.play);
-    if (!play || playOver(play, now, keeps)) continue;
+    if (!play || withheld.has(play.id) || playOver(play, now, keeps)) continue;
     if (best === null || inPlayOrder(best.play, play) < 0) best = { rewind, play };
   }
   if (best === null) return null;
-  const shown = rewoundPlays(here.plays, best.rewind, best.play.playedAt);
+  const { rewind } = best;
+  const picture = rewind.picture;
+  const past = new Set<Id>();
+  for (const { act } of picture?.layers ?? []) {
+    if (act.kind !== 'card') continue;
+    const held = here.plays.find((p) => p.id === act.id);
+    if (!(held?.reversed || held?.untaken)) past.add(act.id);
+  }
+  const point = Date.parse(rewind.at);
+  const from = Date.parse(best.play.playedAt);
+  const shown = picture === null
+    ? rewoundPlays(here.plays, rewind, best.play.playedAt)
+    : here.plays.filter((p) => { const t = Date.parse(p.playedAt); return past.has(p.id) || t >= from || (p.faceDown === true && t <= point); });
   const kept = new Set(shown);
-  return { rewind: best.rewind, shown, hidden: here.plays.filter((p) => !kept.has(p)), shows: (p) => rewoundPlays([p], best.rewind, best.play.playedAt).length === 1 };
+  const unseen = here.plays.filter((p) => !kept.has(p));
+  const hidden = picture === null ? unseen : unseen.filter((p) => { const t = Date.parse(p.playedAt); return t > point && t < from; });
+  return { rewind, picture, past, shown, hidden, unseen: new Set(unseen.map((p) => p.id)), shows: (p) => rewoundPlays([p], rewind, best.play.playedAt).length === 1 };
+}
+
+/**
+ * When a play that is over ended, as an epoch: the earliest of its own time, its box's opening, the play that cut it and the play that spent it (`all` are the post's plays), of those already past. Null
+ * where none of these says.
+ */
+export function endedAt(play: CardPlay, all: readonly CardPlay[], now: number): number | null {
+  const times = [
+    play.ends, play.opening?.at, play.cut ? all.find((p) => p.id === play.cut!.by)?.playedAt : undefined,
+    ...all.filter((p) => p.pierce?.by === play.id).map((p) => p.playedAt),
+  ].flatMap((t) => (t === undefined ? [] : [Date.parse(t)])).filter((t) => t <= now);
+  return times.length === 0 ? null : Math.min(...times);
 }
 
 /** Whether a kind is spent on a post: it has plays, and every one is over. */
@@ -242,12 +297,19 @@ export const kindSpent = (plays: readonly CardPlay[], now: number, keeps: Readon
   plays.length > 0 && plays.every((p) => playOver(p, now, keeps, then));
 
 /**
+ * Whether a kind's effect is finished on a post for every reader, though its mark stays: each play is over, or its card's rules say its saved state clears it for every version (`drawsEffect.cleared`, true).
+ * A finished effect's tip comes after every live one's (cards/Marks.tsx, issue #2441). `then` are the plays shown as they stood (a rewind's picture), which their end since does not finish.
+ */
+export const kindFinished = (plays: readonly CardPlay[], now: number, keeps: ReadonlySet<string>, states: Readonly<Record<Id, EffectState>>, rules: readonly Pick<CardRules, 'key' | 'drawsEffect'>[], then?: ReadonlySet<Id>): boolean =>
+  plays.every((p) => { const saved = states[p.id]; return playOver(p, now, keeps, then) || (saved !== undefined && rules.find((c) => c.key === p.card)?.drawsEffect?.cleared?.(saved.state) === true); });
+
+/**
  * The plays that hold a place in a target's stack, which is what the form and the ghost marks ask the rules whether another card lands on: `livePlays`, and also a fall a filing has spent, as the
  * server counts it (`place_cast`, 0361: a spent fall holds its place unless an admin ended it, which `reversed` says). An instant play holds none. A spent fall is never drawn from this list; it is a mark, and
  * `livePlays` is what draws.
  */
 export function stackPlays(plays: readonly CardPlay[], now: number): readonly CardPlay[] {
-  const held = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && !p.instant && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
+  const held = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.instant && !(p.reach && p.ends !== undefined && Date.parse(p.ends) <= now));
   return held.length === plays.length ? plays : held;
 }
 
@@ -275,7 +337,7 @@ export const keepingKeys = (cards: readonly Pick<CardRules, 'key' | 'keeps'>[]):
  */
 export function playsFallingOn(plays: readonly CardPlay[], post: { readonly createdAt: string }, keeps: ReadonlySet<string>, now: number): readonly CardPlay[] {
   const at = new Date(now);
-  const falling = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.untaken && fallsOn({ at: p.playedAt, ...(p.ends !== undefined ? { ends: p.ends } : {}) }, { at: post.createdAt }, keeps.has(p.card), at));
+  const falling = plays.filter((p) => !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && fallsOn({ at: p.playedAt, ...(p.ends !== undefined ? { ends: p.ends } : {}) }, { at: post.createdAt }, keeps.has(p.card), at));
   return falling.length === plays.length ? plays : falling;
 }
 
@@ -317,7 +379,7 @@ export function localKindsOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
     if (emoji === null || quadrant === undefined) continue;
     const key = localKey(emoji);
     if (out.some((k) => k.key === key)) continue;
-    out.push({ key, emoji, quadrant, play: p.id, ended: p.reversed === true || p.opened === true || p.cut !== undefined });
+    out.push({ key, emoji, quadrant, play: p.id, ended: p.reversed === true || p.opened === true || p.cut !== undefined || p.gone === true });
   }
   return out;
 }
@@ -328,7 +390,7 @@ export interface BlindPlay { readonly play: Id; readonly caster: Id | null; read
 /** The plays on a post that hide its reaction totals now: a `totals` veil, in force, whose end is still ahead. */
 export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<CardRules, 'key' | 'veil'>[], now: number): readonly BlindPlay[] {
   return plays
-    .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
+    .filter((p) => standing(p) && !p.reversed && !p.opened && !p.cut && !p.gone && p.ends !== undefined && Date.parse(p.ends) > now && cards.some((c) => c.key === p.card && c.veil === 'totals'))
     .map((p) => ({ play: p.id, caster: p.caster, ends: p.ends! }));
 }
 
@@ -336,7 +398,7 @@ export function blindPlaysOf(plays: readonly CardPlay[], cards: readonly Pick<Ca
  * Whether a post's reaction totals are withheld from a reader: a blind play stands on the post and the reader is neither its author's player nor a caster of one. The one place it is
  * stated: the reactions row (`useReactionChips`) hides the totals by it, and an effect is given `tally: null` by it, so the two cannot drift.
  */
-export function totalsWithheld(blind: readonly BlindPlay[], isAuthor: boolean, isCaster: boolean): boolean {
+export function totalsWithheld(blind: readonly Pick<BlindPlay, 'play'>[], isAuthor: boolean, isCaster: boolean): boolean {
   return blind.length > 0 && !(isAuthor || isCaster);
 }
 
@@ -476,8 +538,9 @@ export interface Plays {
   get(post: Id): PostPlays;
   /** Take in card Acts, and the `card_end` of a play (it marks its play reversed, or is held for when the play arrives); anything else is ignored. True when a play was new or ended. A play is its Act's id: the same again is the same play.
    * `older`: plays a kind's page read (`kindPlays`), which the server's count already holds and the billing never named: they are kept, and neither move a kind's count nor take a place in the billing, so a paged back is no mark of its own.
+   * `pictured`: the cards of a rewind's picture, added as older plays are; one the store did not hold is `gone`, since the page sends every play in force.
    * `arrived`: these Acts came live (a play just made), so each that puts a play in the store the store did not hold, and is not already over (ended by an admin, or a box already opened), is told to the store's landings (`landingsOf`) to land. Not with `older`; a spring, a take-back and an end land nothing. */
-  add(acts: readonly Act[], options?: { readonly older?: true; readonly arrived?: true; readonly own?: Id }): boolean;
+  add(acts: readonly Act[], options?: { readonly older?: true; readonly pictured?: true; readonly arrived?: true; readonly own?: Id }): boolean;
   /** Keep each play's newest saved state, by when it was saved; true when any was newer. A state for a play not here is kept for when it is. */
   setStates(states: Readonly<Record<Id, EffectState>>): boolean;
   /** Mark each of these plays reversed in place, as its `card_end` would (one not held yet is remembered, as an early `card_end` is); true when a play was marked or newly remembered. */
@@ -507,7 +570,7 @@ export interface Plays {
   /** Keep the server's count of each kind (`postPlays`' `counts`, a page's), by post: a post named has exactly the kinds given, and is woken when any changed. */
   setCounts(counts: readonly KindCount[]): void;
   /**
-   * Keep each rewind play's view (`Rewind`, the page's `rewinds` or `api.rewindView`), by its play: a view kept again replaces the one held. A post draws it only while its play is held and up (`rewoundOf`), so a
+   * Keep each rewind play's view (`Rewind`, the page's `rewinds` or `api.rewindView`), by its play: a view kept again replaces the one held, but for the strokes of a wall it leaves out (`withStrokes`). A post draws it only while its play is held and up (`rewoundOf`), so a
    * view that outlives its play changes nothing. True when any was new or changed.
    */
   setRewinds(rewinds: readonly Rewind[]): boolean;
@@ -515,6 +578,10 @@ export interface Plays {
   wantRewind(play: Id): boolean;
   /** Take the want back, where the read failed, so the next ask reads again. */
   unwantRewind(play: Id): void;
+  /** Say the strokes of a rewind's pictured walls are wanted (read once, `readRewindWalls`): true the first time. */
+  wantRewindWalls(play: Id): boolean;
+  /** Take the want back, where the read failed, so the next ask reads again. */
+  unwantRewindWalls(play: Id): void;
   /** The post's plays in billing order: as last set, then each play added since, in the order it arrived. */
   billing(post: Id): readonly Id[];
   /** Set the post's billing, when its page is read (a new read, even in the same order); a play it leaves out keeps its place after the ones it names. */
@@ -530,9 +597,21 @@ export interface Plays {
   subscribe(post: Id, listener: () => void): () => void;
 }
 
-export function createPlays(): Plays {
+/** Whether a picture's layer is a wall whose strokes have not been read (a thread's page sends its counts alone). */
+const unread = (past: PlayMoment['layers'][number]['past']): boolean => past != null && 'acts' in past && past.acts === null;
+/** `view`, each of its walls with no strokes taking the ones `from` holds; every other layer is the same object, and so is the view where nothing is taken. A picture is fixed, so the strokes are the same whenever read. */
+function withStrokes(view: Rewind, from: Rewind): Rewind {
+  const { picture } = view;
+  if (picture === null || !picture.layers.some((l) => unread(l.past))) return view;
+  const read = new Map((from.picture?.layers ?? []).flatMap((l) => (l.past != null && !unread(l.past) ? [[l.act.id, l.past] as const] : [])));
+  if (!picture.layers.some((l) => unread(l.past) && read.has(l.act.id))) return view;
+  return { ...view, picture: { ...picture, layers: picture.layers.map((l) => (unread(l.past) && read.has(l.act.id) ? { ...l, past: read.get(l.act.id)! } : l)) } };
+}
+
+export function createPlays(duels: ReadonlySet<string> = NO_KEYS): Plays {
   const byPost = new Map<Id, Map<Id, CardPlay>>();
-  const postOf = new Map<Id, Id>();
+  /* The places each held play is kept under (`homesOf`): one, or a duel's two, which hold the same play object. */
+  const homesBy = new Map<Id, readonly Id[]>();
   const states = new Map<Id, EffectState>();
   const released = new Set<Id>();
   const faces = new Map<Id, string>();
@@ -548,6 +627,7 @@ export function createPlays(): Plays {
   const rewinds = new Map<Id, Rewind>();
   const rewindsByPost = new Map<Id, Rewind[]>();
   const wantedRewinds = new Set<Id>();
+  const wantedWalls = new Set<Id>();
   const issued = new Map<Id, number>();
   const taken = new Map<Id, number>();
   /* A spring that arrived before the back it reveals, kept for when it does. */
@@ -583,18 +663,22 @@ export function createPlays(): Plays {
       for (const l of [...(listeners.get(post) ?? [])]) l();
     }
   };
+  const heldPlay = (id: Id): CardPlay | undefined => byPost.get(homesBy.get(id)?.[0] ?? '')?.get(id);
+  /* A held play's new self, written to each place it is kept, and each woken. */
+  const keep = (next: CardPlay, touched: Set<Id>) => {
+    for (const home of homesBy.get(next.id) ?? []) { byPost.get(home)!.set(next.id, next); touched.add(home); }
+  };
+  /* What is kept of a play apart from it (a state, a release, a face, a surface) changed: each place it is kept is woken. */
+  const wake = (play: Id, touched: Set<Id>) => { for (const home of homesBy.get(play) ?? []) touched.add(home); };
   /* An admin's end of a cutting play brings its Gimmick back: the cut is cleared from the play it named, and from the held set. */
   const clearCut = (cutting: Id, touched: Set<Id>) => {
     const gimmick = cuttingOf.get(cutting);
     if (gimmick === undefined) return;
-    const at = postOf.get(gimmick);
-    const mine = at === undefined ? undefined : byPost.get(at);
-    const was = mine?.get(gimmick);
-    if (!mine || !was?.cut || was.cut.by !== cutting) return;
+    const was = heldPlay(gimmick);
+    if (!was?.cut || was.cut.by !== cutting) return;
     const next = cutOf(gimmick);
-    if (next) mine.set(gimmick, { ...was, cut: next });
-    else { const { cut: _cut, ...back } = was; mine.set(gimmick, back); }
-    touched.add(at!);
+    if (next) keep({ ...was, cut: next }, touched);
+    else { const { cut: _cut, ...back } = was; keep(back, touched); }
   };
   /* A play heard that the held count does not include moves its kind's count, where the server sent one. */
   const bump = (home: Id, kind: string | null, all: number, took: number, touched: Set<Id>) => {
@@ -634,7 +718,7 @@ export function createPlays(): Plays {
       return snap;
     },
     add(acts, options) {
-      const older = options?.older === true;
+      const older = options?.older === true || options?.pictured === true;
       const touched = new Set<Id>();
       const arrivals: Arrival[] = [];
       for (const act of acts) {
@@ -643,12 +727,9 @@ export function createPlays(): Plays {
         if (sprung) {
           springs.set(sprung.set, sprung);
           setOfSpring.set(sprung.spring, sprung.set);
-          const post = postOf.get(sprung.set);
-          const own = post === undefined ? undefined : byPost.get(post);
-          const back = own?.get(sprung.set);
-          if (own && back && !back.revealed) {
-            own.set(back.id, { ...back, ...(ended.has(sprung.spring) ? { reversed: true as const } : {}), card: sprungKind(sprung.spring), revealed: { card: sprung.card, spring: sprung.spring, at: sprung.at, ...(sprung.quadrant !== undefined ? { quadrant: sprung.quadrant } : {}), ...(sprung.until !== undefined ? { until: sprung.until } : {}) } });
-            touched.add(homeOf(back));
+          const back = heldPlay(sprung.set);
+          if (back && !back.revealed) {
+            keep({ ...back, ...(ended.has(sprung.spring) ? { reversed: true as const } : {}), card: sprungKind(sprung.spring), revealed: { card: sprung.card, spring: sprung.spring, at: sprung.at, ...(sprung.quadrant !== undefined ? { quadrant: sprung.quadrant } : {}), ...(sprung.until !== undefined ? { until: sprung.until } : {}) } }, touched);
             if (!older) bump(homeOf(back), CARD_BACK, 1, back.untaken ? 0 : 1, touched);
           }
           continue;
@@ -657,13 +738,8 @@ export function createPlays(): Plays {
         const taken = takeBackOf(act);
         if (taken) {
           takenBacks.set(taken.set, taken.at);
-          const post = postOf.get(taken.set);
-          const own = post === undefined ? undefined : byPost.get(post);
-          const back = own?.get(taken.set);
-          if (own && back && !back.takenBack) {
-            own.set(back.id, { ...back, takenBack: { at: taken.at } });
-            touched.add(homeOf(back));
-          }
+          const back = heldPlay(taken.set);
+          if (back && !back.takenBack) keep({ ...back, takenBack: { at: taken.at } }, touched);
           continue;
         }
         /* A card_end marks its play reversed in place, keeping its place in the billing; one that comes first is held. */
@@ -674,13 +750,8 @@ export function createPlays(): Plays {
           if (opening) openings.set(target, opening);
           /* The end of a spring (a lockout) ends the back it sprang from. */
           const marked = setOfSpring.get(target) ?? target;
-          const home = postOf.get(marked);
-          const own = home === undefined ? undefined : byPost.get(home);
-          const was = own?.get(marked);
-          if (own && was && !was.reversed && !was.opened) {
-            own.set(marked, { ...was, ...endMark(act) });
-            touched.add(home!);
-          }
+          const was = heldPlay(marked);
+          if (was && !was.reversed && !was.opened) keep({ ...was, ...endMark(act) }, touched);
           clearCut(target, touched);
           continue;
         }
@@ -690,10 +761,8 @@ export function createPlays(): Plays {
         const spends = spendsOf(act);
         if (spends !== null) {
           spentPlays.add(spends);
-          const at = postOf.get(spends);
-          const mine = at === undefined ? undefined : byPost.get(at);
-          const was = mine?.get(spends);
-          if (mine && was && !was.spent) { mine.set(spends, { ...was, spent: true }); touched.add(at!); }
+          const was = heldPlay(spends);
+          if (was && !was.spent) keep({ ...was, spent: true }, touched);
         }
         const early = found.faceDown ? springs.get(found.id) : undefined;
         const withSpring = early ? { ...found, card: sprungKind(early.spring), revealed: { card: early.card, spring: early.spring, at: early.at, ...(early.quadrant !== undefined ? { quadrant: early.quadrant } : {}), ...(early.until !== undefined ? { until: early.until } : {}) } } : found;
@@ -705,33 +774,36 @@ export function createPlays(): Plays {
           cutters.set(found.cuts.play, [...(cutters.get(found.cuts.play) ?? []), { by: found.id, card: found.card }]);
           if (!ended.has(found.id)) {
             const mark = cutOf(found.cuts.play)!;
-            const at = postOf.get(found.cuts.play);
-            const mine = at === undefined ? undefined : byPost.get(at);
-            const was = mine?.get(found.cuts.play);
-            if (mine && was && was.cut?.by !== mark.by) { mine.set(was.id, { ...was, cut: mark }); touched.add(at!); }
+            const was = heldPlay(found.cuts.play);
+            if (was && was.cut?.by !== mark.by) keep({ ...was, cut: mark }, touched);
           }
         }
         const withEnd = ended.has(found.id) || (early !== undefined && ended.has(early.spring)) ? { ...withTaken, reversed: true as const } : opened.has(found.id) ? { ...withTaken, opened: true as const, ...(openings.has(found.id) ? { opening: openings.get(found.id)! } : {}) } : withTaken;
         const withSpent = spentPlays.has(found.id) ? { ...withEnd, spent: true as const } : withEnd;
         const cutNow = cutOf(found.id);
         const play = cutNow ? { ...withSpent, cut: cutNow } : withSpent;
-        const home = homeOf(play);
-        const own = byPost.get(home) ?? new Map<Id, CardPlay>();
+        const homes = homesOf(play, duels);
+        /* Where it landed, the first: its counts are kept there, and it lands there alone, however many places keep it. */
+        const home = homes[0]!;
         /* A play already held is the same play, with one change it can learn: that it did not take (`untaken`, 0149), set in place so its place in the billing stays. */
-        const held = own.get(play.id);
+        const held = byPost.get(home)?.get(play.id);
         if (held) {
-          if (play.untaken && !held.untaken) { own.set(play.id, { ...held, untaken: true as const }); touched.add(home); bump(home, countedKind(held), 0, -1, touched); }
+          /* An older page, as a picture, holds plays that are over: only a page of the plays in force says this one is not. */
+          if (held.gone && !older) { const { gone: _gone, ...kept } = held; keep(kept, touched); }
+          if (play.untaken && !held.untaken) { keep({ ...heldPlay(play.id)!, untaken: true as const }, touched); bump(home, countedKind(held), 0, -1, touched); }
           /* The caster's own answer after the channel's copy: the play is not new, but it is now known to be the caster's, so its landing may start at once (the store of landings upgrades one it still holds live, and leaves alone one that ran or was drawn by a plain read). */
           if (options?.arrived === true && options.own !== undefined && !older && !held.reversed && !held.opened) arrivals.push({ play: held.id, home, beyond: held.reach !== undefined, own: options.own, upgrade: true });
           continue;
         }
-        own.set(play.id, play);
+        const kept = options?.pictured ? { ...play, gone: true as const } : play;
         if (options?.arrived === true && !older && !play.reversed && !play.opened) arrivals.push({ play: play.id, home, beyond: play.reach !== undefined, ...(options.own !== undefined ? { own: options.own } : {}) });
         if (!older) bump(home, countedKind(play), 1, play.untaken ? 0 : 1, touched);
-        byPost.set(home, own);
-        if (!older) order.set(home, [...(order.get(home) ?? []), play.id]);
-        postOf.set(play.id, home);
-        touched.add(home);
+        for (const at of homes) {
+          byPost.set(at, (byPost.get(at) ?? new Map<Id, CardPlay>()).set(play.id, kept));
+          if (!older) order.set(at, [...(order.get(at) ?? []), play.id]);
+          touched.add(at);
+        }
+        homesBy.set(play.id, homes);
       }
       changed(touched);
       if (arrivals.length > 0) { const landings = landingsOf(self); for (const a of arrivals) landings.arrive(a); }
@@ -743,8 +815,7 @@ export function createPlays(): Plays {
         const was = states.get(play);
         if (was && !newer(state, was)) continue;
         states.set(play, state);
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -754,13 +825,8 @@ export function createPlays(): Plays {
       let remembered = false;
       for (const target of next) {
         if (!ended.has(target) && !opened.has(target)) { ended.add(target); remembered = true; }
-        const home = postOf.get(target);
-        const own = home === undefined ? undefined : byPost.get(home);
-        const was = own?.get(target);
-        if (own && was && !was.reversed && !was.opened) {
-          own.set(target, { ...was, reversed: true });
-          touched.add(home!);
-        }
+        const was = heldPlay(target);
+        if (was && !was.reversed && !was.opened) keep({ ...was, reversed: true }, touched);
         clearCut(target, touched);
       }
       changed(touched);
@@ -774,13 +840,10 @@ export function createPlays(): Plays {
         const opening = said?.[target];
         if (opening && !openings.has(target)) { openings.set(target, opening); remembered = true; }
         ended.delete(target);
-        const home = postOf.get(target);
-        const own = home === undefined ? undefined : byPost.get(home);
-        const was = own?.get(target);
-        if (own && was && (!was.opened || (was.opening === undefined && opening !== undefined))) {
+        const was = heldPlay(target);
+        if (was && (!was.opened || (was.opening === undefined && opening !== undefined))) {
           const { reversed: _reversed, ...rest } = was;
-          own.set(target, { ...rest, opened: true, ...(opening ? { opening } : {}) });
-          touched.add(home!);
+          keep({ ...rest, opened: true, ...(opening ? { opening } : {}) }, touched);
         }
       }
       changed(touched);
@@ -807,13 +870,8 @@ export function createPlays(): Plays {
       let learned = false;
       for (const target of next) {
         if (!spentPlays.has(target)) { spentPlays.add(target); learned = true; }
-        const home = postOf.get(target);
-        const own = home === undefined ? undefined : byPost.get(home);
-        const was = own?.get(target);
-        if (own && was && !was.spent) {
-          own.set(target, { ...was, spent: true });
-          touched.add(home!);
-        }
+        const was = heldPlay(target);
+        if (was && !was.spent) keep({ ...was, spent: true }, touched);
       }
       changed(touched);
       return learned || touched.size > 0;
@@ -823,8 +881,7 @@ export function createPlays(): Plays {
       for (const play of plays) {
         if (released.has(play)) continue;
         released.add(play);
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -834,8 +891,7 @@ export function createPlays(): Plays {
       for (const [play, card] of Object.entries(next)) {
         if (faces.get(play) === card) continue;
         faces.set(play, card);
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -847,8 +903,7 @@ export function createPlays(): Plays {
         const live = now.live ?? was?.live ?? [];
         if (was && was.covered === now.covered && was.live.length === live.length && was.live.every((id, i) => id === live[i])) continue;
         surfaces.set(play, { covered: now.covered, live, acts: was?.acts ?? null });
-        const post = postOf.get(play);
-        if (post !== undefined) touched.add(post);
+        wake(play, touched);
       }
       changed(touched);
       return touched.size > 0;
@@ -863,17 +918,21 @@ export function createPlays(): Plays {
       const was = surfaces.get(play);
       const covered = now ?? was?.covered ?? 0;
       surfaces.set(play, { covered, live: acts.map((a) => a.id), acts });
-      const post = postOf.get(play);
-      if (post === undefined) return false;
+      const homes = homesBy.get(play);
+      if (homes === undefined) return false;
       const same = was?.acts != null && was.covered === covered && was.acts.length === acts.length && was.acts.every((a, i) => a.id === acts[i]!.id && a.share === acts[i]!.share);
-      if (!same) changed([post]);
+      if (!same) changed(homes);
       return !same;
     },
     setRewinds(next) {
       const touched = new Set<Id>();
-      for (const r of next) {
-        const was = rewinds.get(r.play);
-        if (was && was.post === r.post && was.at === r.at && JSON.stringify(was.version) === JSON.stringify(r.version)) continue;
+      /* The picture's cards are kept with the post's plays, so what reads a play finds one the page did not send, which is over (`CardPlay.gone`). As a paged-in older play, none is billed or counted again. */
+      self.add(next.flatMap((r) => r.picture?.layers.map((l) => l.act).filter((a) => a.kind === 'card') ?? []), { pictured: true });
+      for (const given of next) {
+        const was = rewinds.get(given.play);
+        const r = was ? withStrokes(given, was) : given;
+        /* A picture is fixed as the rewind lands, so a view kept with none keeps none; one that has a picture takes it as read again, since an admin's end or a refund takes a card out of it. */
+        if (was && was.post === r.post && was.at === r.at && was.standIn === r.standIn && JSON.stringify(was.version) === JSON.stringify(r.version) && (was.picture === null || JSON.stringify(was.picture) === JSON.stringify(r.picture))) continue;
         rewinds.set(r.play, r);
         const mine = (rewindsByPost.get(r.post) ?? []).filter((v) => v.play !== r.play);
         rewindsByPost.set(r.post, [...mine, r]);
@@ -885,6 +944,8 @@ export function createPlays(): Plays {
     },
     wantRewind(play) { if (wantedRewinds.has(play) || rewinds.has(play)) return false; wantedRewinds.add(play); return true; },
     unwantRewind(play) { wantedRewinds.delete(play); },
+    wantRewindWalls(play) { if (wantedWalls.has(play)) return false; wantedWalls.add(play); return true; },
+    unwantRewindWalls(play) { wantedWalls.delete(play); },
     wantSurface(play) { if (wanted.has(play)) return false; wanted.add(play); return true; },
     wantsSurface: (play) => wanted.has(play),
     unwantSurface(play) { wanted.delete(play); },
@@ -924,20 +985,23 @@ export function usePlays(plays: Plays, post: Id): PostPlays {
 
 /**
  * The rewind a post is drawn under, or null, redrawn when the rewind's own time passes (`useAt`), so a post draws everything again at the end of its rewind with no read. A rewind's view that has not
- * arrived yet is no rewind: the post shows as it did until it does, and draws rewound once, never the present after it.
+ * arrived yet is no rewind: the post shows as it did until it does, and draws rewound once, never the present after it. One whose play is still landing is no rewind yet either (`rewoundOf`), so
+ * everything that reads this changes together, once the landing's cover has shut.
  */
 export function useRewound(plays: Plays, post: Id): Rewound | null {
   const { instance, api } = useKayfa();
   const here = usePlays(plays, post);
+  const { withheld } = usePostLanding(plays, post);
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
   const ends = here.rewinds.flatMap((r) => { const e = here.plays.find((p) => p.id === r.play)?.ends; return e === undefined ? [] : [Date.parse(e)]; });
   const now = useAt(ends);
-  return useMemo(() => rewoundOf(here, Math.max(now, api.now()), keeps), [here, now, api, keeps]);
+  return useMemo(() => rewoundOf(here, Math.max(now, api.now()), keeps, withheld), [here, now, api, keeps, withheld]);
 }
 
 /** The plays a live rewind does not let show on its post, or the rewind's own while "The present" is shown: not ended, only not drawn (`PostEffects`, and the row's fill layers). */
 export function hiddenByRewind(rewound: Rewound | null, presenting: boolean): ReadonlySet<Id> {
-  return new Set(presenting && rewound ? [rewound.rewind.play] : rewound?.hidden.map((p) => p.id));
+  if (rewound === null) return NO_KEYS;
+  return presenting ? new Set([rewound.rewind.play]) : rewound.unseen;
 }
 
 /** A card's view on a post (`Plays.view`): what reads it is drawn again when it changes, and nothing else is. */
@@ -1008,6 +1072,32 @@ export async function readRewinds(api: KayfaApi, plays: Plays, acts: readonly Ac
     }
   }));
 }
+
+/**
+ * Read the strokes of a rewind's pictured walls (`KayfaApi.rewindView`) into the view held, once: a thread's page carries a wall's counts alone, so this is asked as the post comes near or its Lens lists the wall. Nothing is
+ * asked where the view is not held or holds them already. A read that fails is tried again as `readSurface`'s is, and after the last try the next ask reads again.
+ */
+export async function readRewindWalls(api: KayfaApi, plays: Plays, post: Id, play: Id, attempt = 0): Promise<void> {
+  const held = () => plays.get(post).rewinds.find((r) => r.play === play);
+  if (held()?.picture?.layers.some((l) => unread(l.past)) !== true || (attempt === 0 && !plays.wantRewindWalls(play))) return;
+  try {
+    const read = await api.rewindView(play);
+    const now = held();
+    if (read !== null && now !== undefined) plays.setRewinds([withStrokes(now, read)]);
+  } catch {
+    if (attempt + 1 < REPEAT_TRIES) setTimeout(() => { void readRewindWalls(api, plays, post, play, attempt + 1); }, backoff(attempt));
+    else plays.unwantRewindWalls(play);
+  }
+}
+
+/** `readRewindWalls` for the post's drawn rewind, for an effect or the Lens to ask; the same function while the rewind is the same, and nothing where there is none. */
+export function useNearWalls(plays: Plays, post: Id, rewind: Id | undefined): () => void {
+  const { api } = useKayfa();
+  return useCallback(() => { if (rewind !== undefined) void readRewindWalls(api, plays, post, rewind); }, [api, plays, post, rewind]);
+}
+
+/** The keys of the cards whose rules have a duel: what `createPlays` and `homesOf` are given. */
+export const duelCards = (instance: { readonly cards: readonly Pick<CardRules, 'key' | 'duel'>[] }): ReadonlySet<string> => new Set(instance.cards.filter((c) => c.duel !== undefined).map((c) => c.key));
 
 /** The keys of the cards whose rules have a rewind. */
 export const rewindCards = (cards: readonly Pick<CardRules, 'key' | 'rewind'>[]): ReadonlySet<string> => new Set(cards.filter((c) => c.rewind !== undefined).map((c) => c.key));

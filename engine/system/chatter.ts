@@ -27,7 +27,7 @@
 import { FIT_TITLE_CHARS } from '../rules/cards.ts';
 import { selfPronounLine, taggedName, type PronounSet } from '../rules/pronouns.ts';
 import type { Persona, SystemContent } from '../rules/types.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 import { MOOD_MOST, PUSH_MOST, plotText, type PlotRead } from './beats.ts';
 import { boardNamesText, fieldsOf, WHY_MOST, type ConferredGroup } from './meeting.ts';
 import { moveKind } from './moves.ts';
@@ -299,6 +299,8 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   /** The Boss's board naming: the instance's style and the length a renamed board's name may be; given, the words carry them as the meeting does. */
   readonly nameStyleBrief?: string;
   readonly boardNameMaxLength?: number;
+  /** The persona's `announcing`: given, the words end with it in the engine's frame, for the line a granted move lands with. */
+  readonly announcing?: string;
 }): string {
   const conferring = punishmentsOf(f).length > 0;
   const kinds = requestKinds(f.office, conferring);
@@ -329,7 +331,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
   const structural = f.office === 'boss' ? [`A renameBoard, createBoard or mergeBoard waits ${f.structuralHoldHours} hours in the admin queue before it lands, and an admin can hold it.`] : [];
   return [
     'A reply in this thread may ask staff for something the game can do. If one asks you, you may rule on it in "request" (at most one reply, and only one of the replies you are shown), with "reply" (its id) and "ruling":',
-    `- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} ${MOD_PLACE_WORDS} The move's "line" is the post it lands with, in your voice; leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`,
+    `- fulfill: grant it with one move in "move", of a kind you may make: ${kinds.join(', ')}. ${spend} ${MOD_PLACE_WORDS} The move carries a "line". ${MOVE_LINE_WORDS} Leave it out and your stock line stands. If the move cannot be made, the request passes to the next staff meeting instead.`,
     '- reject: refuse it. Give no move.',
     `- confer: pass it on: ${f.office === 'boss' ? 'you rule on it at your next meeting' : 'the Boss rules on it at its next meeting'}; it lapses unanswered after ${f.daysMost} day${f.daysMost === 1 ? '' : 's'}. Give no move.`,
     ...beat,
@@ -338,6 +340,7 @@ export function rulingWords(f: { readonly office: 'boss' | 'mod'; readonly daysM
     ...expiry,
     ...structural,
     'Your post is your words whichever you choose: say what you decided, in your own voice. Leave "request" out when nobody asked for anything.',
+    ...(f.announcing === undefined ? [] : announcingText({ announcing: f.announcing })),
   ].join('\n');
 }
 
@@ -543,6 +546,7 @@ const REASONS: Readonly<Record<PoolTrigger | 'answered', string>> = {
   homeTurf: 'a thread or board you made has gotten hot',
   seasonTurn: 'the season turned over',
   hotOnBeat: 'a thread on one of your beats is among the hottest today',
+  chain: 'the staff have been going back and forth in this thread for a while, and you have not been part of it',
 };
 
 /** Why a re-aimed pick is posting (the staff loop's design, section 2): it says to answer the player, whatever trigger chose the persona. */

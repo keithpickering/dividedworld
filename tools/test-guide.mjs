@@ -135,6 +135,17 @@ const fires = (markdown, pattern, o = {}) => {
     const r = faultsOf(markdown);
     check(`a fraction outside the owner's kept sentence still fires: ${name}`, r.length >= 1 && r.every((f) => /typed into the prose/.test(f.why)), JSON.stringify(r));
   }
+  /* Loser Leaves Town's sentence (2026-12-21, the plan's Task 12, approved with the plan): a match is between two characters by what it is, and no setting says so. The
+     check reads a block's words with their marks taken off, so the card's name in bold is the same sentence. */
+  const MATCH = '**Loser Leaves Town** matches two characters for a settlement window, and whichever one earns less Aura gets banned, full warn bar or not.';
+  check('the owner\'s kept sentence on a match between two characters is clean, its card in bold', faultsOf(`## A\n\nThere is one card that skips all of that. ${MATCH}\n`).length === 0, JSON.stringify(faultsOf(`## A\n\n${MATCH}\n`)));
+  for (const [name, markdown] of [
+    ['the same words in another sentence', '## A\n\nYou can play two characters for a settlement window.\n'],
+    ['the kept sentence beside a real number', `## A\n\n${MATCH} The ban lasts three days.\n`],
+  ]) {
+    const r = faultsOf(markdown);
+    check(`a number outside the kept sentence on a match still fires: ${name}`, r.length >= 1 && r.every((f) => /typed into the prose/.test(f.why)), JSON.stringify(r));
+  }
   /* The owner's other kept sentence (2026-12-17, the card browser plan, Task 1): "nine years" is her reference to Team Fortress 2's developer commentary, not an amount, so
      the sentence is cut out before RETYPED reads it as well as before RETYPED_WORD; anywhere else the same words still fire. */
   const NINE = 'After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it\'s been worth the wait.';

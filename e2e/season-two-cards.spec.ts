@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PNG } from 'pngjs';
 import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
@@ -23,7 +24,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-hydra-budget', 'ads-hint', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-picture', 'tune-under', 'tune-fold', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-hydra-budget', 'ads-hint', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -33,7 +34,7 @@ const DESK = { width: 1280, height: 800 } as const;
 const PHONE = { width: 390, height: 844 } as const;
 
 /** The plays' ids, fixed so that a reload names the same play (a reader's memory is keyed by it). */
-const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8', fab: '00000000-0000-4000-8000-000000000a09' } as const;
+const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', fold: '00000000-0000-4000-8000-000000000a0b', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8', fab: '00000000-0000-4000-8000-000000000a09' } as const;
 
 const WORDS = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.';
 const TAG = 'THE-WORDS-OF-THE-SEASON-TWO-POST';
@@ -784,6 +785,119 @@ test('Tune It Out: locking reveals the post', async ({ page }) => {
   await expect(area(page).locator('.kb-bb')).toContainText('Thank you for reading, and good night.');
 });
 
+for (const [name, size] of [['desktop', DESK], ['phone', PHONE]] as const) {
+  /**
+   * Poison `tune-picture`: the picture's canvases left blank, as a plain clone of the row leaves them.
+   */
+  test(`Tune It Out: the station shows the post as it is, ink and layout, at ${name} width (#2396)`, async ({ page }) => {
+    await open(page, { ...TUNE, plays: [INKS[0]!, ...TUNE.plays] }, size);
+    await expect(set(page)).toBeVisible();
+    await settled(page, { loops: true });
+    /* The defect: what is drawn into the picture's canvases is wiped as it is drawn. Fails at "the ink is in the picture". */
+    await plant(page, 'tune-picture', () => { const draw = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) { if ((this.canvas as Partial<HTMLCanvasElement>).closest?.('[data-dw-pic]')) return; (draw as (...x: unknown[]) => void).apply(this, a); }; }, undefined);
+    /* On the station's fine tuning, with the hold off, so the picture is clear and the set stays shut. */
+    await turnDialTo(page, holdDial(page), 0);
+    await turnDialTo(page, set(page).getByRole('slider', { name: 'Fine tuning' }), (await keptSet(page, PLAY.tune))!.station.x);
+    /** The painted share of the row's own ink and of the picture's first copy of it, and where the words' box is in each, from its row's corner. */
+    const seen = () => grid(page).evaluate((g) => {
+      /* The set and its picture are in the row too, and come first in it: each row is read by its own cells. */
+      const read = (row: Element) => {
+        const main = row.querySelector(':scope > .kb-act-main')!, ink = main.querySelector<HTMLCanvasElement>('canvas.kb-whoops-ink'), probe = document.createElement('canvas');
+        probe.width = 60; probe.height = 60;
+        const c = probe.getContext('2d')!;
+        if (ink) c.drawImage(ink, 0, 0, 60, 60);
+        const d = c.getImageData(0, 0, 60, 60).data;
+        let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i]! > 40) n++;
+        const at = row.getBoundingClientRect(), box = main.getBoundingClientRect(), style = getComputedStyle(main.querySelector('.kb-bb')!);
+        return { ink: n / 3600, box: [box.left - at.left, box.top - at.top, box.width, box.height].map(Math.round), type: `${style.color} ${style.fontSize} ${style.fontFamily}` };
+      };
+      return { own: read(g), copy: read(g.querySelector('[data-dw-pic] [data-kb-post-row]')!) };
+    });
+    await expect.poll(async () => (await seen()).own.ink, { message: 'the post has ink' }).toBeGreaterThan(0.05);
+    await expect.poll(async () => { const s = await seen(); return Math.abs(s.own.ink - s.copy.ink); }, { message: 'the ink is in the picture' }).toBeLessThan(0.01);
+    const { own, copy } = await seen();
+    expect(copy.box, 'the words\' box is where the post has it').toEqual(own.box);
+    expect(copy.type, 'in the post\'s own color and type').toBe(own.type);
+  });
+}
+
+/**
+ * Poison `tune-under`: the curtain under the set taken off the page until the set goes, as it was before.
+ */
+test('Tune It Out: a curtain shut under the set is in its picture, and is what the set fades to (#2396)', async ({ page }) => {
+  await open(page, { ...TUNE, plays: [{ card: 'its-curtains', id: PLAY.curtains, config: { fabric: 'red' } }, ...TUNE.plays] });
+  await expect(set(page)).toBeVisible();
+  await settled(page, { loops: true });
+  /* The defect: the row's own next cover is removed as it is drawn. Fails at "the curtain is under the set, inert". */
+  await plant(page, 'tune-under', () => { document.querySelectorAll<HTMLElement>('.kb-row-under').forEach((u) => { u.className = 'gone'; u.style.display = 'none'; }); }, undefined);
+  const under = grid(page).locator(':scope > .kb-row-under');
+  await expect(under.locator('.dw-curtain-button'), 'the curtain is under the set, inert').toHaveCount(1);
+  await expect(under).toHaveAttribute('inert', '');
+  await expect(set(page).locator('[data-dw-pic] .dw-curtain-button'), 'and in both copies of the picture').toHaveCount(2);
+  await under.locator('.dw-curtain-button').evaluate((el) => { (globalThis as { __curtain?: Element }).__curtain = el; });
+  await lockTheSet(page, set(page), PLAY.tune);
+  await expect(set(page)).toHaveCount(0, { timeout: 10_000 });
+  const button = cover(page).locator('.dw-curtain-button');
+  await expect(button).toBeVisible();
+  expect(await button.evaluate((el) => el === (globalThis as { __curtain?: Element }).__curtain), 'the curtain that was under is the one the reader is given').toBe(true);
+  await button.click();
+  await expect(cover(page)).toHaveCount(0, { timeout: 5000 });
+});
+
+/**
+ * A fold over the set, opened: the set comes near the view as the row swings open, so its picture is made while the row is still turned nearly edge on. The site's policy refuses a style written as an attribute
+ * (`style-src 'self'`, web/headers.ts), which is how the picture took the row's changes, so it stayed edge on and the station was black but for a line of the curtain (#2424). The rest of this file runs without the
+ * policy; this case is about what it does, so it runs under it, as a reader does.
+ * Poison `tune-fold`: the picture's two copies of the row left as the swing's first frame had them.
+ */
+test.describe('Tune It Out under the site\'s policy', () => {
+  test.use({ bypassCSP: false });
+  test('the station under an opened fold shows the curtain as it hangs under the set (#2424)', async ({ page }) => {
+    const refused: string[] = [];
+    page.on('console', (m) => { if (/style-src/u.test(m.text())) refused.push(m.text()); });
+    await open(page, { ...TUNE, plays: [{ card: 'its-curtains', id: PLAY.curtains, config: { fabric: 'red' } }, ...TUNE.plays, { card: 'below-the-fold', id: PLAY.fold }] });
+    await article(page).locator('.kb-fold-toggle').click();
+    await expect(set(page)).toBeVisible();
+    await settled(page, { loops: true });
+    /* On the station's fine tuning, with the hold off, so the picture is clear and the set stays shut. */
+    const kept = (await keptSet(page, PLAY.tune))!;
+    await turnDialTo(page, holdDial(page), kept.station.y > 0.5 ? 0 : 1);
+    await turnDialTo(page, fine(page), kept.station.x);
+    await expect(set(page).locator('[data-dw-pic] .dw-curtain-button'), 'the curtain is in both copies').toHaveCount(2);
+    /* The defect: the copies keep the turn the row had as they were made. Fails at "the station's picture is the row under the set". */
+    await plant(page, 'tune-fold', () => { document.querySelectorAll<HTMLElement>('[data-dw-shell] > [data-kb-post-row]').forEach((c) => { c.style.transform = 'rotateX(-88deg)'; }); }, undefined);
+    /* The roll is held at the picture's top and what the set draws over its picture is taken off, so the picture is looked at alone; then the whole set is, so the row under it is. */
+    await set(page).evaluate((el) => {
+      const roll = el.querySelector('.dw-tune-roll')!;
+      roll.scrollTop = 0;
+      Object.defineProperty(roll, 'scrollTop', { get: () => 0, set: () => {} });
+      for (const over of el.querySelectorAll<HTMLElement>('.dw-tune-chan-roll, .dw-tune-snow, .dw-tune-vignette, .dw-tune-glass, .dw-tune-bezel, .dw-tune-cap')) over.style.visibility = 'hidden';
+      /* All of it in view, clear of the bars at the window's top and foot. */
+      el.scrollIntoView({ block: 'center' });
+    });
+    const clip = await set(page).locator('.dw-tune-screen').evaluate((el) => {
+      const r = el.getBoundingClientRect(), hud = document.querySelector('section[aria-label="Game HUD"]')?.getBoundingClientRect().top ?? innerHeight;
+      return { x: Math.ceil(r.left), y: Math.ceil(r.top), width: Math.floor(r.width) - 1, height: Math.floor(Math.min(r.bottom, hud - 40) - r.top) - 1 };
+    });
+    expect(clip.height, 'enough of the screen is in view to compare').toBeGreaterThan(150);
+    const shot = async () => PNG.sync.read(await page.screenshot({ clip }));
+    const picture = await shot();
+    await cover(page).evaluate((el) => { el.style.visibility = 'hidden'; for (const all of el.querySelectorAll<HTMLElement>('*')) all.style.visibility = 'hidden'; });
+    const row = await shot();
+    /** The share of the pixels that differ by more than a rounding's worth in any channel. */
+    const apart = (a: PNG, b: PNG): number => {
+      let n = 0;
+      for (let i = 0; i < a.data.length; i += 4) if ([0, 1, 2].some((c) => Math.abs(a.data[i + c]! - b.data[i + c]!) > 12)) n++;
+      return n / (a.width * a.height);
+    };
+    const reds = (p: PNG): number => { let n = 0; for (let i = 0; i < p.data.length; i += 4) if (p.data[i]! > 60 && p.data[i]! > 2 * p.data[i + 1]!) n++; return n / (p.width * p.height); };
+    expect(reds(row), 'the row under the set is the red curtain').toBeGreaterThan(0.6);
+    expect(apart(picture, row), 'the station\'s picture is the row under the set (share of pixels that differ)').toBeLessThan(0.01);
+    expect(refused, 'the policy refused no style').toEqual([]);
+  });
+});
+
 /**
  * Poison `tune-reload`: the browser's storage cleared before the reload.
  */
@@ -819,7 +933,7 @@ const windowOf = (page: Page, title: string) => article(page).locator('.dw-ad').
 const DECOYS = {
   dodge: ['Congratulations!!!', 'Your AI companion'],
   hydra: ['Mod Bot (1 new message)', 'DOWNLOAD MORE RAM', 'Rate your ad experience'],
-  nothanks: ['aura.finance', 'Warning', 'Cookies'],
+  nothanks: ['aura.pyramid', 'Warning', 'Cookies'],
 } as const;
 
 /** Opens the post until the load has dealt a window of the decoy's kind: each load is dealt fresh, and a hand holds at most nine of the eleven. */

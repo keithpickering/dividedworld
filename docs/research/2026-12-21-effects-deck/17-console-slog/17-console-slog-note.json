@@ -1,0 +1,104 @@
+{
+ "playedAt": 1.6,
+ "play": "00000000-0000-4000-8000-000000000052",
+ "presses": 75,
+ "id": "17-console-slog",
+ "seed": "17-console-slog",
+ "frames": 1191,
+ "fps": 60,
+ "length": 19.85,
+ "peak": 0.6259,
+ "wall": 232.4,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the post before the card lands",
+   "t": 1.6,
+   "file": ".runs/deck/stills/17-console-slog-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the terminal: an empty prompt",
+   "t": 2.95,
+   "file": ".runs/deck/stills/17-console-slog-2.png"
+  },
+  {
+   "n": 3,
+   "label": "hunting for keys: one character a press",
+   "t": 6.567,
+   "file": ".runs/deck/stills/17-console-slog-3.png"
+  },
+  {
+   "n": 4,
+   "label": "tired: the typing stops",
+   "t": 11.983,
+   "file": ".runs/deck/stills/17-console-slog-4.png"
+  },
+  {
+   "n": 5,
+   "label": "keys mashed: half typed",
+   "t": 16.233,
+   "file": ".runs/deck/stills/17-console-slog-5.png"
+  },
+  {
+   "n": 6,
+   "label": "typed out: the post as written",
+   "t": 18.25,
+   "file": ".runs/deck/stills/17-console-slog-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the end",
+   "t": 19.85,
+   "file": ".runs/deck/stills/17-console-slog-7.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the post is an empty prompt: nothing of it is typed",
+   "ok": true,
+   "t": 2.95
+  },
+  {
+   "label": "the press is on the prompt, which holds the keyboard",
+   "ok": true,
+   "t": 4
+  },
+  {
+   "label": "hunting for keys: each press prints one character (1, 1, 1, 1, 1)",
+   "ok": true,
+   "t": 6.567
+  },
+  {
+   "label": "a rhythm builds: a press prints more and more (1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4)",
+   "ok": true,
+   "t": 10.283
+  },
+  {
+   "label": "after the rest the rhythm is lost: a press prints one character again (1, 1)",
+   "ok": true,
+   "t": 13.05
+  },
+  {
+   "label": "the keys type the post out: \"Hey folks it's your employee of the month here (official) and I just want to say I'm mad as heck and I'm not gonna take it any damn more. In life there are al\" so far",
+   "ok": true,
+   "t": 16.233
+  },
+  {
+   "label": "mashed, a press prints up to 8 characters",
+   "ok": true,
+   "t": 17.95
+  },
+  {
+   "label": "the post is typed out, and is as written again",
+   "ok": true,
+   "t": 18.25
+  },
+  {
+   "label": "the landing's sting is heard (RMS 0.0869 over the 1.45 s from the play)",
+   "ok": true,
+   "t": 19.85
+  }
+ ],
+ "errors": []
+}

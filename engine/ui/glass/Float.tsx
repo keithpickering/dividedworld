@@ -33,6 +33,7 @@ import { FRAME, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { DOCK_MAX, DOCK_MIN, dockWidth } from './dock-width.ts';
 import { FIELD_PLACED } from './field.ts';
+import { onHudInset } from '../frame/hud-inset.ts';
 import { windowPlace, type WindowPlace } from '../frame/window-place.ts';
 import { largeViewportHeight } from './viewport.ts';
 import { isLeaving } from './Held.tsx';
@@ -285,11 +286,14 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
     window.addEventListener('scroll', onScroll, true);
     const grown = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
     grown?.observe(b);
+    /* The HUD can grow or shrink by itself (a settlement becomes late, frame/Hud.tsx), which moves the foot this stands on. */
+    const unwatchHud = onHudInset(soon);
     return () => {
       withdrawRoom();
       window.removeEventListener('resize', soon);
       window.removeEventListener('scroll', onScroll, true);
       grown?.disconnect();
+      unwatchHud();
       if (frame !== null) cancelAnimationFrame(frame);
     };
   }, [anchor, sheet, low, present]);

@@ -34,6 +34,7 @@ export function mergeLogs(newer: Log, older: Log): Log {
     ended: [...newer.ended, ...older.ended],
     infractions: [...newer.infractions, ...older.infractions],
     bans: [...newer.bans, ...older.bans],
+    ...(newer.duels === undefined && older.duels === undefined ? {} : { duels: [...(newer.duels ?? []), ...(older.duels ?? [])] }),
     groupMoves: [...newer.groupMoves, ...older.groupMoves],
     reports: [...newer.reports, ...older.reports],
     appeals: [...newer.appeals, ...older.appeals],
@@ -110,10 +111,10 @@ type Own = Omit<LogData, 'log' | 'acts' | 'names' | 'titles' | 'states'>;
 
 /**
  * The log's data from the document: the first page and everything its lines name (`log_page`), and the player's own rows. The player's characters and the
- * next settlement are the player's (the frame's), the estimate is the document's (it may fill in later). A character's latest announced Turn is the line
+ * next settlement are the player's (the frame's, as is the last settled window's end), the estimate is the document's (it may fill in later). A character's latest announced Turn is the line
  * (lines.ts): the document holds every announced Turn, and each character's latest is the one dated at its `classSince`.
  */
-export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null, estimate: Estimate | null): LogData {
+export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null, estimate: Estimate | null, lastSettled: string | null = null): LogData {
   const { page } = doc;
   /* Turns are the document's: a Turn taken while the page is open shows on the next read. */
   const ids = new Set(mine.map((c) => c.id));
@@ -126,7 +127,7 @@ export function logDataOf(doc: LogDoc, mine: readonly MyCharacter[], nextSettlem
   const states = new Map<Id, unknown>();
   for (const [play, s] of Object.entries(page.states as Readonly<Record<Id, EffectState>>)) states.set(play, s.state);
   return {
-    log: page.log, mine, estimate, standings: page.standings, season: page.season, nextSettlement,
+    log: page.log, mine, estimate, standings: page.standings, season: page.season, nextSettlement, lastSettled,
     turns: page.turns.filter((t) => mine.some((c) => c.id === t.character && Date.parse(c.classSince) === Date.parse(t.at))),
     acts: new Map([...page.acts, ...(doc.estimateActs ?? []), ...(doc.conduct?.acts ?? [])].map((a) => [a.id, a])), names, staff, titles: new Map([...titles, ...(doc.conduct?.titles ?? [])]), states,
     ...(doc.conduct ? { conduct: doc.conduct.rows } : {}),
@@ -152,7 +153,7 @@ interface Held {
  * The player's log, from the route's document, with `older()` to read the next page below it. The document is one account's: the router reads it
  * again for another, and the page starts afresh when it does.
  */
-export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null) {
+export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[], nextSettlement: string | null, lastSettled: string | null = null) {
   const { track } = useNavigation();
   const { instance } = useKayfa();
   const [held, setHeld] = useState<Held>(() => heldOf(doc, mine, nextSettlement));
@@ -161,10 +162,10 @@ export function useLog(api: KayfaApi, doc: LogDoc, mine: readonly MyCharacter[],
 
   /* What the boxes hold: the document's (`log_page`, the first page's) and each older page's own (`Log.gives`, `my_gives`). */
   const data = useMemo<LogData>(() => {
-    const own = logDataOf(doc, mine, nextSettlement, current.estimate);
+    const own = logDataOf(doc, mine, nextSettlement, current.estimate, lastSettled);
     const gives = current.log.gives === undefined ? own.gives : new Map([...(own.gives ?? []), ...current.log.gives.map((g) => [g.box, g] as const)]);
     return { ...own, ...(gives === undefined ? {} : { gives }), log: current.log, acts: current.acts, names: current.names, staff: current.staff, titles: current.titles, states: current.states };
-  }, [doc, mine, nextSettlement, current]);
+  }, [doc, mine, nextSettlement, lastSettled, current]);
 
   /* The estimate that was not in time fills in when it lands; the Acts its lines name, which the page did not, are read then. */
   useEffect(() => {

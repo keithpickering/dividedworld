@@ -4,10 +4,10 @@
  * the class the window scored, and two pages of one settlement merged.
  */
 import { describe, expect, test } from 'vitest';
-import type { Act, Log, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEnded, Log, LogBan, LogDuel, LogSettlement, MyCharacter, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { createFake } from '../data/fake.ts';
 import { testCutter, testInstance } from '../test-world.tsx';
-import { actsFollowed, actsNamed, endingSentence, lockoutEnd, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type Words } from './lines.ts';
+import { actsFollowed, actsNamed, endingSentence, lockoutEnd, actLink, logRows, rankChanges, scoredAs, turnsTaken, type LogData, type LogRow, type Words } from './lines.ts';
 import { around, mergeLogs } from './useLog.ts';
 import type { KayfaApi } from '../data/api.ts';
 import { ENGINE_DEFAULT_PRONOUNS, PRONOUN_PRESETS, type PronounSet } from '../../rules/pronouns.ts';
@@ -988,7 +988,7 @@ describe('the Mod Bots\' lines', () => {
     ({ settlement: null, kind, change, overflow: 0, floored: 0, balanceAfter: 100, ref, at: '2099-10-29T17:00:00.000Z' });
 
   test('a report says the verdict, what it cost and that it is public; an unanswered one says what happens next; a refunded one says its Aura came back', () => {
-    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, answer: null } as const;
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, visitOpened: null, answer: null } as const;
     const dismissed = rowsOf({ wallet: [paid('report', 'r1', -25)], reports: [{ ...base, verdict: 'dismissed', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk' }] })[0]!;
     expect(dismissed).toMatchObject({ kind: 'report', aura: -25, characters: ['q'] });
     expect(said(dismissed)).toBe('Pipewrench reported post #42, for 0.25 Aura. The report is public. The Clerk dismissed it. The 0.25 Aura was spent.');
@@ -1001,7 +1001,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('a visit verdict that opened no visit says why, that the Aura came back and that it still counts for the day; a free one has no amount; a visit with no refund says it sent one', () => {
-    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'visit', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null, answer: null } as const;
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'visit', verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null, visitOpened: null, answer: null } as const;
     const wallet = [paid('refund', 'r1', 25), paid('report', 'r1', -25)];
     const veiled = rowsOf({ wallet, reports: [{ ...base, refund: 'veiled' }] })[0]!;
     expect(veiled.aura).toBe(0);
@@ -1015,6 +1015,18 @@ describe('the Mod Bots\' lines', () => {
     expect(said(rowsOf({ wallet: [paid('report', 'r1', -25)], reports: [base] })[0]!)).toContain('The Clerk judged it and sent a visit.');
   });
 
+  test('a backfire or an unrefunded visit that opened no visit says so, without why, and that the Aura was spent; an opened or unknown one reads as before', () => {
+    const base = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdictAt: '2099-10-29T17:00:03.000Z', mod: 'The Clerk', refund: null, answer: null } as const;
+    const line = (verdict: 'visit' | 'backfire', visitOpened: boolean | null) => said(rowsOf({ wallet: [paid('report', 'r1', -25)], reports: [{ ...base, verdict, visitOpened }] })[0]!).split('The report is public. ')[1];
+    expect(line('backfire', false)).toBe('The Clerk judged it a backfire, but no visit opened. The 0.25 Aura was spent.');
+    expect(line('visit', false)).toBe('The Clerk judged it a visit, but no visit opened. The 0.25 Aura was spent.');
+    for (const opened of [true, null]) {
+      expect(line('backfire', opened)).toBe('The Clerk judged it a backfire: a visit went to Pipewrench\'s latest post. The 0.25 Aura was spent.');
+      expect(line('visit', opened)).toBe('The Clerk judged it and sent a visit.');
+    }
+    expect(said(rowsOf({ reports: [{ ...base, mod: null, verdict: 'backfire', visitOpened: false }] })[0]!)).toMatch(/The Mod judged it a backfire, but no visit opened\.$/u);
+  });
+
   test('an appeal says what it was of, the ruling, the points and the price', () => {
     const base = { appeal: 'a1', character: 'p', at: '2099-10-30T13:00:00.000Z', punishment: 'i1', punishmentKind: 'infraction', postSeq: 41, thread: T, verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null } as const;
     const overturned = rowsOf({ wallet: [paid('appeal', 'a1', -50), paid('refund', 'a1', 50)], appeals: [{ ...base, verdict: 'overturned', pointsDelta: -2, hearer: 'The Clerk' }] })[0]!;
@@ -1024,12 +1036,12 @@ describe('the Mod Bots\' lines', () => {
     expect(upheld.aura).toBe(-50);
     expect(said(upheld)).toContain('The Clerk upheld it. Nothing changed.');
     expect(said(rowsOf({ appeals: [{ ...base, verdict: 'increased', pointsDelta: 2, hearer: 'The Clerk' }] })[0]!)).toContain('increased it: 2 more points landed.');
-    expect(said(rowsOf({ appeals: [{ ...base, punishmentKind: 'ban', verdict: 'reduced', hearer: 'The Boss' }] })[0]!)).toContain('appealed the ban from your post #41');
+    expect(said(rowsOf({ appeals: [{ ...base, punishmentKind: 'ban', verdict: 'reduced', hearer: 'The Boss' }] })[0]!)).toContain('appealed the ban from post #41');
     expect(said(rowsOf({ appeals: [base] })[0]!)).toContain('It has not been ruled on yet. If it cannot be, your Aura comes back by itself.');
   });
 
   test('the Aura is what the wallet\'s events say was paid, never today\'s price (the settings now say 25 and 50)', () => {
-    const report = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'dismissed', verdictAt: null, mod: 'The Clerk', refund: null, answer: null } as const;
+    const report = { report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: 'dismissed', verdictAt: null, mod: 'The Clerk', refund: null, visitOpened: null, answer: null } as const;
     const row = rowsOf({ wallet: [paid('report', 'r1', -10)], reports: [report] })[0]!;
     expect(row.aura).toBe(-10);
     expect(said(row)).toContain('for 0.10 Aura. The report is public. The Clerk dismissed it. The 0.10 Aura was spent.');
@@ -1054,7 +1066,7 @@ describe('the Mod Bots\' lines', () => {
   });
 
   test('each is in the tab of its own character, and in All; one character\'s lines are not in another\'s tab', () => {
-    const log = { infractions: [inf()], reports: [{ report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, answer: null }] } satisfies Partial<Log>;
+    const log = { infractions: [inf()], reports: [{ report: 'r1', character: 'q', at: '2099-10-29T17:00:00.000Z', post: 'p42', postSeq: 42, thread: T, verdict: null, verdictAt: null, mod: null, refund: null, visitOpened: null, answer: null }] } satisfies Partial<Log>;
     expect(rowsOf(log, 'p').map((r) => r.kind)).toEqual(['infraction']);
     expect(rowsOf(log, 'q').map((r) => r.kind)).toEqual(['report']);
     expect(rowsOf(log, null).map((r) => r.kind).sort()).toEqual(['infraction', 'report']);
@@ -1247,6 +1259,35 @@ describe('the cosmetics lines', () => {
     expect(said(through!)).toBe('An admin gave you 5 Headbands, through Pipewrench.');
     expect(said(bare!)).toBe('An admin gave you a Tall Hat.');
     expect(bare!.characters).toEqual([]);
+  });
+
+  test('a gear that is a pair is found and given as a pair, and several copies are pairs', () => {
+    const paired: Words = { ...words, instance: { ...testInstance, gear: [{ key: 'shades', name: 'Shades', line: 'Indoors.', rarity: 'common', pair: true }] } };
+    const cosmetics: Log['cosmetics'] = [
+      { ...base, kind: 'found', outcome: 'gear', item: 'shades' },
+      { ...base, kind: 'granted', id: 'g1', at: '2026-11-08T12:00:00.000Z', item: 'shades', copies: 3 },
+      { ...base, kind: 'granted', id: 'g2', at: '2026-11-07T12:00:00.000Z', character: null, item: 'shades', copies: 1 },
+    ];
+    expect(logRows(data({ log: { ...empty, cosmetics }, mine }), paired, 600, null).map(said)).toEqual([
+      'Something happened to Pipewrench: you found a pair of Shades (common gear).',
+      'An admin gave you 3 pairs of Shades, through Pipewrench.',
+      'An admin gave you a pair of Shades.',
+    ]);
+  });
+
+  test('a gear this page cannot name is a piece of gear, found or given', () => {
+    expect(rowsOf([
+      { ...base, kind: 'found', outcome: 'gear', item: 'nosuchgear' },
+      { ...base, kind: 'granted', id: 'g1', at: '2026-11-08T12:00:00.000Z', item: 'nosuchgear', copies: 1 },
+      { ...base, kind: 'granted', id: 'g2', at: '2026-11-07T12:00:00.000Z', item: 'nosuchgear', copies: 2 },
+    ]).map(said)).toEqual([
+      'Something happened to Pipewrench: you found a piece of gear.',
+      'An admin gave you a piece of gear, through Pipewrench.',
+      'An admin gave you 2 pieces of gear, through Pipewrench.',
+    ]);
+    const [present] = logRows(data({ log: { ...empty, cosmetics: [{ ...base, kind: 'given', character: null, item: 'nosuchgear' }] }, mine }), w, 600, null);
+    expect(present!.what).toBe('You got a piece of gear from a present');
+    expect(said(present!)).toBe('You opened a present and a piece of gear is in your wardrobe now.');
   });
 
   test('a trophy says who gave it, and why where the season or a demand did', () => {
@@ -1780,6 +1821,16 @@ describe('the discipline cards\' lines', () => {
   });
 });
 
+describe('two pages of duels', () => {
+  const d = (settlement: number) => ({ settlement, startsAt: '2026-10-29T08:00:00.000Z', endsAt: '2026-10-30T08:00:00.000Z', play: 'k', card: 'face-off', character: 'p', against: 'q', againstName: 'Q', own: 0, theirs: 0, ban: null, until: null, againstUntil: null });
+  test('merged keep both, newer first', () => {
+    expect(mergeLogs({ ...empty, duels: [d(2)] }, { ...empty, duels: [d(1)] }).duels?.map((x) => x.settlement)).toEqual([2, 1]);
+    expect(mergeLogs({ ...empty }, { ...empty, duels: [d(1)] }).duels?.map((x) => x.settlement)).toEqual([1]);
+    expect(mergeLogs({ ...empty, duels: [d(2)] }, { ...empty }).duels?.map((x) => x.settlement)).toEqual([2]);
+    expect(mergeLogs({ ...empty }, { ...empty }).duels).toBeUndefined();
+  });
+});
+
 describe('a pack in the log', () => {
   const at = '2026-11-02T10:00:00.000Z';
   const opened = '2026-11-03T12:00:00.000Z';
@@ -2110,6 +2161,7 @@ describe('cards that left the game', () => {
     const found = (item: string) => logRows(data({ log: { ...empty, cosmetics: [{ id: 'e1', character: 'p', at, kind: 'found', outcome: 'card', item } as unknown as Log['cosmetics'][number]] }, mine: [char('p', 'Pipewrench', 'heel')] }), w, 600, null).find((r) => r.kind === 'found')!;
     expect(text(found('bluff'))).toBe('Something happened to Pipewrench: you found a Bluff.');
     expect(text(found('trap-card'))).toBe('Something happened to Pipewrench: you found a Trap Card.');
+    expect(text(found('never-a-card'))).toBe('Something happened to Pipewrench: you found a card.');
   });
 
   describe('a face-down card that ends after its card left the game', () => {
@@ -2475,6 +2527,7 @@ describe('a present and its gift', () => {
       const wrapOf = (cards: Log['cards']) => asGiver([{ card: 'typist', kind: 'played', act: 'box1', price: 0, at }, ...cards], [], [], new Map(acts.slice(0, 2).map((a) => [a.id, a]))).find((r) => r.key.startsWith('wrapped:'))!;
       expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 100, at }]))).toContain(' Typist has left the game since: your copy was refunded 1.00 orb, and it will not come back from the box.');
       expect(text(wrapOf([{ card: 'typist', kind: 'withdrawn', act: 'box1', price: 0, at }]))).toContain(' Typist has left the game since: your copy was refunded, and it will not come back from the box.');
+      expect(text(wrapOf([{ card: 'typist', kind: 'renamedOut', act: 'box1', price: 0, at }]))).toContain(' Typist has left the game since: your copy became another card in your hand, and it will not come back from the box.');
       expect(text(wrapOf([]))).not.toContain('has left the game since');
     });
   });
@@ -2629,5 +2682,261 @@ describe('the Trading Post\'s lines', () => {
   test('a card ledger row of a trade kind is no line of its own: the trade is its own source', () => {
     const ledger = (['escrowed', 'traded_out', 'unescrowed', 'traded_in'] as const).map((kind) => ({ card: 'whoops', kind, act: null, price: 0, at }) as unknown as Log['cards'][number]);
     expect(logRows(data({ log: { ...empty, cards: ledger }, mine: [char('p', 'Pipewrench', 'face')] }), w, 600, null)).toEqual([]);
+  });
+});
+
+/* The article before a card's name suits it, and a card the instance cannot name is "a card", never "an a card" (#2355). */
+describe('the article before a card\'s name', () => {
+  const w: Words = { ...words, instance: { ...testInstance, cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'autocorrect', name: 'Autocorrect' }] } };
+  const at = '2026-10-30T10:00:00.000Z';
+  const act = (id: string, kind: Act['kind'], character: string, over: Partial<Act> = {}): Act =>
+    ({ id, kind, character, thread: 'th', targetActId: null, seq: null, createdAt: at, payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, ...over });
+  const mine = [char('p', 'Pipewrench', 'heel')];
+  const posts = [act('post3', 'post', 'p', { seq: 3 }), act('post4', 'post', 's', { seq: 4 })];
+  const text = (log: Partial<Log>, acts: Act[], kind: string) => {
+    const read = data({ log: { ...empty, ...log }, mine, acts: new Map([...posts, ...acts].map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) });
+    return logRows(read, w, 600, null).find((r) => r.kind === kind)!.details.map((d) => (typeof d === 'string' ? d : d.text)).join('');
+  };
+  const cases = [['autocorrect', 'an Autocorrect', 'An Autocorrect'], ['nosuchcard', 'a card', 'A card']] as const;
+  for (const [key, mid, head] of cases) {
+    test(`a pierce past a Ward says "${mid}"`, () => {
+      const cast = act('k3', 'card', 'p', { targetActId: 'post4', payload: { card: 'whoops', reach: 'post', pierce: { by: 'pc', card: 'whoops', ward: key } } });
+      const cards = [{ card: 'whoops', kind: 'played' as const, act: 'k3', price: 75, at }];
+      expect(text({ cards }, [cast], 'played')).toContain(` got it past ${mid} that would have turned it away.`);
+    });
+    test(`a cast that was caught says "${mid}"`, () => {
+      const cast = act('k2', 'card', 'p', { targetActId: 'post4', payload: { card: 'whoops', caught: 'set1' } });
+      const cards = [{ card: 'whoops', kind: 'played' as const, act: 'k2', price: 75, at }];
+      const caught = [{ play: 'k2', card: 'whoops', post: 'post4', trap: key, spring: 'sp', price: 75, at }];
+      expect(text({ cards, caught }, [cast], 'caught')).toContain(` was caught by ${mid}; the cast cost`);
+    });
+    test(`a card that sprang opens its line "${head}"`, () => {
+      const spring = act('sp', 'spring', 's', { targetActId: 'post4', payload: { card: key, trigger: 'reply', outcome: { do: 'strike', card: 'whoops' } } });
+      const struck = act('k4', 'card', 's', { targetActId: 'post3', payload: { card: 'whoops', spring: 'sp' } });
+      expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck').startsWith(`${head} on `)).toBe(true);
+    });
+  }
+  test('a card that sprang on a post this page cannot read sprang on "a post"', () => {
+    const spring = act('sp', 'spring', 's', { targetActId: 'unread', payload: { card: 'autocorrect', trigger: 'reply', outcome: { do: 'strike', card: 'whoops' } } });
+    const struck = act('k4', 'card', 's', { targetActId: 'post3', payload: { card: 'whoops', spring: 'sp' } });
+    expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck')).toBe('An Autocorrect on a post laid Whoops! on your post #3.');
+  });
+  test('a link to a card play suits its name, on a post and beyond one, and is "your" for the reader\'s own', () => {
+    const read = data({ mine, acts: new Map(posts.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) });
+    const linked = (character: string, card: string, payload: object = {}) => {
+      const link = actLink(act('k5', 'card', character, { targetActId: 'post4', payload: { card, ...payload } }), read, w);
+      return typeof link === 'string' ? link : link!.text;
+    };
+    const beyond = { reach: 'character', character: 's' };
+    expect(linked('s', 'autocorrect')).toBe("an Autocorrect on Spritey's post #4");
+    expect(linked('s', 'autocorrect', beyond)).toBe('an Autocorrect on Spritey');
+    expect(linked('s', 'whoops')).toBe("a Whoops! on Spritey's post #4");
+    expect(linked('s', 'nosuchcard')).toBe("a card on Spritey's post #4");
+    expect(linked('p', 'autocorrect')).toBe("your Autocorrect on Spritey's post #4");
+    expect(linked('p', 'nosuchcard', beyond)).toBe('your card on Spritey');
+  });
+  test('copies renamed into a card this page cannot name are "another card" or "other cards", with no article before them', () => {
+    const out = { card: 'nosuchcard', kind: 'renamedOut' as const, act: null, price: 0, at };
+    const row = (cards: Log['cards']) => logRows(data({ log: { ...empty, cards } }), w, 600, null)[0]!;
+    const said = (cards: Log['cards']) => row(cards).details.join('');
+    expect(row([out]).characters).toEqual([]);
+    expect(said([out])).toBe('Your copy is another card now.');
+    expect(said([out, out])).toBe('Your 2 copies are other cards now.');
+  });
+});
+
+/* The words for a duel (the Loser Leaves Town plan, Task 10): every sentence true, none saying who owns either character. */
+describe('a duel in the log', () => {
+  const duelWorld: Words = { ...words, instance: { ...testInstance, cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'face-off', name: 'Face Off', duel: { banDays: 3, restDays: 7 } }] } };
+  const STARTS = '2026-11-01T10:00:00.000Z';
+  const ENDS = '2026-11-02T10:00:00.000Z';
+  const UNTIL = '2026-11-05T10:00:00.000Z';
+  const OVER = '2026-11-03T12:30:00.000Z';
+  const said = (r: LogRow) => r.details.map((d) => (typeof d === 'string' ? d : d.text)).join('');
+  const side = (over: Partial<LogDuel> = {}): LogDuel => ({ settlement: 7, startsAt: STARTS, endsAt: ENDS, play: 'k1', card: 'face-off', character: 'p', against: 'b', againstName: 'Birch', own: 100, theirs: 250, ban: 'ban1', until: UNTIL, againstUntil: null, ...over });
+  const banOf = (over: Partial<LogBan> = {}, numbers: Partial<NonNullable<LogBan['duel']>> = {}): LogBan => ({
+    ban: 'ban1', character: 'p', at: ENDS, days: 3, until: '2099-11-05T10:00:00.000Z', infraction: null, rule: null, thread: 'th', ruling: null, ownUntil: '2099-11-05T10:00:00.000Z', liftedAt: null, liftedCard: null,
+    duel: { play: 'k1', card: 'face-off', against: 'b', againstName: 'Birch', own: 100, theirs: 250, ...numbers }, ...over,
+  });
+  const mine = [char('p', 'Pipewrench', 'face'), char('q', 'Birch', 'heel')];
+  const rows = (log: Partial<Log>, tab: string | null = null, mineOf = [mine[0]!], extra: Partial<LogData> = {}) => logRows(data({ log: { ...empty, ...log }, mine: mineOf, names: new Map([['b', 'Birch']]), ...extra }), duelWorld, 600, tab);
+  const of = (kind: string, log: Partial<Log>, tab: string | null = null, mineOf = [mine[0]!]) => rows(log, tab, mineOf).filter((r) => r.kind === kind);
+  const TAIL = 'The ban is on Pipewrench only. It did not change the warn bar, and it does not make a later ban longer.';
+  const BAN_TAIL = 'can read but not post, react or play cards. The ban ends by itself Nov 5 · 10:00 UTC. The ban is on Pipewrench only; each character has its own warn bar.';
+
+  test('a loser, with a sum below zero', () => {
+    expect(of('duel', { duels: [side({ own: -50, theirs: 0 })] }).map(said)).toEqual([`Pipewrench settled at -0.50 Aura in this window and Birch at 0.00, so Pipewrench was banned until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    expect(of('duel', { duels: [side()] }).map((r) => [r.key, r.at, r.what, r.aura, r.characters])).toEqual([['duel:7:p:k1', ENDS, 'Face Off: Pipewrench against Birch', 0, ['p']]]);
+  });
+
+  test('a winner', () => {
+    expect(of('duel', { duels: [side({ own: 250, theirs: 100, ban: null, until: null, againstUntil: UNTIL })] }).map(said))
+      .toEqual(['Pipewrench settled at 2.50 Aura in this window and Birch at 1.00, so Birch was banned until Nov 5 · 10:00 UTC. Pipewrench was not banned.']);
+  });
+
+  test('a tie, and a tie where only one side was overturned says each end', () => {
+    expect(of('duel', { duels: [side({ theirs: 100, againstUntil: UNTIL })] }).map(said)).toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both, until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    /* The settlement stamps the two bans a microsecond apart (play_bans, 0516): one time to a reader, so one time said. */
+    expect(of('duel', { duels: [side({ theirs: 100, until: '2026-11-05T10:00:00.123456+00:00', againstUntil: '2026-11-05T10:00:00.123457+00:00' })] }).map(said))
+      .toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both, until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    expect(of('duel', { duels: [side({ theirs: 100, againstUntil: OVER })] }).map(said))
+      .toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both: Pipewrench until Nov 5 · 10:00 UTC and Birch until Nov 3 · 12:30 UTC. ${TAIL}`]);
+  });
+
+  test('a ban whose end the page does not have says no time, never a broken one', () => {
+    expect(of('duel', { duels: [side({ until: null })] }).map(said)).toEqual([`Pipewrench settled at 1.00 Aura in this window and Birch at 2.50, so Pipewrench was banned. ${TAIL}`]);
+    expect(of('duel', { duels: [side({ own: 250, theirs: 100, ban: null, until: null })] }).map(said)).toEqual(['Pipewrench settled at 2.50 Aura in this window and Birch at 1.00, so Birch was banned. Pipewrench was not banned.']);
+    expect(of('duel', { duels: [side({ theirs: 100 })] }).map(said)).toEqual([`Pipewrench and Birch both settled at 1.00 Aura in this window. A tie bans both. ${TAIL}`]);
+  });
+
+  test('the ban row of a loser and of a tie, never that the bar filled, and it can be appealed', () => {
+    const lost = of('ban', { bans: [banOf()] })[0]!;
+    expect(said(lost)).toBe(`Pipewrench lost Face Off to Birch, 1.00 Aura to 2.50, and was banned for 3 days. It ${BAN_TAIL}`);
+    expect(lost.appealBan).toEqual({ ban: 'ban1', character: 'p', until: '2099-11-05T10:00:00.000Z', days: 3, rule: null });
+    expect(of('ban', { bans: [banOf({ days: 1 }, { theirs: 100 })] }).map(said)).toEqual([`Pipewrench tied Face Off with Birch at 1.00 Aura, and was banned for 1 day. It ${BAN_TAIL}`]);
+  });
+
+  test('a ban a card lifted', () => {
+    const [row] = of('ban', { bans: [banOf({ liftedAt: OVER, liftedCard: 'whoops' })] });
+    expect(said(row!)).toBe('Pipewrench lost Face Off to Birch, 1.00 Aura to 2.50, and was banned for 3 days. It can read but not post, react or play cards. The ban ended Nov 3 · 12:30 UTC, when Whoops! was played on Pipewrench. The ban is on Pipewrench only; each character has its own warn bar.');
+    expect(row!.appealBan).toBeUndefined();
+  });
+
+  const appeal = (over: Record<string, unknown> = {}) => ({ appeal: 'a1', character: 'p', at: OVER, punishment: 'ban1', punishmentKind: 'ban' as const, postSeq: 41, thread: 'th', verdict: null, ruledAt: null, pointsDelta: null, hearer: null, refund: null, answer: null, ...over });
+
+  test('an appealed and overturned ban: the ban row and the duel row', () => {
+    const log = { bans: [banOf({ ruling: 'overturned', until: OVER })], duels: [side({ until: OVER })], appeals: [appeal({ verdict: 'overturned', hearer: 'The Boss' })] };
+    expect(of('ban', log).map(said)).toEqual(['Pipewrench lost Face Off to Birch, 1.00 Aura to 2.50, and was banned for 3 days. It can read but not post, react or play cards. An appeal overturned the ban on Nov 3 · 12:30 UTC. The ban is on Pipewrench only; each character has its own warn bar.']);
+    expect(of('duel', log).map(said)).toEqual([`Pipewrench settled at 1.00 Aura in this window and Birch at 2.50, so Pipewrench was banned until Nov 3 · 12:30 UTC. ${TAIL}`]);
+  });
+
+  test('an appeal of a ban never calls the post the player\'s own: a caster\'s ban is laid on the other side\'s post', () => {
+    expect(of('appeal', { appeals: [appeal()] }).map(said)).toEqual(['Pipewrench appealed the ban from post #41. The plea is public. It has not been ruled on yet. If it cannot be, your Aura comes back by itself.']);
+    expect(of('appeal', { appeals: [appeal({ postSeq: null })] }).map(said)[0]).toMatch(/^Pipewrench appealed the ban from a post\. /u);
+  });
+
+  test('one player owning both characters: a row in each one\'s tab, and nothing saying both are theirs', () => {
+    const duels = [side(), side({ character: 'q', against: 'p', againstName: 'Pipewrench', own: 250, theirs: 100, ban: null, until: null, againstUntil: UNTIL })];
+    expect(of('duel', { duels }, 'p', mine).map(said)).toEqual([`Pipewrench settled at 1.00 Aura in this window and Birch at 2.50, so Pipewrench was banned until Nov 5 · 10:00 UTC. ${TAIL}`]);
+    expect(of('duel', { duels }, 'q', mine).map(said)).toEqual(['Birch settled at 2.50 Aura in this window and Pipewrench at 1.00, so Pipewrench was banned until Nov 5 · 10:00 UTC. Birch was not banned.']);
+    const tie = [side({ theirs: 100, againstUntil: UNTIL }), side({ character: 'q', against: 'p', againstName: 'Pipewrench', theirs: 100, ban: 'ban2', againstUntil: UNTIL })];
+    const bans = [banOf({}, { theirs: 100 }), banOf({ ban: 'ban2', character: 'q' }, { against: 'p', againstName: 'Pipewrench', theirs: 100 })];
+    for (const [tab, name, other] of [['p', 'Pipewrench', 'Birch'], ['q', 'Birch', 'Pipewrench']] as const) {
+      const text = rows({ duels: tie, bans }, tab, mine).map(said).join(' ');
+      expect(rows({ duels: tie, bans }, tab, mine).map((r) => r.kind).sort()).toEqual(['ban', 'duel']);
+      expect(text).toContain(`${name} and ${other} both settled`);
+      expect(text).not.toMatch(/your/iu);
+    }
+  });
+
+  const play = (over: Record<string, unknown> = {}): Act => ({
+    id: 'k1', kind: 'card', character: 'p', thread: 'th', targetActId: 'post4', seq: null, createdAt: STARTS, currentPayload: {}, editedAt: null, shownEditedAt: null,
+    payload: { card: 'face-off', reach: 'character', character: 'b', targetName: 'Birch', starts: STARTS, ends: '2026-11-02T10:00:00.000Z', ...over },
+  });
+  const coming: Words = { ...duelWorld, ui: { ...duelWorld.ui, cards: [{ key: 'face-off', lasts: () => '', effect: () => '', summary: '', art: { color: '', ink: '', canvas: '', mark: '', credit: '' }, logPlay: () => 'Whichever earns less Aura in that window is banned.' }] } };
+  const ADMIN = 'An admin ended the match Nov 1 · 12:00 UTC, so nobody was banned for it.';
+  const stopped = (at: string): CardEnded[] => [{ cardEnd: 'e1', play: 'k1', card: 'face-off', at, side: 'cast', reach: 'character', targetName: 'Birch', postAuthorName: null, casterName: null, character: 'p' }];
+  const caster = (log: Partial<Log>) => logRows(data({ log: { ...empty, cards: [{ card: 'face-off', kind: 'played', act: 'k1', price: 0, at: STARTS }], ...log }, mine: [mine[0]!], acts: new Map([['k1', play()]]), names: new Map([['b', 'Birch']]) }), coming, 600, null);
+
+  test('a match an admin ended says so in place of what the card said would happen, for the one who played it, and no row says it ran to its time', () => {
+    const got = caster({ ended: stopped('2026-11-01T12:00:00.000Z') });
+    expect(said(got.find((r) => r.kind === 'played')!)).toContain(ADMIN);
+    expect(got.map(said).join(' ')).not.toContain('Whichever earns less');
+    expect(got.some((r) => r.kind === 'gimmickEnded')).toBe(false);
+    expect(said(got.find((r) => r.kind === 'ended')!)).toContain('An admin ended your Face Off on Birch.');
+  });
+
+  test('a match nobody ended, or ended after its window closed, keeps the card\'s words', () => {
+    for (const log of [{}, { ended: stopped('2026-11-02T11:00:00.000Z') }, { ended: stopped('2026-11-01T12:00:00.000Z'), duels: [side()] }]) {
+      const got = caster(log);
+      expect(said(got.find((r) => r.kind === 'played')!)).toContain('Whichever earns less Aura in that window is banned.');
+    }
+  });
+
+  /* The match's window opens at STARTS and closes Nov 2 · 10:00. `lastSettled` is the newest settled window's end. */
+  const CLOSES = '2026-11-02T10:00:00.000Z';
+  const LATER = '2026-11-03T10:00:00.000Z';
+  const NEVER = 'The match was never settled, so nobody was banned for it.';
+  const PRESENT = 'Whichever earns less Aura in that window is banned.';
+  const settledBy = (lastSettled: string | null | undefined, over: { log?: Partial<Log>; mine?: LogData['mine']; act?: Act; words?: Words } = {}) => said(logRows(data({
+    log: { ...empty, cards: [{ card: 'face-off', kind: 'played', act: 'k1', price: 0, at: STARTS }], ...over.log }, mine: over.mine ?? [mine[0]!], acts: new Map([['k1', over.act ?? play()]]), names: new Map([['b', 'Birch']]),
+    ...(lastSettled === undefined ? {} : { lastSettled }),
+  }), over.words ?? coming, 600, null).find((r) => r.kind === 'played')!);
+
+  test('a match whose settlement is only late keeps the card\'s words, however long past its close', () => {
+    const late: Words = { ...coming, now: Date.parse('2026-12-01T00:00:00.000Z') };
+    /* Nothing settled that this page knows of; the window before the match; a window cut short inside it. */
+    for (const last of [undefined, null, STARTS, '2026-11-02T09:59:59.999Z']) {
+      const text = settledBy(last, { words: late });
+      expect(text, String(last)).toContain(PRESENT);
+      expect(text, String(last)).not.toContain('never settled');
+    }
+  });
+
+  test('a match whose own window was the last one settled keeps the card\'s words: its row may be newer than this page', () => {
+    expect(settledBy(CLOSES)).toContain(PRESENT);
+    expect(settledBy('2026-11-02T10:00:00+00:00')).not.toContain('never settled');
+  });
+
+  test('a match no settlement decided says so once a later window is settled, in place of what the card said would happen', () => {
+    const text = settledBy(LATER);
+    expect(text).toContain(NEVER);
+    expect(text).not.toContain(PRESENT);
+  });
+
+  test('a later window among the log\'s own settlements is enough, where the page knows no newer one', () => {
+    const settlements = [{ id: 9, startsAt: CLOSES, endsAt: LATER, lines: [], shares: [] }] as unknown as Log['settlements'];
+    for (const last of [undefined, null, STARTS]) expect(settledBy(last, { log: { settlements } })).toContain(NEVER);
+  });
+
+  test('a decided match never says it was not settled', () => {
+    const text = settledBy(LATER, { log: { duels: [side()] } });
+    expect(text).toContain(PRESENT);
+    expect(text).not.toContain('never settled');
+  });
+
+  test('a match an admin ended says that, and not that it was never settled', () => {
+    const text = settledBy(LATER, { log: { ended: stopped('2026-11-01T12:00:00.000Z') } });
+    expect(text).toContain(ADMIN);
+    expect(text).not.toContain('never settled');
+  });
+
+  test('an end an admin made after the window closed, before its late settlement, leaves it never settled', () => {
+    expect(settledBy(LATER, { log: { ended: stopped('2026-11-02T11:00:00.000Z') } })).toContain(NEVER);
+  });
+
+  test('a match whose character is no longer the player\'s keeps the card\'s words: its result is told to whoever holds the character', () => {
+    const other = { ...mine[0]!, id: 'z', name: 'Zed' };
+    expect(settledBy(LATER, { mine: [other] })).toContain(PRESENT);
+  });
+
+  test('a play that is no duel, or a duel whose play says no close, never says it was not settled', () => {
+    expect(settledBy(LATER, { act: play({ card: testInstance.cards[0]!.key }) })).not.toContain('never settled');
+    expect(settledBy(LATER, { act: play({ ends: undefined }) })).toContain(PRESENT);
+  });
+
+  test('and for the one it was played on, a match no settlement decided', () => {
+    const log = { ...empty, playsOnMine: [{ play: 'k1', post: 'post4', at: STARTS, reach: 'character' as const, targetName: 'Birch', targetCharacter: 'b' }] };
+    const birch = { ...mine[1]!, id: 'b', name: 'Birch' };
+    const on = (lastSettled: string) => said(logRows(data({ log, mine: [birch], acts: new Map([['k1', play()]]), names: new Map([['p', 'Pipewrench']]), lastSettled }), coming, 600, null).find((r) => r.kind === 'onMine')!);
+    expect(on(CLOSES)).toContain(PRESENT);
+    expect(on(LATER)).toContain(NEVER);
+    expect(on(LATER)).not.toContain(PRESENT);
+  });
+
+  test('a timed card that is no duel keeps its words when an admin ends it early: there was no match', () => {
+    const key = testInstance.cards[0]!.key;
+    const other: Words = { ...coming, ui: { ...coming.ui, cards: [{ ...coming.ui.cards[0]!, key, logPlay: () => 'It lasts a day.' }] } };
+    const log = { ...empty, cards: [{ card: key, kind: 'played' as const, act: 'k1', price: 0, at: STARTS }], ended: [{ ...stopped('2026-11-01T12:00:00.000Z')[0]!, card: key }] };
+    const got = logRows(data({ log, mine: [mine[0]!], acts: new Map([['k1', play({ card: key })]]), names: new Map([['b', 'Birch']]) }), other, 600, null);
+    expect(said(got.find((r) => r.kind === 'played')!)).toContain('It lasts a day.');
+    expect(got.map(said).join(' ')).not.toContain('ended the match');
+  });
+
+  test('and for the one it was played on', () => {
+    const log = { ...empty, playsOnMine: [{ play: 'k1', post: 'post4', at: STARTS, reach: 'character' as const, targetName: 'Birch', targetCharacter: 'q' }], ended: [{ ...stopped('2026-11-01T12:00:00.000Z')[0]!, side: 'onMine' as const }] };
+    const on = logRows(data({ log, mine: [mine[1]!], acts: new Map([['k1', play({ character: 'q' })]]), names: new Map([['p', 'Pipewrench']]) }), coming, 600, null).find((r) => r.kind === 'onMine')!;
+    expect(said(on)).toContain(ADMIN);
+    expect(said(on)).not.toContain('Whichever earns less');
   });
 });

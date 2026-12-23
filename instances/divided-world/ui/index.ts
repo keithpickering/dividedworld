@@ -52,6 +52,8 @@ import ontopicSquare from './avatars/ontopic-square.webp?url';
 import ontopicPortrait from './avatars/ontopic-portrait.webp?url';
 import qualityControlSquare from './avatars/quality-control-square.webp?url';
 import qualityControlPortrait from './avatars/quality-control-portrait.webp?url';
+import coolguySquare from './avatars/coolguy-square.webp?url';
+import coolguyPortrait from './avatars/coolguy-portrait.webp?url';
 import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
@@ -214,8 +216,8 @@ export const wordsRead: Readonly<Record<string, readonly string[]>> = Object.fre
  * The settings beside the economy each reason states, by key in `Settings`: the earning carries each in its params, under the same key,
  * so a settled line is said with the number it was settled under, and a test can retune them as it does `wordsRead`'s.
  */
-/** A key of `Settings` whose value is a number: the only kind a reason's words can state. */
-type NumberSetting = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
+/** A key of `Settings` whose value is a number: the only kind a reason's words can state. `-?` keeps an optional setting (`door`, `linkSignals`) from adding `undefined` to the list. */
+type NumberSetting = { [K in keyof Settings]-?: Settings[K] extends number ? K : never }[keyof Settings];
 export const settingsRead: Readonly<Record<string, readonly NumberSetting[]>> = Object.freeze({
   'tweener.litTheFuse': ['debateDays'],
 });
@@ -340,11 +342,12 @@ export const instanceUi: InstanceUi = Object.freeze({
   }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
-  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. coolguy2003's are owed (#2267). */
+  /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff, and coolguy2003. */
   staffAvatars: Object.freeze({
     fangame: Object.freeze({ square: fangameSquare, portrait: fangamePortrait }),
     ontopic: Object.freeze({ square: ontopicSquare, portrait: ontopicPortrait }),
     'quality-control': Object.freeze({ square: qualityControlSquare, portrait: qualityControlPortrait }),
+    coolguy: Object.freeze({ square: coolguySquare, portrait: coolguyPortrait }),
   }),
   glass,
   cards: cardsUi,
@@ -375,7 +378,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   proseIcons,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
   guide: Object.freeze({ markdown: strategyGuide, hints, asides: guideAsides, preload: preloadGuide }),
-  /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
+  /* The code of conduct (conduct.ts), whatever its version: the words are the instance's, the page at /conduct the glass's. */
   conduct,
   /* Where the source can be had (AGPL section 13), the site's terms (restating LICENSE.md) and its credits, which /license lists. */
   licensing: Object.freeze({ source: 'https://github.com/keithpickering/dividedworld', terms: licenseTerms, credits }),

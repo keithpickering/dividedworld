@@ -3,7 +3,7 @@
  * on the root beside --kb-hud-measured and removed where it is. With no tab it is the measured height. The windowed page's foot
  * clears the band, not the tab, which stands over empty glass.
  */
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { KayfaApi, MyCharacter } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
@@ -31,7 +31,7 @@ function setup() {
     characters: vi.fn(async () => []),
     boards: async () => [{ id: 'g', slug: 'general', name: 'General' }],
     nextSettlementAt: async () => '2026-10-31T08:17:00Z',
-    jobStatus: async () => [],
+    jobStatus: async () => [{ job: 'kayfabb-settle', schedule: '0 * * * *', active: true, firstSeen: '2026-10-01T00:00:00Z', lastOkAt: settled, grace: null }],
     preferences: async () => ({ tips: 'off', tipsSeen: [] }),
     alertsUnread: async () => 0,
     subscribeAccount: () => () => {},
@@ -61,17 +61,26 @@ const style = (name: string) => document.documentElement.style.getPropertyValue(
 const hud = () => screen.findByRole('region', { name: 'Game HUD' });
 let hudHeight = 190;
 let auraWidth = 0;
+/** What a late settlement's strip adds to the HUD here. */
+const STRIP = 50;
+/** The settle job's last good run: now, unless a test says it stopped. */
+let settled = '';
 let tell: () => void = () => {};
 
 beforeEach(() => {
   hudHeight = 190;
   auraWidth = 0;
-  const told: (() => void)[] = [];
+  settled = new Date().toISOString();
+  const told = new Set<() => void>();
   tell = () => told.forEach((cb) => cb());
-  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { told.push(cb); } observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class { readonly cb: () => void; constructor(cb: () => void) { this.cb = cb; told.add(cb); } observe() {} unobserve() {} disconnect() { told.delete(this.cb); } });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.classList.contains('kb-hud-aura')) return { left: 450, width: auraWidth, top: 0, height: 100, bottom: 100, right: 450 + auraWidth } as DOMRect;
-    if (this.classList.contains('kb-hud')) return { left: 0, width: 1296, top: 0, height: hudHeight, bottom: hudHeight, right: 1296 } as DOMRect;
+    if (this.classList.contains('kb-hud-glass')) return { left: 0, width: 1296, top: 0, height: hudHeight, bottom: hudHeight, right: 1296 } as DOMRect;
+    if (this.classList.contains('kb-hud')) {
+      const height = hudHeight + (this.querySelector('.kb-hud-late') ? STRIP : 0);
+      return { left: 0, width: 1296, top: 0, height, bottom: height, right: 1296 } as DOMRect;
+    }
     return { left: 0, width: 0, top: 0, height: 0, bottom: 0, right: 0 } as DOMRect;
   });
   /* The HUD is drawn at zoom 2 here, so the tab (24 of the HUD's own px) is 48px of the window's. */
@@ -81,6 +90,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   delete (HTMLElement.prototype as { currentCSSZoom?: number }).currentCSSZoom;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -108,7 +118,42 @@ describe('the HUD band', () => {
     expect(style('--kb-hud-band')).toBe('190px');
   });
 
-  test('is removed where the measured height is', async () => {
+  test('is the whole height while settlement is late, whose strip runs down beside the tab; the bar\'s own height is told apart, and both go back when it runs', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], shouldAdvanceTime: true });
+    auraWidth = 400;
+    settled = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    setup();
+    const note = await within(await hud()).findByRole('note');
+    act(() => tell());
+    expect(note).toHaveClass('kb-hud-late');
+    expect(note.parentElement).toHaveClass('kb-hud');
+    expect(style('--kb-hud-measured')).toBe('240px');
+    expect(style('--kb-hud-bar-measured')).toBe('190px');
+    expect(style('--kb-hud-band')).toBe('240px');
+    settled = new Date(Date.now()).toISOString();
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(screen.queryByRole('note')).toBeNull();
+    act(() => tell());
+    expect(style('--kb-hud-measured')).toBe('190px');
+    expect(style('--kb-hud-bar-measured')).toBe('190px');
+    expect(style('--kb-hud-band')).toBe('142px');
+  });
+
+  test('the strip is a tab stop only while its words are taller than its room', async () => {
+    settled = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    setup();
+    const note = await within(await hud()).findByRole('note');
+    act(() => tell());
+    expect(note).not.toHaveAttribute('tabindex');
+    Object.defineProperty(note, 'scrollHeight', { configurable: true, value: 300 });
+    act(() => tell());
+    expect(note).toHaveAttribute('tabindex', '0');
+    Object.defineProperty(note, 'scrollHeight', { configurable: true, value: 0 });
+    act(() => tell());
+    expect(note).not.toHaveAttribute('tabindex');
+  });
+
+  test('is removed where the measured height is, and no later resize puts it back', async () => {
     auraWidth = 400;
     const { unmount } = setup();
     await hud();
@@ -116,6 +161,11 @@ describe('the HUD band', () => {
     expect(style('--kb-hud-band')).not.toBe('');
     unmount();
     expect(style('--kb-hud-measured')).toBe('');
+    expect(style('--kb-hud-band')).toBe('');
+    expect(style('--kb-hud-bar-measured')).toBe('');
+    act(() => tell());
+    expect(style('--kb-hud-measured')).toBe('');
+    expect(style('--kb-hud-bar-measured')).toBe('');
     expect(style('--kb-hud-band')).toBe('');
   });
 });

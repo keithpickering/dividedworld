@@ -6,6 +6,9 @@
  * an icon in its kind's ink, the line, its link or way out, the character it concerns (or whose it is) and when (UTC). Cards played on one target among
  * the new rows are one row. Older reads the next page.
  *
+ * The tag of a row about one of the player's characters starts with that character's face, from the player's own faces
+ * (own-faces.ts; docs/plans/2026-12-17-list-faces-design.md, section 3).
+ *
  * A followed thread's row offers Unfollow, the way out of a follow ("No player is ever stuck"); the thread page offers the same. An alert is a nudge and
  * not a state: the list is a read, and what is new falls away by opening it.
  *
@@ -15,14 +18,16 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { Alert, AlertsPage, Id } from '../data/api.ts';
+import type { Alert, AlertsPage, Character, Id } from '../data/api.ts';
 import { utcWhen } from '../log/lines.ts';
 import { SignInPrompt } from '../mini.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { GlassButton } from '../glass/Button.tsx';
 import { Tabs } from '../glass/Tabs.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { ListFace } from '../glass/ListFace.tsx';
 import { Tag } from '../glass/Tag.tsx';
+import { useOwnFaces } from '../own-faces.ts';
 import { usePlayer } from '../player.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
@@ -65,13 +70,15 @@ interface RowProps {
   readonly fresh: boolean;
   /** The player's character the row is tagged with, or null for a row that is no character's. */
   readonly character: Id | null;
+  /** That character's face; null for a row that is no character's, or while it is not read. */
+  readonly face: Character | null;
   readonly note: string | undefined;
   readonly onUnfollow: (thread: Id) => void;
   /** True in the render that adds the row on a press of Older (found by `useEnterAdded`, which makes it enter). */
   readonly entering?: true;
 }
 
-function Row({ item, said, fresh, character, note, onUnfollow, entering }: RowProps) {
+function Row({ item, said, fresh, character, face, note, onUnfollow, entering }: RowProps) {
   const row = item.rows[0]!;
   return (
     <li className="kb-alerts-row" tabIndex={-1} data-kb-kind={row.kind} data-kb-new={fresh ? '' : undefined} data-kb-key={item.key} {...(entering ? { [ENTERING]: '' } : {})}>
@@ -92,7 +99,7 @@ function Row({ item, said, fresh, character, note, onUnfollow, entering }: RowPr
         </p>
         {note !== undefined && <RefusalLine className="kb-alerts-note">{note}</RefusalLine>}
       </div>
-      <Tag tone="outline" className={character === null ? 'kb-alerts-who kb-alerts-who-all' : 'kb-alerts-who'}>{said.who}</Tag>
+      <Tag tone="outline" className={character === null ? 'kb-alerts-who kb-alerts-who-all' : 'kb-alerts-who'} lead={face && <ListFace src={face.avatarSquare} name={face.name} own />}>{said.who}</Tag>
       <time dateTime={row.at}>{utcWhen(row.at)} UTC</time>
     </li>
   );
@@ -115,6 +122,7 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
   /* The filters in the order the characters debuted, then by name, as My log's tabs are. */
   const since = (c: { readonly debutedAt: string | null }) => (c.debutedAt === null ? Infinity : Date.parse(c.debutedAt));
   const mine = [...data.mine].sort((a, b) => since(a) - since(b) || a.name.localeCompare(b.name));
+  const faceOf = useOwnFaces(data.mine.map((c) => c.id));
   const current = mine.find((c) => c.id === picked) ?? null;
   /* A character's toggle id. It lives in the render and not at the module's top: there, evaluated once at import, the mutation job reported its
      mutant a survivor, though the filters' tests kill it when it is applied by hand; here it runs on every render. */
@@ -178,7 +186,8 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
       {group.map((item) => {
         const first = item.rows[0]!;
         const said = item.rows.length > 1 ? batchWords(item.rows, ctx) : wordsFor(first, ctx);
-        return <Row key={item.key} entering={added.entering(item.key)} item={item} said={said} fresh={fresh} character={characterOf(first)} note={first.thread === null ? undefined : notes.get(first.thread)} onUnfollow={(t) => void unfollow(t)} />;
+        const character = characterOf(first);
+        return <Row key={item.key} entering={added.entering(item.key)} item={item} said={said} fresh={fresh} character={character} face={character === null ? null : faceOf(character)} note={first.thread === null ? undefined : notes.get(first.thread)} onUnfollow={(t) => void unfollow(t)} />;
       })}
     </ul>
   );

@@ -3,7 +3,8 @@
 `build()` makes it in the open file and returns it: `head` and `neck` (meshes) and `places`, each an empty named for
 its place: `crown`, `band`, `brow`, `bridge`, `ear-left`, `ear-right`, `neck-front`. `band` is on the head's vertical
 axis, at the height a hat's band sits; `crown` is the top; the others are on the skin. `wearer(worn)` returns a copy
-named `wearer`, the head for "head" and the head and neck for "neck", which the rig draws as a holdout.
+named `wearer`, the head for "head" and the head and neck for "neck", which the rig draws as a holdout. `skin(z, angle)`
+gives a point of the head's outline, for a family that shapes something to it.
 
 The frame: the head faces +X, +Z is up, and the vertical axis is Z through the origin. The origin is between the eyes'
 height and the middle of the head. +Y is the wearer's own left, so `ear-left` is on +Y. A family that moves the head
@@ -97,6 +98,12 @@ def _surface(z, angle, row):
     return (x, y, z)
 
 
+def skin(z, angle):
+    """(x, y) of the head's skin (ears apart) at a height and an angle from the front toward +Y; (0, 0) above the crown."""
+    x, y, _ = _surface(z, angle, _row(z))
+    return x, y
+
+
 def front_of_face(z):
     """The point of the face on the head's front middle at a height."""
     return _surface(z, 0.0, _row(z))
@@ -148,14 +155,16 @@ def _ellipsoid(verts, faces, center, radii, lat=16, lon=32):
         faces.append((south, start + (lat - 2) * lon + (j + 1) % lon, start + (lat - 2) * lon + j))
 
 
-def _neck_mesh(segments=64):
+def _neck_mesh(segments=256):
     r, x = NECK['radius'], NECK['x']
     verts = [(x + r * math.cos(2 * math.pi * j / segments), r * math.sin(2 * math.pi * j / segments), z)
              for z in (NECK['top'], NECK_BOTTOM_Z) for j in range(segments)]
     faces = [(j, segments + j, segments + (j + 1) % segments, (j + 1) % segments) for j in range(segments)]
-    faces.append(tuple(range(segments)))
-    faces.append(tuple(range(2 * segments - 1, segments - 1, -1)))
-    return verts, faces
+    # Many sides, so a normal is within a degree of straight out. The caps have their own corners, so smooth shading does
+    # not lean the sides' normals toward them.
+    faces.append(tuple(range(2 * segments, 3 * segments)))
+    faces.append(tuple(range(4 * segments - 1, 3 * segments - 1, -1)))
+    return verts + verts, faces
 
 
 def _object(name, verts, faces):
@@ -232,7 +241,8 @@ def made():
 
 
 def wearer(worn):
-    """A copy of the mannequin named `wearer`, placed as the head is: "head", or "neck" for the head and neck."""
+    """A copy of the mannequin named `wearer`, placed as the head is: "head", or "neck" for the head and neck, which casts no
+    shadow (the head would darken all that is worn under it)."""
     if worn not in ('head', 'neck'):
         raise ValueError(f'worn is "head" or "neck", not {worn!r}')
     made = build()
@@ -244,4 +254,6 @@ def wearer(worn):
         verts += nv
     ob = _object('wearer', verts, faces)
     ob.matrix_world = made.head.matrix_world.copy()
+    # The rig's light is overhead, and a portrait's own chin throws no shadow: neckwear is lit as every other item is.
+    ob.visible_shadow = worn != 'neck'
     return ob

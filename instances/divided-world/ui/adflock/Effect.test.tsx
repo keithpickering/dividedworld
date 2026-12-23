@@ -128,7 +128,8 @@ const mountRow = (o: { views?: (CardView | null)[]; covered?: boolean; settings?
 const mountArea = (o: { views?: (CardView | null)[]; covered?: boolean; moment?: { at: number } | null; followed?: () => void; settings?: Record<string, number> } = {}) =>
   renderInWorld(<AdFlockEffect {...propsOf(o.views ?? [], { covered: o.covered, moment: o.moment, followed: o.followed })} />, { settings: { cardSettings: { ...CARDS, ...o.settings } } as never, chance: { random: seeded('t'), seed: () => 0 } });
 
-const windows = () => screen.queryAllByRole('dialog');
+/* The windows as they are stacked, the top one last. Their order in the page is the order they were made in, whatever is raised (issue #2247). */
+const windows = () => screen.queryAllByRole('dialog').sort((a, b) => Number(a.style.zIndex) - Number(b.style.zIndex));
 /* A flock arrives one window at a time (Task 5): a test that wants all of it takes fake timers before it mounts and lets them run. */
 const settle = (): void => { act(() => { vi.advanceTimersByTime(60_000); }); };
 const closeOf = (w: HTMLElement) => within(w).getAllByRole('button')[0]!;
@@ -381,6 +382,16 @@ describe('AdFlock: closing and the three decoys', () => {
     expect(windows()).toEqual([]);
   });
 
+  test("the instance's staking ad is titled aura.pyramid, a name that is nobody's address, on its window, its title bar and its × (issue #2476)", async () => {
+    const { ADS } = await vi.importActual<typeof import('./ads.ts')>('./ads.ts');
+    pool.ads = ADS.filter((a) => a.key === 'aura-finance');
+    mountRow();
+    const w = windows()[0]!;
+    expect(w).toHaveAccessibleName('aura.pyramid');
+    expect(within(w).getByRole('group')).toHaveAccessibleName(/^aura\.pyramid, title bar/);
+    expect(closeOf(w)).toHaveAccessibleName('Close aura.pyramid');
+  });
+
   test("an ad's call to action always pops up another, and spends no spawn", () => {
     pool.ads = [ad('plain', null)];
     mountRow({ settings: { 'adFlock.most': 1, 'adFlock.spawns': 0 } });
@@ -481,18 +492,43 @@ describe('AdFlock: moving a window', () => {
     expect(Math.min(...windows().map(z)), 'the lowest window stands at level 1, over the layer\'s own content').toBe(1);
   });
 
-  test('a drag that raises its window keeps the pointer: the raise moves the pressed window in the page, and the browser\'s capture is taken again (issue #2127)', () => {
+  test('a raise changes the windows\' levels and never moves one in the page, so the button pressed is still there for its click, and Tab and a reader meet the windows in the order they were made (issue #2247)', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountRow({ settings: { 'adFlock.most': 3 } });
+    settle();
+    const inPage = () => screen.getAllByRole('dialog');
+    const z = (el: HTMLElement) => Number(el.style.zIndex);
+    const [a, b, c] = inPage() as [HTMLElement, HTMLElement, HTMLElement];
+    const moved: Node[] = [];
+    const insert = Node.prototype.insertBefore, append = Node.prototype.appendChild;
+    const note = (node: Node): void => { if (node.isConnected) moved.push(node); };
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, node: T, child: Node | null): T { note(node); return insert.call(this, node, child) as T; });
+    vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(this: Node, node: T): T { note(node); return append.call(this, node) as T; });
+    /* By a press, then by an arrow key: both raise. */
+    fireEvent.pointerDown(closeOf(a), { pointerId: 1, button: 0 });
+    expect([z(b), z(c), z(a)], 'the pressed window is on top, the rest as they stood').toEqual([1, 2, 3]);
+    expect(inPage(), 'and every window keeps its place in the page').toEqual([a, b, c]);
+    fireEvent.keyDown(within(b).getByRole('group'), { key: 'ArrowLeft' });
+    expect([z(c), z(a), z(b)]).toEqual([1, 2, 3]);
+    expect(inPage()).toEqual([a, b, c]);
+    expect(moved, 'no window left the page and came back').toEqual([]);
+  });
+
+  test('a drag that raises its window keeps the pointer: a capture lost to the raise is taken again (issue #2127)', () => {
     vi.useFakeTimers();
     pool.ads = [ad('a', null), ad('b', null)];
     mountRow({ settings: { 'adFlock.most': 2 } });
     settle();
     /* The browser as it stands: one capture at a time, and an element taken out of the page (a move is a take-out and a put-back) loses it. jsdom keeps none of this. */
     let held: { el: Element; id: number } | null = null;
+    /* A raise moves no element now (issue #2247), so the loss the guard is for is made by hand: `lose` drops the capture once, before the guard's look at the raise's layout. */
+    let lose = false;
     const dropIfMoved = (node: Node): void => { if (held && node.isConnected && node.contains(held.el)) held = null; };
     const insert = Node.prototype.insertBefore, append = Node.prototype.appendChild;
     const proto = Element.prototype as unknown as Record<string, unknown>;
     proto.setPointerCapture = function (this: Element, id: number): void { held = { el: this, id }; };
-    proto.hasPointerCapture = function (this: Element, id: number): boolean { return held?.el === this && held.id === id; };
+    proto.hasPointerCapture = function (this: Element, id: number): boolean { if (lose) { lose = false; held = null; } return held?.el === this && held.id === id; };
     const spies = [
       vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, node: T, child: Node | null): T { dropIfMoved(node); return insert.call(this, node, child) as T; }),
       vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(this: Node, node: T): T { dropIfMoved(node); return append.call(this, node) as T; }),
@@ -501,7 +537,9 @@ describe('AdFlock: moving a window', () => {
       const lower = windows()[0]!;
       const name = lower.textContent;
       const bar = within(lower).getByRole('group');
+      lose = true;
       fireEvent.pointerDown(bar, { pointerId: 7, clientX: 100, clientY: 100, button: 0 });
+      expect(lose, 'the capture was lost at the raise').toBe(false);
       const raised = windows().at(-1)!;
       expect(raised.textContent, 'the press raised the lower window').toBe(name);
       expect(within(raised).getByRole('group').hasPointerCapture(7), 'its title bar still holds the pointer after the raise').toBe(true);
@@ -524,6 +562,7 @@ describe('AdFlock: moving a window', () => {
       expect(held, 'no bar took the pointer of a press that is no drag').toBeNull();
       /* A lower window's drag takes the pointer again once, at its own raise, and never after: its release missed, an arrow key's move later takes nothing. */
       const again = windows()[0]!;
+      lose = true;
       fireEvent.pointerDown(within(again).getByRole('group'), { pointerId: 9, clientX: 100, clientY: 100, button: 0 });
       expect(within(windows().at(-1)!).getByRole('group').hasPointerCapture(9), 'the raise took it again').toBe(true);
       held = null;
@@ -586,6 +625,31 @@ describe('AdFlock: focus when a window closes', () => {
     focusClose(windows()[0]!).click();
     expect(windows()).toEqual([]);
     expect(inPost()).toBe(true);
+  });
+
+  test('after a raise, focus still goes to the next window Tab would meet, so closing from the keyboard passes none over (issue #2247)', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountRow({ settings: { 'adFlock.most': 3 } });
+    settle();
+    const [a, b] = screen.getAllByRole('dialog') as [HTMLElement, HTMLElement, HTMLElement];
+    /* The middle window is raised over the last: the stack is a, c, b, and the page is a, b, c still. */
+    fireEvent.pointerDown(b, { pointerId: 1, button: 0 });
+    closeOf(a).focus();
+    fireEvent.click(closeOf(a));
+    expect(document.activeElement, 'the next in the page, not the next in the stack').toBe(within(b).getByRole('group'));
+  });
+
+  test('a window closed with none after it in the page gives focus to the last in the page, whichever is on top', () => {
+    vi.useFakeTimers();
+    pool.ads = [ad('a', null), ad('b', null), ad('c', null)];
+    mountRow({ settings: { 'adFlock.most': 3 } });
+    settle();
+    const [a, b, c] = screen.getAllByRole('dialog') as [HTMLElement, HTMLElement, HTMLElement];
+    fireEvent.pointerDown(a, { pointerId: 1, button: 0 });
+    closeOf(c).focus();
+    fireEvent.click(closeOf(c));
+    expect(document.activeElement).toBe(within(b).getByRole('group'));
   });
 
   test('a window closed while focus is elsewhere leaves focus where it is', () => {

@@ -28,7 +28,7 @@
  * offset; never for a loop with no stop), so the mixer's voice bookkeeping behaves as in a browser. A `createBuffer`'s channels are
  * kept the first time the buffer is used (a source starts on it, or a convolver takes it), as they stand then. An element is also
  * written down as it stood when given (its volume, and playing if it was), since no event fires for that.
- * `media[id].src` is the element's `currentSrc` at the moment it was given to `createMediaElementSource`.
+ * `media[id].src` is the element's `currentSrc` at the moment it was given to `createMediaElementSource`, or, where it had none yet, the first it takes.
  * A node connected to a node or destination of another context throws (enforced, by the context that made each).
  * Browser errors it copies: `start` twice, or `stop` before `start`, throws `InvalidStateError`; a `start` duration argument is not
  * recorded, so it throws; `decodeAudioData` without `crypto.subtle` (a page that is not a secure context) rejects, named.
@@ -260,6 +260,9 @@ function install(addAutomation, stateAt, DEFAULTS) {
         const src = mk('mediaElementSource', 'MediaElementAudioSourceNode', () => {});
         const id = idOf.get(src);
         score.media[id] = { src: el.currentSrc };
+        /* A media element wired in as it is mounted (a dial's key press flushes that render at once) has not chosen its source yet: it is named when it has. */
+        const name = () => { if (!score.media[id].src) score.media[id].src = el.currentSrc; };
+        for (const type of ['loadstart', 'loadedmetadata', 'playing']) el.addEventListener(type, name);
         emit('media', id, ['volume', heard(el)]);
         if (!el.paused) emit('media', id, ['play', el.currentTime]);
         el.addEventListener('play', () => emit('media', id, ['play', el.currentTime]));

@@ -713,9 +713,9 @@ html[data-kb-float='sheet'] .kb-frame {
  * text, so the gaps between the groups give nothing up. Where its smallest text would fall below the
  * Phone board's smallest size, it is the Phone board's, unscaled: the desk's tab at its own lengths
  * (24px tall, 28px slopes) holding the orbs and the figures, over a band that holds the mask picker beside Menu and the hand, and under them,
- * where a wallet is past its cap, the line that says so. The page's foot and the hand's
- * sheet clear its height as the window draws it (`--kb-hud-measured`, Hud.tsx), and the sheet,
- * which is the Phone board's at every width, is not scaled.
+ * where a wallet is past its cap, the line that says so. The page's foot
+ * clears its height as the window draws it (`--kb-hud-measured`, Hud.tsx), and the hand's sheet the bar's own
+ * (`--kb-hud-bar-measured`, without a late settlement's note); the sheet, which is the Phone board's at every width, is not scaled.
  */
 .kb-hud {
   position: fixed;
@@ -726,6 +726,52 @@ html[data-kb-float='sheet'] .kb-frame {
   zoom: var(--kb-board-scale, 1);
   /* The section's own box is the window's width and as tall as the glass, tab included: it takes no press itself, so the strips beside the tab pass one to the page under them. */
   pointer-events: none;
+}
+
+/*
+ * A late settlement's note (LateNote), on both layouts: a strip across the window on top of the bar, there only while settlement is late (issues
+ * #2495 and #2021). It is in the section's flow, so the HUD's measured height grows by it and shrinks back, and the page's foot and all that stands
+ * above the HUD clear it. Its foot runs down behind the bar to the shoulder line, so no slit of the page shows between the two beside the tab: that
+ * foot is a border in the strip's own fill, so no word is ever drawn in it. The words are centered over the wide bar, in lines of about one length, and on the phone, where they
+ * fill several lines, they start where the bar's own do.
+ * The strip and the bar leave the page a third of the window. Where the words need more (a 320px phone at 200% text), the strip scrolls, and is a
+ * tab stop while it does (Hud.tsx). (`.kb-hud` in front, to win over the note's own rules in report.css.)
+ */
+.kb-hud .kb-hud-late {
+  /* The words are one column as wide as the bar's own, centered as the bar is. */
+  display: grid;
+  grid-template-columns: minmax(0, calc(1440px - var(--kb-hud-pad-left) - var(--kb-hud-pad-right)));
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
+  max-height: max(calc(3lh + var(--tab-h)), calc((100dvh * 2 / 3 - var(--kb-hud-bar-measured, 0px)) / var(--kb-board-scale, 1) + var(--tab-h)));
+  overflow-y: auto;
+  color-scheme: dark;
+  margin-bottom: calc(-1 * var(--tab-h));
+  padding: var(--kb-glass-space-2xs) var(--kb-hud-pad-right) var(--kb-glass-space-2xs) var(--kb-hud-pad-left);
+  border-bottom: var(--tab-h) solid var(--kb-glass-field);
+  line-height: var(--kb-glass-leading-snug);
+  pointer-events: auto;
+}
+
+/* It spans the window, so its ring is drawn inside it. */
+.kb-hud .kb-hud-late:focus-visible {
+  outline: var(--kb-glass-focus);
+  outline-offset: -4px;
+}
+
+/* The browser would draw the foot in the text's color. */
+@media (forced-colors: active) {
+  .kb-hud .kb-hud-late {
+    border-bottom-color: Canvas;
+  }
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud .kb-hud-late {
+  grid-template-columns: minmax(0, calc(1440px - 2 * var(--kb-glass-space-m)));
+  text-align: start;
+  text-wrap: wrap;
+  padding-inline: var(--kb-glass-space-m);
 }
 
 /*
@@ -1156,6 +1202,15 @@ button.kb-hud-secret:hover {
   position: relative;
 }
 
+/* The clock's words are sized against the column (below). The phone's cluster is as wide as what it holds, so it is no container. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hud-side {
+  container-type: inline-size;
+}
+
+/*
+ * The clock's words are drawn at most at 7.15% of the column, 30.5px of its 426px. The clock's room is 213px at every text size, and the widest day
+ * and time ("May 28, 12:38 AM", 6.74 times its own size wide) would wrap at the title's 34px and run its second line under Menu (issue #2492).
+ */
 .kb-hud-clock {
   display: flex;
   flex-direction: column;
@@ -1172,7 +1227,7 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-clock-label {
-  font-size: var(--kb-glass-type-label-size);
+  font-size: min(var(--kb-glass-type-label-size), 7.15cqw);
   font-weight: var(--kb-glass-weight-strong);
   letter-spacing: var(--kb-glass-tracking-wide);
   text-transform: uppercase;
@@ -1180,8 +1235,8 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-clock-time {
-  /* The settlement's day and time ("Oct 30, 8:17 AM") in 240px, where the board's countdown is shorter and 44px. */
-  font-size: var(--kb-glass-type-title-size);
+  /* The settlement's day and time ("Oct 30, 8:17 AM") on one line of the clock's room, where the board's countdown is shorter and 44px. */
+  font-size: min(var(--kb-glass-type-title-size), 7.15cqw);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-pale);
@@ -1591,8 +1646,8 @@ button.kb-hud-secret:hover {
   display: grid;
   grid-template-columns: 420px minmax(0, 44px) 452px minmax(0, 28px) 426px;
   max-width: 1440px;
-  /* The HUD's own height as the window draws it (Hud.tsx measures it), in the HUD's own px, so the fan is placed from the HUD's top at any text size. */
-  height: max(13.25rem, calc(var(--kb-hud-measured, 0px) / var(--kb-board-scale, 1)));
+  /* The bar's own height as the window draws it (Hud.tsx measures it, without a late settlement's strip), in the HUD's own px, so the fan is placed from the bar's top at any text size. */
+  height: max(13.25rem, calc(var(--kb-hud-bar-measured, 0px) / var(--kb-board-scale, 1)));
   margin: 0 auto;
   padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
   zoom: var(--kb-board-scale, 1);
@@ -1636,7 +1691,7 @@ button.kb-hud-secret:hover {
 
 /*
  * The cards stand over the HUD's clock, as the board draws them. A larger text size widens the clock
- * under them (its label and time grow with the text and reach the cards' left edge), and a card over
+ * under them (its label grows with the text, and a long time reaches the cards' left edge at any size), and a card over
  * a player's words is a card over words they cannot read, so at any size but the board's own the arc
  * stands clear above the HUD, every row of it: its row's top moved to the clock's, less 5px, which puts its foot at the clock's top.
  */
@@ -1819,7 +1874,8 @@ button.kb-hud-secret:hover {
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-empty.kb-glass-pane {
   position: absolute;
   right: var(--kb-hud-pad-right);
-  bottom: calc(13.25rem + 12px);
+  /* 12px above the HUD, and above a late settlement's strip where one stands on it (the HUD's height less the bar's). */
+  bottom: calc(13.25rem + 12px + (var(--kb-hud-measured, 0px) - var(--kb-hud-bar-measured, 0px)) / var(--kb-board-scale, 1));
   box-sizing: border-box;
   width: 360px;
   margin: 0;
@@ -1829,7 +1885,7 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * The strip of chips (Hand.tsx; the hand-finder design). On the Main board it is one line of glass above the whole hand's
+ * The strip of chips, and Find on the Main board (Hand.tsx; the hand-finder design). On the Main board it is one line of glass above the whole hand's
  * arc, whatever a chip leaves of it, so a press does not move it from under the pointer: --kb-hand-arc-top is the y of the
  * highest card of the whole hand, from the row's top, and the strip's foot stands 146px above that card, clear of the 138px
  * a lifted card rises (110px, and a quarter more of its 225px at the top), where the window has the room, and no
@@ -1838,6 +1894,7 @@ button.kb-hud-secret:hover {
  */
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane {
   --kb-hand-finder-room: 4.5rem;
+  --kb-hand-finder-gap: var(--kb-glass-space-xl);
   --kb-hand-finder-arc: var(--kb-hud-row-top);
   position: absolute;
   right: var(--kb-hud-pad-right);
@@ -1846,7 +1903,7 @@ button.kb-hud-secret:hover {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--kb-glass-space-xl);
+  gap: var(--kb-hand-finder-gap);
   margin: 0;
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-m);
   white-space: nowrap;
@@ -1871,6 +1928,92 @@ button.kb-hud-secret:hover {
 
 :where(:root[data-kb-motion='full']:not([data-kb-layout='phone'])) :is(.kb-hand-finder, .kb-hand-none) {
   transition: opacity var(--kb-hand-lift-ms, 0ms) var(--kb-hand-lift-ease, ease);
+}
+
+/* While the search box is open the strip closes up, to make room for it and for the status. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane:has(.kb-hand-search) {
+  --kb-hand-finder-gap: var(--kb-glass-space-s);
+}
+
+/* At 125% text the strip and its open box would pass the window's left edge with the groups' names, so they are not drawn there, as in a short window (below). */
+:where(:root[data-kb-text-size='125']:not([data-kb-layout='phone'])) .kb-hand-finder:has(.kb-hand-search) .kb-hand-group-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* On the Main board a group is as wide as its chips and the status is one line: where the strip has too little room for all it holds, only the search box gives. */
+:where(:root:not([data-kb-layout='phone'])) .kb-hand-finder :is(.kb-hand-group, .kb-hand-shown) {
+  flex: none;
+  white-space: nowrap;
+}
+
+/*
+ * The strip's end on the Main board: the search box, while it is open, and Find. The box is a small button's height, so the strip is no taller with it than with
+ * chips alone, and it gives up width where the window has little. It says its whole look here, since `kb-glass-input`'s own rule comes with other screens.
+ */
+.kb-hand-finder .kb-hand-search {
+  flex: 0 1 11rem;
+  width: 11rem;
+  min-width: 4rem;
+  height: var(--kb-glass-control-s-height);
+  min-height: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--kb-glass-space-xs);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
+  /* The glass is dark over either theme, so the browser's own clear mark is drawn for a dark field. */
+  color-scheme: dark;
+  background: var(--kb-glass-field);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-strong);
+  color: var(--kb-glass-text);
+}
+
+/* A square at the small button's height, with the magnifier alone in it: the face and the lit state are the button's. */
+.kb-hand-finder .kb-hand-find.kb-glass-button {
+  flex: none;
+  width: var(--kb-glass-control-s-height);
+  min-width: 0;
+  padding: 0;
+}
+
+/* The box stands close to Find, the two one control, and not a group's width from it. */
+.kb-hand-finder .kb-hand-search + .kb-hand-find {
+  margin-left: calc(var(--kb-glass-space-xs) - var(--kb-hand-finder-gap));
+}
+
+/*
+ * In a short window the strip stands at the top, over the arc's back rows, and every pixel it takes to the left covers another card's tag: the groups' names,
+ * which the chips say without them and a reader still hears from each group, are not drawn, and the box is narrower.
+ */
+@media (max-height: 599px) {
+  :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder.kb-glass-pane {
+    --kb-hand-finder-gap: var(--kb-glass-space-s);
+  }
+
+  :where(:root:not([data-kb-layout='phone'])) .kb-hand-group-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :where(:root:not([data-kb-layout='phone'])) .kb-hand-finder .kb-hand-search {
+    flex-basis: 7rem;
+    width: 7rem;
+  }
+}
+
+.kb-hand-find svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 .kb-hand-group {
@@ -1900,7 +2043,7 @@ button.kb-hud-secret:hover {
   position: absolute;
 }
 
-/* The phone's row, under the sheet's heading: the groups wrap, and the status has its line kept below them, so the sheet does not grow when it speaks. */
+/* The phone's row, under the sheet's heading: the groups wrap, and upright the status has its line kept below them, so the sheet does not grow when it speaks. */
 :where(:root[data-kb-layout='phone']) .kb-hand-finder {
   position: relative;
   z-index: 2;
@@ -1916,6 +2059,36 @@ button.kb-hud-secret:hover {
   min-height: 1.5em;
 }
 
+/*
+ * A phone held sideways has little height and a wide line: where the last group of chips leaves its line room, the status stands on it beside them. The
+ * status is as wide as its longest words (Hand.tsx writes them on it; drawn unseen, and with no height), so the wrap itself decides, and decides the
+ * same before the status speaks and after. A group too wide for one line wraps inside itself and takes the whole width, so the status goes below it.
+ */
+@media (orientation: landscape) {
+  /* A pressed chip's border is the frame's weight and an unpressed one's the edge's (parts.css), 1px more a side: it is taken from the gaps beside the chip, so a press never widens the line past what it holds. */
+  :where(:root[data-kb-layout='phone']) .kb-hand-group .kb-glass-button[data-kb-kind='primary'] {
+    margin-inline: -1px;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-finder {
+    align-items: center;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-shown {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
+
+  :where(:root[data-kb-layout='phone']) .kb-hand-shown::after {
+    content: attr(data-kb-longest);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+}
+
 :where(:root[data-kb-layout='phone']) .kb-hand-finder + .kb-hand-cards {
   padding-top: var(--kb-glass-space-xl);
 }
@@ -1928,10 +2101,10 @@ button.kb-hud-secret:hover {
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
 }
 
-/* How many of a kind the hand holds, over the last face drawn of it. */
+/* How many of a kind the hand holds, over the last face drawn of it: under the corner's gem, whose lowest tip is 29px down a 150px card, and clear of the name's plate, which starts 133px down. */
 .kb-hand-times {
   position: absolute;
-  top: 8px;
+  top: 34px;
   right: 8px;
   padding: 0 var(--kb-glass-space-xs);
   font-size: var(--kb-glass-type-read-size);
@@ -1949,13 +2122,14 @@ button.kb-hud-secret:hover {
   left: 0;
   right: 0;
   /*
-   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the HUD's top less the tab's 24px, so no
+   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the bar's top less the tab's 24px, so no
    * strip of the page shows under it beside the tab; its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
    * on the drawer too, since the drawer is a sibling of the HUD's section and inherits nothing from it): the sheet keeps the two shoulders and gives up the
    * tab, which stands in front of it. What it holds ends the tab's height plus the glass's medium space above the tab's top, so the Vending Machine button
    * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins.
    */
-  bottom: calc(var(--kb-hud-measured, 124px) - var(--tab-h));
+  /* The bar's height, not the HUD's: a late settlement's note on the bar is behind the open sheet. */
+  bottom: calc(var(--kb-hud-bar-measured, 124px) - var(--tab-h));
   z-index: 31;
   isolation: isolate;
   box-sizing: content-box;
@@ -1964,8 +2138,10 @@ button.kb-hud-secret:hover {
   scroll-padding-bottom: calc(var(--tab-h) + var(--kb-glass-space-m));
   /* As tall as its parts, never taller than the room above the tab's top (less 48px, and less the foot's room, which the padding adds); past that, as at large text, it scrolls. The last term offsets the foot's medium space in the padding, so the sheet's top stays at 47. */
   height: auto;
-  max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px - var(--kb-glass-space-m));
+  max-height: calc(100dvh - var(--kb-hud-bar-measured, 124px) - 48px - var(--kb-glass-space-m));
   overflow: auto;
+  /* The glass is dark over either theme, so the browser's own bar is its dark one whatever the system's scheme is. */
+  color-scheme: dark;
   /* chamfer: border drawn on the cut by none needed: the sheet's one border is its top edge, and this polygon cuts only its foot, where the HUD's tab stands in front of the notch with its own seam */
   clip-path: polygon(
     0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100%
@@ -2237,13 +2413,6 @@ button.kb-hud-secret:hover {
   grid-row: 1;
   grid-column: 2 / 4;
   width: 8rem;
-}
-
-/* A late settlement's note (LateNote) is in the cluster too: under the buttons, across them, as wide as they are and never wider. */
-:where(:root[data-kb-layout='phone']) .kb-hud-side > .kb-hidden-note {
-  grid-row: 2;
-  grid-column: 1 / -1;
-  contain: inline-size;
 }
 
 /* The default hand's words, unseen and out of reach, in the hand's column, its box and type the phone's hand's own (below). */

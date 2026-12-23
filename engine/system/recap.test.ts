@@ -650,3 +650,8 @@ test('recapPrompt asks what was done with a standing word', () => {
   assert.ok(recapPrompt({ ...input(), word: true } as any).message.includes('what you did with the Boss\'s word: followed, ignored or defied, and why, in your own voice'));
   assert.ok(!recapPrompt(input()).message.includes('the Boss\'s word'), 'no word standing, none asked');
 });
+
+test('a diary is the same with or without an announcing', () => {
+  const voiced = { ...persona, announcing: 'Shout it.' };
+  assert.deepEqual(recapPrompt({ ...input(), persona: voiced }), recapPrompt(input()));
+});

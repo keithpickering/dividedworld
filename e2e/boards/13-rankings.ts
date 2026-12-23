@@ -249,4 +249,10 @@ const PARTS: Moves = {
   'revealed-gloomba': { x: 8 },
 };
 
-export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), PARTS);
+/**
+ * The faces in the lists (docs/plans/2026-12-17-list-faces-design.md, section 2): each name has its character's face before it, in one box with it, which the board, drawn before the faces, does not.
+ *  - A name's link is an item of that box, so its box is its whole line, 33px, where the board's is the words' own 26px: 7px taller and 3.5px higher about the same words. The rows' heights and places are the board's still.
+ */
+const FACES: Moves = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`row-${n}-name`, { y: -3.5, height: 7 }]));
+
+export default withMoves(withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), PARTS), FACES);

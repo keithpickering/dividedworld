@@ -17,8 +17,14 @@ describe('the tables a load deals from', () => {
     vi.resetModules();
     const { ADS } = await import('./ads.ts');
     const adOf = (key: string) => ADS.find((a) => a.key === key);
-    expect(adOf('companion')).toEqual({ key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: "Meet Mario.ai: he remembers every star you ever collected, and he's got a flagpole with your name on it.", cta: 'Chat now', decoy: 'dodge' });
+    expect(adOf('companion')).toEqual({ key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: "Meet Mario, your AI companion: he remembers every star you ever collected, and he's got a flagpole with your name on it.", cta: 'Chat now', decoy: 'dodge' });
     expect(adOf('doctors')).toEqual({ key: 'doctors', look: 'loud', title: 'Doctors HATE this card', art: '🃏', text: 'Local Jabroni gained 400 Aura with ONE weird trick. Mod Bots are FURIOUS.', cta: 'Learn the trick', decoy: null });
+  });
+
+  test('the staking ad is whole, titled aura.pyramid and still keyed aura-finance (issue #2476)', async () => {
+    vi.resetModules();
+    const { ADS } = await import('./ads.ts');
+    expect(ADS.find((a) => a.key === 'aura-finance')).toEqual({ key: 'aura-finance', look: 'slick', title: 'aura.pyramid', art: '📈', text: 'Stake your Aura. Earn 4,000% APY*. *Annual Pretend Yield.', cta: 'Connect wallet', decoy: 'nothanks', noThanks: 'No thanks, I prefer being poor' });
   });
 
   test('a window arrives with one of four alerts: chord, ding, chimes or error', async () => {

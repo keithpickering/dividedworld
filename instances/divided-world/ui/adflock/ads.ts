@@ -76,13 +76,13 @@ export type Toy =
 
 /** The ten placeholders: the bench's ads, written to show the mechanism; the Wiggler's ad is `TOY_ADS`'s. */
 const PLACEHOLDERS: readonly Ad[] = [
-  { key: 'aura-finance', look: 'slick', title: 'aura.finance', art: '📈', text: 'Stake your Aura. Earn 4,000% APY*. *Annual Pretend Yield.', cta: 'Connect wallet', decoy: 'nothanks', noThanks: 'No thanks, I prefer being poor' },
+  { key: 'aura-finance', look: 'slick', title: 'aura.pyramid', art: '📈', text: 'Stake your Aura. Earn 4,000% APY*. *Annual Pretend Yield.', cta: 'Connect wallet', decoy: 'nothanks', noThanks: 'No thanks, I prefer being poor' },
   { key: 'visitor', look: 'classic', title: 'Congratulations!!!', art: '🏆', text: 'You are the 1,000,000th visitor to this post! Click to claim your FREE Steel Chair.', cta: 'CLAIM', decoy: 'dodge' },
   { key: 'mod-bot', look: 'chat', title: 'Mod Bot (1 new message)', art: '🤖', text: 'hey. saw your post. you seem cool. want to see my rulebook?', cta: 'Reply', decoy: 'hydra' },
   { key: 'ram', look: 'loud', title: 'DOWNLOAD MORE RAM', art: '💾', text: 'Your forum is running at 3% of its potential. Install 64 GB of RAM directly into your browser. Works on phones.', cta: 'DOWNLOAD', decoy: 'hydra' },
   { key: 'toast', look: 'slick', title: 'Sponsored', art: '🍞', text: 'ToastOS Pro: your toaster, now with a subscription. First slice free. Darkness levels sold separately.', cta: 'Start free trial', decoy: null },
   { key: 'warranty', look: 'classic', title: 'Warning', art: '⚠️', text: 'Your extended warranty on this post is about to expire. Act now to keep your opinions covered.', cta: 'Renew', decoy: 'nothanks', noThanks: 'let my opinions lapse' },
-  { key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: 'Meet Mario.ai: he remembers every star you ever collected, and he\'s got a flagpole with your name on it.', cta: 'Chat now', decoy: 'dodge' },
+  { key: 'companion', look: 'slick', title: 'Your AI companion', art: '💞', text: 'Meet Mario, your AI companion: he remembers every star you ever collected, and he\'s got a flagpole with your name on it.', cta: 'Chat now', decoy: 'dodge' },
   { key: 'doctors', look: 'loud', title: 'Doctors HATE this card', art: '🃏', text: 'Local Jabroni gained 400 Aura with ONE weird trick. Mod Bots are FURIOUS.', cta: 'Learn the trick', decoy: null },
   { key: 'rate', look: 'classic', title: 'Rate your ad experience', art: '⭐', text: 'How would you rate this pop-up? Your feedback helps us show you more pop-ups.', cta: '★★★★★', decoy: 'hydra' },
   { key: 'cookies', look: 'slick', title: 'Cookies', art: '🍪', text: 'We value your privacy. Please accept 412 cookies to continue not reading this post.', cta: 'Accept all', decoy: 'nothanks', noThanks: 'manage 412 preferences' },

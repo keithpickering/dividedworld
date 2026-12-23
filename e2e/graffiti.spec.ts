@@ -165,12 +165,12 @@ test.describe('on a wide screen', () => {
     await expect(wallInk(page)).toBeVisible();
     await expect.poll(() => inked(page)).toBeGreaterThan(500);
     expect(await meter(page)).toBe(drawn);
-    /* A wall takes a Draw tile for any character at the body's top right (a card's own tile, never over the words' left). */
+    /* A wall takes a Draw tile for any character, at the right of the body's foot, off the words (issue #2461; e2e/graffiti-tile.spec.ts holds the place at every size). */
     const tile = await post(page).getByRole('button', { name: 'Draw' }).boundingBox();
     const body = (await post(page).locator('.kb-act-main').boundingBox())!;
     expect(tile).not.toBeNull();
-    expect(tile!.y).toBeGreaterThanOrEqual(body.y - 1);
-    expect(tile!.y, 'the tile sits 8px under the top of the body, not in its flow below the words').toBeLessThan(body.y + 20);
+    expect(tile!.y + tile!.height).toBeLessThanOrEqual(body.y + body.height);
+    expect(tile!.y + tile!.height, 'the tile stands at the foot of the body').toBeGreaterThan(body.y + body.height - 20);
     expect(tile!.x + tile!.width, 'and inside its right edge').toBeLessThanOrEqual(body.x + body.width + 1);
   });
 
@@ -697,16 +697,18 @@ for (const [where, viewport] of [['wide', { width: 1280, height: 800 }], ['on a 
     const { defaultBrowserType: _browser, ...pixel } = devices['Pixel 7'];
     test.use(viewport ? { viewport, reducedMotion: 'no-preference' } : { ...pixel, reducedMotion: 'no-preference' });
     /*
-     * Wide, the body's top goes at 60% of the window: low enough that the dock (351px over an 800px window) covers the body, and high enough
-     * that the Draw tile at the body's top right is clear of the HUD. Lower, the HUD covers the tile, so the click's own scroll to reach it
-     * would be the post's first move. (Until post bodies kept their min-height, the page was too short to put the post that low at all.)
+     * Wide, the body's top goes at 60% of the window: low enough that the dock (351px over an 800px window) covers the body. (Until post bodies kept their
+     * min-height, the page was too short to put the post that low at all.) The Draw tile is at the body's foot, so for it the body goes higher: low enough that the
+     * dock covers its foot, and high enough that the tile is clear of the HUD. Lower, the HUD covers the tile, so the click's own scroll to reach it would be the
+     * post's first move.
      */
     const share = viewport ? 0.6 : 0.7;
+    const tileShare = viewport ? 0.25 : 0.35;
     test('pressing the ghost on a post low in the window', async ({ page }) => {
       await expectJump(page, share, false, 'ghost');
     });
     test('the Draw tile on a wall', async ({ page }) => {
-      await expectJump(page, share, true, 'Draw tile');
+      await expectJump(page, tileShare, true, 'Draw tile');
     });
   });
 }
@@ -830,4 +832,89 @@ test.describe('a crafted frame, wide', () => {
     expect(answer.drawn).toMatchObject({ ok: false, error: 'That tag is drawn bigger than this post. Reload it and tag again.' });
     expect(answer.same).toBe(true);
   });
+});
+
+/*
+ * A drawing that arrives is sprayed on (docs/plans/2026-12-23-graffiti-spray-on-design.md), with motion on, so the canvas is read as it goes. The can's sound takes as long as the drawing
+ * does; here the canvas is what is read.
+ */
+test.describe('a drawing that arrives', () => {
+  test.use({ viewport: { width: 1280, height: 1100 }, reducedMotion: 'no-preference' });
+
+  test('another player\'s drawing is part way on, then whole, and a scrub of it holds', async ({ page }) => {
+    await world(page, SMALL);
+    await openThread(page);
+    await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => inked(page, SOLID)).toBeGreaterThan(100);
+    const before = await inked(page, SOLID);
+    /* The canvas is read every frame from here on: a poll from outside could miss a drawing that is on in under a second. */
+    await page.evaluate(([n, min]) => {
+      const w = globalThis as E2eWindow & { __kbFrames?: { on: boolean; solid: number }[] };
+      w.__kbFrames = [];
+      const read = () => {
+        const root = document.querySelector<HTMLElement>(`#post-${n} .kb-graffiti`)!;
+        const c = document.querySelector<HTMLCanvasElement>(`#post-${n} .kb-graffiti-ink`)!;
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let solid = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i]! > min!) solid++;
+        w.__kbFrames!.push({ on: root.dataset.kbSpraying !== undefined, solid });
+        if (w.__kbFrames!.length < 600) requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    }, [POST, SOLID] as const);
+    await page.evaluate(async (box) => {
+      const w = globalThis as E2eWindow;
+      const fake = w.__kbFake, v = w.__kbDemo;
+      const rows = [0.25, 0.6].map((y) => ({ can: 'cyan', cap: 'fat', points: [[(0.1 - 0.5) * box.w, (y - 0.5) * box.h], [(0.9 - 0.5) * box.w, (y - 0.5) * box.h]] }));
+      fake.signInAs(v.other);
+      const drawing = fake.draw(await w.__kbWall!, v.characters.spritey, { box, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: rows }] });
+      fake.signInAs(v.me);
+      const drawn = await drawing;
+      if (!drawn.ok) throw new Error(drawn.error);
+    }, BOX);
+    const root = post(page).locator('.kb-graffiti');
+    await expect(root).toHaveAttribute('data-kb-spraying', /./u);
+    await expect(post(page).page().locator('[data-kb-spray-can]')).toBeVisible();
+    await expect(root).not.toHaveAttribute('data-kb-spraying');
+    await expect(page.locator('[data-kb-spray-can]')).toHaveCount(0);
+    const whole = await inked(page, SOLID);
+    const frames = await page.evaluate(() => (globalThis as E2eWindow & { __kbFrames?: { on: boolean; solid: number }[] }).__kbFrames!);
+    const going = frames.filter((f) => f.on).map((f) => f.solid);
+    expect(going.some((s) => s > before * 1.05 && s < whole * 0.9), `part way on: ${before} before, ${whole} whole, ${going.join(' ')}`).toBe(true);
+    /* It only ever goes on: never whole before it starts, never losing paint. */
+    const all = frames.map((f) => f.solid);
+    expect(all.filter((s, i) => i > 0 && s < all[i - 1]! - 20)).toEqual([]);
+    /* A scrub of it holds: the paint stays thinned. */
+    await hold(page, 'Hold to scrub', 6000);
+    await expect.poll(() => inked(page, SOLID)).toBeLessThan(whole * 0.9);
+    const scrubbed = await inked(page, SOLID);
+    await page.waitForTimeout(2000);
+    expect(await inked(page, SOLID)).toBeLessThanOrEqual(scrubbed);
+  });
+});
+
+test('while settlement is late, whose note makes the HUD taller, a small phone at 200% text still has room for the drawing tools and a part of the page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(() => {
+    let held: Fake | undefined;
+    Object.defineProperty(globalThis, '__kbFake', {
+      configurable: true,
+      get: () => held,
+      set: (fake: Fake) => { held = fake; fake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }); },
+    });
+  });
+  await world(page, SMALL);
+  await openThread(page);
+  await page.getByRole('button', { name: /^Draw/u }).first().click();
+  await expect(dock(page)).toBeVisible();
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-text-size', '200'));
+  await expect(page.locator('.kb-hud-late')).toBeVisible();
+  const room = () => page.evaluate(() => {
+    const d = document.querySelector('.kb-graffiti-dock')!.getBoundingClientRect();
+    return { tools: Math.round(d.height), page: Math.round(d.top), foot: Math.round(d.bottom - document.querySelector('.kb-hud')!.getBoundingClientRect().top) };
+  });
+  await expect.poll(async () => (await room()).tools, { message: 'two rows of tools at least' }).toBeGreaterThanOrEqual(120);
+  const at = await room();
+  expect(at.page, 'the page shows above the tools').toBeGreaterThanOrEqual(60);
+  expect(Math.abs(at.foot), 'the tools stand on the strip').toBeLessThanOrEqual(1);
 });

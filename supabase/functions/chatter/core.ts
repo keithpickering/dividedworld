@@ -7,7 +7,7 @@
  *   1. Nothing at all unless `systemEnabled`.
  *   2. The week's spend (`pool_week`), the season and offices (`pool_context`), the last day's signals (`pool_signals`) and each persona's
  *      memory: the pick's inputs.
- *   3. `candidates`, then `backOff` over their quoted posts' chains (`pool_chains`; the staff loop's design), then `pick`, seeded from the day.
+ *   3. `candidates`, then `backOff` over their quoted posts' chains (`pool_chains`; the staff loop's design) and `joiners` from the same chains, then `pick`, seeded from the day.
  *   4. For each pick: its career, memory, notes and thread; then one model call, duty `chatter` (a turn's is duty `conversation`), with `staff` set, so the call is a ledger row
  *      (models(), "Cost is a column"). A chat persona is asked in structure; a persona on the old voice writes its words in raw completion.
  *   5. The answer is repaired (repairChatter): every bound trimmed and named, and only what cannot be repaired without inventing content is rejected.
@@ -111,6 +111,7 @@ import { pacer, planTurns, roundShare, type AwakeSession, type OpenThread, type 
 import {
   allowance,
   backOff,
+  joiners,
   candidates,
   dayOf,
   dayRng,
@@ -434,7 +435,7 @@ interface Keeping {
   readonly already: ReadonlySet<string>;
 }
 
-/** The daily path as ever it ran (the signals, `candidates`, `backOff` over their chains, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
+/** The daily path as ever it ran (the signals, `candidates`, `backOff` over their chains and `joiners` from them, `pick`), except that each pick is kept for its persona's session (`keep_pick`) where it was written. */
 async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: string[]; backedOff: readonly BackedOff[] }> {
   const { db, tuned, context, roster, slotAt, day, todays, threadsLeft } = k;
   const settings = tuned.settings;
@@ -456,12 +457,15 @@ async function keepThePicks(k: Keeping): Promise<{ records: PickRecord[]; kept: 
   // Which of the signals' threads are on The System's board, which takes no reply: asked once for all of them.
   const signalThreads = [...new Set([...signals.named, ...signals.quoted, ...signals.legacy, ...signals.reversals, ...signals.handovers, ...signals.hot].map((x) => x.thread).filter((t): t is string => t !== null))];
   const systemThreads = new Set(signalThreads.length ? await db.rpc<string[]>('on_system_board', { ids: signalThreads }) : []);
-  const cands = candidates(signals, roster, memories, phase, { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads });
+  const ctx = { offices: context.offices, boards: context.boards, characters: context.characters, lockouts: context.lockouts ?? [], systemThreads };
+  const cands = candidates(signals, roster, memories, phase, ctx);
   // How deep in staff replies each quoted post sits, asked once for the day's candidates; a persona's reason to join a long run is backed off before the pick.
   const quoted = [...new Set(cands.map((c) => c.quoting).filter((q): q is string => q !== null))];
   const chains = quoted.length ? await db.rpc<Chain[]>('pool_chains', { acts: quoted }) : [];
   const backed = backOff(cands, chains, settings.pool.backoff.keep, day);
-  const picked = pick(backed.kept, priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
+  // The same chains pull a persona outside them into their threads, after the back-off, which leaves those reasons be; none into a thread it was backed off in.
+  const joined = joiners(chains, roster, ctx, settings.pool.backoff.keep, day, backed.backedOff);
+  const picked = pick([...backed.kept, ...joined], priorities(signals.tallies), todays, threadsLeft, dayRng(day), { strengths: settings.pool.strengths, holdback: settings.pool.holdback });
   const records: PickRecord[] = [];
   const kept: string[] = [];
   // The picks already kept for the day (a first round redone in a later slot, whose signal window has shifted) count toward the day's allowance and are not kept again.
@@ -600,7 +604,7 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
       const mod = { allowance: standing.allowance, beat: standing.beat.map((b) => b.id.toLowerCase()), ruleDaysMost: settings.modBots.ruleDaysMost, expiryLeastHours: settings.moveExpiryLeastHours, threadBoards, ...(groups ? { groups: groups.facts } : {}) };
       return {
         facts: { answering, office: 'mod', thread: planned.thread, mod },
-        words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24 }),
+        words: rulingWords({ office: 'mod', daysMost, structuralHoldHours: settings.structuralHoldHours, allowance: standing.allowance, beat: standing.beat, ...(groups ? { conferred: groups.conferred } : {}), expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: settings.modBots.ruleDaysMost * 24, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
         schema: { office: 'mod', ...(groups ? { conferred: groups.conferred } : {}) },
       };
     }
@@ -614,7 +618,7 @@ async function readRuling(r: TurnRun, answering: readonly string[]): Promise<Rul
     const moveExpiryMostDays = Math.min(phase.numbers.moveExpiryMostDays, settings.moveExpiryMostDays);
     return {
       facts: { answering, office: 'boss', thread: planned.thread, boss: { bank, threadBoards, expiryLeastHours: settings.moveExpiryLeastHours, moveExpiryMostDays, structuralHoldHours: settings.structuralHoldHours } },
-      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength }),
+      words: rulingWords({ office: 'boss', daysMost, structuralHoldHours: settings.structuralHoldHours, bank, expiryLeastHours: settings.moveExpiryLeastHours, expiryMostHours: moveExpiryMostDays * 24, nameStyleBrief: tuned.system.nameStyleBrief, boardNameMaxLength: settings.boardNameMaxLength, ...(persona.announcing === undefined ? {} : { announcing: persona.announcing }) }),
       schema: { office: 'boss' },
       numbers: { weeklyMoves, bankCap },
     };

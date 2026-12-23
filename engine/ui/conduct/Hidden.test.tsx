@@ -226,7 +226,7 @@ describe('a post that quotes a hidden post, before the conceal job has written i
     await waitFor(() => expect(within(late).getAllByRole('note')).toHaveLength(2));
     const [promise, lateNote] = within(late).getAllByRole('note');
     expect(promise).toHaveTextContent(CONCEALING);
-    expect(lateNote).toHaveTextContent(/^This is taking longer than it should: the job that hides it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\. The admins can see this\.$/u);
+    expect(lateNote).toHaveTextContent(/^This is taking longer than it should: the job that hides it has not run since .+\. Nothing is lost, and it catches up as soon as the job runs again\.$/u);
   });
 
   test('shows the words, with the hidden quote emptied, once the job has run (the note ends by itself)', async () => {

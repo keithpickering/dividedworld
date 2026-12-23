@@ -26,11 +26,14 @@ export interface BodyBox {
   readonly h: number;
 }
 
+/** What the engine draws over a whole row as a child of its grid: a fill's layer (thread/fill.tsx), a cover, and the next shut cover under it (thread/cover.tsx). */
+export const ROW_LAYERS = '.kb-row-layer, .kb-row-cover, .kb-row-under';
+
 /** The content area an effect paints: the nearest element above `host` (or `host` itself) that carries the marker, or null where it paints only its own element. Found afresh each time: a takeover may move the element. */
 export function bodyOf(host: Element): HTMLElement | null {
   const area = host.closest<HTMLElement>('[data-kb-content-area]');
   /* A host in a row's layer or cover is drawn against the row (`rowOf`), whose box it fills. An area above the layer is another post's body that holds the row (the ORIGIN box in a post's words), never this host's: it is not the box. */
-  const row = host.closest('.kb-row-layer, .kb-row-cover');
+  const row = host.closest(ROW_LAYERS);
   return area && row && area.contains(row) ? null : area;
 }
 
@@ -49,12 +52,28 @@ export function liftedOver(target: unknown, body: Element | null): boolean {
   return !!lift && (body === null || body.contains(lift));
 }
 
-/** The box to paint, from `host`'s top-left: the body's padding box when there is a body, else the host's own box. */
+/** The box to paint, from `host`'s top-left: the body's padding box when there is a body, else the host's own box. It is where a layer in the row is placed, so it is the row's own box whatever turn a fold has it at (`unturned`). */
 export function bodyBox(host: HTMLElement, body: HTMLElement | null): BodyBox {
+  return unturned(host, () => boxAsDrawn(host, body));
+}
+
+function boxAsDrawn(host: HTMLElement, body: HTMLElement | null): BodyBox {
   const h = host.getBoundingClientRect();
   if (!body) return { left: 0, top: 0, w: h.width, h: h.height };
   const b = body.getBoundingClientRect();
   return { left: b.left + body.clientLeft - h.left, top: b.top + body.clientTop - h.top, w: body.clientWidth, h: body.clientHeight };
+}
+
+/**
+ * What `read` answers with every post row around `el` laid flat. A fold turns a row as it swings (thread/fold.tsx `useFoldMotion`), and a rect read then is the box as it is drawn: nearly edge on as the row
+ * begins to open, a sliver high. That is also when a post opened from a fold first has a size, so an effect that watches its size measures then, and the swing's end changes no size, so it is not asked again
+ * (#2435). Each turn is given back before this returns, so nothing is painted flat; a row at rest is not written to.
+ */
+export function unturned<T>(el: Element, read: () => T): T {
+  const rows: { readonly row: HTMLElement; readonly turn: string }[] = [];
+  for (let row = el.closest<HTMLElement>('[data-kb-post-row]'); row; row = row.parentElement?.closest<HTMLElement>('[data-kb-post-row]') ?? null) if (row.style.transform) rows.push({ row, turn: row.style.transform });
+  for (const { row } of rows) row.style.transform = 'none';
+  try { return read(); } finally { for (const { row, turn } of rows) row.style.transform = turn; }
 }
 
 /** Whether two boxes are the same, to the px's hundredth: a measure that moved nothing changes nothing. */
@@ -154,12 +173,12 @@ export function wordsBoxOf(host: HTMLElement): HTMLElement | null {
 }
 
 /**
- * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`.kb-row-layer`, `.kb-row-cover`): the nearest
+ * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`ROW_LAYERS`): the nearest
  * row, or null where `el` is in neither, such as inside the post's words. Instances find the row only through this, so nothing outside the engine names the row's class (a thread's
  * post is `.kb-act-grid`, the ORIGIN box's row another).
  */
 export function rowOf(el: Element): HTMLElement | null {
-  return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
+  return el.closest(ROW_LAYERS) ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
 }
 
 /**

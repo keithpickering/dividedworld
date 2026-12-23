@@ -8,9 +8,14 @@ import type { Act } from '../data/api.ts';
 import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
-import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
+import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindFinished, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
-import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
+import { drivesOfPlays } from './drives.ts';
+import { effectsOf, landing } from './land.ts';
+import { readRewinds, readRewindWalls, rewindStandIn, rewindTotalsVeils, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
+import { act, renderHook } from '@testing-library/react';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { testInstance } from '../test-world.tsx';
 import type { KayfaApi, Rewind } from '../data/api.ts';
 import { endable } from './Lens.tsx';
 import { landingsOf } from './landings.ts';
@@ -1002,6 +1007,29 @@ describe('kindSpent', () => {
   });
 });
 
+describe('kindFinished', () => {
+  const p = play();
+  const clean = { [p.id]: { version: 1, state: { clean: true } } } as unknown as Parameters<typeof kindFinished>[3];
+  const rule = (drawsEffect?: { cleared?: (state: unknown) => boolean }) => [{ key: p.card, ...(drawsEffect ? { drawsEffect } : {}) }] as unknown as Parameters<typeof kindFinished>[4];
+
+  test('a live play whose card says its saved state clears it is finished; one with nothing saved, or saved and not clear, is not', () => {
+    const rules = rule({ cleared: (s) => (s as { clean: boolean }).clean });
+    expect(kindFinished([p], NOW_MS, NO_KEEPS, clean, rules)).toBe(true);
+    expect(kindFinished([p], NOW_MS, NO_KEEPS, {}, rules)).toBe(false);
+    expect(kindFinished([p], NOW_MS, NO_KEEPS, clean, rule({ cleared: () => false }))).toBe(false);
+  });
+
+  test('a saved state finishes no play of a card with no rules here, with no effect of its own, or that says nothing of clearing', () => {
+    for (const rules of [[], rule(), rule({})]) expect(kindFinished([p], NOW_MS, NO_KEEPS, clean, rules)).toBe(false);
+  });
+
+  test('a play shown as it stood is not finished by its end since', () => {
+    const over = play({ ends: new Date(NOW_MS - 1).toISOString() });
+    expect(kindFinished([over], NOW_MS, NO_KEEPS, {}, [])).toBe(true);
+    expect(kindFinished([over], NOW_MS, NO_KEEPS, {}, [], new Set([over.id]))).toBe(false);
+  });
+});
+
 /* A back that sprang into a lockout (docs/plans/2026-11-22-lockout-in-force-design.md): one rule, read by inForce, playOver and nextEnd. */
 describe('a sprung back with a lockout', () => {
   const at = (ms: number): string => new Date(ms).toISOString();
@@ -1371,7 +1399,7 @@ describe('rewoundPlays', () => {
 describe('a rewind in the store', () => {
   const NOW = Date.parse('2026-11-14T12:00:00.000Z');
   const rewindPlay = (over: Partial<Act['payload']> = {}) => card({ createdAt: '2026-11-14T11:00:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:00:00.000Z', ...over } });
-  const viewOf = (play: Act, over: Partial<Rewind> = {}): Rewind => ({ play: play.id, post: POST, at: '2026-11-14T09:00:00.000Z', version: { ...card({ kind: 'post' }), id: 'v1', currentPayload: { body: 'old words' } }, ...over });
+  const viewOf = (play: Act, over: Partial<Rewind> = {}): Rewind => ({ play: play.id, post: POST, at: '2026-11-14T09:00:00.000Z', version: { ...card({ kind: 'post' }), id: 'v1', currentPayload: { body: 'old words' } }, picture: null, standIn: null, ...over });
 
   test('is empty until a view is kept, and wakes the post when one is', () => {
     const plays = createPlays();
@@ -1393,7 +1421,7 @@ describe('a rewind in the store', () => {
     const r = rewindPlay();
     plays.add([before, between, r]);
     plays.setRewinds([viewOf(r)]);
-    const got = rewoundOf(plays.get(POST), NOW, new Set())!;
+    const got = rewoundOf(plays.get(POST), NOW, new Set(), new Set())!;
     expect(got.rewind.play).toBe(r.id);
     expect(got.shown.map((p) => p.id)).toEqual([before.id, r.id]);
     expect(got.hidden.map((p) => p.id)).toEqual([between.id]);
@@ -1404,12 +1432,12 @@ describe('a rewind in the store', () => {
     const r = rewindPlay();
     plays.add([r]);
     plays.setRewinds([viewOf(r)]);
-    expect(rewoundOf(plays.get(POST), Date.parse('2026-11-17T11:00:00.001Z'), new Set())).toBeNull();
+    expect(rewoundOf(plays.get(POST), Date.parse('2026-11-17T11:00:00.001Z'), new Set(), new Set())).toBeNull();
     const stray = createPlays();
     stray.setRewinds([viewOf(r)]);
-    expect(rewoundOf(stray.get(POST), NOW, new Set())).toBeNull();
+    expect(rewoundOf(stray.get(POST), NOW, new Set(), new Set())).toBeNull();
     plays.setEnded([r.id]);
-    expect(rewoundOf(plays.get(POST), NOW, new Set())).toBeNull();
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set())).toBeNull();
   });
 
   test('where two are live, the latest played is the one drawn', () => {
@@ -1418,7 +1446,32 @@ describe('a rewind in the store', () => {
     const greater = card({ createdAt: '2026-11-14T11:30:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:30:00.000Z' } });
     plays.add([lesser, greater]);
     plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
-    expect(rewoundOf(plays.get(POST), NOW, new Set())!.rewind.play).toBe(greater.id);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set())!.rewind.play).toBe(greater.id);
+  });
+
+  test('a rewind whose time passed since the post was drawn is never drawn, not for one render, when its view comes late', () => {
+    const plays = createPlays();
+    let clock = NOW;
+    const api = { now: () => clock } as unknown as KayfaApi;
+    const seen: unknown[] = [];
+    const { unmount } = renderHook(() => { seen.push(useRewound(plays, POST)); }, { wrapper: ({ children }) => <KayfaProvider value={{ api, instance: testInstance, ui: {} } as unknown as Kayfa}>{children}</KayfaProvider> });
+    clock = Date.parse('2026-11-18T00:00:00.000Z');
+    const r = rewindPlay();
+    act(() => { plays.add([r]); plays.setRewinds([viewOf(r)]); });
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.every((s) => s === null)).toBe(true);
+    unmount();
+  });
+
+  test('a rewind still landing is not live: none is drawn, or the lesser one already up is', () => {
+    const plays = createPlays();
+    const lesser = rewindPlay();
+    const greater = card({ createdAt: '2026-11-14T11:30:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:30:00.000Z' } });
+    plays.add([greater]);
+    plays.setRewinds([viewOf(greater, { at: '2026-11-14T05:00:00.000Z' }), viewOf(lesser)]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set([greater.id]))).toBeNull();
+    plays.add([lesser]);
+    expect(rewoundOf(plays.get(POST), NOW, new Set(), new Set([greater.id]))!.rewind.play).toBe(lesser.id);
   });
 
   test('readRewinds does not read a view the page already delivered, when its play arrives live', async () => {
@@ -1439,6 +1492,72 @@ describe('a rewind in the store', () => {
     await readRewinds(api, plays, [r, r, card()], new Set(['time-machine']));
     expect(rewindView).toHaveBeenCalledTimes(1);
     expect(plays.get(POST).rewinds).toHaveLength(1);
+  });
+
+  describe('a pictured wall the page sent without its strokes', () => {
+    const stroke = { ...card(), kind: 'draw' as const, share: 4 };
+    const views = () => {
+      const r = rewindPlay();
+      const wall = card();
+      const note = card();
+      const view = (acts: readonly unknown[] | null) => viewOf(r, { picture: { version: viewOf(r).version, above: [], recorded: true, at: r.createdAt, layers: [{ act: wall, state: null, past: { covered: 4, older: 0, acts } }, { act: note, state: null }] } } as never);
+      return { r, view };
+    };
+    const pictured = (plays: ReturnType<typeof createPlays>) => plays.get(POST).rewinds[0]!.picture!.layers;
+    const held = (plays: ReturnType<typeof createPlays>) => (pictured(plays)[0]!.past as { acts: unknown }).acts;
+
+    test('has them read once, into the view held, which moves nothing else', async () => {
+      const plays = createPlays();
+      const { r, view } = views();
+      plays.setRewinds([view(null)]);
+      const note = pictured(plays)[1];
+      const rewindView = vi.fn(async () => view([stroke]));
+      const api = { rewindView } as unknown as KayfaApi;
+      await Promise.all([readRewindWalls(api, plays, POST, r.id), readRewindWalls(api, plays, POST, r.id)]);
+      expect(held(plays)).toEqual([stroke]);
+      expect(pictured(plays)[1]).toBe(note);
+      await readRewindWalls(api, plays, POST, r.id);
+      expect(rewindView).toHaveBeenCalledTimes(1);
+      expect(rewindView).toHaveBeenCalledWith(r.id);
+    });
+
+    test('keeps them when the page is read again without them', async () => {
+      const plays = createPlays();
+      const { view } = views();
+      plays.setRewinds([view([stroke])]);
+      expect(plays.setRewinds([view(null)])).toBe(false);
+      expect(held(plays)).toEqual([stroke]);
+    });
+
+    test('is not read where the view holds them already, or where no view is held', async () => {
+      const plays = createPlays();
+      const { r, view } = views();
+      const rewindView = vi.fn(async () => view([stroke]));
+      const api = { rewindView } as unknown as KayfaApi;
+      await readRewindWalls(api, plays, POST, r.id);
+      plays.setRewinds([view([])]);
+      await readRewindWalls(api, plays, POST, r.id);
+      expect(rewindView).not.toHaveBeenCalled();
+    });
+
+    test('is asked for again after a failed read, a few times, and again when next near', async () => {
+      vi.useFakeTimers();
+      try {
+        const plays = createPlays();
+        const { r, view } = views();
+        plays.setRewinds([view(null)]);
+        const rewindView = vi.fn().mockRejectedValue(new Error('offline'));
+        const api = { rewindView } as unknown as KayfaApi;
+        await readRewindWalls(api, plays, POST, r.id);
+        await readRewindWalls(api, plays, POST, r.id);
+        expect(rewindView).toHaveBeenCalledTimes(1);
+        await vi.runAllTimersAsync();
+        expect(rewindView).toHaveBeenCalledTimes(REPEAT_TRIES);
+        rewindView.mockResolvedValue(view([stroke]));
+        await readRewindWalls(api, plays, POST, r.id);
+        expect(held(plays)).toEqual([stroke]);
+      } finally { vi.useRealTimers(); }
+    });
   });
 });
 
@@ -1522,5 +1641,277 @@ describe('the caster\'s own answer, after a plain read already drew the play', (
     expect(landings.state(POST).withheld.has(a.id)).toBe(true);
     plays.add([a], { arrived: true, own: POST });
     expect(landings.state(POST).run?.play).toBe(a.id);
+  });
+});
+
+describe('a rewind with a picture, in the store', () => {
+  const at = (h: number) => `2026-11-14T${String(h).padStart(2, '0')}:00:00.000Z`;
+  const NOW = Date.parse(at(12));
+  const mud = (h: number, payload: Partial<Act['payload']> = {}) => card({ createdAt: at(h), payload: { card: 'mud', ...payload } });
+  const rewindPlay = () => card({ createdAt: at(11), payload: { card: 'time-machine', ends: '2026-11-17T11:00:00.000Z' } });
+  const viewOf = (play: Act, layers: readonly Act[] | null, over: Partial<Rewind> = {}): Rewind => {
+    const version: Act = { ...card({ kind: 'post' }), id: POST, currentPayload: { body: 'old words' } };
+    return {
+      play: play.id, post: POST, at: at(9), version, standIn: null,
+      picture: layers === null ? null : { version, above: [], recorded: true, at: at(9), layers: layers.map((a) => ({ act: a, state: null })) },
+      ...over,
+    };
+  };
+  const got = (plays: ReturnType<typeof createPlays>) => rewoundOf(plays.get(POST), NOW, new Set(), new Set())!;
+  const ids = (list: Iterable<{ id: string } | string>) => [...list].map((p) => (typeof p === 'string' ? p : p.id)).sort();
+
+  test('shows the picture, the rewind and what came after it; hides what was played between; a play over by the point is only unseen', () => {
+    const plays = createPlays();
+    const over = mud(7, { ends: at(8) });
+    const pictured = mud(8);
+    const between = mud(10);
+    const r = rewindPlay();
+    const after = mud(12);
+    plays.add([over, pictured, between, r, after]);
+    plays.setRewinds([viewOf(r, [pictured])]);
+    const rewound = got(plays);
+    expect(ids(rewound.shown)).toEqual(ids([pictured, r, after]));
+    expect(ids(rewound.past)).toEqual([pictured.id]);
+    expect(ids(rewound.hidden)).toEqual([between.id]);
+    expect(ids(rewound.unseen)).toEqual(ids([over, between]));
+  });
+
+  test('keeps a face-down card set at or before the point, which no picture holds', () => {
+    const plays = createPlays();
+    const back = card({ kind: 'set', createdAt: at(8), payload: {} });
+    const r = rewindPlay();
+    plays.add([back, r]);
+    plays.setRewinds([viewOf(r, [])]);
+    expect(ids(got(plays).shown)).toEqual(ids([back, r]));
+    expect(got(plays).past.size).toBe(0);
+  });
+
+  test('puts a picture’s card the page never held in the store, with no place in the billing and no count of its own', () => {
+    const plays = createPlays();
+    const worn = mud(8, { ends: at(9) });
+    const r = rewindPlay();
+    plays.add([r]);
+    plays.setCounts([{ post: POST, card: 'mud', all: 3, took: 3 }]);
+    plays.setRewinds([viewOf(r, [worn])]);
+    expect(ids(plays.get(POST).plays)).toEqual(ids([r, worn]));
+    expect(ids(plays.get(POST).billed)).toEqual([r.id]);
+    expect(plays.get(POST).counts.get('mud')).toEqual({ all: 3, took: 3 });
+    expect(ids(got(plays).past)).toEqual([worn.id]);
+  });
+
+  test('a picture’s card the page never sent is over, however it ended, until a page that holds the plays in force sends it', () => {
+    const plays = createPlays();
+    const cut = mud(8);
+    const held = mud(8);
+    const r = rewindPlay();
+    plays.add([held, r]);
+    plays.setRewinds([viewOf(r, [cut, held])]);
+    const find = (id: string) => plays.get(POST).plays.find((p) => p.id === id)!;
+    /* No time of its own and no end the page told of: that the page left it out is what says it is over. */
+    expect(playOver(find(cut.id), NOW, new Set())).toBe(true);
+    expect(inForce(find(cut.id), NOW, false)).toBe(false);
+    expect(actsOnPost(find(cut.id))).toBe(false);
+    expect(ids(livePlays(plays.get(POST).plays, NOW))).toEqual(ids([held, r]));
+    expect(actsOnPost(asThen([find(cut.id)], new Set([cut.id]))[0]!)).toBe(true);
+    /* The picture says nothing of a card the page did send. */
+    expect(playOver(find(held.id), NOW, new Set())).toBe(false);
+    plays.setRewinds([viewOf(r, [held, cut])]);
+    expect(find(cut.id).gone).toBe(true);
+    /* A page of older plays holds only plays that are over. */
+    expect(plays.add([cut], { older: true })).toBe(false);
+    expect(find(cut.id).gone).toBe(true);
+    expect(plays.add([cut])).toBe(true);
+    expect(find(cut.id).gone).toBeUndefined();
+    plays.setRewinds([viewOf(r, [cut])]);
+    expect(find(cut.id).gone).toBeUndefined();
+  });
+
+  test('a card only a picture holds stops, hides, wards and drives nothing, and adds no kind that is up', () => {
+    /* Each says it runs for days yet: that the page left it out is what ended it. */
+    const gone = (key: string, payload: Partial<Act['payload']> = {}) => ({ ...playOf(card({ createdAt: at(8), payload: { card: key, ends: '2026-11-20T08:00:00.000Z', ...payload } }))!, gone: true as const });
+    const up = (p: ReturnType<typeof gone>) => { const { gone: _gone, ...rest } = p; return rest; };
+    const blind = gone('blind');
+    const veils = [{ key: 'blind', veil: 'totals' as const }];
+    expect(blindPlaysOf([up(blind)], veils, NOW)).toHaveLength(1);
+    expect(blindPlaysOf([blind], veils, NOW)).toEqual([]);
+    expect(effectsOf([up(blind)], [])).toHaveLength(1);
+    expect(effectsOf([blind], [])).toEqual([]);
+    const seen: unknown[] = [];
+    landing({ canApply: (_target, effects) => { seen.push(effects.length); return { ok: true, value: undefined }; } }, card({ kind: 'post' }), [up(blind), blind]);
+    expect(seen).toEqual([1]);
+    const drive = gone('fund');
+    const rules = new Map([['fund', { lasts: { unit: 'day' as const, count: 7 } }]]) as unknown as Parameters<typeof drivesOfPlays>[1];
+    expect(drivesOfPlays([up(drive)], rules, NOW)).toHaveLength(1);
+    expect(drivesOfPlays([drive], rules, NOW)).toEqual([]);
+    const kind = gone('kind', { config: { emoji: '\u{1F480}', quadrant: 'excitedPositive' } });
+    expect(localKindsOf([kind], [{ key: 'kind', reaction: true }])[0]!.ended).toBe(true);
+  });
+
+  test('takes a picture read again, so a card an admin has ended since leaves it, and the end heard live leaves it at once', () => {
+    const plays = createPlays();
+    const one = mud(7);
+    const two = mud(8);
+    const r = rewindPlay();
+    plays.add([one, two, r]);
+    plays.setRewinds([viewOf(r, [one, two])]);
+    expect(plays.setRewinds([viewOf(r, [one])])).toBe(true);
+    expect(ids(got(plays).past)).toEqual([one.id]);
+    expect(plays.setRewinds([viewOf(r, [one], { standIn: 'stand' })])).toBe(true);
+    plays.add([card({ kind: 'card_end', targetActId: one.id, payload: {} })]);
+    expect(got(plays).past.size).toBe(0);
+    expect(ids(got(plays).shown)).toEqual([r.id]);
+  });
+
+  test('a view with no picture is as before', () => {
+    const plays = createPlays();
+    const before = mud(8);
+    const between = mud(10);
+    const r = rewindPlay();
+    plays.add([before, between, r]);
+    plays.setRewinds([viewOf(r, null)]);
+    expect(ids(got(plays).shown)).toEqual(ids([before, r]));
+    expect(ids(got(plays).hidden)).toEqual([between.id]);
+    expect(ids(got(plays).unseen)).toEqual([between.id]);
+    expect(got(plays).past.size).toBe(0);
+    expect(got(plays).picture).toBeNull();
+  });
+});
+
+describe('a duel play, shown under both its characters', () => {
+  const ASH = '33333333-0000-4000-8000-0000000000a5';
+  const BIRCH = '33333333-0000-4000-8000-0000000000b1';
+  const duels = new Set(['face-off']);
+  const ENDS = '2999-01-01T00:00:00.000Z';
+  const duel = (over: Partial<Act> = {}) => card({ character: ASH, payload: { card: 'face-off', reach: 'character', character: BIRCH, starts: '2998-01-01T00:00:00.000Z', ends: ENDS }, ...over });
+  const both = (plays: ReturnType<typeof createPlays>) => [plays.get(BIRCH).plays, plays.get(ASH).plays];
+  const held = () => {
+    const plays = createPlays(duels);
+    const act = duel();
+    const woke = vi.fn();
+    plays.add([act]);
+    plays.subscribe(ASH, () => woke(ASH));
+    plays.subscribe(BIRCH, () => woke(BIRCH));
+    return { plays, act, woke };
+  };
+  const bothWoke = (woke: ReturnType<typeof vi.fn>) => { expect(new Set(woke.mock.calls.map((c) => c[0]))).toEqual(new Set([ASH, BIRCH])); woke.mockClear(); };
+
+  test('is held under each, one play, billed in each', () => {
+    const { plays, act } = held();
+    const [onBirch, onAsh] = both(plays);
+    expect(onBirch!.map((p) => p.id)).toEqual([act.id]);
+    expect(onAsh![0]).toBe(onBirch![0]);
+    expect([plays.billing(BIRCH), plays.billing(ASH)]).toEqual([[act.id], [act.id]]);
+    expect(plays.get(ASH).billed.map((p) => p.id)).toEqual([act.id]);
+  });
+
+  test('another card, and a duel card the store was not told of, keep their one home', () => {
+    const plays = createPlays(duels);
+    plays.add([duel({ payload: { card: 'whoops', reach: 'character', character: BIRCH, ends: ENDS } })]);
+    expect(plays.get(ASH).plays).toEqual([]);
+    const none = createPlays();
+    none.add([duel()]);
+    expect(none.get(ASH).plays).toEqual([]);
+  });
+
+  test('an admin\'s end reaches and wakes both, told by its card_end or by a page read again', () => {
+    const one = held();
+    one.plays.add([card({ kind: 'card_end', targetActId: one.act.id, payload: {} })]);
+    expect(both(one.plays).map((l) => l[0]!.reversed)).toEqual([true, true]);
+    bothWoke(one.woke);
+    const two = held();
+    expect(two.plays.setEnded([two.act.id])).toBe(true);
+    expect(both(two.plays).map((l) => l[0]!.reversed)).toEqual([true, true]);
+    bothWoke(two.woke);
+  });
+
+  test('a card_end that comes before its play marks it under both', () => {
+    const plays = createPlays(duels);
+    const act = duel();
+    plays.add([card({ kind: 'card_end', targetActId: act.id, payload: {} })]);
+    plays.add([act]);
+    expect(both(plays).map((l) => l[0]!.reversed)).toEqual([true, true]);
+  });
+
+  test('a state, a release, a face and a surface reach and wake both', () => {
+    const { plays, act, woke } = held();
+    plays.setStates({ [act.id]: { state: { x: 1 }, savedAt: '2026-11-01T00:00:00.000Z' } as never });
+    expect([plays.get(BIRCH).states[act.id], plays.get(ASH).states[act.id]].every(Boolean)).toBe(true);
+    bothWoke(woke);
+    plays.setReleased([act.id]);
+    expect([plays.get(BIRCH).released.has(act.id), plays.get(ASH).released.has(act.id)]).toEqual([true, true]);
+    bothWoke(woke);
+    plays.setFaces({ [act.id]: 'whoops' });
+    expect([plays.get(BIRCH).faces[act.id], plays.get(ASH).faces[act.id]]).toEqual(['whoops', 'whoops']);
+    bothWoke(woke);
+    plays.setSurfaces({ [act.id]: { covered: 3 } });
+    bothWoke(woke);
+    plays.setSurfaceActs(act.id, 4, []);
+    bothWoke(woke);
+  });
+
+  test('a spent mark, a cut and its undoing, and an untaken copy reach both', () => {
+    const spent = held();
+    spent.plays.setSpent([spent.act.id]);
+    expect(both(spent.plays).map((l) => l[0]!.spent)).toEqual([true, true]);
+    bothWoke(spent.woke);
+
+    const cut = held();
+    const cutter = card({ payload: { card: 'buzz', cut: { play: cut.act.id, card: 'face-off' } } });
+    cut.plays.add([cutter]);
+    expect(both(cut.plays).map((l) => l[0]!.cut?.by)).toEqual([cutter.id, cutter.id]);
+    bothWoke(cut.woke);
+    cut.plays.add([card({ kind: 'card_end', targetActId: cutter.id, payload: {} })]);
+    expect(both(cut.plays).map((l) => l[0]!.cut)).toEqual([undefined, undefined]);
+    bothWoke(cut.woke);
+
+    const untaken = held();
+    untaken.plays.add([{ ...untaken.act, untaken: true }]);
+    expect(both(untaken.plays).map((l) => l[0]!.untaken)).toEqual([true, true]);
+    bothWoke(untaken.woke);
+  });
+
+  test('a play pictured as over, and then read in force, is in force under both', () => {
+    const plays = createPlays(duels);
+    const act = duel();
+    plays.add([act], { pictured: true });
+    expect(both(plays).map((l) => l[0]!.gone)).toEqual([true, true]);
+    plays.add([act]);
+    expect(both(plays).map((l) => l[0]!.gone)).toEqual([undefined, undefined]);
+  });
+
+  test('lands once, on the character it landed on: the caster\'s posts are not held and it never lands there', () => {
+    const plays = createPlays(duels);
+    const landings = landingsOf(plays);
+    landings.join('postByBirch', { homes: [BIRCH], rank: 0 });
+    landings.join('postByAsh', { homes: [ASH], rank: 1 });
+    landings.framed('postByBirch', true);
+    landings.framed('postByAsh', true);
+    const act = duel();
+    plays.add([act], { arrived: true });
+    expect(landings.state('postByBirch').run?.play).toBe(act.id);
+    expect(landings.state('postByAsh')).toEqual({ withheld: new Set(), run: null });
+    landings.shut('postByBirch');
+    landings.done('postByBirch');
+    plays.add([act], { arrived: true });
+    expect([landings.state('postByBirch').run, landings.state('postByAsh').run]).toEqual([null, null]);
+  });
+});
+
+describe('the veils of a rewound post\'s picture', () => {
+  const rules = [{ key: 'mask', veil: 'author' as const }, { key: 'blind', veil: 'totals' as const }, { key: 'paper' }];
+  const held = (id: string, card: string): CardPlay => ({ id, card, caster: 'c2', playedAt: '2026-11-01T00:00:00Z', layer: 1, message: '', config: {}, post: 'p1' });
+  const rewound = (past: readonly string[], shown = [held('m', 'mask'), held('b', 'blind'), held('p', 'paper')]) =>
+    ({ rewind: { standIn: 's1' }, shown, past: new Set(past) }) as unknown as Parameters<typeof rewindStandIn>[0];
+
+  test('the stand-in signs only while the picture still holds an author veil', () => {
+    expect(rewindStandIn(rewound(['m', 'p']), rules)).toBe('s1');
+    expect(rewindStandIn(rewound(['b', 'p']), rules)).toBeNull();
+    /* Shown, and no part of the picture: a veil played after the rewind. */
+    expect(rewindStandIn(rewound([]), rules)).toBeNull();
+  });
+
+  test('the totals veils are the picture\'s alone', () => {
+    expect(rewindTotalsVeils(rewound(['m', 'b', 'p']), rules).map((p) => p.id)).toEqual(['b']);
+    expect(rewindTotalsVeils(rewound(['m', 'p']), rules)).toEqual([]);
   });
 });

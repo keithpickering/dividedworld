@@ -1,0 +1,3 @@
+{"family":"pins","views":["front","three-quarter-left","three-quarter-right"],"default":"front","params":{"shape":"oval","size":[1.12,0.84],"color":"#00787e","dome":0.11,"layers":[
+{"name":"not-my","type":"text","text":"NOT MY","font":"Anton-Regular","box":[0,0.36,1.42,0.4],"color":"#fff2c4","glow":1.4,"stretch":1.2,"tracking":1.06,"bold":0.004},
+{"name":"main","type":"text","text":"MAIN","font":"Anton-Regular","box":[0,-0.17,1.6,0.64],"color":"#fff2c4","glow":1.4,"stretch":1.3,"tracking":1.05,"bold":0.006}]}}

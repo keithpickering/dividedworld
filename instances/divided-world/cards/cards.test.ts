@@ -60,6 +60,7 @@ test('the instance sells its cards at their prices', () => {
     ['last-word', 'salty', 150],
     ['laugh-track', 'pepperoni', 150],
     ['line-cutter', 'pepperoni', 300],
+    ['loser-leaves-town', 'salty', 500],
     ['main-event', 'sweet', 300],
     ['mooch', 'salty', 150],
     ['off-day', 'salty', 500],
@@ -357,7 +358,7 @@ const answers: Record<string, Record<string, unknown>> = {
   'stick-around': { sentence: 'I have read every word of this' },
   'card-collector': { card: 'whoops' },
   '4d-chess': { card: 'whoops', quadrant: 'calmPositive' },
-  graffiti: { stencil: 'horns', can: 'red', spot: 4 },
+  graffiti: { stencil: 'crown', can: 'red', spot: 4 },
   'laugh-track': { cues: [{ phrase: 'the same old', sound: 'laugh' }, { phrase: 'something new', sound: 'boo' }] },
   this: { phrase: 'the same old', words: 'again' },
 };
@@ -442,7 +443,7 @@ test('the Booster\'s hit pull gives uncommon 74, rare 24 and legendary 2, shared
   // The Gimmicks, Part 6, Jimmy Wails, Part 4, Laugh Track, card notes Part 2 and card notes Part 3 joined the Booster by their rarity, as a new card does, with nothing listed in packs.ts (You Were Saying?, Below the Fold, Overreaction, Hype-Up and THIS are commons, and the hit pull takes none).
   // Card notes Part 5 added Happy Heart and Take the Fall (uncommon), Super Happy Heart and Tattle-Tale (rare) and Ultra Happy Heart (legendary), again with nothing listed in packs.ts.
   // Hype-Up (card notes, Hype-Up on a post) is now a common, so the hit pull leaves it out: twenty uncommons share the 74 (Front Row, Sweet Heat and Thick Skin, uncommons, joined them). Sugar Coat, Graffiti, Line Cutter, Feelin' Glam, Whodunnit?, Super Happy Heart and Tattle-Tale are the rares that share the 24 with Main Event.
-  // Off Day and Ultra Happy Heart are the legendaries that share the 2: two, at 0.01 each, so Ultra Happy Heart can be pulled.
+  // Loser Leaves Town, Off Day and Ultra Happy Heart are the legendaries that share the 2, so Ultra Happy Heart can be pulled.
   // So Very Happy (rare, the so-very-happy plan's Task 7) joined them, so nine share the 24.
   // Buzzkill (rare, the buzzkill plan's Task 7) joined them, so ten share the 24. Time Machine (rare, the Time Machine plan's Task 6) makes eleven.
   // Heads Will Roll (rare, the season two cards plan's Task 6) makes twelve. AdFlock (rare, its Task 11) makes thirteen. Console Slog (rare, the slog forms plan's Task 7) makes fourteen.
@@ -450,8 +451,8 @@ test('the Booster\'s hit pull gives uncommon 74, rare 24 and legendary 2, shared
   assert.deepEqual(rares.map((c) => c.key).sort(), ['adflock', 'buzzkill', 'console-slog', 'feelin-glam', 'graffiti', 'heads-will-roll', 'line-cutter', 'main-event', 'so-very-happy', 'sugar-coat', 'super-happy-heart', 'tattle-tale', 'time-machine', 'whodunnit']);
   for (const c of rares) assert.ok(Math.abs(chance.get(c.key)! - 0.24 / rares.length) < 1e-9, `${c.name} at ${chance.get(c.key)}`);
   const legendaries = cards.filter((c) => c.rarity === 'legendary');
-  assert.deepEqual(legendaries.map((c) => c.key).sort(), ['off-day', 'ultra-happy-heart']);
-  for (const c of legendaries) assert.ok(Math.abs(chance.get(c.key)! - 0.01) < 1e-9, `${c.name} at ${chance.get(c.key)}`);
+  assert.deepEqual(legendaries.map((c) => c.key).sort(), ['loser-leaves-town', 'off-day', 'ultra-happy-heart']);
+  for (const c of legendaries) assert.ok(Math.abs(chance.get(c.key)! - 0.02 / legendaries.length) < 1e-9, `${c.name} at ${chance.get(c.key)}`);
   assert.ok(chance.get('ultra-happy-heart')! > 0, 'Ultra Happy Heart can be pulled');
   assert.ok(Math.abs([...chance.values()].reduce((a, b) => a + b, 0) - 1) < 1e-9, 'the hit pull\'s odds sum to 1');
   const uncommons = cards.filter((c) => c.rarity === 'uncommon');

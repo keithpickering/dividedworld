@@ -69,7 +69,6 @@
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { flushSync } from 'react-dom';
-import type { Character } from '../data/api.ts';
 import { useKayfa } from '../context.tsx';
 import { playIn, playOut, type Stop } from '../glass/play.ts';
 import { SecretLock } from '../glass/SecretLock.tsx';
@@ -83,6 +82,7 @@ import { useAhead } from '../composer/until.ts';
 import { publishHudTab } from './hud-tab.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useBoot } from '../boot.tsx';
+import { useOwnFaces } from '../own-faces.ts';
 import { Link, searchOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import { usePendingControl } from '../glass/claims.tsx';
 import { Spinner } from '../glass/Spinner.tsx';
@@ -174,7 +174,6 @@ export function Hud() {
   const menuSource = menuWait.source;
   const { board, scale } = useBoard();
   const wide = board === 'main';
-  const [readFaces, setFaces] = useState<readonly Character[]>([]);
   const [readNext, setNext] = useState<string | null>(null);
   const [tab, setTab] = useState<readonly [number, number, number, number] | null>(null);
   /* The HUD's width in its own pixels, which the seam's hot spot (on the aura tab's middle) is a share of. */
@@ -247,23 +246,12 @@ export function Hud() {
   const hudId = hud?.id ?? null;
   /*
    * Every mask the picker offers has its face ready before it is chosen, so a swap draws the new mask's picture in the commit that
-   * swaps it, under the recast, and never its letter first. Boot's faces are in the first render; the masks boot does not hold (made
-   * after it, or no boot at all) are read in one read for all of them, not one per swap, and a later page asks again. A mask whose face
-   * is not read yet has its letter in the slot.
+   * swaps it, under the recast, and never its letter first. Boot's faces are in the first render, a picture saved since stands for boot's,
+   * and the masks boot does not hold (made after it, or no boot at all) are read in one read for all of them, not one per swap
+   * (own-faces.ts). A mask whose face is not read yet has its letter in the slot.
    */
   const acting = player.actingCharacters;
-  const unbooted = useMemo(() => acting.map((c) => c.id).filter((id) => !boot?.faces.some((f) => f.id === id)), [acting, boot]);
-  const unbootedKey = unbooted.join(',');
-  useEffect(() => {
-    let live = true;
-    /* What was read stays drawn until the new read lands: a face is found by its id, so one no longer offered is never drawn. */
-    if (unbooted.length === 0) return;
-    void api.characters(unbooted).then((cs) => { if (live) setFaces(cs); }, () => {});
-    return () => { live = false; };
-  // The read is of the ids, not of the array that carries them: a new array with the same masks reads nothing again.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, unbootedKey]);
-  const faceOf = (id: string) => boot?.faces.find((f) => f.id === id) ?? readFaces.find((f) => f.id === id) ?? null;
+  const faceOf = useOwnFaces(acting.map((c) => c.id));
   const face = hudId ? faceOf(hudId) : null;
   /*
    * And its picture is in the browser's cache, decoded: each mask's avatar is fetched once, ahead, and held here so it is not let go
@@ -308,7 +296,7 @@ export function Hud() {
   }, [balance, cap, walletSeen, markWalletSeen]);
 
   /*
-   * What sits above the HUD (the hand's sheet, the new-posts bar) and the page's foot need the HUD's
+   * What sits above the HUD (the new-posts bar, a toast) and the page's foot need the HUD's
    * real height, as the window draws it: on the Phone board's layout its rows grow with what they
    * hold, and on the Main board's it is scaled with the window. The tab's four points follow the
    * aura's own box, so the tab sits over the orbs at every width.
@@ -330,13 +318,18 @@ export function Hud() {
     if (!el || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement;
     const measure = () => {
+      /* The late settlement's strip stands on the bar and adds to the HUD's height. The open hand is placed by the bar alone, so it stands where it stands with no strip. Set before the HUD is measured, since the strip's room depends on it. */
+      const strip = el.querySelector<HTMLElement>('.kb-hud-late');
+      root.style.setProperty('--kb-hud-bar-measured', `${Math.ceil(el.querySelector('.kb-hud-glass')?.getBoundingClientRect().height ?? el.getBoundingClientRect().height)}px`);
       const s = el.getBoundingClientRect();
       root.style.setProperty('--kb-hud-measured', `${Math.ceil(s.height)}px`);
       const a = aura.current?.getBoundingClientRect();
       /* A browser that draws zoom but has no currentCSSZoom (older Safari) draws it at the board's scale. */
       const zoom = el.currentCSSZoom ?? scale;
-      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab it is the whole height. */
-      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (a && a.width > 0 ? TAB * zoom : 0))}px`);
+      /* Where its words are taller than its room it scrolls, and a keyboard scrolls it from a tab stop. */
+      if (strip) { if (strip.scrollHeight > strip.clientHeight) strip.tabIndex = 0; else strip.removeAttribute('tabindex'); }
+      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab, or with the strip, which runs down beside it, it is the whole height. */
+      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (!strip && a && a.width > 0 ? TAB * zoom : 0))}px`);
       if (a && a.width > 0) {
         const left = Math.round((a.left - s.left) / zoom) - TAB_OUT;
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
@@ -354,7 +347,7 @@ export function Hud() {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     for (const group of el.querySelectorAll('.kb-hud-bar > *')) watch.observe(group);
-    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-band'); };
+    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-bar-measured'); root.style.removeProperty('--kb-hud-band'); };
   }, [signedIn, board, scale]);
 
   /* The tab's box on the window, for the crossing to open from and close back into (hud-tab.ts); read when the crossing starts, so it is never stale. */
@@ -446,7 +439,7 @@ export function Hud() {
   };
   const ignoreAside = (e: { preventDefault: () => void }) => e.preventDefault();
   /* On the phone Tab and Shift+Tab wrap inside the dialog: the Hand leaves Tab to it, and the page behind is inert. On the Main board the hand's strip and cards wrap themselves (Hand);
-     what is left there is Shift+Tab from the drawer itself, which a press on the strip's words focuses: it goes to the last card, or to `Show every card`, and not out to the page. */
+     what is left there is Shift+Tab from the drawer itself, which a press on the strip's words focuses (a character typed there opens the hand's search, Hand): it goes to the last card, or to `Show every card`, and not out to the page. */
   const trapTab = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     if (wide) {
@@ -761,6 +754,8 @@ export function Hud() {
         </div>
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
+        {/* A late settlement's note: a strip on top of the bar, in the section's own flow, so what clears the HUD's height clears it too, and nothing in the bar moves for it (frame.css, `.kb-hud-late`). */}
+        {signedIn && <LateNote job="kayfabb-settle" className="kb-hud-late" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs." />}
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
@@ -892,7 +887,6 @@ export function Hud() {
                     <span className="kb-hud-clock-label">Next settle</span>
                     {next ? <time className="kb-hud-clock-time kb-num" dateTime={next}>{dayAndTime(next)}</time> : <span className="kb-hud-clock-time">not yet set</span>}
                   </CalmRegion>
-                  <LateNote job="kayfabb-settle" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}

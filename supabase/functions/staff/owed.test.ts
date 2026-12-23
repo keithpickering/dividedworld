@@ -188,3 +188,21 @@ test('an old voice whose completion is rejected is paid from stock', async () =>
   assert.deepEqual(paid(d), [{ owed: 6, body: null }]);
   assert.equal(out.status === 'ok' && out.lines[0]!.status, 'stock');
 });
+
+test('a line owed for the speaker\'s own move is asked for with its roster entry\'s announcing voice', async () => {
+  const world: WorldInstance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === MON ? { ...p, announcing: 'Shout it from the roof.' } : p)) } };
+  const d = fakeDb([row(1)]);
+  const m = fakeModels(() => ({ line: 'ok' }));
+  await runOwedLines(d.db, m.models, world);
+  assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), m.chats[0]!.system);
+});
+
+test('a Boss that superseded its own move is asked in its announcing voice, and in its usual voice for another\'s', async () => {
+  const world: WorldInstance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === MON ? { ...p, announcing: 'Shout it from the roof.' } : p)) } };
+  const superseded = (id: number, maker: string) => row(id, MON, { line_key: 'moveSuperseded', facts: { move: 'm', why: 'w', ended: 'it was superseded', maker } });
+  const d = fakeDb([superseded(1, MON), superseded(2, BOSS)]);
+  const m = fakeModels(() => ({ line: 'ok' }));
+  await runOwedLines(d.db, m.models, world);
+  assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof.'), m.chats[0]!.system);
+  assert.ok(!m.chats[1]!.system.includes('Announcing your own acts.'), m.chats[1]!.system);
+});

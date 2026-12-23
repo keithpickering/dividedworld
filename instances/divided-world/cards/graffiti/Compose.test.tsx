@@ -16,6 +16,7 @@ import { cursor } from '../whoops/cursor.ts';
 import { landing } from '../../../../engine/ui/cards/land.ts';
 import { instance } from '../../index.ts';
 import { CANS, graffiti } from '../graffiti.ts';
+import { STENCILS } from './stencils.ts';
 import { createPortal } from 'react-dom';
 import { BbCode } from '../../../../engine/ui/bbcode/render.tsx';
 import { Compose, DrawMode, type DrawModeProps } from './Compose.tsx';
@@ -246,7 +247,7 @@ describe('a stencil', () => {
     const shown = vi.mocked(spray.paintWall).mock.calls.at(-1)![3] as readonly spray.WallAct[];
     expect(shown).toHaveLength(1);
     const group = (shown[0]!.payload as { groups: { at: number[]; strokes: { can: string }[] }[] }).groups[0]!;
-    expect(group.strokes).toHaveLength(4);
+    expect(group.strokes).toHaveLength(STENCILS.crown.strokes.length);
     expect(group.strokes.every((s) => s.can === 'pink')).toBe(true);
     expect(group.at).toEqual([0.1667, 0.1667]);
     expect(props.hold).toHaveBeenLastCalledWith(ASK);

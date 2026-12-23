@@ -142,6 +142,8 @@ export interface SearchPage<T> {
 
 /** One post that matched. `snippet` carries `<<` and `>>` around the matched words (`snippetParts`). */
 export interface PostHit {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly act: Id;
   readonly thread: Id;
   readonly title: string;
@@ -161,6 +163,8 @@ export interface PostHit {
 
 /** One thread that matched, once, with its best snippet. `matches` counts its matching posts to `SEARCH_MATCHES_CAP`; `matchesMore` says there were others. */
 export interface ThreadHit {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly act: Id;
   readonly thread: Id;
   readonly title: string;
@@ -512,6 +516,9 @@ export interface SurfaceWritten extends SurfaceAct {
 export interface SurfaceNow { readonly covered: number; readonly live: readonly Id[] }
 /** A surface's live Acts (`surface_acts`), oldest first, with the cells covered and how many older draws are no longer live. */
 export interface SurfaceActs { readonly covered: number; readonly acts: readonly SurfaceAct[]; readonly older: number }
+
+/** A wall in a rewind's picture. `acts` is null as a thread's page carries it, not read yet: `rewindView` answers them. */
+export interface SurfaceThen extends Omit<SurfaceActs, 'acts'> { readonly acts: readonly SurfaceAct[] | null }
 
 /**
  * One gift on a drive's wall: who gave (a character, never a player), how much (hundredths) and when. What the drive kept and what arrived are not shown.
@@ -989,6 +996,8 @@ export interface AdminKind {
 
 /** One award as the admin page lists it: to which character, in what words it was given, and whether it was taken back (a taken-back award stays listed, marked). Never which admin. */
 export interface AdminAward {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly award: Id;
   readonly trophy: string;
   readonly name: string;
@@ -1023,6 +1032,8 @@ export interface AdminAwardsCursor {
 
 /** A character's season standing and its place, as a page of the standings lists it (standings_page). */
 export interface Standing {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   /** Hundredths. */
@@ -1988,6 +1999,8 @@ export interface SeasonShown {
 }
 /** One of the season's top three (the reveal's Acts), with its final place and standing. Public; the server marks no one's own. */
 export interface SeasonResult {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   readonly place: number;
@@ -2004,6 +2017,8 @@ export interface SeasonFinished {
 }
 /** One row of a finished season's final table (`results_page`, 0099): the name as it was then, the place, the standing and what the player made public. */
 export interface SeasonResultRow {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   /**
@@ -2024,6 +2039,8 @@ export interface SeasonRecordRow {
 }
 /** A name a tally Act holds: a debut, or a Turn (with the class it left where its player announced that, and the class it took where announced). */
 export interface TallyName {
+  /** Its character's square avatar now, a URL, or null where it has none. */
+  readonly face: string | null;
   readonly character: Id;
   readonly name: string;
   readonly class: string | null;
@@ -2286,7 +2303,8 @@ export interface LogBan {
   readonly days: number;
   /** When it ends now: an appeal's ruling read in place of its own end. */
   readonly until: string;
-  readonly infraction: Id;
+  /** The infraction that filled the bar; null on a ban a play laid (`duel`), which no Mod filed and breaks no rule, so `rule` is null there too. */
+  readonly infraction: Id | null;
   readonly rule: string | null;
   readonly thread: Id;
   /** The verdict of the ruling on its appeal (`my_bans`, 0157); null with no ruling. */
@@ -2297,6 +2315,20 @@ export interface LogBan {
   readonly liftedAt: string | null;
   /** The key of the card whose play lifted it; null where none did. */
   readonly liftedCard: string | null;
+  /** The match a play's ban came from (`my_bans`' play columns, 0507), from the banned character's side; a ban from a full bar has none. */
+  readonly duel?: DuelFacts;
+}
+
+/** One match as one side reads it: the play, the card's key, the other side and its public name, and both sides' settled sums in the window, in hundredths, `own` the reading side's. */
+export interface DuelFacts { readonly play: Id; readonly card: string; readonly against: Id; readonly againstName: string; readonly own: number; readonly theirs: number }
+
+/**
+ * A decided duel on one of the player's characters (`my_duels`, 0513), one row for each side the player has. `startsAt` and `endsAt` are the settled window's, whose sums these are, and not the play's stated times,
+ * which a retuned settlement length can leave behind. `ban` and `until` are this side's ban and when it ends now, `againstUntil` the other side's; each is null where that side was not banned.
+ */
+export interface LogDuel extends DuelFacts {
+  readonly settlement: number; readonly startsAt: string; readonly endsAt: string; readonly character: Id;
+  readonly ban: Id | null; readonly until: string | null; readonly againstUntil: string | null;
 }
 
 /** A ban running on one of the player's characters: its Act (what an appeal names), when it ends, how long it was and the rule that filled the bar. */
@@ -2360,6 +2392,8 @@ export interface LogReport {
   readonly mod: string | null;
   /** Why its price went back, where it did. */
   readonly refund: ReportRefund | null;
+  /** Whether the verdict opened a visit (`my_reports.visit_opened`, 0505); null until it is heard. */
+  readonly visitOpened: boolean | null;
   /** The verdict's Act (`my_reports.verdict_act`, 0422); null until it is heard. */
   readonly answer: Id | null;
 }
@@ -2405,6 +2439,8 @@ export interface Log {
   readonly infractions: readonly LogInfraction[];
   /** The bans laid on the player's characters, by when each began (`my_bans`). */
   readonly bans: readonly LogBan[];
+  /** The caller's characters' decided duels, newest settlement first; a payload with none, or one older than 0513, leaves it out. */
+  readonly duels?: readonly LogDuel[];
   /** The filings that landed on a character that took the fall for one of the player's posts, by when each landed (`my_falls_taken`). Absent from a payload older than the card; read it as none. */
   readonly falls: readonly LogFall[];
   /** The staff moves of the player's characters into groups, by when each landed (`my_group_moves`). */
@@ -2630,7 +2666,15 @@ export interface PlayAbove {
  */
 export interface PlayMoment {
   readonly version: Act;
-  readonly layers: readonly { readonly act: Act; readonly state: EffectState | null }[];
+  readonly layers: readonly {
+    readonly act: Act;
+    readonly state: EffectState | null;
+    /**
+     * In a rewind's picture (0518_rewind_walls.sql), a card that saves no state as it stood at the point: a wall as `surface_acts` would have answered then, a drive as `drive_gifts` would have (every play
+     * of the drive carries the same one). A thread's page leaves a wall's Acts out (`SurfaceThen`). Absent on every other layer, on a landing's or a spin's moment, and on a rewind that landed before 0518.
+     */
+    readonly past?: SurfaceThen | DriveGifts | null;
+  }[];
   readonly above: readonly PlayAbove[];
   readonly recorded: boolean;
   /** The moment's time: the play's, or the spin's. */
@@ -2646,6 +2690,24 @@ export interface Rewind {
   readonly post: Id;
   readonly at: string;
   readonly version: Act;
+  /**
+   * The cards that were up on the post at the point, each with the state it stood in then (rewind_view's `picture`, 0510_rewind_moments.sql), fixed
+   * as the rewind landed: `layers` are the picture's, `version` and `at` the rewind's own, `above` is empty and `recorded` true. Null for a rewind
+   * that has none.
+   */
+  readonly picture: PlayMoment | null;
+  /** The instance's anonymous stand-in where the picture holds a card with an author veil, else null. */
+  readonly standIn: Id | null;
+}
+
+/** A moment a rewind of a post may name (rewind_points, 0510_rewind_moments.sql): the Act it names, its time, what it is, and a play's card. */
+export interface RewindMoment {
+  readonly act: Id;
+  readonly at: string;
+  /** `first` is the post as first posted (the post's own Act, at its time plus the edit grace). */
+  readonly kind: 'first' | 'edit' | 'play';
+  /** The play's card key; null for the others. */
+  readonly card: string | null;
 }
 
 /* ------------------------------------------------------------- one call per screen ---- */
@@ -3056,6 +3118,22 @@ export interface AdminJobs {
   readonly vault: { readonly functionsUrl: boolean; readonly jobsKey: boolean };
 }
 
+/** One account on the links page: its id and its characters' names, oldest first (an admin may see who is behind which mask here, and only here). */
+export interface LinkAccount { readonly account: Id; readonly characters: readonly string[] }
+/** An open flag: the signal that raised it, its evidence (`sign_ins` and `days`; `votes`, `of` and `days`; none for the door) and its pair; `b` is null for a door flag, which has one account. */
+export interface LinkFlag {
+  readonly id: number; readonly signal: 'door' | 'network' | 'votes'; readonly at: string;
+  readonly evidence: Readonly<Record<string, number>>; readonly a: LinkAccount; readonly b: LinkAccount | null;
+  /** False for a door flag whose login has signed in and never opened its account (#2014): `a` then has no characters, and the flag can be dismissed or allowed, not marked or acted on. Absent means open. */
+  readonly opened?: boolean;
+}
+/** A pair an admin has said is allowed, and when. */
+export interface KnownLink { readonly a: LinkAccount; readonly b: LinkAccount; readonly at: string }
+/** An address an admin allowed on a door flag, not yet used: it may have a login of its own beside `holder`'s, and when its account opens the two are a known link. */
+export interface AllowedAddress { readonly id: number; readonly address: string; readonly holder: LinkAccount; readonly at: string }
+/** The links page in one read: open flags newest first (`more` where the page was cut), the known links, and the allowed addresses not yet used (none when absent). */
+export interface LinksPage { readonly flags: readonly LinkFlag[]; readonly more: boolean; readonly known: readonly KnownLink[]; readonly allowed?: readonly AllowedAddress[] }
+
 /** The admin queue page (queue_page, 0121); null for a caller who is not an admin. */
 export interface QueuePage {
   readonly queue: Awaited<ReturnType<KayfaApi['adminQueue']>>;
@@ -3097,7 +3175,7 @@ export interface KayfaApi {
   session(): Promise<Session>;
   onSession(listener: (s: Session) => void): () => void;
   /** `next` is the path the player came from, which the emailed link carries back; the server drops one that is not a path on the site. `conduct` is the version of the code of conduct the register form's box agreed to; it rides with the login and the account records it when it opens. */
-  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
+  requestCode(email: string, invite: string | null, next: string | null, conduct?: number | null, door?: { readonly shownFor: number; readonly website: string }): Promise<Answer<{ readonly message: string; readonly invite?: string }>>;
   verifyCode(email: string, code: string): Promise<Answer<SignedIn>>;
   /** The link in the same email as the code: `tokenHash` is the `token_hash` the link carries, and a good one signs in exactly as the code does (the same `account`, the same `why`, the same `barred`); a link that does not work is refused with field `link`. */
   verifyLink(tokenHash: string): Promise<Answer<SignedIn>>;
@@ -3266,6 +3344,8 @@ export interface KayfaApi {
   playMoment(play: Id): Promise<PlayMoment | null>;
   /** A rewind play's view (`Rewind`), read once when asked for; null for an id that is no rewind play on a post. Any signed-in reader may read it. */
   rewindView(play: Id): Promise<Rewind | null>;
+  /** The moments a rewind of a post may name, oldest first, at most 101; none for an id that is no post. The same for every signed-in reader. */
+  rewindPoints(post: Id): Promise<readonly RewindMoment[]>;
   /** A spin's moment (`PlayMoment`, 0351), read once when asked for; null for an id that is no spin, or a spin that names no post. Any signed-in reader may read it. */
   spinMoment(spin: Id): Promise<PlayMoment | null>;
   /** Debuted characters with their profiles; an id not among them (waiting, or none) is left out. */
@@ -3416,6 +3496,18 @@ export interface KayfaApi {
   jobStatus(): Promise<readonly JobRow[]>;
   /** The Jobs page in one read (`admin_jobs`); null for a caller who is not an admin. */
   adminJobs(): Promise<AdminJobs | null>;
+  /** The links page in one read (`admin_links`); null for a caller who is not an admin. */
+  linksPage(): Promise<LinksPage | null>;
+  /** An admin closes an open flag (`close_link_flag`): 'known' needs a second account, records the pair and closes every open flag of it. */
+  closeLinkFlag(flag: number, as: 'dismissed' | 'known' | 'acted'): Promise<Answer<null>>;
+  /** An admin removes a known link, the pair given in either order (`remove_known_link`). */
+  removeKnownLink(a: Id, b: Id): Promise<Answer<null>>;
+  /** An admin lets one exact address, a spelling of a door flag's account's address, have a login of its own, and closes the flag (`allow_door_address`). */
+  allowDoorAddress(flag: number, address: string): Promise<Answer<null>>;
+  /** An admin takes back an allowed address that no account has used yet (`remove_address_allowance`). */
+  removeAllowedAddress(allowance: number): Promise<Answer<null>>;
+  /** Whether `Settings.conduct.adminAddress` is set (`admin_address_set`), the one boolean the admin pages' strip needs; null for a caller who is not an admin. */
+  adminAddressSet(): Promise<boolean | null>;
   /** The reports screen in one read; null for a caller who is not an admin. */
   reportsPage(): Promise<ReportsPage | null>;
   /** An admin decides an open report with one to six outcomes (`decide_report`); each tells the author what it says, the reporter is told the same whatever was decided. */

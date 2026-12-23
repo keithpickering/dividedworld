@@ -14,6 +14,7 @@
  */
 import type { SystemContent } from '../../../engine/rules/types.ts';
 import { deepFreeze } from '../../../engine/rules/instance.ts';
+import { agency } from './agency.ts';
 import { fangame } from './personas/fangame.ts';
 import { ontopic } from './personas/ontopic.ts';
 import { qualityControl } from './personas/quality-control.ts';
@@ -33,7 +34,7 @@ export const system: SystemContent = Object.freeze({
   // The title of each staff thread a landed move opens, by kind (0437); a kind not named is titled by its plain words.
   threadTitles: Object.freeze({
     renameBoard: '{board} is now {name}', nameSuccessor: 'On the matter of succession', setRule: 'New rule in {board}', conferGroup: 'Welcome to {groupName}',
-    pullSlot: 'Machine notice: a card is pulled', repriceSlot: 'Machine notice: new prices', flashSale: 'Flash sale!', createBoard: 'New board: {name}',
+    pullSlot: 'Machine notice: {slotName} is pulled', repriceSlot: 'Machine notice: {slotName} has a new price', flashSale: 'Flash sale: {slotName}!', createBoard: 'New board: {name}',
     moveThread: 'A thread moves to {board}', mergeBoard: '{board} is closing', awardTrophy: '{trophyName} goes to {characterName}',
   }),
   handoverThreadTitle: '{boss} takes the chair',
@@ -41,14 +42,19 @@ export const system: SystemContent = Object.freeze({
   rosterStockHeading: 'The roster, as of the last settlement.',
   firstStaff: Object.freeze([ontopic.key, qualityControl.key]),
   firstMembers: Object.freeze([coolguy.key]),
+  // The staff character that rules on the letters for a character given up (the Pound): no office, one duty, outside the roster.
+  agency,
   // The Boss's own duties stay the season's Boss's; a visit's filing, a report's verdict and a patrol's finding are the Mod on the board's beat, and an appeal is
   // the Mod that filed (the Mod Bots plan, Task 7). A quiz visit's question is written by the visit's own Mod (the written quiz plan, Task 2): `filer`, the bot that
   // filed the act in question, whoever is on the board's beat now.
-  duties: Object.freeze({ meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'filer', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'filer', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss' } as const),
+  duties: Object.freeze({ meeting: 'boss', standingOrderLine: 'boss', microEvent: 'boss', renameJudge: 'boss', appeal: 'filer', chatter: 'boss', filing: 'beat', reportJudge: 'beat', patrolJudge: 'beat', apologyJudge: 'filer', conversation: 'boss', roster: 'boss', quizQuestion: 'filer', concession: 'filer', banEntry: 'filer', recap: 'boss', adoption: 'agency' } as const),
   stockLines,
   feeds,
   realWorld,
   scrubWords,
+  // The line code ends a pitched thread's opening post with when its headline came from a feed item that has a link, the way
+  // somebody on a forum shares an article (docs/plans/2026-12-21-pitch-source-links-design.md, section 1).
+  pitchSourceLine: 'Source: {url}',
   wheelhouse,
   nameStyle,
   nameStyleBrief,

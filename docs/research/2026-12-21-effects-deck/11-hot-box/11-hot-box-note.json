@@ -1,0 +1,107 @@
+{
+ "formSeconds": 1.57,
+ "id": "11-hot-box",
+ "seed": "11-hot-box",
+ "frames": 899,
+ "fps": 60,
+ "length": 14.983333333333333,
+ "peak": 0.6262,
+ "wall": 255.6,
+ "stills": [
+  {
+   "n": 1,
+   "label": "start: the post, before the card",
+   "t": 0.5,
+   "file": ".runs/deck/stills/11-hot-box-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the form: the color picked",
+   "t": 4.133,
+   "file": ".runs/deck/stills/11-hot-box-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the card on the post, the label in",
+   "t": 5.333,
+   "file": ".runs/deck/stills/11-hot-box-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the smoke has rolled in",
+   "t": 6.533,
+   "file": ".runs/deck/stills/11-hot-box-4.png"
+  },
+  {
+   "n": 5,
+   "label": "the smoke over the words",
+   "t": 7.333,
+   "file": ".runs/deck/stills/11-hot-box-5.png"
+  },
+  {
+   "n": 6,
+   "label": "parted: the words show through",
+   "t": 10.083,
+   "file": ".runs/deck/stills/11-hot-box-6.png"
+  },
+  {
+   "n": 7,
+   "label": "end: rolled back",
+   "t": 14.983,
+   "file": ".runs/deck/stills/11-hot-box-7.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the smoke's color is picked: Cyan",
+   "ok": true,
+   "t": 4.133
+  },
+  {
+   "label": "the form is on film for 1.57 s, at most 2",
+   "ok": true,
+   "t": 4.767
+  },
+  {
+   "label": "the fog is at its finest rung, level 0",
+   "ok": true,
+   "t": 6.533
+  },
+  {
+   "label": "the smoke rolls in: in the caster's seat it covers the words (0.941)",
+   "ok": true,
+   "t": 6.533
+  },
+  {
+   "label": "the post's words are on the page, on two lines or more",
+   "ok": true,
+   "t": 6.533
+  },
+  {
+   "label": "smoke: it lies thick over the words (0.941)",
+   "ok": true,
+   "t": 7.333
+  },
+  {
+   "label": "parted: the smoke over the words is thin (0.05, from 0.941)",
+   "ok": true,
+   "t": 10.083
+  },
+  {
+   "label": "the fog's canvases are still on the post",
+   "ok": true,
+   "t": 10.083
+  },
+  {
+   "label": "the smoke has rolled back over the words (0.941, from 0.05)",
+   "ok": true,
+   "t": 13.983
+  },
+  {
+   "label": "the label has gone before the last frame",
+   "ok": true,
+   "t": 14.983
+  }
+ ],
+ "errors": []
+}

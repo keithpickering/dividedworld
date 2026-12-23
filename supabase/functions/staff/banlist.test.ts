@@ -7,6 +7,7 @@ import { instance as realInstance } from '../_shared/instance.ts';
 import { placeholderWorld } from '../../../instances/divided-world/system/fixtures/index.ts';
 import { placeholderMonitor } from '../../../instances/divided-world/system/fixtures/placeholder-monitor.ts';
 import { AnswerRejected, LedgerWriteFailed } from '../_shared/models/index.ts';
+import { tokenCounter } from '../../../engine/system/tokens.ts';
 import { CHATTER_TOKENS } from '../../../engine/system/chatter.ts';
 import type { ChatRequest, CompletionRequest, ModelResult, Models } from '../../../engine/system/model.ts';
 import type { Instance } from '../../../engine/rules/types.ts';
@@ -184,6 +185,7 @@ test('a failed read pays the stock with the reason; a post the read does not hol
   assert.equal(m.chats.length, 0);
   assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: null, source: 'stock' }]);
   assert.match(out.status === 'ok' ? out.entries[0]!.why! : '', /^the read failed: /);
+  assert.deepEqual(out.status === 'ok' && out.entries[0]!.trims, []);
   // The read answers, but without the post that tipped the bar: the stock too, and no call is billed for a post the model did not see.
   const e = fakeDb({ omitsJudged: true });
   const n = fakeModels();
@@ -260,4 +262,109 @@ test('a post that fails after the recorded call still counts the call made', asy
   const out = await run(d, fakeModels());
   assert.deepEqual(out.status === 'ok' && out.entries.map((e) => [e.status, e.calls]), [['failed', 1]]);
   assert.equal(d.records.length, 1);
+});
+
+// ---- A play's ban: no post to read, and its poster may be the Boss ----
+
+const DUEL = { card: 'Face Off', against: 'Birch', amount: -40, against_amount: 120, tied: false };
+const played = (over: Record<string, unknown> = {}, staff = MON) => ({ ...pend(B1, P1, staff), rule: null, duel: { ...DUEL, ...over } }) as unknown as ReturnType<typeof pend>;
+
+for (const office of ['boss', 'mod']) {
+  test(`a play's ban whose poster is the ${office} is written from the match alone: no read, no rules, the sums on the banned character's side`, async () => {
+    const d = fakeDb({ office, pending: [played()] });
+    const m = fakeModels();
+    const out = await run(d, m);
+    assert.equal(m.chats.length, 1);
+    assert.equal(d.count('pool_read'), 0);
+    assert.equal(d.count('rules_in_force'), 0);
+    const { system, messages } = m.chats[0]!;
+    assert.ok(system.startsWith(base.system.offices[office as 'boss' | 'mod'].premise), system.slice(0, 80));
+    assert.match(messages[0]!.content, /Waluigi settled at -0\.40 Aura against Birch's 1\.20, and so lost/);
+    assert.match(messages[0]!.content, /3 days by the card "Face Off"/);
+    assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: 'Next time, {banned}, read the rules.', source: 'model' }]);
+    assert.equal(out.status === 'ok' && out.entries[0]!.status, 'posted');
+  });
+}
+
+test('a tie is told as a tie', async () => {
+  const d = fakeDb({ pending: [played({ amount: 100, against_amount: 100, tied: true })] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.match(m.chats[0]!.messages[0]!.content, /Waluigi tied Birch: both settled at 1\.00 Aura\. Both are banned\./);
+});
+
+test('an old-voice Boss writes a play\'s ban by completion, from the note and no thread', async () => {
+  const d = fakeDb({ office: 'boss', pending: [played()] });
+  const m = fakeModels(() => ' Gone.');
+  await run(d, m, oldVoice);
+  assert.equal(d.count('pool_read'), 0);
+  assert.match(m.completes[0]!.prompt, /\[Moderator action: Waluigi banned for 3 days by the card "Face Off", against Birch\]\n[^\n]+:$/);
+  assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: 'Gone.', source: 'model' }]);
+});
+
+test('a play\'s ban whose poster is off staff or off the roster, over the day\'s budget, failed or blank is posted from stock', async () => {
+  const cases: [World, ((r: ChatRequest | CompletionRequest) => unknown)?][] = [
+    [{ office: null, pending: [played()] }], [{ pending: [played({}, 'nobody-at-all')] }], [{ today: perDay, pending: [played()] }],
+    [{ pending: [played()] }, () => new Error('no')], [{ pending: [played()] }, () => ({ line: ' ' })],
+  ];
+  for (const [w, reply] of cases) {
+    const d = fakeDb(w);
+    await run(d, fakeModels(reply));
+    assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: null, source: 'stock' }], JSON.stringify(w));
+    assert.equal(d.count('pool_read'), 0);
+  }
+});
+
+test('a ladder ban whose Mod is now the Boss still gets stock', async () => {
+  const d = fakeDb({ office: 'boss', pending: [{ ...pend(B1, P1), duel: null } as ReturnType<typeof pend>] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.equal(m.chats.length, 0);
+  assert.deepEqual(d.of('post_ban_entry'), [{ ban: B1, line: null, source: 'stock' }]);
+});
+
+/** The fake database with some functions answered otherwise. */
+const answering = (d: ReturnType<typeof fakeDb>, by: Record<string, () => unknown>): ReturnType<typeof fakeDb> => ({
+  ...d, db: { rpc: async <T>(fn: string, args: Record<string, unknown>) => (by[fn] ? by[fn]!() as T : d.db.rpc<T>(fn, args)) },
+});
+
+test('a read that fails in transport stops the run, and is not paid from stock', async () => {
+  const d = answering(fakeDb(), { pool_read: () => { throw new TransportError('no answer'); } });
+  await assert.rejects(run(d, fakeModels()), TransportError);
+  assert.equal(d.count('post_ban_entry'), 0);
+});
+
+test('two bans on one board look its rules up once', async () => {
+  const d = fakeDb({ pending: [pend(B1, P1), pend(B2, P2)] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.equal(m.chats.length, 2);
+  assert.equal(d.count('rules_in_force'), 1);
+});
+
+test('a board with no premise is named alone', async () => {
+  const d = fakeDb({ pending: [{ ...pend(B1, P1), board_premise: null } as unknown as ReturnType<typeof pend>] });
+  const m = fakeModels();
+  await run(d, m);
+  assert.match(m.chats[0]!.messages[0]!.content, /^The board: Games\. ?\n/);
+});
+
+test('a character the Mod remembers and no face is found for is "a character"', async () => {
+  const d = answering(fakeDb(), {
+    staff_memory_latest: () => ({ hobby: { name: 'Chess', since: '2026-10-01T00:00:00Z', from: 'a book' }, opinions: [{ character: WALUIGI, score: -3, note: 'Loud.' }], grudges: [], realWorld: [], marks: [] }),
+    character_faces: () => ({}),
+  });
+  const m = fakeModels();
+  await run(d, m);
+  assert.match(m.chats[0]!.system, /a character[^\n]*Loud\./);
+});
+
+test('an old voice\'s document leaves room in the window for its line', async () => {
+  const world: Instance = { ...oldVoice, settings: { ...oldVoice.settings, oldVoiceWindow: 400, oldVoicePromptFloor: 100 } };
+  const m = fakeModels(() => ' Gone.');
+  const post = (seq: number, act: string) => ({ act, seq, at: '2026-11-04T09:00:00.000Z', author: `bob-${seq}`, name: `Bob ${seq}`, pronouns: null, body: 'Odyssey is the best one there is. '.repeat(4), replyTo: null, quotes: [] });
+  const posts = [...Array.from({ length: 12 }, (_, n) => post(n + 1, `ffffffff-ffff-4fff-8fff-ffffffffff${String(n + 10)}`)), post(13, P1)];
+  await run(answering(fakeDb(), { pool_read: () => ({ title: 'Best Mario game?', self: null, posts }) }), m, world);
+  const req = m.completes[0]!;
+  assert.ok(tokenCounter(world.settings.oldVoiceTokenizer)(req.prompt) + req.maxTokens! <= 400, req.prompt);
 });

@@ -97,6 +97,34 @@ describe('the page', () => {
     expect(link(rowWith('was quoted'), 'Go to the post')).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`);
   });
 
+  test('a tagged character\'s face comes from boot with no read of its own; one boot does not hold, or all with no boot, is read, and the tag is its words alone if that read fails', async () => {
+    const w = world();
+    const boot = await w.fake.boot();
+    const without = { ...boot, faces: boot.faces.filter((f) => f.id !== w.pipe) };
+    const read = vi.spyOn(w.fake, 'characters');
+    const drawnWith = async (given: typeof boot | undefined, face: boolean) => {
+      read.mockClear();
+      const view = renderIn(w.fake, <LoadedAlerts />, { path: '/alerts', ...(given ? { boot: given } : {}) });
+      await screen.findByText('A settlement is in');
+      const tag = () => rowWith('was quoted').querySelector('.kb-alerts-who')!;
+      if (face) await waitFor(() => expect(tag().querySelector('.kb-list-face')).not.toBeNull());
+      else {
+        await waitFor(() => expect(read).toHaveBeenCalled());
+        expect(tag().querySelector('.kb-list-face')).toBeNull();
+        expect(tag()).toHaveTextContent(/^Pipewrench$/u);
+      }
+      const asked = read.mock.calls.map(([ids]) => [...ids].sort());
+      view.unmount();
+      return asked;
+    };
+    const both = boot.characters.map((c) => c.id).sort();
+    expect(await drawnWith(boot, true)).toEqual([]);
+    expect(await drawnWith(without, true)).toEqual([[w.pipe]]);
+    expect(await drawnWith(undefined, true)).toEqual([both]);
+    read.mockRejectedValue(new Error('down'));
+    expect(await drawnWith(without, false)).toEqual([[w.pipe]]);
+  });
+
   test('each row carries its character or whose it is, and its time in UTC as a time element', async () => {
     const w = world();
     await show(w);
@@ -538,6 +566,21 @@ describe('Older, for the lines that name more than the rows do (0423, section 9)
     expect(await text(/was moved to/u)).toContain('was moved to the Crafts board');
     expect(await text(/drew on the wall/u)).toContain("Drizzle drew on the wall on Pipewrench's post #1");
     expect(await text(/A gift of/u)).toContain("A gift of 5.00 was given to the drive on Pipewrench's post #1");
+  });
+});
+
+describe('a duel\'s ban on an older page', () => {
+  test('names the other side of the duel, which no row names', async () => {
+    const w = world({ mark: null });
+    const real = await w.fake.alertsPage(null);
+    vi.spyOn(w.fake, 'alertsPage').mockResolvedValueOnce({ ...real, alerts: [...real.alerts, ...Array.from({ length: ALERTS_PAGE - real.alerts.length }, (_, i) => filler(i + 1, w.pipe))] });
+    const ban = { id: 'ban-d', character: null, kind: 'ban', thread: w.thread, targetActId: null, seq: null, createdAt: iso(T0 - 100 * MIN), payload: { character: w.pipe, until: iso(T0), play_act: 'p', duel: { card: 'face-off', caster: w.pipe, target: 'c-birch', caster_amount: 1, target_amount: 2 } }, currentPayload: {}, editedAt: null, shownEditedAt: null };
+    vi.spyOn(w.fake, 'alerts').mockResolvedValueOnce([{ kind: 'ruling', sub: 'ban', act: 'ban-d', character: w.pipe, at: iso(T0 - 101 * MIN), thread: w.thread, name: 'Pipewrench', title: null, count: null }]);
+    vi.spyOn(w.fake, 'actsById').mockImplementation(async (ids) => [ban].filter((a) => ids.includes(a.id)) as never);
+    vi.spyOn(w.fake, 'characters').mockImplementation(async (ids) => [{ id: 'c-birch', name: 'Birch' }].filter((c) => ids.includes(c.id)) as never);
+    await show(w);
+    await userEvent.click(await screen.findByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(rows().map((r) => r.textContent).join(' ')).toContain('It settled lower than Birch'));
   });
 });
 

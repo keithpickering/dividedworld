@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { testSystem } from '../rules/test-system.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, personaPrompt } from './prompt.ts';
 import { OWED_KEYS } from './stock.ts';
 import { OWED_LINE_MOST, owedLineCompletion, owedLinePrompt, repairOwedLine, type Owed } from './owed.ts';
 
@@ -110,4 +110,24 @@ test('a bossArrival with no predecessor name omits the clause, in the message an
     assert.ok(m.includes('You are the new Boss. The rotation chose you.'), m);
     assert.ok(!owedLineCompletion({ name: 'Boss', owed: o }).prompt.includes('predecessor'));
   }
+});
+
+test('a lapsed request and a predecessor\'s superseded move are written the same with or without an announcing', () => {
+  const voiced = { ...persona, announcing: 'Shout it.' };
+  for (const key of ['requestLapsed', 'moveSuperseded'] as const) {
+    assert.deepEqual(owedLinePrompt(testSystem, voiced, 'boss', fixture(key)), owedLinePrompt(testSystem, persona, 'boss', fixture(key)), key);
+  }
+});
+
+test('a Boss that set aside its own move writes the line in its announcing voice, and one with a named maker does not', () => {
+  const voiced = { ...persona, announcing: 'Shout it.' };
+  const superseded = (maker: string | null): Owed => ({ key: 'moveSuperseded', facts: { move: 'Close the thread', why: 'it ran long', ended: 'it was superseded', maker } });
+  assert.equal(owedLinePrompt(testSystem, voiced, 'boss', superseded(null)).system, `${personaPrompt(testSystem, persona, 'boss')}\n\n${announcingText(voiced)[0]}`);
+  assert.equal(owedLinePrompt(testSystem, voiced, 'boss', superseded('Other Boss')).system, personaPrompt(testSystem, persona, 'boss'));
+});
+
+test('the announcing voice is its own paragraph after the persona\'s prompt, and the old voice\'s document is unchanged', () => {
+  const voiced = { ...persona, announcing: 'Shout it.' };
+  assert.equal(owedLinePrompt(testSystem, voiced, 'boss', fixture('bossArrival')).system, `${personaPrompt(testSystem, persona, 'boss')}\n\n${announcingText(voiced)[0]}`);
+  assert.ok(!owedLineCompletion({ name: 'Boss', owed: fixture('moveMet') }).prompt.includes('Say which move'));
 });

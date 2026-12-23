@@ -759,3 +759,11 @@ test('learnMod: the diary, loose ends and the last recap are read; the notes sin
   assert.deepEqual([none.read.diary, none.read.looseEnds], [[], []]);
   assert.equal(calls.filter((c) => c.fn === 'staff_notes_recent').at(-1)!.args.since, null);
 });
+
+test('a filing with a move to spend sends the Mod\'s announcing voice from its roster entry', async () => {
+  const world: WorldInstance = { ...dividedWorld, system: { ...dividedWorld.system, roster: dividedWorld.system.roster.map((p) => (p.key === MON ? { ...p, announcing: 'Shout it from the roof.' } : p)) } };
+  const d = fakeDb({ visits: [due(V1, P1)] });
+  const m = fakeModels(() => ({ words: 'Enough.' }));
+  await run(d, m, world);
+  assert.ok(m.chats[0]!.system.includes('Announcing your own acts. Shout it from the roof. This is only'), m.chats[0]!.system);
+});

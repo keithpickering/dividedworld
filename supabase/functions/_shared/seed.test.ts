@@ -14,7 +14,7 @@ import { PHASE_CAPS } from '../../../engine/system/phases.ts';
 
 test('the seed carries every setting, class, reaction, card and board of the instance, in the shape seed_instance() reads', () => {
   const seed = instanceSeed(instance, conduct);
-  assert.deepEqual(Object.keys(seed.settings).sort(), [...Object.keys(instance.settings), 'copy', 'systemLines', 'personaLines', 'systemMoveWords', 'systemThreadTitles', 'conductVersion', 'conductSections'].sort());
+  assert.deepEqual(Object.keys(seed.settings).sort(), [...Object.keys(instance.settings), 'copy', 'systemLines', 'personaLines', 'systemMoveWords', 'systemThreadTitles', 'packNames', 'conductVersion', 'conductSections'].sort());
   assert.equal(seed.settings.conductVersion, conduct.version, 'the version an account must have accepted (0340)');
   assert.deepEqual(seed.settings.conductSections, conduct.sections.map((c) => c.key), 'the sections a report may name, by key (0340)');
   assert.deepEqual(seed.settings.conduct, instance.settings.conduct, 'the open-report limit and the admin address ride with the instance\'s settings');
@@ -30,7 +30,7 @@ test('the seed carries every setting, class, reaction, card and board of the ins
   const readKeys = (c: (typeof instance.cards)[number]) => (c.reads ?? []).map((r) => (typeof r === 'string' ? r : r.key));
   assert.deepEqual(seed.cards, instance.cards.map((c) => ({
     key: c.key, name: c.name, alignment: c.alignment, stack: c.stack ?? 1, seeded: c.seeded === true, reads: readKeys(c),
-    rarity: c.rarity, play: c.play ?? 'cast', trap: c.trap, gimmick: c.gimmick, refunds: c.refunds, cuts: c.cuts, discipline: c.discipline, lasts: c.lasts, skim: c.skim, scoresAs: c.scoresAs, reaches: c.reaches ?? ['post'], pins: c.pins === true, writes: c.writes !== undefined, replies: c.replies === true, keeps: c.keeps === true,
+    rarity: c.rarity, play: c.play ?? 'cast', trap: c.trap, gimmick: c.gimmick, refunds: c.refunds, cuts: c.cuts, discipline: c.discipline, lasts: c.lasts, skim: c.skim, scoresAs: c.scoresAs, duel: c.duel, reaches: c.reaches ?? ['post'], pins: c.pins === true, writes: c.writes !== undefined, replies: c.replies === true, keeps: c.keeps === true,
     draws: c.draws, drive: c.drive, needsMessage: c.needsMessage, veil: c.veil, rewind: c.rewind, addsReaction: c.reaction === true, surface: c.surface !== undefined, drawsEffect: c.drawsEffect !== undefined, clearsForGood: c.drawsEffect?.final === true, wraps: c.wraps === true, retired: c.retired === true, eventOnly: c.eventOnly === true,
   })));
   assert.deepEqual(seed.cards.filter((c) => c.surface).map((c) => c.key), instance.cards.filter((c) => c.surface !== undefined).map((c) => c.key), 'the SQL knows which cards hold a wall by this flag alone');
@@ -46,7 +46,7 @@ test('the seed carries every setting, class, reaction, card and board of the ins
   assert.deepEqual(seed.cards.filter((c) => c.wraps).map((c) => c.key), instance.cards.filter((c) => c.wraps === true).map((c) => c.key), 'the SQL knows which cards wrap by this flag alone');
   assert.deepEqual(seed.cards.find((c) => c.key === 'whoops'), {
     key: 'whoops', name: 'Whoops!', alignment: 'salty', stack: 3, seeded: true, reads: ['whoops.perLength', 'whoops.lengthStep', 'whoops.mostAdded'],
-    rarity: 'common', play: 'cast', trap: undefined, gimmick: undefined, refunds: undefined, cuts: undefined, discipline: undefined, lasts: undefined, skim: undefined, scoresAs: undefined, reaches: ['post'], pins: false, writes: false, replies: false, keeps: false, draws: undefined, drive: undefined, needsMessage: undefined, veil: undefined, rewind: undefined, addsReaction: false, surface: false, drawsEffect: true, clearsForGood: false, wraps: false, retired: false, eventOnly: false,
+    rarity: 'common', play: 'cast', trap: undefined, gimmick: undefined, refunds: undefined, cuts: undefined, discipline: undefined, lasts: undefined, skim: undefined, scoresAs: undefined, duel: undefined, reaches: ['post'], pins: false, writes: false, replies: false, keeps: false, draws: undefined, drive: undefined, needsMessage: undefined, veil: undefined, rewind: undefined, addsReaction: false, surface: false, drawsEffect: true, clearsForGood: false, wraps: false, retired: false, eventOnly: false,
   }, 'the stack, the seed, the economy numbers its rules read, its rarity and its play reach the SQL (0039, screen_settings\'s cardEconomy; 0054)');
   // A card that replies and a card that keeps (0348): the SQL knows only these two flags, never which card. A card of each the instance may not hold is seeded here too.
   assert.deepEqual(seed.cards.filter((c) => c.replies).map((c) => c.key), instance.cards.filter((c) => c.replies === true).map((c) => c.key), 'the SQL knows which cards carry a reply by this flag alone');
@@ -64,6 +64,10 @@ test('the seed carries every setting, class, reaction, card and board of the ins
   const cutting = instanceSeed({ ...instance, cards: [...instance.cards, { ...instance.cards[0]!, key: 'cutting', cuts: { upTo: 'rare' } }] }, conduct).cards;
   assert.deepEqual(cutting.find((c) => c.key === 'cutting')!.cuts, { upTo: 'rare' }, 'the seed carries the cuts');
   assert.deepEqual(cutting.filter((c) => c.cuts !== undefined).map((c) => c.key), [...instance.cards.filter((c) => c.cuts !== undefined).map((c) => c.key), 'cutting'], 'a card without one travels with none');
+  // A card with a duel travels as the card wrote it (card_kinds.duel, 0506); a card without one travels with none.
+  const duelling = instanceSeed({ ...instance, cards: [...instance.cards, { ...instance.cards[0]!, key: 'duelling', duel: { banDays: 3, restDays: 7 } }] }, conduct).cards;
+  assert.deepEqual(duelling.find((c) => c.key === 'duelling')!.duel, { banDays: 3, restDays: 7 }, 'the seed carries the duel');
+  assert.deepEqual(duelling.filter((c) => c.duel !== undefined).map((c) => c.key), [...instance.cards.filter((c) => c.duel !== undefined).map((c) => c.key), 'duelling'], 'a card without one travels with none');
   // The packs and the machine's slots (0139): the pulls as the instance writes them, a slot's item flattened to `card` or `pack`, in grid order.
   const pulled = seed.packs.filter((p): p is Extract<typeof p, { pulls: unknown }> => 'pulls' in p);
   assert.deepEqual(pulled.map((p) => [p.key, p.pulls.length, p.leaves]), instance.packs.filter((p): p is PullPack => !isFixed(p)).map((p) => [p.key, p.pulls.length, [...(p.leaves ?? [])]]));
@@ -139,9 +143,9 @@ test('the seed carries the engine\'s catalogs of moves (with whether each is str
     { key: 'nameSuccessor', structural: true, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
     { key: 'setRule', structural: false, shapesBoard: false, lasting: false, offices: ['boss', 'mod'], derived: [] },
     { key: 'conferGroup', structural: false, shapesBoard: false, lasting: false, offices: ['boss', 'mod'], derived: ['groupName'] },
-    { key: 'pullSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
-    { key: 'repriceSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
-    { key: 'flashSale', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: [] },
+    { key: 'pullSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['slotName'] },
+    { key: 'repriceSlot', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['slotName'] },
+    { key: 'flashSale', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['slotName'] },
     { key: 'awardTrophy', structural: false, shapesBoard: false, lasting: false, offices: ['boss'], derived: ['trophyName', 'characterName'] },
     { key: 'createBoard', structural: true, shapesBoard: true, lasting: true, offices: ['boss'], derived: [] },
     { key: 'moveThread', structural: false, shapesBoard: false, lasting: true, offices: ['boss', 'mod'], derived: [] },
@@ -338,4 +342,10 @@ test('a reaction kind\'s retired flag travels in the seed only when the kind has
   assert.equal('retired' in withRetired[0]!, false);
   assert.equal((withRetired[1] as { retired?: boolean }).retired, true);
   assert.equal(JSON.stringify(withRetired[1]), JSON.stringify({ key: instance.reactions[1]!.key, emoji: instance.reactions[1]!.emoji, quadrant: instance.reactions[1]!.quadrant, retired: true }));
+});
+
+test('the seed carries each pack\'s name by key, and a pack with none goes by its key, where the SQL names a slot that sells one', () => {
+  assert.deepEqual(instanceSeed(instance, conduct).settings.packNames, { booster: 'Booster', starter: 'Starter Pack' });
+  const unnamed = instanceSeed({ ...instance, packs: instance.packs.map(({ name: _, ...p }) => p as PullPack) }, conduct);
+  assert.deepEqual(unnamed.settings.packNames, { booster: 'booster', starter: 'starter' });
 });

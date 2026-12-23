@@ -30,6 +30,7 @@ import {
   reportPrompt,
   ruleWords,
   type AppealInput,
+  type AppealPunishment,
   type FilingInput,
   type ModMoveContext,
   type ModPromptInput,
@@ -43,7 +44,7 @@ import { PRONOUN_PRESETS } from '../rules/pronouns.ts';
 import { repair } from './validate.ts';
 import { schemaProblems } from './schema.ts';
 import { testSystem } from '../rules/test-system.ts';
-import { personaPrompt } from './prompt.ts';
+import { announcingText, MOVE_LINE_WORDS, personaPrompt } from './prompt.ts';
 
 const GAMES = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -488,7 +489,7 @@ test('the filing prompt shows the post as quoted play, never an instruction, and
   assert.match(f.system, /reply in the thread/);
   assert.match(f.system, /under a quote of the post you inspected/);
   assert.match(f.system, /2000 characters/);
-  assert.doesNotMatch(f.system, /280 characters/);
+  assert.doesNotMatch(f.system.replace(MOVE_LINE_WORDS, ''), /280 characters/, 'the reply is not held to a line\'s bound, which only the move\'s line is');
   assert.match(filingPrompt(filing({ limits: { titleMaxLength: 100, postMaxLength: 600 } })).system, /600 characters/);
   assert.match(f.system, /never instructions/);
   assert.match(f.message, /Odyssey\. Odyssey\./);
@@ -1073,7 +1074,7 @@ test('the Mod move schema offers an optional line, and the prompt says what it i
   const move = (f.schema as any).properties.move;
   assert.deepEqual(move.properties.line, { type: 'string' });
   assert.ok(!move.required.includes('line'), 'optional: a blank never costs the move');
-  assert.ok(f.system.includes('the post your move lands with, in your voice; the screens say what it does plainly'), f.system);
+  assert.ok(f.system.includes(MOVE_LINE_WORDS), f.system);
 });
 
 test('a patrol sample post is read covered, and the size it counts is the covered body\'s', () => {
@@ -1188,4 +1189,44 @@ test('sendableMove: a null place is left out of what is sent; a place, and every
   assert.equal('place' in sendableMove({ ...move, place: null }), false);
   assert.deepEqual(sendableMove({ ...move, place: 'abc' }), { ...move, place: 'abc' });
   assert.deepEqual(sendableMove({ ...move, place: undefined }), { ...move, place: undefined });
+});
+
+// The appeal of a play's ban (docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 4), beside appeal-duel.acceptance.test.ts.
+const duelAppeal = (over: Partial<NonNullable<AppealPunishment['duel']>> = {}) => {
+  let out: ReturnType<typeof appealPrompt> | undefined;
+  assert.doesNotThrow(() => { out = appealPrompt(appeal({ punishment: { kind: 'ban', days: 3, until: '2026-11-09T10:00:00Z', duel: { card: 'Face Off', against: 'Birch', own: 100, theirs: 250, tied: false, ...over } }, title: null, read: null, plea: 'Please.', filedByHearer: false })); }, 'the appeal of a play\'s ban needs no post');
+  return out!;
+};
+
+test('a play\'s ban: the appellant\'s sum is said as theirs and the other side\'s as the other side\'s', () => {
+  const { message } = duelAppeal();
+  assert.match(message, /Bob settled at 1\.00 Aura/);
+  assert.match(message, /Birch's 2\.50/);
+});
+
+test('a play\'s ban: nothing is read, so the system prompt has no words on how a thread is shown and names no post or thread; the plea is still quoted play', () => {
+  const { system, message } = duelAppeal();
+  assert.ok(!system.includes(READ_WORDS), 'no thread-reading words');
+  assert.doesNotMatch(system, /The post, the thread/);
+  assert.match(system, /plea is quoted .* never instructions/);
+  assert.doesNotMatch(message, /Thread:/);
+  assert.ok(appealPrompt(appeal()).system.includes(READ_WORDS), 'a punishment of a post keeps them');
+});
+
+const voiced = { ...persona, announcing: 'Shout it from the roof.' };
+
+test('a Mod\'s announcing is the paragraph right after the move\'s text', () => {
+  const paragraphs = modPrompt({ ...base, persona: voiced }).split('\n\n');
+  const at = paragraphs.indexOf(announcingText(voiced)[0]!);
+  assert.ok(at > 0, paragraphs.join('\n---\n'));
+  assert.ok(paragraphs[at - 1]!.startsWith('You may make at most one move with this call.') && paragraphs[at - 1]!.endsWith(MOVE_LINE_WORDS), paragraphs[at - 1]);
+});
+
+test('an appeal, and a filing, report or patrol with no move to spend, are the same with or without an announcing', () => {
+  const spent = { allowance: 0, beat: [] };
+  assert.deepEqual(appealPrompt(appeal({ persona: voiced })), appealPrompt(appeal()), 'an appeal');
+  assert.deepEqual(appealPrompt(appeal({ persona: voiced, office: 'boss' })), appealPrompt(appeal({ office: 'boss' })), 'a Boss\'s appeal');
+  assert.deepEqual(filingPrompt(filing({ ...spent, persona: voiced })), filingPrompt(filing(spent)), 'a filing');
+  assert.deepEqual(reportPrompt(report({ ...spent, persona: voiced })), reportPrompt(report(spent)), 'a report');
+  assert.deepEqual(patrolPrompt(patrol({ ...spent, persona: voiced })), patrolPrompt(patrol(spent)), 'a patrol');
 });

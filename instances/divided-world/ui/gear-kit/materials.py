@@ -28,7 +28,7 @@ OPTS = {
     'fuzz': {'size': 0.045, 'bump': 0.35},                       # the size of a tuft
     'canvas': {'size': 0.024, 'bump': 0.3},                     # one thread of the weave
     'felt': {'size': 0.03, 'bump': 0.25},                        # the size of a fleck
-    'twill': {'size': 0.028, 'bump': 0.4},                        # one diagonal wale
+    'twill': {'size': 0.028, 'bump': 0.4, 'sheen': 0.15},         # one diagonal wale; "sheen": the pale bloom at its edges
     'leather': {'size': 0.06, 'bump': 0.5},                    # the size of a pebble of grain
     'paper': {'size': 0.03, 'bump': 0.25},                       # the size of a fiber
     'plastic-gloss': {'bump': 0.0},
@@ -228,11 +228,13 @@ class Nodes:
         self.link(b.outputs['Normal'], self.bsdf.inputs['Normal'])
 
     def ramp(self, fac, color, dark=0.45, light=1.3):
-        """The one Color Ramp: shadowed at 0, `color` at the middle, lifted at 1."""
+        """The one Color Ramp: shadowed at 0, `color` at the middle, lifted at 1. The lift stops at 1, unless `color`
+        itself passes 1: a cap there would make the light stop darker than the middle, and turn its hue."""
         n = self.new('ShaderNodeValToRGB')
         els = n.color_ramp.elements
         els.new(MID)
-        lifted = tuple(min(1.0, c * light + (light - 1) * 0.04) for c in color)
+        cap = 1.0 if max(color) <= 1 else math.inf
+        lifted = tuple(min(cap, c * light + (light - 1) * 0.04) for c in color)
         for stop, pos, rgb in zip(els, (0.0, MID, 1.0), (tuple(c * dark for c in color), color, lifted)):
             stop.position = pos
             stop.color = (*rgb, 1.0)
@@ -368,7 +370,7 @@ def twill(n, color, o):
     n.bump(height, o['bump'], o['size'] * 0.45)
     n.ramp(n.tone((height, 0.47, 0.3), (n.noise(0.02, detail=2.0), 0.5, 0.6), (n.noise(0.3), 0.5, 0.45)),
            color, dark=0.55, light=1.3)
-    n.set(Roughness=0.72, Sheen_Weight=0.15, Specular_IOR_Level=0.3)
+    n.set(Roughness=0.72, Sheen_Weight=o['sheen'], Specular_IOR_Level=0.3)
 
 
 def leather(n, color, o):

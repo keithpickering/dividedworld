@@ -1,0 +1,65 @@
+{
+ "haze": {
+  "frames": [
+   126,
+   174,
+   222
+  ],
+  "fps": 60
+ },
+ "id": "end",
+ "seed": "end",
+ "frames": 240,
+ "fps": 60,
+ "length": 4,
+ "peak": 0,
+ "wall": 68.5,
+ "stills": [
+  {
+   "n": 1,
+   "label": "0 s: the title over the haze",
+   "t": 0.017,
+   "file": ".runs/deck/stills/end-1.png"
+  },
+  {
+   "n": 2,
+   "label": "2 s: the haze has moved",
+   "t": 2,
+   "file": ".runs/deck/stills/end-2.png"
+  },
+  {
+   "n": 3,
+   "label": "4 s: the end",
+   "t": 4,
+   "file": ".runs/deck/stills/end-3.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the title and its fact strip are on the page",
+   "ok": true,
+   "t": 0.017
+  },
+  {
+   "label": "the haze's loop is ready at 0 s (frames 126)",
+   "ok": true,
+   "t": 0.017
+  },
+  {
+   "label": "the haze's loop is ready at 2 s (frames 174)",
+   "ok": true,
+   "t": 2
+  },
+  {
+   "label": "the haze's loop is ready at 4 s (frames 222)",
+   "ok": true,
+   "t": 4
+  },
+  {
+   "label": "the haze is at three different frames at 0 s, 2 s and 4 s (126, 174, 222)",
+   "ok": true,
+   "t": 4
+  }
+ ],
+ "errors": []
+}

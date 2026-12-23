@@ -13,6 +13,11 @@ test('the defaults hold every setting the engine reads, in range', () => {
   assert.deepEqual(settingsProblems(defaults), []);
 });
 
+test('the one-account door and link signals are given (in range: the test above): the Cloudflare header names the IP (one-account design, sections 3 and 5)', () => {
+  assert.deepEqual(defaults.door, { ipHeader: 'cf-connecting-ip', perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
+  assert.deepEqual(defaults.linkSignals, { votes: 10, days: 14, share: 0.5, networkDays: 30 });
+});
+
 test('the toast defaults are the alerts design\'s section 8: news of your own characters toasts, followed threads, hints and season news do not', () => {
   // A trophy given, a belt lost and a belt come back are news of the player's own characters (the cosmetics plan, Task 12), and so is a
   // post that mentions one (the mentions plan, Task 7); and so is the end of the player's own trade offer (the Trading Post plan, Task 4).
@@ -236,4 +241,19 @@ test('the Boss meets at least every third day, and its word outlasts the floor',
 
 test('Divided World trades for a week, five offers at once, eight lines and sixty copies a side', () => {
   assert.deepEqual(defaults.trading, { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 });
+});
+
+test('Divided World\'s pound asks half an orb of Aura a letter, takes letters for a day, refunds after two unruled, holds eight and rules twenty times a day', () => {
+  assert.deepEqual(defaults.pound, { letterPrice: 50, fileHours: 24, staleHours: 48, lettersMost: 8, rulingsPerDay: 20 });
+  assert.deepEqual(playtest.pound, defaults.pound);
+});
+
+// The staff loop's pull (docs/plans/2026-12-21-staff-loop-design.md, section 3): the engine holds the `chain` trigger's strength, and Divided World's seed does not write it, so the
+// setting keeps its shape across the release. An admin may still set it.
+test('Divided World sets no strengths.chain, and its settings hold with one set', () => {
+  assert.equal('chain' in instance.settings.pool.strengths, false);
+  assert.deepEqual(settingsProblems(instance.settings), []);
+  const withChain = (chain: number) => ({ ...instance.settings, pool: { ...instance.settings.pool, strengths: { ...instance.settings.pool.strengths, chain } } });
+  assert.deepEqual(settingsProblems(withChain(3)), []);
+  assert.equal(settingsProblems(withChain(0)).filter((p) => p.includes('strengths.chain')).length, 1);
 });

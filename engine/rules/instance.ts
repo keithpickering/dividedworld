@@ -15,8 +15,10 @@ import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts'
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
 import { MOVE_KINDS } from '../system/moves.ts';
 import { DUTIES } from '../system/duties.ts';
+import { ADOPTION_LINE_MOST } from '../system/adoption.ts';
 import { CONCESSION_MOST } from '../system/quiz.ts';
 import { CHATTER_WORDS_MOST } from '../system/chatter.ts';
+import { ANNOUNCING_MOST } from '../system/prompt.ts';
 import { PHASES, PHASE_CAPS, PHASE_KEYS } from '../system/phases.ts';
 import { POSTING_OFFICES, TRIGGERS as POOL_TRIGGERS } from '../system/pool.ts';
 import { PRONOUN_FORMS, STAFF_TOKENS, STOCK_LINE_KEYS, STOCK_LINE_TOKENS } from '../system/stock.ts';
@@ -185,7 +187,7 @@ const backoffHeld = (b: unknown): boolean => {
   return strayAt(o, 'pool.backoff') === undefined && typeof o.keep === 'number' && o.keep > 0 && o.keep <= 1;
 };
 function poolRule(v: unknown): string | null {
-  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.join(', ') + ') sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
+  const shape = 'an object giving weekly, priorityDays, notesRead and chatterThreadPosts (whole numbers, at least 1), threadsWeekly (a whole number, at least 0), pitchesWeekly (a whole number from 0 to 7), holdback (from 0 to 0.5), cardRarityMost (common, uncommon, rare or legendary), strengths (a whole number, at least 1, for each of ' + POOL_TRIGGERS.filter((t) => t !== 'chain').join(', ') + ', and optionally chain) sessions (perDay, a whole number from 0 to 8; minutes, least and most, whole, from 10 to 180, the least not above the most; waking, from and to, whole UTC hours from 0 to 23), turns (waitHours, a whole number from 1 to 168; perThread, from 1 to 6; perSession, from perThread to 12), charsPerDay (a whole number from 0 to 20,000,000), readMost (a whole number from 1,000 to 200,000), chatterCron (a five-field cron expression, each field inside its range) and backoff (an object of exactly keep, a number above 0 and at most 1)';
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
   const given = v as Record<string, unknown>;
   const extra = strayAt(given, 'pool');
@@ -205,7 +207,8 @@ function poolRule(v: unknown): string | null {
   const s = strengths as Record<string, unknown>;
   const stray = strayAt(s, 'pool.strengths');
   if (stray !== undefined) return `${shape}; "strengths.${stray}" is not a trigger`;
-  for (const t of POOL_TRIGGERS) if (!isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
+  // `chain` is held only where it is set; every other trigger's strength is required.
+  for (const t of POOL_TRIGGERS) if ((t !== 'chain' || s[t] !== undefined) && !isWhole(s[t], 1)) return `${shape}; "strengths.${t}" is not`;
   return null;
 }
 
@@ -339,6 +342,20 @@ function conductRule(v: unknown): string | null {
   return null;
 }
 
+/** The Pound's settings (`Settings.pound`), each a whole number in its bounds. Mirrors the `pound` branch of `settings_held`. */
+const POUND_BOUNDS = { letterPrice: [1, 10000], fileHours: [1, 720], staleHours: [1, 720], lettersMost: [2, 20], rulingsPerDay: [0, 1000] } as const;
+function poundRule(v: unknown): string | null {
+  const shape = 'an object giving letterPrice (what a letter costs, in hundredths, 1 to 10000), fileHours (how long a file takes letters, 1 to 720), staleHours (how long a closed file waits for its ruling before it refunds, 1 to 720), lettersMost (the most letters a file holds, 2 to 20) and rulingsPerDay (the most rulings in a day, 0 to 1000), each a whole number';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  const extra = strayAt(v as Record<string, unknown>, 'pound');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const [k, [least, most]] of Object.entries(POUND_BOUNDS)) {
+    const n = (v as Record<string, unknown>)[k];
+    if (!isWhole(n, least) || n > most) return `${shape}; "${k}" is not`;
+  }
+  return null;
+}
+
 /**
  * The cosmetics' settings (`Settings.cosmetics`): exactly the fields of CosmeticsSettings, each held as its own words say. Every
  * weight is a positive whole number, and only an event's `none` may be 0.
@@ -395,6 +412,38 @@ function jobGraceRule(v: unknown): string | null {
   return null;
 }
 
+/** The fields of the `door` setting (the one-account plan, Task 3): the Door's header, its count of asks from one IP and of asks for one address from one IP, an hour, its minimum seconds and whether throwaway addresses are refused. */
+const DOOR_FIELDS = ['ipHeader', 'perIp', 'perAddress', 'minSeconds', 'throwaway'] as const;
+/** The fields of the `linkSignals` setting: the votes a link needs, its days, its share of the votes and its network's days. */
+const LINK_SIGNAL_FIELDS = ['votes', 'days', 'share', 'networkDays'] as const;
+/** The header a proxy sets the caller's address in: lowercase letters, digits and hyphens, 1 to 64 characters. */
+const IP_HEADER = /^[a-z0-9-]{1,64}$/;
+
+/** The `door` setting: every field held as its words say, and nothing else in the object. */
+function doorRule(v: unknown): string | null {
+  const shape = 'an object giving ipHeader (null, or a header name of 1 to 64 lowercase letters, digits and hyphens), perIp and perAddress (whole numbers from 1 to 1000), minSeconds (a whole number from 0 to 60) and throwaway (true or false)';
+  if (!isPlain(v)) return shape;
+  const extra = strayAt(v, 'door');
+  if (extra !== undefined) return `${shape}; "${extra}" is not a door field`;
+  if (!(v.ipHeader === null || (typeof v.ipHeader === 'string' && IP_HEADER.test(v.ipHeader)))) return `${shape}; "ipHeader" is not`;
+  if (!inRange(v.perIp, 1, 1000) || !inRange(v.perAddress, 1, 1000)) return `${shape}; "perIp" or "perAddress" is not`;
+  if (!inRange(v.minSeconds, 0, 60)) return `${shape}; "minSeconds" is not`;
+  if (typeof v.throwaway !== 'boolean') return `${shape}; "throwaway" is not`;
+  return null;
+}
+
+/** The `linkSignals` setting: every field held as its words say, and nothing else in the object. */
+function linkSignalsRule(v: unknown): string | null {
+  const shape = 'an object giving votes (a whole number from 1 to 10000), days and networkDays (whole numbers from 1 to 365) and share (a number above 0 and at most 1)';
+  if (!isPlain(v)) return shape;
+  const extra = strayAt(v, 'linkSignals');
+  if (extra !== undefined) return `${shape}; "${extra}" is not a linkSignals field`;
+  if (!inRange(v.votes, 1, 10000)) return `${shape}; "votes" is not`;
+  if (!inRange(v.days, 1, 365) || !inRange(v.networkDays, 1, 365)) return `${shape}; "days" or "networkDays" is not`;
+  if (!(typeof v.share === 'number' && v.share > 0 && v.share <= 1)) return `${shape}; "share" is not`;
+  return null;
+}
+
 /**
  * The fields each strict setting knows, by dotted path from the settings: the one table the rules below read their known fields from
  * and `dropUnknownFields` drops against, so the rule that refuses a field and the drop that removes it cannot disagree
@@ -422,6 +471,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   staffRequests: STAFF_REQUESTS_KEYS,
   conduct: CONDUCT_KEYS,
   trading: Object.keys(TRADING_BOUNDS),
+  pound: Object.keys(POUND_BOUNDS),
   cosmetics: ['gear', 'trophies', 'events'],
   'cosmetics.gear': ['wornMost', 'reach'],
   'cosmetics.trophies': ['shownMost'],
@@ -431,6 +481,8 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   'cosmetics.events.cardRarity': RARITIES,
   'cosmetics.events.eventRarity': RARITIES,
   jobGraceMinutes: JOBS.map((j) => j.name),
+  door: [...DOOR_FIELDS],
+  linkSignals: [...LINK_SIGNAL_FIELDS],
   reachRarity: BEYOND_POST,
   reachLasts: BEYOND_POST,
 };
@@ -458,6 +510,8 @@ const strayAt = (o: Record<string, unknown>, path: string): string | undefined =
 
 /** Every setting the engine reads, each with what it must be. */
 const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | null } = {
+  door: doorRule,
+  linkSignals: linkSignalsRule,
   walletCap: (v) => (isWhole(v, 1) ? null : 'a whole number of hundredths, at least 1'),
   vote: (v) => (isWhole(v, 1) ? null : 'a whole number of hundredths, at least 1'),
   debateDays: whole(1, 'days', 365),
@@ -573,6 +627,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   recap: recapRule,
   cosmetics: cosmeticsRule,
   trading: tradingRule,
+  pound: poundRule,
 };
 
 /**
@@ -591,7 +646,11 @@ export function settingsProblems(settings: Settings): string[] {
   if (typeof settings !== 'object' || settings === null) return ['the settings are missing'];
   const out: string[] = [];
   for (const [key, rule] of Object.entries(SETTINGS) as [keyof Settings, (v: unknown) => string | null][]) {
-    if (!(key in settings) || settings[key] === undefined) { out.push(`setting "${key}" is missing`); continue; }
+    if (!(key in settings) || settings[key] === undefined) {
+      // The optional settings (OPTIONAL_SETTINGS) may be left out: the readers give their defaults.
+      if (!OPTIONAL_SETTINGS.includes(key as string)) out.push(`setting "${key}" is missing`);
+      continue;
+    }
     const why = rule(settings[key]);
     if (why) out.push(`setting "${key}" is ${JSON.stringify(settings[key])}; it must be ${why}`);
   }
@@ -613,6 +672,25 @@ export function settingsProblems(settings: Settings): string[] {
   // No sentence relates the window to the floor: SQL's settings_held checks each row alone, and writeTokensMost computes the most from the pair, never
   // below 1, so no pair of valid rows stops the instance (design section 4; the owner's answer on #582).
   return out;
+}
+
+/** The settings an instance may leave out: their readers give the default, and a missing one is no problem. */
+export const OPTIONAL_SETTINGS: readonly string[] = Object.freeze(['door', 'linkSignals']);
+
+/** Every setting's key, the optional ones included: the one list the checks and settings_held's tests read. */
+export const SETTING_KEYS: readonly string[] = Object.freeze(Object.keys(SETTINGS));
+
+/** The door's numbers where an instance gives none (the one-account plan, Task 3). */
+export const DEFAULT_DOOR: Required<NonNullable<Settings['door']>> = Object.freeze({ ipHeader: null, perIp: 10, perAddress: 3, minSeconds: 2, throwaway: true });
+/** The link signals' numbers where an instance gives none. */
+export const DEFAULT_LINK_SIGNALS: Required<NonNullable<Settings['linkSignals']>> = Object.freeze({ votes: 10, days: 14, share: 0.5, networkDays: 30 });
+/** The door's numbers: the setting where it is given, the default where it is not. */
+export function doorOf(settings: Settings): NonNullable<Settings['door']> {
+  return settings.door ?? DEFAULT_DOOR;
+}
+/** The link signals' numbers: the setting where it is given, the default where it is not. */
+export function linkSignalsOf(settings: Settings): NonNullable<Settings['linkSignals']> {
+  return settings.linkSignals ?? DEFAULT_LINK_SIGNALS;
 }
 
 function duplicates<T>(items: readonly T[], key: (t: T) => string): string[] {
@@ -671,6 +749,8 @@ function packProblems(instance: Instance): string[] {
   const machine = Array.isArray(instance.machine) ? instance.machine : (out.push('the instance has no machine list'), []);
   for (const k of duplicates(packs, (p) => p.key)) out.push(`pack key "${k}" is used twice`);
   for (const pack of packs) {
+    const name: unknown = pack.name;
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || [...name].length > 60)) out.push(`pack "${pack.key}" has a name that is not 1 to 60 characters of text that is not blank`);
     const hasPulls = 'pulls' in pack && pack.pulls !== undefined;
     const hasContents = 'contents' in pack && pack.contents !== undefined;
     if (hasPulls && hasContents) { out.push(`pack "${pack.key}" has both pulls and contents; a pack is one or the other`); continue; }
@@ -734,9 +814,12 @@ function cosmeticsProblems(instance: Instance): string[] {
   const catalog = instance.trophies;
   const lines: readonly EventLine[] = Array.isArray(instance.events?.lines) ? instance.events.lines : (out.push('the instance has no event lines list'), []);
   for (const k of duplicates(gear, (g) => g.key)) out.push(`gear key "${k}" is used twice`);
+  // What gear_kinds holds (supabase/migrations/0205_gear.sql): a key of lower-case words.
   for (const g of gear) {
+    if (typeof g.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(g.key)) out.push(`gear key "${String(g.key)}" is not lower-case words (letters, digits and hyphens, beginning with a letter)`);
     if (instance.cards.some((c) => c.key === g.key)) out.push(`gear key "${g.key}" is also a card's key; the log's lines name both`);
     if (!RARITIES.includes(g.rarity)) out.push(`gear "${g.key}" has the rarity ${JSON.stringify(g.rarity)}; a rarity is ${RARITIES.slice(0, -1).join(', ')} or ${RARITIES.at(-1)}`);
+    if (g.pair !== undefined && g.pair !== true) out.push(`gear "${g.key}" has the pair setting ${JSON.stringify(g.pair)}; it is true or left out`);
   }
   if (typeof catalog !== 'object' || catalog === null || !Array.isArray(catalog.kinds)) out.push('the instance has no trophy catalog');
   else {
@@ -850,7 +933,7 @@ export function instanceProblems(instance: Instance): string[] {
     if (typeof p.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(p.key)) out.push(`pip style key "${p.key}" is not lowercase words joined by hyphens`);
     for (const part of ['name', 'full', 'empty'] as const) if (typeof p[part] !== 'string' || p[part].trim() === '') out.push(`pip style "${p.key}" has no ${part}`);
   }
-  out.push(...copyProblems(instance.copy));
+  out.push(...copyProblems(instance.copy, instance.cards.some((c) => c.duel !== undefined)));
   const settingsSay = settingsProblems(instance.settings);
   out.push(...settingsSay);
   // Every economy number a class or card reads is one the settings hold.
@@ -1556,9 +1639,10 @@ function arcProblems(who: string, p: Persona, authoredMostParts: number | null, 
 /**
  * The copy's season titles (0439, 0440; the meetings title is optional) and the Banlist's pair (the outcome posts design, section 8; optional, but both or neither): each title has its words and names
  * its season, and fills no other token, since copy_of fills `{season}` alone. The ban entry's code line has its words, fills only the four tokens the ban gives it, and links the post it answers
- * (`{post}` once, inside a `[url=…]`).
+ * (`{post}` once, inside a `[url=…]`). So do a duel's two lines, with their own tokens, which an instance
+ * with a Banlist and a card with a `duel` (`duels`) must give.
  */
-function copyProblems(copy: Instance['copy']): string[] {
+function copyProblems(copy: Instance['copy'], duels: boolean): string[] {
   const out: string[] = [];
   const at = copy as unknown as Partial<Record<string, unknown>> | undefined;
   const absent = (v: unknown): boolean => v === undefined || v === null;
@@ -1571,15 +1655,21 @@ function copyProblems(copy: Instance['copy']): string[] {
     if (!title.includes('{season}')) out.push(`the copy for ${key} does not say which season ({season})`);
     for (const [, token] of title.matchAll(/\{([^{}]*)\}/g)) if (token !== 'season') out.push(`the copy for ${key} uses {${token}}, which that title is never given (it may use {season})`);
   }
-  const entry = at?.['banlistEntry'];
-  if (!absent(entry)) {
-    if (typeof entry !== 'string' || entry.trim() === '') out.push('the instance has no copy for banlistEntry');
-    else {
-      for (const [, token] of entry.matchAll(/\{([^{}]*)\}/g)) if (!['character', 'days', 'rule', 'post'].includes(token!)) out.push(`the copy for banlistEntry uses {${token}}, which that entry is never given (it may use {character}, {days}, {rule} and {post})`);
-      const linked = [...entry.matchAll(/\[url=([^\]]*)\]/gi)].filter((m) => m[1]!.includes('{post}')).length;
-      if ((entry.match(/\{post\}/g) ?? []).length !== 1 || linked !== 1) out.push('the copy for banlistEntry does not link the post ({post} once, inside a [url=…])');
-    }
-  }
+  // The Banlist's code lines: a ban from the bar's, and a duel's two. One that is present is held to its words, the tokens its ban gives it and one linked post.
+  const line = (key: string, tokens: readonly string[]): void => {
+    const entry = at?.[key];
+    if (absent(entry)) return;
+    if (typeof entry !== 'string' || entry.trim() === '') { out.push(`the instance has no copy for ${key}`); return; }
+    const named = tokens.map((t) => `{${t}}`);
+    for (const [, token] of entry.matchAll(/\{([^{}]*)\}/g)) if (!tokens.includes(token!)) out.push(`the copy for ${key} uses {${token}}, which that entry is never given (it may use ${named.slice(0, -1).join(', ')} and ${named.at(-1)})`);
+    const linked = [...entry.matchAll(/\[url=([^\]]*)\]/gi)].filter((m) => m[1]!.includes('{post}')).length;
+    if ((entry.match(/\{post\}/g) ?? []).length !== 1 || linked !== 1) out.push(`the copy for ${key} does not link the post ({post} once, inside a [url=…])`);
+  };
+  line('banlistEntry', ['character', 'days', 'rule', 'post']);
+  const duelLines = ['banlistDuelLost', 'banlistDuelTied'] as const;
+  for (const key of duelLines) line(key, ['character', 'days', 'card', 'against', 'amount', 'againstAmount', 'post']);
+  // Both are needed where a duel can ban into a Banlist.
+  if (duels && !absent(at?.['banlistEntry'])) for (const key of duelLines) if (absent(at?.[key])) out.push(`the instance has no copy for ${key}`);
   return out;
 }
 
@@ -1667,6 +1757,31 @@ function checkStockLines(set: StockLines | undefined, who: string | null): strin
   return out;
 }
 
+/** An agency's key: lower-case words joined by hyphens. */
+const AGENCY_KEY = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/** Problems with `system.agency`, which may be left out: a staff character outside the roster, with a key no one else has, a name and tagline as a persona of the developer's shape, and a prompt. */
+function agencyProblems(agency: SystemContent['agency'], rosterKeys: ReadonlySet<string>): string[] {
+  if (agency === undefined) return [];
+  if (!isPlain(agency)) return ['system.agency is not an object of key, name, tagline and selfPrompt'];
+  const out = personaShapeProblems(agency, 'the agency');
+  const key: unknown = agency.key;
+  if (typeof key !== 'string' || !AGENCY_KEY.test(key)) out.push('the agency\'s key is not lower-case words joined by hyphens');
+  else if (rosterKeys.has(key) || key === DEVELOPER_STAFF_KEY || key === ANONYMOUS_STAFF_KEY) out.push(`the agency's key "${key}" is taken: it is a roster key or one the engine reserves`);
+  if (typeof agency.selfPrompt !== 'string' || agency.selfPrompt.trim() === '') out.push('the agency has no selfPrompt');
+  return out;
+}
+
+/** Problems with `system.adoptionLines`, which may be left out: where given, both lines, each on one line of 1 to ADOPTION_LINE_MOST characters. */
+function adoptionLineProblems(lines: SystemContent['adoptionLines']): string[] {
+  if (lines === undefined) return [];
+  if (!isPlain(lines)) return ['system.adoptionLines is not an object of a placed line and a nobody line'];
+  return (['placed', 'nobody'] as const).filter((which) => {
+    const line: unknown = lines[which];
+    return typeof line !== 'string' || line.trim() === '' || line.length > ADOPTION_LINE_MOST || /[\n\v\f\r\u0085\u2028\u2029]/.test(line);
+  }).map((which) => `system.adoptionLines.${which} is not one line of 1 to ${ADOPTION_LINE_MOST} characters`);
+}
+
 function systemProblems(instance: Instance): string[] {
   const sys: SystemContent | undefined = instance.system;
   if (typeof sys !== 'object' || sys === null) return ['the instance has no system content (system)'];
@@ -1707,6 +1822,7 @@ function systemProblems(instance: Instance): string[] {
       const mostOk = isWhole(l['most'], 100) && l['most'] <= CHATTER_WORDS_MOST;
       if (!usualOk || !mostOk) out.push(`${who} has a length that fails: it is { usual, most }, \`usual\` one line of at most 80 characters and \`most\` a whole number from 100 to ${CHATTER_WORDS_MOST}`);
     }
+    if (p.announcing !== undefined && (!text(p.announcing) || p.announcing.length > ANNOUNCING_MOST)) out.push(`${who} has an announcing that fails: it is text that is not blank, at most ${ANNOUNCING_MOST} characters`);
     if (p.habits !== undefined) { const why = habitsProblem(p.habits); if (why) out.push(`${who} has habits that fail: ${why}`); }
     if (p.pronouns !== undefined) for (const why of pronounProblems(p.pronouns)) out.push(`${who} has pronouns that fail: ${why}`);
     const authoredMost = instance.settings?.bundleAuthoredMostParts;
@@ -1778,9 +1894,14 @@ function systemProblems(instance: Instance): string[] {
   for (const d of DUTIES) {
     const who = duties[d];
     if (typeof who !== 'string' || who === '') out.push(`duty "${d}" is assigned to no one`);
+    else if (d === 'adoption') {
+      if (who !== 'boss' && who !== 'agency') out.push(`duty "${d}" is assigned to "${who}"; only "boss" or "agency" does it`);
+      else if (who === 'agency' && sys.agency === undefined) out.push(`duty "${d}" is assigned to "agency", and the instance has no agency (system.agency)`);
+    } else if (who === 'agency') out.push(`duty "${d}" is assigned to "agency", which does only the ruling on letters`);
     else if (who !== 'boss' && who !== 'beat' && who !== 'filer' && !rosterKeys.has(who)) out.push(`duty "${d}" is assigned to "${who}", who is not "boss", "beat", "filer" or a staff member in the roster`);
   }
   for (const key of Object.keys(duties)) if (!(DUTIES as readonly string[]).includes(key)) out.push(`the duties name "${key}", which is not a duty`);
+  out.push(...agencyProblems(sys.agency, rosterKeys), ...adoptionLineProblems(sys.adoptionLines));
   out.push(...checkStockLines(sys.stockLines, null));
   for (const p of roster) {
     // One plain problem for a persona with no set at all, where checkStockLines would list every key as missing (or fail on a non-object).

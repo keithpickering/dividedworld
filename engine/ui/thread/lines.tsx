@@ -6,6 +6,7 @@ import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BbCode, type QuoteOf } from '../bbcode/render.tsx';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { useKayfa } from '../context.tsx';
+import { withArticle } from '../copy-words.ts';
 import type { Act, Id, Tail } from '../data/api.ts';
 import { VersionEffects } from '../cards/Effects.tsx';
 import { createPlays, livePlays, type Plays } from '../cards/plays.ts';
@@ -200,7 +201,7 @@ export function UnmaskLine({ act, name }: { readonly act: Act; readonly name: st
 export function announceWords(what: string, was: string, to: string, className: (key: string) => string, ahead = false): string {
   if (what === 'debut') {
     const named = to === '' ? '' : className(to);
-    return named === '' ? 'debuts.' : `debuts as ${/^[aeiou]/iu.test(named) ? 'an' : 'a'} ${named}.`;
+    return named === '' ? 'debuts.' : `debuts as ${withArticle(named)}.`;
   }
   const turned = was !== '' && to !== '' ? `has Turned from ${className(was)} to ${className(to)}.`
     : was !== '' ? `has Turned, leaving ${className(was)}.`

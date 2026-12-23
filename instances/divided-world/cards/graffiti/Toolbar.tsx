@@ -2,7 +2,7 @@
  * Graffiti's toolbar (docs/plans/2026-11-11-graffiti-design.md, sections 8, 9 and 11; plan Task 10): the glass's dock with its cyan seam, in
  * the owner's style D of the mockup (docs/research/2026-11-11-graffiti/01-tool-styles.html) with the design's changes. From the top: the meter
  * (the can's name, and the wall with this drawing, as a figure and over a thin skewed bar), two tabs, **Spray** (fourteen drawn cans, three
- * caps, Undo) and **Stencils** (six stencils, the cans, and nine spots), then Cancel and Tag it, with the reason Tag it
+ * caps, Undo) and **Stencils** (the stencils, the cans, and nine spots), then Cancel and Tag it, with the reason Tag it
  * waits under it in plain words.
  *
  * It keeps nothing: DrawMode (Compose.tsx) holds the drawing and the choices and gives them here, so this is the view and every control
@@ -13,7 +13,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { CANS, CAPS, type Can, type Cap } from '../graffiti.ts';
-import { CAN_SHEET, CAN_UPRIGHT } from './can-sheet.ts';
+import { CAN_SHEET, CAN_UPRIGHT, canPosition } from './can-sheet.ts';
 import { overWords, percent, type Meter } from './draft.ts';
 import { STENCILS, STENCIL_KEYS, type StencilKey } from './stencils.ts';
 import { CAN_NAMES, CAP_NAMES, SPOT_NAMES, STENCIL_NAMES } from './words.ts';
@@ -57,8 +57,7 @@ export interface ToolbarProps {
 
 /** A can, the sheet's upright cell in the color it holds. Decoration: the control it is on names it. */
 export function CanArt({ color, className }: { readonly color: string; readonly className?: string }) {
-  const share = (n: number) => `${(n / (CAN_SHEET.n - 1)) * 100}%`;
-  const style = { '--kb-can-color': color, '--kb-can-pos': `${share(CAN_UPRIGHT.col)} ${share(CAN_UPRIGHT.row)}` } as CSSProperties;
+  const style = { '--kb-can-color': color, '--kb-can-pos': canPosition(CAN_UPRIGHT.row * CAN_SHEET.n + CAN_UPRIGHT.col) } as CSSProperties;
   return <span className={className ? `kb-graffiti-canart ${className}` : 'kb-graffiti-canart'} style={style} aria-hidden="true" />;
 }
 

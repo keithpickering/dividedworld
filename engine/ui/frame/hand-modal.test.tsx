@@ -867,9 +867,9 @@ describe('the hand on the Phone board', () => {
   test('the sheet\'s rule: its foot is the shoulder line, cut along the tab and padded by the tab and the glass\'s medium space', () => {
     const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
     const rule = css.match(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-hand-drawer\.kb-glass-pane \{[^}]*\}/u)?.[0] ?? '';
-    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-measured, 124px\) - var\(--tab-h\)\)/u);
+    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-bar-measured, 124px\) - var\(--tab-h\)\)/u);
     /* The top stays at 47: the foot's padding (the tab and the medium space) is taken off the room above the tab's top. */
-    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
+    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-bar-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
     expect(rule.replace(/\s+/gu, ' ')).toContain(
       'clip-path: polygon( 0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100% );',
     );
@@ -932,6 +932,39 @@ describe('the hand\'s chips and the HUD\'s focus', () => {
     await userEvent.keyboard('{Escape}');
     expect(keys()).toEqual(['stick-around']);
     expect(card(STICK)).toHaveFocus();
+  });
+
+  test('on the Main layout a letter typed on the drawer itself opens the search, Escape closes the box and leaves the hand open, and a second closes the hand', async () => {
+    setup();
+    const hand = await handButton();
+    await userEvent.click(hand);
+    const dialog = screen.getByRole('dialog', { name: 'Your hand' });
+    act(() => dialog.focus());
+    await userEvent.keyboard('w');
+    const box = () => within(dialog).queryByRole('searchbox', { name: 'Find a card in your hand' });
+    expect(box()).toHaveFocus();
+    await userEvent.keyboard('hoops');
+    expect(box()).toHaveValue('whoops');
+    await userEvent.keyboard('{Escape}');
+    expect(box()).toBeNull();
+    expect(hand).toHaveAttribute('aria-expanded', 'true');
+    expect(document.activeElement).toBe(dialog.querySelector('li.kb-hand-card > button'));
+    await userEvent.keyboard('{Escape}');
+    expect(hand).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('on the Main layout a hand closed with text typed opens on every card, with the focus on the first', async () => {
+    setup();
+    const hand = await handButton();
+    await userEvent.click(hand);
+    const cards = () => document.querySelectorAll('li.kb-hand-card');
+    await userEvent.keyboard('whoops');
+    expect(cards()).toHaveLength(1);
+    await userEvent.click(hand);
+    await userEvent.click(hand);
+    expect(screen.queryByRole('searchbox', { name: 'Find a card in your hand' })).toBeNull();
+    expect(cards()).toHaveLength(2);
+    expect(document.activeElement).toBe(document.querySelector('li.kb-hand-card > button'));
   });
 
   test('on the Main layout Shift+Tab from a chip goes to the chip before it', async () => {
