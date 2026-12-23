@@ -84,7 +84,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
-import { areaOfRow, bodyBox, bodyOf, liftedOver, ROW_LAYERS, rowOf, wordsBoxOf, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { areaOfRow, bodyBox, bodyOf, liftedOver, ROW_LAYERS, rowOf, unturned, wordsBoxOf, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { endsWords, spanMs } from '../../../../engine/ui/cards/marks.ts';
 import { TIMER_MOST, useAt } from '../../../../engine/ui/cards/plays.ts';
 import { makeTileLayer, type TileDraw, type TileLayer } from '../../../../engine/ui/cards/tiles.ts';
@@ -420,6 +420,10 @@ function rowWordsOf(grid: HTMLElement): HTMLElement | null {
  * the words of the lines that end in it, in the order they end.
  */
 function rowLines(host: HTMLElement, grid: HTMLElement): { top: number; bottom: number; text: string }[] {
+  return unturned(host, () => rowLinesDrawn(host, grid));
+}
+
+function rowLinesDrawn(host: HTMLElement, grid: HTMLElement): { top: number; bottom: number; text: string }[] {
   const base = host.getBoundingClientRect().top;
   const found: { bottom: number; text: string }[] = [];
   for (const child of grid.children) {
@@ -723,8 +727,8 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     if (!words && !grid) return;
     /* In a row the pointer is read on the row (the layer takes none), which the box is: the post's grid. */
     setAreaEl(found ?? grid ?? host);
-    const w = words?.getBoundingClientRect(), h = host.getBoundingClientRect();
-    /* The words' corner from the box's corner: both from the page's. */
+    /* The words' corner from the box's corner: both from the page's, with the row laid flat as `bodyBox` reads it (a fold may be swinging it open). */
+    const [w, h] = unturned(host, () => [words?.getBoundingClientRect(), host.getBoundingClientRect()] as const);
     const wx = w ? w.left - (h.left + b.left) : 0, wy = w ? w.top - (h.top + b.top) : 0, ww = w?.width ?? 0, wh = w?.height ?? 0;
     setFrame((f) => (f.w === b.w && f.h === b.h && f.top === b.top && f.left === b.left && f.wx === wx && f.wy === wy && f.ww === ww && f.wh === wh
       ? f : { w: b.w, h: b.h, top: b.top, left: b.left, wx, wy, ww, wh }));

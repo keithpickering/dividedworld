@@ -52,8 +52,12 @@ export function liftedOver(target: unknown, body: Element | null): boolean {
   return !!lift && (body === null || body.contains(lift));
 }
 
-/** The box to paint, from `host`'s top-left: the body's padding box when there is a body, else the host's own box. */
+/** The box to paint, from `host`'s top-left: the body's padding box when there is a body, else the host's own box. It is where a layer in the row is placed, so it is the row's own box whatever turn a fold has it at (`unturned`). */
 export function bodyBox(host: HTMLElement, body: HTMLElement | null): BodyBox {
+  return unturned(host, () => boxAsDrawn(host, body));
+}
+
+function boxAsDrawn(host: HTMLElement, body: HTMLElement | null): BodyBox {
   const h = host.getBoundingClientRect();
   if (!body) return { left: 0, top: 0, w: h.width, h: h.height };
   const b = body.getBoundingClientRect();

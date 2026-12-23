@@ -12,8 +12,8 @@ import { __inspect, forgetVoice, QUIET_MS, quiet, register, type PlaceSpec, type
 
 type Rect = { top: number; bottom: number; left: number; right: number };
 const rect = (top: number, bottom = top + 20): Rect => ({ top, bottom, left: 10, right: 90 });
-interface FakeEl { rects: Rect[]; getClientRects(): Rect[] }
-const el = (...rects: Rect[]): FakeEl => ({ rects, getClientRects() { return this.rects; } });
+interface FakeEl { rects: Rect[]; getClientRects(): Rect[]; closest(): unknown }
+const el = (...rects: Rect[]): FakeEl => ({ rects, getClientRects() { return this.rects; }, closest: () => null });
 const close = (actual: number | undefined, expected: number, what = ''): void => assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-9, `${what} ${actual} is not ${expected}`);
 
 class FakeObserver {
@@ -450,12 +450,12 @@ test('two posts share the one voice: one going leaves it, and the last one stops
 test('a busy page: 1,200 places cost one observer and three listeners, no frame while still, and a frame measures only the places near', () => {
   const offs: (() => void)[] = [];
   let nearMeasured = 0;
-  const els: { getClientRects(): Rect[] }[] = [];
+  const els: { getClientRects(): Rect[]; closest(): null }[] = [];
   for (let post = 0; post < 40; post++) for (let i = 0; i < 30; i++) {
     const n = post * 30 + i;
     const isNear = n < 6;
     /* A far place's box is never asked for: measuring one is a failure. */
-    const e = { getClientRects(): Rect[] { if (!isNear) throw new Error(`place ${n} is far and was measured`); nearMeasured++; return [rect(600 + n * 30)]; } };
+    const e = { closest: () => null, getClientRects(): Rect[] { if (!isNear) throw new Error(`place ${n} is far and was measured`); nearMeasured++; return [rect(600 + n * 30)]; } };
     els.push(e);
     offs.push(register({ els: () => [e] as unknown as Element[], kind: 'laugh', screen: SCREEN, voice: () => ({ setGain() {}, stop() {} }), near() {} }));
     registered.push(offs.at(-1)!);
@@ -484,7 +484,7 @@ test('a busy page: 1,200 places cost one observer and three listeners, no frame 
 
 test('a place nowhere near the viewport is never measured', () => {
   let measured = 0;
-  const e = { getClientRects() { measured++; return [rect(5000)]; } };
+  const e = { closest: () => null, getClientRects() { measured++; return [rect(5000)]; } };
   registered.push(register({ els: () => [e as unknown as Element], kind: 'boo', screen: SCREEN, voice: () => ({ setGain() {}, stop() {} }), near() {} }));
   step(1000); emit('scroll'); step(1100);
   assert.equal(measured, 0);
@@ -613,4 +613,13 @@ test('a place let go while covered is gone: covering it again, either way, does 
   assert.doesNotThrow(() => { off.cover(false); off.cover(true); });
   assert.equal(frames.length, 0, 'nothing is owed to a place that is gone');
   assert.deepEqual(log.told, []);
+});
+
+test('a place in a row a fold is swinging open is told how near it is with the row laid flat, since nothing asks again when the swing ends (#2438)', () => {
+  const row = { style: { transform: 'rotateX(-48deg)' }, parentElement: null };
+  const a = made();
+  place(a, 'boo', { rects: [], getClientRects: () => [row.style.transform === 'none' ? rect(LINE + 96, LINE + 116) : rect(320, 340)], closest: () => row });
+  step(1000);
+  assert.equal(a.told.length, 1); close(a.told[0], 0.5, 'half the reach, where the place is once the row is flat');
+  assert.equal(row.style.transform, 'rotateX(-48deg)');
 });
