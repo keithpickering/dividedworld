@@ -187,7 +187,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
   const { read: readArrivals, shown: sprayShown } = spray;
   /* The can's slot, while something goes on: held in front of the wall, over its area's border where the nozzle is at its edge. */
   const canSlot = useBand(frameRef, 'air', wallPlay && spray.going !== null ? { play: wallPlay.id, at: wallPlay.playedAt, piece: 'can' } : null);
-  /** The wall as this screen holds it, built again when its Acts, its box, the text size, where its groups are attached or the saved presses change, and not as presses are made. */
+  /** The wall as this screen holds it, built again when its Acts, its box, the text size, where its groups are attached or the saved presses change, and not as presses are made; and on each frame of a drawing going on, which replays the presses. */
   const built = useRef<{ acts: readonly SurfaceAct[]; w: number; h: number; em: number; rev: number; chunkRev: number; sprayRev: number; wall: Wall } | null>(null);
   const wall = useCallback((): Wall => {
     readArrivals();

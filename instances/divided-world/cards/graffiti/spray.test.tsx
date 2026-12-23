@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { takesOf, GRID } from '../../../../engine/rules/surface.ts';
 import { CANS, CAPS, CAPS_EM, COATS, SPONGE, SPONGE_EM, graffiti } from '../graffiti.ts';
-import { RASTER, RASTER_AREA, Wall, hitAt, paintWall, wallDensity, type GroupSrc, type Press, type WallAct, type Walker } from './spray.ts';
+import { RASTER, RASTER_AREA, Wall, hitAt, paintWall, wallDensity, type GroupSrc, type Press, type WallAct, type Walker, type Chunk } from './spray.ts';
 import { dripsOf } from './drips.ts';
 import { MAX_CANVAS_PX } from '../whoops/paint.ts';
 import { ROW_PX } from '../whoops/scrub.ts';
@@ -1238,5 +1238,42 @@ describe('a field grows as its drawing goes on', () => {
     const asked = measured.mock.calls.length;
     Wall.of(ACTS, on, [], before, shares(1, 0.6));
     expect(measured.mock.calls.length).toBe(asked);
+  });
+});
+
+/* A press is kept in the group's units, and replayed from them: the live disc stands on that very point, so the field it pressed is the one the next build would lay, and is kept. */
+describe('a field pressed on this screen, on the next build', () => {
+  const A = draw('a', group(SPAN, { at: [0.5, 0.3] }, 'fat'));
+  const B = draw('b', group(SPAN, { at: [0.5, 0.8] }, 'fat'));
+  const OLD = legacy('c', { can: 'purple', cap: 'fat', aspect: 1.5, points: [[0.1, 0.55], [0.9, 0.55]] });
+  const shown = (share: number) => new Map([['b', share]]);
+  const scrub = (wall: Wall, y: number) => pass(wall, y, 213.3, 388.9).map((p) => [p.u, p.v] as const);
+  const kept = (next: Wall, pressed: Wall['groups'][number], acts: readonly WallAct[], chunks: readonly Chunk[], share: number) => {
+    const at = next.groups.find((f) => f.draw === pressed.draw && f.group === pressed.group);
+    expect(at, 'the same field').toBe(pressed);
+    const replay = Wall.of(acts, layout(), chunks, null, shown(share)).groups.find((f) => f.draw === pressed.draw)!;
+    for (const k of ['core', 'halo', 'dot'] as const) expect(at![k].join() === replay[k].join(), k).toBe(true);
+  };
+
+  test.each([['a group', A, 'a', 121.3], ['a legacy group', OLD, 'c', 219.7]] as const)('%s is not laid again while another drawing goes on, its chunk still growing', (_name, act, id, y) => {
+    const acts = [act, B], on = layout();
+    const first = Wall.of(acts, on, [], null, shown(0.3));
+    const field = first.groups.find((f) => f.draw === id)!;
+    const presses = scrub(first, y);
+    expect(presses.length).toBeGreaterThan(5);
+    const chunks = [{ draw: id, group: 0, presses }];
+    const second = Wall.of(acts, on, chunks, first, shown(0.5));
+    kept(second, field, acts, chunks, 0.5);
+    presses.push(...scrub(second, y + 2.7));
+    kept(Wall.of(acts, on, chunks, second, shown(0.7)), field, acts, chunks, 0.7);
+  });
+
+  test('nor with a saved wash on it and chunks after', () => {
+    const saved = scrub(Wall.of([A, B], layout()), 121.3);
+    const acts = [A, B, { kind: 'wash', payload: { cuts: [{ draw: 'a', group: 0, presses: saved }] } } as WallAct], on = layout();
+    const first = Wall.of(acts, on, [], null, shown(0.3));
+    const field = first.groups[0]!;
+    const chunks = [{ draw: 'a', group: 0, presses: scrub(first, 124.1) }];
+    kept(Wall.of(acts, on, chunks, first, shown(0.5)), field, acts, chunks, 0.5);
   });
 });

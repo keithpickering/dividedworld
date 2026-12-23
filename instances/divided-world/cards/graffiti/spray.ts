@@ -35,8 +35,8 @@
  * **Composited as the bench does:** the mist of every group, then the cores in wall order. Thinned paint (any cell a press touched) is drawn at
  * `CORE_ALPHA * min(1, 0.35 + 0.65 * (coats - 1.2) / 10)`, coats in tenths.
  *
- * **Cached.** A field keeps a bitmap of its halo pass and of its core pass, drawn again only after a press or a cut changed the field (`Field.rasters` counts the
- * draws), and then only the cells the press changed and those around them (a cut: all), so a frame of a scrub or a Hold costs the cells it pressed and the compositing of the rest. A wall built over the one before it (`Wall.of`'s last
+ * **Cached.** A field keeps a bitmap of its halo pass and of its core pass, drawn again only after a press, a cut or a growth changed the field (`Field.rasters` counts the
+ * draws), and then only the cells that changed and those around them (a cut: all), so a frame of a scrub or a Hold costs the cells it pressed and the compositing of the rest. A wall built over the one before it (`Wall.of`'s last
  * argument) keeps each field whose inputs, placement and washes are the same, bitmaps and all.
  *
  * **Sprayed on** (docs/plans/2026-12-23-graffiti-spray-on-plan.md, Task 1). `shown` gives the share of a draw's path that is on. A group part way on is the whole group's field (its grid, its
@@ -363,7 +363,7 @@ export class Field {
     this.edge = new Uint8Array(n * this.rs * this.rs);
     this.depthMax = Math.max(0.5, ...strokes.map((s) => s.r));
     this.growing = { strokes, hung, pxOf, done: 0, tip: null };
-    this.advance(src, on, dry);
+    this.grow(src, on, dry);
   }
 
   /**
@@ -382,9 +382,7 @@ export class Field {
   }
 
   /** Lays what `on` has past what the field holds (all of it for none), and, where the draw is whole (`dry` false), the drips; only the cells that changed are drawn again. */
-  grow(src: GroupSrc, on: On | undefined, dry: boolean): void { this.advance(src, on, dry); }
-
-  private advance(src: GroupSrc, on: On | undefined, dry: boolean): void {
+  grow(src: GroupSrc, on: On | undefined, dry: boolean): void {
     const g = this.growing!;
     let changed: Rect | null = null;
     const upTo = on ? on.length : src.strokes.length;
@@ -418,7 +416,7 @@ export class Field {
       /* A drip hangs from the inked cell nearest its root point (a group placement shrank to a few px may have none under it); one with no paint near is dropped. */
       this.drips = g.hung.flatMap((d) => { const root = this.rootOf(d.x, d.y); return root < 0 ? [] : [{ ...d, root }]; });
       /* One by one: drips are far apart. */
-      for (const d of this.drips) { const hung = this.cellsOf(d.x - d.bulb - 2, d.y - d.r - 2, d.x + d.bulb + 2, d.y + d.length + 2); if (hung) this.behindBy(hung); }
+      for (const d of this.drips) { const hung = this.cellsOf(d.x - d.bulb - 2, d.y - d.r - 2, d.x + d.bulb + 2, d.y + d.length + 2); if (hung) this.behindBy(hung, CORES); }
       this.growing = null;
       this.store = this.store.slice(0, this.dotCount);
       this.dots = this.store;
@@ -671,10 +669,10 @@ export class Field {
     this.behindBy(rect);
   }
 
-  /** Notes that the cells of `rect` (the whole field for none) changed, in both passes' bitmaps. */
-  private behindBy(rect: Rect | null): void {
-    this.stale[0] = this.stale[1] = true;
-    for (let p = 0; p < 2; p++) {
+  /** Notes that the cells of `rect` (the whole field for none) changed, in both passes' bitmaps, or from `from` on: the drips are in the cores' alone. */
+  private behindBy(rect: Rect | null, from = 0): void {
+    for (let p = from; p < 2; p++) {
+      this.stale[p] = true;
       if (rect === null) this.behind[p] = 'all';
       const was = this.behind[p]!;
       if (was === 'all') continue;
@@ -974,6 +972,9 @@ function keyOf(src: GroupSrc, spot: Spot, layout: Layout): string | null {
 /** The farthest a press reaches to find paint to take from, past its sponge's radius, in px: a band of the sweep and a cell it reports (`bandHalf`). */
 const BAND_REACH = ROW_PX / 2 + 2 * CELL;
 
+/** The core pass's place among a field's two bitmaps (`drawTo`). */
+const CORES = 1;
+
 const sameLog = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** Where the can is, in px of the box, and its color. */
@@ -1022,7 +1023,7 @@ function pressLog(log: number[], src: GroupSrc, spot: Spot, layout: Layout, list
 /** Where a group is among `all`, by its draw and its number. */
 const groupAt = (all: readonly GroupSrc[]): ReadonlyMap<string, number> => new Map(all.map((s, i) => [`${s.draw}/${s.index}`, i]));
 
-function readWall(acts: readonly WallAct[], layout: Layout): Read {
+function readActs(acts: readonly WallAct[], layout: Layout): Read {
   const all = groupsOf(acts);
   /* Placement is run on the whole drawings, so a group stands where it will stand. */
   const spots = placements(all, layout);
@@ -1118,7 +1119,7 @@ export class Wall {
    * nothing is read from it after. Built from the same `acts` array on the same `layout` object, the groups are not read or placed again.
    */
   static of(acts: readonly WallAct[], layout: Layout, chunks: readonly Chunk[] = [], prev: Wall | null = null, shown: ReadonlyMap<string, number> = NONE_SHOWN): Wall {
-    const read = prev && prev.read.acts === acts && prev.read.layout === layout ? prev.read : readWall(acts, layout);
+    const read = prev && prev.read.acts === acts && prev.read.layout === layout ? prev.read : readActs(acts, layout);
     const { all, spots, bases, washed } = read;
     const { laid, nibs } = goingOn(all, spots, layout, shown);
     const logs = laid.map((l) => washed[l.at]!.slice());
@@ -1202,8 +1203,10 @@ export class Wall {
     const f = this.topAt(x, y);
     if (!f) return null;
     const r = this.radiusOf(f);
-    f.disc(x, y, r);
-    return { press: { draw: f.draw, group: f.group, u: f.keep((x - f.ox) / f.sx), v: f.keep((y - f.oy) / f.sy) }, r };
+    const u = f.keep((x - f.ox) / f.sx), v = f.keep((y - f.oy) / f.sy);
+    /* The disc stands where a replay of the kept press will put it (`pressLog`, the same sum), so the field's log is the one the next build would give it, and it is kept. */
+    f.disc(f.ox + u * f.sx, f.oy + v * f.sy, r);
+    return { press: { draw: f.draw, group: f.group, u, v }, r };
   }
 
   /** A sponge pass: presses every third of the radius along the way from the last point to `to` (the first press at the first point); a press on a legacy group is spaced by that group's radius. */
