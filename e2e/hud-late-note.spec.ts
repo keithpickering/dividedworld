@@ -192,3 +192,38 @@ test('the empty hand\'s words stand above the strip as far as they stand above t
   expect(running).toBeGreaterThan(0);
   expect(Math.abs(await above(await context.newPage(), true) - running)).toBeLessThanOrEqual(1);
 });
+
+/** Each line of the note's words, in the window's px. */
+const lines = (page: Page) => page.locator('.kb-hud .kb-hud-late').evaluate((n) => {
+  const r = document.createRange();
+  r.selectNodeContents(n);
+  const rows = new Map<number, { left: number; right: number }>();
+  for (const b of r.getClientRects()) {
+    const row = rows.get(Math.round(b.top));
+    rows.set(Math.round(b.top), row ? { left: Math.min(row.left, b.left), right: Math.max(row.right, b.right) } : { left: b.left, right: b.right });
+  }
+  return [...rows.values()];
+});
+
+test('the words are centered over the wide bar, balanced where they take two lines, and start at the left on the phone', async ({ page }) => {
+  await open(page, SIZES[1], true);
+  /* The last is a reader who spaces their letters out (0.12em, WCAG 1.4.12), where the words take two lines. */
+  for (const [width, text, spacing, count] of [[1440, '100', '', 1], [1280, '100', '', 1], [1152, '100', '', 1], [1152, '125', '', 1], [1152, '125', '0.12em', 2]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((t) => document.documentElement.setAttribute('data-kb-text-size', t), text);
+    await page.locator('.kb-hud .kb-hud-late').evaluate((n, v) => { (n as HTMLElement).style.letterSpacing = v; }, spacing);
+    await settle(page);
+    const at = await lines(page);
+    expect(at, `${width}px at ${text}%`).toHaveLength(count);
+    for (const l of at) expect(Math.abs((l.left + l.right) / 2 - width / 2), `${width}px at ${text}%: centered`).toBeLessThanOrEqual(3);
+    const long = at.map((l) => l.right - l.left);
+    expect(Math.min(...long) / Math.max(...long), `${width}px at ${text}%: no short last line`).toBeGreaterThan(0.7);
+  }
+  await page.locator('.kb-hud .kb-hud-late').evaluate((n) => { (n as HTMLElement).style.letterSpacing = ''; });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-text-size', '100'));
+  await settle(page);
+  const phone = await lines(page);
+  expect(phone.length).toBeGreaterThan(1);
+  for (const l of phone) expect(l.left).toBeCloseTo(phone[0]!.left, 0);
+});

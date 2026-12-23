@@ -755,7 +755,7 @@ export function Hud() {
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
         {/* A late settlement's note: a strip on top of the bar, in the section's own flow, so what clears the HUD's height clears it too, and nothing in the bar moves for it (frame.css, `.kb-hud-late`). */}
-        {signedIn && <LateNote job="kayfabb-settle" className="kb-hud-late" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />}
+        {signedIn && <LateNote job="kayfabb-settle" className="kb-hud-late" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs." />}
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />

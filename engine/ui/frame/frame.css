@@ -732,7 +732,8 @@ html[data-kb-float='sheet'] .kb-frame {
  * A late settlement's note (LateNote), on both layouts: a strip across the window on top of the bar, there only while settlement is late (issues
  * #2495 and #2021). It is in the section's flow, so the HUD's measured height grows by it and shrinks back, and the page's foot and all that stands
  * above the HUD clear it. Its foot runs down behind the bar to the shoulder line, so no slit of the page shows between the two beside the tab: that
- * foot is a border in the strip's own fill, so no word is ever drawn in it. The words start where the bar's own do.
+ * foot is a border in the strip's own fill, so no word is ever drawn in it. The words are centered over the wide bar, in lines of about one length, and on the phone, where they
+ * fill several lines, they start where the bar's own do.
  * The strip and the bar leave the page a third of the window. Where the words need more (a 320px phone at 200% text), the strip scrolls, and is a
  * tab stop while it does (Hud.tsx). (`.kb-hud` in front, to win over the note's own rules in report.css.)
  */
@@ -741,6 +742,8 @@ html[data-kb-float='sheet'] .kb-frame {
   display: grid;
   grid-template-columns: minmax(0, calc(1440px - var(--kb-hud-pad-left) - var(--kb-hud-pad-right)));
   justify-content: center;
+  text-align: center;
+  text-wrap: balance;
   max-height: max(calc(3lh + var(--tab-h)), calc((100dvh * 2 / 3 - var(--kb-hud-bar-measured, 0px)) / var(--kb-board-scale, 1) + var(--tab-h)));
   overflow-y: auto;
   color-scheme: dark;
@@ -766,6 +769,8 @@ html[data-kb-float='sheet'] .kb-frame {
 
 :where(:root[data-kb-layout='phone']) .kb-hud .kb-hud-late {
   grid-template-columns: minmax(0, calc(1440px - 2 * var(--kb-glass-space-m)));
+  text-align: start;
+  text-wrap: wrap;
   padding-inline: var(--kb-glass-space-m);
 }
 

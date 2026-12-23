@@ -627,7 +627,7 @@ describe('the HUD: the glass, docked at the bottom', () => {
     settledAt(new Date(Date.now() - 3 * 3_600_000).toISOString());
     setup();
     const note = await within(await hud()).findByRole('note');
-    expect(note).toHaveTextContent(/^Settlement is late: it was due at .+ and has not run\. Nothing is lost: every missed window settles when it runs\. The admins can see this\.$/u);
+    expect(note).toHaveTextContent(/^Settlement is late: it was due at .+ and has not run\. Nothing is lost: every missed window settles when it runs\.$/u);
   });
   test('Menu, with Esc as its key, opens the glass at My characters and keeps the board\'s place; it navigates, so it claims no popup', async () => {
     window.history.replaceState(null, '', '/b/general?page=2');
