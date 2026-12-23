@@ -10,10 +10,8 @@
  *
  * The first tag goes with the play (`deck.play`'s `first`): a surface card is refused without its first draw.
  */
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { buzz, glide } from '../../hype/pointer.mjs';
-import { endTake, gesture, landed, postOf, scrollToPost, sprayed } from '../take.mjs';
+import { endTake, gesture, landed, postOf, scrollToPost, sprayed, spraysHeard } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
 /* The stencils are TypeScript, which node loads and the tools' type check does not resolve: read as the pile-up reads them. */
@@ -255,14 +253,5 @@ export async function take(deck) {
 
 export async function after(deck, { score, wav }) {
   deck.assert(`the film has sound (WAV peak ${wav.peak.toFixed(3)})`, wav.peak > 0.02);
-  /* The score names a decoded file by its bytes' hash, so the can's sound is told from every other. */
-  const sha = createHash('sha256').update(readFileSync(new URL('../../../instances/divided-world/ui/sounds/graffiti-spray.mp3', import.meta.url))).digest('hex');
-  const sources = new Set(score.events.filter((e) => e.op === 'set' && e.args[0] === 'buffer' && score.buffers[e.args[1]]?.sha256 === sha).map((e) => e.node));
-  const starts = score.events.filter((e) => e.op === 'start' && sources.has(e.node)).map((e) => e.args[0] - score.zero);
-  deck.assert(`the can sounds once for each drawing and at no other time (${starts.length} for ${deck.note.wentUp.length})`, starts.length === deck.note.wentUp.length);
-  /* `from` is read after the frame the drawing was first seen on, so its sound starts up to two frames before it. */
-  for (const { from } of deck.note.wentUp) {
-    const at = starts.filter((t) => t >= from - 2 / deck.fps - 0.001 && t <= from + 1 / deck.fps + 0.001);
-    deck.assert(`the can's sound starts once with the drawing at ${from.toFixed(2)} s (starts at ${starts.map((t) => t.toFixed(2)).join(', ') || 'none'})`, at.length === 1);
-  }
+  spraysHeard(deck, score, deck.note.wentUp);
 }

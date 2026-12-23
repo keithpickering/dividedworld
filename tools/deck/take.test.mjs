@@ -1,9 +1,11 @@
 /** take.mjs's parts that need no browser: endTake's floor and label, and the score's retiming across a stretch that was not filmed. */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { planScore } from './score-plan.mjs';
 import { PARTS } from './stage.mjs';
-import { ARTICLE, endTake, floodLanded, landed, lookAs, middleOf, playThroughForm, retime, seatAs, sprayed, waitFor, writePost } from './take.mjs';
+import { ARTICLE, endTake, floodLanded, landed, lookAs, middleOf, playThroughForm, retime, seatAs, sprayed, spraysHeard, waitFor, writePost } from './take.mjs';
 
 /** A deck that records what a helper asked of it; `labeled` is whether the page holds a label that is in. */
 function fakeDeck(labeled) {
@@ -403,4 +405,18 @@ test('sprayed fails where the drawing never finishes', async () => {
   const { deck } = sprayDeck(0, Infinity);
   await assert.rejects(sprayed(deck, 3), /is on/);
   assert.ok(deck.t < 4.2, `${deck.t} s filmed`);
+});
+
+test('spraysHeard wants the can heard once with each drawing, and at no other time', () => {
+  const sha256 = createHash('sha256').update(readFileSync('instances/divided-world/ui/sounds/graffiti-spray.mp3')).digest('hex');
+  /* A page 5 s old when the film starts: the can at each of `cans`, and another file at 1 s. */
+  const score = (...cans) => ({
+    zero: 5, buffers: { b1: { sha256 }, b2: { sha256: 'another' } },
+    events: [...cans.map((t, i) => [`can${i}`, 'b1', t]), ['other', 'b2', 1]].flatMap(([node, key, t]) => [{ t: 5 + t, op: 'set', node, args: ['buffer', key] }, { t: 5 + t, op: 'start', node, args: [5 + t] }]),
+  });
+  const heard = (...cans) => { const failed = []; spraysHeard({ assert: (label, ok) => { if (!ok) failed.push(label); } }, score(...cans), [{ from: 1.017 }, { from: 3 }]); return failed; };
+  assert.deepEqual(heard(1, 2.984), []);
+  assert.match(heard(1).join(), /1 for 2.*drawing at 3\.00/);
+  assert.match(heard(1, 2.984, 6).join(), /3 for 2/);
+  assert.match(heard(1, 2.5).join(), /drawing at 3\.00/);
 });

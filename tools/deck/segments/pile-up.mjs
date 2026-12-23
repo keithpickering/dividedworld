@@ -38,7 +38,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { buzz, glide, seeded } from '../../hype/pointer.mjs';
-import { seatAs, sprayed } from '../take.mjs';
+import { gesture, seatAs, sprayed, spraysHeard } from '../take.mjs';
 
 /* The stencil pack, by URL: the tools' type check takes no import path that ends in .ts. */
 const { STENCILS } = await import(new URL('../../../instances/divided-world/cards/graffiti/stencils.ts', import.meta.url).href);
@@ -472,6 +472,8 @@ export async function take(deck) {
      time never answers). */
   await cut(LOOKS[0], CASTERS[cards[0]], `${cards[0]} is cast`);
   await deck.start();
+  /* The page's sound is locked until its first gesture, and every landing would be silent. */
+  await gesture(deck);
 
   let p = { x: 1500, y: 560 }, legSeed = 3;
   await cam.move(p.x, p.y);
@@ -537,7 +539,7 @@ export async function take(deck) {
     graffiti: async () => {
       /* No settle: the wall is sprayed on as soon as the landing is over, and is filmed from there. */
       await land('graffiti', { seat: HANDS.graffiti, first: tag.draw }, 0);
-      await sprayed(deck, SEQ, { mid: 'the wall going on, the can on it' });
+      deck.note.sprayed = [await sprayed(deck, SEQ, { mid: 'the wall going on, the can on it' })];
       await layer("Graffiti's wall", '.kb-graffiti-ink', 'surface');
       deck.assert('the wall has paint on it', (await ev(`window.__pileUp.paint('.kb-graffiti-ink')`)) > 100);
       await deck.run(0.5);
@@ -792,4 +794,14 @@ export async function take(deck) {
     LOOKS.length === 7 && deck.note.looks.length === 7 && deck.note.looks.every((l, i) => l.look === LOOKS[i].join(' ')));
   deck.assert(`the clean-up was all in one look, ${CLEANUP.join(' ')}, from before the fold was opened to the end`, deck.note.cleanup.t < deck.note.clearedFrom && (await ev(worn(CLEANUP))));
   deck.still('the end: what a reader cannot clear');
+}
+
+/** Every cast is heard: its landing's sting, on a page whose sound the first gesture unlocked. The can sounds with the wall, and once. */
+export async function after(deck, { score, wav }) {
+  const casts = [...deck.note.looks, { cast: 'the clean-up', t: deck.note.cleanup.t }];
+  for (const [i, { cast, t }] of deck.note.looks.entries()) {
+    const loud = wav.rms(t, casts[i + 1].t);
+    deck.assert(`${cast}'s landing is heard (RMS ${loud.toFixed(4)})`, loud > 0.005);
+  }
+  spraysHeard(deck, score, deck.note.sprayed);
 }

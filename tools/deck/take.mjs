@@ -12,6 +12,7 @@
  *   endTake(deck, seconds)                  takes the label out and films the take's foot
  *   playThroughForm(deck, { card, key, choose })   the seat's play through the hand and the play form; returns `formAt`, when the form is first on film
  *   floodLanded(deck, key, { label, still })        a landing that floods the post: hit, label, the beat's still, and the film until it is over
+ *   spraysHeard(deck, score, drawings)     in a take's `after`: the can sounds once with each drawing `sprayed` filmed (`startsOf`, a file's starts in the score)
  *   sprayed(deck, seq, { each, max, mid })          films a drawing being sprayed on the post's wall, from its start until it is on
  *   waitFor(deck, tick, expr, label, max)           ticks (filmed or not) until the page answers
  *   ARTICLE(seq), middleOf(deck, seq, selector)     a post's article in the page, and the middle of something in it
@@ -24,6 +25,8 @@
  * open under the film's clock.) The score is kept on the page's time (tools/deck/score.mjs), so after a cut its earlier events are moved later by the cut's length
  * (`retime`), and the sound of every later frame still lands on that frame.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { glide } from '../hype/pointer.mjs';
 
 const FPS = 60;
@@ -282,6 +285,33 @@ export async function landed(deck, key, { label, max = 4, each } = {}) {
     await waitFor(deck, () => deck.frame(), LABEL_IN, `the label of ${label} on the page`, 1);
   }
   return hit;
+}
+
+/** The can's own file, which the score names by its bytes' hash (tools/deck/score.mjs). */
+const SPRAY = new URL('../../instances/divided-world/ui/sounds/graffiti-spray.mp3', import.meta.url);
+
+/**
+ * When a sound file starts in a rendered score, in seconds of the film: a decoded file is told from every other by its bytes. For a take's `after`.
+ * @param {{ zero: number, events: { t: number, op: string, node?: any, args: any[] }[], buffers: Record<string, { sha256?: string }> }} score @param {URL} [file]
+ */
+export function startsOf(score, file = SPRAY) {
+  const sha = createHash('sha256').update(readFileSync(file)).digest('hex');
+  const sources = new Set(score.events.filter((e) => e.op === 'set' && e.args[0] === 'buffer' && score.buffers[e.args[1]]?.sha256 === sha).map((e) => e.node));
+  return score.events.filter((e) => e.op === 'start' && sources.has(e.node)).map((e) => e.args[0] - score.zero);
+}
+
+/**
+ * Asserts, once the score is rendered, that the can sounds once with each drawing `sprayed` filmed, and at no other time. `from` is read after the frame
+ * the drawing was first seen on, so its sound starts up to two frames before it.
+ * @param {any} deck @param {any} score @param {{ from: number }[]} drawings
+ */
+export function spraysHeard(deck, score, drawings) {
+  const starts = startsOf(score);
+  deck.assert(`the can sounds once for each drawing and at no other time (${starts.length} for ${drawings.length})`, starts.length === drawings.length);
+  for (const { from } of drawings) {
+    const at = starts.filter((t) => t >= from - 2 / FPS - 0.001 && t <= from + 1 / FPS + 0.001);
+    deck.assert(`the can's sound starts once with the drawing at ${from.toFixed(2)} s (starts at ${starts.map((t) => t.toFixed(2)).join(', ') || 'none'})`, at.length === 1);
+  }
 }
 
 /**
