@@ -5,7 +5,7 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { Instance } from '../../rules/types.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { usePlayer } from '../player.tsx';
@@ -197,19 +197,61 @@ describe('a sealed pack in the hand', () => {
     await waitFor(() => expect(screen.queryByText('This pack is already open.')).toBeNull());
   });
 
-  test('focus after the reveal closes is on the hand\'s first place, not the body', async () => {
+  /* The pack's row can go before or after the reveal gives the focus back to it, and which comes first is the network's and the exit's timing, so each order is
+     forced here: the hand is given its packs, and the test says when the opened one goes. A focus on what already holds it is no focus event, so the events say
+     what a reader and a screen reader meet. That the page behind the hand is not scrolled is measured in a browser (e2e/starter-pack.spec.ts). */
+  async function closing() {
     const fake = await world();
-    draw(fake);
-    fireEvent.click(await packButton());
+    const pack = (await fake.sealedPacks())[0]!;
+    let go!: () => void;
+    let read!: () => void;
+    const rows = new Promise<void>((resolve) => { read = resolve; });
+    function Packs() {
+      const [sealed, setSealed] = useState([pack]);
+      go = () => act(() => setSealed([]));
+      return <div role="region" aria-label="Your hand"><Hand held={holding} faces={faces} vendingHref="/vending" onClose={() => {}} sealed={sealed} onOpened={() => rows} /></div>;
+    }
+    renderIn(fake, <Packs />, { instance, packs: packs as never });
+    const sealed = await packButton();
+    fireEvent.click(sealed);
     const dialog = await screen.findByRole('dialog', { name: 'Opening a Starter Pack' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Turn all' }));
-    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('li.kb-hand-card > button')));
-    expect(document.activeElement).not.toBe(document.body);
-    /* The page behind the hand is not scrolled for it. */
-    expect(focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === document.activeElement)).toEqual([[{ preventScroll: true }]]);
-    focus.mockRestore();
+    const calls = vi.spyOn(HTMLElement.prototype, 'focus');
+    onTestFinished(() => calls.mockRestore());
+    const landed: EventTarget[] = [];
+    const hear = (e: Event) => { landed.push(e.target!); };
+    document.addEventListener('focusin', hear);
+    onTestFinished(() => document.removeEventListener('focusin', hear));
+    const first = () => document.querySelector<HTMLElement>('li[data-kb-card="a"] > button')!;
+    return {
+      sealed, first, landed, go,
+      done: () => fireEvent.click(within(dialog).getByRole('button', { name: 'Done' })),
+      /** The rows are read, and the timer that follows them has run. */
+      read: () => act(async () => { read(); await rows; await new Promise((resolve) => { setTimeout(resolve, 20); }); }),
+      asked: () => calls.mock.calls.filter((_, i) => calls.mock.contexts[i] === first()),
+    };
+  }
+
+  test('a reveal that closes after its pack has gone gives the first place the focus once, asking for no scroll', async () => {
+    const hand = await closing();
+    hand.go();
+    hand.done();
+    await hand.read();
+    expect(hand.first()).toHaveFocus();
+    expect(hand.landed).toEqual([hand.first()]);
+    expect(hand.asked()).toEqual([[{ preventScroll: true }]]);
+  });
+
+  test('a reveal that closes while its pack still stands gives the pack the focus, then the first place once as the pack goes', async () => {
+    const hand = await closing();
+    hand.done();
+    await waitFor(() => expect(hand.sealed).toHaveFocus());
+    hand.go();
+    /* At once, never left on the body until the rows are read. */
+    expect(hand.first()).toHaveFocus();
+    await hand.read();
+    expect(hand.first()).toHaveFocus();
+    expect(hand.landed).toEqual([hand.sealed, hand.first()]);
   });
 
   test('a reveal that closes over a filter which leaves nothing gives Show every card the focus', async () => {
