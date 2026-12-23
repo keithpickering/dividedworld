@@ -61,6 +61,11 @@ interface Deck extends DeckWorld {
   readonly unlabel: () => void;
   /** The Front Door's own pictures of its cast, by name (front-door.ts), for a take that writes a post as one of them. */
   readonly faces: Readonly<Record<string, { readonly square?: string; readonly portrait?: string }>>;
+  /**
+   * Makes another player, holding one character named `name` (in the Front Door's picture of that name where it has one, `faces`), and seats it under `key`,
+   * so `seatAs(key)` signs it in as it does a `FILM_CAST` seat: for a take whose players outnumber the film's cast. A key that is a seat already is refused.
+   */
+  readonly addSeat: (key: string, name: string) => { readonly account: string; readonly character: string };
 }
 declare global { interface Window { __kbDeck?: Deck } }
 
@@ -174,6 +179,18 @@ function Staged() {
       label: (card) => { setLabeled((l) => ({ card, phase: 'in', take: (l?.take ?? 0) + 1 })); },
       unlabel: () => { setLabeled((l) => (l === null ? l : { ...l, phase: 'out' })); },
       faces: Object.fromEntries(ui.frontDoor.cast.map((c) => [c.name, { square: c.avatarSquare, portrait: c.avatarPortrait }])),
+      addSeat: (key, name) => {
+        const seats = made!.seats as Record<string, { account: string; character: string }>;
+        if (seats[key] !== undefined) throw new Error(`the deck has a seat "${key}" already`);
+        const fake = api as Fake;
+        const account = fake.seed.account(`deck-seat-${key}`, { seasoned: true });
+        /* Its class is never revealed, as a snapshot character's is not (deck-world.ts). */
+        const character = fake.seed.character(account, name, 'jabroni', { at: fake.clock.now() - 29 * 24 * 3_600_000 });
+        const face = ui.frontDoor.cast.find((c) => c.name === name);
+        if (face) fake.seed.avatar(character, { square: face.avatarSquare, portrait: face.avatarPortrait });
+        seats[key] = { account, character };
+        return seats[key];
+      },
     };
     window.__kbDeck = deck;
     return () => { delete window.__kbDeck; };

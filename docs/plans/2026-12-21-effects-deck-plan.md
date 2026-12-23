@@ -495,14 +495,16 @@ PR: 15, after 10
   on the foil, its strip held there for a beat (1.3 s) before the wall goes up, and its correction is one constant in
   the take, to change when the post does. Each cast is seen by another player in their own look: the take cuts to the
   next of the sheet's seven looks, in their order of first appearance, before each card is played, cast 1 in the first
-  and cast 7 in the seventh. The clean-up is one reader in one look, house dark, put on before the fold is reopened and
-  worn to the end; no clear changes the look. Graffiti's wall is the owner's Super Mario Sunshine M (the stencil pack's `sunshine`) sprayed red in
+  and cast 7 in the seventh, and signs in that cast's own player: seven players, each with a character, Aura and a
+  hand on the HUD. The clean-up is one more player, who cast nothing, in one look, house dark, signed in before the
+  fold is reopened and to the end; no clear changes the look or the player. Autocorrect's strips are held to their
+  boxes on the foil when the curtain has opened and just before the peek: each the same size, covering its word. Graffiti's wall is the owner's Super Mario Sunshine M (the stencil pack's `sunshine`) sprayed red in
   the middle, with four scribbles around it by different hands, their points written out by hand, the first line
   of words left clear; the scrubbing hand reaches the M last. Whoops!'s ink is a purple the wall has no line in. Tune It Out's wrong channels are only the
   owner's Hotel Mario clips: the take seeds the screens' dice (`stage.chance`) with one whose deal is those, and asserts
   it, and the game's pool is not changed. The scrubs are kept short, by a faster, wider hand rather than a cut (a cut
-  skips the page's time while the score keeps its own, so the sound after it would drift): the take filmed runs 55.5 s,
-  Whoops!'s scrub 15.5 s and Graffiti's 8.5 s. No label. If the engine refuses Tune It Out, AdFlock replaces it, and the
+  skips the page's time while the score keeps its own, so the sound after it would drift): the take filmed runs 64.3 s,
+  Whoops!'s scrub 22.6 s and Graffiti's 8.5 s. No label. If the engine refuses Tune It Out, AdFlock replaces it, and the
   take's JSON says so.
 - Owner's answers (2026-12-22, PR #2216): to #2301, Hot Box leaves the pile-up, whose smoke rolled back over the later
   clears and hid them; to #2300, Graffiti's scrub is a clear, the engine's own way out for a reader. The end card is

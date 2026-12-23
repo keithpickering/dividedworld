@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { alternateFor, onPage, redOf, tagOf, wallPath } from './segments/pile-up.mjs';
+import { alternateFor, onPage, redOf, stripsHold, tagOf, wallPath } from './segments/pile-up.mjs';
 import { readSheet, segmentFile } from './shoot.mjs';
 
 const SEGMENTS = [
@@ -82,6 +82,24 @@ test('pile-up: redOf counts the share of pixels that are the curtain\'s red', ()
   assert.equal(redOf(Uint8Array.from([...pixels(20, RED), ...pixels(20, [0, 0, 0])])), 0.5, 'half and half is half curtain');
   /* Magenta has the curtain's red and as much blue: it is Graffiti's paint or a look's, not the curtain. */
   assert.equal(redOf(pixels(40, [0xd0, 0x20, 0xd0])), 0, 'magenta is no curtain');
+});
+
+test('pile-up: stripsHold says whether Autocorrect\'s pieces still cover their words as they did on the foil', () => {
+  const word = { x: 100, y: 10, w: 60, h: 18 }, piece = { x: 96, y: 8, w: 70, h: 22 };
+  const foil = { strips: [piece, { ...piece, x: 200 }], words: [word, { ...word, x: 204 }] };
+  assert.equal(stripsHold(foil, foil).ok, true, 'as on the foil');
+  /* Squashed to a sliver above its word, as a fold's swing left it (#2435). */
+  const squashed = { strips: [{ ...piece, y: 2, h: 3 }, foil.strips[1]], words: foil.words };
+  const said = stripsHold(foil, squashed);
+  assert.equal(said.ok, false);
+  assert.match(said.says, /70×3 px \(on the foil 70×22\), covering 0% of its word/);
+  /* The right size, slid off its word. */
+  assert.equal(stripsHold(foil, { strips: [{ ...piece, x: 140 }, foil.strips[1]], words: foil.words }).ok, false);
+  assert.equal(stripsHold(foil, { strips: [piece], words: foil.words }).ok, false, 'a piece gone');
+  /* Grown over its word: it still covers it, but it is not the strip it was. */
+  assert.equal(stripsHold(foil, { strips: [{ ...piece, y: 0, h: 40 }, foil.strips[1]], words: foil.words }).ok, false, 'a piece twice its height');
+  assert.equal(stripsHold(foil, { strips: [piece], words: [word] }).ok, false, 'one piece and its word, where the foil had two');
+  assert.equal(stripsHold({ strips: [], words: [] }, { strips: [], words: [] }).ok, false, 'no pieces at all is no strip holding');
 });
 
 test('pile-up: onPage clamps a rectangle to the page, and refuses one off it', () => {

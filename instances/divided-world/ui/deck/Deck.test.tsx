@@ -110,6 +110,21 @@ describe('the address', () => {
     await waitFor(() => expect(document.body.textContent).toContain('A thread no snapshot holds.'), { timeout: 5000 });
   });
 
+  test('addSeat() makes a player of one character, in the Front Door\'s picture where it has one, whom seatAs() then signs in', async () => {
+    draw(undefined, instanceUi.frontDoor);
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    const deck = window.__kbDeck!;
+    const seat = deck.addSeat('replyguy', 'Reply Guy');
+    expect(deck.seats['replyguy']).toEqual(seat);
+    expect(() => deck.addSeat('snuckles', 'Snuckles')).toThrow(/snuckles/);
+    await deck.seatAs('replyguy');
+    expect(deck.seat).toBe('replyguy');
+    const mine = await deck.fake.myCharacters();
+    expect(mine.map((c) => c.name)).toEqual(['Reply Guy']);
+    const face = instanceUi.frontDoor.cast.find((c) => c.name === 'Reply Guy')!;
+    expect((await deck.fake.characters([seat.character]))[0]?.avatarSquare).toBe(face.avatarSquare);
+  });
+
   test('faces holds the Front Door\'s own pictures of its cast, by name', async () => {
     draw(undefined, instanceUi.frontDoor);
     await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
