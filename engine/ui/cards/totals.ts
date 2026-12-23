@@ -13,7 +13,7 @@ export interface Totals {
   /** When the totals come back to everyone: the latest end among the blind plays, those in force and those the post's rewind shows again. Null where none stands, and where the rewind shows one and has no end. */
   readonly blindUntil: string | null;
   readonly isAuthor: boolean;
-  /** The reader cast one of the blind plays. */
+  /** The reader cast one of the blind plays in force, where any is, and one of those the post's rewind shows again, where any is: casting one of either set is no leave to see past the other. */
   readonly caster: boolean;
   /** A blind play stands and the reader is its author's player or a caster: the totals are shown to them alone. */
   readonly sees: boolean;
@@ -44,7 +44,8 @@ export function useTotalsWithheld(plays: Plays, post: Id, author: Id | null): To
   const blindUntil = ends.length === 0 || ends.includes(undefined) ? null : (ends as readonly string[]).reduce((latest, e) => (Date.parse(e) > Date.parse(latest) ? e : latest));
   /* Who the reader is to the card is their own screen's fact, from their own characters. */
   const isAuthor = author !== null && characters.some((c) => c.id === author);
-  const caster = blind.some((b) => b.caster !== null && characters.some((c) => c.id === b.caster));
+  const casts = (set: readonly { readonly caster: Id | null }[]) => set.length === 0 || set.some((b) => characters.some((c) => c.id === b.caster));
+  const caster = casts(inForce) && casts(shownAgain);
   const byRewind = shownAgain.length > 0 && !inForce.some((b) => until !== undefined && Date.parse(b.ends) >= Date.parse(until));
   return { blindUntil, isAuthor, caster, sees: blind.length > 0 && (isAuthor || caster), withheld: totalsWithheld(blind, isAuthor, caster), byRewind };
 }

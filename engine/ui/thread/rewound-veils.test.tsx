@@ -290,6 +290,60 @@ describe('the totals of a rewound post', () => {
     expect(await within(rewound).findByText(`No other player but the caster can see these until ${at(w.ends['longblind']!)}.`)).toBeInTheDocument();
   });
 
+  /* Two veils with a caster each: Cy's, up at the point and over since, and Gil's, in force now. Casting one is no leave to see past the other. */
+  describe('where another player cast the veil in force', () => {
+    async function two() {
+      const w = await world({ before: ['count', 'blind'], unplayed: true });
+      const gil = w.fake.seed.account('gil');
+      const gilFace = w.fake.seed.character(gil, 'Gil Face', 'face');
+      w.fake.seed.cards(gil, { longblind: 1 });
+      let ends = 0;
+      const veil = async () => {
+        ends = w.fake.clock.now() + 24 * 60 * MINUTE;
+        w.fake.signInAs(gil);
+        expect(await w.fake.playCard('longblind', gilFace, w.post, {}, '')).toMatchObject({ ok: true });
+      };
+      return { ...w, gil, veil, veilEnds: () => ends };
+    }
+
+    test('a rewind gives nothing back to the ended veil’s caster, who had the page open', async () => {
+      const w = await two();
+      await open(w, w.cy);
+      await waitFor(() => expect(fireTotals(post(1)).length).toBeGreaterThan(0));
+      await act(async () => { await w.veil(); });
+      w.fake.signInAs(w.cy);
+      await waitFor(() => expect(fireTotals(post(1))).toHaveLength(0));
+      await act(async () => { await w.rewind(); });
+      w.fake.signInAs(w.cy);
+      const rewound = await rewoundPost();
+      expect(fireTotals(rewound)).toHaveLength(0);
+      expect(within(rewound).getByText(hiddenLine(w.veilEnds()))).toBeInTheDocument();
+      expect(within(rewound).getByTestId('count')).toHaveAttribute('data-tally', 'withheld');
+    });
+
+    test('nor to that caster on a load, who is told the totals are hidden', async () => {
+      const w = await two();
+      await w.veil();
+      await w.rewind();
+      await open(w, w.cy);
+      const rewound = await rewoundPost();
+      expect(fireTotals(rewound)).toHaveLength(0);
+      expect(within(rewound).getByText(hiddenLine(w.veilEnds()))).toBeInTheDocument();
+    });
+
+    test('the caster of the veil in force sees them on the post as it is, and not under the rewind’s veil', async () => {
+      const w = await two();
+      await w.veil();
+      await w.rewind();
+      await open(w, w.gil);
+      const rewound = await rewoundPost();
+      expect(fireTotals(rewound)).toHaveLength(0);
+      expect(within(rewound).getByText(hiddenLine(w.veilEnds()))).toBeInTheDocument();
+      await present(rewound);
+      await waitFor(() => expect(fireTotals(post(1)).length).toBeGreaterThan(0));
+    });
+  });
+
   test('come back on Return to present', async () => {
     const w = await world({ before: ['blind'] });
     await open(w, w.eve);
