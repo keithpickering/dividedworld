@@ -98,6 +98,7 @@ test('pile-up: stripsHold says whether Autocorrect\'s pieces still cover their w
   assert.equal(stripsHold(foil, { strips: [piece], words: foil.words }).ok, false, 'a piece gone');
   /* Grown over its word: it still covers it, but it is not the strip it was. */
   assert.equal(stripsHold(foil, { strips: [{ ...piece, y: 0, h: 40 }, foil.strips[1]], words: foil.words }).ok, false, 'a piece twice its height');
+  assert.equal(stripsHold(foil, { strips: [{ ...piece, x: 60, w: 140 }, foil.strips[1]], words: foil.words }).ok, false, 'a piece twice its width');
   assert.equal(stripsHold(foil, { strips: [piece], words: [word] }).ok, false, 'one piece and its word, where the foil had two');
   assert.equal(stripsHold({ strips: [], words: [] }, { strips: [], words: [] }).ok, false, 'no pieces at all is no strip holding');
 });
