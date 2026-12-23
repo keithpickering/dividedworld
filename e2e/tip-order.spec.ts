@@ -77,7 +77,9 @@ test('at a phone\'s width, where the set\'s mark is folded into "+1", its tip st
   expect(cue.x + cue.width).toBeLessThanOrEqual(PHONE.width);
   expect(cue.x, 'the tip is over "+1"').toBeLessThanOrEqual(mark.x + mark.width / 2);
   expect(cue.x + cue.width, 'the tip is over "+1"').toBeGreaterThanOrEqual(mark.x + mark.width / 2);
-  expect(mark.y - (cue.y + cue.height), 'the tip is just above "+1"').toBeLessThan(16);
+  const gap = mark.y - (cue.y + cue.height);
+  expect(gap, 'the tip is just above "+1"').toBeGreaterThanOrEqual(0);
+  expect(gap, 'the tip is just above "+1"').toBeLessThan(16);
   await tuneIn(page);
   await next(page, CURTAIN);
   await openCurtain(page);

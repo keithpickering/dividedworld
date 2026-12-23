@@ -362,7 +362,7 @@ describe('a post wearing a pile', () => {
       }) as unknown as MediaQueryList);
       widen = () => act(async () => { phone = false; for (const l of [...heard]) l(); });
     });
-    const more = () => document.querySelector<HTMLElement>('article[data-kb-post-row] .kb-mark-more, article .kb-mark-more')!;
+    const more = () => document.querySelector<HTMLElement>('article .kb-mark-more')!;
     /** The mark the tip stands at: the one its slot comes right after. */
     const at = () => document.querySelector('[data-kb-cue-slot]')?.previousElementSibling ?? null;
     const closeLens = async () => {
