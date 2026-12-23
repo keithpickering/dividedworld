@@ -523,7 +523,8 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     ? <PostMarks
         post={act.character} postAt={act.createdAt} plays={plays} compare={false} to={null} nameOf={casterName} faceOf={faceOf} tallies={tallies} mine={mine}
         reachAt={{ reach: 'character', target: act.character, name, ...(person ? { pronouns: person.character.pronouns } : {}), fromPost: act, thread, board: summary.board, title: summary.title, to: href, plays, know: know ?? (async () => {}), ...(knowAgain ? { knowAgain } : {}), focusBack: () => document.getElementById(`post-${seq}`) }}
-        onSpin={(play, label, opener) => setSpinOrigin({ id: play.id, label, opener, at: act.id })}
+        /* A spin names the post it was pressed at only on the side the play landed on: the server refuses the caster's post of a duel (0444), so that spin is of the play alone. */
+        onSpin={(play, label, opener) => setSpinOrigin({ id: play.id, label, opener, ...(play.on === act.character ? { at: act.id } : {}) })}
       />
     : null), [shown, act, plays, thread, seq, perPage, casterName, faceOf, tallies, mine, name, person?.character.pronouns, summary.board, summary.title, know, knowAgain]);
   return (

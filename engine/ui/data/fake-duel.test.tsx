@@ -398,3 +398,33 @@ describe('another card cast on a side of a live duel', () => {
     }
   });
 });
+
+/* The plays above a post at a moment name the author as their target, from either side of a duel, as `play_moment` and `spin_moment` answer (0516). */
+describe('the moment of a post by a side of a live duel', () => {
+  const aboveOf = (m: Awaited<ReturnType<Fake['playMoment']>>) => m!.above.map((p) => [p.play, p.reach, p.target, p.endsAt]);
+  const played = async (w: ReturnType<typeof world>, on: Side) => {
+    w.as('cedar');
+    return must(await w.fake.playCard('peek', w.id.cedar, w.id[on], {}, '', 'character', w.post[on])).id;
+  };
+  test('holds the duel on the caster\'s post and on the target\'s, and on nobody else\'s', async () => {
+    const w = world([card('peek', 'Peek', { lasts: undefined })]);
+    w.fake.seed.cards(w.account.cedar, { peek: 3 });
+    const duel = must(await w.cast('ash', 'birch'));
+    w.fake.clock.advance(1000);
+    for (const side of ['ash', 'birch'] as const) {
+      expect(aboveOf(await w.fake.playMoment(await played(w, side))), side).toEqual([[duel.id, 'character', w.id[side], new Date(w.closes).toISOString()]]);
+    }
+    expect(aboveOf(await w.fake.playMoment(await played(w, 'cedar')))).toEqual([]);
+  });
+  test('a spin from the caster\'s post keeps it too', async () => {
+    const w = world([card('peek', 'Peek', { lasts: undefined })]);
+    w.fake.seed.cards(w.account.cedar, { peek: 1 });
+    const duel = must(await w.cast('ash', 'birch'));
+    w.fake.clock.advance(1000);
+    w.as('cedar');
+    const pressed = await played(w, 'ash');
+    w.fake.clock.advance(1000);
+    const spun = must(await w.fake.spin(pressed, w.id.cedar, 'About that', 'body', undefined, w.post.ash));
+    expect(aboveOf(await w.fake.spinMoment(spun.act.id))).toEqual([[duel.id, 'character', w.id.ash, new Date(w.closes).toISOString()]]);
+  });
+});

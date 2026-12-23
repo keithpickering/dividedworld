@@ -4,7 +4,7 @@
  * page keeps the plays whose target it shows: a character with a post in view, or the thread itself. A play on anyone else is
  * dropped, so the page's memory is its own screen's. The cards are the engine's own test cards.
  */
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
@@ -135,5 +135,30 @@ describe('a duel heard on reach', () => {
     expect(mark()).toBeNull();
     expect((await fake.playCard('face-off', ids.spritey, ids.gloomba, {}, '', 'character', there.act)).ok).toBe(true);
     await waitFor(() => expect(mark()).not.toBeNull(), landed);
+  });
+  /* The server takes a spin's post only from the side a play landed on (0444), so a spin pressed on the caster's mark names the play alone, or it would be refused once written. */
+  test.each([['the one who played it', 'spritey' as const], ['the one it landed on', 'gloomba' as const]])('can be spun from the mark on %s', async (_who, shownIs) => {
+    const fake = createFake({ instance: { ...instance, cards: [...instance.cards, faceOff] }, now: () => Date.now() });
+    const caster = fake.seed.account('caster');
+    const target = fake.seed.account('target');
+    const ids = { spritey: fake.seed.character(caster, 'Spritey', 'face'), gloomba: fake.seed.character(target, 'Gloomba', 'heel') };
+    const here = fake.seed.thread('general', ids[shownIs], 'Only one of them', 'the first post');
+    const there = fake.seed.thread('general', ids.gloomba, 'Somewhere else', 'gloomba over there');
+    fake.seed.cards(caster, { 'face-off': 1 });
+    fake.seed.settle({ at: Date.now() - 1_000, ledger: [] });
+    fake.seed.nextSettlementAt(Date.now() + 3_600_000);
+    fake.signInAs(caster);
+    expect((await fake.playCard('face-off', ids.spritey, ids.gloomba, {}, '', 'character', there.act)).ok).toBe(true);
+    const spin = vi.spyOn(fake, 'spin');
+    renderIn(fake, <Frame><LoadedThread thread={here.thread} /></Frame>, { path: `/t/${here.thread}`, instance: { ...instance, cards: [...instance.cards, faceOff] } });
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    fireEvent.click(await within(postbit(1)).findByRole('button', { name: /^Face Off, 1 play\b/u }, landed));
+    fireEvent.click(await within(await screen.findByRole('dialog', {}, landed)).findByRole('button', { name: 'Spin thread' }, landed));
+    const form = await screen.findByRole('form', { name: /Face Off/u }, landed);
+    fireEvent.change(within(form).getByRole('textbox', { name: 'Thread title' }), { target: { value: 'About that duel' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(spin).toHaveBeenCalled(), landed);
+    expect((await spin.mock.results[0]!.value).ok).toBe(true);
+    expect(spin.mock.calls[0]![5]).toBe(shownIs === 'gloomba' ? here.act : undefined);
   });
 });
