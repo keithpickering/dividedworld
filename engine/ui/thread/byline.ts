@@ -20,7 +20,7 @@ import { useThread } from './context.ts';
 
 interface Byline { readonly act: Act; readonly person: PostbitPerson | undefined; readonly own: PostbitPerson | undefined }
 
-/** The postbit of a character no page may name, read by the thread's own read where it is not held; undefined until it is, and for none. */
+/** The postbit of a character the page's own read may not have brought (a rewind's stand-in), read by the thread's own read where it is not held; undefined until it is, and for none. */
 function useRead(character: Id | null): PostbitPerson | undefined {
   const { personOf, know } = useThread();
   const person = personOf?.(character);

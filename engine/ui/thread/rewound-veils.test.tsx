@@ -276,6 +276,20 @@ describe('the totals of a rewound post', () => {
     expect(within(rewound).getByText(`The rewind hides these from everyone but ${whom} until ${at(w.clockEnds())}.`)).toBeInTheDocument();
   });
 
+  test.each([['the author', 'ana', 'you and the caster'], ['the caster', 'cy', 'you and the author']] as const)('are said to %s to be hidden by the rewind where the veil in force ends before it', async (_who, account, whom) => {
+    const w = await world({ before: ['blind'], after: 1 });
+    await open(w, w[account]);
+    const rewound = await rewoundPost();
+    expect(await within(rewound).findByText(`The rewind hides these from everyone but ${whom} until ${at(w.clockEnds())}.`)).toBeInTheDocument();
+  });
+
+  test('are said to the author to be seen by no other player where the veil in force ends after the rewind', async () => {
+    const w = await world({ before: ['longblind'] });
+    await open(w, w.ana);
+    const rewound = await rewoundPost();
+    expect(await within(rewound).findByText(`No other player but the caster can see these until ${at(w.ends['longblind']!)}.`)).toBeInTheDocument();
+  });
+
   test('come back on Return to present', async () => {
     const w = await world({ before: ['blind'] });
     await open(w, w.eve);
@@ -303,6 +317,24 @@ describe('the totals of a rewound post', () => {
     await waitFor(() => expect(within(rewound).getByTestId('count')).toHaveAttribute('data-tally', 'withheld'));
     await present(rewound);
     await waitFor(() => expect(within(post(1)).getByTestId('count')).toHaveAttribute('data-tally', 'given'));
+  });
+});
+
+describe('a moment shown over a rewound post', () => {
+  test('draws the byline and the totals of the post as it is, and Back to now the rewind’s again', async () => {
+    const w = await world({ before: ['mask', 'blind'] });
+    w.fake.seed.card(w.cyFace, w.post, 'count', { message: '', ends: new Date(w.fake.clock.now() + 60 * MINUTE).toISOString() });
+    await open(w, w.eve);
+    const rewound = await rewoundPost();
+    await named('Nobody');
+    expect(fireTotals(rewound)).toHaveLength(0);
+    await userEvent.click(within(rewound).getByRole('button', { name: /^Count, /u }));
+    await userEvent.click(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByRole('button', { name: 'As it landed' }));
+    await named('Ana Face');
+    expect(fireTotals(post(1)).length).toBeGreaterThan(0);
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Back to now' }))[0]!);
+    await named('Nobody');
+    expect(fireTotals(post(1))).toHaveLength(0);
   });
 });
 

@@ -19,8 +19,8 @@ export interface Totals {
   readonly sees: boolean;
   /** The totals are withheld from this reader. */
   readonly withheld: boolean;
-  /** No blind play is in force: the post's rewind alone hides the totals, and only on the screen. */
-  readonly rewindOnly: boolean;
+  /** The post's rewind hides the totals for longer than any blind play in force does: from the last of those ends to `blindUntil` only the rewind hides them, and only on the screen. */
+  readonly byRewind: boolean;
 }
 
 /**
@@ -45,5 +45,6 @@ export function useTotalsWithheld(plays: Plays, post: Id, author: Id | null): To
   /* Who the reader is to the card is their own screen's fact, from their own characters. */
   const isAuthor = author !== null && characters.some((c) => c.id === author);
   const caster = blind.some((b) => b.caster !== null && characters.some((c) => c.id === b.caster));
-  return { blindUntil, isAuthor, caster, sees: blind.length > 0 && (isAuthor || caster), withheld: totalsWithheld(blind, isAuthor, caster), rewindOnly: inForce.length === 0 && shownAgain.length > 0 };
+  const byRewind = shownAgain.length > 0 && !inForce.some((b) => until !== undefined && Date.parse(b.ends) >= Date.parse(until));
+  return { blindUntil, isAuthor, caster, sees: blind.length > 0 && (isAuthor || caster), withheld: totalsWithheld(blind, isAuthor, caster), byRewind };
 }
