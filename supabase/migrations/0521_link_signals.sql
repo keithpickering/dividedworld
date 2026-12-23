@@ -85,12 +85,11 @@ begin
   perform pg_advisory_xact_lock(hashtext('link_signals'));
   with votes as (
     -- One scan of the window's reactions by reactions_created; an Act has one author, so a distinct (act, reactor) is one vote. The author is who held
-    -- the mask when the post was made (held_by's read, 0514: the newest stretch from before the Act, by character_owners' primary key), so a mask that
-    -- has moved since credits its old posts' votes to the player who wrote them. A staff character has no stretch, so no vote for it counts, as before.
-    select distinct r.act, r.reactor_account as reactor, h.owner as author
+    -- the mask when the post was made (holder_at, 0519: the newest stretch from before the Act, by character_owners' primary key), so a mask that has
+    -- moved since credits its old posts' votes to the player who wrote them. A staff character has no stretch, so no vote for it counts, as before.
+    select distinct r.act, r.reactor_account as reactor, holder_at(x.character, x.created_at) as author
     from reactions r join acts x on x.id = r.act
-    cross join lateral (select o.owner from character_owners o where o."character" = x.character and o.from_at <= x.created_at order by o.from_at desc limit 1) h
-    where r.created_at >= "until" - days * interval '1 day' and r.created_at < "until" and h.owner <> r.reactor_account
+    where r.created_at >= "until" - days * interval '1 day' and r.created_at < "until" and holder_at(x.character, x.created_at) <> r.reactor_account
   ), totals as (
     select reactor, count(*) as n from votes group by reactor having count(*) >= least_votes
   ), shares as (

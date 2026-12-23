@@ -83,6 +83,7 @@ const NOW = {
 
 /** Whose the mask was at the moment of the row read. */
 const THEN = {
+  flag_vote_feeding: 'a vote is for who held the mask when the post was made: the Act\'s created_at',
   'class_history.own': 'the class a mask had is told to the player who had it: started_at',
   my_ballots: 'the ballot\'s created_at',
   my_latest_ballots: 'the ballot\'s created_at',
