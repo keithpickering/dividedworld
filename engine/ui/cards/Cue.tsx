@@ -89,6 +89,9 @@ export function useFollowed(card: string): () => void {
   return useCallback(() => { if (cued) page.followed(card); }, [page, card, cued]);
 }
 
+/** Ends a card's cue on this page, for a control that opens a Lens for more than one card ("+N", cards/Marks.tsx). */
+export const useHideCue = (): ((card: string) => void) => useContext(CueCtx).hide;
+
 export interface MarkCue {
   /** The id of the cue's words while this mark's cue shows (what the mark is described by), else null. */
   readonly id: string | null;
@@ -102,7 +105,7 @@ export interface MarkCue {
  * A mark offers itself for the card's cue while the card's cue is still due and the mark hangs from a post's date row (a `header.kb-act-meta`, or the `.kb-fold-bar` of a folded post): a spun thread's
  * ORIGIN box, a character's postbit and a takeover's held strip show none. It registers the mark and watches its post's content area, the box that holds the
  * words, which the page's one observer judges; the store decides when the cue shows. `place` is where the card's effect stands among the post's (`CuePlace`), which the strip works
- * out for its marks (cards/Marks.tsx); a change of it is told to the store and the mark stays registered, so its clock runs on.
+ * out for its marks (cards/Marks.tsx); a change of it is told to the store and the mark stays registered, so its clock runs on. "+N" offers itself once for each card it hides, all with the one button as `el`.
  */
 export function useCue(card: string, cue: CardUi['cue'], el: RefObject<HTMLElement | null>, place?: CuePlace): MarkCue {
   const page = useContext(CueCtx);

@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { useEffect, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { stubViewport } from '../cards/cue-view-fake.ts';
 import { createFake } from '../data/fake.ts';
 import { renderIn, testInstance, type WorldOptions } from '../test-world.tsx';
 import { ThreadScreen } from './Thread.tsx';
@@ -19,13 +20,13 @@ const rules = (key: string, name: string, extra: Partial<Rules> = {}): Rules => 
   key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0,
   validateConfig: (c) => ({ ok: true, value: c ?? {} }), canApply: () => ({ ok: true, value: undefined }), lasts: { unit: 'minute', count: 10 }, ...extra,
 });
-const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week', 'tale'];
+const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week', 'tale', 'inner', 'outer'];
 const instance = {
   ...testInstance,
   cards: [
     rules('bend', 'Bend'), rules('shade', 'Shade', { stack: 3 }), rules('paint', 'Paint'), rules('hold', 'Hold'),
     rules('pen', 'Pen', { validateState: (s) => ({ ok: true, value: s }), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
-    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('tale', 'Tale'), rules('week', 'Week', { reaches: ['thread'] }),
+    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('tale', 'Tale'), ...['inner', 'outer'].map((key) => rules(key, key, { validateState: (s) => ({ ok: true, value: s }), drawsEffect: { cleared: (s) => (s as { clean?: boolean } | null)?.clean === true } })), rules('week', 'Week', { reaches: ['thread'] }),
     rules('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
   ],
 };
@@ -58,7 +59,7 @@ const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'T
 const ui = (key: string, Effect: CardUi['Effect'], extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, Effect, ...extra });
 const cards: CardUi[] = [
   ui('bend', Wrap('bend'), { foldsRow: true }), ui('shade', Wrap('shade'), { coversRow: true, Cover }), ui('paint', Wrap('paint'), { fillsRow: true }),
-  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('tale', Tale), ui('clock', Wrap('clock')),
+  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('tale', Tale), ...['inner', 'outer'].map((key) => ui(key, Wrap(key), { cue: { words: `Clear the ${key}!`, gesture: 'tap' } })), ui('clock', Wrap('clock')),
   /* A week on the thread, drawn by the chips' own effect on each post in it. */
   { key: 'week', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'week.', drawnBy: 'chips' },
 ];
@@ -354,5 +355,38 @@ describe('the other cards of a picture', () => {
       expect(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByText('The tale so far')).toBeInTheDocument();
       cleanup();
     }
+  });
+});
+
+describe('the tips of a post under a rewind with a picture', () => {
+  const tip = () => document.querySelector('.kb-cue-words')?.textContent ?? null;
+  /** The first tip the post shows once it is in view. */
+  const first = async (w: World) => {
+    const view = stubViewport();
+    await open(w);
+    const post = await post1();
+    await waitFor(() => { expect(view.watched().length).toBeGreaterThan(0); });
+    view.show();
+    await waitFor(() => { view.show(); expect(tip()).not.toBeNull(); }, { timeout: 4000 });
+    return { post, words: tip() };
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  test('go from the outermost effect in, though every card of the picture has worn off since', async () => {
+    expect((await first(await world(['inner', 'outer']))).words).toBe('Clear the outer!');
+  });
+
+  test('count a card the author cleared since as standing, as the picture draws it, and as finished in the present', async () => {
+    const w = await world(['inner', 'outer'], [], 24 * 60);
+    w.fake.signInAs(w.ana);
+    expect((await w.fake.saveEffect(w.old.outer!, w.anaFace, { clean: true })).ok).toBe(true);
+    expect((await first(w)).words).toBe('Clear the outer!');
+    cleanup();
+    w.fake.seed.cardEnd(w.clock);
+    expect((await first(w)).words).toBe('Clear the inner!');
+  });
+
+  test('offer none for a card the rewind hides, though it would lie outermost', async () => {
+    expect((await first(await world(['inner'], [], 24 * 60, ['outer']))).words).toBe('Clear the inner!');
   });
 });

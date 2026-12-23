@@ -280,6 +280,13 @@ export const kindSpent = (plays: readonly CardPlay[], now: number, keeps: Readon
   plays.length > 0 && plays.every((p) => playOver(p, now, keeps, then));
 
 /**
+ * Whether a kind's effect is finished on a post for every reader, though its mark stays: each play is over, or its card's rules say its saved state clears it for every version (`drawsEffect.cleared`, true).
+ * A finished effect's tip comes after every live one's (cards/Marks.tsx, issue #2441). `then` are the plays shown as they stood (a rewind's picture), which their end since does not finish.
+ */
+export const kindFinished = (plays: readonly CardPlay[], now: number, keeps: ReadonlySet<string>, states: Readonly<Record<Id, EffectState>>, rules: readonly Pick<CardRules, 'key' | 'drawsEffect'>[], then?: ReadonlySet<Id>): boolean =>
+  plays.every((p) => { const saved = states[p.id]; return playOver(p, now, keeps, then) || (saved !== undefined && rules.find((c) => c.key === p.card)?.drawsEffect?.cleared?.(saved.state) === true); });
+
+/**
  * The plays that hold a place in a target's stack, which is what the form and the ghost marks ask the rules whether another card lands on: `livePlays`, and also a fall a filing has spent, as the
  * server counts it (`place_cast`, 0361: a spent fall holds its place unless an admin ended it, which `reversed` says). An instant play holds none. A spent fall is never drawn from this list; it is a mark, and
  * `livePlays` is what draws.

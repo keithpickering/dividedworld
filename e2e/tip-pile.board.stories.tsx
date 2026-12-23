@@ -3,7 +3,7 @@
  * pile teaches more than two. The story is the end-to-end build's alone, as e2e/late-room.board.stories.tsx is.
  *
  * `Pile` is the owner's: Graffiti, then It's Curtains, then Tune It Out, in the order they were played. `Inks` has no cover: Graffiti, then Whoops!, whose ink is drawn
- * on top of the wall.
+ * on top of the wall. `Aired` and `Washed` are a pile whose top effect its author has cleared for everyone: Hot Box aired out, and Whoops! washed clean (issue #2441).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useMemo } from 'react';
@@ -26,9 +26,11 @@ const wall = drawOver(facts,
 
 type Play = NonNullable<FrontDoorPost['plays']>[number];
 const graffiti: Play = { id: 'pile-wall', card: 'graffiti', by: 'snuckles', config: {}, draws: [{ by: 'snuckles', draw: wall }] };
-const PILES: Readonly<Record<'covered' | 'inks', readonly Play[]>> = {
+const PILES: Readonly<Record<'covered' | 'inks' | 'aired' | 'washed', readonly Play[]>> = {
   covered: [graffiti, { id: 'pile-curtain', card: 'its-curtains', by: 'replyguy', config: { fabric: 'red' } }, { id: 'pile-set', card: 'tune-it-out', by: 'deer', config: {} }],
   inks: [graffiti, { id: 'pile-ink', card: 'whoops', by: 'chadluminum', config: { color: '#19e3ff', seed: 1 } }],
+  aired: [graffiti, { id: 'pile-smoke', card: 'hot-box', by: 'chadluminum', config: { color: '#19e3ff' }, state: { clean: true } }],
+  washed: [graffiti, { id: 'pile-ink', card: 'whoops', by: 'chadluminum', config: { color: '#19e3ff', seed: 1 }, state: { strokes: [], clean: true } }],
 };
 
 function Piled({ pile }: { readonly pile: keyof typeof PILES }) {
@@ -47,3 +49,5 @@ export default meta;
 
 export const Pile: StoryObj<typeof Piled> = { args: { pile: 'covered' } };
 export const Inks: StoryObj<typeof Piled> = { args: { pile: 'inks' } };
+export const Aired: StoryObj<typeof Piled> = { args: { pile: 'aired' } };
+export const Washed: StoryObj<typeof Piled> = { args: { pile: 'washed' } };

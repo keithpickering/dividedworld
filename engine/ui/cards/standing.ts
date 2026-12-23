@@ -4,7 +4,7 @@
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { useKayfa } from '../context.tsx';
-import type { Id, PlayMoment } from '../data/api.ts';
+import type { EffectState, Id, PlayMoment } from '../data/api.ts';
 import { landingsOf } from './landings.ts';
 import { playsInMoment } from './Effects.tsx';
 import { useLensStore } from './Lens.tsx';
@@ -22,6 +22,8 @@ export interface Standing {
   readonly past: ReadonlySet<Id>;
   /** The held plays, under a picture less the ones that do not show, each of the picture's without what has happened to it since (`asThen`). */
   readonly plays: readonly CardPlay[];
+  /** What each play's effect has saved: under a picture, its cards' states are the picture's and not today's. */
+  readonly states: Readonly<Record<Id, EffectState>>;
   /** The plays a rewind does not let show (`hiddenByRewind`). */
   readonly hidden: ReadonlySet<Id>;
 }
@@ -39,7 +41,7 @@ function usePictured(): (rewound: Rewound) => ReadonlySet<Id> {
 }
 
 export function useStanding(plays: Plays, post: Id): Standing {
-  const held = usePlays(plays, post).plays;
+  const { plays: held, states } = usePlays(plays, post);
   const rewound = useRewound(plays, post);
   const shownPresent = useShownPresent(useLensStore());
   const presenting = rewound !== null && shownPresent === rewound.rewind.play;
@@ -50,9 +52,10 @@ export function useStanding(plays: Plays, post: Id): Standing {
     return {
       rewound, presenting, picture, past,
       plays: picture === null ? held : asThen(held.filter((p) => !rewound!.unseen.has(p.id)), past),
+      states: picture === null ? states : { ...Object.fromEntries(Object.entries(states).filter(([id]) => !past.has(id))), ...Object.fromEntries(picture.layers.flatMap(({ act, state }) => (state !== null && past.has(act.id) ? [[act.id, state]] : []))) },
       hidden: hiddenByRewind(rewound, presenting),
     };
-  }, [held, rewound, presenting, picture, pictured]);
+  }, [held, states, rewound, presenting, picture, pictured]);
 }
 
 /**
