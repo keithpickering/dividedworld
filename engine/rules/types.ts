@@ -714,7 +714,8 @@ export interface SettlementInput {
   }[];
   /**
    * The spans before this window that no window settled, oldest first and apart: before the first (`from` null), and between two seasons. A reaction
-   * left in one was paid by no window until the next that settled its vote. Absent: every time before this window was settled.
+   * left in one was paid by no window until the next that settled its vote. Absent: read as if every
+   * earlier time was settled. An estimate's input leaves it out: with no shared vote nothing reads it.
    */
   readonly unsettled?: readonly { readonly from: number | null; readonly to: number }[];
 }

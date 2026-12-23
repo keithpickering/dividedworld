@@ -3599,6 +3599,15 @@ test('a reaction left in a gap after its vote was paid is new to the window afte
   assert.deepEqual(skimmedOver([{ from: TO + 25 * H, to: null }], reactions, windows, [HOLIDAY, gap]), still);
 });
 
+test('a reaction at the instant a gap begins was settled by no window', () => {
+  const windows = [[FROM, TO], [TO + 24 * H, TO + 48 * H]] as const;
+  const reactions = [says('x', 'p', TO), says('x', 'p', TO + 26 * H, 'heart')];
+  const spans = [HOLIDAY, { from: TO, to: TO + 24 * H }];
+  const still = skimmedOver(undefined, reactions, windows, spans);
+  assert.deepEqual(still.map((w) => w.skim), [0, 5]);
+  assert.deepEqual(skimmedOver([{ from: TO - H, to: TO + H }], reactions, windows, spans), still);
+});
+
 test('a caster away for the one window that settled a vote is paid it when it next moves', () => {
   const characters = hands(spyMask('m', 'a', { away: [{ from: FROM + H, to: FROM + 3 * H }] }));
   const acts = [made('p', 'c2', FROM - 40 * H), made('s', 'm', FROM - 30 * H, { kind: 'card', card: 'skim', target: 'p', quadrant: 'excitedPositive', ends: TO + 48 * H })];

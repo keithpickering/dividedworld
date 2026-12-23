@@ -243,7 +243,7 @@ end $$;
 do $$
 declare
   a uuid := tests.account('sf-a'); b uuid := tests.account('sf-b'); c uuid := tests.account('sf-c'); ws timestamptz := (select max(ends_at) from settlements); old timestamptz := (select max(ends_at) from settlements) - interval '20 days';
-  t uuid := tests.thread('Sf'); m uuid; m2 uuid; cm uuid; am uuid; p uuid; mp uuid; later uuid; cause uuid; est jsonb; x jsonb; you text; stay uuid;
+  t uuid := tests.thread('Sf'); m uuid; m2 uuid; cm uuid; am uuid; p uuid; mp uuid; later uuid; cause uuid; est jsonb; x jsonb; you text; stay uuid; back uuid;
 begin
   m := tests.character(a, 'Sf M', 'alpha', old); m2 := tests.character(b, 'Sf Back', 'alpha', old); am := tests.character(a, 'Sf Ay', 'alpha', old); cm := tests.character(c, 'Sf Cee', 'alpha', old);
   cause := tests.post(cm, t, 'cause', old); p := tests.post(cm, t, 'p', ws + interval '1 hour'); mp := tests.post(m, t, 'mp', ws + interval '1 hour');
@@ -252,6 +252,14 @@ begin
   est := estimate_input(a, ws + interval '4 hours'); you := est ->> 'player';
   select e into x from jsonb_array_elements(est -> 'characters') e where e ->> 'id' = m::text;
   if x ->> 'player' is distinct from you or x -> 'away' is distinct from jsonb_build_array(jsonb_build_object('from', pg_temp.ms(ws + interval '3 hours'), 'to', null)) then raise exception 'A''s waiting mask in A''s estimate: %', x; end if;
+  -- A's other mask waited and came back: its leave is told once it has happened, and not before.
+  insert into pound_stays (character, owner, class_key, act, at) values (am, a, 'alpha', cause, ws + interval '1 hour') returning id into back;
+  insert into pound_leaves (stay, how, act, at) values (back, 'reclaim', cause, ws + interval '2 hours');
+  perform pg_temp.react(p, am, a, ws + interval '30 minutes', 'boo', 2);
+  if (select e -> 'away' from jsonb_array_elements(estimate_input(a, ws + interval '4 hours') -> 'characters') e where e ->> 'id' = am::text) is distinct from jsonb_build_array(jsonb_build_object('from', pg_temp.ms(ws + interval '1 hour'), 'to', pg_temp.ms(ws + interval '2 hours')))
+    or (select e -> 'away' from jsonb_array_elements(estimate_input(a, ws + interval '2 hours') -> 'characters') e where e ->> 'id' = am::text) is distinct from jsonb_build_array(jsonb_build_object('from', pg_temp.ms(ws + interval '1 hour'), 'to', null)) then
+    raise exception 'a stay that ended, in A''s estimate';
+  end if;
   -- Anyone else's estimate is never told: the stay is public, and changes nothing of theirs.
   perform pg_temp.react(mp, cm, c, ws + interval '2 hours');
   if exists (select 1 from jsonb_array_elements(estimate_input(c, ws + interval '4 hours') -> 'characters') e where e ? 'away' or e ? 'before') then raise exception 'C''s estimate says when another''s mask was away or who held it'; end if;
@@ -264,7 +272,7 @@ begin
   if pg_temp.disagreeing(est) is distinct from 0 then raise exception 'A''s estimate would be refused by the engine: %', est; end if;
   select e into x from jsonb_array_elements(est -> 'characters') e where e ->> 'id' = m::text;
   if x is null or x ->> 'player' is not distinct from you or x ? 'away' or x -> 'before' is distinct from jsonb_build_array(jsonb_build_object('player', you, 'until', pg_temp.ms(ws + interval '5 hours'))) then raise exception 'a mask A held and lost, in A''s estimate: %', x; end if;
-  if (select count(*) from jsonb_array_elements(est -> 'reactions') r where r ->> 'player' = you) is distinct from 2 then raise exception 'A''s two reactions are not A''s: %', est -> 'reactions'; end if;
+  if (select count(*) from jsonb_array_elements(est -> 'reactions') r where r ->> 'player' = you) is distinct from 3 then raise exception 'A''s three reactions are not A''s: %', est -> 'reactions'; end if;
   -- A reacted to M's own old post after losing it (written here; react refuses it): never counted.
   perform pg_temp.react(mp, am, a, ws + interval '7 hours', 'up', 2);
   -- Each answer's keys are its own, so the caller's is read from the same one.
