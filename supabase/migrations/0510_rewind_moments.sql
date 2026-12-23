@@ -91,6 +91,7 @@ create trigger acts_take_edit_states after insert on acts for each row when (new
 
 -- The eligible plays of a post: those that may be a moment and stand in a picture. `ends` is when the play ended or will (the earlier of its time up and the event that ended it), null for none; `saved` is when its state was last saved.
 -- A play an admin ended is left out whatever the time of the end; a refunded one did not take (play_post.took).
+-- The three kinds are named before the one wanted because that is acts_layers' predicate, word for word, so the planner uses that index.
 create function rewind_plays(post uuid) returns table (play uuid, card text, at timestamptz, ends timestamptz, saved timestamptz)
 language sql stable security definer set search_path = public, pg_temp as $$
   select k.id, k.payload ->> 'card', k.created_at, least(pp.ends_at, pp.over_at), s.saved_at

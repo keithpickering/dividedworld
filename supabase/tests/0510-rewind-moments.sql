@@ -158,8 +158,8 @@ do $$
 declare
   p uuid := pg_temp.post(pg_temp.base() - interval '5 hours'); x uuid; i integer; q uuid;
 begin
-  -- Elsewhere: posts in another thread, each with a play, an edit and a reply, so a sequential scan of acts costs more than a probe.
-  for i in 1..1500 loop
+  -- Elsewhere: posts in another thread, each with a play, an edit and a reply, so a sequential scan of acts costs more than a probe. No more than these: every one holds locks to the end of the block, in a table shared with the files running beside this one.
+  for i in 1..600 loop
     q := pg_temp.post(pg_temp.m(i * 0.01));
     perform pg_temp.play(q, pg_temp.m(i * 0.01 + 0.001));
     perform pg_temp.edit(q, pg_temp.m(30));
@@ -184,7 +184,7 @@ begin
   select count(*) into rows_seen from rewind_points(p);
   execute handed into got;
   raise notice 'rewind_points fetched % rows of acts', got - fetched;
-  perform pg_temp.expect(got - fetched < 1200, format('rewind_points reads one post''s Acts, not the plays elsewhere: %s rows of acts', got - fetched));
+  perform pg_temp.expect(got - fetched < 900, format('rewind_points reads one post''s Acts, not the plays elsewhere: %s rows of acts', got - fetched));
   perform pg_temp.expect(rows_seen = 101, format('a busy post offers 101 moments: %s', rows_seen));
   perform pg_temp.expect((select n from (select coalesce(seq_scan, 0) n from pg_stat_xact_user_tables where relname = 'acts') s) = seen, 'rewind_points scanned acts sequentially');
   execute scans into seen;
