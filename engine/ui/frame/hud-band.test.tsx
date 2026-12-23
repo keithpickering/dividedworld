@@ -71,9 +71,9 @@ beforeEach(() => {
   hudHeight = 190;
   auraWidth = 0;
   settled = new Date().toISOString();
-  const told: (() => void)[] = [];
+  const told = new Set<() => void>();
   tell = () => told.forEach((cb) => cb());
-  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { told.push(cb); } observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class { readonly cb: () => void; constructor(cb: () => void) { this.cb = cb; told.add(cb); } observe() {} unobserve() {} disconnect() { told.delete(this.cb); } });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.classList.contains('kb-hud-aura')) return { left: 450, width: auraWidth, top: 0, height: 100, bottom: 100, right: 450 + auraWidth } as DOMRect;
     if (this.classList.contains('kb-hud-glass')) return { left: 0, width: 1296, top: 0, height: hudHeight, bottom: hudHeight, right: 1296 } as DOMRect;
@@ -153,7 +153,7 @@ describe('the HUD band', () => {
     expect(note).not.toHaveAttribute('tabindex');
   });
 
-  test('is removed where the measured height is', async () => {
+  test('is removed where the measured height is, and no later resize puts it back', async () => {
     auraWidth = 400;
     const { unmount } = setup();
     await hud();
@@ -163,5 +163,9 @@ describe('the HUD band', () => {
     expect(style('--kb-hud-measured')).toBe('');
     expect(style('--kb-hud-band')).toBe('');
     expect(style('--kb-hud-bar-measured')).toBe('');
+    act(() => tell());
+    expect(style('--kb-hud-measured')).toBe('');
+    expect(style('--kb-hud-bar-measured')).toBe('');
+    expect(style('--kb-hud-band')).toBe('');
   });
 });

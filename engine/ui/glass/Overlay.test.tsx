@@ -411,6 +411,21 @@ describe('placing a popover overlay', () => {
     expect(d.style.bottom).toBe('214px');
   });
 
+  test('once closed it no longer listens for the HUD: a HUD that grows then asks for no placement', async () => {
+    windowOf(400, 844);
+    geo.hud = rect(0, 700, 400, 144);
+    await openIt();
+    cleanup();
+    const asked = vi.spyOn(window, 'requestAnimationFrame');
+    document.documentElement.style.setProperty('--kb-hud-measured', '321px');
+    await Promise.resolve();
+    await new Promise((done) => { setTimeout(done, 0); });
+    document.documentElement.style.removeProperty('--kb-hud-measured');
+    const calls = asked.mock.calls.length;
+    asked.mockRestore();
+    expect(calls).toBe(0);
+  });
+
   test('a HUD that is not laid out (no height) is no HUD: the sheet stands on the window\'s foot', async () => {
     windowOf(400, 844);
     geo.hud = rect(0, 0, 0, 0);

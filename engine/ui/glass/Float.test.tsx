@@ -449,6 +449,19 @@ describe('placing again', () => {
     expect(box.style.height).toBe(`${600 - 2 * DOCK_INSET}px`);
   });
 
+  test('once closed it no longer listens for the HUD: a HUD that grows then asks for no placement', async () => {
+    const view = mount(stage(), false);
+    view.unmount();
+    const asked = vi.spyOn(window, 'requestAnimationFrame');
+    document.documentElement.style.setProperty('--kb-hud-measured', '321px');
+    await Promise.resolve();
+    await new Promise((done) => { setTimeout(done, 0); });
+    document.documentElement.style.removeProperty('--kb-hud-measured');
+    const calls = asked.mock.calls.length;
+    asked.mockRestore();
+    expect(calls).toBe(0);
+  });
+
   test('never from an anchor that has left the page', async () => {
     const s = stage();
     const target: { current: HTMLElement | null } = { current: s.anchor };
