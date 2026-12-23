@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardPlay, EffectProps } from '../../../../../engine/ui/cards/types.ts';
-import { playOf, withHandedOut } from '../../../../../engine/ui/cards/plays.ts';
+import { createPlays, playOf, withHandedOut, type Plays } from '../../../../../engine/ui/cards/plays.ts';
+import { ThreadCtx, type ThreadContext } from '../../../../../engine/ui/thread/context.ts';
 import { NO_INK } from '../../../../../engine/ui/cards/claims.ts';
 import type { Act } from '../../../../../engine/ui/data/api.ts';
 import { createFake } from '../../../../../engine/ui/data/fake.ts';
@@ -36,17 +37,18 @@ let widths = new Map<string, number>();
 const widthOf = (el: Element) => (el.classList.contains('kb-origin-area') ? widths.get('origin') : el.classList.contains('kb-act-main') ? widths.get('thread') : widths.get('host')) ?? 0;
 let setPlays: (p: CardPlay[]) => void = () => {};
 
-interface Options { plays?: CardPlay[]; place?: 'thread' | 'origin'; wrapped?: boolean | 'area' }
+interface Options { plays?: CardPlay[]; place?: 'thread' | 'origin'; wrapped?: boolean | 'area'; moment?: EffectProps['moment']; held?: Plays }
 function Host({ o }: { o: Options }) {
   const [plays, set] = useState(o.plays ?? [play()]);
   setPlays = set;
   const props: EffectProps = {
     covered: false,
-    post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: false, moment: null,
+    post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: false, moment: o.moment ?? null,
     show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, holdLandings: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p data-kb-words>The words of the post.</p>,
   };
-  const inner = <KickMeEffect {...props} />;
+  const drawn = <KickMeEffect {...props} />;
+  const inner = o.held ? <ThreadCtx.Provider value={{ [o.place === 'origin' ? 'originPlays' : 'plays']: o.held } as unknown as ThreadContext}>{drawn}</ThreadCtx.Provider> : drawn;
   if (o.wrapped === false) return inner;
   if (o.wrapped === 'area') return <div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area>{inner}</div></div>;
   return <div className="kb-act-main" data-kb-content-area>{inner}</div>;
@@ -71,6 +73,27 @@ describe('Kick Me\'s sign', () => {
     cleanup();
     mount({ plays: [play({ handedOut: 3 })] });
     expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 0 of 3 Salty Moves still go back to their players');
+  });
+
+  test('a sign a rewind or a moment shows, that has ended since, says it ended and what it had sent back, and one still up says what it does now', () => {
+    const then = { at: Date.parse('2026-10-29T12:30:00Z') };
+    const label = () => sign()!.getAttribute('aria-label');
+    mount({ plays: [play({ handedOut: 1, ends: PAST })], moment: then });
+    expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players');
+    cleanup();
+    mount({ plays: [play({ handedOut: 1 })], moment: then });
+    expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+  });
+
+  test.each(['thread', 'origin'] as const)('one a card cut short since says it ended too, as the thread\'s own plays have it (%s)', (place) => {
+    /* A moment hands the effect the play as it stood, so only the page's own plays know of the cut. */
+    const held = createPlays();
+    held.add([{ id: 'km1', character: 'c1', kind: 'card', thread: 't1', targetActId: 'p1', seq: 2, createdAt: '2026-10-29T12:00:00Z', payload: { card: 'kick-me', reach: 'post', layer: 1, config: {}, ends: FAR, handedOut: 1 }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act]);
+    const label = () => sign()!.getAttribute('aria-label');
+    mount({ plays: [play({ handedOut: 1 })], moment: { at: Date.parse('2026-10-29T12:30:00Z') }, place, held });
+    expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+    act(() => { held.setEnded(['km1']); });
+    expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players');
   });
 
   test('the label follows the rules, not a number of its own', () => {

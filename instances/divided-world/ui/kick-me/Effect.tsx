@@ -20,7 +20,7 @@
  * The sign assumes it is the only effect writing the area's inline paddingTop while it is up: it puts back what the area had when it goes.
  *
  * Nothing in it is pressable and it covers nothing pressable: the layer takes no press (kick-me.css) and holds no control. The sign is a picture with a label that says how many kicks
- * are left; the prints and dirt are decoration. The count of kicks and the tally are public (what a cast's flavor and caster already show, and the reader's own Reactions row), so the
+ * are left; the prints and dirt are decoration. A sign a moment or a rewind shows that has ended since hands nothing back, so its label says it ended and how many had gone back (`useEndedSince`). The count of kicks and the tally are public (what a cast's flavor and caster already show, and the reader's own Reactions row), so the
  * effect reads nothing about who is looking. A moment draws its plays' stage with no tally, so no splotches.
  *
  * The kick (Task 7; design section 4). A sign that is on screen when `handedOut` grows past the stage it drew plays that kick: the previous rest frame stays while the kick sheet (`kick<k>`, k the new stage,
@@ -30,16 +30,17 @@
  * stage at once, with no frames and no puff. The sounds follow Present For You's house rule: motion does not decide them, the game's sound settings do (issue #1463 asks the owner), so reduced motion still asks
  * for them, as the kick arrives.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { createPortal } from 'react-dom';
 import { bodyOf } from '../../../../engine/ui/cards/body.ts';
 import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { alignmentTag } from '../../../../engine/ui/cards/faces.ts';
-import { useAt } from '../../../../engine/ui/cards/plays.ts';
+import { createPlays, playOver, useAt, usePlays } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
+import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { kickMe } from '../../cards/kick-me.ts';
 import manifest from './art/manifest.json';
 import { boosOf, isBooOf, printsOf } from './paint.ts';
@@ -138,8 +139,11 @@ interface Kick { readonly url: string; readonly frames: number; readonly frame: 
 interface Puff { readonly id: number; readonly at: { readonly x: number; readonly y: number }; readonly mud: string }
 
 /** The sign: a slot the frame of the rest strip (or, in a kick, of the kick's strip) is drawn in, or the old drawing while there is no strip. One label either way. */
-function Sign({ left, count, play, stage, boos, still }: { left: number; count: number; play: string; stage: number; boos: number; still: boolean }) {
-  const label = `Kick Me sign: ${left} of ${count} ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves still go back to their players`;
+function Sign({ handedOut, count, play, stage, boos, still, ended }: { handedOut: number; count: number; play: string; stage: number; boos: number; still: boolean; ended: boolean }) {
+  const moves = `${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves`;
+  const label = ended
+    ? `Kick Me sign, ended: ${Math.min(count, handedOut)} of ${count} ${moves} had gone back to their players`
+    : `Kick Me sign: ${Math.max(0, count - handedOut)} of ${count} ${moves} still go back to their players`;
   const repaint = useThrottled(boos, REPAINT_MS);
   const reduced = useMotionReduced();
   const sound = useSound();
@@ -238,6 +242,22 @@ function Sign({ left, count, play, stage, boos, still }: { left: number; count: 
   );
 }
 
+/** A thread with no plays of its own to ask, and no card that keeps. */
+const NO_PLAYS = createPlays();
+const NO_KEEPS: ReadonlySet<string> = new Set();
+
+/**
+ * Whether a sign drawn as it stood (a moment, or a rewind) is over by now. The effect is handed the play without what has happened to it since, so the page's own plays are asked: they hold a cut and an
+ * admin's end. One they do not hold is judged by its own time.
+ */
+function useEndedSince(play: CardPlay, { moment, place }: Pick<EffectProps, 'moment' | 'place'>): boolean {
+  const thread = useContext(ThreadCtx);
+  const held = usePlays((place === 'origin' ? thread?.originPlays : thread?.plays) ?? NO_PLAYS, play.post).plays.find((p) => p.id === play.id) ?? play;
+  const ends = useMemo(() => (play.ends === undefined ? [] : [Date.parse(play.ends)]), [play.ends]);
+  const now = useAt(ends);
+  return moment !== null && playOver(held, now, NO_KEEPS);
+}
+
 export function KickMeEffect(props: EffectProps) {
   const { plays, children } = props;
   const inMoment = props.moment !== null;
@@ -251,13 +271,13 @@ export function KickMeEffect(props: EffectProps) {
   return latest ? <Taped {...props} play={latest} handedOut={latest.handedOut ?? 0}>{children}</Taped> : <>{children}</>;
 }
 
-function Taped({ play, handedOut, moment, tally, localKinds, children }: EffectProps & { play: CardPlay; handedOut: number }) {
+function Taped({ play, handedOut, moment, place, tally, localKinds, children }: EffectProps & { play: CardPlay; handedOut: number }) {
   const { instance } = useKayfa();
   const host = useRef<HTMLDivElement>(null);
   /* The sign is a piece in the `surface` band: a slot of its own in the layer of the content area the host stands in, which fills the area's padding box. */
   const slot = useBand(host, 'surface', { play: play.id, at: play.playedAt });
   const count = kickMe.refunds!.count;
-  const left = Math.max(0, count - handedOut);
+  const ended = useEndedSince(play, { moment, place });
   /* A splotch for each boo since the sign went up: the tally's growth over the kinds in the Gimmick's quadrants (a moment has no tally, so none). */
   const boos = useMemo(
     () => boosOf(moment === null ? tally : null, play.tallyAt, isBooOf(instance.reactions, localKinds ?? [], (kickMe.gimmick?.kind === 'earn' ? (kickMe.gimmick.quadrants ?? []) : []))),
@@ -291,7 +311,7 @@ function Taped({ play, handedOut, moment, tally, localKinds, children }: EffectP
       {children as ReactNode}
       {slot && createPortal(
         <div className="dw-kick-layer">
-          <Sign left={left} count={count} play={play.id} stage={Math.min(handedOut, LAST_STAGE)} boos={boos} still={moment !== null} />
+          <Sign handedOut={handedOut} count={count} ended={ended} play={play.id} stage={Math.min(handedOut, LAST_STAGE)} boos={boos} still={moment !== null} />
         </div>,
         slot,
       )}

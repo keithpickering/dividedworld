@@ -10,6 +10,9 @@
  * in the effect's own box. Every part takes no pointer, so a link or a spoiler in the words stays pressable. A ResizeObserver
  * places the layer again when the area's size changes.
  *
+ * The read-out stands at the area's top right. A piece that needs room above the words (a sign taped over the top border) grows the area's own top padding inline, and the read-out stands below that room, so
+ * it covers nothing the rewind brought back there. What is read is the area's padding and never whose it is: no card names another.
+ *
  * The date is the play's `rewindAt` (its payload's `rewind_at`, a time), written in the reader's own time zone. The read-out is a picture of the
  * status and is hidden from assistive technology, which is given the label instead. Reduced motion draws no streak and holds the tracking line still
  * (the line is an ornament, so there is nothing to give back: the rewind hides nothing a reader needs to get through).
@@ -30,6 +33,8 @@ import './time-machine.css';
 export const STREAK_MS = 600;
 /** How many streaks it draws, each at its own height and length. */
 const STREAKS = 7;
+/** Where the read-out stands from the area's top, in px, with no room above the words to clear (time-machine.css says the same): the strip leaves as much over it. */
+const READOUT_TOP = 6;
 /** The plays whose first draw has had its rewind on this page load: once per play, whatever draws it again (a re-render, a post scrolled back). */
 const rewound = new Set<string>();
 
@@ -90,14 +95,19 @@ function Taped({ id, playedAt, at, moment, still, children }: EffectProps & { id
       lay.style.setProperty('--dw-tm-w', `${box.w}px`);
       /* The band drifts the area's whole height, by transform (time-machine.css), so the drift costs no layout. */
       lay.style.setProperty('--dw-tm-h', `${box.h}px`);
+      /* The room another piece holds above the words: the area's top padding where it is set inline. */
+      if (area && area.style.paddingTop !== '') lay.style.setProperty('--dw-tm-top', `${Math.max(READOUT_TOP, Number.parseFloat(getComputedStyle(area).paddingTop) || 0)}px`);
+      else lay.style.removeProperty('--dw-tm-top');
       stripOf(el, lay);
     }
     size?.observe(el);
+    /* The slot is as large as the area's padding box, so a padding that grows is seen here where the area's content box keeps its size. */
+    if (slot) size?.observe(slot);
     fit();
     return () => size?.disconnect();
   }, [slot]);
 
-  /* The strip holds the read-out: where its boxes wrap (a narrow area), or the face arrives, the strip grows to their bottom edge, so no word lies under them. The read-out's
+  /* The strip holds the read-out: where its boxes wrap (a narrow area), or the face arrives, the strip grows by their height, so no word lies under them. The read-out's
      width does not depend on the strip, so the padding it sets cannot change what it measures. */
   const osdKey = osd === null ? '' : `${osd.word}${osd.date ?? ''}`;
   useLayoutEffect(() => {
@@ -142,13 +152,12 @@ function Taped({ id, playedAt, at, moment, still, children }: EffectProps & { id
 }
 
 /**
- * The strip above the words, in px: the read-out's bottom edge in the layer (26 where its boxes sit in one row), or the stylesheet's own 26 where there
- * is none. The layer is the content area, so this is measured from the area's top; the area's own padding above the host stays as gap, as it did
- * under the fixed 26.
+ * The strip above the words, in px: the read-out's height and the gap over it (26 where its boxes sit in one row), or the stylesheet's own 26 where there
+ * is none. The area's own padding above the host stays as gap, as it did under the fixed 26, and so does the room another piece holds there, which the read-out stands below.
  */
 function stripOf(el: HTMLElement, lay: HTMLElement): void {
   const out = lay.querySelector<HTMLElement>('.dw-tm-readout');
-  if (out && out.offsetHeight > 0) el.style.setProperty('--dw-tm-strip', `${out.offsetTop + out.offsetHeight}px`);
+  if (out && out.offsetHeight > 0) el.style.setProperty('--dw-tm-strip', `${READOUT_TOP + out.offsetHeight}px`);
   else el.style.removeProperty('--dw-tm-strip');
 }
 
