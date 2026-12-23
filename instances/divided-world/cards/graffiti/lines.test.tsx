@@ -1,6 +1,7 @@
-/** What the Draw tile's rule reads from the page (tile.ts `partsOf` and `readBody`; the rule itself is tile.test.ts's). jsdom has no layout, so each element's box is given. */
+/** What the Draw tile's rule reads from the page (lines.ts; the rule itself is tile.test.ts's). jsdom has no layout, so each element's box is given. */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { partsOf, readBody, type Edges } from './tile.ts';
+import { partsOf, readBody } from './lines.ts';
+import type { Edges } from './tile.ts';
 
 const rect = (top: number, bottom: number, left = 0, right = 300) => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top, toJSON() {} }) as DOMRect;
 const edges = (r: Edges): Edges => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });

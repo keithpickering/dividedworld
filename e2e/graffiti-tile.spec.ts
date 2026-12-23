@@ -209,6 +209,28 @@ test.describe('the body', () => {
 test.describe('over a splat, and the HUD', () => {
   test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 
+  test('on a phone, under a splat, a tap on a tile that has a line of its own opens draw mode', async ({ page }) => {
+    const w: World = { post: 2, body: 'long', whoops: true };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, w);
+    await expect(ownLine(page, w)).toBeAttached();
+    await clear(page, w);
+    await expect(page.locator(`${AREA(w)} .kb-whoops-ink`).first()).toBeAttached();
+    await draw(page, w).click();
+    await expect(page.getByRole('group', { name: 'Graffiti tools' })).toBeVisible();
+  });
+
+  test('over a full row that has room over it the tile stands there, and the body keeps its size', async ({ page }) => {
+    const w: World = { post: 2, kinds: 4 };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, w);
+    const at = await clear(page, w);
+    await expect(ownLine(page, w)).not.toBeAttached();
+    const row = (await page.locator(`${AREA(w)} > .kb-reactions .kb-reaction`).first().boundingBox())!;
+    expect(row.y - at.tile.bottom, 'just over the row').toBeGreaterThan(0);
+    expect(row.y - at.tile.bottom).toBeLessThan(20);
+  });
+
   for (const spun of [false, true]) {
     test(`with Whoops! over the wall${spun ? ' in an ORIGIN box' : ''} a press on the tile opens draw mode`, async ({ page }) => {
       const w: World = { post: 3, whoops: true, spun };
@@ -220,8 +242,9 @@ test.describe('over a splat, and the HUD', () => {
     });
   }
 
-  test('after a one-line post is drawn on and left, the tile is clear of the HUD', async ({ page }) => {
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) test(`after a one-line post is drawn on and left, the tile is clear of the HUD, ${size.width}px`, async ({ page }) => {
     const w: World = { post: 3 };
+    await page.setViewportSize(size);
     await open(page, w);
     await draw(page, w).click();
     await page.getByRole('group', { name: 'Graffiti tools' }).getByRole('button', { name: 'Cancel' }).click();

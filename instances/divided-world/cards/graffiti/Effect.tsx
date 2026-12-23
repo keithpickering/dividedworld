@@ -60,7 +60,8 @@ import { SWEEP_PX_S, sweepStep, type Sweep } from '../whoops/scrub.ts';
 import * as suds from '../whoops/suds.ts';
 import { HOLD_MS, MAX_SAVE_RETRIES, RETRY_AFTER_MS, SUPPRESS_MS, overInk, swipeKind } from '../wiping.ts';
 import { DEFAULT_EM_PX, Wall, groupsOf, hitAt, markKey, paintWall, wallDensity, type Box, type Chunk, type Walker, type WallAct } from './spray.ts';
-import { partsOf, readBody, tileSpot } from './tile.ts';
+import { partsOf, readBody } from './lines.ts';
+import { tileSpot } from './tile.ts';
 import './graffiti.css';
 
 export { MAX_SAVE_RETRIES, RETRY_AFTER_MS };

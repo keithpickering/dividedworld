@@ -44,7 +44,7 @@ describe('tileSpot, at the foot and over the row', () => {
   test("stands in the body's corner where there is no row, or one that draws nothing", () => {
     const corner = { right: 692, top: 398 };
     assert.deepEqual(tileSpot(TILE, { area: AREA, row: [], rest: [WORDS] }), corner);
-    assert.deepEqual(tileSpot(TILE, { area: AREA, row: [at(106, 400, 0, 0)], rest: [WORDS] }), corner);
+    assert.deepEqual(tileSpot(TILE, { area: AREA, row: [at(106, 400, 0, 0)], rest: [] }), corner);
   });
 
   test('stands beside a short last line there, and not on a long one', () => {
