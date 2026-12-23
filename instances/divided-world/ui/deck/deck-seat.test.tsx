@@ -103,6 +103,20 @@ describe('seatAs an author', () => {
     expect(deck.seatOf(`author:${a}`)).toEqual(deck.authors[a]);
   });
 
+  test("`signBack` puts the page's own seat back after a take signed in as another, the HUD playing its character", async () => {
+    const { fake, deck } = await stage();
+    const [, b] = Object.keys(deck.authors) as [string, string];
+    await deck.seatAs(`author:${b}`);
+    await playing(b);
+    deck.fake.signInAs(deck.seats['roboto']!.account);
+    await playing('Human Josh');
+    deck.signBack();
+    await playing(b);
+    await deck.seatAs(null);
+    deck.signBack();
+    expect(await me(fake)).toEqual([]);
+  });
+
   test('a name that is no author is refused, naming the seats and the authors there are, and the seat stays', async () => {
     const { deck } = await stage();
     const [a] = Object.keys(deck.authors) as [string];

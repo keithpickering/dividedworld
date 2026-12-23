@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planScore } from './score-plan.mjs';
-import { ARTICLE, endTake, floodLanded, landed, middleOf, playThroughForm, retime, waitFor, writePost } from './take.mjs';
+import { PARTS } from './stage.mjs';
+import { ARTICLE, endTake, floodLanded, landed, lookAs, middleOf, playThroughForm, retime, seatAs, waitFor, writePost } from './take.mjs';
 
 /** A deck that records what a helper asked of it; `labeled` is whether the page holds a label that is in. */
 function fakeDeck(labeled) {
@@ -229,7 +230,8 @@ function writingDeck({ draws, shown = 't0', band = false }) {
   const at = { endTop: null };
   const scroll = { get scrollTop() { return page.scrollTop; }, set scrollTop(y) { page.scrollTop = Math.max(0, Math.min(y, page.scrollHeight - 810)); }, get scrollHeight() { return page.scrollHeight; } };
   const end = { getBoundingClientRect: () => ({ top: 3360 - page.scrollTop }) };
-  const window = { __kbDeck: { seat: null, reader: 'r', seats: { s: { account: 'a', character: 'c' } }, ids: { acts: {} }, threads: ['t0', 't1'], fake: {
+  const seats = { s: { account: 'a', character: 'c' } };
+  const window = { __kbDeck: { seat: null, reader: 'r', seats, seatOf: (key) => seats[key], signBack() {}, ids: { acts: {} }, threads: ['t0', 't1'], fake: {
     signInAs() {}, post: async () => { at.endTop = end.getBoundingClientRect().top; return { ok: true, value: { id: 'new', seq: 7 } }; },
   } } };
   const document = {
@@ -262,4 +264,106 @@ test('writePost throws, naming the key, when the post never appears on the threa
 
 test('writePost on a thread that is not shown does not wait for it to be drawn', async () => {
   await writePost(writingDeck({ draws: false }), { seat: 's', key: 'k', body: 'b', thread: 1 });
+});
+
+/** A page that runs the helpers' own page source against `window` and `document`, one frame at a time. */
+function sourceDeck(window, document, extra = {}) {
+  return {
+    ...extra,
+    cam: { frame: async () => {}, key() {}, evaluate: async (js) => new Function('window', 'document', 'performance', `return (${js});`)(window, document, { now: () => 0 }) },
+  };
+}
+
+test("seatAs waits for the HUD's plate to name the seat's own character, where its player holds several", async () => {
+  /* The plate names what the HUD plays; the picker beside it lists every character of the account, the first among them. */
+  const plate = { textContent: 'Snuckles' };
+  const hud = { textContent: 'Snuckles Johnny Snuckles', querySelector: (sel) => (sel === '.kb-hud-name' ? plate : null) };
+  let article = {};
+  const window = { __kbDeck: {
+    seat: null,
+    seatOf: () => ({ account: 'o', character: 'j' }),
+    async seatAs(key) { this.seat = key; article = {}; },
+    fake: { myCharacters: async () => [{ id: 's', name: 'Snuckles' }, { id: 'j', name: 'Johnny' }] },
+  } };
+  const document = { querySelector: (sel) => (sel === 'article.kb-act' ? article : sel === 'section[aria-label="Game HUD"]' ? hud : null), querySelectorAll: () => [] };
+  await assert.rejects(seatAs(sourceDeck(window, document), 'author:Johnny'), /never came to: the HUD naming "Johnny"/);
+  window.__kbDeck.seat = null;
+  plate.textContent = 'Johnny';
+  await seatAs(sourceDeck(window, document), 'author:Johnny');
+});
+
+/** A page whose look is applied `after` frames after it is asked for, its sheet loading a frame later again. */
+function lookingDeck(entry) {
+  const asked = [];
+  const root = { theme: 'hot-rod', mode: null, getAttribute(n) { return n === 'data-kb-theme' ? this.theme : this.mode; } };
+  const link = { href: '/hot-rod.css', sheet: { href: '/hot-rod.css' } };
+  let pending = null;
+  const window = { __kbDeck: { async look(look, mode) { asked.push([look, mode]); pending = { look, mode, frames: 0 }; } } };
+  const document = { documentElement: root, querySelector: (sel) => (sel === 'link#kb-theme' ? link : null) };
+  const deck = sourceDeck(window, document, { id: entry.id, entry });
+  const applied = [];
+  deck.cam.frame = async () => {
+    if (!pending) return;
+    pending.frames++;
+    if (pending.frames === 3) { root.theme = pending.look; root.mode = pending.mode ?? null; link.href = `/${pending.look}.css`; link.sheet = null; }
+    if (pending.frames === 6) { link.sheet = { href: link.href }; applied.push(pending.look); pending = null; }
+  };
+  return { deck, asked, applied };
+}
+const LOOKS = { id: '05-x', look: 'house', mode: 'light', examples: ['one', 'two', 'three'], looks: { one: { look: 'midnight' }, two: { look: 'house', mode: 'dark' } } };
+
+test("lookAs puts the example's own look on the page, and returns once the theme's sheet is in", async () => {
+  for (const [example, want] of [['one', ['midnight', undefined]], ['two', ['house', 'dark']], ['three', ['house', 'light']]]) {
+    const { deck, asked, applied } = lookingDeck(LOOKS);
+    await lookAs(deck, example);
+    assert.deepEqual(asked, [want], `${example}: what was asked of the page`);
+    assert.deepEqual(applied, [want[0]], `${example}: it had landed when lookAs returned`);
+  }
+});
+
+test('lookAs refuses an example the entry does not hold, naming those it does, and asks the page nothing', async () => {
+  const { deck, asked } = lookingDeck(LOOKS);
+  await assert.rejects(lookAs(deck, 'four'), /05-x.*"four".*one, two, three/);
+  assert.deepEqual(asked, []);
+});
+
+/** The takes' parts installed on a page whose seat is `seat`; `log` hears each sign-in and sign-back. */
+function partsPage(seat) {
+  const log = [];
+  const seats = { roboto: { account: 'a', character: 'c' }, 'author:Johnny': { account: 'o', character: 'j' } };
+  const window = { __kbDeck: {
+    seat, reader: 'r', threads: ['t'], ids: { acts: {} }, plays: [],
+    seatOf: (key) => { if (!seats[key]) throw new Error(`the deck has no seat "${key}"`); return seats[key]; },
+    signBack: () => { log.push(['back']); },
+    fake: {
+      signInAs: (a) => { log.push(['in', a]); }, myCards: async () => [{ card: 'whoops', held: 1 }], seed: { wallet() {}, cards() {} },
+      acts: async () => [{ id: 'p', seq: 1 }], playCard: async (card, character) => { log.push(['play', card, character]); return { ok: true, value: { id: 'play' } }; },
+    },
+  } };
+  new Function('window', `return ${PARTS};`)(window);
+  return { log, take: window.__deckTake };
+}
+
+test("a play is made as a seat or an author, and the page is signed back as it was, its HUD's character with it", async () => {
+  for (const [sitting, casting, account, character] of [['author:Johnny', 'roboto', 'a', 'c'], ['roboto', 'author:Johnny', 'o', 'j']]) {
+    const { log, take } = partsPage(sitting);
+    await take.play({ seat: casting, card: 'whoops', seq: 1 });
+    assert.deepEqual(log, [['in', account], ['play', 'whoops', character], ['back']]);
+  }
+  await assert.rejects(partsPage(null).take.play({ seat: 'author:Nobody', card: 'whoops', seq: 1 }), /no seat "author:Nobody"/);
+});
+
+test('writePost writes as an author and signs the page back', async () => {
+  const deck = writingDeck({ draws: true, shown: 't0' });
+  const log = [];
+  const was = deck.cam.evaluate;
+  deck.cam.evaluate = async (js) => {
+    if (!js.includes('fake.post(')) return was(js);
+    const window = { __kbDeck: { seatOf: (key) => ({ account: 'o', character: key }), signBack: () => { log.push('back'); }, ids: { acts: {} }, threads: ['t0'], fake: {
+      signInAs: (a) => { log.push(a); }, post: async (_, character) => { log.push(character); return { ok: true, value: { id: 'new', seq: 7 } }; },
+    } } };
+    return new Function('window', `return (${js});`)(window);
+  };
+  await writePost(deck, { seat: 'author:Johnny', key: 'k', body: 'b' });
+  assert.deepEqual(log, ['o', 'author:Johnny', 'back']);
 });

@@ -51,6 +51,11 @@ interface Deck extends DeckWorld {
   readonly seatAs: (key: string | null) => Promise<void>;
   /** A seat key's player and character (a `FILM_CAST` key, or `author:<name>` of `authors`). A key that is neither is refused, naming it and those there are. */
   readonly seatOf: (key: string) => Seat;
+  /**
+   * Signs the page back in as its own seat (or the reader), at once, after a take signed in as another to act for it. The seat's character is kept for
+   * the HUD first: the HUD forgets an account's character as another signs in, and an author's account holds several.
+   */
+  readonly signBack: () => void;
   /** The reader's account: a player who holds no character. */
   readonly reader: string;
   /** Shows another screen in place (`thread:<id or index>`, `end`), drawn afresh from what the fake holds now. */
@@ -66,6 +71,10 @@ declare global { interface Window { __kbDeck?: Deck } }
 
 type Seat = DeckWorld['seats'][string];
 const AUTHOR = 'author:';
+/** The HUD's character for a seat, kept before its sign-in, since the HUD reads it as it reads the account. */
+function holdHud(seat: Seat): void {
+  try { globalThis.localStorage?.setItem(hudKey(seat.account), seat.character); } catch { /* a private window keeps nothing; the HUD plays its first character */ }
+}
 function seatOf(world: DeckWorld, key: string): Seat {
   const [from, name] = key.startsWith(AUTHOR) ? [world.authors, key.slice(AUTHOR.length)] : [world.seats, key];
   if (!Object.hasOwn(from, name)) throw new Error(`the deck has no seat "${key}": its seats are ${[...Object.keys(world.seats), ...Object.keys(world.authors).map((n) => AUTHOR + n)].join(', ')}`);
@@ -90,7 +99,7 @@ const world: World = (fake) => {
   const seat = SEAT === null ? null : seatOf(seeded, SEAT);
   made = { ...seeded, reader: fake.seed.account('deck-reader', { seasoned: true }) };
   fake.signInAs(seat === null ? made.reader : seat.account);
-  if (seat !== null) { try { globalThis.localStorage?.setItem(hudKey(seat.account), seat.character); } catch { /* a private window keeps nothing; the HUD plays its first character */ } }
+  if (seat !== null) holdHud(seat);
 };
 
 /** The longest the label's out plays (label.css: the back slab's 150ms delay and 240ms wipe), with room to spare, at the research page's time scale of 1. */
@@ -178,8 +187,7 @@ function Staged() {
       get seat() { return seatNow.current; },
       seatAs: async (key) => {
         const seat = key === null ? null : seatOf(made!, key);
-        /* The HUD's character is kept before the sign-in, since the HUD reads it as it reads the account. */
-        if (seat !== null) { try { globalThis.localStorage?.setItem(hudKey(seat.account), seat.character); } catch { /* a private window keeps nothing */ } }
+        if (seat !== null) holdHud(seat);
         (api as Fake).signInAs(seat === null ? made!.reader : seat.account);
         await dress(api as Fake, lookNow.current.key, lookNow.current.mode);
         for (const c of instance.cards) await api.closeCue(c.key);
@@ -188,6 +196,11 @@ function Staged() {
         setShown((s) => ({ view: s.view, epoch: s.epoch + 1 }));
       },
       seatOf: (key) => seatOf(made!, key),
+      signBack: () => {
+        const seat = seatNow.current === null ? null : seatOf(made!, seatNow.current);
+        if (seat !== null) holdHud(seat);
+        (api as Fake).signInAs(seat === null ? made!.reader : seat.account);
+      },
       show: (view) => { setShown((s) => ({ view, epoch: s.epoch + 1 })); },
       look: async (key, mode) => { lookNow.current = { key, mode: mode ?? null }; await dress(api as Fake, key, mode ?? null); setDressed((n) => n + 1); },
       /* Each call is a fresh label (its own `take`), so its in plays from the start and its foot is read from the HUD as it is now. */
