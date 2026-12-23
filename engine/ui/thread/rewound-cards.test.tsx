@@ -19,13 +19,13 @@ const rules = (key: string, name: string, extra: Partial<Rules> = {}): Rules => 
   key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], playPrice: () => 0,
   validateConfig: (c) => ({ ok: true, value: c ?? {} }), canApply: () => ({ ok: true, value: undefined }), lasts: { unit: 'minute', count: 10 }, ...extra,
 });
-const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week'];
+const KEYS = ['bend', 'shade', 'paint', 'hold', 'pen', 'chips', 'mask', 'clock', 'week', 'tale'];
 const instance = {
   ...testInstance,
   cards: [
     rules('bend', 'Bend'), rules('shade', 'Shade', { stack: 3 }), rules('paint', 'Paint'), rules('hold', 'Hold'),
     rules('pen', 'Pen', { validateState: (s) => ({ ok: true, value: s }), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) } }),
-    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('week', 'Week', { reaches: ['thread'] }),
+    rules('chips', 'Chips'), rules('mask', 'Mask'), rules('tale', 'Tale'), rules('week', 'Week', { reaches: ['thread'] }),
     rules('clock', 'Clock', { rarity: 'rare', lasts: { unit: 'minute', count: 30 }, rewind: { upTo: 'rare' } }),
   ],
 };
@@ -35,6 +35,12 @@ const Wrap = (key: string) => function Effect(p: EffectProps) { return <div {...
 const Pen = (p: EffectProps) => (
   <div {...mark('pen', p)}>{p.children}{p.plays.map((play) => { const w = p.written.get(play.id); return <span key={play.id} data-kb-tail>{w && 'text' in w ? w.text : ''}</span>; })}</div>
 );
+/* Says its own words, which its mark and its Lens speak while it is drawn. */
+const Tale = (p: EffectProps) => {
+  const { show } = p;
+  useEffect(() => { show({ state: 'The tale so far', progress: null, controls: [], yours: false, notes: {} }); }, [show]);
+  return <div {...mark('tale', p)}>{p.children}</div>;
+};
 const Chips = (p: EffectProps) => <div {...mark('chips', p)} data-plays={p.plays.length} data-deck={String(p.reactions !== undefined)}>{p.children}</div>;
 /* Covers the whole post's words, and says it is standing. */
 const Mask = (p: EffectProps) => {
@@ -52,7 +58,7 @@ const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'T
 const ui = (key: string, Effect: CardUi['Effect'], extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, Effect, ...extra });
 const cards: CardUi[] = [
   ui('bend', Wrap('bend'), { foldsRow: true }), ui('shade', Wrap('shade'), { coversRow: true, Cover }), ui('paint', Wrap('paint'), { fillsRow: true }),
-  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('clock', Wrap('clock')),
+  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('tale', Tale), ui('clock', Wrap('clock')),
   /* A week on the thread, drawn by the chips' own effect on each post in it. */
   { key: 'week', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'week.', drawnBy: 'chips' },
 ];
@@ -325,5 +331,15 @@ describe('the other cards of a picture', () => {
     await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.filter((a) => a.id !== w.old.chips) }));
     await userEvent.click(await within(await post1()).findByRole('button', { name: /^Chips, /u }));
     expect(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByText('Ended earlier', { selector: '.kb-lens-ends' })).toBeInTheDocument();
+  });
+
+  test('a card the page left out speaks its own words from the picture, as one that only timed out does', async () => {
+    for (const upFor of [24 * 60, 10]) {
+      const w = await world(['tale'], [], upFor);
+      await open(w, w.cy, (doc) => ({ ...doc, plays: doc.plays.filter((a) => a.id !== w.old.tale) }));
+      await userEvent.click(await within(await post1()).findByRole('button', { name: /^Tale, /u }));
+      expect(await within(screen.getByRole('dialog', { name: 'Cards on this post' })).findByText('The tale so far')).toBeInTheDocument();
+      cleanup();
+    }
   });
 });
