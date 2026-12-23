@@ -1374,7 +1374,7 @@ describe('rewoundPlays', () => {
 describe('a rewind in the store', () => {
   const NOW = Date.parse('2026-11-14T12:00:00.000Z');
   const rewindPlay = (over: Partial<Act['payload']> = {}) => card({ createdAt: '2026-11-14T11:00:00.000Z', payload: { card: 'time-machine', ends: '2026-11-17T11:00:00.000Z', ...over } });
-  const viewOf = (play: Act, over: Partial<Rewind> = {}): Rewind => ({ play: play.id, post: POST, at: '2026-11-14T09:00:00.000Z', version: { ...card({ kind: 'post' }), id: 'v1', currentPayload: { body: 'old words' } }, ...over });
+  const viewOf = (play: Act, over: Partial<Rewind> = {}): Rewind => ({ play: play.id, post: POST, at: '2026-11-14T09:00:00.000Z', version: { ...card({ kind: 'post' }), id: 'v1', currentPayload: { body: 'old words' } }, picture: null, standIn: null, ...over });
 
   test('is empty until a view is kept, and wakes the post when one is', () => {
     const plays = createPlays();
