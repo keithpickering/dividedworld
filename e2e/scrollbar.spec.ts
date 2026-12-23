@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { armCard } from './focus.ts';
+import { decodePng } from './story-shots.ts';
 
 /**
  * The Windows 95 scrollbar (the window-titlebar design, section 7): on a board page the document's scrollbar is 16px wide, drawn with
@@ -109,17 +110,57 @@ async function boardBox(page: Page, within: 'page' | 'glass'): Promise<Locator> 
   return page.locator(`#kb-board-box-${within}`);
 }
 
+/** The Phone board's hand, open and dealt, in a window short enough that its sheet scrolls. */
+async function openHand(page: Page): Promise<Locator> {
+  await page.goto('/b/general');
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Your hand' });
+  await expect(sheet).not.toHaveAttribute('data-kb-dealing', '', { timeout: 10_000 });
+  expect(await scrolls(sheet), 'the sheet is tall enough to scroll').toBe(true);
+  return sheet;
+}
+
+/** Graffiti's dock of tools, open on a post, in a window short enough that it scrolls. */
+async function openDock(page: Page): Promise<Locator> {
+  await page.addInitScript(() => {
+    let demo: Demo | undefined;
+    Object.defineProperty(globalThis, '__kbDemo', {
+      configurable: true,
+      get: () => demo,
+      set(v: Demo) { demo = v; (globalThis as unknown as { __kbFake: Fake }).__kbFake.seed.cards(v.me, { graffiti: 1 }); },
+    });
+  });
+  await page.goto('/b/general');
+  await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  await armCard(page, /^Graffiti\b/);
+  await page.locator('#post-2').getByRole('button', { name: /^Play Graffiti on post \d+$/ }).click();
+  const dock = page.getByRole('group', { name: 'Graffiti tools' });
+  await expect(dock).toBeVisible();
+  expect(await scrolls(dock), 'the dock is tall enough to scroll').toBe(true);
+  return dock;
+}
+
+/** How bright a box's vertical bar is drawn, 0 (black) to 255 (white): the mean of its pixels, over the height of the box that is in the window. */
+async function barBrightness(page: Page, box: Locator): Promise<number> {
+  const clip = await box.evaluate((el: HTMLElement) => {
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    const width = el.offsetWidth - el.clientWidth - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth);
+    return { x: r.right - parseFloat(s.borderRightWidth) - width, y: r.top + el.clientTop, width, height: el.clientHeight };
+  });
+  const { data } = decodePng(await page.screenshot({ clip }));
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) sum += (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
+  return sum / (data.length / 4);
+}
+
 /* The Phone board in a narrow desktop window, whose bars take room; an emulated phone's are laid over the box and measure nothing. */
 test.describe('on the Phone board', () => {
   test.use({ viewport: { width: 390, height: 420 }, reducedMotion: 'reduce' });
 
   test("the hand's sheet scrolls with the browser's own bar, its row of cards shows none, and a board box keeps the board's", async ({ page }, testInfo) => {
     const native = await nativeBar(page);
-    await page.goto('/b/general');
-    await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
-    const sheet = page.getByRole('dialog', { name: 'Your hand' });
-    await expect(sheet).not.toHaveAttribute('data-kb-dealing', '', { timeout: 10_000 });
-    expect(await scrolls(sheet), 'the sheet is tall enough to scroll').toBe(true);
+    const sheet = await openHand(page);
     await page.screenshot({ path: testInfo.outputPath('hand.png') });
     expect(await boxBar(sheet)).toEqual(native);
     expect(await takesFirefoxColors(sheet), "the board's colors in Firefox").toBe(false);
@@ -134,24 +175,55 @@ test.describe('on the Phone board', () => {
 
   test("a card's dock of tools scrolls with the browser's own bar", async ({ page }, testInfo) => {
     const native = await nativeBar(page);
-    await page.addInitScript(() => {
-      let demo: Demo | undefined;
-      Object.defineProperty(globalThis, '__kbDemo', {
-        configurable: true,
-        get: () => demo,
-        set(v: Demo) { demo = v; (globalThis as unknown as { __kbFake: Fake }).__kbFake.seed.cards(v.me, { graffiti: 1 }); },
-      });
-    });
-    await page.goto('/b/general');
-    await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
-    await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
-    await armCard(page, /^Graffiti\b/);
-    await page.locator('#post-2').getByRole('button', { name: /^Play Graffiti on post \d+$/ }).click();
-    const dock = page.getByRole('group', { name: 'Graffiti tools' });
-    await expect(dock).toBeVisible();
-    expect(await scrolls(dock), 'the dock is tall enough to scroll').toBe(true);
+    const dock = await openDock(page);
     await page.screenshot({ path: testInfo.outputPath('dock.png') });
     expect(await boxBar(dock)).toEqual(native);
     expect(await takesFirefoxColors(dock), "the board's colors in Firefox").toBe(false);
   });
+});
+
+/*
+ * The glass is dark over either theme, so the two boxes ask the browser for its own dark bar whatever the system's scheme is (issue #2418):
+ * each is held to how bright the browser draws a dark box's bar on a page with no stylesheet.
+ */
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`in a ${colorScheme} system scheme`, () => {
+    test.use({ colorScheme, reducedMotion: 'reduce' });
+
+    /** How bright the browser's own bar is on a bare box of each scheme. */
+    async function nativeBrightness(page: Page) {
+      await nativeBar(page);
+      const box = page.locator('#box');
+      const of = async (scheme: 'light' | 'dark') => { await box.evaluate((el, scheme) => { el.style.colorScheme = scheme; }, scheme); return barBrightness(page, box); };
+      const bars = { light: await of('light'), dark: await of('dark') };
+      expect(bars.light - bars.dark, "the browser's light bar can be told from its dark one").toBeGreaterThan(100);
+      return bars;
+    }
+
+    for (const [name, viewport, open] of [
+      ["the hand's sheet", { width: 390, height: 420 }, openHand],
+      ["a card's dock of tools", { width: 390, height: 420 }, openDock],
+      ["a card's dock of tools in a short desktop window", { width: 1100, height: 360 }, openDock],
+    ] as const) {
+      test(`${name} scrolls with the browser's dark bar`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        const native = await nativeBrightness(page);
+        const box = await open(page);
+        expect(Math.abs(await barBrightness(page, box) - native.dark), "as dark as the browser's own dark bar").toBeLessThan(30);
+      });
+    }
+  });
+}
+
+/* In forced colors the reader's own palette says light or dark, so neither box asks for a scheme there. Chromium draws both alike, so the computed value is what is read. */
+test.describe('in forced colors', () => {
+  test.use({ viewport: { width: 390, height: 420 }, forcedColors: 'active', reducedMotion: 'reduce' });
+
+  for (const [name, open] of [["the hand's sheet", openHand], ["a card's dock of tools", openDock]] as const) {
+    test(`${name} takes the page's scheme`, async ({ page }) => {
+      const box = await open(page);
+      const [own, root] = await box.evaluate((el) => [getComputedStyle(el).colorScheme, getComputedStyle(document.documentElement).colorScheme]);
+      expect(own).toBe(root);
+    });
+  }
 });
