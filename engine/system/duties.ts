@@ -6,7 +6,7 @@
 import type { DutyAssignee, SystemContent } from '../rules/types.ts';
 import type { Tier } from './model.ts';
 
-export const DUTIES = ['meeting', 'standingOrderLine', 'microEvent', 'renameJudge', 'appeal', 'chatter', 'filing', 'reportJudge', 'patrolJudge', 'apologyJudge', 'conversation', 'roster', 'quizQuestion', 'concession', 'banEntry', 'recap'] as const;
+export const DUTIES = ['meeting', 'standingOrderLine', 'microEvent', 'renameJudge', 'appeal', 'chatter', 'filing', 'reportJudge', 'patrolJudge', 'apologyJudge', 'conversation', 'roster', 'quizQuestion', 'concession', 'banEntry', 'recap', 'adoption'] as const;
 export type Duty = (typeof DUTIES)[number];
 
 export interface DutySpec {
@@ -48,11 +48,13 @@ export const DUTY_SPECS: Readonly<Record<Duty, DutySpec>> = {
   // A persona's recap (the staff recap design, sections 1 and 7): one chat call a day for each posting persona, the Boss included, that writes its diary, loose ends, stance, memory changes and profile from the day's record. The steady tier by
   // default; the caller runs a pivotal day on the strong tier, and a quiet day makes no call. A duty of its own, so the ledger prices the recaps apart from the meeting and the pool's picks.
   recap: { mode: 'chat', tier: 'steady' },
+  // The ruling on a given-up character's letters (the Pound design): one chat call a file, by the Boss or the instance's agency, which picks a letter or nobody and writes one line. Always the light tier.
+  adoption: { mode: 'chat', tier: 'light' },
 };
 
 /**
  * The assignment an instance makes for a duty: `boss` (the season's Boss), `beat` (the bot on the board's beat),
- * `filer` (the bot that filed), or a staff key. Resolving it to a character is the caller's, who knows the season
+ * `filer` (the bot that filed), `agency` (the instance's agency, `adoption` alone), or a staff key. Resolving it to a character is the caller's, who knows the season
  * and the board; this returns the instance's word as it stands. An unassigned duty throws, naming it, rather than
  * falling to a default nobody chose.
  */

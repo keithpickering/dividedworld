@@ -508,6 +508,22 @@ export interface Settings {
   readonly cosmetics: CosmeticsSettings;
   /** The Trading Post's numbers: how long an offer stays open, how many one account holds open, and how large an offer may be. */
   readonly trading: TradingSettings;
+  /** The Pound's numbers: what a letter costs, how long a file takes letters and waits for its ruling, and how many letters and rulings there are. */
+  readonly pound: PoundSettings;
+}
+
+/** `Settings.pound` (the Pound design, `docs/plans/2026-12-21-the-pound-design.md`). Each a whole number. */
+export interface PoundSettings {
+  /** What one letter costs, 1 to 10000. */
+  readonly letterPrice: Hundredths;
+  /** How long a file takes letters, from its first, before it closes to be ruled on, in hours, 1 to 720. */
+  readonly fileHours: number;
+  /** How long after it closes a file not ruled on is given up: every letter's price comes back and the character waits again. Hours, 1 to 720. */
+  readonly staleHours: number;
+  /** The most letters one file holds, 2 to 20. */
+  readonly lettersMost: number;
+  /** The most files the agency rules on in a day, 0 to 1000. */
+  readonly rulingsPerDay: number;
 }
 
 /** `Settings.trading` (the Trading Post design, `docs/plans/2026-11-21-trading-post-design.md`). Each a whole number. */
@@ -1138,8 +1154,22 @@ export interface Persona extends StaffSeed {
   readonly concessions: readonly string[];
 }
 
-/** Who does a duty: the season's Boss, the bot on the board's beat, the bot that filed, or a staff member by key. */
-export type DutyAssignee = 'boss' | 'beat' | 'filer' | (string & {});
+/** Who does a duty: the season's Boss, the bot on the board's beat, the bot that filed, or a staff member by key; `agency` (`SystemContent.agency`) does `adoption` alone. */
+export type DutyAssignee = 'boss' | 'beat' | 'filer' | 'agency' | (string & {});
+
+/** The agency that places characters given up: a staff character with the one duty `adoption` and no office, so `selfPrompt` is the whole of who it is (the Pound design). */
+export interface Agency {
+  readonly key: string;
+  readonly name: string;
+  readonly tagline: string;
+  readonly selfPrompt: string;
+}
+
+/** The stock lines under a ruling, for when the model's line cannot stand (engine/system/adoption.ts): one for a placement, one for none. */
+export interface AdoptionLines {
+  readonly placed: string;
+  readonly nobody: string;
+}
 
 /** A feed an instance lets The System read for outside material: plain code fetches it; no model searches the web. */
 export interface FeedSource {
@@ -1184,6 +1214,10 @@ export interface SystemContent {
    */
   readonly firstMembers?: readonly string[];
   readonly duties: Readonly<Record<Duty, DutyAssignee>>;
+  /** Who rules on the letters where `duties.adoption` is `agency`. Not in the roster, and its key is no roster key. */
+  readonly agency?: Agency;
+  /** The instance's stock lines under a ruling; the engine's own (`ADOPTION_LINES`) where it gives none. */
+  readonly adoptionLines?: AdoptionLines;
   readonly stockLines: StockLines;
   readonly feeds: readonly FeedSource[];
   /** Subjects never amplified (politics, real tragedies); a starting list admins edit. */
