@@ -1,10 +1,10 @@
 /**
- * Laugh Track (segment 9 of the run sheet): a studio audience on cue, on two of the owner's posts. `fan-site`, D-Guy's seat (`tweener`), who casts;
+ * Laugh Track (segment 9 of the run sheet): a studio audience on cue, on two of the owner's posts. `fan-site`, Reply Guy's seat (`tweener`), who casts;
  * Chadluminum (`wholesome`) then reads and meets the cues.
  *
  * The play form's post is Spritey's "I killed 99 zombies but a witch ain't one" (thread 6, "Left 4 Dead"); a second play of the card, for the boo, lands
  * on Snuckles's "Y'all like beans?" (thread 7, "What is a pointless post?"). Then:
- *   1. the form     D-Guy opens the hand and arms Laugh Track on the zombies post. The two phrases are typed under a cut, the punch line first; on film the
+ *   1. the form     Reply Guy opens the hand and arms Laugh Track on the zombies post. The two phrases are typed under a cut, the punch line first; on film the
  *                   second cue's sound is picked (cheer; the first keeps the laugh a cue starts with). Asserted: the form holds both cues and their sounds,
  *                   and is on film at most 2 s.
  *   2. the landing  the card is thrown; the label comes in on the hit.

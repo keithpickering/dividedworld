@@ -1,6 +1,6 @@
 /**
  * Segment 8, Tune It Out, on a reader's page (docs/plans/2026-12-21-effects-deck-plan.md, Task 12; the run sheet's entry): the reader's seat is Serious Deer
- * (`accountant`), the card is played by D-Guy (`tweener`) on Johnny's post, the third of the owner's thread about fangames, and the reader turns the dials by
+ * (`accountant`), the card is played by Reply Guy (`tweener`) on Johnny's post, the third of the owner's thread about fangames, and the reader turns the dials by
  * keys, as e2e/tune-dial.ts does (and segments/proof.mjs's section 4), with the pointer gliding to each dial before its keys, as a hand would.
  *
  * The post wears a Feelin' Fab before the film starts, played live by another seat (Human Josh, `roboto`) and let finish landing: the set's picture of the post
