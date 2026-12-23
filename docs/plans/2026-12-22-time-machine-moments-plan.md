@@ -223,7 +223,7 @@ PR: 4, after 3
 
 **Files:**
 
-- `supabase/migrations/0511_rewind_walls.sql` (new): `rewind_layers.past jsonb`, `take_rewind_picture` filling it, and
+- `supabase/migrations/0518_rewind_walls.sql` (new): `rewind_layers.past jsonb`, `take_rewind_picture` filling it, and
   `rewind_view` answering it; `rewind_points` and `rewind_point_problem` with test 5 below. A wall's `past` is worked
   out by `surface_replay`'s rules over the Acts at or before the point; `surface_replay` gains an `until timestamptz
   default null`, and `surface_places_now` a sibling that takes the version.
@@ -236,7 +236,7 @@ PR: 4, after 3
 - `instances/divided-world/cards/graffiti/Effect.tsx`: in a moment, a scrub stays on the screen for everyone and there is
   no Draw tile.
 
-Boundary: supabase/migrations/0511_rewind_walls.sql, engine/ui/thread/Thread.tsx, engine/ui/data/fake.ts, engine/ui/test-world.tsx, instances/divided-world/cards/jimmy-wails/Effect.tsx, instances/divided-world/cards/graffiti/Effect.tsx
+Boundary: supabase/migrations/0518_rewind_walls.sql, engine/ui/thread/Thread.tsx, engine/ui/data/fake.ts, engine/ui/test-world.tsx, instances/divided-world/cards/jimmy-wails/Effect.tsx, instances/divided-world/cards/graffiti/Effect.tsx
 
 Spec:
 
@@ -254,7 +254,7 @@ Spec:
 - Given a `moment`, Jimmy Wails's effect shows the banner, the total and the donors and no give button, and Graffiti's
   shows no Draw tile and no Wash control, for the post's author too.
 
-Acceptance: supabase/tests/0511-rewind-walls.acceptance.sql, engine/ui/thread/rewind-walls.acceptance.test.tsx, instances/divided-world/cards/rewind-effects.acceptance.test.tsx
+Acceptance: supabase/tests/0518-rewind-walls.acceptance.sql, engine/ui/thread/rewind-walls.acceptance.test.tsx, instances/divided-world/cards/rewind-effects.acceptance.test.tsx
 
 ## Task 5. The two veils
 

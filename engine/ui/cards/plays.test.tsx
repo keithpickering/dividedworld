@@ -12,7 +12,7 @@ import { actsOnPost, asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlay
 import type { CardPlay, CardUi, CardView } from './types.ts';
 import { drivesOfPlays } from './drives.ts';
 import { effectsOf, landing } from './land.ts';
-import { readRewinds, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
+import { readRewinds, readRewindWalls, rewindStandIn, rewindTotalsVeils, rewoundOf, rewoundPlays, useRewound } from './plays.ts';
 import { act, renderHook } from '@testing-library/react';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { testInstance } from '../test-world.tsx';
@@ -1493,6 +1493,72 @@ describe('a rewind in the store', () => {
     expect(rewindView).toHaveBeenCalledTimes(1);
     expect(plays.get(POST).rewinds).toHaveLength(1);
   });
+
+  describe('a pictured wall the page sent without its strokes', () => {
+    const stroke = { ...card(), kind: 'draw' as const, share: 4 };
+    const views = () => {
+      const r = rewindPlay();
+      const wall = card();
+      const note = card();
+      const view = (acts: readonly unknown[] | null) => viewOf(r, { picture: { version: viewOf(r).version, above: [], recorded: true, at: r.createdAt, layers: [{ act: wall, state: null, past: { covered: 4, older: 0, acts } }, { act: note, state: null }] } } as never);
+      return { r, view };
+    };
+    const pictured = (plays: ReturnType<typeof createPlays>) => plays.get(POST).rewinds[0]!.picture!.layers;
+    const held = (plays: ReturnType<typeof createPlays>) => (pictured(plays)[0]!.past as { acts: unknown }).acts;
+
+    test('has them read once, into the view held, which moves nothing else', async () => {
+      const plays = createPlays();
+      const { r, view } = views();
+      plays.setRewinds([view(null)]);
+      const note = pictured(plays)[1];
+      const rewindView = vi.fn(async () => view([stroke]));
+      const api = { rewindView } as unknown as KayfaApi;
+      await Promise.all([readRewindWalls(api, plays, POST, r.id), readRewindWalls(api, plays, POST, r.id)]);
+      expect(held(plays)).toEqual([stroke]);
+      expect(pictured(plays)[1]).toBe(note);
+      await readRewindWalls(api, plays, POST, r.id);
+      expect(rewindView).toHaveBeenCalledTimes(1);
+      expect(rewindView).toHaveBeenCalledWith(r.id);
+    });
+
+    test('keeps them when the page is read again without them', async () => {
+      const plays = createPlays();
+      const { view } = views();
+      plays.setRewinds([view([stroke])]);
+      expect(plays.setRewinds([view(null)])).toBe(false);
+      expect(held(plays)).toEqual([stroke]);
+    });
+
+    test('is not read where the view holds them already, or where no view is held', async () => {
+      const plays = createPlays();
+      const { r, view } = views();
+      const rewindView = vi.fn(async () => view([stroke]));
+      const api = { rewindView } as unknown as KayfaApi;
+      await readRewindWalls(api, plays, POST, r.id);
+      plays.setRewinds([view([])]);
+      await readRewindWalls(api, plays, POST, r.id);
+      expect(rewindView).not.toHaveBeenCalled();
+    });
+
+    test('is asked for again after a failed read, a few times, and again when next near', async () => {
+      vi.useFakeTimers();
+      try {
+        const plays = createPlays();
+        const { r, view } = views();
+        plays.setRewinds([view(null)]);
+        const rewindView = vi.fn().mockRejectedValue(new Error('offline'));
+        const api = { rewindView } as unknown as KayfaApi;
+        await readRewindWalls(api, plays, POST, r.id);
+        await readRewindWalls(api, plays, POST, r.id);
+        expect(rewindView).toHaveBeenCalledTimes(1);
+        await vi.runAllTimersAsync();
+        expect(rewindView).toHaveBeenCalledTimes(REPEAT_TRIES);
+        rewindView.mockResolvedValue(view([stroke]));
+        await readRewindWalls(api, plays, POST, r.id);
+        expect(held(plays)).toEqual([stroke]);
+      } finally { vi.useRealTimers(); }
+    });
+  });
 });
 
 describe('whether a post\'s totals are withheld from a reader (totalsWithheld)', () => {
@@ -1708,5 +1774,144 @@ describe('a rewind with a picture, in the store', () => {
     expect(ids(got(plays).unseen)).toEqual([between.id]);
     expect(got(plays).past.size).toBe(0);
     expect(got(plays).picture).toBeNull();
+  });
+});
+
+describe('a duel play, shown under both its characters', () => {
+  const ASH = '33333333-0000-4000-8000-0000000000a5';
+  const BIRCH = '33333333-0000-4000-8000-0000000000b1';
+  const duels = new Set(['face-off']);
+  const ENDS = '2999-01-01T00:00:00.000Z';
+  const duel = (over: Partial<Act> = {}) => card({ character: ASH, payload: { card: 'face-off', reach: 'character', character: BIRCH, starts: '2998-01-01T00:00:00.000Z', ends: ENDS }, ...over });
+  const both = (plays: ReturnType<typeof createPlays>) => [plays.get(BIRCH).plays, plays.get(ASH).plays];
+  const held = () => {
+    const plays = createPlays(duels);
+    const act = duel();
+    const woke = vi.fn();
+    plays.add([act]);
+    plays.subscribe(ASH, () => woke(ASH));
+    plays.subscribe(BIRCH, () => woke(BIRCH));
+    return { plays, act, woke };
+  };
+  const bothWoke = (woke: ReturnType<typeof vi.fn>) => { expect(new Set(woke.mock.calls.map((c) => c[0]))).toEqual(new Set([ASH, BIRCH])); woke.mockClear(); };
+
+  test('is held under each, one play, billed in each', () => {
+    const { plays, act } = held();
+    const [onBirch, onAsh] = both(plays);
+    expect(onBirch!.map((p) => p.id)).toEqual([act.id]);
+    expect(onAsh![0]).toBe(onBirch![0]);
+    expect([plays.billing(BIRCH), plays.billing(ASH)]).toEqual([[act.id], [act.id]]);
+    expect(plays.get(ASH).billed.map((p) => p.id)).toEqual([act.id]);
+  });
+
+  test('another card, and a duel card the store was not told of, keep their one home', () => {
+    const plays = createPlays(duels);
+    plays.add([duel({ payload: { card: 'whoops', reach: 'character', character: BIRCH, ends: ENDS } })]);
+    expect(plays.get(ASH).plays).toEqual([]);
+    const none = createPlays();
+    none.add([duel()]);
+    expect(none.get(ASH).plays).toEqual([]);
+  });
+
+  test('an admin\'s end reaches and wakes both, told by its card_end or by a page read again', () => {
+    const one = held();
+    one.plays.add([card({ kind: 'card_end', targetActId: one.act.id, payload: {} })]);
+    expect(both(one.plays).map((l) => l[0]!.reversed)).toEqual([true, true]);
+    bothWoke(one.woke);
+    const two = held();
+    expect(two.plays.setEnded([two.act.id])).toBe(true);
+    expect(both(two.plays).map((l) => l[0]!.reversed)).toEqual([true, true]);
+    bothWoke(two.woke);
+  });
+
+  test('a card_end that comes before its play marks it under both', () => {
+    const plays = createPlays(duels);
+    const act = duel();
+    plays.add([card({ kind: 'card_end', targetActId: act.id, payload: {} })]);
+    plays.add([act]);
+    expect(both(plays).map((l) => l[0]!.reversed)).toEqual([true, true]);
+  });
+
+  test('a state, a release, a face and a surface reach and wake both', () => {
+    const { plays, act, woke } = held();
+    plays.setStates({ [act.id]: { state: { x: 1 }, savedAt: '2026-11-01T00:00:00.000Z' } as never });
+    expect([plays.get(BIRCH).states[act.id], plays.get(ASH).states[act.id]].every(Boolean)).toBe(true);
+    bothWoke(woke);
+    plays.setReleased([act.id]);
+    expect([plays.get(BIRCH).released.has(act.id), plays.get(ASH).released.has(act.id)]).toEqual([true, true]);
+    bothWoke(woke);
+    plays.setFaces({ [act.id]: 'whoops' });
+    expect([plays.get(BIRCH).faces[act.id], plays.get(ASH).faces[act.id]]).toEqual(['whoops', 'whoops']);
+    bothWoke(woke);
+    plays.setSurfaces({ [act.id]: { covered: 3 } });
+    bothWoke(woke);
+    plays.setSurfaceActs(act.id, 4, []);
+    bothWoke(woke);
+  });
+
+  test('a spent mark, a cut and its undoing, and an untaken copy reach both', () => {
+    const spent = held();
+    spent.plays.setSpent([spent.act.id]);
+    expect(both(spent.plays).map((l) => l[0]!.spent)).toEqual([true, true]);
+    bothWoke(spent.woke);
+
+    const cut = held();
+    const cutter = card({ payload: { card: 'buzz', cut: { play: cut.act.id, card: 'face-off' } } });
+    cut.plays.add([cutter]);
+    expect(both(cut.plays).map((l) => l[0]!.cut?.by)).toEqual([cutter.id, cutter.id]);
+    bothWoke(cut.woke);
+    cut.plays.add([card({ kind: 'card_end', targetActId: cutter.id, payload: {} })]);
+    expect(both(cut.plays).map((l) => l[0]!.cut)).toEqual([undefined, undefined]);
+    bothWoke(cut.woke);
+
+    const untaken = held();
+    untaken.plays.add([{ ...untaken.act, untaken: true }]);
+    expect(both(untaken.plays).map((l) => l[0]!.untaken)).toEqual([true, true]);
+    bothWoke(untaken.woke);
+  });
+
+  test('a play pictured as over, and then read in force, is in force under both', () => {
+    const plays = createPlays(duels);
+    const act = duel();
+    plays.add([act], { pictured: true });
+    expect(both(plays).map((l) => l[0]!.gone)).toEqual([true, true]);
+    plays.add([act]);
+    expect(both(plays).map((l) => l[0]!.gone)).toEqual([undefined, undefined]);
+  });
+
+  test('lands once, on the character it landed on: the caster\'s posts are not held and it never lands there', () => {
+    const plays = createPlays(duels);
+    const landings = landingsOf(plays);
+    landings.join('postByBirch', { homes: [BIRCH], rank: 0 });
+    landings.join('postByAsh', { homes: [ASH], rank: 1 });
+    landings.framed('postByBirch', true);
+    landings.framed('postByAsh', true);
+    const act = duel();
+    plays.add([act], { arrived: true });
+    expect(landings.state('postByBirch').run?.play).toBe(act.id);
+    expect(landings.state('postByAsh')).toEqual({ withheld: new Set(), run: null });
+    landings.shut('postByBirch');
+    landings.done('postByBirch');
+    plays.add([act], { arrived: true });
+    expect([landings.state('postByBirch').run, landings.state('postByAsh').run]).toEqual([null, null]);
+  });
+});
+
+describe('the veils of a rewound post\'s picture', () => {
+  const rules = [{ key: 'mask', veil: 'author' as const }, { key: 'blind', veil: 'totals' as const }, { key: 'paper' }];
+  const held = (id: string, card: string): CardPlay => ({ id, card, caster: 'c2', playedAt: '2026-11-01T00:00:00Z', layer: 1, message: '', config: {}, post: 'p1' });
+  const rewound = (past: readonly string[], shown = [held('m', 'mask'), held('b', 'blind'), held('p', 'paper')]) =>
+    ({ rewind: { standIn: 's1' }, shown, past: new Set(past) }) as unknown as Parameters<typeof rewindStandIn>[0];
+
+  test('the stand-in signs only while the picture still holds an author veil', () => {
+    expect(rewindStandIn(rewound(['m', 'p']), rules)).toBe('s1');
+    expect(rewindStandIn(rewound(['b', 'p']), rules)).toBeNull();
+    /* Shown, and no part of the picture: a veil played after the rewind. */
+    expect(rewindStandIn(rewound([]), rules)).toBeNull();
+  });
+
+  test('the totals veils are the picture\'s alone', () => {
+    expect(rewindTotalsVeils(rewound(['m', 'b', 'p']), rules).map((p) => p.id)).toEqual(['b']);
+    expect(rewindTotalsVeils(rewound(['m', 'p']), rules)).toEqual([]);
   });
 });

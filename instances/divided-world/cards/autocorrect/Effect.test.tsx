@@ -1076,6 +1076,26 @@ describe('Autocorrect: saving the author\'s peel', () => {
     expect(document.activeElement).toBe(document.querySelector('[data-kb-autocorrect]'));
   });
 
+  test('a strip peeled off a stack says what shows now: the strip still under it, then the words once none is left', async () => {
+    vi.useFakeTimers();
+    mount({ body: 'real busy', author: true, plays: [playOf(1, 'busy', 'Faithful'), playOf(2, 'busy', 'Beautiful'), playOf(3, 'real busy', 'Asleep')] });
+    const said = () => screen.getAllByRole('status').at(-1)!.textContent!.trim();
+    const peelTop = async (key: string) => {
+      const top = buttons().find((b) => b.dataset.kbAcAnchor === key)!;
+      expect(top.tabIndex).toBe(0);
+      const piece = document.querySelector<HTMLElement>(`[data-kb-ac-piece="${key}"]`)!;
+      await hold(top, through(wide(piece)));
+      letGo(top);
+      expect(buttons().some((b) => b.dataset.kbAcAnchor === key)).toBe(false);
+    };
+    await peelTop('k3:0');
+    expect(said()).toBe('Peeled. Under it: “real Beautiful”.');
+    await peelTop('k2:0');
+    expect(said()).toBe('Peeled. Under it: “Faithful”.');
+    await peelTop('k1:0');
+    expect(said()).toBe('Peeled. Under it: “busy”.');
+  });
+
   test('a save that got no answer is sent again, later; one the card refuses is said, and only the change it carried comes back', async () => {
     vi.useFakeTimers();
     const answers = [{ ok: false, error: 'lost', uncertain: true }, { ok: true, value: { play: 'k1', savedAt: '' } }];

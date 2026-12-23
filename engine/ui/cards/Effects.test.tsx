@@ -415,6 +415,16 @@ describe('a post\'s history version nests the same way', () => {
     expect(got!.still).toBe(true);
     expect(got!.moment).toBeNull();
   });
+
+  test('it gives a card with a surface a wall that was never read: nothing covered and no acts', () => {
+    const [rules] = testInstance.cards;
+    const kayfa = kayfaOf([ui('one', { Effect: (props: EffectProps) => { got = props; return <>{props.children}</>; } })]);
+    let got: EffectProps | null = null;
+    const slab = { ...rules!, key: 'one', surface: { limitKey: 'one.limit', mostLive: 10, coats: { line: 20, most: 40 } } } as unknown as (typeof testInstance.cards)[number];
+    const plays = [playOf(play('one', 1))!];
+    render(<KayfaProvider value={{ ...kayfa, instance: { ...kayfa.instance, cards: [slab], settings: { ...testInstance.settings, cardSettings: { ...testInstance.settings.cardSettings, 'one.limit': 100 } } } }}><VersionEffects post={words} version="v1" plays={plays} written={new Map<string, Written>(plays.map((p) => [p.id, { text: 'x' }]))}><span data-kb-words>hi</span></VersionEffects></KayfaProvider>);
+    expect(got!.surface).toMatchObject({ covered: 0, acts: null });
+  });
 });
 
 describe('a history version whose card code is still loading', () => {

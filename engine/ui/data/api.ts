@@ -517,6 +517,9 @@ export interface SurfaceNow { readonly covered: number; readonly live: readonly 
 /** A surface's live Acts (`surface_acts`), oldest first, with the cells covered and how many older draws are no longer live. */
 export interface SurfaceActs { readonly covered: number; readonly acts: readonly SurfaceAct[]; readonly older: number }
 
+/** A wall in a rewind's picture. `acts` is null as a thread's page carries it, not read yet: `rewindView` answers them. */
+export interface SurfaceThen extends Omit<SurfaceActs, 'acts'> { readonly acts: readonly SurfaceAct[] | null }
+
 /**
  * One gift on a drive's wall: who gave (a character, never a player), how much (hundredths) and when. What the drive kept and what arrived are not shown.
  * `name` is the giver's public name (characters_public), carried with the gift so the wall names a giver who never posted in the thread; null only
@@ -2663,7 +2666,15 @@ export interface PlayAbove {
  */
 export interface PlayMoment {
   readonly version: Act;
-  readonly layers: readonly { readonly act: Act; readonly state: EffectState | null }[];
+  readonly layers: readonly {
+    readonly act: Act;
+    readonly state: EffectState | null;
+    /**
+     * In a rewind's picture (0518_rewind_walls.sql), a card that saves no state as it stood at the point: a wall as `surface_acts` would have answered then, a drive as `drive_gifts` would have (every play
+     * of the drive carries the same one). A thread's page leaves a wall's Acts out (`SurfaceThen`). Absent on every other layer, on a landing's or a spin's moment, and on a rewind that landed before 0518.
+     */
+    readonly past?: SurfaceThen | DriveGifts | null;
+  }[];
   readonly above: readonly PlayAbove[];
   readonly recorded: boolean;
   /** The moment's time: the play's, or the spin's. */

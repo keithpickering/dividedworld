@@ -356,8 +356,8 @@ export interface EffectProps {
   /**
    * Null on a live post. In a play's moment, the moment's time as an epoch (`at`): the clock the effect judges everything by, which does not
    * advance. The effect starts from `states`, `post` and `plays` as given and runs as it runs live. `reader` is nobody. `save`, `release`,
-   * `give` and a surface's `draw` and `wash` refuse without asking, `followed` and `holdScreen` do nothing, `marks` is null, and `fold`, `kept`,
-   * `drives` and `wallet` are absent or null. Nothing the reader does is saved or sent. The same object for the same `at`, so an effect may
+   * `give` and a surface's `draw` and `wash` refuse without asking, `followed` and `holdScreen` do nothing, `marks` is null, and `fold`, `kept`
+   * and `wallet` are absent or null. A wall or a drive whose layer holds what it was then (`PlayMoment.layers[].past`, a rewind's picture) is handed it as `surface` or a closed `drives`; where the layer holds none, the card is not drawn. Nothing the reader does is saved or sent. The same object for the same `at`, so an effect may
    * list it in its dependencies (docs/plans/2026-11-16-playable-moments-design.md, sections 2 and 3).
    */
   readonly moment: { readonly at: number } | null;
@@ -421,7 +421,7 @@ export interface EffectProps {
   /** The reader's own settled wallet, from the header's store (null before it is known): a give button short of Aura is the reader's own fact. */
   readonly wallet: Wallet | null;
   /**
-   * The surface of this card's play on the post, for a card with `CardRules.surface`; undefined for every other card, and in a moment.
+   * The surface of this card's play on the post, for a card with `CardRules.surface`; undefined for every other card. In a moment it is the wall as it was then, where the layer holds it (`PlayMoment.layers[].past`).
    * Any character may add to it (`draw`) and the post's own character takes ink off (`wash`); both refuse without asking in a moment and on a sample page.
    */
   readonly surface?: {

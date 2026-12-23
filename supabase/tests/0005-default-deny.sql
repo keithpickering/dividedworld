@@ -115,6 +115,8 @@ declare
                            'play_moment(uuid)',
                            -- A rewind's view (0413): the post as it stood at the point a rewind play names, the same bytes for every reader, as play_moment is.
                            'rewind_view(uuid)',
+                           -- The same view (0518), a rewound wall's strokes left out where thread_page (security invoker) asks for it: the same for every reader.
+                           'rewind_view_of(uuid,boolean)',
                            -- The moments a rewind of a post may name (0510): public edits and plays and their times, the same for every caller.
                            'rewind_points(uuid)',
                            -- Whether a post's totals are withheld from the caller's own account (0358, a totals veil): the reaction_tallies policy calls it, as the reader. It takes no account: the two-argument form, which does, is granted to no one.

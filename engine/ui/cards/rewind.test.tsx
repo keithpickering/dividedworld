@@ -14,6 +14,7 @@ import { createFake } from '../data/fake.ts';
 import { PlayerProvider } from '../player.tsx';
 import { testGlass, testInstance } from '../test-world.tsx';
 import { PostEffects } from './Effects.tsx';
+import { createTallies, type Tallies } from '../thread/tallies.ts';
 import { PlayProvider } from './play.tsx';
 import { createPlays, hydrate } from './plays.ts';
 import type { CardUi, EffectProps } from './types.ts';
@@ -40,9 +41,9 @@ const late = play('late', 'l', T(4));
 const rewindAt = (ends: string) => play('clock', 'r', T(5), ends);
 const view = (at = T(2)): Rewind => ({ play: 'r', post: 'p1', at, version: old, picture: null, standIn: null });
 
-function draw(rewinds: readonly Rewind[], played: readonly Act[]) {
+function draw(rewinds: readonly Rewind[], played: readonly Act[], uis: readonly CardUi[] = cards, tallies?: Tallies) {
   const api = createFake({ instance, now: () => Date.now() });
-  const kayfa = { api, instance, ui: { cards, glass: testGlass }, settings: {} } as unknown as Kayfa;
+  const kayfa = { api, instance, ui: { cards: uis, glass: testGlass }, settings: {} } as unknown as Kayfa;
   const store = createPlays();
   hydrate(store, played, {}, [], {}, {}, [], [], rewinds);
   const body = (version: Act) => <span data-kb-words>{String(version.currentPayload.body)}</span>;
@@ -50,7 +51,7 @@ function draw(rewinds: readonly Rewind[], played: readonly Act[]) {
     store,
     ...render(
       <KayfaProvider value={kayfa}><PlayerProvider api={api}><PlayProvider>
-        <PostEffects plays={store} post={post} place="thread" nameOf={() => 'x'} bodyOf={body}>{body(post)}</PostEffects>
+        <PostEffects plays={store} post={post} place="thread" nameOf={() => 'x'} bodyOf={body} {...(tallies ? { tallies } : {})}>{body(post)}</PostEffects>
       </PlayProvider></PlayerProvider></KayfaProvider>,
     ),
   };
@@ -90,6 +91,18 @@ describe('a post under a live rewind', () => {
     expect(words(container)).toBe('old words');
     store.setEnded(['r']);
     await waitFor(() => expect(words(container)).toBe('new words'));
+  });
+});
+
+describe('a card of a rewind\'s picture that reads the counts', () => {
+  test('is given the present\'s, as a live effect is', () => {
+    const given: EffectProps['tally'][] = [];
+    const Counter = ({ children, tally, moment }: EffectProps): ReactNode => { if (moment !== null) given.push(tally); return <>{children}</>; };
+    const tallies = createTallies();
+    tallies.merge('p1', { fire: 2 });
+    const picture = { version: old, above: [], recorded: true, at: T(2), layers: [{ act: early, state: null }] };
+    draw([{ ...view(), picture }], [early, rewindAt(ahead(60_000))], cards.map((c) => (c.key === 'early' ? { ...c, Effect: Counter, readsTally: true } : c)), tallies);
+    expect(given.at(-1)).toEqual({ fire: 2 });
   });
 });
 

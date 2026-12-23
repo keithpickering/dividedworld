@@ -2768,6 +2768,7 @@ describe('reads by many ids', () => {
     expect(await h.api.driveGifts([B, B, 'x),y'])).toEqual([{ id: B, total: 25, count: 1, gifts: [{ id: A, character: B, name: 'Spritey', amount: 25, at: '2026-10-01T10:00:00+00:00' }, { id: B, character: null, name: null, amount: 10, at: '2026-10-01T09:00:00+00:00' }] }]);
     expect(h.to('rpc/drive_gifts')[0]?.body).toEqual({ drives: [B] });
     expect(await h.api.driveGifts([])).toEqual([]);
+    expect(await harness(() => json(null)).api.driveGifts([B])).toEqual([]);
     expect(await h.api.driveGiftsPage(B, { at: '2026-10-01T10:00:00+00:00', id: A })).toEqual({ gifts: [{ id: A, character: B, name: 'Spritey', amount: 25, at: '2026-10-01T10:00:00+00:00' }], more: false });
     expect(h.to('rpc/drive_gifts_page')[0]?.body).toEqual({ drive: B, before_at: '2026-10-01T10:00:00+00:00', before_id: A });
   });
@@ -2879,6 +2880,23 @@ describe('reads by many ids', () => {
     expect(v?.picture?.layers.map((l) => l.state)).toEqual([{ state: { v: 1 }, savedAt: '2026-10-01T09:01:00+00:00' }, null]);
     expect(await h.api.rewindView(B)).toMatchObject({ picture: null, standIn: null });
     expect(await h.api.rewindView(T)).toMatchObject({ picture: null, standIn: null });
+  });
+
+  it('rewindView reads a picture layer\'s past as surface_acts and drive_gifts answer, and leaves the key off where the server sends none', async () => {
+    const version = { ...ACT_ROW, id: C, current_payload: { body: 'then' }, edited_at: null, shown_edited_at: null };
+    const layer = (past?: unknown) => ({ act: ACT_ROW, state: null, savedAt: null, ...(past === undefined ? {} : { past }) });
+    const h = harness((r) => (r.url.pathname !== `${REST}/rpc/rewind_view` ? undefined : json({ play: A, post: C, at: '2026-10-01T09:02:00+00:00', version, picture: { layers: [
+      layer({ covered: 40, older: 2, acts: [{ ...ACT_ROW, id: B, kind: 'draw', share: 40, places: [{ grp: 0, place: null }] }] }),
+      layer({ drive: D, total: 100, count: 1, gifts: [{ id: B, character: C, name: 'Toad', amount: 100, at: '2026-10-01T09:01:00+00:00' }] }),
+      layer(),
+      layer({ covered: 40, older: 2 }),
+    ] } })));
+    const [wall, drive, plain, unread] = (await h.api.rewindView(A))!.picture!.layers;
+    expect(wall!.past).toMatchObject({ covered: 40, older: 2, acts: [{ id: B, kind: 'draw', targetActId: null, currentPayload: { body: 'hello' }, share: 40, places: [{ grp: 0, place: null }] }] });
+    expect(drive!.past).toEqual({ id: D, total: 100, count: 1, gifts: [{ id: B, character: C, name: 'Toad', amount: 100, at: '2026-10-01T09:01:00+00:00' }] });
+    expect(plain).not.toHaveProperty('past');
+    /* As a thread's page carries a wall: its counts, its strokes not read. */
+    expect(unread!.past).toEqual({ covered: 40, older: 2, acts: null });
   });
 
   it('spinMoment asks spin_moment once, reads what playMoment reads and its time, and reads a refusal as null', async () => {
