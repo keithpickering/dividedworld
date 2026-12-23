@@ -115,7 +115,7 @@ export function createCueStore(handlers: CueHandlers): CueStore {
     for (const l of [...listeners]) if (listeners.has(l)) l();
   };
   /* An effect that is up is finished no more: what was said of its last end is dropped, so its next one is judged by itself. */
-  const isUp = (card: string, place: CuePlace | undefined) => { if (place !== undefined && place.finished !== true) ended.get(place.pile)?.delete(card); };
+  const forgetEnd = (card: string, place: CuePlace | undefined) => { if (place !== undefined && place.finished !== true) ended.get(place.pile)?.delete(card); };
   const eligible = (id: string): boolean => {
     const m = marks.get(id);
     if (m === undefined || !open || !inView.has(id) || m.place?.under === true || hidden.has(m.card)) return false;
@@ -205,7 +205,7 @@ export function createCueStore(handlers: CueHandlers): CueStore {
         inView.delete(id);
         if (current === id) settle();
       }
-      isUp(card, place);
+      forgetEnd(card, place);
       const mark: Mark = { id, card, el, place, since: 0 };
       marks.set(id, mark);
       return () => {
@@ -222,7 +222,7 @@ export function createCueStore(handlers: CueHandlers): CueStore {
       const was = m.place;
       if (was !== undefined && was.pile === place.pile && was.rank === place.rank && was.under === place.under && (was.finished === true) === (place.finished === true)) return;
       m.place = place;
-      isUp(m.card, place);
+      forgetEnd(m.card, place);
       if (current === id && place.finished === true && was?.finished !== true) {
         const cards = ended.get(place.pile);
         if (cards) cards.add(m.card); else ended.set(place.pile, new Set([m.card]));

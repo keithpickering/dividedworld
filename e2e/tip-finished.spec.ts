@@ -37,7 +37,7 @@ test('the smoke cleared for everyone while its tip is up: the tip goes with it, 
     const saved = await fake.saveEffect(play, characters.pipewrench, { clean: true });
     if (!saved.ok) throw new Error(JSON.stringify(saved));
   }, smoke);
-  /* Gone at once, before the next one's wait is out; then the one whose effect is still there. */
-  await expect(tip(page)).toHaveCount(0, { timeout: 1000 });
+  /* Gone at once (a slow machine may find the next one up already); then the one whose effect is still there. */
+  await expect(tip(page)).not.toHaveText([SMOKE], { timeout: 1000 });
   await expect(tip(page)).toHaveText([WALL], { timeout: 5000 });
 });

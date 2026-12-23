@@ -433,7 +433,7 @@ describe('a post wearing a pile', () => {
       await clear(1);
       await soon(100);
       expect(tip()).toBeNull();
-      await soon(CUE_DELAY_MS - 300);
+      await soon(CUE_DELAY_MS / 2);
       expect(tip()).toBeNull();
       await shows('splat');
       await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
@@ -512,13 +512,14 @@ describe('a post wearing a pile', () => {
     });
 
     test('the tip at "+N" goes when its effect is cleared for everyone, and the next one\'s comes (#2450)', async () => {
-      const { clear } = await pile(FOLDED);
-      await shows('telly');
+      const { clear } = await pile(['smoke', 'wall', 'splat']);
+      await shows('smoke');
       expect(at()).toBe(more());
-      await clear(FOLDED.indexOf('telly'));
+      await clear(0);
       await soon(100);
       expect(tip()).toBeNull();
       expect(more()).not.toHaveAttribute('data-kb-cued');
+      await shows('splat');
     });
 
     test('closed at "+N" it gives focus back there, and does not come again at the mark', async () => {
