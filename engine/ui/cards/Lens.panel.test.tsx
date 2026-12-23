@@ -8,8 +8,8 @@
  * play that did not take, a back taken back and a surface play.
  *
  * The Lens's tests are exactly three files, Lens.panel, Lens.visits and Lens.rows, and each imports Lens.tsx and Marks.tsx itself. The mutation check
- * holds a changed file to its nearest six test files (NEAREST_PER_FILE, tools/check-mutants.mjs), and Lens.tsx and Marks.tsx each have six with these three:
- * a fourth would push moment-landing.test.tsx out for Lens.tsx and useLanding.test.tsx for Marks.tsx, so the check would no longer run it on a change there (#2528).
+ * holds a changed file to its nearest six test files (NEAREST_PER_FILE, tools/check-mutants.mjs). With these three, moment-landing.test.tsx is the sixth for
+ * Lens.tsx and useLanding.test.tsx the sixth for Marks.tsx: a fourth piece would push each out, and the check would no longer run it on a change there (#2528).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

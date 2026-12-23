@@ -7,8 +7,8 @@
  * This piece: a visit's tab, and what ends a play: an admin's End this card (on a card that keeps and on a lockout too), a cutting card, and a kind whose plays are all spent.
  *
  * The Lens's tests are exactly three files, Lens.panel, Lens.visits and Lens.rows, and each imports Lens.tsx and Marks.tsx itself. The mutation check
- * holds a changed file to its nearest six test files (NEAREST_PER_FILE, tools/check-mutants.mjs), and Lens.tsx and Marks.tsx each have six with these three:
- * a fourth would push moment-landing.test.tsx out for Lens.tsx and useLanding.test.tsx for Marks.tsx, so the check would no longer run it on a change there (#2528).
+ * holds a changed file to its nearest six test files (NEAREST_PER_FILE, tools/check-mutants.mjs). With these three, moment-landing.test.tsx is the sixth for
+ * Lens.tsx and useLanding.test.tsx the sixth for Marks.tsx: a fourth piece would push each out, and the check would no longer run it on a change there (#2528).
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
@@ -1537,7 +1537,7 @@ class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { ret
  * An admin ends a lockout from the Lens (the so-very-happy design, section 2.4): the sprung back of a lockout back, while its lockout is live, offers "End this card"; every other face-down
  * back stays unendable. The End sends the spring's id, since the spring is what the lockout is.
  */
-/* The hooks above run first, so these tests put back the motion they are written for: the device's own. */
+/* `lensHooks` runs first, so these tests put back the motion they are written for: the device's own. */
 {
   const lockoutHooks = () => {
     beforeEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.stubGlobal('IntersectionObserver', Observer); window.history.replaceState(null, '', '/'); });
