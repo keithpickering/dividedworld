@@ -2333,7 +2333,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const a = r.act;
     const eligible = a.kind === 'card' && r.took && a.payload.caught === undefined && a.payload.instant !== true && !adminEnded(a.id) && instance.cards.find((c) => c.key === r.kind)?.rewind === undefined;
     const ends = Math.min(r.ends ?? Infinity, overAt(a.id) ?? Infinity);
-    /* What it drew last changed by a save, a draw or a wash on its wall, or a gift to its drive, whichever of the drive's plays the gift names (rewind_offered, 0517). */
+    /* What it drew last changed by a save, a draw or a wash on its wall, or a gift to its drive, whichever of the drive's plays the gift names (rewind_offered, 0518). */
     const on = driveId(a) ?? a.id;
     const changed = Math.max(effects.get(a.id)?.at ?? -Infinity, ...[...acts.values()].filter((x) => ((x.kind === 'draw' || x.kind === 'wash') && x.target === a.id) || (x.kind === 'donation' && x.target === on)).map((x) => x.at));
     return {
@@ -2351,10 +2351,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   }
   /** The drive a play belongs to (place_cast): the one its payload names, or its own; undefined for a card with no drive. */
   const driveId = (play: ActRec): Id | undefined => (instance.cards.find((c) => c.key === play.payload.card)?.drive === undefined ? undefined : typeof play.payload.drive === 'string' ? play.payload.drive : play.id);
-  /** rewind_pictures and rewind_layers (0510): for each rewind that has a picture, its layers as they stood at its point, by played time then id. A wall and a drive keep their past (0517): ids and numbers, the Acts and names read as the view is, so a veil or a hidden version masks them then as it does live. */
+  /** rewind_pictures and rewind_layers (0510): for each rewind that has a picture, its layers as they stood at its point, by played time then id. A wall and a drive keep their past (0518): ids and numbers, the Acts and names read as the view is, so a veil or a hidden version masks them then as it does live. */
   type Past = { readonly covered: number; readonly older: number; readonly acts: readonly { readonly id: Id; readonly share?: number; readonly places?: SurfaceAct['places'] }[] } | { readonly drive: Id; readonly total: number; readonly count: number; readonly gifts: readonly Id[] };
   const pictures = new Map<Id, readonly { layer: Id; saved: { state: unknown; at: number } | null; past?: Past }[]>();
-  /** A wall as it stood at `point` (surface_replay's rules, 0517): its draws and washes to then, applied in the order written, and each draw's groups placed in the version shown then. Null for a play with no wall. */
+  /** A wall as it stood at `point` (surface_replay's rules, 0518): its draws and washes to then, applied in the order written, and each draw's groups placed in the version shown then. Null for a play with no wall. */
   function wallAt(play: ActRec, point: number): Past | undefined {
     if (!surfaceOf(play.id)) return undefined;
     const s: SurfaceRec = { grids: new Map(), live: [], washes: new Map() };

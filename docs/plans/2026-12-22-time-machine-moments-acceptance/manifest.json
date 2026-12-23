@@ -16,7 +16,7 @@
       "engine/ui/test-world.tsx"
     ],
     "4": [
-      "supabase/migrations/0517_rewind_walls.sql",
+      "supabase/migrations/0518_rewind_walls.sql",
       "engine/ui/thread/Thread.tsx",
       "engine/ui/data/fake.ts",
       "engine/ui/test-world.tsx",
@@ -109,13 +109,13 @@
     },
     {
       "source": "files/supabase/migrations/0511_rewind_walls.sql",
-      "target": "supabase/migrations/0517_rewind_walls.sql",
+      "target": "supabase/migrations/0518_rewind_walls.sql",
       "task": "4",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0511-rewind-walls.acceptance.sql",
-      "target": "supabase/tests/0517-rewind-walls.acceptance.sql",
+      "target": "supabase/tests/0518-rewind-walls.acceptance.sql",
       "task": "4",
       "kind": "test"
     },

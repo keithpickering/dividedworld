@@ -9982,7 +9982,7 @@ describe('what is no moment of a rewind and no part of a picture', () => {
   });
 });
 
-describe('a rewind\'s picture of a wall and a drive, as of its point (0517_rewind_walls.sql)', () => {
+describe('a rewind\'s picture of a wall and a drive, as of its point (0518_rewind_walls.sql)', () => {
   const ok = <T,>(value: T) => ({ ok: true as const, value });
   const base = { alignment: 'salty' as const, rarity: 'common' as const, playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), canApply: () => ok(undefined) };
   const listed = (input: unknown, key: string) => (input as Record<string, unknown[]>)[key] as never;

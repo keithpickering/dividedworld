@@ -21,7 +21,7 @@
 -- Cost at a busy instance's scale: a cast reads each wall's Acts up to the point and sums what they recorded (surface_standing), linear in them and with no grid; it reads each drive's gifts through acts_donations. rewind_view reads the column by
 -- key and projects the Acts it names, as surface_acts does for the live wall. The old-shape Acts a wall began with (before 0456) are replayed cell by cell (surface_replay, some milliseconds an Act): a fixed set, which only a back set before 0343
 -- adds to when it springs on a wall with no draw or wash of the new shape yet. The fifth test reads all of a wall's draws and washes (acts_target) and a drive's gifts (acts_donations) for each eligible play of one. None scans acts
--- (supabase/tests/0517-rewind-walls.sql).
+-- (supabase/tests/0518-rewind-walls.sql).
 
 -- ---- 1. rewind_layers.past ----
 

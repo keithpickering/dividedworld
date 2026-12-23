@@ -1047,7 +1047,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     });
     return toMoment(r.data);
   }
-  /** A layer of a moment or of a rewind's picture: the play and what it had saved; in a picture, a wall's or a drive's past (0517), mapped as the live reads map it, its key absent where the server sends none. */
+  /** A layer of a moment or of a rewind's picture: the play and what it had saved; in a picture, a wall's or a drive's past (0518), mapped as the live reads map it, its key absent where the server sends none. */
   const toLayer = (l: Row) => {
     const past = l['past'];
     return { act: toAct(l['act']), state: l['savedAt'] == null ? null : { state: l['state'], savedAt: l['savedAt'] }, ...(isObject(past) ? { past: typeof past['drive'] === 'string' ? toDrive(past as Row) : toWall(past as Row) } : {}) };

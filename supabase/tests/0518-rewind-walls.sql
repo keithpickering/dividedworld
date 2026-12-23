@@ -1,5 +1,5 @@
--- A wall and a drive as they stood (supabase/migrations/0517_rewind_walls.sql; docs/plans/2026-12-22-time-machine-moments-plan.md, Task 4).
--- The acceptance file (0517-rewind-walls.acceptance.sql) holds the Spec's answers. This file holds what it does not: parity of surface_standing with surface_replay at every Act, the masks as they read now (a veil raised and a name changed after the rewind landed), what the column keeps, the edges of the
+-- A wall and a drive as they stood (supabase/migrations/0518_rewind_walls.sql; docs/plans/2026-12-22-time-machine-moments-plan.md, Task 4).
+-- The acceptance file (0518-rewind-walls.acceptance.sql) holds the Spec's answers. This file holds what it does not: parity of surface_standing with surface_replay at every Act, the masks as they read now (a veil raised and a name changed after the rewind landed), what the column keeps, the edges of the
 -- fifth test, a layer with nothing kept, the lock on the walls, the grants, and the cost of the picture on a wall with 48 live draws and 300 Acts: no sequential scan of `acts`. The cards are this file's own (rw5...).
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
