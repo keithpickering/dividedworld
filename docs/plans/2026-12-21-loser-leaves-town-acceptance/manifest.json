@@ -16,7 +16,7 @@
       "engine/system/judgment.ts"
     ],
     "5": [
-      "supabase/migrations/0510_play_ban_entries.sql",
+      "supabase/migrations/0509_play_ban_entries.sql",
       "engine/system/banlist.ts",
       "engine/rules/instance.ts"
     ],
@@ -111,13 +111,13 @@
     },
     {
       "source": "files/supabase/migrations/0510_play_ban_entries.sql",
-      "target": "supabase/migrations/0510_play_ban_entries.sql",
+      "target": "supabase/migrations/0509_play_ban_entries.sql",
       "task": "5",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0510-play-ban-entries.acceptance.sql",
-      "target": "supabase/tests/0510-play-ban-entries.acceptance.sql",
+      "target": "supabase/tests/0509-play-ban-entries.acceptance.sql",
       "task": "5",
       "kind": "test"
     },

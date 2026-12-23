@@ -13,7 +13,8 @@ import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { CardUi, CoverProps, EffectProps } from '../cards/types.ts';
 import { useThread } from './context.ts';
-import { overInkZ, ROW_Z_BASE, rowZ } from './cover.tsx';
+import { overInkZ, ROW_Z_BASE, rowZ, useCovered } from './cover.tsx';
+import { rowOf } from '../cards/body.ts';
 import { LoadedThread } from '../loaded.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 
@@ -376,8 +377,8 @@ describe('a post that wears a card that covers the row', () => {
     w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-b');
     open(w);
     const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
-    expect(within(second).getByTestId('cover-b')).toHaveAttribute('data-shut', '2');
-    expect(within(second).queryByTestId('cover')).toBeNull();
+    expect(within(covers(second)[0]!).getByTestId('cover-b')).toHaveAttribute('data-shut', '2');
+    expect(within(covers(second)[0]!).queryByTestId('cover')).toBeNull();
     await userEvent.click(within(second).getByRole('button', { name: 'open b' }));
     expect(within(second).queryByTestId('cover-b')).toBeNull();
     expect(within(second).getByTestId('cover')).toHaveAttribute('data-shut', '1');
@@ -407,8 +408,8 @@ describe('the row\'s layers are in the instance\'s order (InstanceUi.rowOrder)',
     w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
     open(w, ['cover-b', 'cover-card']);
     const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
-    expect(within(second).getByTestId('cover-b')).toBeInTheDocument();
-    expect(within(second).queryByTestId('cover')).toBeNull();
+    expect(within(covers(second)[0]!).getByTestId('cover-b')).toBeInTheDocument();
+    expect(within(covers(second)[0]!).queryByTestId('cover')).toBeNull();
     await userEvent.click(within(second).getByRole('button', { name: 'open b' }));
     expect(within(second).getByTestId('cover')).toBeInTheDocument();
   });
@@ -419,8 +420,8 @@ describe('the row\'s layers are in the instance\'s order (InstanceUi.rowOrder)',
     w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
     open(w, ['cover-card', 'cover-b']);
     const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
-    expect(within(second).getByTestId('cover')).toBeInTheDocument();
-    expect(within(second).queryByTestId('cover-b')).toBeNull();
+    expect(within(covers(second)[0]!).getByTestId('cover')).toBeInTheDocument();
+    expect(within(covers(second)[0]!).queryByTestId('cover-b')).toBeNull();
   });
 
   test('a card that fills the row is drawn in a layer in the row\'s grid and not around the words, and makes nothing inert', async () => {
@@ -601,5 +602,107 @@ describe('a layer over the row says so (data-kb-row-layer), so the row\'s corner
     await waitFor(() => expect(third.querySelector('.kb-row-layer')).not.toBeNull());
     expect(marked(third, '.kb-row-layer')).toHaveAttribute('data-kb-row-layer', '');
     expect(marked(third, '.kb-row-layer')).toHaveAttribute('data-kb-leaves', '');
+  });
+});
+
+describe('the next shut cover, under the one the reader is at (#2396)', () => {
+  const beneath = (article: HTMLElement) => article.querySelectorAll<HTMLElement>('.kb-act-grid > .kb-row-under');
+  const stacked = async (over: Partial<CardUi> = {}, order = ['cover-b', 'cover-card', 'bare', 'filler']) => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card', { layer: 1 });
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-b', { layer: 1 });
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, cards: cards.map((c) => (c.key === 'cover-card' ? { ...c, ...over } : c)), instance, rowOrder: order });
+    return { w, second: await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u }) };
+  };
+
+  test('is on the page, shut, inert and stacked under the outer one, and counts as it will once the outer one goes', async () => {
+    const { second } = await stacked();
+    expect(covers(second)).toHaveLength(1);
+    expect(beneath(second)).toHaveLength(1);
+    const under1 = beneath(second)[0]!;
+    expect(within(under1).getByTestId('cover')).toHaveAttribute('data-shut', '1');
+    expect(under1).toHaveAttribute('inert');
+    expect(under1).toHaveAttribute('data-kb-row-layer', '');
+    expect(Number(under1.style.zIndex)).toBeLessThan(Number(covers(second)[0]!.style.zIndex));
+  });
+
+  test('is the very element the reader is given when the outer one opens, and is then pressable', async () => {
+    const { second } = await stacked();
+    const was = beneath(second)[0]!, inside = within(was).getByTestId('cover');
+    await userEvent.click(within(second).getByRole('button', { name: 'open b' }));
+    expect(beneath(second)).toHaveLength(0);
+    expect([...covers(second)]).toEqual([was]);
+    expect(within(was).getByTestId('cover')).toBe(inside);
+    expect(was).not.toHaveAttribute('inert');
+    await userEvent.click(within(was).getByRole('button', { name: 'open the curtain' }));
+    expect(covers(second)).toHaveLength(0);
+  });
+
+  test('is told it is covered, opens nothing and releases nothing while it is under, and the outer one is told it is not covered', async () => {
+    let given: CoverProps | null = null;
+    const told: boolean[] = [];
+    const Asks = (p: CoverProps) => { given = p; told.push(useCovered()); return <div data-testid="asks" />; };
+    const { second } = await stacked({ Cover: Asks });
+    expect(told.at(-1)).toBe(true);
+    act(() => { given!.cover.open(); given!.cover.encore(); });
+    expect(covers(second)).toHaveLength(1);
+    expect(beneath(second)).toHaveLength(1);
+    expect(await given!.release!('x')).toMatchObject({ ok: false });
+    await userEvent.click(within(second).getByRole('button', { name: 'open b' }));
+    expect(told.at(-1)).toBe(false);
+    act(() => { given!.cover.open(); });
+    expect(covers(second)).toHaveLength(0);
+  });
+
+  test('a cover in play when another lands over it stops as it did when it left the page: a fresh one stands under, and what it had begun opens nothing later', async () => {
+    const stopped = vi.fn();
+    const Busy = (p: CoverProps) => { useEffect(() => () => stopped(), []); return <button data-testid="busy" onClick={p.cover.open}>open busy</button>; };
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card', { layer: 1 });
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, cards: cards.map((c) => (c.key === 'cover-card' ? { ...c, Cover: Busy } : c)), instance, rowOrder: ['cover-b', 'cover-card'] });
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    const was = within(covers(second)[0]!).getByTestId('busy');
+    w.fake.seed.cards(w.me, { 'cover-b': 1 });
+    await act(async () => { expect((await w.fake.playCard('cover-b', w.pipe, w.ids[1]!, {}, '')).ok).toBe(true); });
+    await waitFor(() => expect(beneath(second)).toHaveLength(1));
+    expect(stopped, 'whatever it had going is stopped').toHaveBeenCalledTimes(1);
+    const now = within(beneath(second)[0]!).getByTestId('busy');
+    expect(now).not.toBe(was);
+    await userEvent.click(within(second).getByRole('button', { name: 'open b' }));
+    expect(within(covers(second)[0]!).getByTestId('busy'), 'and the fresh one is the one the reader is given').toBe(now);
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  test('two plays of one card are the one Cover\'s to draw: none is mounted under it', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card', { layer: 1 });
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card', { layer: 2 });
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    expect(covers(second)).toHaveLength(1);
+    expect(beneath(second)).toHaveLength(0);
+  });
+
+  test('a card with no Cover next in the order puts nothing under', async () => {
+    const { second } = await stacked({ Cover: undefined as never });
+    expect(covers(second)).toHaveLength(1);
+    expect(beneath(second)).toHaveLength(0);
+  });
+
+  test('the row\'s own box is found from inside it, and an over-ink box stands under it', () => {
+    const css = fs.readFileSync(path.join(here, 'fold.css'), 'utf8');
+    expect(css).toMatch(/> \.kb-row-cover,\s*\[data-kb-post-row\] > \.kb-row-under \{/u);
+    const row = document.createElement('div');
+    row.setAttribute('data-kb-post-row', '');
+    row.innerHTML = '<div class="kb-row-under"><i></i></div>';
+    expect(rowOf(row.querySelector('i')!)).toBe(row);
+  });
+
+  test('with a fill layer up, the over-ink level is under the next cover too, which hides the box as the outer one does', async () => {
+    const w = world();
+    for (const card of ['cover-card', 'cover-b', 'filler']) w.fake.seed.card(w.spritey, w.ids[1]!, card, { layer: 1 });
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    expect(Number(grid(second).style.getPropertyValue('--kb-over-z'))).toBeLessThan(Number(beneath(second)[0]!.style.zIndex));
   });
 });

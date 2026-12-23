@@ -47,6 +47,10 @@ saturation. The lift keeps the order of the stops (a darker stop stays darker th
 kept while the color brightens; a yellow, which a plain turn of a red ramp leaves mustard, uses it. A material the
 objects share, such as a cap's button and body, turns together; a material only other objects use is left as it is.
 
+A variant may also have `"paint": { "<object>": "#rrggbb" }`, for a part whose color the one turn cannot give, such as a
+darker one. The object's Color Ramps take that color at their middle, and every stop keeps its brightness beside the
+middle's, so the shading is kept. Objects that share a material are named together, with one color.
+
 The numbers below were measured from the research cap, docs/research/2026-11-23-gear-renders/hat.blend (the owner's
 revised Baseball Cap): its camera (Camera: 50 mm lens, 36 mm sensor, at (4.08, -2.88, 0.02), pitched 6 degrees below the
 horizon) and its one point light (Light: 725.63 W, exposure 1.3793, radius 0.1, at (3.2228, -1.7645, 5.9039)), both
@@ -55,7 +59,7 @@ cap from its brim; swinging camera and light together about the vertical axis th
 +X leaves the camera at (4.9214, 0, 0.7925) and the light at (3.5735, 0.4029, 6.6764): the cap is lit exactly as in
 `hat.blend`, and the brim faces the camera. The cap's size, `SIZE0`, is its farthest vertex from the vertical axis
 through the pivot (1.4175) or its height (0.9799), whichever is larger. An item's size is measured the same way from the
-model as appended (after any recolor), over the evaluated geometry of its meshes, curves and text that render, as they
+model as appended (after any recolor and paint), over the evaluated geometry of its meshes, curves and text that render, as they
 render (`as_rendered`: render levels, not the viewport's), without `wearer`; distances scale with item size over `SIZE0` and the light's energy with its
 square, so every item is lit alike in proportion. The world is flat gray 0.154232 (hat.blend's), strength 1; the view
 transform is AgX, as in hat.blend; Eevee's other settings are Blender's defaults, which hat.blend also has.
@@ -69,6 +73,7 @@ import contextlib
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 
@@ -341,6 +346,41 @@ def recolor(objects, rig):
         sys.exit(f'recolor: the materials of {sorted(names)} hold no Color Ramp, so the variant would render as its base')
 
 
+def paint(objects, rig):
+    """Give the named objects a color of their own: `paint` maps an object to a "#rrggbb"."""
+    colors = rig.get('paint', {})
+    missing = set(colors) - {o.name for o in objects}
+    if missing:
+        sys.exit(f'paint: no object {sorted(missing)}')
+    mats = {}
+    for name, color in colors.items():
+        if not (isinstance(color, str) and re.fullmatch('#[0-9a-fA-F]{6}', color)):
+            sys.exit(f'paint: {name} is {color!r}; a color is "#rrggbb"')
+        o = next(o for o in objects if o.name == name)
+        own = {slot.material for slot in o.material_slots if slot.material and slot.material.node_tree}
+        if not own:
+            sys.exit(f'paint: {name} has no material with nodes, so it would render as its base')
+        for mat in own:
+            if mats.setdefault(mat, color.lower()) != color.lower():
+                sys.exit(f'paint: {name} and another named object share a material, so they take one color')
+    for o in objects:
+        if o.name not in colors and any(slot.material in mats for slot in o.material_slots):
+            sys.exit(f'paint: {o.name} shares a painted material; name it too')
+    for mat, color in mats.items():
+        srgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        want = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb]       # a stop is linear
+        ramps = [n.color_ramp for n in mat.node_tree.nodes if n.type == 'VALTORGB']
+        if not ramps:
+            sys.exit(f'paint: the material {mat.name} holds no Color Ramp, so it would render as its base')
+        for ramp in ramps:
+            middle = max(ramp.evaluate(0.5)[:3])
+            if middle == 0:
+                sys.exit(f'paint: the material {mat.name} is black at the middle of its ramp, so its shading has no scale')
+            for stop in ramp.elements:
+                k = max(stop.color[:3]) / middle
+                stop.color = (*(min(1.0, c * k) for c in want), stop.color[3])
+
+
 @contextlib.contextmanager
 def as_rendered():
     """While inside, the open file evaluates as this rig renders it, so that what is measured is what the pictures show,
@@ -498,6 +538,7 @@ def main():
         objects = [o for o in objects if o is not wearer]   # no recolor or studio touches it; its root still turns
     if rig:
         recolor(objects, rig)
+        paint(objects, rig)
     studio = reflections_of(key, own, base)
     if studio:
         studio_reflections(objects, studio)

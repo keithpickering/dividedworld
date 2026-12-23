@@ -91,3 +91,13 @@ test('openDeck closes the camera it opened when the stage never draws, and rethr
   await assert.rejects(openDeck({ look: 'x', seed: 's', open: async () => /** @type {any} */ (cam) }), /never drawn/);
   assert.equal(closed, 1, 'the camera was closed once');
 });
+
+test("a take's `chance` seeds the screens' own dice: openDeck puts it on the stage's address as `seed`, and leaves it off when not given", async () => {
+  const urls = [];
+  const cam = { until: async () => { throw new Error('stop'); }, evaluate: async () => {}, close: async () => {} };
+  const open = async (/** @type {{ url: string }} */ o) => { urls.push(o.url); return /** @type {any} */ (cam); };
+  await assert.rejects(openDeck({ look: 'x', seed: 's', chance: 'tune-it-out-278277', open }));
+  await assert.rejects(openDeck({ look: 'x', seed: 's', open }));
+  assert.equal(new URL(urls[0]).searchParams.get('seed'), 'tune-it-out-278277');
+  assert.equal(new URL(urls[1]).searchParams.has('seed'), false, 'no chance, no seed: the build keeps its own');
+});

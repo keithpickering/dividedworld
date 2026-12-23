@@ -1,0 +1,83 @@
+{
+ "box": {
+  "w": 65.8,
+  "h": 23.53,
+  "px": {
+   "w": 987,
+   "h": 353,
+   "em": 15
+  }
+ },
+ "play": "00000000-0000-4000-8000-00000000001c",
+ "id": "22-graffiti",
+ "seed": "22-graffiti",
+ "frames": 706,
+ "fps": 60,
+ "length": 11.766666666666667,
+ "peak": 0.6716,
+ "wall": 205.9,
+ "stills": [
+  {
+   "n": 1,
+   "label": "the start: the post before the wall",
+   "t": 0.017,
+   "file": ".runs/deck/stills/22-graffiti-1.png"
+  },
+  {
+   "n": 2,
+   "label": "the wall under the post: the first tag",
+   "t": 1.917,
+   "file": ".runs/deck/stills/22-graffiti-2.png"
+  },
+  {
+   "n": 3,
+   "label": "the scrub at its hardest",
+   "t": 7.95,
+   "file": ".runs/deck/stills/22-graffiti-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the end: a patch scrubbed clear, the words readable",
+   "t": 10.567,
+   "file": ".runs/deck/stills/22-graffiti-4.png"
+  }
+ ],
+ "asserts": [
+  {
+   "label": "the landing is over and the post is a wall with the first tag on it (219898 painted px)",
+   "ok": true,
+   "t": 1.917
+  },
+  {
+   "label": "D-Guy's tag is on the wall too (219898 then 257135 painted px)",
+   "ok": true,
+   "t": 2.617
+  },
+  {
+   "label": "the patch is painted before the scrub (46923 px)",
+   "ok": true,
+   "t": 3.633
+  },
+  {
+   "label": "the patch is clear (1959 of 46923 px left)",
+   "ok": true,
+   "t": 10.567
+  },
+  {
+   "label": "the rest of the wall is still painted (207305 px)",
+   "ok": true,
+   "t": 10.567
+  },
+  {
+   "label": "the scrub is the reader's screen only: the saved wall is what it was",
+   "ok": true,
+   "t": 10.567
+  },
+  {
+   "label": "the film has sound (WAV peak 0.672)",
+   "ok": true,
+   "t": 11.767
+  }
+ ],
+ "errors": []
+}

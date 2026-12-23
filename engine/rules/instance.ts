@@ -735,7 +735,9 @@ function cosmeticsProblems(instance: Instance): string[] {
   const catalog = instance.trophies;
   const lines: readonly EventLine[] = Array.isArray(instance.events?.lines) ? instance.events.lines : (out.push('the instance has no event lines list'), []);
   for (const k of duplicates(gear, (g) => g.key)) out.push(`gear key "${k}" is used twice`);
+  // What gear_kinds holds (supabase/migrations/0205_gear.sql): a key of lower-case words.
   for (const g of gear) {
+    if (typeof g.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(g.key)) out.push(`gear key "${String(g.key)}" is not lower-case words (letters, digits and hyphens, beginning with a letter)`);
     if (instance.cards.some((c) => c.key === g.key)) out.push(`gear key "${g.key}" is also a card's key; the log's lines name both`);
     if (!RARITIES.includes(g.rarity)) out.push(`gear "${g.key}" has the rarity ${JSON.stringify(g.rarity)}; a rarity is ${RARITIES.slice(0, -1).join(', ')} or ${RARITIES.at(-1)}`);
   }
@@ -851,7 +853,7 @@ export function instanceProblems(instance: Instance): string[] {
     if (typeof p.key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(p.key)) out.push(`pip style key "${p.key}" is not lowercase words joined by hyphens`);
     for (const part of ['name', 'full', 'empty'] as const) if (typeof p[part] !== 'string' || p[part].trim() === '') out.push(`pip style "${p.key}" has no ${part}`);
   }
-  out.push(...copyProblems(instance.copy));
+  out.push(...copyProblems(instance.copy, instance.cards.some((c) => c.duel !== undefined)));
   const settingsSay = settingsProblems(instance.settings);
   out.push(...settingsSay);
   // Every economy number a class or card reads is one the settings hold.
@@ -1557,9 +1559,10 @@ function arcProblems(who: string, p: Persona, authoredMostParts: number | null, 
 /**
  * The copy's season titles (0439, 0440; the meetings title is optional) and the Banlist's pair (the outcome posts design, section 8; optional, but both or neither): each title has its words and names
  * its season, and fills no other token, since copy_of fills `{season}` alone. The ban entry's code line has its words, fills only the four tokens the ban gives it, and links the post it answers
- * (`{post}` once, inside a `[url=…]`).
+ * (`{post}` once, inside a `[url=…]`). So do a duel's two lines, with their own tokens, which an instance
+ * with a Banlist and a card with a `duel` (`duels`) must give.
  */
-function copyProblems(copy: Instance['copy']): string[] {
+function copyProblems(copy: Instance['copy'], duels: boolean): string[] {
   const out: string[] = [];
   const at = copy as unknown as Partial<Record<string, unknown>> | undefined;
   const absent = (v: unknown): boolean => v === undefined || v === null;
@@ -1572,15 +1575,21 @@ function copyProblems(copy: Instance['copy']): string[] {
     if (!title.includes('{season}')) out.push(`the copy for ${key} does not say which season ({season})`);
     for (const [, token] of title.matchAll(/\{([^{}]*)\}/g)) if (token !== 'season') out.push(`the copy for ${key} uses {${token}}, which that title is never given (it may use {season})`);
   }
-  const entry = at?.['banlistEntry'];
-  if (!absent(entry)) {
-    if (typeof entry !== 'string' || entry.trim() === '') out.push('the instance has no copy for banlistEntry');
-    else {
-      for (const [, token] of entry.matchAll(/\{([^{}]*)\}/g)) if (!['character', 'days', 'rule', 'post'].includes(token!)) out.push(`the copy for banlistEntry uses {${token}}, which that entry is never given (it may use {character}, {days}, {rule} and {post})`);
-      const linked = [...entry.matchAll(/\[url=([^\]]*)\]/gi)].filter((m) => m[1]!.includes('{post}')).length;
-      if ((entry.match(/\{post\}/g) ?? []).length !== 1 || linked !== 1) out.push('the copy for banlistEntry does not link the post ({post} once, inside a [url=…])');
-    }
-  }
+  // The Banlist's code lines: a ban from the bar's, and a duel's two. One that is present is held to its words, the tokens its ban gives it and one linked post.
+  const line = (key: string, tokens: readonly string[]): void => {
+    const entry = at?.[key];
+    if (absent(entry)) return;
+    if (typeof entry !== 'string' || entry.trim() === '') { out.push(`the instance has no copy for ${key}`); return; }
+    const named = tokens.map((t) => `{${t}}`);
+    for (const [, token] of entry.matchAll(/\{([^{}]*)\}/g)) if (!tokens.includes(token!)) out.push(`the copy for ${key} uses {${token}}, which that entry is never given (it may use ${named.slice(0, -1).join(', ')} and ${named.at(-1)})`);
+    const linked = [...entry.matchAll(/\[url=([^\]]*)\]/gi)].filter((m) => m[1]!.includes('{post}')).length;
+    if ((entry.match(/\{post\}/g) ?? []).length !== 1 || linked !== 1) out.push(`the copy for ${key} does not link the post ({post} once, inside a [url=…])`);
+  };
+  line('banlistEntry', ['character', 'days', 'rule', 'post']);
+  const duelLines = ['banlistDuelLost', 'banlistDuelTied'] as const;
+  for (const key of duelLines) line(key, ['character', 'days', 'card', 'against', 'amount', 'againstAmount', 'post']);
+  // Both are needed where a duel can ban into a Banlist.
+  if (duels && !absent(at?.['banlistEntry'])) for (const key of duelLines) if (absent(at?.[key])) out.push(`the instance has no copy for ${key}`);
   return out;
 }
 

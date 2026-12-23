@@ -357,7 +357,7 @@ const answers: Record<string, Record<string, unknown>> = {
   'stick-around': { sentence: 'I have read every word of this' },
   'card-collector': { card: 'whoops' },
   '4d-chess': { card: 'whoops', quadrant: 'calmPositive' },
-  graffiti: { stencil: 'horns', can: 'red', spot: 4 },
+  graffiti: { stencil: 'crown', can: 'red', spot: 4 },
   'laugh-track': { cues: [{ phrase: 'the same old', sound: 'laugh' }, { phrase: 'something new', sound: 'boo' }] },
   this: { phrase: 'the same old', words: 'again' },
 };
