@@ -1,19 +1,23 @@
 -- A writing card's text for a version an admin has hidden is held back from every read that gives it out (issue #2515).
 --
--- A text continues the words of the version it was written for, so it can repeat them. While that version is hidden (version_hidden, 0340: the one test every other read of a version asks) its text is held, and it is given again if the version is
--- unhidden. Nothing is deleted or changed: card_texts keeps every row. Five functions give a text out, each here from its latest definition with that one condition added:
---   post_tails         to players: the row stays, with a null text. The page takes the post's current version from the newest row it is given, so a row left out would move the post back a version there. A null text that neither failed nor
---                      waits draws what no text draws: a play keeps the text it had for an earlier version, and History and a moment draw none.
---   extras_ids         to the models (post_extras, pool_read, patrol_sample, the digest): the fallback to a play's latest text passes over a held one. A rewind's picture already gave none for a hidden version (0527).
+-- A text continues the words of the version it was written for, so it can repeat them. While that version is hidden (version_hidden, 0340: the
+-- one test every other read of a version asks) its text is held, and it is given again if the version is unhidden. Nothing is deleted or
+-- changed: card_texts keeps every row. Five functions give a text out, each here from its latest definition with that one condition added:
+--   post_tails         to players: the row stays, with a null text. The page takes the post's current version from the newest row it is
+--                      given, so a row left out would move the post back a version there. A null text that neither failed nor waits draws
+--                      what no text draws: a play keeps the text it had for an earlier version, and History and a moment draw none.
+--   extras_ids         to the models (post_extras, pool_read, patrol_sample, the digest): the fallback to a play's latest text passes over a
+--                      held one. A rewind's picture already gave none for a hidden version (0527).
 --   extras_layers      to the models: a play read by its id, and the layers of a kept moment.
 --   digest_plays       to the models: the same fallback.
 --   claim_card_writes  to the model that writes the next text: the texts of the plays before it on the post.
 -- supabase/tests/0528-hidden-version-texts.sql holds the list of functions that read card_texts.
 --
 -- Ways out: no state is added. A held text comes back with an unhide, and an edit of the post has a text of its own written, as before.
--- Masks: which version of a post is hidden is public already (acts_public.hidden and payload_hidden, and the note in History), and it is all a held row says. Every caller is answered alike, an admin included.
--- Cost at a busy instance's scale: version_hidden is one probe of conduct_decisions_post for a post no admin has decided on. post_tails, which thread pages
--- read, asks it once for each version of a post that has a text; the others once for each text of a play.
+-- Masks: which version of a post is hidden is public already (acts_public.hidden and payload_hidden, and the note in History), and it is all a
+-- held row says. Every caller is answered alike, an admin included.
+-- Cost at a busy instance's scale: version_hidden is one probe of conduct_decisions_post for a post no admin has decided on. post_tails, which
+-- thread pages read, asks it once for each version of a post that has a text; the others once for each text of a play.
 
 -- post_tails (0149, its settings 0368), from its latest definition.
 CREATE OR REPLACE FUNCTION public.post_tails(posts uuid[])
