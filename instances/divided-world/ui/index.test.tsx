@@ -63,9 +63,9 @@ describe('Divided World\'s developer persona', () => {
 });
 
 describe('Divided World\'s code of conduct', () => {
-  test('is version 1 with the design\'s seven sections, and passes the engine\'s check', () => {
-    expect(instanceUi.conduct.version).toBe(1);
-    expect(instanceUi.conduct.sections.map((s) => s.key)).toEqual(['person', 'hate', 'harassment', 'stop', 'onBoard', 'reportAbuse', 'outing']);
+  test('is version 2: the design\'s seven sections, then one account per person (#1933), and passes the engine\'s check', () => {
+    expect(instanceUi.conduct.version).toBe(2);
+    expect(instanceUi.conduct.sections.map((s) => s.key)).toEqual(['person', 'hate', 'harassment', 'stop', 'onBoard', 'reportAbuse', 'outing', 'oneAccount']);
     expect(instanceUiProblems(instanceUi, instance).filter((p) => /conduct/u.test(p))).toEqual([]);
   });
 });
@@ -1706,6 +1706,8 @@ describe('Divided World\'s sounds', () => {
     { key: 'autocorrect.unroll', file: 'autocorrect-roll-loop.mp3', caption: 'Tape presses back down', ink: 'var(--kb-pepperoni)', loop: true, level: 0.6 },
     { key: 'autocorrect.tear', file: 'autocorrect-pop.mp3', caption: 'Tape tears', ink: 'var(--kb-pepperoni)' },
     { key: 'autocorrect.pop', file: 'autocorrect-pop.mp3', caption: 'Tape pops off', ink: 'var(--kb-pepperoni)' },
+    /* Graffiti's can, spraying an arriving drawing on (docs/plans/2026-12-23-graffiti-spray-on-design.md). */
+    { key: 'graffiti.spray', file: 'graffiti-spray.mp3', caption: 'A can sprays', ink: 'var(--kb-pepperoni)', level: 0.6 },
     /* The sponge's, shared by Whoops! and Graffiti (docs/plans/2026-11-30-whoops-graffiti-sounds-design.md, section 2.1). */
     { key: 'sponge.drag', file: 'sponge-drag-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.5 },
     { key: 'sponge.pops', file: 'sponge-pops-loop.mp3', caption: 'Sponge scrubs', ink: 'var(--kb-salty)', loop: true, level: 0.25 },
@@ -1848,10 +1850,11 @@ describe('Divided World\'s sounds', () => {
     const sponge = TABLE.filter((t) => t.key.startsWith('sponge.')).map((t) => t.key);
     const ink = TABLE.filter((t) => t.key.startsWith('whoops.')).map((t) => t.key);
     expect(keysOf('whoops')).toEqual([...sponge, ...ink].sort());
-    expect(keysOf('graffiti')).toEqual([...sponge].sort());
+    /* Graffiti's own can is warmed with them (docs/plans/2026-12-23-graffiti-spray-on-design.md). */
+    expect(keysOf('graffiti')).toEqual(['graffiti.spray', ...sponge].sort());
   });
 
-  test('there are exactly the two hundred and one slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the two hundred and two slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1861,7 +1864,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
       expect(slot!.loopFrom, `${row.key}'s loop point`).toBe(row.loopFrom);
     }
-    expect(slots).toHaveLength(201);
+    expect(slots).toHaveLength(202);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);

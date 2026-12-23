@@ -79,6 +79,8 @@ export const PAGES: readonly Screen[] = [
   { name: 'The reports admin page', board: { none: 'plain glass on the admin queue\'s own look: no board draws it' }, path: '/admin/reports', asAdmin: true },
   /* The jobs admin page, read as an admin: the table of scheduled jobs. Its board story (Boards/00 Admin jobs) is held by no manifest. */
   { name: 'The jobs admin page', board: { none: 'plain glass on the admin queue\'s own look: no manifest holds its story' }, path: '/admin/jobs', asAdmin: true },
+  /* The account links admin page, read as an admin: the open flags of each signal and a known link (the demo sets them: web/src/demo.ts). Its board story (Boards/00 Admin links) is held by no manifest. */
+  { name: 'The links admin page', board: { none: 'plain glass on the admin queue\'s own look: no manifest holds its story' }, path: '/admin/links', asAdmin: true },
   /* The trophies and gear admin page, read as an admin: the strip, the three forms, the recent awards and the failures. Its board is held by e2e/boards/2026-11-04-cosmetics/05-admin.ts. */
   { name: 'The trophies admin page', board: '2026-11-04-cosmetics/05-admin', path: '/admin/trophies', asAdmin: true },
   /* Updates as an admin with Write an update open, and its preview of what everyone will see. */
