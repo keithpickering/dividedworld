@@ -14,7 +14,7 @@ import { createPlays, playOf, withHandedOut, type Plays } from '../../../../../e
 import { ThreadCtx, type ThreadContext } from '../../../../../engine/ui/thread/context.ts';
 import { NO_INK } from '../../../../../engine/ui/cards/claims.ts';
 import type { Act } from '../../../../../engine/ui/data/api.ts';
-import { createFake } from '../../../../../engine/ui/data/fake.ts';
+import { createFake, type Fake } from '../../../../../engine/ui/data/fake.ts';
 import { logRows, type LogData, type Words } from '../../../../../engine/ui/log/lines.ts';
 import type { Refusal } from '../../../../../engine/ui/data/api.ts';
 import { instanceUi } from '../../../ui/index.ts';
@@ -52,6 +52,11 @@ function Host({ o }: { o: Options }) {
   if (o.wrapped === false) return inner;
   if (o.wrapped === 'area') return <div className="kb-act-main" data-kb-content-area><div className="kb-origin-area" data-kb-content-area>{inner}</div></div>;
   return <div className="kb-act-main" data-kb-content-area>{inner}</div>;
+}
+/** A sign a rewind shows, made as it is drawn, so its time can be read from the world's own clock. */
+function Later({ play: made }: { play: () => CardPlay }) {
+  const [o] = useState<Options>(() => ({ plays: [made()], moment: { at: Date.parse('2026-10-29T12:30:00Z') } }));
+  return <Host o={o} />;
 }
 const mount = (o: Options = {}) => renderInWorld(<Host o={o} />);
 const sign = () => document.querySelector<HTMLElement>('[role="img"]');
@@ -94,6 +99,28 @@ describe('Kick Me\'s sign', () => {
     expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
     act(() => { held.setEnded(['km1']); });
     expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players by then');
+  });
+
+  test('one whose time runs out while a rewind shows it says it ended from then', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let world!: Fake;
+      const label = () => sign()!.getAttribute('aria-label');
+      let ends = '';
+      renderInWorld(<Later play={() => play({ handedOut: 1, ends })} />, { seed: (fake) => { world = fake; ends = new Date(fake.clock.now() + 60_000).toISOString(); } });
+      expect(label()).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
+      world.clock.advance(60_001);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_001); });
+      expect(label()).toBe('Kick Me sign, ended: 1 of 3 Salty Moves had gone back to their players by then');
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('a sign drawn live never speaks of a time shown, even as its end is heard', () => {
+    const held = createPlays();
+    held.add([{ id: 'km1', character: 'c1', kind: 'card', thread: 't1', targetActId: 'p1', seq: 2, createdAt: '2026-10-29T12:00:00Z', payload: { card: 'kick-me', reach: 'post', layer: 1, config: {}, ends: FAR, handedOut: 1 }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act]);
+    mount({ plays: [play({ handedOut: 1 })], held });
+    act(() => { held.setEnded(['km1']); });
+    expect(sign()!.getAttribute('aria-label')).toBe('Kick Me sign: 2 of 3 Salty Moves still go back to their players');
   });
 
   test('the label follows the rules, not a number of its own', () => {
