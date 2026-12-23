@@ -66,7 +66,7 @@ import type {
   SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, TrophySprite, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
-  AppealResult, AppealVerdict, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
+  AppealResult, AppealVerdict, LogAppeal, LogBan, LogDuel, DuelFacts, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
   Donated, DriveGift, DriveGifts, Presence, PresencePlace, ReachListener, ScreenSettings, Season, Session, Standing, Tally, ThreadListener, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, Wallet, WalletEvent,
 } from './api.ts';
 
@@ -1194,8 +1194,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const staff = answerer !== undefined && (answerer.staff !== undefined || answerer.debutedAt !== null) ? answerer : undefined;
       const punishment = ask.kind === 'appeal' ? acts.get(ask.target ?? '') : undefined;
       const about = ask.kind === 'report' ? acts.get(ask.target ?? '')
-        : punishment?.kind === 'infraction' ? acts.get(String(punishment.payload['about_act']))
-        : punishment?.kind === 'ban' ? acts.get(String(acts.get(String(punishment.payload['infraction_act']))?.payload['about_act']))
+        : punishment?.kind === 'infraction' || punishment?.kind === 'ban' ? acts.get(String(punishedPost(punishment)))
         : punishment?.kind === 'move' ? punishment : undefined;
       const on = about === undefined || about.seq === null ? null : placeOf(about);
       const params = (punishment?.payload['params'] ?? {}) as Record<string, unknown>;
@@ -1256,9 +1255,14 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const cardRelief = (inf: Id): number => warnReliefs.reduce((n, r) => (r.infraction === inf && !over(r.play) ? n + r.points : n), 0);
   /** The points an infraction still counts: what it was, less an appeal's and the hearts' relief, never below nothing. */
   const pointsLeft = (a: ActRec): number => Math.max(0, (a.payload.points as number) - appealRelief(a.id) - cardRelief(a.id));
-  /** A character's infractions that count toward its bar: not dropped off, and after its last ban (a ban empties the bar), oldest first by time then by order (the relief walk's order). */
+  /** `ban_from_bar` (0507): a ban from a full warn bar names the infraction that filled it; one a play laid does not, is no step on the bar and empties nothing. */
+  const banFromBar = (ban: ActRec): boolean => ban.payload.infraction_act !== undefined;
+  /** The id of the post a punishment is about: an infraction's own, a ban's infraction's, or for a play's ban the post the play was played from (`spin_answer_place`, `my_appeals`, `moves_log`, 0508). */
+  const punishedPost = (p: ActRec | undefined): unknown => p?.kind !== 'ban' ? p?.payload.about_act
+    : banFromBar(p) ? acts.get(String(p.payload.infraction_act))?.payload.about_act : acts.get(String(p.payload.play_act))?.target;
+  /** A character's infractions that count toward its bar: not dropped off, and after its last ban from the bar (which empties it), oldest first by time then by order (the relief walk's order). */
   const liveInfractions = (id: Id): ActRec[] => {
-    const bans = [...acts.values()].filter((a) => a.kind === 'ban' && a.payload.character === id).map((a) => a.at);
+    const bans = [...acts.values()].filter((a) => a.kind === 'ban' && banFromBar(a) && a.payload.character === id).map((a) => a.at);
     const last = bans.length === 0 ? -Infinity : Math.max(...bans);
     return [...acts.values()].filter((a) => a.kind === 'infraction' && a.payload.character === id && Date.parse(a.payload.expires_at as string) > now() && a.at > last)
       .sort((x, y) => x.at - y.at || x.order - y.order);
@@ -1286,6 +1290,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (until > now() && (latest === null || until > latest)) latest = until;
     }
     return latest;
+  };
+  /** `not_banned` (0104): the refusal a banned character meets, whichever kind of ban it is, in the SQL's words, the time rounded up to the minute. */
+  const notBanned = (who: Id): Refusal | null => {
+    const until = bannedUntilOf(who);
+    return until === null ? null : refuse(`this character is banned until ${refusalTime(iso(Math.ceil(until / 60_000) * 60_000))}; the ban ends by itself then, and it holds only this character, not your other characters`);
   };
   /** When a lockout spring ends (`lockout_ends`, 0402): the least of its `until` and the time of a `card_end` on it. */
   const lockoutEnds = (spring: ActRec): number => {
@@ -2109,6 +2118,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
+    const banned = notBanned(character);
+    if (banned) return banned;
     const found = threadAndBoard(thread);
     if (isRefusal(found)) return found;
     if (found.board.isSystem) return refuse(SYSTEM_BOARD);
@@ -2158,6 +2169,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
+    const banned = notBanned(character);
+    if (banned) return banned;
     const board = boards.find((b) => b.slug === boardSlug);
     if (!board) return refuse('there is no such board');
     if (board.isSystem) return refuse(SYSTEM_BOARD);
@@ -2179,6 +2192,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
+    const banned = notBanned(character);
+    if (banned) return banned;
     const from = acts.get(origin);
     if (!from || from.kind === 'edit') return refuse('there is no such Act to spin from');
     /* spin_written (0395): a close is not spun, a replaced or removed poll is not, and a secret ballot would have no one to name. */
@@ -3742,12 +3757,26 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const onPost = (a: ActRec): boolean => (a.payload.reach ?? 'post') === 'post';
   /** The plays beyond a post (play_reach, 0055): each play's reach, its target and when it ends, never edited. */
   const reachPlays = new Map<Id, { reach: BeyondPost; target: Id; endsAt: number }>();
+  /** The duel plays (`duel_sides`, 0511): each one's two characters and the window it is fought in. `play_reach`, here `reachPlays`, holds the target's side alone, so every reader of a character's effects asks the caster's here. */
+  const duels = new Map<Id, { readonly caster: Id; readonly target: Id; readonly opens: number; readonly closes: number }>();
+  /** The duels decided, one row each (`duel_results`, 0513); a ban's id is null where that side was not banned. */
+  const duelResults: { readonly settlement: number; readonly play: Id; readonly caster: Id; readonly target: Id; readonly casterAmount: number; readonly targetAmount: number; readonly casterBan: Id | null; readonly targetBan: Id | null }[] = [];
+  /** `duel_last` (0511): the character's latest duel that is not ended, with its card's name and when the rest after it ends. */
+  const duelLast = (who: Id): { card: string; closes: number; restsUntil: number } | undefined => {
+    const [play, d] = [...duels].filter(([p, x]) => (x.caster === who || x.target === who) && !over(p)).sort((a, b) => b[1].closes - a[1].closes)[0] ?? [];
+    if (play === undefined || d === undefined) return undefined;
+    const rules = instance.cards.find((k) => k.key === acts.get(play)!.payload.card)!;
+    return { card: rules.name, closes: d.closes, restsUntil: d.closes + rules.duel!.restDays * DAY };
+  };
+  /** The characters a character-reach play is on: its target, and for a duel its caster too. */
+  const sidesOf = (play: Id, target: Id): Id[] => ((d) => (d === undefined ? [target] : [target, d.caster]))(duels.get(play));
   /** The live plays on one target beyond a post, as effects (reach_effects, 0055). */
   /* Beside reversedPlays, not over(): an untaken play has no play_reach row to read here, so only the ended, the spent and the cut are asked (card_ended's reach readers). */
-  const reachEffects = (reach: BeyondPost, target: Id): CardEffect[] => [...reachPlays].filter(([play, r]) => r.reach === reach && r.target === target && r.endsAt > now() && !reversedPlays.has(play) && !spentPierces.has(play) && cutBy(play) === undefined)
+  const reachEffects = (reach: BeyondPost, target: Id): CardEffect[] => [...reachPlays].filter(([play, r]) => r.reach === reach && (reach === 'character' ? sidesOf(play, r.target).includes(target) : r.target === target) && r.endsAt > now() && !reversedPlays.has(play) && !spentPierces.has(play) && cutBy(play) === undefined)
     .map(([play, r]) => {
       const rules = instance.cards.find((c) => c.key === acts.get(play)!.payload.card);
-      return { card: String(acts.get(play)!.payload.card), act: play, reach, ends: iso(r.endsAt), ...(rules?.gimmick ? { gimmick: rules.gimmick } : {}) };
+      const duel = reach === 'character' ? duels.get(play) : undefined;
+      return { card: String(acts.get(play)!.payload.card), act: play, reach, ends: iso(r.endsAt), ...(rules?.gimmick ? { gimmick: rules.gimmick } : {}), ...(duel ? { starts: iso(duel.opens) } : {}) };
     });
   const boardOf = (thread: Id): Id => threads.get(thread)!.board;
   /**
@@ -3795,6 +3824,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   function playBeyond(play: 'cast' | 'use', card: string, character: Id, target: Id, config: Readonly<Record<string, unknown>>, message: string, reach: BeyondPost, fromPost: Id | undefined, boardThread?: Id): Answer<Act> {
     const rules = instance.cards.find((c) => c.key === card)!;
     if (rules.cuts !== undefined && characters.get(character)?.staff !== undefined) return refuse('a staff character casts no card that ends a Gimmick');
+    /* A duel is between two players' characters (place_cast, 0511). */
+    if (rules.duel !== undefined && characters.get(character)?.staff !== undefined) return refuse(`a staff character cannot play ${rules.name}`);
     let thread: Id;
     let on: Id | null;
     let above: EffectsAbove;
@@ -3846,6 +3877,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const c = acting(character);
     if (isRefusal(c)) return c;
     if (play === 'use' && reach === 'character' && target !== character) return refuse(`${rules.name} is used on your own character`);
+    /* play_card asks not_banned of the caster before anything of the landing. */
+    if (rules.duel !== undefined) {
+      const banned = notBanned(character);
+      if (banned) return banned;
+    }
     if (rules.discipline !== undefined && reach === 'character') {
       /* place_cast's order: a staff target, then not banned (play_card), then the card's own refusal, which the rules above already said from the public facts. */
       if (characters.get(target)?.staff) return refuse(`${rules.name} lands on a player's character`);
@@ -3857,13 +3893,30 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const lockedOut = lockedOutRefusal(character, thread);
       if (lockedOut) return lockedOut;
     }
+    /* The window a scored-as card names or a duel is fought in. */
+    let window: { opens: number; closes: number } | null = null;
+    /* place_cast's duel refusals (0511), in its order and words, before anything is spent: a player's target, not oneself, not banned, a window, then the caster's side and the target's, each its running duel before its rest. */
+    if (rules.duel !== undefined) {
+      if (characters.get(target)?.staff) return refuse(`${rules.name} lands on a player's character`);
+      if (target === character) return refuse(`a character cannot play ${rules.name} on itself`);
+      const banned = bannedUntilOf(target);
+      if (banned !== null) return refuse(`${characters.get(target)!.name} is banned until ${refusalTime(iso(banned))}, and a banned character cannot be in ${rules.name}`);
+      const w = scoredAsWindow();
+      if (typeof w === 'string') return refuse(w);
+      for (const side of [character, target]) {
+        const last = duelLast(side);
+        if (last === undefined) continue;
+        if (last.closes > now()) return refuse(`${characters.get(side)!.name} is already in ${last.card} until ${refusalTime(iso(last.closes))}`);
+        if (last.restsUntil > now()) return refuse(`${characters.get(side)!.name} was in ${last.card} and rests until ${refusalTime(iso(last.restsUntil))}`);
+      }
+      window = w;
+    }
     const account = me()!;
     settleBacks(account);
     if ((account.cards[card] ?? 0) < 1) return refuse(`you hold no "${card}" card; the Vending Machine sells them`);
     const short = covers(account, decided.value.price);
     if (short) return short;
     /* A scored-as card on a character names a class the instance has and a window that can be named, once for the character in that window (place_cast, 0151). */
-    let window: { opens: number; closes: number } | null = null;
     if (rules.scoresAs) {
       if (!instance.classes.some((k) => k.key === (decided.value.config as { class?: unknown } | null)?.class)) return refuse('there is no such class');
       const w = scoredAsWindow();
@@ -3889,6 +3942,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const wardPassed = shot === null ? undefined : passedWard(rules, effects, reach, shot.upTo, at);
     const written = write({ character, kind: 'card', thread, target: on, at, payload: { card, message: decided.value.message, config: decided.value.config, reach, [reach]: target, ...(reach === 'board' ? { targetName: boards.find((b) => b.id === target)?.name ?? null } : {}), ...(shot === null ? {} : { pierce: { by: shot.play, card: shot.card, ...(wardPassed === undefined ? {} : { ward: wardPassed }) } }), ...(window ? { starts: iso(window.opens) } : {}), ends: iso(endsAt) } });
     reachPlays.set(written.id, { reach, target, endsAt });
+    if (rules.duel !== undefined) duels.set(written.id, { caster: character, target, opens: window!.opens, closes: window!.closes });
     if (shot !== null) spentPierces.add(shot.play);
     spend(account, decided.value.price, 'play', written.id);
     recordCard(account.id, written.at, { card, kind: 'played', act: written.id, price: decided.value.price });
@@ -4026,6 +4080,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (bad) return bad;
     const c = acting(character);
     if (isRefusal(c)) return c;
+    const banned = notBanned(character);
+    if (banned) return banned;
     const original = acts.get(target);
     if (!original || original.kind !== 'post' || original.character !== character) return refuse('that is not a post of this character\'s');
     const stopped = stoppedQuote(original.thread, null, body, String(edits(original).at(-1)?.payload.body ?? original.payload.body ?? ''), forgedQuotes(body, stamp ?? now()));
@@ -4091,8 +4147,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
    * The fake carries every one of them; a bar is the fake's `barsOf`, a conferGroup move's, so it is refused only where such a move is in force.
    */
   function turnThreadRefusal(c: CharRec, thread: Id): Refusal | null {
-    const banned = bannedUntilOf(c.id);
-    if (banned !== null) return refuse(`this character is banned until ${refusalTime(iso(Math.ceil(banned / 60_000) * 60_000))}; the ban ends by itself then, and it holds only this character, not your other characters`);
+    const banned = notBanned(c.id);
+    if (banned) return banned;
     const found = threadAndBoard(thread);
     if (isRefusal(found)) return found;
     if (found.board.isSystem) return refuse(SYSTEM_BOARD);
@@ -4649,12 +4705,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           mod: named([...characters.values()].find((c) => c.staff?.key === i.payload.staff)?.id ?? null), post: i.payload.about_act as Id, postSeq: seqOf(i.payload.about_act), thread: i.thread,
           expiresAt: i.payload.expires_at as string, relief: Math.max(0, -(Number(rulingOn(i.id)?.payload.points_delta ?? 0))),
           cardRelief: cardRelief(i.id), fallPlay: typeof i.payload.fall_play === 'string' ? i.payload.fall_play : null,
-          emptiedAt: ((b) => (b ? iso(b.at) : null))(all.filter((b) => b.kind === 'ban' && b.payload.character === i.payload.character && b.at > i.at).sort((x, y) => x.at - y.at)[0]),
+          emptiedAt: ((b) => (b ? iso(b.at) : null))(all.filter((b) => b.kind === 'ban' && banFromBar(b) && b.payload.character === i.payload.character && b.at > i.at).sort((x, y) => x.at - y.at)[0]),
         })),
       bans: newest(all.filter((b) => b.kind === 'ban' && owned(b.payload.character) && fits(b.at)).map((b) => ({ ms: b.at, order: b.order, b })))
         .map(({ b }): LogBan => ({
           ban: b.id, character: b.payload.character as Id, at: iso(b.at), days: b.payload.days as number, until: iso(banEnd(b)),
-          infraction: b.payload.infraction_act as Id, rule: ((i) => (i ? ruleWords(i) : null))(acts.get(String(b.payload.infraction_act))), thread: b.thread,
+          infraction: banFromBar(b) ? b.payload.infraction_act as Id : null, rule: ((i) => (i ? ruleWords(i) : null))(acts.get(String(b.payload.infraction_act))), thread: b.thread,
+          ...(banFromBar(b) ? {} : { duel: duelOfBan(b) }),
           ruling: (rulingOn(b.id)?.payload.verdict as AppealVerdict | undefined) ?? null, ownUntil: b.payload.until as string,
           ...((l) => (l ? { liftedAt: iso(acts.get(l.play)!.at), liftedCard: String(acts.get(l.play)!.payload.card) } : { liftedAt: null, liftedCard: null }))(
             banLifts.filter((x) => x.ban === b.id && !over(x.play)).sort((x, y) => acts.get(x.play)!.at - acts.get(y.play)!.at)[0]),
@@ -4697,7 +4754,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         .map(({ a }): LogAppeal => {
           const p = acts.get(a.target ?? '');
           const r = all.find((x) => x.kind === 'appeal_ruling' && x.target === a.id);
-          const about = p?.kind === 'ban' ? acts.get(String(p.payload.infraction_act))?.payload.about_act : p?.payload.about_act;
+          const about = punishedPost(p);
           return {
             appeal: a.id, character: a.character!, at: iso(a.at), punishment: a.target!, punishmentKind: p?.kind === 'ban' ? 'ban' : p?.kind === 'move' ? 'move' : 'infraction', postSeq: seqOf(about), thread: a.thread,
             verdict: (r?.payload.verdict as AppealVerdict | undefined) ?? null, ruledAt: r ? iso(r.at) : null, pointsDelta: typeof r?.payload.points_delta === 'number' ? r.payload.points_delta : null,
@@ -5060,7 +5117,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         }
         if (a.kind === 'appeal_ruling') {
           const pun = acts.get(acts.get(a.target ?? '')?.target ?? '');
-          const about = pun?.kind === 'ban' ? acts.get(String(pun.payload.infraction_act))?.payload.about_act : pun?.payload.about_act;
+          const about = punishedPost(pun);
           return { act: a.id, kind: 'appeal', params: { post: seqOf(about), punishment: pun?.kind ?? null, verdict: a.payload.verdict, points_delta: a.payload.points_delta ?? null }, demand: null, expiresAt: null, at: iso(a.at), thread: a.thread, end: null, keptBy: null, outcome: String(a.payload.verdict) };
         }
         const end = moveEnds.get(a.id);
@@ -5645,6 +5702,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
             } }];
           })).map(({ e }) => e),
           ...modLogOf(account, newest, fits),
+          ...((rows) => (rows.length === 0 ? {} : { duels: rows }))(cap(duelLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
         };
       }, before ?? null);
       /* my_gives, as the adapter reads it for the page's boxes: the caller's own boxes among the page's card rows, and no one else's. */
@@ -5764,9 +5822,11 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     effectsAbove: (chars, thread, board) => {
       /* Beside reversedPlays, not over(): a reach play is never untaken, so the ended, the spent and the cut are asked, as in reachEffects. */
       const wanted = new Set(chars);
-      return [...reachPlays].filter(([play, r]) => r.endsAt > now() && !reversedPlays.has(play) && !spentPierces.has(play) && cutBy(play) === undefined && (r.reach === 'character' ? wanted.has(r.target) : r.reach === 'thread' ? r.target === thread : r.target === board))
-        .map(([play, r]) => ({ play, reach: r.reach, target: r.target, endsAt: iso(r.endsAt), act: publicAct(acts.get(play)!) }))
-        .sort((a, b) => acts.get(a.play)!.at - acts.get(b.play)!.at || acts.get(a.play)!.order - acts.get(b.play)!.order);
+      return [...reachPlays].filter(([play, r]) => r.endsAt > now() && !reversedPlays.has(play) && !spentPierces.has(play) && cutBy(play) === undefined)
+        /* One row for each character or place asked for that the play is on; a duel is on both its characters. */
+        .flatMap(([play, r]) => (r.reach === 'character' ? sidesOf(play, r.target).filter((c) => wanted.has(c)) : r.target === (r.reach === 'thread' ? thread : board) ? [r.target] : [])
+          .map((target) => ({ play, reach: r.reach, target, endsAt: iso(r.endsAt), act: publicAct(acts.get(play)!) })))
+        .sort((a, b) => acts.get(a.play)!.at - acts.get(b.play)!.at || acts.get(a.play)!.order - acts.get(b.play)!.order || a.target.localeCompare(b.target));
     },
     characters: (ids) => ids.map(charOf).filter((c): c is CharRec => c !== undefined && c.debutedAt !== null).map(publicCharacter),
     characterCounts(id) {
@@ -6780,7 +6840,65 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       recordWallet(account, at + APPLIED_AFTER, { settlement: id, kind: 'settlement', change: after - a.wallet, overflow: Math.max(0, raw - settings.walletCap), floored: Math.max(0, -raw), balanceAfter: after, ref: null });
       a.wallet = after;
     }
+    decideDuels(settlements[settlements.length - 1]!);
   }
+
+  /**
+   * The duels a window decides (`duel_plays` and `apply_settlement`, 0513), after its ledger: those whose window opened by its start and after the last settlement's, still open at its start and not ended by an
+   * admin before its end. The lower sum of the window's lines is banned for the card's banDays, both on a tie; a side with no line is at 0.
+   */
+  function decideDuels(window: SettlementRec): void {
+    const before = Math.max(-Infinity, ...settlements.filter((x) => x.startsAt < window.startsAt).map((x) => x.startsAt));
+    const due = [...duels].filter(([play, d]) => d.opens <= window.startsAt && d.opens > before && d.closes > window.startsAt
+      && ![...acts.values()].some((a) => a.kind === 'card_end' && a.target === play && a.at < window.endsAt))
+      .sort(([a], [b]) => acts.get(a)!.at - acts.get(b)!.at || acts.get(a)!.order - acts.get(b)!.order);
+    const sum = (who: Id): number => window.lines.reduce((n, l) => (l.character === who ? n + l.amount : n), 0);
+    for (const [play, { caster, target }] of due) {
+      const casterAmount = sum(caster);
+      const targetAmount = sum(target);
+      const ban = (who: Id): Id => playBan(who, play, { caster, target, casterAmount, targetAmount });
+      duelResults.push({ settlement: window.id, play, caster, target, casterAmount, targetAmount, casterBan: casterAmount <= targetAmount ? ban(caster) : null, targetBan: targetAmount <= casterAmount ? ban(target) : null });
+    }
+  }
+  /** `play_ban` (0507): a ban Act of no character that names the play and the match in place of an infraction, and the poke to its player. */
+  function playBan(who: Id, play: Id, match: { caster: Id; target: Id; casterAmount: number; targetAmount: number }): Id {
+    const from = acts.get(play)!;
+    const days = instance.cards.find((k) => k.key === from.payload.card)!.duel!.banDays;
+    const at = now();
+    const banned = write({
+      character: null, kind: 'ban', thread: from.thread, at,
+      payload: {
+        character: who, days, until: iso(at + days * DAY), season: Math.max(0, ...seasons.map((x) => x.number)), play_act: play,
+        duel: { card: String(from.payload.card), caster: match.caster, target: match.target, caster_amount: match.casterAmount, target_amount: match.targetAmount },
+      },
+    });
+    sendSelfFor(banned);
+    return banned.id;
+  }
+  /** The match of a play's ban, from the banned character's side (`my_bans`, 0507). */
+  const duelOfBan = (ban: ActRec): DuelFacts => {
+    const match = ban.payload.duel as { card: string; caster: Id; target: Id; caster_amount: number; target_amount: number };
+    const cast = match.caster === ban.payload.character;
+    const against = cast ? match.target : match.caster;
+    return { play: ban.payload.play_act as Id, card: match.card, against, againstName: characters.get(against)!.name, own: cast ? match.caster_amount : match.target_amount, theirs: cast ? match.target_amount : match.caster_amount };
+  };
+  /** `my_duels` (0513): each decided duel once for each side the account plays, newest settlement first. */
+  const duelLog = (account: Id | undefined): { ms: number; row: LogDuel }[] => duelResults.flatMap((r) => {
+    const window = settlements.find((x) => x.id === r.settlement)!;
+    const untilOf = (ban: Id | null): string | null => (ban === null ? null : iso(banEnd(acts.get(ban)!)));
+    return [r.caster, r.target].filter((c) => account !== undefined && characters.get(c)?.owner === account).map((character) => {
+      const cast = character === r.caster;
+      const against = cast ? r.target : r.caster;
+      const ban = cast ? r.casterBan : r.targetBan;
+      return {
+        ms: window.endsAt,
+        row: {
+          settlement: r.settlement, startsAt: iso(window.startsAt), endsAt: iso(window.endsAt), play: r.play, card: String(acts.get(r.play)!.payload.card), character, against, againstName: characters.get(against)!.name,
+          own: cast ? r.casterAmount : r.targetAmount, theirs: cast ? r.targetAmount : r.casterAmount, ban, until: untilOf(ban), againstUntil: untilOf(cast ? r.targetBan : r.casterBan),
+        },
+      };
+    });
+  }).sort((a, b) => b.ms - a.ms || a.row.settlement - b.row.settlement || a.row.character.localeCompare(b.row.character) || a.row.play.localeCompare(b.row.play));
 
   /* The written alerts the fake's seeds hold (`alerts`, 0058): a trap, a hint, a ruling. A quote and a card on an account's own are read from the Acts. */
   const seededAlerts: { readonly account: Id; readonly kind: WrittenKind; readonly sub: string | null; readonly act: Id; readonly character: Id | null; readonly at: number }[] = [];
