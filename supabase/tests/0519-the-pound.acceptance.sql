@@ -126,7 +126,7 @@ begin
   thr := (act ->> 'thread')::uuid;
   if answer -> 'thread' ->> 'id' is distinct from thr::text then raise exception 'the first give_up of a season does not answer its thread: %', answer; end if;
   if not exists (select 1 from threads th join boards bd on bd.id = th.board where th.id = thr and bd.is_system) then raise exception 'the Pound thread is not on The System''s board'; end if;
-  if (select count(*) from pound_stays where character = m and owner = a and class_key = 'beta' and pound_stays.act = (answer -> 'act' ->> 'id')::uuid) <> 1 or pg_temp.open_stays(m) <> 1 then
+  if (select count(*) from pound_stays where character = m and owner = a and class_key = 'beta' and pound_stays.act = (answer -> 'act' ->> 'id')::uuid) is distinct from 1 or pg_temp.open_stays(m) <> 1 then
     raise exception 'the stay is not open with the caller, the class held and the Act';
   end if;
   if waiting(m) is distinct from true then raise exception 'the mask is not waiting'; end if;
@@ -197,10 +197,10 @@ begin
   end if;
   if answer -> 'thread' is distinct from 'null'::jsonb then raise exception 'a reclaim in a season with its thread answers one: %', answer; end if;
   if pg_temp.open_stays(m) <> 0 or waiting(m) is distinct from false
-     or (select count(*) from pound_leaves l join pound_stays s on s.id = l.stay where s.character = m and l.how = 'reclaim' and l.act = (answer -> 'act' ->> 'id')::uuid) <> 1 then
+     or (select count(*) from pound_leaves l join pound_stays s on s.id = l.stay where s.character = m and l.how = 'reclaim' and l.act = (answer -> 'act' ->> 'id')::uuid) is distinct from 1 then
     raise exception 'the reclaim did not close the stay';
   end if;
-  if (select count(*) from class_history where character = m) <> n or (select class_key from class_now(m, 'infinity')) is distinct from 'beta' then raise exception 'reclaim changed the mask''s class'; end if;
+  if (select count(*) from class_history where character = m) is distinct from n or (select class_key from class_now(m, 'infinity')) is distinct from 'beta' then raise exception 'reclaim changed the mask''s class'; end if;
   if (select owner from characters where id = m) is distinct from a then raise exception 'reclaim changed the owner'; end if;
   why := pg_temp.err(format('select post(%L, %L, %L)', t, m, 'Back.'));
   if why is not null then raise exception 'a taken-back mask cannot post: %', why; end if;
@@ -221,7 +221,7 @@ begin
   perform reclaim(m3);
   perform pg_temp.as_(c);
   quote := post(t, csay, 'Quoting after.', trapped);
-  if quote -> 'sprung' is null or (select count(*) from acts where kind = 'spring' and target_act_id = trapped) <> 1 then raise exception 'the trap did not spring once the mask was back: %', quote; end if;
+  if quote -> 'sprung' is null or (select count(*) from acts where kind = 'spring' and target_act_id = trapped) is distinct from 1 then raise exception 'the trap did not spring once the mask was back: %', quote; end if;
 
   -- ---- An admin retires a waiting mask ----
   perform pg_temp.as_(a);
