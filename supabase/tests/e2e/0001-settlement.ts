@@ -7,6 +7,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { psqlDb, sql, scratchSeed } from './psql-db.ts';
 import { runSettlement } from '../../functions/settle/core.ts';
 import { instance } from '../../functions/_shared/instance.ts';
@@ -414,4 +415,64 @@ test('Mooch, Toll, 4D Chess and Off Day settle: minted into the paid player\'s l
   assert.equal(third.status, 'applied', JSON.stringify(third));
   assert.equal(played.sum('setter', 'card.ride') - before, 10, 'a late vote on the cast a 4D Chess rode pays a whole vote');
   assert.equal(sql(`select count(*) from scored_as where settlement = (select id from settlements order by ends_at desc limit 1)`), '0', 'a window with no named play writes no scored_as row');
+});
+
+// A duel is decided by the real engine's sums (0513): the window it names settles first of two missed ones, the side the engine paid less is banned, and the window after decides nothing more.
+test('a duel over two missed windows is decided once, by the first window in its time, on the sums the engine settled', async () => {
+  const db = psqlDb();
+  await db.rpc('seed_instance', { payload: scratchSeed(instance) });
+  const start = sql(`select to_jsonb(coalesce(max(ends_at), now()))#>>'{}' from settlements`);
+  const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
+  const ids = JSON.parse(sql(`
+    with u as (insert into auth.users (email) values ('e2e-duel-heel@test.invalid'), ('e2e-duel-rival@test.invalid'), ('e2e-duel-fan@test.invalid') returning id, email),
+    a as (insert into accounts (id) select id from u returning id)
+    select json_object_agg(split_part(email, '@', 1), id) from u`));
+  const characters = JSON.parse(sql(`
+    with c as (insert into characters (owner, name, created_at, debuted_at) values
+      ('${ids['e2e-duel-heel']}', 'Duel Heel', '${at(-1)}', '${at(-1)}'), ('${ids['e2e-duel-rival']}', 'Duel Rival', '${at(-1)}', '${at(-1)}'), ('${ids['e2e-duel-fan']}', 'Duel Fan', '${at(-1)}', '${at(-1)}') returning id, name),
+    h as (insert into class_history (character, class_key, started_at)
+      select id, case name when 'Duel Fan' then 'face' else 'heel' end, '${at(-1)}' from c returning 1)
+    select json_object_agg(name, id) from c`));
+  sql(`insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts, duel) values ('e2e-duel', 'E2E Duel', 'salty', 'legendary', 'cast', '{character}', interval '2 days', '{"banDays": 3, "restDays": 7}') on conflict (key) do nothing`);
+  const post = sql(`
+    with t as (insert into threads (board, title) select id, 'A duel' from boards where slug = 'general' returning id)
+    insert into acts (character, kind, thread, payload, created_at)
+    select '${characters['Duel Heel']}', 'post', t.id, '{"body": "Come and get it."}', '${at(1)}' from t returning id`);
+  sql(`insert into reactions (act, reactor_character, reactor_account, kind, slot, created_at) values
+    ('${post}', '${characters['Duel Fan']}', '${ids['e2e-duel-fan']}', 'tomato', 1, '${at(2)}')`);
+  // The duel's window is the first of the two, as the cast writes it for a window after the last settlement.
+  const play = sql(`insert into acts (character, kind, thread, target_act_id, payload, created_at)
+    select '${characters['Duel Heel']}', 'card', thread, id, jsonb_build_object('card', 'e2e-duel', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', '${characters['Duel Rival']}', 'targetName', 'Duel Rival',
+      'starts', '${at(0)}'::timestamptz, 'ends', '${at(24)}'::timestamptz), '${at(-0.5)}' from acts where id = '${post}' returning id`);
+  sql(`insert into play_reach (play, reach, character, ends_at) values ('${play}', 'character', '${characters['Duel Rival']}', '${at(24)}')`);
+  sql(`insert into duel_sides (play, character, opens, closes) values ('${play}', '${characters['Duel Heel']}', '${at(0)}', '${at(24)}'), ('${play}', '${characters['Duel Rival']}', '${at(0)}', '${at(24)}')`);
+
+  const out = await runSettlement(db, instance, at(48));
+  assert.equal(out.status === 'applied' && out.windows.length, 2, JSON.stringify(out));
+  const heelSum = Number(sql(`select coalesce(sum(l.amount), 0) from ledger l join settlements s on s.id = l.settlement where l.character = '${characters['Duel Heel']}' and s.starts_at = '${at(0)}'`));
+  assert.ok(heelSum > 0, 'the engine paid the Heel for the heat');
+  assert.equal(sql(`select count(*) || '|' || min(r.caster_amount) || '|' || min(r.target_amount) || '|' || bool_and(s.starts_at = '${at(0)}') from duel_results r join settlements s on s.id = r.settlement where r.play = '${play}'`),
+    `1|${heelSum}|0|true`, 'one row, on the engine\'s sums, of the window that opens it');
+  assert.equal(sql(`select string_agg(payload ->> 'character', ',') from acts where kind = 'ban' and payload ->> 'play_act' = '${play}'`), characters['Duel Rival'], 'the side the engine paid less is banned, once');
+});
+
+// A duel that cannot be decided says so in the database's log, which no assertion file can read (0513): here its card's `duel` was dropped by a reseed. Rolled back, so no later test meets it.
+test('a duel whose card lost its duel is a warning, and the settlement is applied', () => {
+  const ran = spawnSync('psql', ['-v', 'ON_ERROR_STOP=1', '-qtAX', process.env.KAYFABB_SCRATCH_URL!, '-f', '-'], { encoding: 'utf8', input: `
+    begin;
+    insert into card_kinds (key, name, alignment, rarity, play, reaches, lasts) values ('e2e-dropped', 'E2E Dropped', 'salty', 'legendary', 'cast', '{character}', interval '2 days');
+    do $do$
+    declare ws timestamptz := (select max(ends_at) from settlements); a uuid := tests.character(tests.account('e2e-dropped-a'), 'Dropped A'); b uuid := tests.character(tests.account('e2e-dropped-b'), 'Dropped B');
+      t uuid := tests.thread('Dropped'); play uuid; got jsonb;
+    begin
+      play := tests.act(a, 'card', t, jsonb_build_object('card', 'e2e-dropped', 'message', '', 'config', '{}'::jsonb, 'reach', 'character', 'character', b, 'targetName', 'Dropped B', 'starts', ws, 'ends', ws + interval '1 day'), tests.post(b, t, 'Here.'));
+      insert into duel_sides (play, character, opens, closes) values (play, a, ws, ws + interval '1 day'), (play, b, ws, ws + interval '1 day');
+      got := apply_settlement(ws, ws + interval '1 day', '[]');
+      raise notice 'applied % the duel of play %', got -> 'applied', play;
+    end $do$;
+    rollback;` });
+  assert.equal(ran.status, 0, ran.stderr);
+  const play = /applied true the duel of play ([0-9a-f-]{36})/.exec(ran.stderr)?.[1];
+  assert.ok(play, ran.stderr);
+  assert.match(ran.stderr, new RegExp(`WARNING:  apply_settlement: the duel of play ${play} was not decided: a play's ban is at least 1 day, not nothing`));
 });

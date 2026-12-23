@@ -405,6 +405,8 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * block is the rest. Measured by the workflow's sql job on its Postgres 17: thread_page 14.028 MB (14.4; 13.5), the plain case 13.308 (13.7; 12.8) and the full case 21.754 (22.1; 21.3).
  * The rewind's picture (0510_rewind_moments.sql, 2026-12-23) puts two triggers on `acts`, and every read that opens the table holds them in its catalog cache: about 0.006 MB for each case (measured on a local Postgres 16, before and after).
  * search_suggest stood that close under its budget: measured by the workflow's sql job on its Postgres 17, 3.002 MB (3.4; 3.0), with no statement of its own changed. thread_page's full case, whose rewind now reads a picture, keeps its budget.
+ * Loser Leaves Town's settlement (0513_duel_settled.sql, 2026-12-23) gives log_page a duels source and its bans the duel's columns, about 0.1 MB for each case (measured on a local Postgres 16, before and after): measured by the workflow's
+ * sql job on its Postgres 17, log_page 13.966 MB (14.3; 13.9). The plain case (12.675) and the full (15.331) are inside their budgets, which stay.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -414,7 +416,7 @@ export const BUDGETS: Record<string, Case[]> = {
   boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 8.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
-  log_page: [budget(() => 'public.log_page(null)', player, 13.9), onPlain(() => 'public.log_page(null)', reader, 12.8), onFull(() => 'public.log_page(null)', reader, 15.5)],
+  log_page: [budget(() => 'public.log_page(null)', player, 14.3), onPlain(() => 'public.log_page(null)', reader, 12.8), onFull(() => 'public.log_page(null)', reader, 15.5)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
