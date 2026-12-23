@@ -676,6 +676,40 @@ describe('Autocorrect: a stack at its line\'s threshold', () => {
   });
 });
 
+/* Below the Fold over the post (#2435): the row has no size while it is shut, and its first size comes while it is turned nearly edge on. */
+describe('Autocorrect: under a fold', () => {
+  const pieces = () => [...document.querySelectorAll<HTMLElement>('[data-kb-ac-piece]')];
+  const sized = (width: number, height: number) => ({ x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON: () => ({}) });
+
+  test('the tape is kept as it lay while the post has no size, and the same pieces are there when it has one again', () => {
+    const bounds = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    mount();
+    const before = pieces();
+    const html = document.body.innerHTML;
+    expect(before.length).toBeGreaterThan(0);
+    bounds.mockImplementation(() => sized(0, 0));
+    const ranges = vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(() => [] as unknown as DOMRectList);
+    measures.mockImplementation(() => [] as unknown as DOMRectList);
+    resize();
+    expect(document.body.innerHTML).toBe(html);
+    expect(pieces()).toEqual(before);
+    ranges.mockRestore();
+  });
+
+  test('the measuring reads the boxes of a row a fold is turning with the row laid flat, and leaves it turned', () => {
+    mount();
+    const row = document.querySelector('.dw-ac')!.parentElement!;
+    row.setAttribute('data-kb-post-row', '');
+    row.style.transform = 'rotateX(-86deg)';
+    const read: string[] = [];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => { read.push(row.style.transform); return sized(300, 60); });
+    resize();
+    expect(read.length).toBeGreaterThan(0);
+    expect(new Set(read)).toEqual(new Set(['none']));
+    expect(row.style.transform).toBe('rotateX(-86deg)');
+  });
+});
+
 describe('Autocorrect: the author\'s hold', () => {
   const NOW = new Date('2026-11-16T12:00:00.000Z');
   const hourAgo = (): CardPlay => ({ ...playOf(1, 'mario', 'Luigi'), playedAt: new Date(NOW.getTime() - 3_600_000).toISOString() });
