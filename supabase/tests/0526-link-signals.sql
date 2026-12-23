@@ -1,4 +1,4 @@
--- The builder's own cases for migration 0525 (the acceptance file, 0525-link-signals.acceptance.sql, holds the plan's): what the Spec leaves to the build.
+-- The builder's own cases for migration 0526 (the acceptance file, 0526-link-signals.acceptance.sql, holds the plan's): what the Spec leaves to the build.
 -- A burst of flags across two settlement runs while the first alert is unsent is one email an admin; a vote's direction; a flag with no row inserted queues
 -- nothing; a close with an unknown word is refused; the helper behind the page is no API role's.
 

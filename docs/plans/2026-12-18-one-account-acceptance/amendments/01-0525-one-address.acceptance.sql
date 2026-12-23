@@ -1,9 +1,9 @@
--- One address, one login (docs/plans/2026-12-18-one-account-plan.md, Task 1; boundary supabase/migrations/0524_one_address.sql): fold_address, login_keys and the trigger that
+-- One address, one login (docs/plans/2026-12-18-one-account-plan.md, Task 1; boundary supabase/migrations/0525_one_address.sql): fold_address, login_keys and the trigger that
 -- keeps it, the doors' grants, register_attempt and door_check. One file, one case: it raises an exception when a check fails.
 --
 -- Not decided by the Spec, so not asserted: the backfill (it runs when the migration does, on a database with no logins, and this file runs after it); the address with no '@'
 -- or an empty local part; what an email change to a variant of another login's address does (the trigger's own words are "after update of email" and no more); who `by`
--- is on a known link; two register_attempt calls at once (one lock; a race is not one file's work); the door setting written with only some of its keys (0525 holds the
+-- is on a known link; two register_attempt calls at once (one lock; a race is not one file's work); the door setting written with only some of its keys (0526 holds the
 -- whole shape, so a whole one is written here, whose other keys the functions do not read); the exact words of an error.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
@@ -238,14 +238,12 @@ begin
   perform pg_temp.expect(door_check('doorholder@gmail.com') = 'same', 'the login''s own address is "same" after flags');
   perform pg_temp.expect((select count(*) from link_flags) = 2, 'a "same" raised a flag');
 
-  -- A login with no account: variant, and a door flag that names the login, so an admin can act on it (#2014).
+  -- A login with no account: variant, and nothing to flag.
   before_count := (select count(*) from link_flags);
   perform pg_temp.expect(door_check('no.acct+z@gmail.com') = 'variant', 'a variant of a login with no account is "variant"');
-  perform pg_temp.expect((select count(*) from link_flags) = before_count + 1
-    and exists (select 1 from link_flags where a = bare and b is null and signal = 'door'), 'a variant of a login with no account raised no door flag naming it');
+  perform pg_temp.expect((select count(*) from link_flags) = before_count, 'a flag was raised on a login with no account');
 
   -- Another account's door flag is its own.
-  before_count := (select count(*) from link_flags);
   perform pg_temp.login('someone@example.org');
   perform pg_temp.expect(door_check('Someone+tag@example.org') = 'variant', 'a variant of another login');
   perform pg_temp.expect((select count(*) from link_flags) = before_count + 1, 'a variant of another login raised no flag of its own');

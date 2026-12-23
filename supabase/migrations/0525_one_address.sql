@@ -33,14 +33,14 @@
 --
 -- A second person whose address folds into someone else's (a provider that does not alias `+`, so `j+x@corp.example` is
 -- not `j@corp.example`'s mailbox) is held at the door like a sock, and the variant email tells them to reply. Their way out
--- (design section 9; #2007) is address_allowances: an admin, acting on the holder's open door flag (allow_door_address, 0525),
+-- (design section 9; #2007) is address_allowances: an admin, acting on the holder's open door flag (allow_door_address, 0526),
 -- writes the one exact address they replied from, lowercased and trimmed, against the holder's login (its account, once it has one). That exact address
 -- is then let through both holds: login_keys_hold lets Auth make its login, holding no key (as a login the backfill left
 -- keyless holds none), and door_check answers it 'none', as for any address, so a code is sent and no flag raised. Every
 -- other spelling of the mailbox is still a variant. The allowance binds to the holder: it lets an address through only while
 -- the holder's login holds the fold, so it never frees a fold that someone else has come to hold. The fold key is not stored
 -- beside the address: it is address_key(address) on every read, so there is no second copy to drift from the fold. When the
--- newcomer's account opens (open_account, 0525), or the holder's if that opens last, the pair is a known link and the allowance's use is a row of
+-- newcomer's account opens (open_account, 0526), or the holder's if that opens last, the pair is a known link and the allowance's use is a row of
 -- address_allowance_uses, written once, so an allowance is never edited. An unused allowance is the admin's to remove; a
 -- used one stays (its address has a login), and the known link it became is removed as any known link is.
 --

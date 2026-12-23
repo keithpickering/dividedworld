@@ -10,7 +10,7 @@ $$;
 
 -- ---- The door's locks, raced (each driven red by deleting the lock) ----
 -- A racer is a session of its own, so what it reads is committed through tests.commit; a round is fresh, its names its own. Two asks at once read the same count or the same
--- open-flag state unless the lock makes them take turns; ten rounds, as the network race in 0525-link-signals.sql.
+-- open-flag state unless the lock makes them take turns; ten rounds, as the network race in 0526-link-signals.sql.
 do $$
 declare
   round integer;

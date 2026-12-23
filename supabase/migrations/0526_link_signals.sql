@@ -1,5 +1,5 @@
 -- The network and vote-feeding signals, the admin's reads and closes, and the alert
--- (docs/plans/2026-12-18-one-account-design.md, sections 5, 8, 9 and 10; plan Task 2). It builds on 0524's link_flags, link_flag_closes and known_links.
+-- (docs/plans/2026-12-18-one-account-design.md, sections 5, 8, 9 and 10; plan Task 2). It builds on 0525's link_flags, link_flag_closes and known_links.
 --
 -- Two signals say that two accounts may be one person, both only for an admin to read, never a ruling:
 --  - 'network': the account function notes each sign-in's network (an HMAC of its IP, made with a secret there; this only compares keys), one row in
@@ -16,7 +16,7 @@
 -- `sent` or `refused` attempt has closed (a `failed` attempt is tried again, so it is still waiting). A burst of flags in one statement, or across two
 -- settlement runs while the first alert is unsent, is one email an admin. Its facts are {}: the mail says there is something to look at, never what.
 --
--- A second person's way through the door (#2007; 0524's address_allowances): on a door flag (which may name a login that has not opened its account yet, #2014), an admin types the exact address the newcomer replied
+-- A second person's way through the door (#2007; 0525's address_allowances): on a door flag (which may name a login that has not opened its account yet, #2014), an admin types the exact address the newcomer replied
 -- from (allow_door_address). It must fold into the flag's account's key and be no login's address yet; it is recorded, and the flag is closed as
 -- 'known'. admin_links lists the allowances not yet used, and remove_address_allowance takes one back. open_account, replaced here whole from
 -- 0341_conduct_mail.sql, writes the allowance's use when the new account's login has an allowed address, and records the pair as a known link once both accounts are open: when the
