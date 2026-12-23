@@ -314,6 +314,7 @@
   {
     "id": "15-adflock",
     "card": "adflock",
+    "world": "snapshot",
     "look": "minimal-green",
     "play": false,
     "seat": "accountant",
@@ -326,11 +327,11 @@
     ],
     "posts": [
       {
-        "post": "00000000-0000-4000-8000-000000000011",
+        "post": "00000000-0000-4000-a000-000000000012",
         "real": true
       }
     ],
-    "beats": "Ads arrive with their popup sounds, close, dodge and spawn more; one is dragged by its title bar; the reader presses the Wiggler's segments red until he gets mad."
+    "beats": "Over the Wiggler sheet: ads arrive with their popup sounds, close, dodge and spawn more; the Wiggler's ad is the one toy; it is dragged by its title bar, and its segments are pressed red until he gets mad and breaks out."
   },
   {
     "id": "16-time-machine",

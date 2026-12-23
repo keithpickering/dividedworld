@@ -1,11 +1,14 @@
 /**
  * Segment 15, AdFlock (docs/plans/2026-12-21-effects-deck-plan.md, Task 13). The stage is the sheet's: Serious Deer's screen, whose player plays the card
- * on a post of the snapshot and is the reader who meets the flock (the card is the same for every reader, its caster included).
+ * on Spritey's Wiggler sheet and is the reader who meets the flock (the card is the same for every reader, its caster included).
  *
- * The post is one short line, so a load deals one window; it is the Wiggler's (the screen's chance is the story's seeded one, the same every take). The
- * flock grows from there as a reader makes it grow: four presses of a call to action open four more ads, one each, the Wiggler's while any of it shows
- * and then the top window's. Then a dodging × leaps twice and closes on the third press, a hydra's × closes its window and opens another, the Wiggler's
- * window is dragged down by its title bar, and his four segments are pressed pink until he turns red, charges and breaks out of the post.
+ * The post is tall, so a load deals nine windows. The screen's chance is `stage.chance`, a seed whose deal holds one toy, the Wiggler's, the dodging ad
+ * and a hydra ad, and none of `NEVER`, the ads that name a real product or look like a real advertiser; nor does the one ad the hydra opens. The take
+ * asserts the deal, and watches every title the page ever draws.
+ *
+ * The windows arrive one by one with their popup sounds. The reader closes a plain ad; a dodging × leaps twice and closes on the third press; a
+ * hydra's × closes its window and opens another; the Wiggler's window is dragged down by its title bar, and his four segments are pressed pink until
+ * he turns red, charges and breaks out of the post.
  *
  * Every button is pressed once: a press both raises a lower window and works the button (#2247). The stack is read from each window's z-index, since the
  * page holds the windows in the order they were made, and two ads may share a title: a lookup by title takes the highest.
@@ -13,7 +16,15 @@
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
-export const posts = ['00000000-0000-4000-8000-000000000011'];
+export const posts = ['00000000-0000-4000-a000-000000000012'];
+/* The post's thread, and a seed of the screen's dice (found by dealing seeds offline with the card's own `deal`): the deal of `DEALT`, then a toast. */
+export const stage = { view: 'thread:2', chance: 'adflock-517419' };
+
+const WIG = 'Hot Wigglers in your thread';
+/** The deal's titles, in the order the windows arrive. */
+const DEALT = ['DOWNLOAD MORE RAM', WIG, 'Warning', 'Sponsored', 'Congratulations!!!', 'Cookies', 'Mod Bot (1 new message)', 'Rate your ad experience', 'Doctors HATE this card'];
+/** The titles that are never on film. */
+const NEVER = ['AuraGen_v1.3_cracked.exe', 'PUNCH THE MOD BOT & WIN!!!', 'Catch the Duck!', 'Your AI companion', 'aura.finance'];
 
 export async function take(deck) {
   const { cam } = deck;
@@ -22,9 +33,15 @@ export async function take(deck) {
   const at = await postOf(deck, key);
   await cam.evaluate(`window.__kbDeck.show('thread:${at.thread}')`);
   await cam.until(`Boolean(document.getElementById('post-${at.seq}'))`, { label: 'the post' });
-  await scrollToPost(deck, key, 150);
+  await scrollToPost(deck, key, 60);
   let p = { x: 1240, y: 520 };
   await cam.move(p.x, p.y);
+  /* Every ad title the page ever draws, however briefly. */
+  await cam.evaluate(`(() => {
+    const seen = (window.__deckTitles = new Set());
+    new MutationObserver(() => { for (const t of document.querySelectorAll('.dw-ad-title')) seen.add(t.textContent); }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  })()`);
+  const clean = async (when) => deck.check(`no forbidden ad was ever up ${when}`, `!${JSON.stringify(NEVER)}.some((t) => window.__deckTitles.has(t))`);
   await deck.start();
   await gesture(deck);
 
@@ -60,48 +77,33 @@ export async function take(deck) {
   /** Whether the point is on the window titled `title` (nothing over it). */
   const onTop = (title, pt, sel = '.dw-ad') => cam.evaluate(`(() => { const e = document.elementFromPoint(${pt.x}, ${pt.y})?.closest(${JSON.stringify(sel)}); const a = e?.closest('.dw-ad'); return Boolean(a) && document.getElementById(a.getAttribute('aria-labelledby')).textContent === ${JSON.stringify(title)}; })()`);
 
-  /* --- the card lands, and the first ad pops -------------------------------------------------------------------------------------------------------- */
-  await wait(0.15);
+  /* --- the card lands, and the flock arrives -------------------------------------------------------------------------------------------------------- */
+  await wait(1.2);
+  await deck.check("the sheet's picture and the line under it are seen clear", `document.querySelectorAll('.dw-ad').length === 0 && [...document.querySelectorAll('#post-${at.seq} img.kb-bb-img')].some((i) => i.getBoundingClientRect().height > 200)`);
   deck.still('the post before the card lands');
   deck.note.play = await deck.play({ seat: 'accountant', card: 'adflock', seq: at.seq, thread: at.thread });
   await landed(deck, key, { label: 'adflock' });
   for (let i = 0; i < 3 * F && (await cam.evaluate(count)) === 0; i++) await deck.frame();
   await deck.check('an ad popped onto the post, with its popup sound', `${count} === 1`);
-  const WIG = 'Hot Wigglers in your thread';
-  await deck.check('the first ad is the Wiggler\'s', `document.querySelector('.dw-ad .dw-ad-title').textContent === ${JSON.stringify(WIG)}`);
-  await wait(0.45);
-
-  /* --- more arrive: each press of a call to action opens another ----------------------------------------------------------------------------------- */
-  /** A point of the call to action of the window `win` (an expression) that nothing covers, the nearest to its middle, or null. */
-  const ctaPoint = (win) => cam.evaluate(`(() => {
-    const b = ${win}?.querySelector('.dw-ad-cta');
-    if (!b) return null;
-    const r = b.getBoundingClientRect(), mx = r.x + r.width / 2, my = r.y + r.height / 2, open = [];
-    for (let dy = 4; dy < r.height - 2; dy += 3) for (let dx = 4; dx < r.width - 2; dx += 3) if (document.elementFromPoint(r.x + dx, r.y + dy) === b) open.push({ x: r.x + dx, y: r.y + dy });
-    return open.sort((u, v) => Math.hypot(u.x - mx, u.y - my) - Math.hypot(v.x - mx, v.y - my))[0] ?? null;
-  })()`);
-  /* A new ad lands on top and may cover the button just pressed: the reader presses the Wiggler's while any of it shows, else the one on top. */
-  deck.note.ctas = [];
-  for (let k = 0; k < 4; k++) {
-    let title = WIG, pt = await ctaPoint(windowOf(WIG));
-    if (!pt) {
-      title = (await ads()).at(-1).title;
-      pt = await ctaPoint(`${STACK}.at(-1)`);
-    }
-    deck.assert(`a call to action is in reach (${title})`, pt !== null);
-    deck.note.ctas.push(title);
-    if (Math.hypot(pt.x - p.x, pt.y - p.y) > 2) await go(pt, k === 0 ? 0.45 : 0.35);
-    await click(4);
-    await deck.check(`press ${k + 1} of a call to action opened one more ad`, `${count} === ${k + 2}`);
-    await wait([0.3, 0.24, 0.3, 0.3][k]);
-  }
-  await deck.check('four more ads popped up (five windows)', `${count} === 5`);
-  deck.still('popup: the flock over the post');
+  for (let i = 0; i < 8 * F && (await cam.evaluate(count)) < DEALT.length; i++) await deck.frame();
+  await deck.check('the whole flock arrived, one window at a time', `${count} === ${DEALT.length}`);
   deck.note.dealt = (await ads()).map((a) => a.title);
+  deck.assert(`the deal is the seed's (${deck.note.dealt.join(', ')})`, JSON.stringify(deck.note.dealt) === JSON.stringify(DEALT));
+  await clean('as the flock arrived');
+  await wait(0.4);
+  deck.still('popup: the flock over the post');
+
+  /* --- a plain × closes its window ------------------------------------------------------------------------------------------------------------------- */
+  const PLAIN = 'Doctors HATE this card';
+  const px = await inAd(PLAIN, '.dw-ad-x');
+  deck.assert('the plain ad\'s × is in reach', px !== null && await onTop(PLAIN, px, 'button'));
+  await go(px, 0.45);
+  await click(4);
+  await deck.check('its × closed it', `${count} === ${DEALT.length - 1}`);
+  await wait(0.2);
 
   /* --- a dodging × leaps twice, and the third press closes it ---------------------------------------------------------------------------------------- */
   const DODGER = 'Congratulations!!!';
-  deck.assert(`the dodging ad is up (${deck.note.dealt.join(', ')})`, deck.note.dealt.includes(DODGER));
   for (let k = 0; k < 2; k++) {
     const before = await adOf(DODGER);
     const x = await inAd(DODGER, '.dw-ad-x');
@@ -116,7 +118,7 @@ export async function take(deck) {
   const x3 = await inAd(DODGER, '.dw-ad-x');
   await go(x3, 0.42);
   await click(4);
-  await deck.check('the third press closed it', `${count} === 4`);
+  await deck.check('the third press closed it', `${count} === ${DEALT.length - 2}`);
   await wait(0.25);
 
   /* --- a hydra's × closes its window and opens another ------------------------------------------------------------------------------------------------ */
@@ -129,9 +131,10 @@ export async function take(deck) {
   const stillThere = `document.querySelector('[data-deck-pressed]') !== null`;
   await click(4);
   await wait(0.47);
-  await deck.check('closing it spawned another: still four windows', `${count} === 4`);
+  await deck.check('closing it spawned another: as many windows as before', `${count} === ${DEALT.length - 2}`);
   await deck.check('the closed hydra window is gone', `!(${stillThere})`);
   deck.note.afterHydra = (await ads()).map((a) => a.title);
+  await clean('once the hydra opened another');
   deck.still('spawn: the closed ad left another behind');
 
   /* --- the Wiggler's window, dragged down out of the pile by its title bar ------------------------------------------------------------------------------ */
@@ -218,6 +221,7 @@ export async function take(deck) {
   deck.still('wiggler: launched out of the post');
   await wait(0.2);
   await deck.check('his window is left empty, with his flower', `(() => { const a = ${windowOf(WIG)}; return Boolean(a) && a.querySelector('[aria-label^="Wiggler segment"]') === null && a.querySelector('[data-wig-flower]') !== null; })()`);
+  await clean('by the end');
   await endTake(deck, 0.9);
   deck.still('the end: the empty window and the flock');
 }
