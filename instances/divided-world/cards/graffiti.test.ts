@@ -26,7 +26,7 @@ const image = { kind: 'image', version: 'v1', n: 0, src: 'https://x.test/a.png',
 const group = (over: Record<string, unknown> = {}) => ({ at: [0.5, 0.5], anchor: text, unit: 'em', strokes: [stroke()], ...over });
 const box = { w: 60, h: 40 };
 const drawn = (groups: unknown[], b: unknown = box) => ({ box: b, groups });
-const STENCIL_KEYS = ['mustache', 'horns', 'crown', 'kilroy', 'x', 'smiley', 'sunshine'] as const;
+const STENCIL_KEYS = ['mustache', 'crown', 'heart', 'x', 'o', 'smiley', 'sunshine'] as const;
 const strokesOf = (v: ReturnType<typeof draw>) => { assert.equal(v.ok, true, JSON.stringify(v)); return v.ok ? v.value.strokes : []; };
 const why = (v: { ok: boolean; why?: string }) => (v.ok ? '' : v.why ?? '');
 
@@ -223,7 +223,7 @@ test('Graffiti: a draw of the old shape is refused', () => {
 });
 
 test('Graffiti: a stencil gives one box-attached group at its spot\'s center, STENCIL_EM across', () => {
-  assert.deepEqual(Object.keys(STENCILS).sort(), [...STENCIL_KEYS].sort());
+  assert.deepEqual(Object.keys(STENCILS), [...STENCIL_KEYS], 'the pack, in the toolbar\'s order');
   for (const key of STENCIL_KEYS) for (let spot = 0; spot < 9; spot++) {
     const v = draw({ stencil: key, can: 'teal', spot });
     assert.equal(v.ok, true, `${key} ${spot}`);
@@ -262,6 +262,42 @@ test('Graffiti: stencil x at spot 4 covers the center cell, and each stencil at 
 test('Graffiti: a stencil draw is a stencil with a known key, a can and a spot 0 to 8, and not also groups', () => {
   for (const bad of [{ stencil: 'nope', can: 'red', spot: 0 }, { stencil: 'x', can: 'nope', spot: 0 }, { stencil: 'x', can: 'red', spot: 9 }, { stencil: 'x', can: 'red', spot: -1 }, { stencil: 'x', can: 'red', spot: 1.5 }, { stencil: 'x', can: 'red' }, { stencil: 'x', can: 'red', spot: 0, groups: [group()], box }, { stencil: 'toString', can: 'red', spot: 0 }, {}, null])
     assert.equal(draw(bad).ok, false, JSON.stringify(bad));
+});
+
+test('Graffiti: Horns and Kilroy have left the pack: no new draw or play of either, and what was sprayed is still said (#2401)', () => {
+  const schema = graffiti.staffOptions!.schema as { properties: Record<string, { enum: unknown[] }> };
+  for (const [key, words] of [['horns', 'a pair of horns'], ['kilroy', 'Kilroy was here']] as const) {
+    const config = { stencil: key, can: 'red', spot: 4 };
+    assert.match(why(draw(config)), /^choose a stencil: mustache, crown, heart, x, o, smiley, sunshine$/, key);
+    assert.equal(graffiti.validateConfig(config).ok, false, key);
+    assert.equal(schema.properties.stencil!.enum.includes(key), false, key);
+    assert.doesNotMatch(graffiti.staffOptions!.prompt, new RegExp(key));
+    assert.equal(graffiti.staffConfigs!.some((c) => c.stencil as string === key), false, key);
+    assert.match(seenOf('graffiti', { config }), new RegExp(`^Wario sprayed ${words} in red spray paint across this post`), key);
+  }
+});
+
+/** How far a run of points strays from the straight line between its ends. */
+const bend = (run: readonly (readonly [number, number])[]) => {
+  const [[ax, ay], [bx, by]] = [run[0]!, run.at(-1)!];
+  return Math.max(...run.map(([x, y]) => Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay)));
+};
+/** The first fault of a ruler or a compass in a stroke, or null: half the box or more in a straight line, or a ring that ends where it began. */
+function ruled(points: readonly (readonly [number, number])[]): string | null {
+  const apart = (a: number, b: number) => Math.hypot(points[a]![0] - points[b]![0], points[a]![1] - points[b]![1]);
+  for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
+    if (apart(a, b) >= 0.5 && bend(points.slice(a, b + 1)) < 0.005) return `straight from point ${a + 1} to ${b + 1}`;
+  }
+  return points.length > 2 && apart(0, points.length - 1) < 0.05 ? 'closes on its own start' : null;
+}
+
+test('Graffiti: the pack is drawn by a hand: no stroke runs straight for half the box, and no ring closes on its own start', () => {
+  for (const key of STENCIL_KEYS) for (const [i, { points }] of STENCILS[key].strokes.entries()) assert.equal(ruled(points), null, `${key}, stroke ${i + 1}`);
+  // The pack as it was: a slash of the X, the same cut into short pieces, the crown's outline and the smiley's ring.
+  assert.match(ruled([[0.1, 0.1], [0.9, 0.9]])!, /^straight/);
+  assert.match(ruled(Array.from({ length: 9 }, (_, i) => [0.1 + i / 10, 0.1 + i / 10] as const))!, /^straight/);
+  assert.match(ruled([[0.1, 0.85], [0.1, 0.3], [0.3, 0.55], [0.5, 0.2], [0.7, 0.55], [0.9, 0.3], [0.9, 0.85], [0.1, 0.85]])!, /^straight/);
+  assert.equal(ruled(Array.from({ length: 25 }, (_, i) => [0.5 + 0.4 * Math.cos((i / 24) * 2 * Math.PI), 0.5 + 0.4 * Math.sin((i / 24) * 2 * Math.PI)] as const)), 'closes on its own start');
 });
 
 test('Graffiti: a wash cuts draws it is given, names the draw\'s radius and aspect, and frames presses as a draw\'s points are', () => {
@@ -334,8 +370,8 @@ test('Graffiti: every staff config is a valid draw, and a Mod Bot\'s options are
   assert.ok(configs.length >= 6);
   assert.deepEqual(new Set(configs.map((c) => c.stencil)), new Set(STENCIL_KEYS), 'each stencil is offered');
   for (const c of configs) { assert.equal(draw(c).ok, true, JSON.stringify(c)); assert.equal(graffiti.validateConfig(c).ok, true); }
-  assert.deepEqual(graffiti.validateConfig({ stencil: 'horns', can: 'red', spot: 4, junk: 1 }), { ok: true, value: { stencil: 'horns', can: 'red', spot: 4 } });
-  assert.equal(graffiti.validateConfig({ stencil: 'horns', can: 'nope', spot: 4 }).ok, false);
+  assert.deepEqual(graffiti.validateConfig({ stencil: 'crown', can: 'red', spot: 4, junk: 1 }), { ok: true, value: { stencil: 'crown', can: 'red', spot: 4 } });
+  assert.equal(graffiti.validateConfig({ stencil: 'crown', can: 'nope', spot: 4 }).ok, false);
   const schema = graffiti.staffOptions!.schema as { properties: Record<string, { enum: unknown[] }> };
   assert.deepEqual(schema.properties.stencil!.enum, [...STENCIL_KEYS]);
   assert.deepEqual(schema.properties.can!.enum, Object.keys(CANS));
@@ -385,6 +421,7 @@ test('Graffiti says what is drawn and, where the reader gives it, how much of th
   }
   assert.doesNotMatch(seenOf('graffiti', { covered: null }), /covered in paint/, 'no share says nothing');
   assert.doesNotMatch(seenOf('graffiti', { config: { stencil: 'nope', can: 'pink' } }), /undefined/, 'an unknown stencil falls back');
+  for (const config of [{ stencil: 'crown' }, { can: 'pink' }]) assert.match(seenOf('graffiti', { config }), /^Wario turned this post into a wall/, 'half a pick names no drawing');
 });
 
 test('Graffiti: the Lens\'s line for drawings no longer live reads "washed off"', () => {
