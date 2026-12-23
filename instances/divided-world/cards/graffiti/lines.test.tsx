@@ -70,7 +70,8 @@ describe('readBody', () => {
     });
   });
 
-  test("with no row the foot is the body's end inside its padding", () => {
+  test("with no row the foot is the body's end inside its padding, and there is no reaction to stand level with", () => {
+    expect(body({ row: '' }).read().row).toEqual([]);
     expect(body({ line: 20, row: '', edited: 160 }).read().area, 'its last line ends at 180, its margin at 185: 5px to spare').toEqual(e(0, 200));
     expect(body({ line: 20, row: '', edited: 165 }).read().area, 'at 190, where the padding begins').toEqual(e(0, 180));
   });
