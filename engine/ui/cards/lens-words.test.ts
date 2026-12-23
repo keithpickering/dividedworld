@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, cutByWords, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, pointWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
+import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, cutByWords, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, momentWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
 import { dayAndTime } from '../characters/format.ts';
 import type { Settings } from '../../rules/types.ts';
 import type { CardPlay, CardView } from './types.ts';
@@ -164,18 +164,19 @@ describe('pierceWords: what a play that got past a ward says', () => {
   });
 });
 
-describe('a rewind\'s words: the Lens and the point picker', () => {
+describe('a rewind\'s words: the Lens and the moment picker', () => {
   test('the count says one card and many, in the two forms', () => {
     assert.equal(hiddenWords(1), '1 later card hidden until it ends');
     assert.equal(hiddenWords(3), '3 later cards hidden until it ends');
   });
-  test('a point is named for the post as first posted or for its edit, with the date given', () => {
-    assert.equal(pointWords(true, 'Nov 14, 9:02 PM'), 'As first posted, Nov 14, 9:02 PM');
-    assert.equal(pointWords(false, 'Nov 14, 9:02 PM'), 'Edit of Nov 14, 9:02 PM');
+  test('a moment is named for the post as first posted, for its edit or for the card that landed, with the date given', () => {
+    assert.equal(momentWords('first', 'Nov 14, 9:02 PM'), 'As first posted, Nov 14, 9:02 PM');
+    assert.equal(momentWords('edit', 'Nov 14, 9:02 PM'), 'Edit of Nov 14, 9:02 PM');
+    assert.equal(momentWords('play', 'Nov 14, 9:02 PM', 'Graffiti'), 'When Graffiti landed, Nov 14, 9:02 PM');
   });
   test('the tile, the tag, the way back, the legend and the empty line are the plan\'s words, and say "play" where they say it at all', () => {
     assert.deepEqual([PRESENT_TILE, PRESENT_LABEL, PRESENT_BACK, REWIND_LEGEND, REWIND_NOTHING], ['Return to present', 'The present', 'Back to the rewind', 'Rewind to', 'Nothing to rewind on this post']);
-    for (const w of [PRESENT_TILE, PRESENT_LABEL, PRESENT_BACK, REWIND_LEGEND, REWIND_NOTHING, hiddenWords(2), pointWords(false, 'x')]) assert.doesNotMatch(w, /\bcast/iu);
+    for (const w of [PRESENT_TILE, PRESENT_LABEL, PRESENT_BACK, REWIND_LEGEND, REWIND_NOTHING, hiddenWords(2), momentWords('edit', 'x')]) assert.doesNotMatch(w, /\bcast/iu);
   });
 });
 

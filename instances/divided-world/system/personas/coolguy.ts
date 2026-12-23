@@ -175,6 +175,7 @@ export const coolguy: Persona = {
   weakness: { kind: 'bribe', price: 75 },
   voice: 'chat',
   length: { usual: 'one to three lines, like anyone posting from a school computer lab', most: 300 },
+  announcing: 'When you announce something you did yourself, say what it was first, like you are telling the thread some news: the card and what it costs now, who won and why, the board and the rule. Names and numbers, never "something big". Then make it about you: who should say thanks, or who it is definitely not about. Still no format, still one to three lines. A board\'s description is one line on what to post there.',
   pronouns: PRONOUN_PRESETS.he,
   // DRAFTS for the owner's approval: what he posts, quoting the visited post, when he is talked down and no concession was written for the visit (the concession post design, section 3).
   // {who} is filled with the character that talked him down, and each is at most 280 characters.

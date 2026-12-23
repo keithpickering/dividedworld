@@ -14,16 +14,16 @@ import { dayAndTime } from '../../../../../engine/ui/characters/format.ts';
 const TimeMachineEffect = lazy(() => import('../../time-machine/Effect.tsx').then((m) => ({ default: m.TimeMachineEffect })));
 
 /*
- * Time Machine (docs/plans/2026-11-21-time-machine-design.md): Pepperoni's color. The post shows as it was at an earlier point its player picked
- * from its History, under tape (Effect.tsx). The engine draws the earlier words and hides the plays the point predates; this entry says the card.
+ * Time Machine (docs/plans/2026-12-22-time-machine-moments-design.md): Pepperoni's color. The post shows as it was at an earlier moment its player
+ * picked, under tape (Effect.tsx). The engine draws the words and the cards as they stood then, and hides the plays that came after; this entry says the card.
  */
 export const ui: CardUi = {
   key: 'time-machine',
   Effect: TimeMachineEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: timeMachineCanvas, canvasSet: [{ src: timeMachineCanvas324, width: 324 }, { src: timeMachineCanvas648, width: 648 }], mark: timeMachineMark, credit: timeMachineArt.credit, tagline: 'Go back to better days.' },
   summary: () => `For ${spanWords(timeMachine.lasts!)}, shows a post as it was at a chosen point. No card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
-  status: 'Showing an earlier version',
+  status: 'Showing an earlier moment',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
-  effect: () => `Shows the post as it was at an earlier point you pick. While this card is active, no card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
+  effect: () => `Shows the post as it was at an earlier moment you pick: its words, and every card on it as it looked then. Nothing you clean is saved. While this card is active, no card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
   logPlay: (_config, recorded) => (recorded.rewindsTo === undefined ? undefined : `That post shows as it was on ${dayAndTime(recorded.rewindsTo)} until it ends.`),
 };
