@@ -191,6 +191,9 @@ end $$;
 do $$
 declare refused boolean := false;
 begin
+  -- The characters made above queued their owners' deferred check (0514), and Postgres refuses to truncate a table the cascade reaches with a check still queued, before any guard is asked: run them first.
+  set constraints all immediate;
+  set constraints all deferred;
   begin truncate acts cascade;
   exception when raise_exception then refused := true; end;
   if not refused then raise exception 'a TRUNCATE of acts went through'; end if;

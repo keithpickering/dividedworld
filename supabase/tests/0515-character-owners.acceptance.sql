@@ -36,7 +36,7 @@ begin
   cause := tests.post(m, t, 'cause');
 
   -- ---- The first row ----
-  if (select count(*) from character_owners where character = m and owner = a and from_at = '-infinity') <> 1 or (select count(*) from character_owners where character = m) <> 1 then
+  if (select count(*) from character_owners where character = m and owner = a and from_at = '-infinity') is distinct from 1 or (select count(*) from character_owners where character = m) is distinct from 1 then
     raise exception 'a new player mask has not one first row from -infinity, owned by its player';
   end if;
   if exists (select 1 from character_owners where character = bot) then raise exception 'a staff character has a row'; end if;
@@ -53,7 +53,7 @@ begin
   -- ---- A move: the table of the Spec ----
   perform move_mask(m, b, cause, at_t);
   if (select owner from characters where id = m) is distinct from b then raise exception 'move_mask did not set characters.owner'; end if;
-  if (select count(*) from character_owners where character = m and owner = b and from_at = at_t and cause_act = cause) <> 1 then raise exception 'move_mask did not write its row'; end if;
+  if (select count(*) from character_owners where character = m and owner = b and from_at = at_t and cause_act = cause) is distinct from 1 then raise exception 'move_mask did not write its row'; end if;
   why := pg_temp.commits('select 1');
   if why is not null then raise exception 'a move_mask does not pass the deferred constraints: %', why; end if;
   if held_by(m, a, '1999-01-01+00') is distinct from true then raise exception 'held_by(M, A, 1999) is not true'; end if;
@@ -66,9 +66,9 @@ begin
   if held_by(null, a, now()) is distinct from false or held_by(m, null, now()) is distinct from false or held_by(m, a, null) is distinct from false then
     raise exception 'held_by with a null is not false';
   end if;
-  if (select count(*) from stretches_of(a) s where s.character = m and s.from_at = '-infinity' and s.until = at_t) <> 1 then raise exception 'stretches_of(A) for M is not -infinity to T'; end if;
-  if (select count(*) from stretches_of(b) s where s.character = m and s.from_at = at_t and s.until = 'infinity') <> 1 then raise exception 'stretches_of(B) for M is not T to infinity'; end if;
-  if (select count(*) from stretches_of(a) s where s.character = m2 and s.from_at = '-infinity' and s.until = 'infinity') <> 1 then raise exception 'a mask that never moved is not one span from -infinity to infinity'; end if;
+  if (select count(*) from stretches_of(a) s where s.character = m and s.from_at = '-infinity' and s.until = at_t) is distinct from 1 then raise exception 'stretches_of(A) for M is not -infinity to T'; end if;
+  if (select count(*) from stretches_of(b) s where s.character = m and s.from_at = at_t and s.until = 'infinity') is distinct from 1 then raise exception 'stretches_of(B) for M is not T to infinity'; end if;
+  if (select count(*) from stretches_of(a) s where s.character = m2 and s.from_at = '-infinity' and s.until = 'infinity') is distinct from 1 then raise exception 'a mask that never moved is not one span from -infinity to infinity'; end if;
   if exists (select 1 from stretches_of(d)) then raise exception 'an account that never held a mask has spans'; end if;
 
   -- ---- What move_mask refuses, with nothing written ----
@@ -77,7 +77,7 @@ begin
   if pg_temp.err(format('select move_mask(%L, %L, %L, %L)', m, b, cause, at_t + interval '1 day')) is null then raise exception 'move_mask moved a mask to the account that has it'; end if;
   if pg_temp.err(format('select move_mask(%L, %L, %L, %L)', m, a, cause, at_t)) is null then raise exception 'move_mask took an at equal to the latest row'; end if;
   if pg_temp.err(format('select move_mask(%L, %L, %L, %L)', m, a, cause, at_t - interval '1 second')) is null then raise exception 'move_mask took an at earlier than the latest row'; end if;
-  if (select count(*) from character_owners) <> n or (select owner from characters where id = m) is distinct from b then raise exception 'a refused move wrote'; end if;
+  if (select count(*) from character_owners) is distinct from n or (select owner from characters where id = m) is distinct from b then raise exception 'a refused move wrote'; end if;
 
   -- A to B to A, with the default time.
   perform move_mask(m, a, cause);
