@@ -28,7 +28,9 @@ beforeEach(() => {
   world = seedDeck(fake, sample as unknown as DeckSnapshot);
   const reader = fake.seed.account('deck-test-reader');
   fake.signInAs(reader);
-  const win: { __kbDeck: unknown; __deckTake?: Take } = { __kbDeck: { ...world, fake, reader, seat: null } };
+  /* The stage's own `seatOf` and `signBack` (Deck.board.stories.tsx), for a page sitting as the reader. */
+  const page = { seatOf: (key: string) => world.seats[key]!, signBack: () => { fake.signInAs(reader); } };
+  const win: { __kbDeck: unknown; __deckTake?: Take } = { __kbDeck: { ...world, ...page, fake, reader, seat: null } };
   new Function('window', PARTS)(win);
   take = win.__deckTake!;
 });
