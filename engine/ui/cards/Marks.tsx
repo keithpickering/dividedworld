@@ -47,7 +47,8 @@ import type { LensForm } from './Forms.tsx';
 import { VisitMark } from './Visit.tsx';
 import { VISIT_KIND, type MarkOn } from './visit.ts';
 import { MARKS_NARROW, MARKS_WIDE, backWords, kindsOf, markName, moreName, sumOf } from './marks.ts';
-import { asThen, isBack, keepingKeys, kindFinished, kindSpent, markedPlays, shownPlays, usePlays, useRewound, type Plays } from './plays.ts';
+import { asThen, isBack, keepingKeys, kindFinished, kindSpent, markedPlays, shownPlays, usePlays, type Plays } from './plays.ts';
+import { useStanding } from './standing.ts';
 import type { CardPlay, CardUi } from './types.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
 import '../glass/meta-tile.css';
@@ -104,13 +105,15 @@ interface MarkProps {
   readonly then?: ReadonlySet<Id>;
   /** How many of this kind's plays a live rewind hides (`rewoundOf`): the mark says how many are drawn, so the server's count is lowered by them. */
   readonly hidden: number;
+  /** Under a rewind with a picture, the mark counts the plays it was given, which are the drawn ones, and never the server's count of all the post has had. */
+  readonly drawnOnly: boolean;
   /** Where the kind's effect stands on the post, for its cue's turn (`CuePlace`): its rank from the innermost out, so a play landing over the others leaves their marks as they were, whether something shut is over it, and whether it is finished for everyone. */
   readonly rank: number;
   readonly under: boolean;
   readonly finished: boolean;
 }
 
-const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden, rank, under, finished }: MarkProps) {
+const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden, drawnOnly, rank, under, finished }: MarkProps) {
   const { api, instance, ui } = useKayfa();
   const back = isBack(kind);
   /* What the mark draws of its kind (the icon, the count, the ink) is mark-face.tsx's, which the Lens's tab draws too. */
@@ -133,7 +136,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
   const subscribe = useCallback((l: () => void) => store.subscribe(post, l), [store, post]);
   const stored = useSyncExternalStore(subscribe, () => keptOf(back ? undefined : store.get(post).counts.get(kind)));
   /* `kindCount` (mark-face.tsx) is `countOf(keptOf(tally), plays)`; the snapshot is the number alone, so this mark is drawn again only when its own count moves. */
-  const kept = countOf(stored, plays);
+  const kept = countOf(drawnOnly ? keptOf(undefined) : stored, plays);
   /* A play a rewind hides is neither drawn nor counted: the count says how many of the kind the post shows (it comes back with them). */
   const counted = kept.stored ? Math.max(1, kept.n - hidden) : kept.n;
   /* The ink is the top-billed play's, where the card chooses one for it (`CardUi.tag` is given the kind's plays in play order). */
@@ -301,17 +304,21 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   /* A play beyond a post goes at its end, by itself: no reread (its way out). */
   const now = useUntil(here.billed);
   /* A live rewind on the post (a moment's strip, `then`, draws the post as it stood and never rewinds): the plays it hides are left out, not ended. */
-  const rewound = useRewound(plays, post);
-  const out = then === undefined ? rewound : null;
+  const { rewound, presenting, picture, past, plays: standing, states } = useStanding(plays, post);
+  /* While "The present" is shown over a picture, the marks are the post's own, as with no rewind. */
+  const out = then === undefined && !(presenting && rewound?.rewind.picture) ? rewound : null;
+  const drawn = then === undefined ? picture : null;
   /* A play that has not landed yet has no mark yet (`useLanding.ts`); its landing is what puts it on the post. */
   const { withheld } = usePostLanding(plays, post);
   const billed = useMemo(() => {
-    const marked = markedPlays(shownPlays(asThen(drawnNow(here.billed, withheld), then), api.now()), now, keepingKeys(instance.cards), postAt);
+    /* A picture's card the page never billed (worn off since) is marked too: it is on the post again. */
+    const unbilled = drawn === null ? [] : here.plays.filter((p) => past.has(p.id) && !here.billed.some((b) => b.id === p.id));
+    const marked = markedPlays(shownPlays(asThen(drawnNow(unbilled.length === 0 ? here.billed : [...here.billed, ...unbilled], withheld), drawn === null ? then : past), api.now()), now, keepingKeys(instance.cards), postAt);
     if (out === null) return marked;
-    const kept = new Set(out.shown);
-    const drawn = marked.filter((p) => kept.has(p));
-    return drawn.length === marked.length ? marked : drawn;
-  }, [here.billed, withheld, now, api, instance.cards, postAt, then, out]);
+    const kept = new Set(out.shown.map((p) => p.id));
+    const left = marked.filter((p) => kept.has(p.id));
+    return left.length === marked.length ? marked : left;
+  }, [here.billed, here.plays, withheld, now, api, instance.cards, postAt, then, out, drawn, past]);
   const byKind = useKindPlays(billed);
   /* `onOpen` may be a new function every render of the post; the marks are given one that is not. */
   const latest = useRef(onOpen);
@@ -325,17 +332,17 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   /* The order the post's effects are drawn in, for the cues' turns: worked out once for the strip, and handed to each mark as its own number, so a mark is drawn again only when its own place changes. */
   const shut = useShutCards();
   const fold = useRowFold();
-  const drawn = useMemo(() => drawnInOrder(drawnNow(here.plays, withheld), shut, ui.cards, instance.cards, ui.rowOrder), [here.plays, withheld, shut, ui.cards, instance.cards, ui.rowOrder]);
+  const order = useMemo(() => drawnInOrder(drawnNow(standing, withheld), shut, ui.cards, instance.cards, ui.rowOrder), [standing, withheld, shut, ui.cards, instance.cards, ui.rowOrder]);
   const keeps = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
   const placeOf = (kind: string): Pick<MarkProps, 'rank' | 'under' | 'finished'> => {
-    const finished = kindFinished(byKind.get(kind)!, now, keeps, here.states, instance.cards);
-    return { finished, rank: finished ? -1 : drawn.indexOf(kind), under: tipHeldBack(ui.cards.find((c) => c.key === kind) ?? { key: kind }, fold !== null && !fold.open, shut, ui.rowOrder) };
+    const finished = kindFinished(byKind.get(kind)!, now, keeps, states, instance.cards, past);
+    return { finished, rank: finished ? -1 : order.indexOf(kind), under: tipHeldBack(ui.cards.find((c) => c.key === kind) ?? { key: kind }, fold !== null && !fold.open, shut, ui.rowOrder) };
   };
   return (
     <span className="kb-marks" ref={strip}>
       {visit && <VisitMark visit={visit.visit} mod={visit.mod} pronouns={visit.pronouns} on={visit.on ?? 'post'} expanded={open === VISIT_KIND} onOpen={press} />}
       {shown.map((kind) => (
-        <Mark key={kind} post={post} kind={kind} plays={byKind.get(kind)!} store={plays} tallies={tallies} postTotal={postTotal} compare={compare} expanded={open === kind} lensOpen={open !== null} onOpen={press} nameOf={nameOf} where={where} postAt={postAt} then={then} hidden={out === null || isBack(kind) ? 0 : out.hidden.filter((p) => p.card === kind && !p.untaken).length} {...placeOf(kind)} />
+        <Mark key={kind} post={post} kind={kind} plays={byKind.get(kind)!} store={plays} tallies={tallies} postTotal={postTotal} compare={compare} expanded={open === kind} lensOpen={open !== null} onOpen={press} nameOf={nameOf} where={where} postAt={postAt} then={then} hidden={out === null || drawn !== null || isBack(kind) ? 0 : out.hidden.filter((p) => p.card === kind && !p.untaken).length} drawnOnly={drawn !== null} {...placeOf(kind)} />
       ))}
       {hidden.length > 0 && <More kinds={hidden} placeOf={(kind) => ({ pile: post, ...placeOf(kind) })} expanded={open !== null && hidden.includes(open)} lensOpen={open !== null} onOpen={press} />}
       {ghost && !hosted && <GhostMark act={ghost} />}

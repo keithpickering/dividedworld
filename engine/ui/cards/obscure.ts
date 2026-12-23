@@ -9,6 +9,9 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import { WORDS_BOX } from './body.ts';
 import type { Obscured } from './types.ts';
 
+/** What the key of a picture's card begins with (`PostEffects`, under a rewind), so its cover does not take the place of the same card's played live. */
+export const PAST_SLOT = 'past:';
+
 /** One post's covers, by card key. */
 export interface Covers {
   /** A card's cover, or null once it covers nothing. The same cover again is no change and tells no one. */
@@ -50,7 +53,7 @@ export function createCovers(): Covers {
       for (const l of [...listeners]) l();
     },
     all: () => now.covers,
-    keyed: () => [...held.entries()].sort(([a], [b]) => places.get(a)! - places.get(b)!),
+    keyed: () => [...held.entries()].sort(([a], [b]) => places.get(a)! - places.get(b)!).map(([key, cover]) => [key.startsWith(PAST_SLOT) ? key.slice(PAST_SLOT.length) : key, cover] as const),
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     snapshot: () => now,
   };

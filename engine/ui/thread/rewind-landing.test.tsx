@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
-import { landingBeats } from '../cards/landing-beats.ts';
+import { landingBeats, SETTLE_CAP_MS } from '../cards/landing-beats.ts';
 import type { CardUi } from '../cards/types.ts';
 import { createFake } from '../data/fake.ts';
 import { feelTokens } from '../glass/motion.ts';
@@ -213,5 +213,39 @@ describe('nothing is held past the landing, or without one', () => {
     watch.disconnect();
     expect(post()).toHaveTextContent(FIRST);
     expect(flashed).toBe(false);
+  });
+});
+
+/* The landing's cover waits for the rewind's view as it waits for an effect still moving the words, so it does not open on the present post and change it in sight (issue #2391). */
+describe('a rewind whose view is late', () => {
+  const beats = () => landingBeats('cover', feelTokens('smooth').pace);
+  const late = (w: World) => {
+    let answer: () => void = () => {};
+    const real = w.fake.rewindView.bind(w.fake);
+    vi.spyOn(w.fake, 'rewindView').mockImplementation((id) => new Promise((resolve) => { answer = () => { void real(id).then(resolve); }; }));
+    return () => act(async () => { answer(); await vi.advanceTimersByTimeAsync(0); });
+  };
+
+  test('the cover stays shut past its time and opens once the view is in', async () => {
+    const w = await world();
+    await open(w);
+    const answer = late(w);
+    await plays(w, 'clock');
+    await pass(beats().openAt + beats().fallMs + 100);
+    expect(layers()).toBe(2);
+    await answer();
+    expect(post()).toHaveTextContent(FIRST);
+    await pass(beats().fallMs + 100);
+    expect(layers()).toBe(0);
+  });
+
+  test('past the wait every effect is given, it opens anyway', async () => {
+    const w = await world();
+    await open(w);
+    late(w);
+    await plays(w, 'clock');
+    await pass(beats().openAt + SETTLE_CAP_MS + beats().fallMs + 100);
+    expect(layers()).toBe(0);
+    expect(post()).toHaveTextContent(SECOND);
   });
 });

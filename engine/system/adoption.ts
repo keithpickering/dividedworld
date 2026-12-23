@@ -16,6 +16,7 @@
  * Portable by construction: no vendor client is imported, and the engine knows no instance.
  */
 import type { PronounSet } from '../rules/pronouns.ts';
+import type { AdoptionLines } from '../rules/types.ts';
 import { cutAtSentence } from './chatter.ts';
 import { excerpt, EXCERPT_WORDS } from './excerpt.ts';
 import { clip, oneLine, tag } from './judgment.ts';
@@ -25,7 +26,7 @@ import { cutAtWord, type Trim } from './validate.ts';
 export const ADOPTION_LINE_MOST: number = 280;
 
 /** The engine's own stock lines, for a caller that gives none. */
-export const ADOPTION_LINES: { readonly placed: string; readonly nobody: string } = {
+export const ADOPTION_LINES: AdoptionLines = {
   placed: 'A new home has been found for this character.',
   nobody: 'No new home was chosen this time.',
 };
@@ -165,7 +166,7 @@ const cutLine = (text: string): string => {
  * The agency's answer. `names` are the characters' names a line may not repeat from a letter: the caller leaves the given-up character's own out, and gives only names some letter holds, by the
  * same `readings`, since each costs a pass over the line and the letters. The letters are bounded by the database. `lines` are the stock lines, the engine's where none are given. Nothing given is changed.
  */
-export function repairAdoption(raw: unknown, i: Pick<AdoptionInput, 'letters'>, names: readonly string[], lines: { readonly placed: string; readonly nobody: string } = ADOPTION_LINES): RepairedAdoption {
+export function repairAdoption(raw: unknown, i: Pick<AdoptionInput, 'letters'>, names: readonly string[], lines: AdoptionLines = ADOPTION_LINES): RepairedAdoption {
   const given = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const said = given['placement'];
   const placement = typeof said === 'string' ? said.trim() : typeof said === 'number' ? String(said) : null;
