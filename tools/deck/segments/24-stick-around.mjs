@@ -2,7 +2,8 @@
  * Segment 24, Stick Around (instances/divided-world/ui/deck/run-sheet.json), house dark, on Snuckles's "I see you browsin you freaky fangame fan".
  *   1. the seat `tweener` plays the card through the hand and the play form; it lands and the label goes in on the hit.
  *   2. the seat changes to `accountant`, who cast nothing: a reader, who scrolls the thread, stops on the post and is pulled into the full-screen view.
- *   3. the reader breaks free with a hard scroll: the wheel, turned hard past the post's end, fills the bar until it is full.
+ *   3. the reader breaks free with a hard scroll: the wheel, turned hard up past the post's top, fills the bar until it is full. (Down past
+ *      its foot frees them too, and leaves them on this one-post thread's reply box, the post out of view.)
  * The sheet's beat has one play, through the form: where the world holds a real play of the card on the post, the take stops and says so, since how a
  * real play fits is the owner's question.
  * The card's own sentence: Stick Around has no settings in the play form (its CardUi has no `ConfigForm`), so a player picks no sentence, and the
@@ -99,7 +100,7 @@ export async function take(deck) {
   const levels = [];
   let stilled = false, free = false;
   for (let i = 0; i < 6 * deck.fps && !free; i++) {
-    await cam.wheel(180);
+    await cam.wheel(-180);
     await frame();
     const s = await cam.evaluate(`({ bar: ${BAR}, gone: ${VIEW} === null })`);
     free = s.gone;
@@ -111,6 +112,7 @@ export async function take(deck) {
   say('free');
   await run(0.5);
   await until('the reader is back in the thread, the post no longer holding them', `${VIEW} === null && ${post}.querySelector('.kb-hold-off') !== null`, 3);
+  await deck.check('the post they were held on is in view, its words readable', `(() => { const r = ${post}.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2; })()`);
   await endTake(deck, 0.9);
   deck.still('broke free: back in the thread');
 }

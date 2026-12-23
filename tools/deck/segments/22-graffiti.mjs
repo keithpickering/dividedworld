@@ -7,8 +7,10 @@
  */
 import { buzz, glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
-import { STENCILS } from '../../../instances/divided-world/cards/graffiti/stencils.ts';
 import { realPlays } from './real-plays.mjs';
+
+/* The stencils are TypeScript, which node loads and the tools' type check does not resolve: read as the pile-up reads them. */
+const { STENCILS } = await import(new URL('../../../instances/divided-world/cards/graffiti/stencils.ts', import.meta.url).href);
 
 export const stage = { view: 'thread:8' };
 export const posts = ['00000000-0000-4000-a000-00000000002a'];
@@ -23,7 +25,7 @@ const asSeat = (deck, seat, script) => deck.cam.evaluate(`(async () => {
   try { ${script} } finally { d.signBack(); }
 })()`);
 
-/** A curve through hand-written points, so a line of a few of them is as loose as a wrist and not a row of corners. @param {[number, number][]} pts @returns {[number, number][]} */
+/** A curve through hand-written points, so a line of a few of them is as loose as a wrist and not a row of corners. @param {number[][]} pts @returns {number[][]} */
 function loose(pts) {
   const out = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -41,7 +43,7 @@ const drawn = (key, can, x, y, size, lean) => STENCILS[key].strokes.map((s) => {
   return { can, cap: s.cap, points: s.points.map(([u, v]) => [x + ((u - 0.5) * Math.cos(r) - (v - 0.5) * Math.sin(r)) * size, y + ((u - 0.5) * Math.sin(r) + (v - 0.5) * Math.cos(r)) * size]) };
 });
 /** The scrawl over the post's words, by hand: what the reader scrubs off. */
-const SCRAWL = [[-30.3, -9.4], [-26.4, -11.0], [-21.9, -11.3], [-16.0, -10.8], [-14.8, -10.1], [-19.6, -9.5], [-25.6, -9.7], [-29.1, -8.3], [-24.2, -7.9], [-18.3, -9.0], [-13.7, -8.8], [-12.9, -7.6], [-17.1, -6.8]];
+const SCRAWL = [[-30.3, -9.4], [-26.4, -10.9], [-21.9, -11.0], [-16.0, -10.6], [-14.8, -10.1], [-19.6, -9.5], [-25.6, -9.7], [-29.1, -8.3], [-24.2, -7.9], [-18.3, -9.0], [-13.7, -8.8], [-12.9, -7.6], [-17.1, -6.8]];
 /**
  * The wall, one draw after another, each by another hand: a smiley and a scrawl through the words, somebody's mustache on the smiley (crooked, and not
  * where a mustache goes), then a crown that misses its head, a heart, and a zigzag straight through it. The marks are the owner's
