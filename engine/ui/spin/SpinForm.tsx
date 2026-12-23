@@ -2,7 +2,7 @@
  * The small form under an Act that starts a thread from it: a title and an optional opening post,
  * sent as the HUD's character. Like the reply box it names that character, and a swap of the HUD's
  * character while something is written needs the button pressed again. On success the player goes
- * to the new thread, which opens on its ORIGIN box, with focus on it. A refusal is shown in the
+ * to the new thread, which opens on its ORIGIN box, with focus on it, and plays the instance's still stamp (thread/use-stamp.ts). A refusal is shown in the
  * server's words and the form keeps what was written. Esc closes it. An answer that never came back
  * is looked for among the threads spun from this Act (this title, by this character) before the
  * spin is offered again ("Spin again anyway"): a spin is an Act, and a blind resend is a second one.
@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { useWhoPosts } from '../composer/draft.ts';
 import { framingArgs } from '../composer/text.ts';
 import { useKayfa } from '../context.tsx';
+import { useWarmSoundsWhenInterfaceOn } from '../audio/sound.ts';
+import { postLandings } from '../thread/post-landing.ts';
 import type { Id, SpinPlaces } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
@@ -59,7 +61,10 @@ export function SpinForm({ origin, label: named, at, onClose, draft, onDraft, ap
   /** What was typed here before, and where to put each change (`useSpinDrafts`); a form with neither starts empty and keeps nothing. */
   readonly draft?: SpinDraft; readonly onDraft?: (draft: SpinDraft | null) => void;
 }) {
-  const { api, settings } = useKayfa();
+  const { api, settings, ui } = useKayfa();
+  /* The stamp the new thread opens with, fetched with the form. */
+  const still = ui.boardSounds?.land?.still;
+  useWarmSoundsWhenInterfaceOn(still ? [still] : undefined);
   const names = useRefusalNames();
   const { hudCharacter, characters, refresh, charactersFailed } = usePlayer();
   const navigate = useNavigate();
@@ -124,7 +129,9 @@ export function SpinForm({ origin, label: named, at, onClose, draft, onDraft, ap
     spunLoader(api).forget(origin);
     void refresh();
     expectOrigin(thread);
-    navigate(`/t/${thread}`);
+    postLandings.expect(thread, performance.now());
+    /* The form is sent by its button alone, whose press has sounded the click. */
+    navigate(`/t/${thread}`, { clicked: true });
   };
   /* No answer came back: look for the thread before offering to spin it again. */
   const look = async (words: string | null, character: Id) => {

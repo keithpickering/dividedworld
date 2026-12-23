@@ -1,12 +1,15 @@
 /**
  * The new-thread form above a board's list, behind a "Start a thread" button that opens it in place
  * (a disclosure: closed it takes one line, and the draft survives closing): the title and the first
- * post, sent as the HUD's character. The character is never in the address; on success the player goes to the new thread.
+ * post, sent as the HUD's character. The character is never in the address; on success the player goes to the new thread,
+ * which plays the instance's still stamp as it first shows (thread/use-stamp.ts).
  * A refusal is shown in the server's own words and the draft is kept.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { framingArgs } from '../composer/text.ts';
 import { useKayfa } from '../context.tsx';
+import { useWarmSoundsWhenInterfaceOn } from '../audio/sound.ts';
+import { postLandings } from '../thread/post-landing.ts';
 import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
 import { BannedNote } from '../composer/BannedNote.tsx';
@@ -20,7 +23,7 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { BoardButton } from '../button/BoardButton.tsx';
 
 export function NewThread({ board, boardId }: { readonly board: string; /** The board's id, which a bar names. */ readonly boardId: string }) {
-  const { api, settings } = useKayfa();
+  const { api, settings, ui } = useKayfa();
   const { hudCharacter, loaded, refresh, charactersFailed } = usePlayer();
   const navigate = useNavigate();
   const id = useId();
@@ -36,6 +39,9 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
   /* The same two notes the reply box says, so the two composers agree: a ban first, then a bar; either stands where the fields would be. */
   const bannedUntil = useBannedUntil(hudCharacter);
   const bar = useBar(hudCharacter, boardId);
+  /* The stamp the new thread opens with, fetched while its form is open. */
+  const still = ui.boardSounds?.land?.still;
+  useWarmSoundsWhenInterfaceOn(open && still ? [still] : undefined);
 
   /* Opening puts the cursor in the title (or, with no character to post as, on the way to making one). */
   useEffect(() => {
@@ -47,6 +53,8 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
   const over = [...body].length > settings.postMaxLength;
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
+    /* A submit event is a press of Start thread (Enter in the title presses it too); Ctrl or Command with Enter calls with none. */
+    const pressed = e !== undefined;
     if (!hudCharacter || busy || over) return;
     const problem = poll ? problemOf(poll, settings) : null;
     if (problem !== null) { setPollProblem(problem); return; }
@@ -56,7 +64,8 @@ export function NewThread({ board, boardId }: { readonly board: string; /** The 
       const answer = poll ? await api.startThread(board, hudCharacter.id, title, body, framingArgs(body)[0] ?? [], poll) : await api.startThread(board, hudCharacter.id, title, body, ...framingArgs(body));
       if (!answer.ok) { setRefusal(answer.error); return; }
       void refresh();
-      navigate(`/t/${answer.value.thread.id}`);
+      postLandings.expect(answer.value.thread.id, performance.now());
+      navigate(`/t/${answer.value.thread.id}`, { clicked: pressed });
     } catch {
       setRefusal('The thread could not be started. Check your connection and try again.');
     } finally {

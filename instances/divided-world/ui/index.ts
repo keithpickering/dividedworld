@@ -360,8 +360,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   sounds,
   /* The glass's sounds: each cue it asks for, to its slot in sounds.ts (glass-sounds.ts). */
   glassSounds,
-  /* The board's click: the slot it plays as a page starts to open (sounds.ts). */
-  boardSounds: { navigate: 'board.navigate' },
+  /* The board's own sounds (sounds.ts): the click, at a move the board starts or a board button that loads, and a post's stamp, which falls 224 ms into its full sound. */
+  boardSounds: { navigate: 'board.navigate', land: { key: 'board.land', still: 'board.land-still', leadMs: 224 } },
   /* The event band's sounds: its five cues and each class's hit, to their slots in sounds.ts (event-band.ts). */
   eventBand,
   /* The play landing's sounds: each flavor's throw and hit, and a card face down's, to their slots in sounds.ts (landing-sounds.ts). */
