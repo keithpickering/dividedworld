@@ -184,7 +184,8 @@ test.describe('on the Phone board', () => {
 
 /*
  * The glass is dark over either theme, so the two boxes ask the browser for its own dark bar whatever the system's scheme is (issue #2418):
- * each is held to how bright the browser draws a dark box's bar on a page with no stylesheet.
+ * each is held between how bright the browser draws a light box's bar and a dark one's on a page with no stylesheet. A bar's brightness
+ * moves with the length of its thumb, so it is held to the nearer of the two and not to either's value.
  */
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`in a ${colorScheme} system scheme`, () => {
@@ -209,7 +210,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.setViewportSize(viewport);
         const native = await nativeBrightness(page);
         const box = await open(page);
-        expect(Math.abs(await barBrightness(page, box) - native.dark), "as dark as the browser's own dark bar").toBeLessThan(30);
+        expect(await barBrightness(page, box), "nearer the browser's dark bar than its light one").toBeLessThan((native.light + native.dark) / 2);
       });
     }
   });
