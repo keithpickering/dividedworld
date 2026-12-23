@@ -123,7 +123,8 @@ begin
 
   perform set_config('session_replication_role', 'replica', true);
   foreach tbl in array array['character_owners', 'pound_stays', 'pound_leaves'] loop
-    perform pg_temp.expect(pg_temp.said(format('update %I set at = at where true', tbl)) is not null, tbl || ' was updated as a replica');
+    said := pg_temp.said(format('update %I set %I = now() where true', tbl, case when tbl = 'character_owners' then 'from_at' else 'at' end));
+    perform pg_temp.expect(said like '%never edited or removed%', format('an update of %s as a replica: %s', tbl, coalesce(said, 'it landed')));
     said := pg_temp.said(format('delete from %I where true', tbl));
     perform pg_temp.expect(said like '%never edited or removed%', format('a delete from %s as a replica: %s', tbl, coalesce(said, 'it landed')));
     said := pg_temp.said(format('truncate %I cascade', tbl));
@@ -137,7 +138,7 @@ begin
   perform pg_temp.expect(said is null, 'service_role cannot move a mask: ' || said);
   foreach tbl in array array['character_owners', 'pound_stays', 'pound_leaves'] loop
     perform pg_temp.expect(exists (select 1 from information_schema.tables where table_name = tbl), tbl);
-    foreach stmt in array array[format('insert into %I select * from %I', tbl, tbl), format('update %I set at = now() where true', case when tbl = 'character_owners' then 'pound_stays' else tbl end), format('delete from %I where true', tbl)] loop
+    foreach stmt in array array[format('insert into %I select * from %I', tbl, tbl), format('update %I set %I = now() where true', tbl, case when tbl = 'character_owners' then 'from_at' else 'at' end), format('delete from %I where true', tbl)] loop
       said := pg_temp.said(stmt);
       perform pg_temp.expect(said like '42501 %', format('service_role: %s: %s', stmt, coalesce(said, 'it landed')));
     end loop;
@@ -163,6 +164,9 @@ begin
   said := pg_temp.said(format('select restore_character(%L)', old));
   perform pg_temp.expect(said = 'P0001 its player already runs 6 characters; one retired frees a slot', format('a restore with none waiting: %s', said));
   perform tests.unbecome();
+  -- An owner written as it was is no move, so a full roster does not refuse it.
+  said := pg_temp.said(format('update characters set owner = owner where owner = %L', c));
+  perform pg_temp.expect(said is null, 'an owner written as it was, on a full roster: ' || said);
 
   insert into pound_stays (character, owner, class_key, act) values (w, c, 'alpha', tests.post(w, t));
   perform tests.become(adm);
