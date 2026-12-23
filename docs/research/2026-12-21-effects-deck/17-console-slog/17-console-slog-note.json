@@ -1,13 +1,13 @@
 {
- "play": "00000000-0000-4000-8000-00000000001c",
- "presses": 16,
+ "play": "00000000-0000-4000-8000-000000000052",
+ "presses": 29,
  "id": "17-console-slog",
  "seed": "17-console-slog",
- "frames": 379,
+ "frames": 444,
  "fps": 60,
- "length": 6.316666666666666,
+ "length": 7.4,
  "peak": 0.6262,
- "wall": 89.9,
+ "wall": 71.2,
  "stills": [
   {
    "n": 1,
@@ -24,19 +24,19 @@
   {
    "n": 3,
    "label": "keys mashed: half typed",
-   "t": 3.85,
+   "t": 4.567,
    "file": ".runs/deck/stills/17-console-slog-3.png"
   },
   {
    "n": 4,
    "label": "typed out: the post as written",
-   "t": 4.617,
+   "t": 5.7,
    "file": ".runs/deck/stills/17-console-slog-4.png"
   },
   {
    "n": 5,
    "label": "the end",
-   "t": 6.317,
+   "t": 7.4,
    "file": ".runs/deck/stills/17-console-slog-5.png"
   }
  ],
@@ -52,19 +52,19 @@
    "t": 2.45
   },
   {
-   "label": "the keys type the post out: \"Please stop hummin\" so far",
+   "label": "the keys type the post out: \"I'm sorry QC-1000. My posts are getting cut off be\" so far",
    "ok": true,
-   "t": 3.85
+   "t": 4.567
   },
   {
    "label": "the post is typed out, and is as written again",
    "ok": true,
-   "t": 4.617
+   "t": 5.7
   },
   {
    "label": "the landing's sting is heard (RMS 0.0869 over the first 1.6 s)",
    "ok": true,
-   "t": 6.317
+   "t": 7.4
   }
  ],
  "errors": []

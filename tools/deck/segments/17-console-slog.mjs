@@ -1,6 +1,6 @@
 /**
  * Segment 17, Console Slog (docs/plans/2026-12-21-effects-deck-plan.md, Task 13). The stage is the sheet's: Human Josh's screen, whose player plays the card
- * on a post of the snapshot and is the reader who types it out (the card is the same for every reader, its caster included).
+ * on Spritey's post about posts getting cut off and is the reader who types it out (the card is the same for every reader, its caster included).
  *
  * The reader clicks the prompt, then mashes keys, fast and uneven; each press prints more of the post as the rhythm holds, until the last character
  * is out and the post is as written again.
@@ -8,7 +8,7 @@
 import { glide } from '../../hype/pointer.mjs';
 import { endTake, gesture, landed, postOf, scrollToPost } from '../take.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000d'];
+export const posts = ['00000000-0000-4000-a000-00000000001b'];
 
 /** The mash: the keys a hand falls on, and the frames between one press and the next (60 a second), both uneven. All under the card's rhythm (450 ms). */
 const KEYS = 'asdkfjlghqwoeirurytzmxncvbpasjdkflwieo;,.asdfghjkl';
@@ -27,7 +27,7 @@ export async function take(deck) {
   await deck.start();
   await gesture(deck);
 
-  const WORDS = 'Please stop humming at the machine.';
+  const WORDS = "I'm sorry QC-1000. My posts are getting cut off before they reach you. And that makes me mad as heck";
   const post = `document.getElementById('post-${at.seq}')`;
   const typed = `(${post}.querySelector('[data-kb-slog-out]')?.cloneNode(true) ?? null)`;
   /** What the terminal has printed: the text of its output without what is laid out hidden after the cursor. */
