@@ -23,7 +23,6 @@ const KINDS: readonly BroughtPiece['kind'][] = ['bar', 'cover', 'fill', 'view'];
 const NONE: readonly BroughtPiece[] = Object.freeze([]);
 
 const samePiece = (a: BroughtPiece, b: BroughtPiece | undefined): boolean => b !== undefined && a.kind === b.kind && a.over === b.over && a.line === b.line && a.shut === b.shut;
-const sameEntry = (a: BroughtEntry, b: BroughtEntry): boolean => a.rank === b.rank && samePiece(a.piece, b.piece);
 
 export function createBroughtStore(): BroughtStore {
   const entries = new Map<object, BroughtEntry>();
@@ -37,8 +36,6 @@ export function createBroughtStore(): BroughtStore {
   };
   return {
     put(id, entry) {
-      const was = entries.get(id);
-      if (entry === null ? was === undefined : was !== undefined && sameEntry(was, entry)) return;
       if (entry === null) entries.delete(id); else entries.set(id, entry);
       const next = read();
       if (next.length === pieces.length && next.every((p, i) => samePiece(p, pieces[i]))) return;

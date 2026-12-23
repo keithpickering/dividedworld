@@ -96,4 +96,17 @@ describe('a row’s brought-back pieces', () => {
     rowed.rerender({ on: true });
     expect(rowed.result.current).toEqual([cover]);
   });
+
+  test('the hook leaves the store when the effect stops being the rewind’s, and when it goes', () => {
+    const store = createBroughtStore();
+    let listening = 0;
+    const counted = { ...store, subscribe: (l: () => void) => { const off = store.subscribe(l); listening += 1; return () => { listening -= 1; off(); }; } };
+    const rowed = renderHook(({ on }: { on: boolean }) => useBrought(on ? counted : undefined), { initialProps: { on: true } });
+    expect(listening).toBe(1);
+    rowed.rerender({ on: false });
+    expect(listening).toBe(0);
+    rowed.rerender({ on: true });
+    rowed.unmount();
+    expect(listening).toBe(0);
+  });
 });

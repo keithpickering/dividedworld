@@ -3,7 +3,7 @@
  * a fold, cover or fill counts only when every play of it is from the picture, and of two fills the piece is the outermost's. The row is the three hooks, `FoldedRow` and `PostEffects` over a
  * store taken from the fake's own page, and the cards are the engine's own test cards.
  */
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { useRef, useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createPlays, hydrate } from '../cards/plays.ts';
@@ -13,6 +13,7 @@ import { createFake } from '../data/fake.ts';
 import { renderIn, testInstance, type WorldOptions } from '../test-world.tsx';
 import { useRowCovering } from './cover.tsx';
 import { useRowFilling } from './fill.tsx';
+import { FoldBar } from './FoldBar.tsx';
 import { FoldedRow, useRowFolding } from './fold.tsx';
 
 vi.mock('../cards/Landing.tsx', () => ({ Landing: () => null }));
@@ -108,6 +109,11 @@ const rowDrawn = (post: HTMLElement, layers: number) => waitFor(() => {
 });
 
 describe('the pieces a row holds', () => {
+  test('a fold bar that is told of no rewind has neither element', () => {
+    const { container } = render(<FoldBar person={undefined} name="Ana Face" spoken="Ana Face" seq={1} open={false} toggle={() => {}} marks={null} controls="row" />);
+    expect(added(container)).toBe(0);
+  });
+
   test('a post that never had a rewind has no `over` and no `line` in its page', async () => {
     const post = await draw([], ['bend', 'shade', 'paint'], { rewound: false });
     await rowDrawn(post, 1);
