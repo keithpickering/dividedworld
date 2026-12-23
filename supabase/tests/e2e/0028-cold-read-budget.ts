@@ -403,6 +403,8 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * The move band (0493_move_bands.sql, 2026-12-18) adds a step to thread_page (the moves its bands draw, and moves_now only when the page holds one). Its compiled body's context, `PL/pgSQL function:
  * thread_page`, then needs a second block, and an AllocSet's blocks double, so it holds 1024 kB where it held 512 kB (measured on a local Postgres 16, before and after): the step itself is about 0.05 MB and the
  * block is the rest. Measured by the workflow's sql job on its Postgres 17: thread_page 14.028 MB (14.4; 13.5), the plain case 13.308 (13.7; 12.8) and the full case 21.754 (22.1; 21.3).
+ * The rewind's picture (0510_rewind_moments.sql, 2026-12-23) puts two triggers on `acts`, and every read that opens the table holds them in its catalog cache: about 0.006 MB for each case (measured on a local Postgres 16, before and after).
+ * search_suggest stood that close under its budget: measured by the workflow's sql job on its Postgres 17, 3.002 MB (3.4; 3.0), with no statement of its own changed. thread_page's full case, whose rewind now reads a picture, keeps its budget.
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -419,7 +421,7 @@ export const BUDGETS: Record<string, Case[]> = {
   record_page: [budget((f) => `public.record_page('${f.mine}', 'post', 1)`, player, 6.4)],
   results_page: [budget(() => 'public.results_page(1, 1)', player, 0.7)],
   search_posts: [budget(() => `public.search_posts('post', null, null, null, null, false, null, null, 5)`, player, 6.4), withCursor(() => `public.search_posts('post', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.6)],
-  search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.0)],
+  search_suggest: [budget(() => `public.search_suggest('co', null, null, false, 5)`, player, 3.4)],
   search_threads: [budget(() => `public.search_threads('cold', null, null, null, null, false, null, null, 5)`, player, 6.7), onFull((f) => `public.search_threads('cold', '${f.mine}', null, null, null, false, null, null, 5)`, reader, 9.1), withCursor(() => `public.search_threads('cold', null, null, null, null, false, 'newest', ${CURSOR}, 5)`, player, 6.9)],
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
   thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 14.4), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 13.7), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 22.1)],

@@ -30,24 +30,26 @@ export function fractionWords(share: number): string {
 
 /** What is written before a name and not said: a quotation mark, a bracket. */
 const UNSAID = /^[^\p{L}\p{N}]+/u;
-/** Spelled with a vowel first and said with a consonant: "you" (a Unicorn, a Used Sock, a European), "won" (a One-Hit Wonder) and "wee" (a Ouija Board). */
-const SAID_AS_CONSONANT = /^(?:eu|ewe|one(?!\p{L})|once|onesie|ouija|ufo|u(?!\p{L})|u[kst][aeiou]|uni(?:[tv]|on|corn|cycle|form|que))/iu;
+/** Spelled with a vowel first and said with a consonant: "you" (a Unicorn, a Used Sock, a European, a Unanimous Vote, a Uranium Ring, a USB Stick), "won" (a One-Hit Wonder) and "wee" (a Ouija Board). */
+const SAID_AS_CONSONANT = /^(?:eu|ewe|one(?!\p{L})|once|onesie|ouija|ufo|u(?!\p{L})|u[kst][aeiou]|usb(?!\p{L})|uran|unanim|uni(?:[tv]|on|corn|cycle|form|que))/iu;
 /** Said with a vowel first and spelled otherwise: a silent h (an Hourglass), a letter said by its name (an X-Ray), and eight, eleven and eighteen in figures. */
-const SAID_AS_VOWEL = /^(?:hour|honest|hono|heir|[fhlmnrsx](?![\p{L}'’])|8|1[18](?!\d))/iu;
+const SAID_AS_VOWEL = /^(?:hour|honest|honou?r|heir|[fhlmnrsx](?![\p{L}'’])|8|1[18](?!\d))/iu;
 
-/** A name after its article, by how the name starts when it is said: "a Beanie", "an Orange Beanie", "a Unicorn", "an 8 Ball". */
-export function withArticle(name: string): string {
+/** A name after its article, by how the name starts when it is said: "a Beanie", "an Orange Beanie", "a Unicorn", "an 8 Ball". A name spoken of as a `pair` is "a pair of Shades", whatever its first letter. */
+export function withArticle(name: string, pair?: boolean): string {
+  if (pair) return `a pair of ${name}`;
   const said = name.replace(UNSAID, '');
   return `${SAID_AS_VOWEL.test(said) || (/^[aeiou]/iu.test(said) && !SAID_AS_CONSONANT.test(said)) ? 'an' : 'a'} ${name}`;
 }
 
 /**
  * A Random Event's line, cut where `{item}` stands in it: the words before, between and after the found item's name. An "a" or "an" written just before
- * `{item}` becomes the one the name takes ("You find a {item}" is "You find an " before "Orange Beanie"), and keeps its capital. No other word changes.
+ * `{item}` becomes the one the name takes ("You find a {item}" is "You find an " before "Orange Beanie", and "You find a pair of " before a `pair`), and
+ * keeps its capital. No other word changes.
  */
-export function eventWords(line: string, item: string | null): readonly string[] {
+export function eventWords(line: string, item: string | null, pair?: boolean): readonly string[] {
   const parts = line.split('{item}');
   if (item === null) return parts;
-  const article = withArticle(item).slice(0, -item.length);
+  const article = withArticle(item, pair).slice(0, -item.length);
   return parts.map((part, i) => (i === parts.length - 1 ? part : part.replace(/(?<![\p{L}\p{N}'’-])(a)n? $/iu, (_, a: string) => a + article.slice(1))));
 }
