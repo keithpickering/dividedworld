@@ -9,13 +9,19 @@
   }
  },
  "play": "00000000-0000-4000-8000-000000000052",
+ "words": {
+  "x": 333.859375,
+  "y": 129.09375,
+  "w": 242.9375,
+  "h": 18
+ },
  "id": "22-graffiti",
  "seed": "22-graffiti",
- "frames": 706,
+ "frames": 722,
  "fps": 60,
- "length": 11.766666666666667,
+ "length": 12.033333333333333,
  "peak": 0.6717,
- "wall": 211.6,
+ "wall": 153,
  "stills": [
   {
    "n": 1,
@@ -26,26 +32,32 @@
   {
    "n": 2,
    "label": "the wall under the post: the first tag",
-   "t": 1.917,
+   "t": 1.667,
    "file": ".runs/deck/stills/22-graffiti-2.png"
   },
   {
    "n": 3,
    "label": "the wall: three hands",
-   "t": 3.417,
+   "t": 2.1,
    "file": ".runs/deck/stills/22-graffiti-3.png"
   },
   {
    "n": 4,
    "label": "the scrub at its hardest",
-   "t": 7.95,
+   "t": 6.617,
    "file": ".runs/deck/stills/22-graffiti-4.png"
   },
   {
    "n": 5,
-   "label": "the end: the words scrubbed clear, the rest of the wall left",
-   "t": 10.567,
+   "label": "the words scrubbed clear",
+   "t": 10.033,
    "file": ".runs/deck/stills/22-graffiti-5.png"
+  },
+  {
+   "n": 6,
+   "label": "drawn over again: the wall as busy as it began",
+   "t": 10.833,
+   "file": ".runs/deck/stills/22-graffiti-6.png"
   }
  ],
  "asserts": [
@@ -57,42 +69,62 @@
   {
    "label": "the landing is over and the post is a wall with the first tag on it (114703 painted px)",
    "ok": true,
-   "t": 1.917
+   "t": 1.667
   },
   {
    "label": "tweener's tag is on the wall too (114703 then 139843 painted px)",
    "ok": true,
-   "t": 2.667
+   "t": 1.883
   },
   {
    "label": "wholesome's tag is on the wall too (139843 then 263493 painted px)",
    "ok": true,
-   "t": 3.417
+   "t": 2.1
   },
   {
    "label": "the patch is painted before the scrub (45821 px)",
    "ok": true,
-   "t": 3.633
+   "t": 2.6
   },
   {
-   "label": "the patch is clear (738 of 45821 px left)",
+   "label": "the patch is clear (0 of 45821 px left)",
    "ok": true,
-   "t": 10.567
+   "t": 10.033
   },
   {
-   "label": "the rest of the wall is still painted (218410 px)",
+   "label": "the words are clear before the new drawing (0.0% under paint)",
    "ok": true,
-   "t": 10.567
+   "t": 10.033
+  },
+  {
+   "label": "the rest of the wall is still painted (217672 px)",
+   "ok": true,
+   "t": 10.033
   },
   {
    "label": "the scrub is the reader's screen only: the saved wall is what it was",
    "ok": true,
-   "t": 10.567
+   "t": 10.033
+  },
+  {
+   "label": "the scrawl the reader scrubbed off stays gone under the new drawing (0 of 45155 red px)",
+   "ok": true,
+   "t": 10.833
+  },
+  {
+   "label": "the words are covered by the new drawing (99% under paint)",
+   "ok": true,
+   "t": 10.833
+  },
+  {
+   "label": "the wall is as busy as it began (263493 then 356999 painted px)",
+   "ok": true,
+   "t": 10.833
   },
   {
    "label": "the film has sound (WAV peak 0.672)",
    "ok": true,
-   "t": 11.767
+   "t": 12.033
   }
  ],
  "errors": []
