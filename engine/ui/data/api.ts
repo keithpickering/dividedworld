@@ -2311,6 +2311,15 @@ export interface LogBan {
   readonly liftedAt: string | null;
   /** The key of the card whose play lifted it; null where none did. */
   readonly liftedCard: string | null;
+  /** STUB: the duel a play's ban came from (the build also makes `infraction` `Id | null`). */
+  readonly duel?: DuelFacts;
+}
+
+/** STUB (loser-leaves-town pack, Task 9): the build writes these. */
+export interface DuelFacts { readonly play: Id; readonly card: string; readonly against: Id; readonly againstName: string; readonly own: number; readonly theirs: number }
+export interface LogDuel extends DuelFacts {
+  readonly settlement: number; readonly startsAt: string; readonly endsAt: string; readonly character: Id;
+  readonly ban: Id | null; readonly until: string | null; readonly againstUntil: string | null;
 }
 
 /** A ban running on one of the player's characters: its Act (what an appeal names), when it ends, how long it was and the rule that filled the bar. */
@@ -2421,6 +2430,8 @@ export interface Log {
   readonly infractions: readonly LogInfraction[];
   /** The bans laid on the player's characters, by when each began (`my_bans`). */
   readonly bans: readonly LogBan[];
+  /** STUB (loser-leaves-town pack, Task 9). */
+  readonly duels?: readonly LogDuel[];
   /** The filings that landed on a character that took the fall for one of the player's posts, by when each landed (`my_falls_taken`). Absent from a payload older than the card; read it as none. */
   readonly falls: readonly LogFall[];
   /** The staff moves of the player's characters into groups, by when each landed (`my_group_moves`). */
