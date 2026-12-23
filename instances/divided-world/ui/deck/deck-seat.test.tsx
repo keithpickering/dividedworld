@@ -172,7 +172,42 @@ describe('the address', () => {
     const deck = await at('?world=snapshot&as=author:Johnny');
     expect(deck.seat).toBe('author:Johnny');
     await playing('Johnny');
-    expect(localStorage.getItem(hudKey(deck.others))).toBe(deck.authors['Johnny']!.character);
+    expect(localStorage.getItem(hudKey(deck.authors['Johnny']!.account))).toBe(deck.authors['Johnny']!.character);
+  });
+
+  /* One player behind two authors would show as Edit on both's posts, and as both in the picker (#2447). The chair thread's posts are Hotel Mario's, then others'. */
+  test.each(['Hotel Mario', 'Johnny', 'Snuckles'])('signed in as %s, no other author\'s post offers Edit, and the mask picker lists that author alone', async (name) => {
+    const deck = await at('?world=snapshot&view=thread:1');
+    const posts = (await deck.fake.acts(deck.threads[1]!, 1, 100)).filter((a) => a.kind === 'post');
+    const mine = posts.map((a) => a.character === deck.authors[name]!.character);
+    expect(new Set(mine).size, 'the thread holds the author\'s posts and another\'s').toBe(2);
+    await deck.seatAs(`author:${name}`);
+    await playing(name);
+    const edits = () => posts.map((a) => [...(document.querySelector(`#post-${a.seq}`)?.closest('article')?.querySelectorAll('.kb-act-foot button') ?? [])].some((b) => b.textContent === 'Edit'));
+    await waitFor(() => expect(edits()).toContain(true), { timeout: 5000 });
+    expect(edits()).toEqual(mine);
+    expect([...document.querySelectorAll('section[aria-label="Game HUD"] .kb-hud-select option')].map((o) => o.textContent)).toEqual([name]);
+  });
+
+  /* The five are real characters of the owner's instance, and the class each is seeded with is made up for the film (#2447). */
+  test('the HUD names no class for any of the five real characters, and names it for the film\'s own cast', async () => {
+    const deck = await at('?world=snapshot');
+    const line = () => document.querySelector('section[aria-label="Game HUD"] .kb-hud-class-line')!;
+    for (const [key, name, shown] of [['author:Grok', 'Grok', false], ['snuckles', 'Snuckles', true], ['author:Snuckles', 'Snuckles', false], ['author:Spritey', 'Spritey', false], ['accountant', 'Serious Deer', true], ['author:Johnny', 'Johnny', false], ['author:Hotel Mario', 'Hotel Mario', false]] as const) {
+      await deck.seatAs(key);
+      await playing(name);
+      expect(line().textContent, `${key} has a class line to hide or show`).not.toBe('');
+      expect(getComputedStyle(line()).display === 'none', `${key}'s class is ${shown ? 'shown' : 'hidden'}`).toBe(!shown);
+      expect(getComputedStyle(document.querySelector('section[aria-label="Game HUD"] .kb-hud-plate-in')!).alignContent === 'center', `${key}'s plate centers what is left`).toBe(!shown);
+    }
+  });
+
+  test('a seat\'s HUD names no class of a real character a take signs in as without a change of seat', async () => {
+    const deck = await at('?world=snapshot&as=snuckles');
+    await playing('Snuckles');
+    deck.fake.signInAs(deck.authors['Johnny']!.account);
+    await playing('Johnny');
+    expect(getComputedStyle(document.querySelector('section[aria-label="Game HUD"] .kb-hud-class-line')!).display).toBe('none');
   });
 
   /* A post draws a picture only from an https address; any other stays on the page as `[img]…[/img]`, which no wait for the posts' pictures notices. */

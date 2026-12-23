@@ -70,7 +70,8 @@ describe('seedDeck', () => {
     page.people.push(person);
     const { fake, world } = seeded(snap);
     const grok = world.authors['Grok']!;
-    expect(grok.account).toBe(world.others);
+    fake.signInAs(grok.account);
+    expect((await fake.myCharacters()).map((c) => c.id)).toEqual([grok.character]);
     expect((await fake.entrances([grok.character]))[0]!.entered).toBe(true);
   });
 
@@ -87,15 +88,17 @@ describe('seedDeck', () => {
     }
   });
 
-  test('the stand-in player has been welcomed, so no welcome stands over the stage when the page sits as an author', async () => {
-    const { fake, world } = seeded(sample);
-    fake.signInAs(world.others);
-    expect((await fake.preferences()).welcomedAt).toBeTruthy();
+  test.each([['the sample', sample], ['world.json', real]])('each author\'s player in %s has been welcomed, so no welcome stands over the stage when the page sits as one', async (_, snap) => {
+    const { fake, world } = seeded(snap);
+    for (const { account } of Object.values(world.authors)) {
+      fake.signInAs(account);
+      expect((await fake.preferences()).welcomedAt).toBeTruthy();
+    }
   });
 
   test('every player a take can sit as has some Aura, for the HUD', async () => {
-    const { fake, world } = seeded(sample);
-    const accounts = [world.others, ...Object.values(world.seats).map((s) => s.account)];
+    const { fake, world } = seeded(real);
+    const accounts = [world.others, ...Object.values(world.authors).map((a) => a.account), ...Object.values(world.seats).map((s) => s.account)];
     expect(accounts.length).toBeGreaterThan(1);
     for (const account of accounts) {
       fake.signInAs(account);

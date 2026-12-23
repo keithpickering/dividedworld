@@ -6,9 +6,10 @@
  *
  * The address dresses the stage: `look=<theme key>` is the forum's theme as the player's own preference (`default` when absent), and `mode=light|dark`
  * its mode (for `house`, which holds both); `as=<a FILM_CAST key or author:<name>>` is the seat: that seat's player is signed in and its character is the one the HUD plays
- * (`author:<name>` is one of the snapshot's own characters, played by the one player who holds them all; no seat: a reader who holds no character; `seatAs` changes it in place); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded) and `view=end` the end card's
+ * (`author:<name>` is one of the snapshot's own characters, played by the player who holds it; no seat: a reader who holds no character; `seatAs` changes it in place); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded) and `view=end` the end card's
  * ground (a screen of its own: the glass's air, moving, with the title lockup reading "Divided World" and its fact strip "dw.gripe", and no other words); `world=snapshot` reads `world.json`, and the sample (`world.sample.json`) is read otherwise, and always when `world.json` is absent.
- * The root says which it read in `data-deck-world` (`sample` or `snapshot`).
+ * The root says which it read in `data-deck-world` (`sample` or `snapshot`), and carries `data-deck-real` while the HUD plays one of the five real characters: the class
+ * each is seeded with is made up for the film, so the HUD's class line is not shown for them (stage.css). The film's own cast keeps theirs.
  *
  * Tips are off, motion is full (Smooth), smoke is full, game sound is on and the sound captions are hidden, always: the deck is filmed with its sound
  * and without its captions. As the stage mounts it asks for the haze's loop to move on a software renderer too (`allowSoftwareMotion`), the solids to be
@@ -36,6 +37,7 @@ import { allowSoftware } from '../steel-chair/solid.ts';
 import { seedDeck, type DeckWorld } from './deck-world.ts';
 import { Label } from './Label.tsx';
 import './end.css';
+import './stage.css';
 import sample from './world.sample.json';
 
 interface Deck extends DeckWorld {
@@ -53,7 +55,7 @@ interface Deck extends DeckWorld {
   readonly seatOf: (key: string) => Seat;
   /**
    * Signs the page back in as its own seat (or the reader), at once, after a take signed in as another to act for it. The seat's character is kept for
-   * the HUD first: the HUD forgets an account's character as another signs in, and an author's account holds several.
+   * the HUD first: the HUD forgets an account's character as another signs in, and the sample's authors share an account.
    */
   readonly signBack: () => void;
   /** The reader's account: a player who holds no character. */
@@ -177,7 +179,7 @@ function Staged() {
   }, [api, ui, ready, dressed]);
 
   /*
-   * The snapshot's authors share one player, so a change from one to another is no change of account to the HUD, which would go on playing the
+   * The sample's authors share one player, so a change from one to another is no change of account to the HUD, which would go on playing the
    * character it read: it is told, once the account it holds is the seat's. Only a change of seat or account tells it, so a character picked on
    * the HUD by hand stays.
    */
@@ -221,11 +223,14 @@ function Staged() {
     return () => { delete window.__kbDeck; };
   }, [api, instance, ready]);
 
+  /* Read from the character the HUD plays, not from the seat: a take may sign in as an author without a change of seat, and the class must not show for a frame. */
+  const played = player.hudCharacter?.id;
+  const real = made !== null && Object.values(made.authors).some((a) => a.character === played && a.account !== made!.others);
   if (!made) return <div data-deck-world={READ}><Frame><div aria-busy="true" /></Frame></div>;
   const [view, of = ''] = shown.view.split(':');
   const thread = made.threads[Number.isInteger(Number(of)) && of !== '' ? Number(of) : made.threads.indexOf(of)] ?? made.threads[0]!;
   return (
-    <div data-deck-world={READ} style={{ display: 'contents' }}>
+    <div data-deck-world={READ} data-deck-real={real ? '' : undefined} style={{ display: 'contents' }}>
       <HazeLoop />
       {!ready ? <Frame><div aria-busy="true" /></Frame> : view === 'end' ? (
         /* The end card: the glass's air, moving, and the title lockup with its fact strip, as the glass draws them, centered in the frame and standing

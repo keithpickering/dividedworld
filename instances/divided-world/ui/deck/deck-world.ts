@@ -3,10 +3,12 @@
  * snapshot (tools/deck/snapshot.ts) seeded on the in-memory backend, so the deck's stage draws them as a reader sees them, and the film's five
  * seats beside them, so a take can be played as any of the cast (`FILM_CAST`, the hype stage's).
  *
- * Three groups of people, and none shares a player with another:
+ * Four groups of people, and none shares a player with another:
  *  - the seats: one player for each `FILM_CAST` key, holding that one character, who may play cards as it does;
- *  - `others`: one stand-in player who holds every character of the snapshot, so a seat is never the author of a post it reads. A take sits as this
- *    player, with one of those characters in the HUD, for a beat that is the author's own (`authors`), so the player has been welcomed as the seats have;
+ *  - the five real characters of the owner's instance (`PICTURES` names them), each with a player of its own, so a take that sits as one (`authors`) shows
+ *    Edit on no other's post and lists no other in the mask picker: nothing on film says who holds a character (#2447);
+ *  - `others`: one stand-in player who holds every other character of the snapshot (all of the sample's, who are invented), so a seat is never the author
+ *    of a post it reads. A take may sit as this player too, with one of its characters in the HUD, so it and the five have been welcomed as the seats have;
  *  - the reader the stage is opened as, who holds nothing (the caller signs them in).
  * A snapshot character is made with no reveal and no turn, so a reader's view of it shows no class: the snapshot was read by a reader, who could not
  * see one, and a class is private (CLAUDE.md, "A response never proves a private fact"). The snapshot's own class Acts (an unmask) are therefore not seeded;
@@ -53,9 +55,9 @@ export interface DeckWorld {
   readonly threads: readonly string[];
   /** Each `FILM_CAST` key's player and character. */
   readonly seats: Readonly<Record<string, { readonly account: string; readonly character: string }>>;
-  /** The account that holds every snapshot character. */
+  /** The account that holds every snapshot character but the five real ones, who have their own (`authors`). */
   readonly others: string;
-  /** Each snapshot character that is no staff, by its name: `others` and the character, for a take that sits as it. */
+  /** Each snapshot character that is no staff, by its name: the account that holds it (its own for one of the five real ones, else `others`) and the character, for a take that sits as it. */
   readonly authors: Readonly<Record<string, { readonly account: string; readonly character: string }>>;
   /** The snapshot's plays, none of them landed. */
   readonly plays: readonly DeckPlay[];
@@ -83,8 +85,15 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
     seats[c.key] = { account, character };
   });
 
-  const others = fake.seed.account('deck-others', { seasoned: true });
-  fake.seed.wallet(others, AURA);
+  /** A player a take can sit as an author of: welcomed, with some Aura. */
+  const player = (name: string) => {
+    const account = fake.seed.account(name, { seasoned: true });
+    fake.seed.wallet(account, AURA);
+    return account;
+  };
+  const others = player('deck-others');
+  /** Each character of the snapshot that is no staff, by the fake's id, and the account that holds it. */
+  const holders: Record<string, string> = {};
   const characters: Record<string, string> = {};
   const acts: Record<string, string> = {};
   const plays: DeckPlay[] = [];
@@ -100,7 +109,7 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
 
   /**
    * The fake's character for a snapshot id. A staff character (its `staff` key set) is seeded once as staff, with its office, title and signature from the snapshot
-   * (a Mod Bot, `mod`, where the office is none the fake knows) and its staff profile: it has no player. Any other is a character of `others`, with the hidden class.
+   * (a Mod Bot, `mod`, where the office is none the fake knows) and its staff profile: it has no player. Any other has the hidden class, and is held by `others`, or by a player of its own where it is one of the five real characters.
    * An id the snapshot names nowhere stays itself.
    */
   const resolve = (snapId: string, fallbackName = 'Unknown poster'): string => {
@@ -116,8 +125,11 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
       if (sp) fake.seed.staffProfile(c.staff, { interests: sp.interests, mood: sp.mood, signature: sp.signature, at: Date.parse(sp.at) || at });
     } else {
       const name = c?.name ?? fallbackName;
-      id = fake.seed.character(others, name, HIDDEN_CLASS, { at });
-      if (Object.hasOwn(PICTURES, name)) fake.seed.avatar(id, PICTURES[name]!);
+      const pictures = Object.hasOwn(PICTURES, name) ? PICTURES[name]! : null;
+      const account = pictures === null ? others : player(`deck-author-${name.toLowerCase().replaceAll(' ', '-')}`);
+      id = fake.seed.character(account, name, HIDDEN_CLASS, { at });
+      holders[id] = account;
+      if (pictures !== null) fake.seed.avatar(id, pictures);
     }
     characters[snapId] = id;
     return id;
@@ -175,7 +187,11 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
   }
   /* After the plays, so a character who only cast one is here too, and no id above moves. */
   const authors: Record<string, { account: string; character: string }> = {};
-  for (const [snapId, c] of known) if (c.staff === undefined) authors[c.name] = { account: others, character: resolve(snapId) };
+  for (const [snapId, c] of known) {
+    if (c.staff !== undefined) continue;
+    const character = resolve(snapId);
+    authors[c.name] = { account: holders[character]!, character };
+  }
 
   /* The earlier posts, after everything whose ids a take may be pinned to: dated before every post of the snapshot. */
   const writers = Object.entries(characters).filter(([snapId]) => !isStaff(snapId)).map(([, id]) => id);

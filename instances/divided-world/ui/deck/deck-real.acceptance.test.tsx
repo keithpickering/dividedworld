@@ -220,7 +220,7 @@ describe('the world of real posts', () => {
 
   /* The sample has no staff character, so one of its repliers is made a Mod Bot in a third snapshot. */
   test.each<[string, any]>([...SNAPSHOTS, ['the sample with a staff character', altered(sample, { 'Otto Brandt': { staff: 'quality-control', office: 'mod' } })]])(
-    'DeckWorld.authors of %s holds one entry for each character that is no staff, held by `others`',
+    'DeckWorld.authors of %s holds one entry for each character that is no staff, on an account that holds it',
     async (label, snap) => {
       const { fake, world } = seeded(snap);
       const wanted = [...charactersOf(snap).values()].filter((c) => c.staff === undefined).map((c) => c.name as string);
@@ -229,13 +229,23 @@ describe('the world of real posts', () => {
       expect(Object.keys(world.authors).sort(), 'DeckWorld.authors\' names').toEqual(wanted.sort());
       for (const name of wanted) {
         const author = world.authors[name];
-        expect(author.account, `${name}'s account is world.others`).toBe(world.others);
         fake.signInAs(author.account);
         expect((await fake.myCharacters()).map((c) => c.id), `signed in as ${name}'s account, myCharacters() holds it`).toContain(author.character);
         expect((await fake.profilePage(author.character))!.character.name, `${name}'s character has that name`).toBe(name);
       }
     },
   );
+
+  test('in world.json, the five authors have five accounts, none of them `others` or a seat\'s, and each holds that author alone', async () => {
+    const { fake, world } = seeded(real);
+    const accounts = NAMES.map((name) => world.authors[name].account);
+    expect(new Set(accounts).size, 'the five accounts differ').toBe(NAMES.length);
+    for (const taken of [world.others, ...Object.values<any>(world.seats).map((s) => s.account)]) expect(accounts, 'an author\'s account is its own').not.toContain(taken);
+    for (const name of NAMES) {
+      fake.signInAs(world.authors[name].account);
+      expect((await fake.myCharacters()).map((c) => c.id), `${name}'s account holds ${name} alone`).toEqual([world.authors[name].character]);
+    }
+  });
 
   test.each(SNAPSHOTS)('every author in %s has already entered, by a post outside world.threads', async (label, snap) => {
     const { fake, world } = seeded(snap);
