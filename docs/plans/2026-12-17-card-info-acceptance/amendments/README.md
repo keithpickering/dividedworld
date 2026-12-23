@@ -7,3 +7,5 @@
 03 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): Present For You's EFFECT said "nobody else sees what's inside until they do", which `tools/check-privacy-copy.mjs` refuses: an admin can see it, so copy promises only "no other player" (#1145, #1147). It now says "no other player sees what's inside until they do"; nothing else changes from 02.
 
 04 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): the owner's answer on #2086 (via #2085): AdFlock's effect gains "Some ads have minigames, and some play music." after "Some close buttons are false.", now that the adflock-toys lift deals toy ads and music. Nothing else changes from 03.
+
+05 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): Time Machine's effect, which Task 6 of `docs/plans/2026-12-22-time-machine-moments-plan.md` rewords now that the card goes back to a moment and brings its cards back as they looked. The owner approved the line, relayed by the coordinating session on 2026-12-23. Nothing else changes from 04.

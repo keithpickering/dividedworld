@@ -407,6 +407,21 @@ describe('RewindPoints on its own', () => {
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   });
 
+  test('an admin ending a play whose time had already run out has the moments read again', async () => {
+    const w = await world(false, true, []);
+    const worn = w.fake.seed.card(w.boFace, w.opener, 'timed', { message: '', ends: new Date(w.fake.clock.now() + MINUTE).toISOString() });
+    w.fake.clock.advance(5 * MINUTE);
+    const held = await prior(w);
+    const read = vi.spyOn(w.fake, 'rewindPoints');
+    const { store } = await host(w, held);
+    await screen.findByRole('radio', { name: /^When Timed landed, /u });
+    expect(read).toHaveBeenCalledTimes(1);
+    w.fake.seed.cardEnd(worn);
+    act(() => { store.setEnded([worn]); });
+    await waitFor(() => expect(screen.queryByRole('radio', { name: /^When Timed landed, /u })).toBeNull());
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   test('a landing of a card no list holds is named by its key', async () => {
     const { w, held, read } = await stubbed();
     read.mockResolvedValue([{ act: 'x', at: '2026-01-01T00:00:00.000Z', kind: 'play', card: 'gone' }]);
