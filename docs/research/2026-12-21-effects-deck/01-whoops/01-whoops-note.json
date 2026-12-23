@@ -1,103 +1,134 @@
 {
  "form": {
   "seconds": 1.87,
-  "submitScrollPx": 342
+  "submitScrollPx": 311
  },
  "boxes": {
   "words": {
    "x": 333.859375,
-   "y": 133.6875,
-   "w": 240.515625,
-   "h": 18
+   "y": 129.09375,
+   "w": 948.046875,
+   "h": 61.5
   },
   "ink": {
    "x": 324,
-   "y": 125.1875,
+   "y": 120.59375,
    "w": 987,
    "h": 353
   }
  },
  "scrub": {
-  "seconds": 11.52,
-  "readAt": 11.5
+  "seconds": 14.27,
+  "readAt": 14.25
  },
  "id": "01-whoops",
  "seed": "01-whoops",
- "frames": 1673,
+ "frames": 1823,
  "fps": 60,
- "length": 27.883333333333333,
- "peak": 0.6262,
- "wall": 488.3,
+ "length": 30.383333333333333,
+ "peak": 0.6257,
+ "wall": 406.4,
  "stills": [
   {
    "n": 1,
-   "label": "the ink lands",
-   "t": 6.317,
+   "label": "the rant bare",
+   "t": 1.2,
    "file": ".runs/deck/stills/01-whoops-1.png"
   },
   {
    "n": 2,
-   "label": "three coats",
-   "t": 9.317,
+   "label": "the ink lands",
+   "t": 7.517,
    "file": ".runs/deck/stills/01-whoops-2.png"
   },
   {
    "n": 3,
-   "label": "the words come back",
-   "t": 26.083,
+   "label": "three coats",
+   "t": 10.517,
    "file": ".runs/deck/stills/01-whoops-3.png"
+  },
+  {
+   "n": 4,
+   "label": "the words come back",
+   "t": 29.183,
+   "file": ".runs/deck/stills/01-whoops-4.png"
   }
  ],
  "asserts": [
   {
+   "label": "the rant stands bare, all 63 of its words on screen",
+   "ok": true,
+   "t": 0
+  },
+  {
    "label": "the ink covers the post: one coat",
    "ok": true,
-   "t": 5.317
+   "t": 6.517
   },
   {
-   "label": "the play took the id foreseen (00000000-0000-4000-8000-000000000e7a)",
+   "label": "the play took the id foreseen (00000000-0000-4000-8000-0000000002d5)",
    "ok": true,
-   "t": 5.317
+   "t": 6.517
   },
   {
-   "label": "the first coat lies over the words (98% of them under ink)",
+   "label": "the first coat lies over the words (89% of the 63 words at least half under it, 85% of their points)",
    "ok": true,
-   "t": 6.317
+   "t": 7.517
   },
   {
-   "label": "a second coat lies over the first: the real play, landed again",
+   "label": "coat 2 took the id foreseen (00000000-0000-4000-8000-000000000327)",
    "ok": true,
-   "t": 6.767
+   "t": 7.517
+  },
+  {
+   "label": "a second coat lies over the first",
+   "ok": true,
+   "t": 7.967
+  },
+  {
+   "label": "coat 3 took the id foreseen (00000000-0000-4000-8000-00000000032c)",
+   "ok": true,
+   "t": 8.867
   },
   {
    "label": "a third coat lies over both",
    "ok": true,
-   "t": 8.117
+   "t": 9.317
+  },
+  {
+   "label": "the three coats lie over the words (100% of the words at least half under them, 97% of their points)",
+   "ok": true,
+   "t": 10.517
   },
   {
    "label": "one tree of the thread after the change of seat",
    "ok": true,
-   "t": 9.317
+   "t": 10.517
   },
   {
    "label": "the reader sees three coats",
    "ok": true,
-   "t": 9.367
+   "t": 10.517
   },
   {
    "label": "the post's words are on the page",
    "ok": true,
-   "t": 10.167
+   "t": 10.917
   },
   {
    "label": "the words are under ink",
    "ok": true,
-   "t": 10.167
+   "t": 10.917
   },
   {
    "label": "the reader has scrubbed until no ink lies on any word",
    "ok": true,
-   "t": 22.383
+   "t": 25.783
+  },
+  {
+   "label": "the scrub selected none of the words",
+   "ok": true,
+   "t": 25.783
   }
  ],
  "errors": []
