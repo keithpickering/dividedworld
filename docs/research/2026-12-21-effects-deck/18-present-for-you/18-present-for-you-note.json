@@ -1,12 +1,13 @@
 {
  "openPress": 4.933333333333334,
+ "splatAt": 13.983333333333333,
  "id": "18-present-for-you",
  "seed": "18-present-for-you",
- "frames": 519,
+ "frames": 1195,
  "fps": 60,
- "length": 8.65,
+ "length": 19.916666666666668,
  "peak": 0.7604,
- "wall": 85.2,
+ "wall": 241.1,
  "stills": [
   {
    "n": 1,
@@ -40,9 +41,33 @@
   },
   {
    "n": 6,
-   "label": "end: the gift on the post",
-   "t": 8.65,
+   "label": "the gift on the post",
+   "t": 8.35,
    "file": ".runs/deck/stills/18-present-for-you-6.png"
+  },
+  {
+   "n": 7,
+   "label": "the second author's happy post",
+   "t": 9.35,
+   "file": ".runs/deck/stills/18-present-for-you-7.png"
+  },
+  {
+   "n": 8,
+   "label": "the second box on the post",
+   "t": 10.367,
+   "file": ".runs/deck/stills/18-present-for-you-8.png"
+  },
+  {
+   "n": 9,
+   "label": "the splat: the post is ruined",
+   "t": 18.917,
+   "file": ".runs/deck/stills/18-present-for-you-9.png"
+  },
+  {
+   "n": 10,
+   "label": "end: the ink runs",
+   "t": 19.917,
+   "file": ".runs/deck/stills/18-present-for-you-10.png"
   }
  ],
  "asserts": [
@@ -87,9 +112,59 @@
    "t": 7.55
   },
   {
+   "label": "Johnny's post stands clear, with no box and no ink on it (18 words)",
+   "ok": true,
+   "t": 9.35
+  },
+  {
+   "label": "a second present was left on the post (ok)",
+   "ok": true,
+   "t": 9.35
+  },
+  {
+   "label": "the second box sits on the post as the first did",
+   "ok": true,
+   "t": 10.367
+  },
+  {
+   "label": "the second author is asked too",
+   "ok": true,
+   "t": 11.067
+  },
+  {
+   "label": "the gift came out in smoke",
+   "ok": true,
+   "t": 13.983
+  },
+  {
+   "label": "the smoke has cleared off the splat",
+   "ok": true,
+   "t": 18.417
+  },
+  {
+   "label": "the second box has gone",
+   "ok": true,
+   "t": 18.917
+  },
+  {
+   "label": "out of it came a Whoops! by the giver, on the post (00000000-0000-4000-8000-0000000005aa)",
+   "ok": true,
+   "t": 18.917
+  },
+  {
+   "label": "the ink covers the words (95% of them under it)",
+   "ok": true,
+   "t": 18.917
+  },
+  {
    "label": "the unwrap is heard (RMS 0.0540 over the 2 s from the press, 0.0000 just before it)",
    "ok": true,
-   "t": 8.65
+   "t": 19.917
+  },
+  {
+   "label": "the splat is heard (RMS 0.1017 over the 1 s from its hit)",
+   "ok": true,
+   "t": 19.917
   }
  ],
  "errors": []

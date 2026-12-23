@@ -377,15 +377,26 @@
     "play": false,
     "seat": "wholesome",
     "examples": [
-      "unwrap"
+      "unwrap",
+      "splat"
     ],
+    "looks": {
+      "splat": {
+        "look": "house",
+        "mode": "light"
+      }
+    },
     "posts": [
       {
         "post": "00000000-0000-4000-a000-00000000002f",
         "real": true
+      },
+      {
+        "post": "00000000-0000-4000-a000-00000000000f",
+        "real": true
       }
     ],
-    "beats": "From the author's seat: a box left on the post, the question, the unwrap and the gift"
+    "beats": "From the author's seat: a box left on the post, the question, the unwrap and the gift; then the same on another author's post, where the box holds a Whoops! that ruins it"
   },
   {
     "id": "19-you-were-saying",

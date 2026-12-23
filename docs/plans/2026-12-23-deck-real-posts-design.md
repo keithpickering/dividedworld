@@ -44,7 +44,7 @@ below is that thread's nth post.
 | 15 AdFlock | `wiggler#1` | the Wiggler ad over the Wiggler sheet |
 | 16 Time Machine | `lisa#1` | two players |
 | 17 Console Slog | `system#1` | the owner asked for a longer post on seeing the take of `system#3` (PR #2477) |
-| 18 Present For You | `nerds#2` | unwrapped by its author, Spritey |
+| 18 Present For You | `nerds#2`, `chairs#4` | unwrapped by its author, Spritey; then a bad one, by Johnny: the owner asked for a negative outcome on seeing the first take (PR #2477) |
 | 19 You Were Saying | `wiggler#1`, `wiggler#2` | "make a game" / "Famous last words" is the real play |
 | 20 Heads Will Roll | `building-situation#3` | |
 | 21 Jimmy Wails | `pointless#1` | |
