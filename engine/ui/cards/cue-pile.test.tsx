@@ -1,7 +1,8 @@
 /**
  * The order of the tips on one post (issue #2410): from the outermost effect in. While a cover or a shut fold is over the post only the outermost one's tip may show, and nothing
  * under it gets one until it is open, whatever became of its own (an open cover is drawn no more, so its tip comes after every other); then the tip is for the effect drawn on top, and one that is not due gives way to the next down. The store's part
- * first, on hand-made marks, then a post in a thread wearing the engine's own test cards, never an instance's.
+ * first, on hand-made marks, then a post in a thread wearing the engine's own test cards, never an instance's. An effect that is over is behind every live one (#2441), and one whose
+ * mark is folded into "+N" has its tip there (#2431).
  */
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -167,7 +168,7 @@ describe('the store: marks of one pile', () => {
 });
 
 const KEYS = ['wall', 'splat', 'smoke', 'drape', 'telly', 'hatch', 'folder'] as const;
-const instance = { ...testInstance, cards: [...testInstance.cards, ...KEYS.map((key) => ({ ...testInstance.cards[0]!, key, name: key }))] };
+const instance = { ...testInstance, cards: [...testInstance.cards, ...KEYS.map((key) => ({ ...testInstance.cards[0]!, key, name: key, stack: 3, drawsEffect: { cleared: (state: unknown) => (state as { clean?: unknown } | null)?.clean === true } }))] };
 const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
 const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art, cue: { words: `Clear the ${key}!`, gesture: 'tap' }, ...extra });
 const Plain = ({ children }: EffectProps) => <>{children}</>;
@@ -200,16 +201,20 @@ describe('a post wearing a pile', () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   const soon = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-  /** A post wearing `kinds`, played in that order, in view. */
-  async function pile(kinds: readonly (typeof KEYS)[number][], ui: readonly CardUi[] = cards) {
+  /** A post wearing `kinds`, played in that order, in view; `over` does something to the plays (their ids, in that order) before the page is read. */
+  async function pile(kinds: readonly (typeof KEYS)[number][], ui: readonly CardUi[] = cards, over: { readonly ends?: Readonly<Record<string, number>>; readonly clean?: readonly number[] } = {}) {
     const fake = buildWorld(undefined, instance);
     const me = fake.seed.account('me');
     const mine = fake.seed.character(me, 'Pipewrench', 'heel');
-    const spritey = fake.seed.character(fake.seed.account('other'), 'Spritey', 'face');
+    const other = fake.seed.account('other');
+    const spritey = fake.seed.character(other, 'Spritey', 'face');
     const { thread } = fake.seed.thread('general', spritey, 'A thread', 'post 1');
     const post = fake.seed.post(thread, spritey, 'post 2');
+    const plays = kinds.map((k) => { fake.clock.advance(60_000); const ends = over.ends?.[k]; return fake.seed.card(spritey, post, k, { message: '', ...(ends === undefined ? {} : { ends: new Date(fake.now() + ends).toISOString() }) }); });
+    /** The post's author clears a play for every reader. */
+    const clear = async (i: number) => { fake.signInAs(other); expect((await fake.saveEffect(plays[i]!, spritey, { clean: true })).ok).toBe(true); fake.signInAs(me); };
+    for (const i of over.clean ?? []) await clear(i);
     fake.signInAs(me);
-    for (const k of kinds) { fake.clock.advance(60_000); fake.seed.card(spritey, post, k, { message: '' }); }
     renderIn(fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance, cards: ui, rowOrder: ORDER });
     const article = await screen.findByRole('article', { name: /^Post 2 /u });
     await waitFor(() => expect(view.watched().length).toBeGreaterThan(0));
@@ -321,5 +326,112 @@ describe('a post wearing a pile', () => {
     await none('the effect is covered again, and the telly was learned');
     await press('open telly');
     await shows('splat');
+  });
+
+  describe('an effect that is over', () => {
+    test('one its author cleared for everyone is behind a live one it was played over', async () => {
+      await pile(['splat', 'smoke'], cards, { clean: [1] });
+      await shows('splat');
+      await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
+      await shows('smoke');
+    });
+
+    test('one whose time has passed is behind a live one, and is ahead of it until then', async () => {
+      await pile(['splat', 'smoke'], cards, { ends: { smoke: -1000 } });
+      await shows('splat');
+      cleanup();
+      await pile(['splat', 'smoke'], cards, { ends: { smoke: 3_600_000 } });
+      await shows('smoke');
+    });
+
+    test('a kind with one play still up keeps its place', async () => {
+      await pile(['splat', 'smoke', 'smoke'], cards, { clean: [1] });
+      await shows('smoke');
+    });
+  });
+
+  describe('a strip too narrow for every mark', () => {
+    /** The page's width, as the marks ask for it: a phone's until `widen`. */
+    let widen: () => Promise<void>;
+    beforeEach(() => {
+      let phone = true;
+      const heard = new Set<() => void>();
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        get matches() { return phone && media.includes('max-width: 40em'); }, media,
+        addEventListener: (_: string, l: () => void) => { heard.add(l); }, removeEventListener: (_: string, l: () => void) => { heard.delete(l); }, addListener: () => {}, removeListener: () => {},
+      }) as unknown as MediaQueryList);
+      widen = () => act(async () => { phone = false; for (const l of [...heard]) l(); });
+    });
+    const more = () => document.querySelector<HTMLElement>('article .kb-mark-more')!;
+    /** The mark the tip stands at: the one its slot comes right after. */
+    const at = () => document.querySelector('[data-kb-cue-slot]')?.previousElementSibling ?? null;
+    const closeLens = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+      for (let ms = 0; ms < 1000 && document.querySelector('[role="tab"]'); ms += 50) await soon(50);
+      expect(document.querySelector('[role="tab"]')).toBeNull();
+    };
+    /* The newest of three is billed first, so the outermost is played before the two that take the strip's places. */
+    const FOLDED = ['telly', 'wall', 'drape'] as const;
+
+    test('the tip of a cover folded into "+N" stands at "+N", which it describes; then the next cover\'s, then the effect\'s', async () => {
+      await pile(FOLDED);
+      expect(document.querySelector('.kb-mark[data-kb-card="telly"]')).toBeNull();
+      expect(more()).not.toHaveAttribute('data-kb-cued');
+      await shows('telly');
+      expect(at()).toBe(more());
+      expect(more()).toHaveAttribute('data-kb-cued', '');
+      expect(more()).toHaveAccessibleDescription('Clear the telly!');
+      await press('open telly');
+      expect(more()).not.toHaveAttribute('data-kb-cued');
+      expect(more()).not.toHaveAttribute('aria-describedby');
+      await shows('drape');
+      expect(at()).toHaveAttribute('data-kb-card', 'drape');
+      await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
+      await press('open drape');
+      await shows('wall');
+      expect(at()).toHaveAttribute('data-kb-card', 'wall');
+    });
+
+    test('closed at "+N" it gives focus back there, and does not come again at the mark', async () => {
+      await pile(FOLDED);
+      await shows('telly');
+      await userEvent.click(screen.getByRole('button', { name: 'Close tip' }));
+      expect(more()).toHaveFocus();
+      await none('it was closed');
+      await widen();
+      expect(document.querySelector('.kb-mark[data-kb-card="telly"]')).not.toBeNull();
+      await none('it was closed at "+N"');
+    });
+
+    test('when the strip widens the tip stands at the mark', async () => {
+      await pile(FOLDED);
+      await shows('telly');
+      await widen();
+      act(() => { view.show(); });
+      await shows('telly');
+      expect(at()).toHaveAttribute('data-kb-card', 'telly');
+    });
+
+    test('pressing "+N" ends the tip at it, as pressing a mark does, though the Lens opens on another card', async () => {
+      await pile(['telly', 'drape', 'wall', 'splat']);
+      await shows('telly');
+      await userEvent.click(more());
+      expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(/drape/u);
+      expect(tip()).toBeNull();
+      await closeLens();
+      await none('the Lens was opened from the tip\'s mark');
+      await press('open telly');
+      await none('the Lens opened on the drape, whose cue is ended with it');
+    });
+
+    test('a Lens opened from another mark sets the tip at "+N" aside until it closes', async () => {
+      await pile(FOLDED);
+      await shows('telly');
+      await userEvent.click(document.querySelector('.kb-mark[data-kb-card="wall"]')!);
+      expect(tip()).toBeNull();
+      expect(more()).not.toHaveAttribute('data-kb-cued');
+      await closeLens();
+      expect(tip()).toBe('Clear the telly!');
+    });
   });
 });

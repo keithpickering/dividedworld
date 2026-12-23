@@ -37,7 +37,7 @@ export type CueMemory =
 export interface CuePlace {
   /** The marks of one pile are one post's: they are ordered by `rank`, and piles by the document. */
   readonly pile: string;
-  /** Where the effect is drawn, from the innermost out: the highest is the outermost. -1 for one that is not drawn. */
+  /** Where the effect is drawn, from the innermost out: the highest is the outermost. -1 for one that is not drawn, or whose effect is finished for everyone. */
   readonly rank: number;
   /** Whether something shut for this reader is over it: then its cue may not show. */
   readonly under: boolean;

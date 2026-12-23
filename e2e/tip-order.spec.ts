@@ -25,7 +25,7 @@ const closeTip = (page: Page): Locator => page.getByRole('button', { name: 'Clos
 const set = (page: Page): Locator => post(page).locator('.kb-row-cover .dw-tune');
 const curtain = (page: Page): Locator => post(page).locator('.kb-row-cover .dw-curtain-button');
 
-async function open(page: Page, story: 'pile' | 'inks', size: { readonly width: number; readonly height: number }) {
+async function open(page: Page, story: 'pile' | 'inks' | 'aired' | 'washed', size: { readonly width: number; readonly height: number }) {
   await page.setViewportSize(size);
   await page.goto(`/?fixture=boards&story=e2e-tip-pile--${story}`);
   await expect(post(page)).toBeVisible();
@@ -62,15 +62,38 @@ test('a set over a curtain over a wall: the tips go from the outside in', async 
   await next(page, WALL);
 });
 
-test('at a phone\'s width, where the set\'s mark is folded into "+1" and so has no tip, the set still holds the rest back, and the order goes on from the curtain', async ({ page }) => {
+test('at a phone\'s width, where the set\'s mark is folded into "+1", its tip stands at "+1", over the set, and the order goes on from the curtain', async ({ page }) => {
   await open(page, 'pile', PHONE);
   await expect(set(page)).toBeVisible();
-  await expect(post(page).getByRole('button', { name: '+1 more card played on this post' }).first()).toBeAttached();
-  await none(page, 'the set is over the post');
+  /* The strip's own, and not the ones in the set's picture of the row. */
+  const more = post(page).locator('.kb-mark-more:not(.dw-tune .kb-mark-more)');
+  await expect(more).toHaveAttribute('aria-label', '+1 more card played on this post');
+  await next(page, CHANNEL);
+  /* Over the cover, in the window, and by "+1": the ✕ is pressed as a finger would press it, so nothing lies over it. */
+  await expect(page.locator('.kb-cue')).toHaveAttribute('data-kb-over', '');
+  await expect(more).toHaveAttribute('data-kb-cued', '');
+  const [cue, mark] = [(await page.locator('.kb-cue').boundingBox())!, (await more.boundingBox())!];
+  expect(cue.x).toBeGreaterThanOrEqual(0);
+  expect(cue.x + cue.width).toBeLessThanOrEqual(PHONE.width);
+  expect(cue.x, 'the tip is over "+1"').toBeLessThanOrEqual(mark.x + mark.width / 2);
+  expect(cue.x + cue.width, 'the tip is over "+1"').toBeGreaterThanOrEqual(mark.x + mark.width / 2);
+  const gap = mark.y - (cue.y + cue.height);
+  expect(gap, 'the tip is just above "+1"').toBeGreaterThanOrEqual(0);
+  expect(gap, 'the tip is just above "+1"').toBeLessThan(16);
   await tuneIn(page);
   await next(page, CURTAIN);
   await openCurtain(page);
   await next(page, WALL);
+});
+
+test('at a phone\'s width the tip closed at "+1" does not come back at the mark when the strip widens', async ({ page }) => {
+  await open(page, 'pile', PHONE);
+  await next(page, CHANNEL);
+  await closeTip(page).click();
+  await none(page, 'the set\'s tip is closed, and the set is still over the post');
+  await page.setViewportSize(DESKTOP);
+  await expect(post(page).locator('.kb-mark[data-kb-card="tune-it-out"]').first()).toBeAttached();
+  await none(page, 'the set\'s tip was closed at "+1"');
 });
 
 test('with the set\'s tip closed by its ✕, nothing under the set has a tip until the channel is found', async ({ page }) => {
@@ -88,3 +111,12 @@ test('with nothing shut the tip is for the effect drawn on top, and closing it b
   await closeTip(page).click();
   await next(page, WALL);
 });
+
+for (const [story, what, over] of [['aired', 'smoke its author aired out', 'Part the smoke!'], ['washed', 'ink its author washed clean', INK]] as const) {
+  test(`${what} is behind the wall under it: the wall's tip is first`, async ({ page }) => {
+    await open(page, story, DESKTOP);
+    await next(page, WALL);
+    await closeTip(page).click();
+    await next(page, over);
+  });
+}
