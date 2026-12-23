@@ -1,8 +1,10 @@
 /**
- * Segment 24, Stick Around (instances/divided-world/ui/deck/run-sheet.json), house dark, on "I have been told I hum too.".
+ * Segment 24, Stick Around (instances/divided-world/ui/deck/run-sheet.json), house dark, on Snuckles's "I see you browsin you freaky fangame fan".
  *   1. the seat `tweener` plays the card through the hand and the play form; it lands and the label goes in on the hit.
- *   2. the seat changes to the reader, who scrolls the thread, stops on the post and is pulled into the full-screen view.
- *   3. the reader breaks free with a hard scroll: the wheel, turned hard past the post's end, fills the bar until it is full.
+ *   2. the seat changes to `accountant`, who cast nothing: a reader, who scrolls the thread, stops on the post and is pulled into the full-screen view.
+ *   3. the reader hauls at the wheel, up past the post's top, in bursts of flicks (`HAULS`): each time they ease off the bar drains, as it always
+ *      does, and they lose some of it, once most of it; the last haul is the hardest, and fills it. (Down past the post's foot frees them too, and
+ *      leaves them on this one-post thread's reply box, the post out of view.)
  * The sheet's beat has one play, through the form: where the world holds a real play of the card on the post, the take stops and says so, since how a
  * real play fits is the owner's question.
  * The card's own sentence: Stick Around has no settings in the play form (its CardUi has no `ConfigForm`), so a player picks no sentence, and the
@@ -15,13 +17,25 @@
 import { endTake, gesture, landed, playThroughForm, point, postOf, scrollToPost, seatAs } from '../take.mjs';
 import { realPlays } from './real-plays.mjs';
 
-export const posts = ['00000000-0000-4000-8000-00000000000c'];
+export const stage = { view: 'thread:14' };
+export const posts = ['00000000-0000-4000-a000-00000000003b'];
 const POST = posts[0];
 const CARD = 'stick-around';
 const LABEL_HOLD = 3;
 
 const VIEW = `document.querySelector('.kb-hold-view')`;
 const BAR = `Number.parseFloat(document.querySelector('.kb-hold-fill')?.style.width ?? '0')`;
+
+/** The struggle, a haul at a time: the wheel's pull at the start of a flick (pixels a frame), the level of the bar (%) the reader tires at, and the level it has slipped back to when they haul again (the last haul goes on until they are free). */
+const HAULS = [
+  { pull: 108, to: 36, slip: 25 },
+  { pull: 116, to: 68, slip: 31 },
+  { pull: 122, to: 76, slip: 60 },
+  { pull: 300, to: 100, slip: null },
+];
+/** A flick of the wheel is this many frames, its pull dying away over them. */
+const FLICK = 11;
+const wheelAt = (pull, i) => Math.round(pull * Math.exp(-(i % FLICK) / 7));
 
 export async function take(deck) {
   const { cam } = deck;
@@ -72,7 +86,7 @@ export async function take(deck) {
   /* --- 2. the reader is pulled in ---------------------------------------------------------------------------------------------------------------------- */
   say('the reader');
   await cam.evaluate(`void (window.__deckFinger = setInterval(() => window.dispatchEvent(new Event('touchstart')), 30))`);
-  await seatAs(deck, null);
+  await seatAs(deck, 'accountant');
   await deck.check('the reader is not yet held: the post is in its thread', `${VIEW} === null && ${post}.querySelector('[data-kb-hold="held"]') !== null`);
   /* The reader starts above the post (or at the page's head, where it is already high) and scrolls down onto it. */
   const span = await cam.evaluate(`(() => { const r = ${post}.getBoundingClientRect(); return { top: r.top + document.scrollingElement.scrollTop, h: r.height, room: innerHeight, max: document.scrollingElement.scrollHeight - innerHeight }; })()`);
@@ -89,27 +103,46 @@ export async function take(deck) {
   await until('the reader is pulled into the takeover', `${VIEW} !== null && ${post}.querySelector('[data-kb-hold="lifted"]') !== null`, 5);
   say('pulled in');
   await run(0.9);
-  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I have been told I hum too.') && ${VIEW}.textContent.includes('I legally certify')`);
+  await deck.check('the view shows the post and the caster\'s sentence', `${VIEW}.textContent.includes('I see you browsin you freaky fangame fan') && ${VIEW}.textContent.includes('I legally certify')`);
   deck.still('the takeover');
 
   /* --- 3. a hard scroll breaks free --------------------------------------------------------------------------------------------------------------------- */
   say('the hard scroll');
   await point(deck, `document.querySelector('.kb-hold-scroll')`, 0.45, 31);
-  const levels = [];
-  let stilled = false, free = false;
-  for (let i = 0; i < 6 * deck.fps && !free; i++) {
-    await cam.wheel(180);
-    await frame();
-    const s = await cam.evaluate(`({ bar: ${BAR}, gone: ${VIEW} === null })`);
-    free = s.gone;
-    if (!free) levels.push(s.bar);
-    if (!stilled && s.bar >= 50) { stilled = true; deck.still('the bar half full under the wheel'); }
+  /* The bar's own reading a frame at a time: nothing here sets it, only the wheel does. */
+  const read = () => cam.evaluate(`({ bar: ${BAR}, gone: ${VIEW} === null })`);
+  const slips = [], rates = [];
+  let free = false, level = 0;
+  for (const [h, { pull, to, slip }] of HAULS.entries()) {
+    const from = level, began = deck.t;
+    let full = null;
+    for (let i = 0; i < 4 * deck.fps && !free && (slip === null || level < to); i++) {
+      await cam.wheel(-wheelAt(pull, i));
+      await frame();
+      const s = await read();
+      free = s.gone;
+      if (!free) level = s.bar;
+      if (full === null && (free || level >= 100)) full = deck.t;
+    }
+    /* The view stays a moment after the bar is full, so a haul is timed to the bar and not to the view's going. */
+    rates.push(((free ? 100 : level) - from) / ((full ?? deck.t) - began));
+    say(`haul ${h + 1}: ${from.toFixed(0)}% to ${free ? 'free' : `${level.toFixed(0)}%`} in ${(deck.t - began).toFixed(2)} s`);
+    if (slip === null) break;
+    deck.assert(`haul ${h + 1} filled the bar to ${level.toFixed(0)}% and did not free the reader`, !free && level >= to);
+    const top = level;
+    let held = true;
+    for (let i = 0; i < 4 * deck.fps && held && level > slip; i++) { await frame(); const s = await read(); held = !s.gone; level = s.bar; }
+    slips.push(top - level);
+    deck.assert(`the bar slipped back between hauls (${top.toFixed(0)}% to ${level.toFixed(0)}%), the reader still held`, held && level <= slip);
+    if (h === 1) deck.still('the bar has slipped back');
   }
-  const peak = Math.max(...levels);
-  deck.assert(`the wheel filled the bar (seen up to ${peak.toFixed(0)}%) and the reader is free`, free && stilled && peak >= 70);
+  deck.note.slips = slips.map((n) => Number(n.toFixed(1)));
+  deck.assert(`one slip lost a good part of the bar (${Math.max(...slips).toFixed(0)}%)`, Math.max(...slips) >= 30);
+  deck.assert(`the last haul was the hardest (${rates.map((n) => n.toFixed(0)).join(', ')}% a second) and the reader is free`, free && rates.every((n, i) => i === rates.length - 1 || n < rates[rates.length - 1]));
   say('free');
   await run(0.5);
   await until('the reader is back in the thread, the post no longer holding them', `${VIEW} === null && ${post}.querySelector('.kb-hold-off') !== null`, 3);
+  await deck.check('the post they were held on is in view, its words readable', `(() => { const r = ${post}.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2; })()`);
   await endTake(deck, 0.9);
   deck.still('broke free: back in the thread');
 }
