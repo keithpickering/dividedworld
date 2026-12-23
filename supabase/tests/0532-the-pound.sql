@@ -74,6 +74,37 @@ begin
   return got;
 end $$;
 
+-- ---- Two players' first give-ups of a season at once make one Pound thread ----
+do $$
+declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); m uuid := gen_random_uuid(); n uuid := gen_random_uuid(); got text;
+begin
+  perform pg_temp.committed_mask(a, m, 'Pd First Of Season');
+  perform pg_temp.committed_mask(b, n, 'Pd Also First');
+  perform tests.commit('update seasons set pound_thread = null where ends_at is null');
+  got := pg_temp.behind(a, format('select give_up(%L)', m), b, format('select give_up(%L)', n), 'a first give-up behind another');
+  perform pg_temp.expect(got is null and pg_temp.open_stays(m) = 1 and pg_temp.open_stays(n) = 1, format('two first give-ups: %s', coalesce(got, 'a stay is missing')));
+  perform pg_temp.expect((select count(distinct x.thread) from pound_stays s join acts x on x.id = s.act where s.character in (m, n)) = 1, 'two first give-ups of a season made two Pound threads');
+end $$;
+
+-- ---- A give-up waits for what holds the mask's row, and a settlement that holds its silent Turn ----
+do $$
+declare a uuid := gen_random_uuid(); adm uuid := gen_random_uuid(); m uuid := gen_random_uuid(); got text;
+begin
+  perform tests.commit(format($sql$
+    insert into auth.users (id, email) values (%1$L, 'pd-adm-' || %1$L || '@test.invalid'); insert into accounts (id) values (%1$L); insert into admins (account) values (%1$L)$sql$, adm));
+  perform pg_temp.committed_mask(a, m, 'Pd Retiring');
+  got := pg_temp.behind(adm, format('select retire_character(%L)', m), a, format('select give_up(%L)', m), 'a give-up behind a retirement');
+  perform pg_temp.expect(got = 'that character is retired; an admin can restore it', format('a give-up behind a retirement: %s', coalesce(got, 'taken')));
+  perform pg_temp.expect(pg_temp.open_stays(m) = 0, 'a retired mask was left with an open stay');
+  -- A settlement's masks_change lands the silent Turn and is not yet committed: the stay holds the class the mask ends up with.
+  a := gen_random_uuid(); m := gen_random_uuid();
+  perform pg_temp.committed_mask(a, m, 'Pd Landing');
+  perform tests.commit(format($sql$ do $f$ begin perform set_config('request.jwt.claims', %L, true); perform turn(%L, 'beta', 'silent', false, false); end $f$ $sql$, jsonb_build_object('sub', a, 'role', 'authenticated'), m));
+  got := pg_temp.behind(a, 'select masks_change(clock_timestamp())', a, format('select give_up(%L)', m), 'a give-up behind a masks_change');
+  perform pg_temp.expect(got is null and (select c.class_key from class_now(m, 'infinity') c) = 'beta', format('setup: the Turn did not land beside the give-up: %s', got));
+  perform pg_temp.expect((select s.class_key from pound_stays s where s.character = m) = 'beta', format('the stay''s class is %s, the mask''s is beta', (select s.class_key from pound_stays s where s.character = m)));
+end $$;
+
 -- ---- A reclaim and a creation at once never pass the cap; a Turn and a retirement behind a give-up or a reclaim see it ----
 do $$
 declare
@@ -424,6 +455,37 @@ begin
   perform tests.unbecome();
   got := settlement_input(ws, we);
   perform pg_temp.expect(exists (select 1 from jsonb_array_elements(got -> 'acts') e where e ->> 'id' = gu::text), 'a reacted give_up is not sent');
+end $$;
+
+-- ---- The estimate asks whether an Act's totals are withheld once for the Act, and not at all where only the caller reacted (#2457) ----
+do $$
+declare
+  a uuid := tests.account('pd-est-a'); others uuid[] := '{}'; t uuid; mine uuid; voters uuid[] := '{}'; p uuid; theirs uuid; i integer; k integer; before_calls bigint; asked bigint; got jsonb;
+begin
+  t := tests.thread('Pd estimate');
+  mine := tests.character(a, 'Pd Est Author');
+  for i in 1 .. 3 loop
+    others := others || tests.account('pd-est-' || i);
+    voters := voters || tests.character(others[i], 'Pd Est Voter ' || i);
+  end loop;
+  for k in 1 .. 2 loop
+    p := tests.post(mine, t, 'Reacted to.', now());
+    for i in 1 .. 3 loop
+      perform tests.become(others[i]);
+      perform react(p, voters[i], 'up');
+      perform tests.unbecome();
+    end loop;
+  end loop;
+  theirs := tests.post(voters[1], t, 'Only the caller reacts.', now());
+  perform tests.become(a);
+  perform react(theirs, mine, 'up');
+  perform tests.unbecome();
+  set local track_functions = 'all';
+  before_calls := coalesce((select f.calls from pg_stat_xact_user_functions f where f.funcid = 'totals_withheld(uuid, uuid)'::regprocedure), 0);
+  got := estimate_input(a, now() + interval '1 hour');
+  asked := coalesce((select f.calls from pg_stat_xact_user_functions f where f.funcid = 'totals_withheld(uuid, uuid)'::regprocedure), 0) - before_calls;
+  perform pg_temp.expect(jsonb_array_length(got -> 'reactions') = 7, format('setup: the estimate reads %s reactions of 7', jsonb_array_length(got -> 'reactions')));
+  perform pg_temp.expect(asked = 2, format('totals_withheld was asked %s times for 2 Acts with another''s reaction', asked));
 end $$;
 
 -- ---- A duel settled while its loser waits: both sides read the match in my_duels, and the loser the ban in my_bans, while the mask waits and after it is taken back ----

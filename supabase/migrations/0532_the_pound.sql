@@ -18,6 +18,7 @@
 --                               the holder is poked at a give_up and a reclaim.
 --  13. settlement_input (0524), estimate_input (0524)
 --                               neither Act is a window Act: it earns nothing by itself. A reaction left on one is read as any other is.
+--                               estimate_input also asks totals_withheld once for an Act rather than once for each of its reactions, and only for an Act with a reaction not the caller's own; it returns the same rows (#2457).
 --  14. roster_newcomers (0440)  neither Act makes a mask a newcomer, and its first public Act is looked for past them.
 --  15. instance_thread_rows (0451)
 --                               lists the Pound thread.
@@ -29,7 +30,7 @@
 -- Ways out: a waiting mask's player takes it back while a slot is free (a full roster is opened by giving up another), or an admin retires it. A season's Pound thread ends with nothing to end.
 -- Masks: give_up asks ownership before anything else, and reclaim refuses a mask that is not waiting, another player's stay, a staff character and no character in one sentence and one code, before it takes a lock. Waiting itself is
 -- public (the give_up Act), so the refusals and reads of it prove nothing private.
--- Busy instance: waiting() is two index probes (pound_stays_by_character, pound_leaves' key), inlined into each query that calls it. Every give_up and reclaim of a season waits on the season's row, each briefly.
+-- Busy instance: waiting() is called once for each candidate row (Postgres does not inline a SQL function whose body has a sub-select), two index probes each (pound_stays_by_character, pound_leaves' key), about 4 microseconds a call. Every give_up and reclaim of a season waits on the season's row, each briefly.
 -- Cost: no model call.
 
 -- Loads pg_trgm's library before suggest_characters below is made again with its threshold: an undeclared parameter is one only a superuser may set, and Supabase's postgres is not one.
@@ -77,9 +78,10 @@ begin
     raise exception 'that character is already in the Pound' using hint = 'kayfabb.refusal', errcode = '55000';
   end if;
   perform played_by(of_character, caller);
-  select n.class_key into its_class from class_now(of_character, 'infinity') n;
   -- A silent Turn is withdrawn; an announced one is public already and lands. Before the season's row and the thread's, so a settlement that holds the Turn is never waited for with them held.
   delete from pending_turns p where p."character" = of_character and p.loudness = 'silent';
+  -- Read after the delete, which waits for a settlement that is landing the Turn: the stay holds the class the mask then has.
+  select n.class_key into its_class from class_now(of_character, 'infinity') n;
   delete from gear_worn where "character" = of_character;
   delete from presence where "character" = of_character;
   select s.id into season from seasons s where s.ends_at is null order by s.starts_at desc limit 1;
@@ -2035,12 +2037,17 @@ begin
   -- the caller knows their own, and every other reaction, the author's own player's included, is
   -- counted under `keyed`'s per-mask keys, which the engine cannot tie to an author. The estimate can then
   -- say more than the settlement pays, as it says "up to"; the settled log is exact.
-  all_reactions as (
+  reached as materialized (
     select r.* from voted v cross join lateral (select r.* from reactions r where r.act = v.id and r.created_at < window_end offset 0) r
     join acts a on a.id = r.act and a.character is not null
     where r.created_at < window_end and not (r.reactor_account = account and (held_by(a.character, account, a.created_at) or held_by(a.character, account, r.created_at))) and r.act not in (select id from ended) and a.kind <> 'donation'
-      and not (r.reactor_account <> account and totals_withheld(r.act, account))
       and (not is_staff_side(a.character, a.kind, a.target_act_id) or a.id in (select id from unscored))
+  ),
+  -- Asked once per Act (0532, #2457), and only of an Act with a reaction that is not the caller's own. Both are materialized: a filter pushed below the distinct would ask once per reaction again.
+  others_reached as materialized (select distinct r.act from reached r where r.reactor_account <> account),
+  withheld as materialized (select o.act from others_reached o where totals_withheld(o.act, account)),
+  all_reactions as (
+    select r.* from reached r where not (r.reactor_account <> account and r.act in (select w.act from withheld w))
   ),
   -- Each reaction's voter and mask as the engine reads them: the caller's own, as the caller's;
   -- any other's, under keys made up for this request. The caller's own is one they left while they held the mask, by the stretches the engine is sent (0524).
