@@ -179,6 +179,16 @@
 }
 
 /*
+ * The glass is dark over either theme, so the browser's own bar is its dark one whatever the system's scheme is. In forced colors the dock
+ * asks for nothing: it opts out of the browser's adjustment there (below), so a scheme set here would reach the reader's own palette.
+ */
+@media (forced-colors: none) {
+  .kb-graffiti-dock.kb-graffiti-dock {
+    color-scheme: dark;
+  }
+}
+
+/*
  * What is in the dock, phone first: the meter at the left with the fold button at its right (the header, which stays when the tools are folded away), the tools
  * (`hidden` when folded, so out of the tab order and the accessibility tree, and still mounted, so the choices stay), then everything else a row across. Cancel and
  * Tag it and the reason are never folded.

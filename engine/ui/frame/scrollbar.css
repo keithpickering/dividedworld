@@ -7,7 +7,8 @@
  * Glass that stands in the frame and scrolls itself keeps the browser's own too: the phone hand's sheet (a `.kb-glass`) and a card's
  * dock of tools (`data-kb-dock`, which a card sets on its dock). Each rule leaves those boxes out, and only those: a board box inside
  * one (a code block in a hidden post's words) keeps the board's bar. The exception is in a `:where()`, so it adds no weight and a
- * box's own rule for its bar (the hand's row of cards, which shows none) wins as before.
+ * box's own rule for its bar (the hand's row of cards, which shows none) wins as before. Both boxes ask for the browser's dark bar
+ * where their look is written (`color-scheme: dark`), since the glass is dark over either theme.
  *
  * Chromium and Safari draw this with ::-webkit-scrollbar, and Chromium ignores those rules on any element that has a
  * `scrollbar-color` or `scrollbar-width` set. So neither is set here outside the @supports branch below, which only a browser
