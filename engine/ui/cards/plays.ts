@@ -161,6 +161,8 @@ export function playOf(act: Act): CardPlay | null {
  * marks are drawn as a post's are.
  */
 export const homeOf = (play: Pick<CardPlay, 'post' | 'on'>): Id => play.on ?? play.post;
+/** STUB (loser-leaves-town pack, Task 10). */
+export const homesOf = (_play: Pick<CardPlay, 'card' | 'reach' | 'on' | 'post' | 'caster'>, _duels: ReadonlySet<string>): readonly Id[] => [];
 
 /** Whether a play is up on its post's own reach: not a reach beyond the post, caught, ended, cut, untaken or face down. What `PostEffects` draws, and what `useRowFilling` lays a layer for. */
 export const actsOnPost = (p: CardPlay): boolean => !p.caught && !p.reversed && !p.opened && !p.cut && !p.gone && !p.untaken && !p.faceDown && !p.reach;
