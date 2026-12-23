@@ -2703,6 +2703,11 @@ describe('the article before a card\'s name', () => {
       expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck').startsWith(`${head} on `)).toBe(true);
     });
   }
+  test('a card that sprang on a post this page cannot read sprang on "a post"', () => {
+    const spring = act('sp', 'spring', 's', { targetActId: 'unread', payload: { card: 'autocorrect', trigger: 'reply', outcome: { do: 'strike', card: 'whoops' } } });
+    const struck = act('k4', 'card', 's', { targetActId: 'post3', payload: { card: 'whoops', spring: 'sp' } });
+    expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck')).toBe('An Autocorrect on a post laid Whoops! on your post #3.');
+  });
   test('a link to a card play suits its name, on a post and beyond one, and is "your" for the reader\'s own', () => {
     const read = data({ mine, acts: new Map(posts.map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) });
     const linked = (character: string, card: string, payload: object = {}) => {

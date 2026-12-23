@@ -187,7 +187,7 @@ const andList = (names: readonly string[]) => (names.length > 1 ? `${names.slice
 
 /** A card's name after its article ("an Autocorrect"), or "a card" for a key the instance cannot name. */
 const aCard = (instance: Instance, key: unknown): string => {
-  const name = typeof key === 'string' ? cardNameOf(instance, key) : undefined;
+  const name = cardNameOf(instance, String(key));
   return name === undefined ? 'a card' : withArticle(name);
 };
 
