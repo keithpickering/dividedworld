@@ -1821,6 +1821,16 @@ describe('the discipline cards\' lines', () => {
   });
 });
 
+describe('two pages of duels', () => {
+  const d = (settlement: number) => ({ settlement, startsAt: '2026-10-29T08:00:00.000Z', endsAt: '2026-10-30T08:00:00.000Z', play: 'k', card: 'face-off', character: 'p', against: 'q', againstName: 'Q', own: 0, theirs: 0, ban: null, until: null, againstUntil: null });
+  test('merged keep both, newer first', () => {
+    expect(mergeLogs({ ...empty, duels: [d(2)] }, { ...empty, duels: [d(1)] }).duels?.map((x) => x.settlement)).toEqual([2, 1]);
+    expect(mergeLogs({ ...empty }, { ...empty, duels: [d(1)] }).duels?.map((x) => x.settlement)).toEqual([1]);
+    expect(mergeLogs({ ...empty, duels: [d(2)] }, { ...empty }).duels?.map((x) => x.settlement)).toEqual([2]);
+    expect(mergeLogs({ ...empty }, { ...empty }).duels).toBeUndefined();
+  });
+});
+
 describe('a pack in the log', () => {
   const at = '2026-11-02T10:00:00.000Z';
   const opened = '2026-11-03T12:00:00.000Z';

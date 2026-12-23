@@ -2446,6 +2446,7 @@ describe('the log', () => {
       if (name === 'my_infractions') return rows([{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, rule_number: 2, rule: 'Rule 2: No double posting', mod_name: 'The Clerk', post: A, post_seq: 41, thread: T, expires_at: '2026-11-12T20:30:00+00:00', relief: 0, emptied_at: null, card_relief: 1, fall_play: C }]);
       if (name === 'my_falls_taken') return rows([FALL_ROW]);
       if (name === 'my_bans') return rows([{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T, ruling: 'reduced', own_until: '2026-10-31T20:31:00+00:00', lifted_at: '2026-10-30T09:00:00+00:00', lifted_card: 'ultra-happy-heart' }]);
+      if (name === 'my_duels') return rows([{ settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', play: C, card: 'face-off', character: B, against: A, against_name: 'Birch', amount: 100, against_amount: 250, ban: null, ban_until: null, against_ban_until: null }]);
       if (name === 'my_group_moves') return rows([{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, board_name: 'General', expires_at: '2026-11-05T20:32:00+00:00', landed_until: '2026-11-04T20:32:00+00:00', check_at: null, demand: 'apologyAccepted', office: 'boss', ended_why: 'met', ended_by: 'demand', ended_at: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruled_at: '2026-10-29T22:00:00+00:00', ruled_until: '2026-11-05T20:32:00+00:00', ruled_office: 'boss' }]);
       if (name === 'my_cosmetic_log') return rows([{ kind: 'lost', id: 'l1', at: '2026-10-29T19:30:00+00:00', character: B, outcome: null, item: null, text: null, copies: null, trophy: 'belt', name: 'The Belt', by: 'boss', by_name: 'Sighbot', season: null, place: null, line: null, to_name: 'Sock Puppet' }]);
       if (name === 'my_reports') return rows([{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, post_seq: 41, thread: T, verdict: 'dismissed', verdict_at: '2026-10-29T17:00:03+00:00', mod_name: 'The Clerk', refund: null, verdict_act: 'v1', visit_opened: false },
@@ -2496,6 +2497,7 @@ describe('the log', () => {
       infractions: [{ infraction: 'i1', character: B, at: '2026-10-29T20:30:00+00:00', band: 'minor', points: 2, ruleNumber: 2, rule: 'Rule 2: No double posting', mod: 'The Clerk', post: A, postSeq: 41, thread: T, expiresAt: '2026-11-12T20:30:00+00:00', relief: 0, emptiedAt: null, cardRelief: 1, fallPlay: C }],
       bans: [{ ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2: No double posting', thread: T, ruling: 'reduced', ownUntil: '2026-10-31T20:31:00+00:00', liftedAt: '2026-10-30T09:00:00+00:00', liftedCard: 'ultra-happy-heart' }],
       falls: [FALL],
+      duels: [{ settlement: 9, startsAt: '2026-10-29T08:17:00+00:00', endsAt: '2026-10-30T08:17:00+00:00', play: C, card: 'face-off', character: B, against: A, againstName: 'Birch', own: 100, theirs: 250, ban: null, until: null, againstUntil: null }],
       groupMoves: [{ move: 'g1', character: B, at: '2026-10-29T20:32:00+00:00', thread: T, seq: 7, group: 'trialMembers', board: A, boardName: 'General', expiresAt: '2026-11-05T20:32:00+00:00', landedUntil: '2026-11-04T20:32:00+00:00', checkAt: null, demand: 'apologyAccepted', office: 'boss', endedWhy: 'met', endedBy: 'demand', endedAt: '2026-10-30T10:00:00+00:00', ruling: 'reduced', ruledAt: '2026-10-29T22:00:00+00:00', ruledUntil: '2026-11-05T20:32:00+00:00', ruledOffice: 'boss' }],
       reports: [{ report: 'r1', character: B, at: '2026-10-29T17:00:00+00:00', post: A, postSeq: 41, thread: T, verdict: 'dismissed', verdictAt: '2026-10-29T17:00:03+00:00', mod: 'The Clerk', refund: null, visitOpened: false, answer: 'v1' },
         ...(['veiled', 'visited', null] as const).map((refund, i) => ({ report: `r${i + 2}`, character: B, at: '2026-10-29T16:00:00+00:00', post: A, postSeq: 41, thread: T, verdict: 'visit' as const, verdictAt: '2026-10-29T16:00:03+00:00', mod: 'The Clerk', refund, visitOpened: i === 0 ? true : null, answer: i === 0 ? 'v2' : null }))],
@@ -2516,6 +2518,10 @@ describe('the log', () => {
       expect(req?.url.searchParams.get('order')).toBe(`${column}.desc`);
       expect(req?.url.searchParams.get('limit')).toBe('200');
     }
+    const [duels] = h.to('my_duels');
+    expect([duels?.url.searchParams.get('order'), duels?.url.searchParams.get('limit'), duels?.url.searchParams.get('select')]).toEqual(['ends_at.desc,settlement.asc,character.asc,play.asc', '200', 'settlement,starts_at,ends_at,play,card,character,against,against_name,amount,against_amount,ban,ban_until,against_ban_until']);
+    const [bans] = h.to('my_bans');
+    expect(bans?.url.searchParams.get('select')).toBe('ban,character,at,days,until,infraction,rule,thread,ruling,own_until,lifted_at,lifted_card,play,card,against,against_name,own_amount,against_amount');
     const [plays, saves] = h.to('my_posts_played_on');
     expect(plays?.url.searchParams.get('order')).toBe('at.desc');
     expect(saves?.url.searchParams.get('order')).toBe('saved_at.desc');
@@ -2557,6 +2563,7 @@ describe('the log', () => {
     for (const name of ['my_draws', 'my_walls_drawn_on']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
     expect(h.to('my_caught')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
     expect(h.to('my_cards_ended')[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
+    expect(h.to('my_duels')[0]?.url.searchParams.get('ends_at')).toBe(`lte.${before}`);
     for (const name of ['my_infractions', 'my_bans', 'my_falls_taken', 'my_group_moves', 'my_reports', 'my_appeals', 'my_cosmetic_log']) expect(h.to(name)[0]?.url.searchParams.get('at')).toBe(`lte.${before}`);
   });
 
@@ -3946,6 +3953,24 @@ describe('a screen in one call', () => {
     const LEDGER_ROW = { settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', character: B, reason: 'heel.drewHeat', amount: 20, shares_kept: true, params: { n: 2 } };
     const doc = (sources: unknown, rest: Record<string, unknown> = {}) => ({
       sources, shares: [], acts: [], states: [], people: [], threads: [], boards: [], standings: [], turns: [], season: null, ...rest,
+    });
+
+    it('reads a play\'s ban with its duel and no infraction, a bar ban with no duel key, and the duels source; an older payload without either still reads', async () => {
+      const bar = { ban: 'b1', character: B, at: '2026-10-29T20:31:00+00:00', days: 1, until: '2026-10-30T20:31:00+00:00', infraction: 'i1', rule: 'Rule 2', thread: T, ruling: null, own_until: '2026-10-30T20:31:00+00:00' };
+      const played = { ...bar, ban: 'b2', infraction: null, rule: null, play: C, card: 'face-off', against: A, against_name: 'Birch', own_amount: -40, against_amount: 250 };
+      const duel = { settlement: 9, starts_at: '2026-10-29T08:17:00+00:00', ends_at: '2026-10-30T08:17:00+00:00', play: C, card: 'face-off', character: B, against: A, against_name: 'Birch', amount: -40, against_amount: 250, ban: 'b2', ban_until: '2026-11-02T08:17:00+00:00', against_ban_until: null };
+      const won = { ...duel, settlement: 8, amount: 250, against_amount: -40, ban: null, ban_until: null, against_ban_until: '2026-11-02T08:17:00+00:00' };
+      const page = await once('log_page', doc(SRC({ bans: [{ ...bar, play: null, card: null, against: null, against_name: null, own_amount: null, against_amount: null }, played], duels: [duel, won] }))).api.logPage(null);
+      expect(page.log.bans[0]).toMatchObject({ infraction: 'i1', rule: 'Rule 2' });
+      expect(page.log.bans[0]).not.toHaveProperty('duel');
+      expect(page.log.bans[1]).toMatchObject({ infraction: null, rule: null, duel: { play: C, card: 'face-off', against: A, againstName: 'Birch', own: -40, theirs: 250 } });
+      expect(page.log.duels).toEqual([
+        { settlement: 9, startsAt: duel.starts_at, endsAt: duel.ends_at, play: C, card: 'face-off', character: B, against: A, againstName: 'Birch', own: -40, theirs: 250, ban: 'b2', until: duel.ban_until, againstUntil: null },
+        { settlement: 8, startsAt: duel.starts_at, endsAt: duel.ends_at, play: C, card: 'face-off', character: B, against: A, againstName: 'Birch', own: 250, theirs: -40, ban: null, until: null, againstUntil: won.against_ban_until },
+      ]);
+      const older = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW], bans: [bar] }))).api.logPage(null);
+      expect(older.log.duels).toBeUndefined();
+      expect(older.log.bans[0]).not.toHaveProperty('duel');
     });
 
     it('maps log_page\'s ballots and pollCloses (options, changed, place, a withdrawal\'s empty picks), and an older payload without them reads as none', async () => {
