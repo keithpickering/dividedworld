@@ -5,8 +5,9 @@ import { armCard } from './focus.ts';
 
 /**
  * The Windows 95 scrollbar (the window-titlebar design, section 7): on a board page the document's scrollbar is 16px wide, drawn with
- * ::-webkit-scrollbar (engine/ui/frame/scrollbar.css); a glass page, and glass that scrolls itself on a board page, keep the browser's own. The browser's default width is read from a
- * bare page with no stylesheet, in the same browser run, so the test holds on any platform.
+ * ::-webkit-scrollbar (engine/ui/frame/scrollbar.css); a glass page, and glass that scrolls itself on a board page, keep the browser's
+ * own. The browser's default width is read from a bare page with no stylesheet, in the same browser run, so no width is assumed. The
+ * tests of a box's bar need a browser whose own bar takes room and is not 16px wide, as Chromium's is on Linux, and say so where it is not.
  */
 /* Playwright's headless Chromium starts with --hide-scrollbars, which hides the styled bar too; this spec keeps the bars. The other flags are the config's. */
 test.use({
@@ -108,7 +109,8 @@ async function boardBox(page: Page, within: 'page' | 'glass'): Promise<Locator> 
   return page.locator(`#kb-board-box-${within}`);
 }
 
-test.describe('on a phone', () => {
+/* The Phone board in a narrow desktop window, whose bars take room; an emulated phone's are laid over the box and measure nothing. */
+test.describe('on the Phone board', () => {
   test.use({ viewport: { width: 390, height: 420 }, reducedMotion: 'reduce' });
 
   test("the hand's sheet scrolls with the browser's own bar, its row of cards shows none, and a board box keeps the board's", async ({ page }, testInfo) => {
