@@ -697,9 +697,11 @@ export interface InstanceUi {
   };
   /**
    * The sounds the board itself makes (docs/plans/2026-12-16-board-click-design.md): `navigate` is a key of `sounds.slots` the board plays when it starts toward a page
-   * (engine/ui/frame/NavClick.tsx). An instance that names none has a silent board.
+   * (engine/ui/frame/NavClick.tsx), and a board button that loads plays it too (engine/ui/button/BoardButton.tsx). `land` is a post's stamp (engine/ui/thread/use-stamp.ts):
+   * `key` the full sound, `still` the render for a post shown at once, and `leadMs` how far into the full sound the stamp falls, which is when the post is shown.
+   * An instance that names none of these has a silent board.
    */
-  readonly boardSounds?: { readonly navigate?: string };
+  readonly boardSounds?: { readonly navigate?: string; readonly land?: { readonly key: string; readonly still: string; readonly leadMs: number } };
   /**
    * The sounds a play's landing makes (engine/ui/cards/Landing.tsx; docs/plans/2026-12-16-play-landing-design.md): `throws` is played as the card flies, `hits` as it lands,
    * each keyed by the card's flavor, or `back` for a card thrown face down, to a key of `sounds.slots`. A sound it names nothing for is silent; an instance with none has silent landings.

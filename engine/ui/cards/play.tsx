@@ -154,7 +154,9 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
   accountNow.current = account;
   /* Each is kept with the account it was made for, and reads as nothing under another: in the commit the account changes, not after it (the clearing effect below runs after that commit, and a render between would show the other account's card; play.test.tsx pins it). */
   const [armedHeld, setArmedHeld] = useState<{ readonly card: string; readonly for: Id | null; readonly faceDown: boolean } | null>(null);
-  const [formHeld, setFormHeld] = useState<{ readonly card: string; readonly target: PlayTarget; readonly for: Id | null; readonly read: readonly Act[] } | null>(null);
+  const [formHeld, setFormHeld] = useState<{ readonly card: string; readonly target: PlayTarget; readonly for: Id | null; readonly read: readonly Act[]; readonly opening: number } | null>(null);
+  /* A form opened once the last was closed is a form of its own, though that one is still leaving the page: it is spent (PlayForm.tsx holds it as it was at the press) and is never taken up again. One asked for over a form that is open stays that form. */
+  const openings = useRef(0);
   const [saidHeld, setSaidHeld] = useState<{ readonly words: string; readonly for: Id | null }>({ words: '', for: null });
   const [handOpen, setHandOpenState] = useState(false);
   const { api } = useKayfa();
@@ -249,7 +251,9 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     const owner = accountNow.current;
     void readOpen({ card, target }).then((acts) => {
       if (acts === null || accountNow.current !== owner) return;
-      setFormHeld({ card, target, for: owner, read: acts });
+      openings.current += 1;
+      const opening = openings.current;
+      setFormHeld((was) => ({ card, target, for: owner, read: acts, opening: was?.opening ?? opening }));
     });
   }, [setHandOpen, readOpen, readBusy, reading]);
   const readyForm = useCallback((card: string, target: PlayTarget) => readEarly({ card, target }), [readEarly]);
@@ -416,6 +420,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       )}
       {form && (
         <PlayForm
+          key={form.opening}
           card={form.card}
           target={form.target}
           seen={form.read}

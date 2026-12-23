@@ -273,14 +273,15 @@ describe('the moment picker of a rewind card', () => {
     expect(spy.mock.calls[0]![3]).toStrictEqual({ to: edit.id });
   });
 
-  test('names the moments with their exact dates in the reader\'s zone', async () => {
+  test('names the moments with their exact dates in the reader\'s zone, each date and its time held together so no line breaks inside them (#2529)', async () => {
+    const held = (at: string) => dayAndTime(at).replace(/\s/gu, '\u00a0');
     const w = await fresh(true);
     const dialog = await form(w);
     const [post, edit] = await w.fake.history(w.opener);
     const [early] = await w.fake.rewindPoints(w.opener);
     const grace = spanMs((await w.fake.settings()).editGrace);
     const labels = (await within(dialog).findAllByRole('radio')).map(labelOf);
-    expect(labels).toEqual([`When Early landed, ${dayAndTime(early!.at)}`, `As first posted, ${dayAndTime(new Date(Date.parse(post!.createdAt) + grace).toISOString())}`, `Edit of ${dayAndTime(edit!.createdAt)}`]);
+    expect(labels).toEqual([`When Early landed, ${held(early!.at)}`, `As first posted, ${held(new Date(Date.parse(post!.createdAt) + grace).toISOString())}`, `Edit of ${held(edit!.createdAt)}`]);
   });
 });
 
@@ -299,7 +300,7 @@ describe('RewindPoints on its own', () => {
       const [shown, setShown] = useState<Act>(post);
       return (
         <>
-          <RewindPoints post={shown} plays={store} config={config} onChange={setConfig} />
+          <RewindPoints post={shown} plays={store} held={{ current: false }} config={config} onChange={setConfig} />
           <output data-config>{JSON.stringify(config ?? null)}</output>
           <button type="button" onClick={() => setShown({ ...shown, editedAt: '2026-01-01T00:00:00.000Z' })}>bump</button>
           <button type="button" onClick={() => setShown({ ...shown, id: 'another-post' })}>other</button>

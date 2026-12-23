@@ -3586,6 +3586,22 @@ describe('a screen in one call', () => {
     expect(got).toEqual({ [A]: { title: 'Best bread', left: C }, [T]: { title: 'Waiting', left: null } });
   });
 
+  it('move_slots: sends the Act of a landed move and the slot of a waiting one, and maps each by key; a bad id is not sent', async () => {
+    const h = once('move_slots', [{ key: A, card: 'whoops', pack: null, was: 100, price: 50 }, { key: T, card: null, pack: 'booster', was: null, price: null }]);
+    const got = await h.api.moveSlots([{ act: A, slot: 'nope' }, { act: null, slot: T }, { act: 'nope', slot: T }, { act: null, slot: 'nope' }]);
+    expect(only(h, 'move_slots')).toStrictEqual({ items: [{ act: A }, { slot: T }] });
+    expect(got).toEqual({ [A]: { card: 'whoops', pack: null, was: 100, price: 50 }, [T]: { card: null, pack: 'booster', was: null, price: null } });
+  });
+
+  it('move_slots: at most 50 go, and no call is made when nothing is left', async () => {
+    const h = once('move_slots', []);
+    await h.api.moveSlots(Array.from({ length: 51 }, () => ({ act: A, slot: T })));
+    expect((only(h, 'move_slots') as { items: unknown[] }).items).toHaveLength(50);
+    const none = once('move_slots', []);
+    expect(await none.api.moveSlots([{ act: null, slot: 'nope' }])).toEqual({});
+    expect(none.rest()).toHaveLength(0);
+  });
+
   it('search_posts and search_threads: send the filters by their column names and the cursor as given, and map the page to camelCase', async () => {
     const hit = { act: A, thread: T, title: 'Mario Kart', board: C, board_slug: 'general', board_name: 'General', seq: 3, page: 2, character: B, name: 'Bea', created_at: '2026-10-01T10:00:00+00:00', snippet: 'a <<banana>> day', cards: ['splat', 7] };
     const query = { q: 'banana', author: B, board: C, fromAt: '2026-10-01T00:00:00Z', toAt: '2026-10-02T00:00:00Z', titlesOnly: true, sort: 'newest', perPage: 10 } as const;
