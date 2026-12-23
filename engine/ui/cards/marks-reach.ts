@@ -42,8 +42,9 @@ function watch(el: Element): void {
 
 function unwatch(el: Element): void {
   if (!watched.delete(el)) return;
-  watcher?.unobserve(el);
-  if (watched.size === 0) { watcher?.disconnect(); watcher = null; }
+  /* An element is watched only by a watcher there is. */
+  watcher!.unobserve(el);
+  if (watched.size === 0) { watcher!.disconnect(); watcher = null; }
 }
 
 function told(targets: readonly Element[]): void {

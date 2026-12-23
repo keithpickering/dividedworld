@@ -197,7 +197,7 @@ function Sign({ handedOut, count, play, stage, boos, still, ended }: { handedOut
       got = true;
       const step = 1000 / (spec.fps ?? 24);
       let start = -1, at = -1, landed = false;
-      setKick({ url: answer, frames: spec.frames, frame: 0, reach: drawn.current ? getComputedStyle(drawn.current).getPropertyValue('--dw-kick-reach') : '' });
+      setKick({ url: answer, frames: spec.frames, frame: 0, reach: getComputedStyle(drawn.current!).getPropertyValue('--dw-kick-reach') });
       const tick = (now: number): void => {
         if (start < 0) start = now;
         const f = Math.floor((now - start) / step);

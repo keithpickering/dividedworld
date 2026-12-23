@@ -1152,6 +1152,14 @@ describe('a spent kind', () => {
     expect(problems()).toEqual([]);
   });
 
+  test('a gimmick of two plays in then, one over by its time and one an admin ended: the way out says the time that is known (#2549)', async () => {
+    width(false);
+    const { at } = strip([{ id: 'a', ends: 'past' }, { id: 'b', reversed: true }], { instance: gimmicked, then: new Set(['a', 'b']) });
+    await openMark();
+    expect(heading()).toBe('Ended');
+    expect(endsLine()).toBe(`Ended ${dayAndTime(at.past)}`);
+  });
+
   test('a gimmick of two plays, one in then and ended earlier and one outside it ended later: it ended, when the later did (#2549)', async () => {
     width(false);
     const { at } = strip([{ id: 'a', ends: 'older' }, { id: 'b', ends: 'past' }], { instance: gimmicked, then: new Set(['a']) });
