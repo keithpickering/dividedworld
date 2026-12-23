@@ -21,12 +21,21 @@ const POST = posts[0];
 
 /* --- the wall --------------------------------------------------------------------------------------------------------------------------------------------- */
 
-/** A call to the fake as `seat`'s player, the page's own player signed back in at once. The script sees `d`, `fake` and `s` (the seat). */
-const asSeat = (deck, seat, script) => deck.cam.evaluate(`(async () => {
-  const d = window.__kbDeck, fake = d.fake, s = d.seatOf(${JSON.stringify(seat)});
-  fake.signInAs(s.account);
-  try { ${script} } finally { d.signBack(); }
-})()`);
+/**
+ * Another player draws on the wall. The fake reads who is signed in as the call is made, so the page's own player is signed back in before it is
+ * answered: were they not, the drawing would arrive on a page that is the other player's, which draws the post afresh and loses the reader's scrub.
+ */
+const drawsAs = async (deck, seat, play, draw) => {
+  const done = await deck.cam.evaluate(`(async () => {
+    const d = window.__kbDeck, s = d.seatOf(${JSON.stringify(seat)});
+    d.fake.signInAs(s.account);
+    const drawn = d.fake.draw(${JSON.stringify(play)}, s.character, ${JSON.stringify(draw)});
+    d.signBack();
+    const { ok, error } = await drawn;
+    return { ok, error };
+  })()`);
+  if (!done.ok) throw new Error(`${seat}'s drawing was refused: ${done.error}`);
+};
 
 /** A curve through hand-written points, so a line of a few of them is as loose as a wrist and not a row of corners. @param {number[][]} pts @returns {number[][]} */
 function loose(pts) {
@@ -131,10 +140,7 @@ export async function take(deck) {
     let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   const ALL = `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) n++; return n; })()`;
   for (let i = 0; i < 4 * deck.fps && !(await cam.evaluate(IDLE)); i++) await deck.frame();
-  if (real) await asSeat(deck, wall[0].seat, `
-    const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(wall[0].draw)});
-    if (!done.ok) throw new Error('the first tag was refused: ' + done.error);
-    return true;`);
+  if (real) await drawsAs(deck, wall[0].seat, deck.note.play, wall[0].draw);
   await deck.run(0.15);
   const one = await cam.evaluate(ALL);
   await deck.check(`the landing is over and the post is a wall with the first tag on it (${one} painted px)`, `${IDLE} && ${one} > 2000`);
@@ -143,10 +149,7 @@ export async function take(deck) {
   /* --- two more hands add to it, in a burst ---------------------------------------------------------------------------------------------------------------------------- */
   let painted = one;
   for (const { seat, draw } of wall.slice(1)) {
-    await asSeat(deck, seat, `
-      const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(draw)});
-      if (!done.ok) throw new Error('a tag was refused: ' + done.error);
-      return true;`);
+    await drawsAs(deck, seat, deck.note.play, draw);
     await deck.run(0.22);
     const now = await cam.evaluate(ALL);
     deck.assert(`${seat}'s tag is on the wall too (${painted} then ${now} painted px)`, now > painted + 500);
@@ -166,6 +169,11 @@ export async function take(deck) {
   const xs = SCRAWL.map(([x]) => area.x + area.w / 2 + x * box.px.em), ys = SCRAWL.map(([, y]) => area.y + area.h / 2 + y * box.px.em), pad = 1.6 * box.px.em;
   const patch = { x: Math.min(...xs) - pad, y: Math.max(area.y, Math.min(...ys) - pad), w: Math.max(...xs) - Math.min(...xs) + 2 * pad, h: Math.max(...ys) + pad - Math.max(area.y, Math.min(...ys) - pad) };
   const inPatch = INK(patch.x, patch.y, patch.x + patch.w, patch.y + patch.h);
+  /* The scrawl's own red in the patch. */
+  const RED = `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'), r = c.getBoundingClientRect(), k = c.width / r.width;
+    const d = c.getContext('2d').getImageData(Math.max(0, Math.round((${patch.x} - r.left) * k)), Math.round((${patch.y} - r.top) * k), Math.round(${patch.w} * k), Math.round(${patch.h} * k)).data;
+    let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 170 && d[i + 1] < 80 && d[i + 2] < 90) n++; return n; })()`;
+  const redBefore = await cam.evaluate(RED);
   const paintedBefore = await cam.evaluate(inPatch);
   deck.assert(`the patch is painted before the scrub (${paintedBefore} px)`, paintedBefore > 500);
   /* The press is on paint: where the scrawl turns back at its right end. */
@@ -176,7 +184,7 @@ export async function take(deck) {
   /* Calm, then hard, then the scrawl's two ends, which a hand rubbing across leaves: the foam over the words has popped by the time they are done. */
   const tip = (x, y) => ({ x: area.x + area.w / 2 + x * box.px.em, y: area.y + area.h / 2 + y * box.px.em });
   /** @type {[number, number, number, { x: number, y: number }?][]} */
-  const legs = [[0.9, 0.35, 11], [2.4, 0.85, 12], [0.6, 0.4, 13, tip(-30.4, -8.9)], [0.7, 0.4, 14, tip(-13.0, -8.0)]];
+  const legs = [[0.9, 0.35, 11], [2.4, 0.85, 12], [0.6, 0.4, 13, tip(-30.2, -9.2)], [0.7, 0.4, 14, tip(-13.0, -8.0)]];
   let sweep = 0;
   for (const [seconds, energy, seed, end] of legs) {
     const hand = buzz({ box: patch, seed, from: at, energy });
@@ -185,7 +193,13 @@ export async function take(deck) {
       /* The hand is shown the patch a row at a time, down and back up, so no part of it is left. */
       sweep += 1 / deck.fps;
       const u = (sweep * 0.75) % 2, row = u < 1 ? u : 2 - u;
-      hand.seek(end ? { x: end.x + 26 * Math.sin(sweep * 16), y: end.y + 12 * Math.cos(sweep * 11) } : { x: patch.x + patch.w * (0.5 + 0.46 * Math.sin(sweep * 9)), y: patch.y + patch.h * (0.08 + 0.84 * row) });
+      if (end) {
+        const goal = { x: end.x + 22 * Math.sin(sweep * 17), y: end.y + 13 * Math.cos(sweep * 12) };
+        at = { x: at.x + (goal.x - at.x) * 0.22, y: Math.max(area.y + 6, at.y + (goal.y - at.y) * 0.22) };
+        await cam.move(at.x, at.y);
+        return;
+      }
+      hand.seek({ x: patch.x + patch.w * (0.5 + 0.46 * Math.sin(sweep * 9)), y: patch.y + patch.h * (0.08 + 0.84 * row) });
       const p = hand.step(1 / deck.fps);
       at = { x: Math.max(patch.x - 20, Math.min(patch.x + patch.w + 20, p.x)), y: Math.max(area.y + 6, Math.min(area.y + area.h - 6, p.y)) };
       await cam.move(at.x, at.y);
@@ -199,7 +213,7 @@ export async function take(deck) {
   const words = await cam.evaluate(`(() => { const walk = document.createTreeWalker(${post}.querySelector('[data-kb-content-area]'), NodeFilter.SHOW_TEXT); let text = walk.nextNode(); while (text && !text.textContent.includes('I forgot what it was')) text = walk.nextNode(); const range = document.createRange(); range.selectNode(text); const r = range.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
   deck.note.words = words;
   const onWords = `(() => { const c = ${post}.querySelector('.kb-graffiti-ink'), k = c.width / c.getBoundingClientRect().width; return ${INK(words.x, words.y, words.x + words.w, words.y + words.h)} / (${words.w} * ${words.h} * k * k); })()`;
-  await deck.run(1.4);
+  await deck.run(1.6);
   const paintedAfter = await cam.evaluate(inPatch), bare = await cam.evaluate(onWords);
   deck.assert(`the patch is clear (${paintedAfter} of ${paintedBefore} px left)`, paintedAfter < paintedBefore * 0.02);
   deck.assert(`the words are clear before the new drawing (${(bare * 100).toFixed(1)}% under paint)`, bare < 0.01);
@@ -209,11 +223,10 @@ export async function take(deck) {
   deck.still('the words scrubbed clear');
 
   /* --- and straight away another player draws over them ------------------------------------------------------------------------------------------------------ */
-  await asSeat(deck, over.seat, `
-    const done = await fake.draw(${JSON.stringify(deck.note.play)}, s.character, ${JSON.stringify(over.draw)});
-    if (!done.ok) throw new Error('the new drawing was refused: ' + done.error);
-    return true;`);
+  await drawsAs(deck, over.seat, deck.note.play, over.draw);
   await deck.run(0.8);
+  const red = await cam.evaluate(RED);
+  deck.assert(`the scrawl the reader scrubbed off stays gone under the new drawing (${red} of ${redBefore} red px)`, redBefore > 5000 && red < redBefore * 0.03);
   const under = await cam.evaluate(onWords), full = await cam.evaluate(ALL);
   deck.assert(`the words are covered by the new drawing (${(under * 100).toFixed(0)}% under paint)`, under > 0.8);
   deck.assert(`the wall is as busy as it began (${painted} then ${full} painted px)`, full > painted * 0.95);
