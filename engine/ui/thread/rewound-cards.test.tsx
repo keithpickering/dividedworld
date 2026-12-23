@@ -64,9 +64,16 @@ const Cover = ({ cover, plays, moment, release, released }: CoverProps) => {
 };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const ui = (key: string, Effect: CardUi['Effect'], extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, Effect, ...extra });
+/* A wall that says it is near, as a wall on screen does: the live list is read for it from then on. */
+let nears = true;
+function NearWall(p: EffectProps) {
+  const near = nears ? p.surface?.near : undefined;
+  useEffect(() => near?.(), [near]);
+  return <div {...mark('wall', p)}>{p.children}</div>;
+}
 const cards: CardUi[] = [
   ui('bend', Wrap('bend'), { foldsRow: true }), ui('shade', Wrap('shade'), { coversRow: true, Cover }), ui('paint', Wrap('paint'), { fillsRow: true }),
-  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('type', Wrap('type'), { redraws: true }), ui('tale', Tale), ...['inner', 'outer'].map((key) => ui(key, Wrap(key), { cue: { words: `Clear the ${key}!`, gesture: 'tap' } })), ui('clock', Wrap('clock')), ui('wall', Wrap('wall')), ui('appeal', (p: EffectProps) => { handed.add(p.drives); return <div {...mark('appeal', p)}>{p.children}</div>; }),
+  ui('hold', Wrap('hold'), { takeover: true }), ui('pen', Pen), ui('chips', Chips, { drawsReactions: true }), ui('mask', Mask), ui('type', Wrap('type'), { redraws: true }), ui('tale', Tale), ...['inner', 'outer'].map((key) => ui(key, Wrap(key), { cue: { words: `Clear the ${key}!`, gesture: 'tap' } })), ui('clock', Wrap('clock')), ui('wall', NearWall), ui('appeal', (p: EffectProps) => { handed.add(p.drives); return <div {...mark('appeal', p)}>{p.children}</div>; }),
   /* A week on the thread, drawn by the chips' own effect on each post in it. */
   { key: 'week', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'week.', drawnBy: 'chips' },
 ];
@@ -477,6 +484,32 @@ describe('a wall and a drive worn off since the point', () => {
     expect(first).not.toBe(later);
     expect(surfaces).not.toHaveBeenCalled();
     expect(gifts).not.toHaveBeenCalled();
+  });
+});
+
+describe('a wall\'s rows in the Lens, on a wall played while the page is open', () => {
+  const rows = () => screen.getByRole('dialog', { name: 'Cards on this post' }).querySelectorAll('.kb-lens-draw');
+  afterEach(() => { nears = true; });
+  const opened = async () => {
+    const w = await world([]);
+    await open(w, w.bo);
+    const post = await post1();
+    let wall = '';
+    act(() => { wall = w.fake.seed.card(w.boFace, w.post, 'wall', { message: '', live: true }); });
+    await userEvent.click(await within(post).findByRole('button', { name: /^Wall, /u }));
+    expect(rows()).toHaveLength(0);
+    return { w, wall };
+  };
+
+  test('opens before the page holds anything of the wall', async () => {
+    nears = false;
+    await opened();
+  });
+
+  test('is read again for a draw heard while it is open', async () => {
+    const { w, wall } = await opened();
+    await act(async () => { expect((await w.fake.draw(wall, w.boFace, { strokes: [{ width: 0.04, aspect: 1, points: [[0.1, 0.5]] }] })).ok).toBe(true); });
+    await waitFor(() => expect(rows()).toHaveLength(1));
   });
 });
 

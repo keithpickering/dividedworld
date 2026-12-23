@@ -1133,4 +1133,15 @@ describe('a wall and a drive in a picture whose layers carry the past', () => {
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
     expect(momentParts(m, withDrive.cards, uis, () => '').named).toEqual([]);
   });
+
+  test('another moment in the same place hands the wall the tags of its own past', () => {
+    let surface: EffectProps['surface'];
+    const uis = [ui('slabby', { Effect: (p: EffectProps) => { surface = p.surface; return <>{p.children}</>; } })];
+    const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: uis, glass: {} }, settings: {} } as unknown as Kayfa;
+    const tree = (past: typeof wallPast) => <KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={moment([{ act: card('k1', 'slabby', 3), state: null, past }], [], at(4))} place="thread" nameOf={() => ''} onView={() => {}}><span data-kb-words>then</span></MomentEffects></CueProvider></KayfaProvider>;
+    const view = render(tree(wallPast));
+    const acts = [{ ...act('d2', 'draw', { strokes: [] }, 3), share: 7 }];
+    view.rerender(tree({ covered: 7, older: 0, acts }));
+    expect(surface).toMatchObject({ covered: 7, acts });
+  });
 });
