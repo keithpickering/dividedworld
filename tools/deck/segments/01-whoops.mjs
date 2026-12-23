@@ -110,6 +110,8 @@ export async function take(deck) {
         }
         return { total, left, bare, box: { w: main.clientWidth, h: main.clientHeight }, rects: rects.map(rel) };
       },
+      /* Whether the last press took hold of the ink: the card refuses the press's default only then, and any other press is the page's, which would select the words. */
+      took: false,
       /* The coat on top where ink of at least \`least\` alpha lies at a point, or -1. */
       at(x, y, least) {
         let found = -1;
@@ -123,6 +125,7 @@ export async function take(deck) {
     };
   })()`);
 
+  await cam.evaluate(`addEventListener('pointerdown', (e) => { window.__deckInk.took = e.defaultPrevented; })`);
   const WORDS = 'window.__deckInk.words()';
   /* The share of the points over the words' letters that are under ink, and the share of the words at least half under it. */
   const UNDER = `(() => { const w = ${WORDS}; return { points: w.left.length / w.total, words: 1 - w.bare.length / w.rects.length, of: w.rects.length }; })()`;
@@ -249,6 +252,7 @@ export async function take(deck) {
         aimUntil = s + 0.28 + 0.4 * rnd();
       } else aimUntil = s + 0.2;
     }
+    let pressed = false;
     for (let q = 0; q < 4; q++) {
       if (closing && spot) {
         /* A quick rub about the spot, the hand drawn to it from where it is. */
@@ -263,14 +267,18 @@ export async function take(deck) {
       await cam.move(at.x, at.y);
       const top = within(at) ? await cam.evaluate(`window.__deckInk.at(${at.x}, ${at.y}, ${s < ALL_OVER ? 110 : 40})`) : -1;
       if (down && (!within(at) || (top >= 0 && top !== stroke))) { await cam.release(); down = false; }
-      else if (!down && top >= 0) { await cam.press(); down = true; stroke = top; }
+      /* A press reaches the page with the next frame, so the hand holds still until then. */
+      else if (!down && top >= 0) { await cam.press(); down = pressed = true; stroke = top; break; }
     }
     await deck.frame();
+    /* On a trace too thin for the card to call ink, the press was on clear words: the hand lets go before it moves, as it has nothing to scrub there. */
+    if (pressed && !(await cam.evaluate('window.__deckInk.took'))) { await cam.release(); down = false; }
     if (f % 15 === 0 && await cam.evaluate(READ)) { readAt = s; break; }
   }
   if (down) await cam.release();
   deck.note.scrub = { seconds: Number((deck.t - from).toFixed(2)), readAt };
   await until('the reader has scrubbed until no ink lies on any word', READ, 1);
+  await deck.check('the scrub selected none of the words', 'getSelection().isCollapsed');
   /* The hand drifts off the words, which stand clear. */
   await point(deck, { x: box.x + box.w - 120, y: words.y + 210 }, 0.8, 26);
   /* The foam over them pops: the last of it is gone about 2.5 s after the hand leaves (by eye, on the film of 1263a62). */
