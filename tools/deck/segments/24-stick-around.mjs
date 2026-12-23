@@ -115,14 +115,17 @@ export async function take(deck) {
   let free = false, level = 0;
   for (const [h, { pull, to, slip }] of HAULS.entries()) {
     const from = level, began = deck.t;
+    let full = null;
     for (let i = 0; i < 4 * deck.fps && !free && (slip === null || level < to); i++) {
       await cam.wheel(-wheelAt(pull, i));
       await frame();
       const s = await read();
       free = s.gone;
       if (!free) level = s.bar;
+      if (full === null && (free || level >= 100)) full = deck.t;
     }
-    rates.push(((free ? 100 : level) - from) / (deck.t - began));
+    /* The view stays a moment after the bar is full, so a haul is timed to the bar and not to the view's going. */
+    rates.push(((free ? 100 : level) - from) / ((full ?? deck.t) - began));
     say(`haul ${h + 1}: ${from.toFixed(0)}% to ${free ? 'free' : `${level.toFixed(0)}%`} in ${(deck.t - began).toFixed(2)} s`);
     if (slip === null) break;
     deck.assert(`haul ${h + 1} filled the bar to ${level.toFixed(0)}% and did not free the reader`, !free && level >= to);
