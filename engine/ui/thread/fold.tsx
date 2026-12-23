@@ -253,7 +253,7 @@ export function RowMarks() {
  * The marks (`bar.marks`) are drawn once, into a node of the row's own, and that node is put in the bar while the row folds and in the date row's `RowMarks` while it does
  * not. A moment draws the row as it stood (`useMomentRow`), so showing one can fold a row that does not fold now, or unfold one that does: the strip moves, and is the same
  * strip. Drawn afresh in each place, the strip that held the Lens went as the row changed, closing the Lens and the moment with it (#2130). The node is drawn last, so the
- * place it goes to is in the page before the strip's own effects run.
+ * place it goes to is in the page before the strip's own effects run. It stands outside the grid, so it is given the row's shut cards itself: a mark's tip waits while what it is for is under one.
  */
 export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-act-grid', children }: {
   readonly fold: RowFolding;
@@ -288,7 +288,7 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
           </ShutCardsCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>
-      {marks && createPortal(bar.marks, held)}
+      {marks && createPortal(<ShutCardsCtx.Provider value={cover?.shutCards ?? NO_SHUT}>{bar.marks}</ShutCardsCtx.Provider>, held)}
       </RowMarksCtx.Provider>
     </RowFoldCtx.Provider>
   );

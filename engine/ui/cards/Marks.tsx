@@ -18,7 +18,8 @@
  * it hides. While a card is armed and can land on the post, the strip ends in the ghost mark (PlayActions.tsx).
  *
  * A mark of a card that has a cue (`CardUi.cue`), in a post's date row, registers with the page's cue store (Cue.tsx, cues.ts): while the post is
- * in view and the cue is due, a one-line cue hangs beside the mark, which carries `aria-describedby` and a ring. Pressing the mark hides it.
+ * in view and the cue is due, a one-line cue hangs beside the mark, which carries `aria-describedby` and a ring. Pressing the mark hides it. The strip says where each
+ * mark's effect stands on the post, so the cues of one post go from the outermost effect in and none shows for an effect under a shut cover or fold (issue #2410).
  *
  * "At a busy instance's scale": a mark is memoized per kind and subscribes to the tallies of its own kind's plays
  * alone, as a boolean, so a reaction to a play wakes the mark of its kind and never the strip's others. A reaction to
@@ -33,7 +34,9 @@ import { useKayfa } from '../context.tsx';
 import type { Act, Id, Visit, VisitEnd } from '../data/api.ts';
 import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
-import { useNarrow, useOnInk, useUntil } from './Effects.tsx';
+import { drawnInOrder, useNarrow, useOnInk, useUntil } from './Effects.tsx';
+import { tipHeldBack, useShutCards } from '../thread/cover.tsx';
+import { useRowFold } from '../thread/fold.tsx';
 import { FaceCloud, FaceIcon, countOf, kindFace, faceStyle, useInk, keptOf } from './mark-face.tsx';
 import { PlacedCue, useCue } from './Cue.tsx';
 import { Lens, togglesShut, useLensCue, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
@@ -102,9 +105,12 @@ interface MarkProps {
   readonly hidden: number;
   /** Under a rewind with a picture, the mark counts the plays it was given, which are the drawn ones, and never the server's count of all the post has had. */
   readonly drawnOnly: boolean;
+  /** Where the kind's effect stands on the post, for its cue's turn (`CuePlace`): its rank from the innermost out, so a play landing over the others leaves their marks as they were, and whether something shut is over it. */
+  readonly rank: number;
+  readonly under: boolean;
 }
 
-const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden, drawnOnly }: MarkProps) {
+const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, compare, expanded, lensOpen, onOpen, nameOf, where, postAt, then, hidden, drawnOnly, rank, under }: MarkProps) {
   const { api, instance, ui } = useKayfa();
   const back = isBack(kind);
   /* What the mark draws of its kind (the icon, the count, the ink) is mark-face.tsx's, which the Lens's tab draws too. */
@@ -139,7 +145,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
     ...(progress === null || spent ? {} : { '--kb-mark-progress': progress }),
   } as CSSProperties;
   const button = useRef<HTMLButtonElement>(null);
-  const cue = useCue(kind, cardUi?.cue, button);
+  const cue = useCue(kind, cardUi?.cue, button, { pile: post, rank, under });
   /* A Lens open on the post covers the cue: it stands aside, and returns when the Lens closes, unless it was opened from this mark. */
   const cueId = lensOpen ? null : cue.id;
   const press = (e: MouseEvent<HTMLButtonElement>) => {
@@ -260,11 +266,11 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
     return () => watch.disconnect();
   }, []);
   /* A card back whose time has passed with nothing springing it is gone, as the server drops it. */
-  const { api, instance } = useKayfa();
+  const { api, instance, ui } = useKayfa();
   /* A play beyond a post goes at its end, by itself: no reread (its way out). */
   const now = useUntil(here.billed);
   /* A live rewind on the post (a moment's strip, `then`, draws the post as it stood and never rewinds): the plays it hides are left out, not ended. */
-  const { rewound, presenting, picture, past } = useStanding(plays, post);
+  const { rewound, presenting, picture, past, plays: standing } = useStanding(plays, post);
   /* While "The present" is shown over a picture, the marks are the post's own, as with no rewind. */
   const out = then === undefined && !(presenting && rewound?.rewind.picture) ? rewound : null;
   const drawn = then === undefined ? picture : null;
@@ -289,11 +295,18 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   const room = (narrow ? MARKS_NARROW : MARKS_WIDE) - (visit ? 1 : 0);
   const shown = kinds.length > room ? kinds.slice(0, room) : kinds;
   const hidden = kinds.slice(shown.length);
+  /* The order the post's effects are drawn in, for the cues' turns: worked out once for the strip, and handed to each mark as its own number, so a mark is drawn again only when its own place changes. */
+  const shut = useShutCards();
+  const fold = useRowFold();
+  const order = useMemo(() => drawnInOrder(drawnNow(standing, withheld), shut, ui.cards, instance.cards, ui.rowOrder), [standing, withheld, shut, ui.cards, instance.cards, ui.rowOrder]);
+  const placeOf = (kind: string): Pick<MarkProps, 'rank' | 'under'> => ({
+    rank: order.indexOf(kind), under: tipHeldBack(ui.cards.find((c) => c.key === kind) ?? { key: kind }, fold !== null && !fold.open, shut, ui.rowOrder),
+  });
   return (
     <span className="kb-marks" ref={strip}>
       {visit && <VisitMark visit={visit.visit} mod={visit.mod} pronouns={visit.pronouns} on={visit.on ?? 'post'} expanded={open === VISIT_KIND} onOpen={press} />}
       {shown.map((kind) => (
-        <Mark key={kind} post={post} kind={kind} plays={byKind.get(kind)!} store={plays} tallies={tallies} postTotal={postTotal} compare={compare} expanded={open === kind} lensOpen={open !== null} onOpen={press} nameOf={nameOf} where={where} postAt={postAt} then={then} hidden={out === null || drawn !== null || isBack(kind) ? 0 : out.hidden.filter((p) => p.card === kind && !p.untaken).length} drawnOnly={drawn !== null} />
+        <Mark key={kind} post={post} kind={kind} plays={byKind.get(kind)!} store={plays} tallies={tallies} postTotal={postTotal} compare={compare} expanded={open === kind} lensOpen={open !== null} onOpen={press} nameOf={nameOf} where={where} postAt={postAt} then={then} hidden={out === null || drawn !== null || isBack(kind) ? 0 : out.hidden.filter((p) => p.card === kind && !p.untaken).length} drawnOnly={drawn !== null} {...placeOf(kind)} />
       ))}
       {hidden.length > 0 && <More hidden={hidden.length} first={hidden[0]!} expanded={open !== null && hidden.includes(open)} onOpen={press} />}
       {ghost && !hosted && <GhostMark act={ghost} />}

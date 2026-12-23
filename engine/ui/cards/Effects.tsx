@@ -587,6 +587,19 @@ export function nestOrder<T extends { readonly key: string; readonly reach?: Rea
   };
 }
 
+/** A nesting (`nestOrder`) as one list, innermost first: the order the wraps are drawn in, and the ink registry's ranks. */
+const inOrder = <T extends { readonly key: string; readonly reach?: Reach }>(n: ReturnType<typeof nestOrder<T>>): readonly T[] => [...n.redraws, ...n.writing, ...n.rest, ...n.takeovers, ...n.covers];
+
+/**
+ * The cards drawn on a post by these plays (in play order), innermost first, as `nestOrder` nests them: what the post's tips are ordered by (cards/Marks.tsx, issue #2410). A cover the reader
+ * has opened is drawn no more, so it is left out: `shut` is the row's shut cards (`useShutCards`).
+ */
+export function drawnInOrder(plays: readonly CardPlay[], shut: readonly string[], ui: readonly CardUi[], rules: readonly CardRules[], order: readonly string[] | undefined): readonly string[] {
+  const opened = (key: string) => ui.find((c) => c.key === key)?.coversRow === true && !shut.includes(key);
+  const keys = [...new Set(plays.filter(actsOnPost).map((p) => p.card))].filter((key) => !opened(key));
+  return inOrder(nestOrder(keys.map((key) => ({ key })), ui, writingKeys(rules), order)).map((c) => c.key);
+}
+
 /**
  * Whether a redrawing card's play is live for this reader: one on the post's own reach that the reader has not released themselves from. Read from the plays and the releases alone.
  * `redrawers` are the keys of the cards that redraw (`CardUi.redraws`).
@@ -934,7 +947,7 @@ export function MomentEffects({ moment, place, nameOf, onView, lands, children }
       ...[...new Set(counted.map((p) => p.card))].map((key) => ({ key, reach: 'post' as const, mine: counted.filter((p) => p.card === key) })),
     ];
     const nested = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
-    const list = [...nested.redraws, ...nested.writing, ...nested.rest, ...nested.takeovers, ...nested.covers].map((w) => ({ ...w, written: w.reach === 'post' ? writtenOf(written, w.mine, writing) : NOTHING_WRITTEN }));
+    const list = inOrder(nested).map((w) => ({ ...w, written: w.reach === 'post' ? writtenOf(written, w.mine, writing) : NOTHING_WRITTEN }));
     /* A moment's reader has released nothing, so a redrawing play in it is live: every other effect is given `redrawn`. */
     return { list, inside: nested.redraws.length + nested.writing.length, redrawn: nested.redraws.length > 0 };
   }, [counted, above, ui.cards, writing, written]);
@@ -1003,7 +1016,7 @@ export function VersionEffects({ post, version, body, plays, written, nameOf = (
   const order = nestOrder([...new Set(has.map((p) => p.card))].filter((k) => ui.cards.find((c) => c.key === k)?.Effect).map((key) => ({ key })), ui.cards, writing, ui.rowOrder);
   /* A redrawer has no written rows, so it never reaches `has`: the version is drawn as written, and no effect here is given `redrawn`. */
   let wrapped = children;
-  for (const { key } of [...order.redraws, ...order.writing, ...order.rest, ...order.takeovers, ...order.covers]) {
+  for (const { key } of inOrder(order)) {
     const Effect = ui.cards.find((c) => c.key === key)!.Effect!;
     wrapped = (
       <StillEffect key={key} Effect={Effect} card={key} covers={covering} settles={settles}
