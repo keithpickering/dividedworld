@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { Act, BoardName, Id, MoveNow, PageOrigin, ThreadSummary, Visit } from '../data/api.ts';
 import type { Plays } from '../cards/plays.ts';
+import type { PostbitPerson } from '../postbit/Postbit.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import type { Polls } from '../polls/store.ts';
 import type { Tallies } from './tallies.ts';
@@ -57,6 +58,8 @@ export interface ThreadContext {
   readonly staffOf?: (character: Id | null) => boolean;
   /** A character's square picture URL as the thread knows it (read with the same people as `nameOf`), null for none or an unknown character. */
   readonly faceOf: (character: Id | null) => string | null;
+  /** A character's postbit as the thread holds it, or undefined for none or one not read (`know` reads it). What a post signed by a rewind's stand-in draws its byline from. */
+  readonly personOf?: (character: Id | null) => PostbitPerson | undefined;
   /** A character's pronouns as the thread knows them (its profile, read with the page): copy about a visit's Mod takes the set of the character holding the office now. The engine's it/its where the character could not be read. */
   readonly pronounsOf: (character: Id | null) => PronounSet;
   /**
