@@ -13,7 +13,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { CANS, CAPS, type Can, type Cap } from '../graffiti.ts';
-import { CAN_SHEET, CAN_UPRIGHT } from './can-sheet.ts';
+import { CAN_SHEET, CAN_UPRIGHT, canPosition } from './can-sheet.ts';
 import { overWords, percent, type Meter } from './draft.ts';
 import { STENCILS, STENCIL_KEYS, type StencilKey } from './stencils.ts';
 import { CAN_NAMES, CAP_NAMES, SPOT_NAMES, STENCIL_NAMES } from './words.ts';
@@ -57,8 +57,7 @@ export interface ToolbarProps {
 
 /** A can, the sheet's upright cell in the color it holds. Decoration: the control it is on names it. */
 export function CanArt({ color, className }: { readonly color: string; readonly className?: string }) {
-  const share = (n: number) => `${(n / (CAN_SHEET.n - 1)) * 100}%`;
-  const style = { '--kb-can-color': color, '--kb-can-pos': `${share(CAN_UPRIGHT.col)} ${share(CAN_UPRIGHT.row)}` } as CSSProperties;
+  const style = { '--kb-can-color': color, '--kb-can-pos': canPosition(CAN_UPRIGHT.row * CAN_SHEET.n + CAN_UPRIGHT.col) } as CSSProperties;
   return <span className={className ? `kb-graffiti-canart ${className}` : 'kb-graffiti-canart'} style={style} aria-hidden="true" />;
 }
 
