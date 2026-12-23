@@ -1,12 +1,12 @@
 {
- "scrubSeconds": 17.52,
+ "scrubSeconds": 20.77,
  "id": "16-time-machine",
  "seed": "16-time-machine",
- "frames": 3074,
+ "frames": 3264,
  "fps": 60,
- "length": 51.233333333333334,
- "peak": 0.7144,
- "wall": 918.1,
+ "length": 54.4,
+ "peak": 0.8095,
+ "wall": 794.5,
  "stills": [
   {
    "n": 1,
@@ -17,55 +17,55 @@
   {
    "n": 2,
    "label": "the ink is gone and the tape is left",
-   "t": 21.833,
+   "t": 25,
    "file": ".runs/deck/stills/16-time-machine-2.png"
   },
   {
    "n": 3,
    "label": "the author's post is clean",
-   "t": 27.35,
+   "t": 30.517,
    "file": ".runs/deck/stills/16-time-machine-3.png"
   },
   {
    "n": 4,
    "label": "another player's screen, before the cast",
-   "t": 28.55,
+   "t": 31.717,
    "file": ".runs/deck/stills/16-time-machine-4.png"
   },
   {
    "n": 5,
    "label": "the form offers the moments",
-   "t": 32.75,
+   "t": 35.917,
    "file": ".runs/deck/stills/16-time-machine-5.png"
   },
   {
    "n": 6,
    "label": "the moment is picked",
-   "t": 34.183,
+   "t": 37.35,
    "file": ".runs/deck/stills/16-time-machine-6.png"
   },
   {
    "n": 7,
    "label": "the rewind",
-   "t": 35.817,
+   "t": 38.983,
    "file": ".runs/deck/stills/16-time-machine-7.png"
   },
   {
    "n": 8,
    "label": "the mess is back",
-   "t": 39.317,
+   "t": 42.483,
    "file": ".runs/deck/stills/16-time-machine-8.png"
   },
   {
    "n": 9,
    "label": "the author's post is a mess again",
-   "t": 41.717,
+   "t": 44.883,
    "file": ".runs/deck/stills/16-time-machine-9.png"
   },
   {
    "n": 10,
    "label": "the correction is back too",
-   "t": 50.033,
+   "t": 53.2,
    "file": ".runs/deck/stills/16-time-machine-10.png"
   }
  ],
@@ -93,92 +93,102 @@
   {
    "label": "the author has scrubbed all of the ink off",
    "ok": true,
-   "t": 20.233
+   "t": 23.4
   },
   {
    "label": "the scrub selected none of the words",
    "ok": true,
-   "t": 20.233
+   "t": 23.4
   },
   {
    "label": "the correction is still taped on",
    "ok": true,
-   "t": 20.233
+   "t": 23.4
   },
   {
    "label": "the author's post is clean: no ink, no tape, every word as he wrote it",
    "ok": true,
-   "t": 25.75
+   "t": 28.917
   },
   {
    "label": "the HUD plays Reply Guy, with Aura",
    "ok": true,
-   "t": 27.35
+   "t": 30.517
   },
   {
    "label": "before the cast the post is clean on another player's screen too",
    "ok": true,
-   "t": 27.35
+   "t": 30.517
   },
   {
    "label": "the form offers the post as first posted, and when each card landed",
    "ok": true,
-   "t": 31.55
+   "t": 34.717
   },
   {
    "label": "\"When Whoops! landed\" is picked",
    "ok": true,
-   "t": 34.183
+   "t": 37.35
   },
   {
    "label": "the rewind streaks across the post",
    "ok": true,
-   "t": 35.517
+   "t": 38.683
   },
   {
    "label": "the tape plays",
    "ok": true,
-   "t": 36.117
+   "t": 39.283
   },
   {
    "label": "after the cast, ink covers the post's words (93% of the 40 words at least half under it)",
    "ok": true,
-   "t": 36.117
+   "t": 39.283
   },
   {
    "label": "after the cast, \"princess\" is taped over with \"flying car\"",
    "ok": true,
-   "t": 36.117
+   "t": 39.283
+  },
+  {
+   "label": "the label has gone in the hold",
+   "ok": true,
+   "t": 42.483
   },
   {
    "label": "the HUD plays Johnny, with Aura",
    "ok": true,
-   "t": 39.317
+   "t": 42.483
   },
   {
    "label": "the tape plays on the author's screen too",
    "ok": true,
-   "t": 39.317
+   "t": 42.483
   },
   {
    "label": "back on the author's screen, ink covers the post's words (93% of the 40 words at least half under it)",
    "ok": true,
-   "t": 39.317
+   "t": 42.483
   },
   {
    "label": "back on the author's screen, \"princess\" is taped over with \"flying car\"",
    "ok": true,
-   "t": 39.317
+   "t": 42.483
+  },
+  {
+   "label": "the ink hides the correction",
+   "ok": true,
+   "t": 42.483
   },
   {
    "label": "under the ink the correction he had peeled is back",
    "ok": true,
-   "t": 46.433
+   "t": 49.6
   },
   {
    "label": "the correction still reads",
    "ok": true,
-   "t": 50.033
+   "t": 53.2
   }
  ],
  "errors": []
