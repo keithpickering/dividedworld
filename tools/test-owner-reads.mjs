@@ -93,11 +93,11 @@ const poisoned = (sql) => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 };
-for (const [what, sql, text] of [
+for (const [what, sql, text] of /** @type {[string, string, RegExp][]} */ ([
   ['a planted my_ view', 'create view my_secrets as select b.id from ballots b join characters c on c.id = b.character where c.owner = auth.uid();', /1 problem.*\n\s+my_secrets, as 9999_poison\.sql/],
   ['a listed view that is gone', 'drop view my_duels;', /1 problem.*\n\s+my_duels is listed/],
   ['a then view put back on the owner now', 'create or replace view my_ballots as select b.id from ballots b join characters c on c.id = b.character where c.owner = auth.uid();', /1 problem.*\n\s+my_ballots, as 9999_poison\.sql.*calls none of/],
-]) {
+])) {
   const r = poisoned(sql);
   check(`the command fails on ${what}`, r.status === 1 && text.test(r.stderr), r.stdout + r.stderr);
 }
