@@ -28,9 +28,9 @@ const BAR = `Number.parseFloat(document.querySelector('.kb-hold-fill')?.style.wi
 
 /** The struggle, a haul at a time: the wheel's pull at the start of a flick (pixels a frame), the level of the bar (%) the reader tires at, and the level it has slipped back to when they haul again (the last haul goes on until they are free). */
 const HAULS = [
-  { pull: 74, to: 36, slip: 25 },
-  { pull: 84, to: 68, slip: 31 },
-  { pull: 88, to: 76, slip: 60 },
+  { pull: 108, to: 36, slip: 25 },
+  { pull: 116, to: 68, slip: 31 },
+  { pull: 122, to: 76, slip: 60 },
   { pull: 300, to: 100, slip: null },
 ];
 /** A flick of the wheel is this many frames, its pull dying away over them. */
