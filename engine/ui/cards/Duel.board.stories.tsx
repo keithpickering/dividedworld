@@ -54,7 +54,7 @@ async function seeded(base: Kayfa, scene: Scene): Promise<World> {
 
 /** Does what a player does: presses the card's mark on the post's author to open its Lens, then unfolds Who. */
 function Opened({ opener }: { readonly opener: Opener }) {
-  const { key } = duelOf(useKayfa().instance);
+  const { key } = cardOf(useKayfa().instance.cards, CARD);
   useStoryMove((run) => {
     if (run.stage === 0) {
       const post = document.getElementById(opener === 'caster' ? 'post-1' : 'post-2');
