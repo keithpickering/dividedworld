@@ -164,7 +164,7 @@ begin
   n := (select count(*) from character_owners where character = m);
   perform close_file(pg_temp.file_of(m), 'placed', l1, 'x', 'cf-agency');
   if (select owner from characters where id = m) is distinct from g or pg_temp.how(m) is distinct from 'adoption' then raise exception 'the giver''s own letter did not win the mask back'; end if;
-  if (select count(*) from character_owners where character = m) <> n then raise exception 'the giver''s own letter wrote an ownership row'; end if;
+  if (select count(*) from character_owners where character = m) is distinct from n then raise exception 'the giver''s own letter wrote an ownership row'; end if;
   if (select class_key from class_now(m, 'infinity')) is distinct from 'beta' or (select max(started_at) from class_history where character = m) < now() then
     raise exception 'the giver''s own letter''s class did not start at the adoption';
   end if;
@@ -182,7 +182,7 @@ begin
   if answer -> 'waits' is distinct from 'true'::jsonb or (answer ->> 'closes_at')::timestamptz is distinct from closes then raise exception 'reclaim with an open file: %', answer; end if;
   again := pg_temp.reclaim_as(g, m);
   if again -> 'waits' is distinct from 'true'::jsonb or again ->> 'closes_at' is distinct from answer ->> 'closes_at' then raise exception 'reclaim asked again: %', again; end if;
-  if (select count(*) from acts) <> n or not waiting(m) then raise exception 'a waiting reclaim wrote an Act or closed the stay'; end if;
+  if (select count(*) from acts) is distinct from n or not waiting(m) then raise exception 'a waiting reclaim wrote an Act or closed the stay'; end if;
   perform pg_temp.lapse(5);
   again := pg_temp.reclaim_as(g, m);
   if again -> 'waits' is distinct from 'true'::jsonb then raise exception 'reclaim with a closed, unruled file: %', again; end if;
@@ -245,7 +245,7 @@ begin
     n := (select count(*) from acts);
     answer := close_file(file, verdict, null, null, 'cf-agency');
     perform pg_temp.answer_ok(answer, verdict);
-    if answer -> 'act' is distinct from 'null'::jsonb or answer -> 'reclaim' is distinct from 'null'::jsonb or (select count(*) from acts) <> n then raise exception '% wrote an Act: %', verdict, answer; end if;
+    if answer -> 'act' is distinct from 'null'::jsonb or answer -> 'reclaim' is distinct from 'null'::jsonb or (select count(*) from acts) is distinct from n then raise exception '% wrote an Act: %', verdict, answer; end if;
     if not pg_temp.refunded(w1, l1, 30) or not pg_temp.refunded(w2, l2, 30) or pg_temp.balance(w1) <> 500 then raise exception '% did not give every price back', verdict; end if;
     if not pg_temp.told(w1, 'letterRefunded') or not pg_temp.told(w2, 'letterRefunded') then raise exception '% told no one of the refund', verdict; end if;
     if not waiting(m) then raise exception '% took the mask out of the Pound', verdict; end if;

@@ -76,8 +76,8 @@ begin
   first_letter := (answer ->> 'letter')::uuid;
   if (answer ->> 'closes_at')::timestamptz is distinct from now() + interval '24 hours' then raise exception 'the file does not close 24 hours after: %', answer; end if;
   if (answer ->> 'balance')::integer is distinct from 450 or pg_temp.balance(w[1]) <> 450 then raise exception 'a letter did not cost 50: %', answer; end if;
-  if (select count(*) from wallet_events e where e.account = w[1] and e.kind = 'letter' and e.change = -50 and e.ref = first_letter) <> 1 then raise exception 'no letter event of -50 naming the letter'; end if;
-  if (select count(*) from acts) <> acts_n then raise exception 'writing a letter wrote an Act'; end if;
+  if (select count(*) from wallet_events e where e.account = w[1] and e.kind = 'letter' and e.change = -50 and e.ref = first_letter) is distinct from 1 then raise exception 'no letter event of -50 naming the letter'; end if;
+  if (select count(*) from acts) is distinct from acts_n then raise exception 'writing a letter wrote an Act'; end if;
   second := pg_temp.letter(w[2], m, 'alpha', '  ' || long || '  ');
   if (second ->> 'closes_at')::timestamptz is distinct from (answer ->> 'closes_at')::timestamptz then raise exception 'a later letter did not join the file'; end if;
   -- The giver writes like any other.
