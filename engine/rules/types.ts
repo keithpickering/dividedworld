@@ -712,6 +712,11 @@ export interface SettlementInput {
     /** The net crowd floor in hundredths paid so far on the vote, by quadrant (absent: none), so a take-back is never more than was paid. */
     readonly floored?: Readonly<Partial<Record<Quadrant, number>>>;
   }[];
+  /**
+   * The spans before this window that no window settled, oldest first and apart: before the first (`from` null), and between two seasons. A reaction
+   * left in one was paid by no window until the next that settled its vote. Absent: every time before this window was settled.
+   */
+  readonly unsettled?: readonly { readonly from: number | null; readonly to: number }[];
 }
 
 /* ------------------------------------------------------ what a class's rules are given ---- */
