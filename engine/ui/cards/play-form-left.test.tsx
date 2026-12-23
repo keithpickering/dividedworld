@@ -204,6 +204,17 @@ describe('with no form opened after it, the answer does what it did', () => {
     expect(p.now.play.armed).toBeNull();
   });
 
+  test('so too after a form that was opened, played and closed, with the card armed again since', async () => {
+    const p = await page();
+    const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'success');
+    const next = await form(p, 'note', 'last');
+    await p.user.click(within(next).getByRole('button', { name: 'Play as Pipewrench' }));
+    await waitFor(() => expect(next.isConnected).toBe(false));
+    await act(async () => { p.now.play.arm('note'); });
+    await answer();
+    expect(p.now.play.armed).toBeNull();
+  });
+
   test('another card armed since stays armed', async () => {
     const p = await page();
     const answer = await playAndLeave(p, await form(p, 'note', 'theirs'), 'success');
