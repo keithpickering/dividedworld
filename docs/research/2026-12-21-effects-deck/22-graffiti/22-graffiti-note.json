@@ -9,25 +9,45 @@
   }
  },
  "play": "00000000-0000-4000-8000-000000000052",
- "wentUp": [
-  2.4,
-  3.1,
-  4.1,
-  4.75
- ],
  "words": {
   "x": 333.859375,
   "y": 129.09375,
   "w": 242.9375,
   "h": 18
  },
+ "wentUp": [
+  {
+   "from": 1.5,
+   "to": 2.3
+  },
+  {
+   "from": 3.217,
+   "to": 4.017
+  },
+  {
+   "from": 4.75,
+   "to": 5.55
+  },
+  {
+   "from": 6.583,
+   "to": 7.383
+  },
+  {
+   "from": 8.067,
+   "to": 8.867
+  },
+  {
+   "from": 17.133,
+   "to": 17.933
+  }
+ ],
  "id": "22-graffiti",
  "seed": "22-graffiti",
- "frames": 899,
+ "frames": 1196,
  "fps": 60,
- "length": 14.983333333333333,
- "peak": 0.6717,
- "wall": 187.8,
+ "length": 19.933333333333334,
+ "peak": 0.6713,
+ "wall": 271.2,
  "stills": [
   {
    "n": 1,
@@ -38,32 +58,44 @@
   {
    "n": 2,
    "label": "the wall under the post: the first tag alone",
-   "t": 1.55,
+   "t": 2.333,
    "file": ".runs/deck/stills/22-graffiti-2.png"
   },
   {
    "n": 3,
-   "label": "the wall, full",
-   "t": 5.55,
+   "label": "the mustache going on, the can on it",
+   "t": 3.617,
    "file": ".runs/deck/stills/22-graffiti-3.png"
   },
   {
    "n": 4,
-   "label": "the scrub at its hardest",
-   "t": 9.567,
+   "label": "the wall, full",
+   "t": 9.667,
    "file": ".runs/deck/stills/22-graffiti-4.png"
   },
   {
    "n": 5,
-   "label": "the words scrubbed clear",
-   "t": 12.983,
+   "label": "the scrub at its hardest",
+   "t": 13.683,
    "file": ".runs/deck/stills/22-graffiti-5.png"
   },
   {
    "n": 6,
-   "label": "drawn over again: the wall as busy as it began",
-   "t": 13.783,
+   "label": "the words scrubbed clear",
+   "t": 17.1,
    "file": ".runs/deck/stills/22-graffiti-6.png"
+  },
+  {
+   "n": 7,
+   "label": "drawn over: the can on the words",
+   "t": 17.533,
+   "file": ".runs/deck/stills/22-graffiti-7.png"
+  },
+  {
+   "n": 8,
+   "label": "drawn over again: the wall as busy as it began",
+   "t": 18.733,
+   "file": ".runs/deck/stills/22-graffiti-8.png"
   }
  ],
  "asserts": [
@@ -73,99 +105,189 @@
    "t": 0.317
   },
   {
+   "label": "a drawing began to be sprayed on post 1, the can with it",
+   "ok": true,
+   "t": 1.5
+  },
+  {
+   "label": "the drawing on post 1 is on (sprayed from 1.50 to 2.30 s)",
+   "ok": true,
+   "t": 2.3
+  },
+  {
    "label": "the landing is over and the post is a wall with the first tag on it (114703 painted px)",
    "ok": true,
-   "t": 1.55
+   "t": 2.333
   },
   {
    "label": "the wall stood as it was until drawing 2",
    "ok": true,
-   "t": 2.4
+   "t": 3.183
   },
   {
-   "label": "drawing 2 is on the wall too (114703 then 139843 painted px)",
+   "label": "a drawing began to be sprayed on post 1, the can with it",
    "ok": true,
-   "t": 2.4
+   "t": 3.217
+  },
+  {
+   "label": "the drawing on post 1 is on (sprayed from 3.22 to 4.02 s)",
+   "ok": true,
+   "t": 4.017
+  },
+  {
+   "label": "drawing 2 is on the wall too (114703 then 135150 painted px)",
+   "ok": true,
+   "t": 4.017
   },
   {
    "label": "the wall stood as it was until drawing 3",
    "ok": true,
-   "t": 3.1
+   "t": 4.717
   },
   {
-   "label": "drawing 3 is on the wall too (139843 then 184569 painted px)",
+   "label": "a drawing began to be sprayed on post 1, the can with it",
    "ok": true,
-   "t": 3.1
+   "t": 4.75
+  },
+  {
+   "label": "the drawing on post 1 is on (sprayed from 4.75 to 5.55 s)",
+   "ok": true,
+   "t": 5.55
+  },
+  {
+   "label": "drawing 3 is on the wall too (135150 then 165271 painted px)",
+   "ok": true,
+   "t": 5.55
   },
   {
    "label": "the wall stood as it was until drawing 4",
    "ok": true,
-   "t": 4.1
+   "t": 6.55
   },
   {
-   "label": "drawing 4 is on the wall too (184569 then 224654 painted px)",
+   "label": "a drawing began to be sprayed on post 1, the can with it",
    "ok": true,
-   "t": 4.1
+   "t": 6.583
+  },
+  {
+   "label": "the drawing on post 1 is on (sprayed from 6.58 to 7.38 s)",
+   "ok": true,
+   "t": 7.383
+  },
+  {
+   "label": "drawing 4 is on the wall too (165271 then 205356 painted px)",
+   "ok": true,
+   "t": 7.383
   },
   {
    "label": "the wall stood as it was until drawing 5",
    "ok": true,
-   "t": 4.75
+   "t": 8.033
   },
   {
-   "label": "drawing 5 is on the wall too (224654 then 263493 painted px)",
+   "label": "a drawing began to be sprayed on post 1, the can with it",
    "ok": true,
-   "t": 4.75
+   "t": 8.067
+  },
+  {
+   "label": "the drawing on post 1 is on (sprayed from 8.07 to 8.87 s)",
+   "ok": true,
+   "t": 8.867
+  },
+  {
+   "label": "drawing 5 is on the wall too (205356 then 244195 painted px)",
+   "ok": true,
+   "t": 8.867
   },
   {
    "label": "the wall is full, and has held",
    "ok": true,
-   "t": 5.55
+   "t": 9.667
   },
   {
    "label": "the patch is painted before the scrub (45821 px)",
    "ok": true,
-   "t": 5.55
+   "t": 9.667
   },
   {
    "label": "the patch is clear (0 of 45821 px left)",
    "ok": true,
-   "t": 12.983
+   "t": 17.1
   },
   {
    "label": "the words are clear before the new drawing (0.0% under paint)",
    "ok": true,
-   "t": 12.983
+   "t": 17.1
   },
   {
-   "label": "the rest of the wall is still painted (217672 px)",
+   "label": "the rest of the wall is still painted (198374 px)",
    "ok": true,
-   "t": 12.983
+   "t": 17.1
   },
   {
    "label": "the scrub is the reader's screen only: the saved wall is what it was",
    "ok": true,
-   "t": 12.983
+   "t": 17.1
+  },
+  {
+   "label": "a drawing began to be sprayed on post 1, the can with it",
+   "ok": true,
+   "t": 17.133
+  },
+  {
+   "label": "the drawing on post 1 is on (sprayed from 17.13 to 17.93 s)",
+   "ok": true,
+   "t": 17.933
   },
   {
    "label": "the scrawl the reader scrubbed off stays gone under the new drawing (0 of 45155 red px)",
    "ok": true,
-   "t": 13.783
+   "t": 18.733
   },
   {
    "label": "the words are covered by the new drawing (99% under paint)",
    "ok": true,
-   "t": 13.783
+   "t": 18.733
   },
   {
-   "label": "the wall is as busy as it began (263493 then 356999 painted px)",
+   "label": "the wall is as busy as it began (244195 then 337701 painted px)",
    "ok": true,
-   "t": 13.783
+   "t": 18.733
   },
   {
-   "label": "the film has sound (WAV peak 0.672)",
+   "label": "the film has sound (WAV peak 0.671)",
    "ok": true,
-   "t": 14.983
+   "t": 19.933
+  },
+  {
+   "label": "the can's sound starts once with the drawing at 1.50 s (starts at 1.48, 3.20, 4.73, 6.57, 8.05, 17.12)",
+   "ok": true,
+   "t": 19.933
+  },
+  {
+   "label": "the can's sound starts once with the drawing at 3.22 s (starts at 1.48, 3.20, 4.73, 6.57, 8.05, 17.12)",
+   "ok": true,
+   "t": 19.933
+  },
+  {
+   "label": "the can's sound starts once with the drawing at 4.75 s (starts at 1.48, 3.20, 4.73, 6.57, 8.05, 17.12)",
+   "ok": true,
+   "t": 19.933
+  },
+  {
+   "label": "the can's sound starts once with the drawing at 6.58 s (starts at 1.48, 3.20, 4.73, 6.57, 8.05, 17.12)",
+   "ok": true,
+   "t": 19.933
+  },
+  {
+   "label": "the can's sound starts once with the drawing at 8.07 s (starts at 1.48, 3.20, 4.73, 6.57, 8.05, 17.12)",
+   "ok": true,
+   "t": 19.933
+  },
+  {
+   "label": "the can's sound starts once with the drawing at 17.13 s (starts at 1.48, 3.20, 4.73, 6.57, 8.05, 17.12)",
+   "ok": true,
+   "t": 19.933
   }
  ],
  "errors": []
