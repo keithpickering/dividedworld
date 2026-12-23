@@ -35,7 +35,8 @@ const LAY_MS = 6;
 /** What the hook asks of the wall's painter: lay it as `shown` has it, paint it now, and say where the can is on a draw part way on. */
 export interface SprayScreen {
   lay(): void;
-  paint(): void;
+  /** Says how many ms it spent drawing bitmaps again. */
+  paint(): number;
   nib(id: string): Nib | null;
 }
 
@@ -186,8 +187,8 @@ export function useSpray(options: SprayOptions) {
     s.rev += 1;
     const from = performance.now();
     latest.current.screen.current?.lay();
-    s.skip = performance.now() - from > LAY_MS;
-    latest.current.screen.current?.paint();
+    const laid = performance.now() - from;
+    s.skip = laid + (latest.current.screen.current?.paint() ?? 0) > LAY_MS;
     place();
     if (s.arrivals.queue.length > 0) s.frame = requestAnimationFrame(tick);
   }, [begin, giveUp, inView, place, settle]);

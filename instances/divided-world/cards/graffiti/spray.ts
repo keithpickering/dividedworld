@@ -724,12 +724,14 @@ export class Field {
     return this.touched[i] ? CORE_ALPHA * Math.min(1, 0.35 + (0.65 * (v - CLEAN)) / 10) : CORE_ALPHA;
   }
 
-  /** Draws a pass of the field (its mist, or its cores) onto `ctx` at the field's own bounds: from its bitmap, which is drawn again only if the field changed since. */
-  drawTo(ctx: CanvasRenderingContext2D, halos: boolean): void {
+  /** Draws a pass of the field (its mist, or its cores) onto `ctx` at the field's own bounds: from its bitmap, which is drawn again only if the field changed since. Says how many ms that drawing again took. */
+  drawTo(ctx: CanvasRenderingContext2D, halos: boolean): number {
     const p = halos ? 0 : 1;
-    if (this.stale[p]) { this.drawn[p] = this.raster(halos, p); this.stale[p] = false; }
+    let spent = 0;
+    if (this.stale[p]) { const from = performance.now(); this.drawn[p] = this.raster(halos, p); this.stale[p] = false; spent = performance.now() - from; }
     const sprite = this.sprites[p];
     if (this.drawn[p] && sprite) ctx.drawImage(sprite, this.cx0 * CELL, this.cy0 * CELL, this.gw * CELL, this.gh * CELL);
+    return spent;
   }
 
   /** Gives back the bitmap of pass `p`, if it holds one: its canvas is zero-sized, so the browser can free the pixels. */
@@ -1093,6 +1095,8 @@ export class Wall {
   private draft: { readonly act: WallAct; readonly fields: Field[] } | null = null;
 
   private readonly at = new Map<string, number>();
+  /** How long the last paint spent drawing bitmaps again, ms: with `of`, what laying a frame of a drawing going on costs. */
+  rasterMs = 0;
   /** The fields still going on, by their group's key: the next wall may grow one. */
   private readonly growable = new Map<string, Field>();
 
@@ -1217,6 +1221,7 @@ export class Wall {
   paint(ctx: CanvasRenderingContext2D, q: number, draft: WallAct | null = null): void {
     const { box } = this.layout;
     if (this.draft && this.draft.act !== draft) this.dropDraft();
+    this.rasterMs = 0;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -1226,7 +1231,7 @@ export class Wall {
     const fields = draft ? [...this.groups, ...this.draft!.fields] : this.groups;
     ctx.setTransform(q, 0, 0, q, 0, 0);
     ctx.imageSmoothingEnabled = true;
-    for (const halos of [true, false]) for (const f of fields) f.drawTo(ctx, halos);
+    for (const halos of [true, false]) for (const f of fields) this.rasterMs += f.drawTo(ctx, halos);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 }

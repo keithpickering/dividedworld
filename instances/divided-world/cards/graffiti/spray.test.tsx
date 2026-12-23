@@ -1220,6 +1220,17 @@ describe('a field grows as its drawing goes on', () => {
     same(Wall.of(ACTS, on, chunks, more), Wall.of(ACTS, layout(), chunks), 'pressed, whole');
   });
 
+  test('a paint says how long it spent drawing bitmaps, which is part of laying a frame, and none where nothing changed', () => {
+    fakeCanvases();
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 5));
+    const wall = Wall.of(ACTS, layout(), [], null, shares(1, 0.4));
+    paintOn(wall);
+    expect(wall.rasterMs).toBeGreaterThan(0);
+    paintOn(wall);
+    expect(wall.rasterMs).toBe(0);
+  });
+
   test('over the same Acts on the same layout, the groups are not read or placed again', () => {
     const measured = vi.fn(() => null);
     const on = layout({ measured });
