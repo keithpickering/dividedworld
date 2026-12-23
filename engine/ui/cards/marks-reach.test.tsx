@@ -12,7 +12,7 @@ import type { CardUi } from './types.ts';
 
 const KEYS = ['k1', 'k2'] as const;
 const instance = { ...testInstance, cards: KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}` })) };
-const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art: { color: 'red', ink: 'white', mark: '/mark.svg' }, ...extra });
+const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art: { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' }, ...extra });
 
 /** A watcher that tells only what it watches, as a browser's does, when the test says a size changed. */
 class Watcher {
@@ -149,6 +149,28 @@ describe('how far the marks reach over a post\'s area', () => {
     resized(...document.querySelectorAll('.kb-marks'), box, areaOf(post));
     expect(reach(box)).toBe('128px');
     expect(reach(areaOf(post))).toBe('0px');
+  });
+
+  test('of two strips on one head the leftmost counts, and when one goes the other is measured where it stands then', async () => {
+    const { areaUnder, watchReach } = await import('./marks-reach.ts');
+    const host = document.body.appendChild(document.createElement('div'));
+    host.innerHTML = '<p class="kb-origin-head"><span class="kb-marks-anchor"><span class="kb-marks" id="one"></span></span><span class="kb-marks-anchor"><span class="kb-marks" id="two"></span></span></p><div data-kb-post-row><div data-kb-content-area></div></div>';
+    const [one, two] = [...host.querySelectorAll<HTMLElement>('.kb-marks')] as [HTMLElement, HTMLElement];
+    const area = areaUnder(one)!;
+    expect(area).toBe(host.querySelector('[data-kb-content-area]'));
+    /* The first strip stands left of the second while the second is there, and moves right into its room as it goes. */
+    lefts = (strip) => (strip === two ? 280 : two.isConnected ? 220 : 270);
+    const stops = [watchReach(one, area), watchReach(two, area)];
+    resized(area);
+    expect(reach(area)).toBe('118px');
+    stops[1]!();
+    two.parentElement!.remove();
+    await Promise.resolve();
+    expect(reach(area)).toBe('68px');
+    stops[0]!();
+    expect(reach(area)).toBe('');
+    expect(Watcher.all.size).toBe(0);
+    host.remove();
   });
 
   test('every area starts at 0, so a box inside a post never inherits the post\'s', () => {

@@ -102,7 +102,8 @@ export function watchReach(strip: HTMLElement, area: HTMLElement): () => void {
     over.delete(strip);
     speaks.delete(strip);
     if (after) { speaks.delete(after); unwatch(after); }
-    if (over.size > 0) { if (area.isConnected) tellReaches(new Set([area])); return; }
+    /* The strip that is left may move into the room of the one that goes, which changes no size. The one that goes is still in the page as this is called, so it is measured once the page is as it will be. */
+    if (over.size > 0) { queueMicrotask(() => { if (strips.has(area)) tellReaches(new Set([area])); }); return; }
     strips.delete(area);
     speaks.delete(area);
     unwatch(area);
