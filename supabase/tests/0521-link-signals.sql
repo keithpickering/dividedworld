@@ -146,9 +146,14 @@ declare
   mask uuid;
 begin
   mask := pg_temp.char_of(was);
+  perform tests.character(now_holds, 'Lo moved-now');
   perform pg_temp.vote(fan, was, 10);
+  -- The account the mask moves to voted on its posts too, before the move: those were votes for someone else, and count.
+  perform pg_temp.vote(now_holds, was, 10);
   perform move_mask(mask, now_holds, null, clock_timestamp());
-  perform pg_temp.expect(flag_vote_feeding(now()) = 1, 'votes on a moved mask''s old posts raised other than one flag');
+  perform pg_temp.expect(flag_vote_feeding(now()) = 2, 'votes on a moved mask''s old posts raised other than two flags');
+  perform pg_temp.expect(exists (select 1 from link_flags where signal = 'votes' and a = now_holds and b = was),
+    'votes the mask''s next holder left on its old posts before the move were dropped');
   perform pg_temp.expect(exists (select 1 from link_flags where signal = 'votes' and a = fan and b = was),
     'votes on posts made before a mask moved did not name the account that held it then');
   perform pg_temp.expect(not exists (select 1 from link_flags where signal = 'votes' and b = now_holds),
