@@ -720,6 +720,7 @@ describe('conduct, plain', () => {
     expect(said(r('hide'), c())).toMatchObject({ line: "An admin hid Pipewrench's post for the code of conduct", ways: postWayOf });
     expect(said(r('hideUntilEdited'), c())).toMatchObject({ line: "An admin hid Pipewrench's post until it is edited", detail: 'Edit the post to bring it back. In Hobbies.' });
     expect(said(r('unhide'), c()).line).toBe("An admin brought back Pipewrench's post");
+    expect(said(r('hideMoved'), c())).toMatchObject({ line: "An admin hid Pipewrench's post for the code of conduct", detail: 'An admin hid this post. You no longer play this character, so only an admin can bring it back. In Hobbies.', ways: postWayOf });
     expect(said(r('approve'), c()).line).toBe("An admin approved the edit to Pipewrench's post");
   });
   test('an unknown sub is still plain', () => {

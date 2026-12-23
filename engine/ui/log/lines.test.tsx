@@ -2858,9 +2858,9 @@ describe('a duel in the log', () => {
   const LATER = '2026-11-03T10:00:00.000Z';
   const NEVER = 'The match was never settled, so nobody was banned for it.';
   const PRESENT = 'Whichever earns less Aura in that window is banned.';
-  const settledBy = (lastSettled: string | null | undefined, over: { log?: Partial<Log>; mine?: LogData['mine']; act?: Act; words?: Words } = {}) => said(logRows(data({
+  const settledBy = (lastSettled: string | null | undefined, over: { log?: Partial<Log>; mine?: LogData['mine']; act?: Act; words?: Words; heldSince?: ReadonlyMap<string, string> } = {}) => said(logRows(data({
     log: { ...empty, cards: [{ card: 'face-off', kind: 'played', act: 'k1', price: 0, at: STARTS }], ...over.log }, mine: over.mine ?? [mine[0]!], acts: new Map([['k1', over.act ?? play()]]), names: new Map([['b', 'Birch']]),
-    ...(lastSettled === undefined ? {} : { lastSettled }),
+    ...(lastSettled === undefined ? {} : { lastSettled }), ...(over.heldSince === undefined ? {} : { heldSince: over.heldSince }),
   }), over.words ?? coming, 600, null).find((r) => r.kind === 'played')!);
 
   test('a match whose settlement is only late keeps the card\'s words, however long past its close', () => {
@@ -2903,6 +2903,16 @@ describe('a duel in the log', () => {
 
   test('an end an admin made after the window closed, before its late settlement, leaves it never settled', () => {
     expect(settledBy(LATER, { log: { ended: stopped('2026-11-02T11:00:00.000Z') } })).toContain(NEVER);
+  });
+
+  test('a match of a character the player has not held since the play says nothing of its settlement: its result may have gone to whoever held it then', () => {
+    const since = (at: string, id = 'p') => new Map([[id, at]]);
+    /* Given up, held by another while the match was settled, and taken back: `my_duels` leaves the result out, and the log does not know whether there was one. */
+    const back = settledBy(LATER, { heldSince: since('2026-11-02T12:00:00.000Z') });
+    expect(back).not.toContain('never settled');
+    expect(back).toContain(PRESENT);
+    /* Held without a break since before the play (moved away and back earlier, or a give-up taken back, which begins no stretch), and one the player never lost. */
+    for (const heldSince of [since('2026-10-01T00:00:00.000Z'), since('2026-11-02T12:00:00.000Z', 'x'), undefined]) expect(settledBy(LATER, { heldSince })).toContain(NEVER);
   });
 
   test('a match whose character is no longer the player\'s keeps the card\'s words: its result is told to whoever holds the character', () => {

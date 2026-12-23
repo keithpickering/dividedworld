@@ -6491,6 +6491,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         standings: core.standingAmounts(ids), turns: announced, season: core.season(),
         /* gift_box as log_page's `gives` reads it: the caller's own unopened boxes among the boxes the page's card rows name by Act, and no one else's. */
         gives: log.cards.flatMap((c) => { const g = c.act === null ? undefined : gifts.get(c.act) ?? endedGifts.get(c.act); return g !== undefined && g.account === me()?.id ? [{ box: c.act!, how: g.how, card: g.card ?? null, gear: g.gear ?? null }] : []; }).filter((g, i, all) => all.findIndex((x) => x.box === g.box) === i),
+        /* The fake moves no character between accounts, so every one has been its player's from the beginning. */
+        heldSince: [],
       };
     },
     setPresenceHidden(character, hidden) {

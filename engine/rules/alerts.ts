@@ -34,8 +34,11 @@ export type CardEndedSub = (typeof CARD_ENDED_SUBS)[number];
 export const CARD_ON_YOURS_SUBS = ['drew'] as const;
 export type CardOnYoursSub = (typeof CARD_ON_YOURS_SUBS)[number];
 
-/** The sub-keys of `conduct`: the outcomes' own names in `conduct_decisions`. */
-export const CONDUCT_SUBS = ['hide', 'hideUntilEdited', 'unhide', 'approve'] as const;
+/**
+ * The sub-keys of `conduct`: the outcomes' own names in `conduct_decisions`, and `hideMoved`, a hide-until-edited told to a writer who no longer holds the character
+ * (supabase/migrations/0535_moved_characters.sql), whose edit is not asked for.
+ */
+export const CONDUCT_SUBS = ['hide', 'hideUntilEdited', 'hideMoved', 'unhide', 'approve'] as const;
 export type ConductSub = (typeof CONDUCT_SUBS)[number];
 
 export function isWritten(kind: AlertKind): kind is WrittenKind {
