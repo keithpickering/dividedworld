@@ -34,7 +34,7 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
-import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, WORDS_BOX, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, unturned, WORDS_BOX, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { useBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { useJudgedWords } from '../../../../engine/ui/cards/judged.ts';
 import { pressCovered, useCovers, useCoversStore } from '../../../../engine/ui/cards/obscure.ts';
@@ -402,8 +402,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
         el.toggleAttribute('data-kb-bleed', area !== null && slotNow.current !== null);
       }
       const box = bodyBox(el, area);
-      /* The words' room from the case, set with the layers in this one effect so the first paint has it; it depends on the host's size too, so a box that moved nothing is still measured. */
-      const here = el.getBoundingClientRect();
+      /* The words' room from the case, set with the layers in this one effect so the first paint has it; it depends on the host's size too, so a box that moved nothing is still measured. Read with the row laid flat, as the box is. */
+      const here = unturned(el, () => el.getBoundingClientRect());
       const pads = screenPads(box, { w: here.width, h: here.height });
       const key = `${pads.top} ${pads.right} ${pads.bottom} ${pads.left}`;
       if (placed && sameBox(box, placed) && key === padded) return;

@@ -956,6 +956,24 @@ describe('Console Slog in its monitor', () => {
     expect(host).toHaveAttribute('data-kb-bleed');
   });
 
+  /* A post opened from a fold is first measured while the fold swings its row, nearly edge on (thread/fold.tsx): the host is read with the row laid flat, as the area is, or the words lose the room the case's foot takes (#2438). */
+  test('in a row a fold is turning, the terminal\'s paddings are the ones it has at rest', () => {
+    sized();
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const h = document.body.style.transform === 'none' ? 200 : 10;
+      return { left: 0, right: 400, top: 0, bottom: h, width: 400, height: h, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    document.body.setAttribute('data-kb-post-row', '');
+    document.body.style.transform = 'rotateX(-87deg)';
+    try {
+      mount({ area: true });
+      const host = document.querySelector<HTMLElement>('.dw-slog')!;
+      expect(['top', 'right', 'bottom', 'left'].map((s) => host.style.getPropertyValue(`--dw-slog-pad-${s}`))).toEqual(['22px', '26px', '38px', '26px']);
+    } finally { document.body.removeAttribute('data-kb-post-row'); document.body.style.transform = ''; }
+  });
+
   test('a terminal that is no longer drawn gives its slot and layer back', () => {
     sized();
     const view = mount({ area: true });
