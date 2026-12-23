@@ -30,15 +30,15 @@ over every new path: Task 5's tests compare an address with a login and one with
 the fold. Nothing in #1494 is merged or copied by this build; the PR says that whichever of the two lands second takes
 the checks out of its own code.
 
-## Task 1. One address, one login: migration 0520
+## Task 1. One address, one login: migration 0524
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0520_one_address.sql` (new), `supabase/tests/0520-one-address.sql` (new, the builder's).
+**Files:** `supabase/migrations/0524_one_address.sql` (new), `supabase/tests/0524-one-address.sql` (new, the builder's).
 The header comment carries the design's sections 2 and 3 reasoning: the fold lives in SQL alone, the unique constraint
 is the race guard, and why the address key is a plain digest and the IP key an HMAC.
 
-Boundary: supabase/migrations/0520_one_address.sql
+Boundary: supabase/migrations/0524_one_address.sql
 
 Spec:
 
@@ -100,7 +100,7 @@ door_check(address text) returns text
 - A second login with a variant address, inserted into `auth.users` directly, fails with a unique violation and
   leaves no login.
 
-Acceptance: `supabase/tests/0520-one-address.acceptance.sql`
+Acceptance: `supabase/tests/0524-one-address.acceptance.sql`
 
 **Added after the owner's answer on #2007 (commits b46ca963, c2f8dbc5).** A second person whose address folds into an
 account's (a `+tag` at a provider that does not alias it) was held forever, with no way out. The migration gains
@@ -122,17 +122,17 @@ uuid), so `door_check` raises one open door flag for any holding login, under th
 guard. The signals still read only accounts, so every other flag names an account. Nothing is updated when the account
 opens: the account is read by that id at read time.
 
-## Task 2. The network and vote-feeding signals, the admin reads, the alert: migration 0521
+## Task 2. The network and vote-feeding signals, the admin reads, the alert: migration 0525
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0521_link_signals.sql` (new), `supabase/tests/0521-link-signals.sql` (new). It widens
+**Files:** `supabase/migrations/0525_link_signals.sql` (new), `supabase/tests/0525-link-signals.sql` (new). It widens
 `mail_outbox`'s template check with `'linkFlags'` (the check is in `0341_conduct_mail.sql`; replace it by name). It
 copies `settings_held` whole from its latest (find it: `grep -ln "function public.settings_held" supabase/migrations/*.sql | tail -1`)
 and adds the `door` and `linkSignals` cases, holding Task 3's shapes; `supabase/tests/0079-settings-held.sql` gains
 their poisons and goods (#1494's build met this).
 
-Boundary: supabase/migrations/0521_link_signals.sql
+Boundary: supabase/migrations/0525_link_signals.sql
 
 Spec:
 
@@ -183,14 +183,14 @@ remove_known_link(a uuid, b uuid) returns void
 - Network examples: accounts X and Y each sign in once with key `k` → one flag (X, Y), evidence `sign_ins` 2. A third
   sign-in by X with `k` raises nothing while it is open. A row 31 days old is pruned and counts for nothing.
 
-Acceptance: `supabase/tests/0521-link-signals.acceptance.sql`
+Acceptance: `supabase/tests/0525-link-signals.acceptance.sql`
 
 **Added after the owner's answer on #2007.** The migration also holds `allow_door_address(flag, address)` (the address
 must fold into the flag's account's key and be no login's address yet; it is recorded and the flag is closed as
 `'known'`), `remove_address_allowance(allowance)` (refused once the allowance has been used), `admin_links`' list of
 allowances not yet used, and `open_account` replaced whole, so that a login made from an allowed address opens its
 account as a known link with the holder and writes the allowance's use. Granted to `authenticated`, each checking
-`is_admin()` inside, like the other admin functions. Test: `supabase/tests/0521-door-allowance.sql`.
+`is_admin()` inside, like the other admin functions. Test: `supabase/tests/0525-door-allowance.sql`.
 
 **Added after the owner's answer on #2014.** `admin_links` gives each flag `opened`, whether its account exists, and its
 party then has no characters. `close_link_flag` refuses `known` and `acted` on a flag whose login has no account, in
@@ -471,7 +471,7 @@ variant email names: they reply from the address they want, and an admin allows 
 says so (`engine/ui/admin/AdminPages.tsx`: "No admin address is set (Settings.conduct.adminAddress). Until it is,
 moderation emails wait unsent, and the door's variant-address email goes out with no reply address: it tells a newcomer
 to sign in with the address they first used, or to ask for a code again later."), because the client holds no settings
-rows. The strip is not shown on the Reports page, which has its own notice. It reads `admin_address_set` (0521), one
+rows. The strip is not shown on the Reports page, which has its own notice. It reads `admin_address_set` (0525), one
 boolean, rather than `reportsPage`, once per page, and a read that fails shows nothing.
 
 **Added after the owner's answer on #2014.** A flag with `opened: false` reads "A login that has not opened its account

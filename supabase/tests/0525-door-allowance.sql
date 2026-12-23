@@ -455,7 +455,7 @@ begin
 end $$;
 
 -- ---- remove_address_allowance's look for a login on the address is served by an index, not a scan of every login ----
--- Read from the function's own source and planned with the sequential scan off, as 0520's guard on door_check is.
+-- Read from the function's own source and planned with the sequential scan off, as 0524's guard on door_check is.
 do $$
 declare
   q text;
