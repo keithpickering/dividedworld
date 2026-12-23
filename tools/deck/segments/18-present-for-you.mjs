@@ -29,7 +29,7 @@ export async function take(deck) {
   await gesture(deck);
   let p = { x: cam.css.width + 30, y: 500 };
   await cam.move(p.x, p.y);
-  await deck.run(0.6);
+  await deck.run(1.1);
   await deck.check("Spritey's post stands with no present on it", `!(${BOX})`);
   deck.still("start: the author's post");
 
@@ -41,7 +41,7 @@ export async function take(deck) {
     try {
       fake.seed.cards(s.account, { 'present-for-you': 1, 'feelin-fab': 1 });
       fake.seed.wallet(s.account, 900);
-      const r = await fake.playCard('present-for-you', s.character, act.id, { paper: 'royal', ribbon: 'gold' }, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'feelin-fab', config: {}, how: 'give' });
+      const r = await fake.playCard('present-for-you', s.character, act.id, { paper: 'cherry', ribbon: 'gold' }, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'feelin-fab', config: {}, how: 'give' });
       return r.ok ? 'ok' : r.error;
     } finally { d.signBack(); }
   })()`);

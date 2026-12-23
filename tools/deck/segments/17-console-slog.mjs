@@ -33,9 +33,11 @@ export async function take(deck) {
   /** What the terminal has printed: the text of its output without what is laid out hidden after the cursor. */
   const OUT = `(() => { const el = ${typed}; if (!el) return null; el.querySelectorAll('[data-kb-slog-rest], [data-kb-cursor]').forEach((e) => e.remove()); return el.textContent; })()`;
 
-  await deck.run(0.15);
+  /* Long enough to read the post before the card takes it. */
+  await deck.run(1.3);
   deck.still('the post before the card lands');
   const played = deck.t;
+  deck.note.playedAt = played;
   deck.note.play = await deck.play({ seat: 'roboto', card: 'console-slog', seq: at.seq, thread: at.thread });
   await landed(deck, key, { label: 'console-slog' });
   await deck.run(Math.max(0, 1.35 - (deck.t - played)));
@@ -49,7 +51,9 @@ export async function take(deck) {
   await cam.press();
   await deck.run(0.1);
   await cam.release();
-  await deck.run(0.3);
+  /* The hand draws off the line about to be typed, into the empty screen. */
+  const off = glide(p, { x: p.x + 420, y: p.y + 150 }, 0.4, { seed: 18 });
+  await deck.run(0.4, async (t) => { p = off.at(t + 1 / F); await cam.move(p.x, p.y); });
   await deck.check('the press is on the prompt, which holds the keyboard', `document.activeElement === ${post}.querySelector('.dw-slog-bar')`);
 
   let presses = 0, half = false;
@@ -77,6 +81,7 @@ export async function take(deck) {
 
 /** The score has sound where the card lands. */
 export function after(deck, { wav }) {
-  const rms = wav.rms(0.15, 1.6);
-  deck.assert(`the landing's sting is heard (RMS ${rms.toFixed(4)} over the first 1.6 s)`, rms > 0.002);
+  const at = deck.note.playedAt;
+  const rms = wav.rms(at, at + 1.45);
+  deck.assert(`the landing's sting is heard (RMS ${rms.toFixed(4)} over the 1.45 s from the play)`, rms > 0.002);
 }

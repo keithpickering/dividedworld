@@ -81,6 +81,7 @@ export async function take(deck) {
   await wait(1.2);
   await deck.check("the sheet's picture and the line under it are seen clear", `document.querySelectorAll('.dw-ad').length === 0 && [...document.querySelectorAll('#post-${at.seq} img.kb-bb-img')].some((i) => i.getBoundingClientRect().height > 200)`);
   deck.still('the post before the card lands');
+  deck.note.playedAt = deck.t;
   deck.note.play = await deck.play({ seat: 'accountant', card: 'adflock', seq: at.seq, thread: at.thread });
   await landed(deck, key, { label: 'adflock' });
   for (let i = 0; i < 3 * F && (await cam.evaluate(count)) === 0; i++) await deck.frame();
@@ -159,7 +160,8 @@ export async function take(deck) {
   await go(grab, 0.45);
   await cam.press();
   await wait(0.12);
-  await go({ x: grab.x - 250, y: grab.y + 260 }, 0.75);
+  /* Over the Wiggler sheet, clear of the label and of the post's own line. */
+  await go({ x: grab.x - 250, y: grab.y + 175 }, 0.75);
   await cam.release();
   await wait(0.2);
   const wigNow = await adOf(WIG);
@@ -228,6 +230,7 @@ export async function take(deck) {
 
 /** The score has sound where the card lands (the span holds the sting and the first popup; the level does not tell them apart). */
 export function after(deck, { wav }) {
-  const rms = wav.rms(0.15, 1.6);
-  deck.assert(`the first 1.6 s are not silent (RMS ${rms.toFixed(4)})`, rms > 0.002);
+  const at = deck.note.playedAt;
+  const rms = wav.rms(at, at + 1.45);
+  deck.assert(`the 1.45 s from the play are not silent (RMS ${rms.toFixed(4)})`, rms > 0.002);
 }
