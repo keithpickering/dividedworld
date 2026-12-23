@@ -834,6 +834,10 @@ test.describe('a crafted frame, wide', () => {
   });
 });
 
+/** One frame of the page: whether a drawing is going on, whether the spray can is in sight, and the solid px on the wall. */
+type SprayFrame = { readonly on: boolean; readonly can: boolean; readonly solid: number };
+type SprayWindow = E2eWindow & { __kbFrames?: SprayFrame[] };
+
 /*
  * A drawing that arrives is sprayed on (docs/plans/2026-12-23-graffiti-spray-on-design.md), with motion on, so the canvas is read as it goes. The can's sound takes as long as the drawing
  * does; here the canvas is what is read.
@@ -845,11 +849,17 @@ test.describe('a drawing that arrives', () => {
     await world(page, SMALL);
     await openThread(page);
     await wallInk(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    /* The effect sprays a drawing only on a wall its own observer has said is on the screen, and on a slow browser the drawing could land before the frame that tells it. This observer is newer
+       than the effect's, so once it answers the effect's has. */
+    await post(page).locator('.kb-graffiti-frame').evaluate((el) => new Promise<void>((resolve) => {
+      const watch = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { watch.disconnect(); resolve(); } });
+      watch.observe(el);
+    }));
     await expect.poll(() => inked(page, SOLID)).toBeGreaterThan(100);
     const before = await inked(page, SOLID);
-    /* The canvas is read every frame from here on: a poll from outside could miss a drawing that is on in under a second. */
+    /* The page is read every frame from here on, the can too: a look from outside could come after a drawing that is on in under a second (issue #2546). */
     await page.evaluate(([n, min]) => {
-      const w = globalThis as E2eWindow & { __kbFrames?: { on: boolean; solid: number }[] };
+      const w = globalThis as SprayWindow;
       w.__kbFrames = [];
       const read = () => {
         const root = document.querySelector<HTMLElement>(`#post-${n} .kb-graffiti`)!;
@@ -857,7 +867,9 @@ test.describe('a drawing that arrives', () => {
         const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
         let solid = 0;
         for (let i = 3; i < d.length; i += 4) if (d[i]! > min!) solid++;
-        w.__kbFrames!.push({ on: root.dataset.kbSpraying !== undefined, solid });
+        const can = document.querySelector<HTMLElement>('[data-kb-spray-can]');
+        const at = can?.getBoundingClientRect();
+        w.__kbFrames!.push({ on: Boolean(root.dataset.kbSpraying), can: at !== undefined && at.width > 0 && at.height > 0 && getComputedStyle(can!).visibility === 'visible', solid });
         if (w.__kbFrames!.length < 600) requestAnimationFrame(read);
       };
       requestAnimationFrame(read);
@@ -872,15 +884,20 @@ test.describe('a drawing that arrives', () => {
       const drawn = await drawing;
       if (!drawn.ok) throw new Error(drawn.error);
     }, BOX);
-    const root = post(page).locator('.kb-graffiti');
-    await expect(root).toHaveAttribute('data-kb-spraying', /./u);
-    await expect(post(page).page().locator('[data-kb-spray-can]')).toBeVisible();
-    await expect(root).not.toHaveAttribute('data-kb-spraying');
+    const recorded = () => page.evaluate(() => (globalThis as SprayWindow).__kbFrames!);
+    await expect.poll(async () => {
+      const seen = await recorded();
+      const start = seen.findIndex((f) => f.on);
+      return start < 0 ? 'not started' : seen.slice(start).some((f) => !f.on) ? 'done' : 'going on';
+    }, { message: 'the drawing goes on, then is done' }).toBe('done');
+    await expect(post(page).locator('.kb-graffiti')).not.toHaveAttribute('data-kb-spraying');
     await expect(page.locator('[data-kb-spray-can]')).toHaveCount(0);
     const whole = await inked(page, SOLID);
-    const frames = await page.evaluate(() => (globalThis as E2eWindow & { __kbFrames?: { on: boolean; solid: number }[] }).__kbFrames!);
-    const going = frames.filter((f) => f.on).map((f) => f.solid);
-    expect(going.some((s) => s > before * 1.05 && s < whole * 0.9), `part way on: ${before} before, ${whole} whole, ${going.join(' ')}`).toBe(true);
+    const frames = await recorded();
+    const going = frames.filter((f) => f.on);
+    const partWay = going.filter((f) => f.solid > before * 1.05 && f.solid < whole * 0.9);
+    expect(partWay.length, `part way on: ${before} before, ${whole} whole, ${going.map((f) => f.solid).join(' ')}`).toBeGreaterThan(0);
+    expect(partWay.some((f) => f.can), 'the spray can is in sight while the drawing is part way on').toBe(true);
     /* It only ever goes on: never whole before it starts, never losing paint. */
     const all = frames.map((f) => f.solid);
     expect(all.filter((s, i) => i > 0 && s < all[i - 1]! - 20)).toEqual([]);
