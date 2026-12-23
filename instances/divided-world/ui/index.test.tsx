@@ -1386,6 +1386,25 @@ describe('the cosmetics art files', () => {
     expect(fs.readdirSync(path.join(dir, 'gear')).filter((f) => f.endsWith('.svg')), 'no flat file of the old layout is left').toEqual([]);
   });
 
+  test('a color ships the views of the piece it is made from, with the same default, and no rendered pivot was cut off at its picture\'s edge', () => {
+    const shipped = (key: string) =>
+      JSON.parse(fs.readFileSync(path.join(dir, 'gear', key, 'views.json'), 'utf8')) as { default: string; views: Record<string, { width: number; height: number; pivot: { x: number; y: number } }> };
+    for (const key of Object.keys(gearUi)) {
+      const { default: first, views } = shipped(key);
+      const rig = path.join(dir, 'gear', key, 'rig.json');
+      const model = fs.existsSync(rig) ? (JSON.parse(fs.readFileSync(rig, 'utf8')) as { model?: string }).model : undefined;
+      if (model !== undefined) {
+        const base = shipped(model);
+        expect([first, Object.keys(views).sort()], `${key}'s views against ${model}'s`).toEqual([base.default, Object.keys(base.views).sort()]);
+      }
+      /* The rig holds a pivot that falls outside a picture to its edge, where the piece would sit wrong on a portrait. */
+      for (const [view, { width, height, pivot }] of Object.entries(views)) {
+        const where = `${key}/${view}: its pivot, ${pivot.x},${pivot.y} of ${width}x${height}`;
+        expect(pivot.x > 0 && pivot.x < width && pivot.y > 0 && pivot.y < height, where).toBe(true);
+      }
+    }
+  });
+
   test('each art file is a bare SVG: no script, no link, no event attribute', () => {
     const all = [...files('gear'), ...files('trophies')];
     expect(all.length).toBeGreaterThan(0);

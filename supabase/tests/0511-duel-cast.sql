@@ -194,6 +194,7 @@ end $$;
 
 -- ---- One account or two: every refusal says the same, and a landing cast writes the same ----
 -- Each scene makes its own A and B, under one account or two, puts the case in place and casts. The answer has the two names replaced, so the two runs compare whole.
+-- A filing dates its ban by the clock, not by this transaction, so the two runs' bans can end a minute apart: a ban's time is replaced too, by the character's own end as its refusal writes it. Every other time is compared as it is.
 create function pg_temp.scene(what text, shared boolean) returns jsonb language plpgsql as $$
 declare
   tag text := what || case when shared then ' one' else ' two' end;
@@ -210,6 +211,10 @@ begin
   before := pg_temp.written();
   got := pg_temp.said(pg_temp.cast_sql(a, b));
   perform pg_temp.expect(got is not null and pg_temp.written() = before, format('%s: not refused, or something written (%s)', tag, coalesce(got ->> 'words', 'landed')));
+  if what = 'banned B' then got := jsonb_set(got, '{words}', to_jsonb(replace(got ->> 'words', refusal_time(banned_until(b)), '<time>')));
+  elsif what = 'banned A' then
+    got := jsonb_set(got, '{words}', to_jsonb(replace(got ->> 'words', refusal_time(date_trunc('minute', banned_until(a) + interval '59.999999 seconds')), '<time>')));
+  end if;
   return jsonb_set(got, '{words}', to_jsonb(replace(replace(got ->> 'words', 'Dt ' || tag || ' A', 'A'), 'Dt ' || tag || ' B', 'B')));
 end $$;
 create function pg_temp.both(what text, words text) returns void language plpgsql as $$
@@ -225,8 +230,8 @@ insert into settlements (starts_at, ends_at, season) select now() - interval '29
 
 do $$
 begin
-  perform pg_temp.both('banned B', 'B is banned until %, and a banned character cannot be in Dt Duel');
-  perform pg_temp.both('banned A', 'this character is banned until %');
+  perform pg_temp.both('banned B', 'B is banned until <time>, and a banned character cannot be in Dt Duel');
+  perform pg_temp.both('banned A', 'this character is banned until <time>;%');
   perform pg_temp.both('duel A', 'A is already in Dt Duel until %');
   perform pg_temp.both('duel B', 'B is already in Dt Duel until %');
   perform pg_temp.both('resting A', 'A was in Dt Duel and rests until %');

@@ -26,11 +26,14 @@ export interface BodyBox {
   readonly h: number;
 }
 
+/** What the engine draws over a whole row as a child of its grid: a fill's layer (thread/fill.tsx), a cover, and the next shut cover under it (thread/cover.tsx). */
+export const ROW_LAYERS = '.kb-row-layer, .kb-row-cover, .kb-row-under';
+
 /** The content area an effect paints: the nearest element above `host` (or `host` itself) that carries the marker, or null where it paints only its own element. Found afresh each time: a takeover may move the element. */
 export function bodyOf(host: Element): HTMLElement | null {
   const area = host.closest<HTMLElement>('[data-kb-content-area]');
   /* A host in a row's layer or cover is drawn against the row (`rowOf`), whose box it fills. An area above the layer is another post's body that holds the row (the ORIGIN box in a post's words), never this host's: it is not the box. */
-  const row = host.closest('.kb-row-layer, .kb-row-cover');
+  const row = host.closest(ROW_LAYERS);
   return area && row && area.contains(row) ? null : area;
 }
 
@@ -154,12 +157,12 @@ export function wordsBoxOf(host: HTMLElement): HTMLElement | null {
 }
 
 /**
- * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`.kb-row-layer`, `.kb-row-cover`): the nearest
+ * The row a post is drawn in (`data-kb-post-row`, thread/fold.tsx `FoldedRow`) as found from something inside one of its layers or covers (`ROW_LAYERS`): the nearest
  * row, or null where `el` is in neither, such as inside the post's words. Instances find the row only through this, so nothing outside the engine names the row's class (a thread's
  * post is `.kb-act-grid`, the ORIGIN box's row another).
  */
 export function rowOf(el: Element): HTMLElement | null {
-  return el.closest('.kb-row-layer, .kb-row-cover') ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
+  return el.closest(ROW_LAYERS) ? el.closest<HTMLElement>('[data-kb-post-row]') : null;
 }
 
 /**

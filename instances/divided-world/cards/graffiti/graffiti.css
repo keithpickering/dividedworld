@@ -489,8 +489,15 @@
 
 .kb-graffiti-stencils {
   display: grid;
-  grid-template-columns: repeat(6, minmax(44px, 1fr));
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
   gap: 6px;
+}
+
+/* The whole pack in one row where the dock is wide: a column for each stencil. */
+@media (min-width: 720px) {
+  .kb-graffiti-stencils {
+    grid-template-columns: repeat(7, minmax(44px, 1fr));
+  }
 }
 
 .kb-graffiti-stencil {
