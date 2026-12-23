@@ -1285,6 +1285,9 @@ describe('the cosmetics lines', () => {
       'An admin gave you a piece of gear, through Pipewrench.',
       'An admin gave you 2 pieces of gear, through Pipewrench.',
     ]);
+    const [present] = logRows(data({ log: { ...empty, cosmetics: [{ ...base, kind: 'given', character: null, item: 'nosuchgear' }] }, mine }), w, 600, null);
+    expect(present!.what).toBe('You got a piece of gear from a present');
+    expect(said(present!)).toBe('You opened a present and a piece of gear is in your wardrobe now.');
   });
 
   test('a trophy says who gave it, and why where the season or a demand did', () => {
@@ -2724,7 +2727,9 @@ describe('the article before a card\'s name', () => {
   });
   test('copies renamed into a card this page cannot name are "another card" or "other cards", with no article before them', () => {
     const out = { card: 'nosuchcard', kind: 'renamedOut' as const, act: null, price: 0, at };
-    const said = (cards: Log['cards']) => logRows(data({ log: { ...empty, cards } }), w, 600, null)[0]!.details.join('');
+    const row = (cards: Log['cards']) => logRows(data({ log: { ...empty, cards } }), w, 600, null)[0]!;
+    const said = (cards: Log['cards']) => row(cards).details.join('');
+    expect(row([out]).characters).toEqual([]);
     expect(said([out])).toBe('Your copy is another card now.');
     expect(said([out, out])).toBe('Your 2 copies are other cards now.');
   });
