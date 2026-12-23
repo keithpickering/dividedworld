@@ -2658,3 +2658,40 @@ describe('the Trading Post\'s lines', () => {
     expect(logRows(data({ log: { ...empty, cards: ledger }, mine: [char('p', 'Pipewrench', 'face')] }), w, 600, null)).toEqual([]);
   });
 });
+
+/* The article before a card's name suits it, and a card the instance cannot name is "a card", never "an a card" (#2355). */
+describe('the article before a card\'s name', () => {
+  const w: Words = { ...words, instance: { ...testInstance, cards: [...testInstance.cards, { ...testInstance.cards[0]!, key: 'autocorrect', name: 'Autocorrect' }] } };
+  const at = '2026-10-30T10:00:00.000Z';
+  const act = (id: string, kind: Act['kind'], character: string, over: Partial<Act> = {}): Act =>
+    ({ id, kind, character, thread: 'th', targetActId: null, seq: null, createdAt: at, payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, ...over });
+  const mine = [char('p', 'Pipewrench', 'heel')];
+  const posts = [act('post3', 'post', 'p', { seq: 3 }), act('post4', 'post', 's', { seq: 4 })];
+  const text = (log: Partial<Log>, acts: Act[], kind: string) => {
+    const read = data({ log: { ...empty, ...log }, mine, acts: new Map([...posts, ...acts].map((a) => [a.id, a])), names: new Map([['s', 'Spritey']]) });
+    return logRows(read, w, 600, null).find((r) => r.kind === kind)!.details.map((d) => (typeof d === 'string' ? d : d.text)).join('');
+  };
+  const cases = [['autocorrect', 'an Autocorrect', 'An Autocorrect'], ['nosuchcard', 'a card', 'A card']] as const;
+  for (const [key, mid, head] of cases) {
+    test(`a pierce past a Ward says "${mid}"`, () => {
+      const cast = act('k3', 'card', 'p', { targetActId: 'post4', payload: { card: 'whoops', reach: 'post', pierce: { by: 'pc', card: 'whoops', ward: key } } });
+      const cards = [{ card: 'whoops', kind: 'played' as const, act: 'k3', price: 75, at }];
+      expect(text({ cards }, [cast], 'played')).toContain(` got it past ${mid} that would have turned it away.`);
+    });
+    test(`a cast that was caught says "${mid}"`, () => {
+      const cast = act('k2', 'card', 'p', { targetActId: 'post4', payload: { card: 'whoops', caught: 'set1' } });
+      const cards = [{ card: 'whoops', kind: 'played' as const, act: 'k2', price: 75, at }];
+      const caught = [{ play: 'k2', card: 'whoops', post: 'post4', trap: key, spring: 'sp', price: 75, at }];
+      expect(text({ cards, caught }, [cast], 'caught')).toContain(` was caught by ${mid}; the cast cost`);
+    });
+    test(`a card that sprang opens its line "${head}"`, () => {
+      const spring = act('sp', 'spring', 's', { targetActId: 'post4', payload: { card: key, trigger: 'reply', outcome: { do: 'strike', card: 'whoops' } } });
+      const struck = act('k4', 'card', 's', { targetActId: 'post3', payload: { card: 'whoops', spring: 'sp' } });
+      expect(text({ playsOnMine: [{ play: 'k4', post: 'post3', reach: 'post' as const, at, targetName: null, targetCharacter: null }] }, [spring, struck], 'struck').startsWith(`${head} on `)).toBe(true);
+    });
+  }
+  test('a copy renamed into a card this page cannot name is "another card", with no article before it', () => {
+    const rows = logRows(data({ log: { ...empty, cards: [{ card: 'nosuchcard', kind: 'renamedOut' as const, act: null, price: 0, at }] } }), w, 600, null);
+    expect(rows[0]!.details.join('')).toBe('Your copy is another card now.');
+  });
+});

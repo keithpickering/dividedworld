@@ -185,6 +185,12 @@ const className = (instance: Instance, key: string) => instance.classes.find((c)
 /** "a, b and c": a list of names in a sentence. */
 const andList = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''));
 
+/** A card's name after its article ("an Autocorrect"), or "a card" for a key the instance cannot name. */
+const aCard = (instance: Instance, key: unknown): string => {
+  const name = typeof key === 'string' ? cardNameOf(instance, key) : undefined;
+  return name === undefined ? 'a card' : withArticle(name);
+};
+
 /** A link to an Act: a post by its number in its thread; a card play by the post it landed on. */
 export function actLink(act: Act | undefined, data: Pick<LogData, 'acts' | 'names' | 'mine'> & Partial<Pick<LogData, 'titles'>>, words: Words, own?: string): Segment | null {
   if (!act) return null;
@@ -906,7 +912,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
     const pierce = play?.payload.pierce;
     if (typeof pierce !== 'object' || pierce === null) return [];
     const { card, ward } = pierce as { card?: unknown; ward?: unknown };
-    return typeof ward === 'string' ? [` Your ${cardName(card)} got it past ${withArticle(cardName(ward))} that would have turned it away.`] : [];
+    return typeof ward === 'string' ? [` Your ${cardName(card)} got it past ${aCard(instance, ward)} that would have turned it away.`] : [];
   };
   /* A card the instance no longer has, or a play the log could not read, is said plainly: never a key, never "undefined". */
   const cardName = (key: unknown) => (typeof key === 'string' ? cardNameOf(instance, key) : undefined) ?? 'a card';
@@ -919,8 +925,9 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const over = box !== null && ([...data.acts.values()].some((a) => a.kind === 'open_gift' && a.targetActId === box) || data.log.ended.some((x) => x.play === box));
       return renamed === undefined || over ? [] : [` ${cardName(card)} has been renamed ${renamed.name} since, so the box will give ${renamed.name}.`];
     }
-    const became = left.kind === 'renamedOut' ? becameOf(left, data, instance)?.name ?? 'another card' : null;
-    return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${withArticle(became)} in your hand`}, and it will not come back from the box.`];
+    const heir = left.kind === 'renamedOut' ? becameOf(left, data, instance)?.name : undefined;
+    const became = left.kind !== 'renamedOut' ? null : heir === undefined ? 'another card' : withArticle(heir);
+    return [` ${cardName(card)} has left the game since: your copy ${became === null ? `was refunded${left.price > 0 ? ` ${orbs(left.price)}` : ''}` : `became ${became} in your hand`}, and it will not come back from the box.`];
   };
   /* A cutting card's player says what it ended; the Gimmick's player says what ended it, and when. Both from the Act's public `cut` alone. */
   const cutSaid = (play: Act | undefined): string[] => { const cut = cutOf(play); return cut ? [` It ended the ${cardName(cut.card)} there.`] : []; };
@@ -989,10 +996,11 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       if (group[0] !== e) return;
       const became = becameOf(e, data, words.instance);
       const now = became?.name ?? 'another card';
+      /* "another card" stands for a name the page cannot read, and takes no article before it. */
       const n = group.length;
       rows.push({
         key: `renamed:${e.card}:${e.at}`, kind: 'retired', at: e.at, what: `${cardName(e.card)} is now ${now}`,
-        details: [n === 1 ? `Your copy is ${withArticle(now)} now.` : `Your ${n} copies are ${pluralName(now)} now.`], aura: 0, wallet: null, characters: [],
+        details: [n === 1 ? `Your copy is ${became ? withArticle(now) : now} now.` : `Your ${n} copies are ${became ? pluralName(now) : 'other cards'} now.`], aura: 0, wallet: null, characters: [],
       });
       return;
     }
@@ -1014,7 +1022,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         key: `caught:${e.act}`, kind: 'caught', at: e.at, what: `You caught ${cardName(e.card)}`,
         details: spring
           ? [`${setter}'s ${cardName(spring.payload.card)} caught ${nameOf(took?.character, 'someone')}'s ${cardName(e.card)} on `, (trapped && actLink(trapped, data, words, spring.character ?? undefined)) ?? 'a post', `; the ${cardName(e.card)} went to ${setter}'s hand.`]
-          : [`A card set face down caught a ${cardName(e.card)}; it went to your hand.`],
+          : [`A card set face down caught ${aCard(instance, e.card)}; it went to your hand.`],
         aura: 0, wallet: null, characters: spring?.character ? [spring.character] : [],
       });
       return;
@@ -1179,7 +1187,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const fate = setter ? (data.staff?.has(setter) ? ', and the card is spent' : `, and went to ${nameOf(setter, 'the setter')}`) : '';
       rows.push({
         key: `caught:${e.act}`, kind: 'caught', at: e.at, what: `Your ${cardName(e.card)} was caught`,
-        details: [`Your ${cardName(e.card)} on `, link ?? 'a post', ` was caught by ${withArticle(cardName(catchOf.trap))}${fate}; the cast cost ${cost}, and nothing came back${setter ? ' to you' : ''}.`],
+        details: [`Your ${cardName(e.card)} on `, link ?? 'a post', ` was caught by ${aCard(words.instance, catchOf.trap)}${fate}; the cast cost ${cost}, and nothing came back${setter ? ' to you' : ''}.`],
         aura: -e.price, wallet: paid?.balanceAfter ?? null, characters: caster ? [caster] : [],
       });
       return;
@@ -1193,7 +1201,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
         key: `gimmickEnded:${e.act}`, kind: 'gimmickEnded', at: cutAct ? cutAct.createdAt : ends!, what: `${cardName(e.card)}${place ? ` on ${place}` : ''} ended`,
         /* A card that keeps (`CardRules.keeps`) says what it left: the posts written while it was up keep it. Not a play an admin ended (its `ended` entry, `my_cards_ended`): no post keeps that. A play cut early says what cut it, in place of its timed end. */
         details: cutAct
-          ? [`${cardName(e.card)} on `, link ?? 'your post', `. A ${cardName(cutAct.payload.card)} ended it early.${instance.cards.find((c) => c.key === e.card)?.keeps === true ? ' Posts written while it was up keep it.' : ''}`]
+          ? [`${cardName(e.card)} on `, link ?? 'your post', `. ${upperFirst(aCard(instance, cutAct.payload.card))} ended it early.${instance.cards.find((c) => c.key === e.card)?.keeps === true ? ' Posts written while it was up keep it.' : ''}`]
           : [`${cardName(e.card)} on `, link ?? 'your post', instance.cards.find((c) => c.key === e.card)?.keeps === true && !data.log.ended.some((x) => x.play === e.act) ? ' ended. Posts written while it was up keep it.' : ' ended.'],
         aura: 0, wallet: null, characters: caster ? [caster] : [],
       });
@@ -1243,7 +1251,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       }
       rows.push({
         key: `struck:${p.play}`, kind: 'struck', at: p.at, what: 'A trap struck your post',
-        details: [`${withArticle(cardName(spring.payload.card)).replace(/^a/u, 'A')} on `, (trapped && actLink(trapped, data, words)) ?? 'a post',
+        details: [`${upperFirst(aCard(words.instance, spring.payload.card))} on `, (trapped && actLink(trapped, data, words)) ?? 'a post',
           ` laid ${cardName(play?.payload.card)} on `, (post && actLink(post, data, words, post.character ?? undefined)) ?? 'your post', '.'],
         aura: 0, wallet: null, characters: post?.character ? [post.character] : [],
       });

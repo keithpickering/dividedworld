@@ -41,6 +41,8 @@ describe('a name after its article', () => {
   /* A silent h. */
   said('an', ['Hourglass', 'Honest Mistake', 'Honorary Cap', 'Heirloom Ring']);
   said('a', ['Honey Badger', 'Heist Mask', 'Hound Mask']);
+  /* Names the rules on their letters would misread: a silent-h look-alike, and a "u" said "you" or by its name. */
+  said('a', ['Honolulu Shirt', 'Unanimous Vote', 'Uranium Ring', 'USB Stick']);
   /* A number, by how it is read. */
   said('an', ['8 Ball', '80s Headband', '11th Hour', '18 Wheeler']);
   said('a', ['4D Chess', '1UP', '10-Gallon Hat', '110 Percent', '180 Turn']);
