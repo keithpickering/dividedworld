@@ -323,8 +323,13 @@ export function Hud() {
       const a = aura.current?.getBoundingClientRect();
       /* A browser that draws zoom but has no currentCSSZoom (older Safari) draws it at the board's scale. */
       const zoom = el.currentCSSZoom ?? scale;
-      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab it is the whole height. */
-      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (a && a.width > 0 ? TAB * zoom : 0))}px`);
+      /* The late settlement's strip stands on the bar and adds to the HUD's height. The hand is placed by the bar alone, so it stands where it stands with no strip. */
+      const strip = el.querySelector<HTMLElement>('.kb-hud-late');
+      root.style.setProperty('--kb-hud-bar-measured', `${Math.ceil(el.querySelector('.kb-hud-glass')?.getBoundingClientRect().height ?? s.height)}px`);
+      /* Where its words are taller than its room it scrolls, and a keyboard scrolls it from a tab stop. */
+      if (strip) { if (strip.scrollHeight > strip.clientHeight) strip.tabIndex = 0; else strip.removeAttribute('tabindex'); }
+      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab, or with the strip, which runs down beside it, it is the whole height. */
+      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (!strip && a && a.width > 0 ? TAB * zoom : 0))}px`);
       if (a && a.width > 0) {
         const left = Math.round((a.left - s.left) / zoom) - TAB_OUT;
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
@@ -342,7 +347,7 @@ export function Hud() {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     for (const group of el.querySelectorAll('.kb-hud-bar > *')) watch.observe(group);
-    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-band'); };
+    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-bar-measured'); root.style.removeProperty('--kb-hud-band'); };
   }, [signedIn, board, scale]);
 
   /* The tab's box on the window, for the crossing to open from and close back into (hud-tab.ts); read when the crossing starts, so it is never stale. */
@@ -749,6 +754,8 @@ export function Hud() {
         </div>
       )}
       <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
+        {/* A late settlement's note: a strip on top of the bar, in the section's own flow, so what clears the HUD's height clears it too, and nothing in the bar moves for it (frame.css, `.kb-hud-late`). */}
+        {signedIn && <LateNote job="kayfabb-settle" className="kb-hud-late" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />}
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
@@ -880,7 +887,6 @@ export function Hud() {
                     <span className="kb-hud-clock-label">Next settle</span>
                     {next ? <time className="kb-hud-clock-time kb-num" dateTime={next}>{dayAndTime(next)}</time> : <span className="kb-hud-clock-time">not yet set</span>}
                   </CalmRegion>
-                  <LateNote job="kayfabb-settle" lead={({ missed }) => (missed === '' ? 'Settlement is late: it has not run.' : `Settlement is late: it was due at ${missed} and has not run.`)} tail="Nothing is lost: every missed window settles when it runs. The admins can see this." />
                   <Link
                     to={GLASS_NAV.alerts}
                     source={alertsWait.source}

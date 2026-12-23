@@ -729,6 +729,37 @@ html[data-kb-float='sheet'] .kb-frame {
 }
 
 /*
+ * A late settlement's note (LateNote), on both layouts: a strip across the window on top of the bar, there only while settlement is late (issues
+ * #2495 and #2021). It is in the section's flow, so the HUD's measured height grows by it and shrinks back, and the page's foot and all that stands
+ * above the HUD clear it. Its foot runs down behind the bar to the shoulder line, so no slit of the page shows between the two beside the tab: that
+ * foot is a border in the strip's own fill, so no word is ever drawn in it. The words start where the bar's own do.
+ * The strip and the bar leave the page a third of the window. Where the words need more (a 320px phone at 200% text), the strip scrolls, and is a
+ * tab stop while it does (Hud.tsx). (`.kb-hud` in front, to win over the note's own rules in report.css.)
+ */
+.kb-hud .kb-hud-late {
+  display: block;
+  max-height: max(calc(3lh + var(--tab-h)), calc((100dvh * 2 / 3 - var(--kb-hud-bar-measured, 0px)) / var(--kb-board-scale, 1) + var(--tab-h)));
+  overflow-y: auto;
+  color-scheme: dark;
+  margin-bottom: calc(-1 * var(--tab-h));
+  padding: var(--kb-glass-space-2xs) max(var(--kb-hud-pad-right), calc((100% - 1440px) / 2 + var(--kb-hud-pad-right))) var(--kb-glass-space-2xs) max(var(--kb-hud-pad-left), calc((100% - 1440px) / 2 + var(--kb-hud-pad-left)));
+  border-bottom: var(--tab-h) solid var(--kb-glass-field);
+  line-height: var(--kb-glass-leading-snug);
+  pointer-events: auto;
+}
+
+/* The browser would draw the foot in the text's color. */
+@media (forced-colors: active) {
+  .kb-hud .kb-hud-late {
+    border-bottom-color: Canvas;
+  }
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud .kb-hud-late {
+  padding-inline: var(--kb-glass-space-m);
+}
+
+/*
  * Clicks pass through only the transparent strip beside the tab, where the page shows: the glass
  * itself takes none, and the ground takes them where it is drawn, since its clip-path (the tab's
  * polygon) bounds its hit area too. So nothing opaque lets a click fall through to a link beneath.
@@ -1600,8 +1631,8 @@ button.kb-hud-secret:hover {
   display: grid;
   grid-template-columns: 420px minmax(0, 44px) 452px minmax(0, 28px) 426px;
   max-width: 1440px;
-  /* The HUD's own height as the window draws it (Hud.tsx measures it), in the HUD's own px, so the fan is placed from the HUD's top at any text size. */
-  height: max(13.25rem, calc(var(--kb-hud-measured, 0px) / var(--kb-board-scale, 1)));
+  /* The bar's own height as the window draws it (Hud.tsx measures it, without a late settlement's strip), in the HUD's own px, so the fan is placed from the bar's top at any text size. */
+  height: max(13.25rem, calc(var(--kb-hud-bar-measured, 0px) / var(--kb-board-scale, 1)));
   margin: 0 auto;
   padding: 0 var(--kb-hud-pad-right) 0 var(--kb-hud-pad-left);
   zoom: var(--kb-board-scale, 1);
@@ -1828,7 +1859,8 @@ button.kb-hud-secret:hover {
 :where(:root:not([data-kb-layout='phone'])) .kb-hand-empty.kb-glass-pane {
   position: absolute;
   right: var(--kb-hud-pad-right);
-  bottom: calc(13.25rem + 12px);
+  /* 12px above the HUD, and above a late settlement's strip where one stands on it (the HUD's height less the bar's). */
+  bottom: calc(13.25rem + 12px + (var(--kb-hud-measured, 0px) - var(--kb-hud-bar-measured, 0px)) / var(--kb-board-scale, 1));
   box-sizing: border-box;
   width: 360px;
   margin: 0;
@@ -2076,12 +2108,12 @@ button.kb-hud-secret:hover {
   right: 0;
   /*
    * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the HUD's top less the tab's 24px, so no
-   * strip of the page shows under it beside the tab; its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
+   * strip of the page shows under it beside the tab (the bar's top: a late settlement's strip is behind the sheet while it is open, and seen again when it closes); its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
    * on the drawer too, since the drawer is a sibling of the HUD's section and inherits nothing from it): the sheet keeps the two shoulders and gives up the
    * tab, which stands in front of it. What it holds ends the tab's height plus the glass's medium space above the tab's top, so the Vending Machine button
    * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins.
    */
-  bottom: calc(var(--kb-hud-measured, 124px) - var(--tab-h));
+  bottom: calc(var(--kb-hud-bar-measured, 124px) - var(--tab-h));
   z-index: 31;
   isolation: isolate;
   box-sizing: content-box;
@@ -2090,7 +2122,7 @@ button.kb-hud-secret:hover {
   scroll-padding-bottom: calc(var(--tab-h) + var(--kb-glass-space-m));
   /* As tall as its parts, never taller than the room above the tab's top (less 48px, and less the foot's room, which the padding adds); past that, as at large text, it scrolls. The last term offsets the foot's medium space in the padding, so the sheet's top stays at 47. */
   height: auto;
-  max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px - var(--kb-glass-space-m));
+  max-height: calc(100dvh - var(--kb-hud-bar-measured, 124px) - 48px - var(--kb-glass-space-m));
   overflow: auto;
   /* The glass is dark over either theme, so the browser's own bar is its dark one whatever the system's scheme is. */
   color-scheme: dark;
@@ -2365,13 +2397,6 @@ button.kb-hud-secret:hover {
   grid-row: 1;
   grid-column: 2 / 4;
   width: 8rem;
-}
-
-/* A late settlement's note (LateNote) is in the cluster too: under the buttons, across them, as wide as they are and never wider. */
-:where(:root[data-kb-layout='phone']) .kb-hud-side > .kb-hidden-note {
-  grid-row: 2;
-  grid-column: 1 / -1;
-  contain: inline-size;
 }
 
 /* The default hand's words, unseen and out of reach, in the hand's column, its box and type the phone's hand's own (below). */

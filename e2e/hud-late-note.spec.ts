@@ -1,0 +1,129 @@
+/**
+ * The "Settlement is late" note is a strip on top of the HUD, on both layouts (issues #2495 and #2021). It used to stand in the buttons' corner:
+ * under the clock and the buttons on the Main board's layout, and in a column as narrow as the buttons on the phone's. Held here, with settlement
+ * late against the same page with it running: every word of the note can be read (nothing is drawn over it), no part of the bar moves for it, the
+ * page's foot scrolls clear of it, the page keeps a third of the window, and the hand's cards stand where they stood.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import type { E2eWindow } from './glass-screens.ts';
+
+test.use({ reducedMotion: 'reduce', bypassCSP: true });
+
+const SIZES = [
+  { width: 1440, height: 900, text: '100' },
+  { width: 1280, height: 800, text: '100' },
+  { width: 1152, height: 800, text: '100' },
+  { width: 1152, height: 800, text: '125' },
+  { width: 1280, height: 800, text: '150' },
+  { width: 1280, height: 800, text: '200' },
+  { width: 390, height: 844, text: '100' },
+  { width: 390, height: 844, text: '200' },
+  { width: 320, height: 640, text: '100' },
+  { width: 320, height: 640, text: '125' },
+  { width: 320, height: 640, text: '150' },
+  { width: 320, height: 640, text: '200' },
+] as const;
+
+async function open(page: Page, size: (typeof SIZES)[number], late: boolean): Promise<void> {
+  await page.addInitScript(([stopped, text]) => {
+    let held: E2eWindow['__kbFake'] | undefined;
+    Object.defineProperty(globalThis, '__kbFake', {
+      configurable: true,
+      get: () => held,
+      set: (fake: E2eWindow['__kbFake']) => {
+        held = fake;
+        if (stopped) fake.seed.job('kayfabb-settle', { lastOkAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+      },
+    });
+    /* Before the boot, so the app's own reading of the text size is the one drawn. */
+    new MutationObserver((_, o) => { if (document.documentElement) { document.documentElement.setAttribute('data-kb-text-size', text as string); o.disconnect(); } }).observe(document, { childList: true });
+  }, [late, size.text] as const);
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await page.goto('/b/general');
+  await expect(page.locator('.kb-hud-hand')).toBeVisible();
+  await page.evaluate((text) => document.documentElement.setAttribute('data-kb-text-size', text), size.text);
+  await expect(page.locator('.kb-hud .kb-hidden-note')).toHaveCount(late ? 1 : 0);
+  await settle(page);
+}
+
+const settle = (page: Page) => page.evaluate(async () => {
+  await document.fonts.ready;
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+});
+
+const openHand = async (page: Page) => {
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?/u }).click();
+  await expect(page.locator('.kb-hand-card').first()).toBeVisible();
+};
+
+/** The words of the note that something else is drawn over, at their middles, each brought into the note's own view first where the note scrolls. */
+const covered = (page: Page) => page.evaluate(() => {
+  const note = document.querySelector('.kb-hud .kb-hidden-note')!;
+  const out: string[] = [];
+  const walk = document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    for (const m of n.textContent!.matchAll(/\S+/gu)) {
+      const r = document.createRange();
+      r.setStart(n, m.index);
+      r.setEnd(n, m.index + m[0].length);
+      note.scrollTop += r.getBoundingClientRect().top - note.getBoundingClientRect().top - note.clientHeight / 2;
+      const b = r.getBoundingClientRect();
+      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      if (top === null || !note.contains(top)) out.push(m[0]);
+    }
+  }
+  return out;
+});
+
+const PARTS = ['.kb-hud-avatar', '.kb-hud-select', '.kb-hud-aura', '.kb-hud-clock', '.kb-hud-alerts', '.kb-hud-menu', '.kb-hud-hand'];
+const parts = (page: Page) => page.evaluate((all) => all.map((s) => {
+  const b = document.querySelector(s)?.getBoundingClientRect();
+  return b ? `${s} ${[b.x, b.y, b.width, b.height].map((v) => v.toFixed(1)).join(' ')}` : `${s} none`;
+}), PARTS);
+
+const cards = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.kb-hand-card, .kb-hand-finder')].map((c) => {
+  const b = c.getBoundingClientRect();
+  return [b.x, b.y, b.width, b.height].map((v) => v.toFixed(1)).join(' ');
+}));
+
+for (const size of SIZES) {
+  test(`${size.width} by ${size.height} at ${size.text}% text: the late note is read whole, moves nothing in the bar, and the page's foot clears it`, async ({ page, context }) => {
+    await open(page, size, false);
+    const before = await parts(page);
+    const late = await context.newPage();
+    await open(late, size, true);
+
+    expect(await covered(late), 'words of the note with something drawn over them').toEqual([]);
+    expect(await parts(late), 'the bar\'s parts stand where they stood').toEqual(before);
+
+    /* It scrolls at the one size whose words need more than its room, and is a tab stop only there. */
+    const scrolls = await late.locator('.kb-hud .kb-hidden-note').evaluate((n) => ({ more: n.scrollHeight > n.clientHeight, stop: n.getAttribute('tabindex') }));
+    expect(scrolls).toEqual(size.width === 320 && size.text === '200' ? { more: true, stop: '0' } : { more: false, stop: null });
+
+    /* The strip is on the bar, across the window, and leaves the page a part of a short window. */
+    const at = await late.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return { note: box('.kb-hud .kb-hidden-note').toJSON(), hud: box('.kb-hud').toJSON(), foot: Math.max(...[...document.querySelectorAll('.kb-footer *')].map((e) => e.getBoundingClientRect().bottom)), width: document.documentElement.clientWidth };
+    });
+    expect(at.note.width).toBeCloseTo(at.width, 0);
+    expect(at.note.top).toBeCloseTo(at.hud.top, 0);
+    expect(at.foot, 'the footer scrolls clear of the strip').toBeLessThanOrEqual(at.note.top);
+    expect(at.note.top, 'a third of the window at least is the page\'s').toBeGreaterThanOrEqual(size.height / 3 - 1);
+  });
+}
+
+for (const size of [SIZES[1], SIZES[3], SIZES[6]] as const) {
+  test(`${size.width}px at ${size.text}% text: the open hand stands where it does with settlement running`, async ({ page, context }) => {
+    await open(page, size, false);
+    await openHand(page);
+    await settle(page);
+    const before = await cards(page);
+    expect(before.length).toBeGreaterThan(0);
+    const late = await context.newPage();
+    await open(late, size, true);
+    await openHand(late);
+    await settle(late);
+    expect(await cards(late)).toEqual(before);
+  });
+}
