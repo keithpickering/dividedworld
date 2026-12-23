@@ -63,6 +63,9 @@ const judged = (page: Page) => post(page).evaluate((el) => {
 });
 
 test.describe('a fold shut and reopened over', () => {
+  /* Most cases load the app twice, and reopen the fold on a slowed processor. */
+  test.slow();
+
   test('Whoops!: the words marked covered are the ones the ink covers (#2437)', async ({ page }) => {
     const card = { card: 'whoops', config: {} };
     await openPost(page, card, false, '[data-kb-whoops]');
@@ -100,6 +103,17 @@ test.describe('a fold shut and reopened over', () => {
       await expect.poll(size).toEqual(bare);
     });
   }
+
+  test("Console Slog: the words keep the room the case's foot takes (#2438)", async ({ page }) => {
+    const pads = () => page.locator('.dw-slog').first().evaluate((el: HTMLElement) => ['top', 'right', 'bottom', 'left'].map((s) => el.style.getPropertyValue(`--dw-slog-pad-${s}`)));
+    await openPost(page, { card: 'console-slog' }, false, '.dw-slog-bezel');
+    await settled(page, { loops: true });
+    const bare = await pads();
+    expect(parseFloat(bare[2]!)).toBeGreaterThan(0);
+    await openPost(page, { card: 'console-slog' }, true, '.kb-fold-toggle');
+    await reopened(page);
+    await expect.poll(pads).toEqual(bare);
+  });
 
   test("Laugh Track: a cue's glow is what its place on the screen says, before the pointer moves (#2438)", async ({ page }) => {
     const near = () => post(page).evaluate((el) => [...el.querySelectorAll<HTMLElement>('.dw-lt-cue')].map((p) => Number(p.style.getPropertyValue('--dw-lt-near') || 0)));
