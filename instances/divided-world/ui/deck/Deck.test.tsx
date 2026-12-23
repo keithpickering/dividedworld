@@ -11,6 +11,7 @@ import { buildWorld, renderIn, testGlass } from '../../../../engine/ui/test-worl
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { instance } from '../../index.ts';
 import { forceFogLevel } from '../hot-box/ladder.ts';
+import { instanceUi } from '../index.ts';
 import { allowSoftware } from '../steel-chair/solid.ts';
 import meta, { Stage } from './Deck.board.stories.tsx';
 
@@ -31,14 +32,14 @@ function standIn() {
   return { calls, controller };
 }
 
-function draw(controller?: HazeMotion) {
+function draw(controller?: HazeMotion, frontDoor?: typeof instanceUi.frontDoor) {
   const fake = buildWorld(undefined, instance);
   const parameters: any = { ...meta.parameters, ...Stage.parameters };
   parameters.world?.(fake, instance);
   const Base = meta.component!;
   const Host = () => <Base {...(Stage.args as object)} />;
   const element = controller ? <HazeMotionContext.Provider value={controller}><Host /></HazeMotionContext.Provider> : <Host />;
-  return { ...renderIn(fake, element, { instance, glass }), fake };
+  return { ...renderIn(fake, element, { instance, glass, ...(frontDoor ? { frontDoor } : {}) }), fake };
 }
 
 describe('the haze loop (#2152)', () => {
@@ -97,6 +98,39 @@ describe('the address', () => {
     window.__kbDeck!.show('thread:1');
     await waitFor(() => expect(document.body.textContent).toContain((sample as any).threads[1].pages[0].acts[0].currentPayload.body), { timeout: 5000 });
     expect(deck.threads).toHaveLength(2);
+  });
+
+  test('show() draws a thread a take wrote on the fake, by its id', async () => {
+    draw();
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    const deck = window.__kbDeck!;
+    const seat = deck.seats['snuckles']!;
+    const { thread } = deck.fake.seed.thread('general', seat.character, 'Written by the take', 'A thread no snapshot holds.');
+    deck.show(`thread:${thread}`);
+    await waitFor(() => expect(document.body.textContent).toContain('A thread no snapshot holds.'), { timeout: 5000 });
+  });
+
+  test('addSeat() makes a player of one character, in the Front Door\'s picture where it has one, whom seatAs() then signs in', async () => {
+    draw(undefined, instanceUi.frontDoor);
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    const deck = window.__kbDeck!;
+    const seat = deck.addSeat('replyguy', 'Reply Guy');
+    expect(deck.seats['replyguy']).toEqual(seat);
+    expect(() => deck.addSeat('snuckles', 'Snuckles')).toThrow(/snuckles/);
+    await deck.seatAs('replyguy');
+    expect(deck.seat).toBe('replyguy');
+    const mine = await deck.fake.myCharacters();
+    expect(mine.map((c) => c.name)).toEqual(['Reply Guy']);
+    const face = instanceUi.frontDoor.cast.find((c) => c.name === 'Reply Guy')!;
+    expect((await deck.fake.characters([seat.character]))[0]?.avatarSquare).toBe(face.avatarSquare);
+  });
+
+  test('faces holds the Front Door\'s own pictures of its cast, by name', async () => {
+    draw(undefined, instanceUi.frontDoor);
+    await waitFor(() => expect(window.__kbDeck).toBeDefined(), { timeout: 5000 });
+    const mario = instanceUi.frontDoor.cast.find((c) => c.name === 'Hotel Mario')!;
+    expect(window.__kbDeck!.faces['Hotel Mario']).toEqual({ square: mario.avatarSquare, portrait: mario.avatarPortrait });
+    expect(window.__kbDeck!.faces['Snuckles']?.square).toBeTruthy();
   });
 });
 

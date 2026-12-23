@@ -214,7 +214,7 @@ export async function after(deck, { score, wav }) {
   deck.assert(`the pause is logged at film time too (${pauses.length > 0 ? rel(pauses[0]).toFixed(3) : 'none: the clip played to the film\'s end'})`, pauses.length === 0 || (rel(pauses[0]) > from && rel(pauses[0]) <= deck.t + 0.1));
   const span = [from + 0.3, Math.min(to, from + 1.8)];
   /* The same score with the media's events taken out: what is left in the span is the hiss and whatever else the page played. */
-  const bare = `${OUT}/proof-without-clip.wav`;
+  const bare = `${OUT}/proof.without-clip.wav`; // named `<id>.<what>` so shoot.mjs's clearTake removes it with the take
   await renderScore({ ...score, events: score.events.filter((e) => e.op !== 'media') }, { length: deck.t, out: bare, serve: SERVE });
   const without = readWav(bare);
   const withClip = wav.rms(span[0], span[1]), hiss = without.rms(span[0], span[1]);

@@ -112,12 +112,21 @@ const png = (jpeg, file) => {
   if (r.status !== 0) throw new Error(`ffmpeg could not write ${file}: ${String(r.stderr ?? '').trim().split('\n').slice(-5).join(' | ') || `exit ${r.status}`}`);
 };
 
-/** Removes a take's files in `dir` (`<id>.json`, `.wav`, `.mp4` and `stills/<id>-*.png`), and only that take's, so a failed or interrupted take never leaves the last good note and sound beside a new, broken film. */
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Removes a take's files in `dir`, and only that take's, so a failed or interrupted take never leaves the last good note and sound beside a new, broken
+ * film: every `<id>.<rest>` (its `.json`, `.wav`, `.mp4`, and any scratch file a take names `<id>.<what>.<ext>`, as the proof's `proof.without-clip.wav`)
+ * and its stills, `stills/<id>-<n>.png`. Segment ids hold no dot, so `<id>.` never reaches a longer id (`02-kick-me-extra.json` is not `02-kick-me`'s),
+ * and a still is matched by its number, so `02-kick-me-extra-1.png` is not either.
+ */
 export function clearTake(id, dir = OUT) {
-  for (const ext of ['json', 'wav', 'mp4']) rmSync(`${dir}/${id}.${ext}`, { force: true });
+  if (!existsSync(dir)) return;
+  const own = new RegExp(`^${escape(id)}\\.[^/]+$`), still = new RegExp(`^${escape(id)}-\\d+\\.png$`);
+  for (const f of readdirSync(dir)) if (own.test(f)) rmSync(`${dir}/${f}`, { force: true });
   const stillDir = `${dir}/stills`;
   if (!existsSync(stillDir)) return;
-  for (const f of readdirSync(stillDir)) if (f.startsWith(`${id}-`) && f.endsWith('.png')) rmSync(`${stillDir}/${f}`, { force: true });
+  for (const f of readdirSync(stillDir)) if (still.test(f)) rmSync(`${stillDir}/${f}`, { force: true });
 }
 
 /** Films one take; returns its note. @param {string} id @param {{ still?: boolean, port?: number }} options */

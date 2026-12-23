@@ -332,6 +332,30 @@ begin
   if bad <> '' then raise exception 'the trading tables can be changed or read:%', bad; end if;
 end $$;
 
+-- Who held each mask, and the Pound's stays and leaves (0514), are private: row level security with no policy, append-only guards firing always, read by the service role alone and written by no API role. The reads
+-- and the move are the service role's: no client calls them.
+do $$
+declare bad text := ''; r record; f text;
+begin
+  for r in select t.tgname from pg_trigger t where t.tgrelid in ('public.character_owners'::regclass, 'public.pound_stays'::regclass, 'public.pound_leaves'::regclass) and t.tgname ~ '_no_(update|truncate)$' and t.tgenabled <> 'A'
+  loop bad := bad || format(E'\n  trigger %s does not fire always', r.tgname); end loop;
+  if (select count(*) from pg_trigger t where t.tgrelid in ('public.character_owners'::regclass, 'public.pound_stays'::regclass, 'public.pound_leaves'::regclass) and t.tgname ~ '_no_(update|truncate)$') is distinct from 6 then
+    bad := bad || E'\n  an append-only guard is missing';
+  end if;
+  for r in select c.relname, a.rolname, p.what from pg_class c cross join (values ('anon'), ('authenticated'), ('service_role')) a(rolname) cross join (values ('select'), ('insert'), ('update'), ('delete'), ('truncate')) p(what)
+    where c.relname in ('character_owners', 'pound_stays', 'pound_leaves') and c.relnamespace = 'public'::regnamespace and not (a.rolname = 'service_role' and p.what = 'select') and has_table_privilege(a.rolname, c.oid, p.what)
+  loop bad := bad || format(E'\n  %s can %s %s', r.rolname, r.what, r.relname); end loop;
+  for r in select c.relname from pg_class c where c.relname in ('character_owners', 'pound_stays', 'pound_leaves') and c.relnamespace = 'public'::regnamespace
+                                                  and (not c.relrowsecurity or exists (select 1 from pg_policy p where p.polrelid = c.oid) or not has_table_privilege('service_role', c.oid, 'select'))
+  loop bad := bad || format(E'\n  %s has no row level security, has a policy, or is not read by the service role', r.relname); end loop;
+  foreach f in array array['public.held_by(uuid, uuid, timestamptz)', 'public.stretches_of(uuid)', 'public.move_mask(uuid, uuid, uuid, timestamptz)', 'public.waiting(uuid)'] loop
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') or not has_function_privilege('service_role', f, 'execute') then
+      bad := bad || format(E'\n  %s is not the service role''s alone', f);
+    end if;
+  end loop;
+  if bad <> '' then raise exception 'who held a mask can be changed or read:%', bad; end if;
+end $$;
+
 -- The kept rows of a post's plays (0408) are no API role's, and the check that holds them to the Acts is the service role's alone: not in `callable`, since no client calls it.
 do $$
 begin
