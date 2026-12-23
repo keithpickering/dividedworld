@@ -15,19 +15,23 @@ additional_redirect_urls = []
 enable_signup = true
 
 [auth.rate_limit]
-# Auth's own limits, under the account function's door (the one-account design, section 3). Each
-# is Supabase's documented default, written down so a push keeps it rather than resetting it.
-# Before any `supabase config push`, these four must match the live project's values (Dashboard,
-# Authentication, Rate Limits): a project with custom SMTP likely sends 30 emails an hour, and pushing
-# 2 would lower it. The check is on the issue for the one-account migrations' pre-apply checks.
-# Emails Auth sends an hour, across the project.
-email_sent = 2
+# Auth's own limits, under the account function's door (the one-account design, section 3), as the
+# live project has them (Dashboard, Authentication, Rate Limits, read by the owner on 2026-12-23,
+# #2240), so a `supabase config push` keeps them rather than resetting them to the CLI's defaults.
+# A change made in the dashboard is written here too, before any push.
+# Emails Auth sends an hour, across the project (custom SMTP). The door's own limits are per IP:
+# 10 asks an hour from one IP, and 3 for one address's fold from one IP (perIp, perAddress).
+email_sent = 48
 # Sign-in and sign-up requests per 5 minutes, per IP.
 sign_in_sign_ups = 30
 # Code and link verifications per 5 minutes, per IP.
 token_verifications = 30
 # Session refreshes per 5 minutes, per IP.
 token_refresh = 150
+# Nothing here signs in by SMS, anonymously or with a wallet; each stays at the live value, 30.
+sms_sent = 30
+anonymous_users = 30
+web3 = 30
 
 [auth.email]
 # Sign-in is passwordless (the owner's answer 13, on #4): a code, and a link beside it, sent by
@@ -41,6 +45,9 @@ enable_signup = true
 enable_confirmations = true
 otp_length = 6
 otp_expiry = 3600
+# The least time between two emails to one address, as live. Auth refuses a second ask inside it, and
+# the account function's answer is the same either way; the code already sent still signs in.
+max_frequency = "60s"
 
 [auth.captcha]
 # On in the live project since 2026-12-23 (#2319, #3): Auth refuses a code, a sign-up, a password
