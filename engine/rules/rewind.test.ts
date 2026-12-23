@@ -113,3 +113,8 @@ test('rewindOffered leaves out nothing for the cap', () => {
   assert.equal(rewindOffered(post, [], plays, grace, now).length, 101);
   assert.equal(rewindMoments(post, [], plays, grace, now).length, 100);
 });
+
+test('rewindMoments: a post with no readable time offers nothing', () => {
+  const plays = [momentPlay('a', 10 * MIN, { end: at(20 * MIN) })];
+  assert.deepEqual(rewindMoments({ id: 'post', at: 'no time' }, [edit('e', 30 * MIN)], plays, grace, now), []);
+});

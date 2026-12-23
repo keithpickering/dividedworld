@@ -8835,7 +8835,8 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
           s.fake.seed.spring(back);
         }
         s.fake.clock.advance(MINUTE);
-        point = blotOn(s);
+        /* No moment of its own, so the back's is the newest copy. */
+        point = blotOn(s, { unrecorded: true });
       }
       s.fake.clock.advance(MINUTE);
       await saveOn(s, a, 9);
@@ -8875,7 +8876,7 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
     expect(await pictured(s, rw.id)).toEqual([[a, null]]);
   });
 
-  test('a play up to exactly the point is not in the picture; one played at it, cut, spent or run out since is; a refunded one leaves', async () => {
+  test('a play up to exactly the point is not in the picture; one played at it, or one that runs out after it, is', async () => {
     const s = await setup();
     s.fake.clock.advance(MINUTE);
     const t = s.fake.clock.now();
@@ -8888,6 +8889,50 @@ describe('a rewind: a card that shows a post as it was and freezes it (0413_rewi
     const ids = (await pictured(s, rw.id)).map(([id]) => id);
     expect(ids).not.toContain(ran);
     expect(ids).toEqual(expect.arrayContaining([later, there, point]));
+  });
+
+  test('a box opened before the point is over then: it is a moment of its own, and in no later picture', async () => {
+    const box = { ...blot, key: 'box', name: 'Box', wraps: true as const, stack: 1 };
+    const s = await setup({ ...world, cards: [...world.cards, box] });
+    s.fake.seed.cards(s.bo, { box: 1, blot: 1, clock: 1 });
+    s.fake.clock.advance(MINUTE);
+    const wrapped = must(await s.fake.playCard('box', s.boFace, s.opener, {}, '', 'post', undefined, undefined, undefined, undefined, { kind: 'card', card: 'blot', config: {}, how: 'give' }));
+    s.fake.clock.advance(MINUTE);
+    s.fake.signInAs(s.ana);
+    must(await s.fake.openGift(wrapped.id));
+    s.fake.signInAs(s.bo);
+    s.fake.clock.advance(MINUTE);
+    const point = blotOn(s);
+    s.fake.clock.advance(MINUTE);
+    await editTo(s, 'Third.');
+    expect((await s.fake.rewindPoints(s.opener)).map((m) => m.act)).toContain(wrapped.id);
+    const rw = await rewindTo(s, point);
+    expect((await pictured(s, rw.id)).map(([id]) => id)).toEqual([point]);
+  });
+
+  test('a Gimmick cut before the point is in no picture and is a moment of its own; one cut after the point stays in it', async () => {
+    const cutter = { ...blot, key: 'ctest', name: 'Cut Test', rarity: 'rare' as const, cuts: { upTo: 'rare' as const }, validateConfig: (c: unknown) => ok(c as { play: string }) };
+    for (const when of ['before', 'after'] as const) {
+      const s = await setup({ ...world, cards: [...world.cards, cutter] });
+      s.fake.seed.cards(s.bo, { ctest: 1, clock: 1 });
+      s.fake.clock.advance(MINUTE);
+      s.fake.signInAs(s.ana);
+      const up = must(await s.fake.useCard('tonic', s.anaFace, s.opener, {}, ''));
+      s.fake.signInAs(s.bo);
+      const cut = async () => {
+        s.fake.clock.advance(MINUTE);
+        must(await s.fake.playCard('ctest', s.boFace, s.opener, { play: up.id }, ''));
+      };
+      if (when === 'before') await cut();
+      s.fake.clock.advance(MINUTE);
+      const point = blotOn(s);
+      if (when === 'after') await cut();
+      s.fake.clock.advance(MINUTE);
+      await editTo(s, 'Third.');
+      expect((await s.fake.rewindPoints(s.opener)).map((m) => m.act), when).toContain(up.id);
+      const rw = await rewindTo(s, point);
+      expect((await pictured(s, rw.id)).map(([id]) => id), when).toEqual(when === 'before' ? [point] : [up.id, point]);
+    }
   });
 
   test('a state saved at exactly the point counts, and an edit saved exactly as the grace ends is inside it', async () => {

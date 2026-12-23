@@ -29,7 +29,7 @@ import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/ca
 import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
 import { fillOffer, offerProblem, picksProblem, type GiveLine, type Holdings, type Item as TradeItem, type Pick as TradePick, type WantLine } from '../../rules/trades.ts';
-import { rewindConfig, rewindMoments, rewindOffered, REWIND_IN_GRACE, REWIND_PICK, REWIND_SAME, type MomentPlay, type Version } from '../../rules/rewind.ts';
+import { pointAt, rewindConfig, rewindMoments, rewindOffered, REWIND_IN_GRACE, REWIND_PICK, REWIND_SAME, type MomentPlay, type Version } from '../../rules/rewind.ts';
 import { fromBits, fromCoatString, legacyCoats, minusCoats, paintedCount, PAINTED, type Coats } from '../../rules/surface.ts';
 import { contentOf, mapPlace, mapPlaces, type Attachment } from '../../rules/anchor.ts';
 import { frameProblem } from '../../rules/frame.ts';
@@ -2302,9 +2302,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (saved && !copiesOf(layer).some((c) => c.at >= saved.at)) editStates.set(layer, [...(editStates.get(layer) ?? []), saved]);
     }
   }
-  /** When the event that ended a play happened (play_post.over_at): an admin's end or an open, a pierce that spent it, or a cut; null where none has. */
+  /** When the event that ended a play on a post happened (play_post.over_at): an admin's end or an open, or a cut; null where none has. No pierce: only a play on a character alone is ever spent as one (card_problems, 0506). */
   const overAt = (play: Id): number | null => {
-    const times = [...acts.values()].filter((a) => ((a.kind === 'card_end' || a.kind === 'open_gift') && a.target === play) || (a.kind === 'card' && (a.payload.pierce as { by?: unknown } | undefined)?.by === play)).map((a) => a.at);
+    const times = [...acts.values()].filter((a) => (a.kind === 'card_end' || a.kind === 'open_gift') && a.target === play).map((a) => a.at);
     const cut = cutBy(play);
     if (cut) times.push(cut.at);
     return times.length === 0 ? null : Math.min(...times);
@@ -2413,9 +2413,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     if (!to.ok) return to.why;
     const named = acts.get(to.value.to);
     const asked = momentsAsked(post);
-    const version = named && (named.id === post.id || (named.kind === 'edit' && named.target === post.id));
-    if (!named || !(version || asked[2].some((p) => p.id === named.id && p.eligible))) return REWIND_PICK;
-    if (named.kind === 'edit' && named.at <= post.at + span(settings.editGrace)) return REWIND_IN_GRACE;
+    const isVersion = named && (named.id === post.id || (named.kind === 'edit' && named.target === post.id));
+    if (!named || !(isVersion || asked[2].some((p) => p.id === named.id && p.eligible))) return REWIND_PICK;
+    if (named.kind === 'edit' && pointAt(asked[0], momentVersion(named), settings.editGrace) === null) return REWIND_IN_GRACE;
     const moment = rewindOffered(...asked).find((m) => m.act === named.id);
     return moment ? { at: Date.parse(moment.at) } : REWIND_SAME;
   }
