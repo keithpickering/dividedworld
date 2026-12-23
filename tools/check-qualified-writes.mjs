@@ -57,14 +57,14 @@ function typeKey(t) {
 }
 
 /** A function's name without a public schema. */
-function nameKey(list) {
+export function nameKey(list) {
   const names = (list ?? []).map((n) => n.String?.sval ?? '?');
   if (names.length > 1 && names[0] === 'public') names.shift();
   return names.join('.');
 }
 
 /** The key of a `create function`: its name and the types of its input arguments, as Postgres identifies it. */
-function createKey(stmt) {
+export function createKey(stmt) {
   const ins = (stmt.parameters ?? [])
     .map((p) => p.FunctionParameter)
     .filter((p) => !['FUNC_PARAM_OUT', 'FUNC_PARAM_TABLE'].includes(p.mode))
@@ -83,14 +83,14 @@ function objectFunction(w) {
 }
 
 /** The keys of `defined` an `ObjectWithArgs` names: one, or every overload of a bare name. */
-function namedKeys(defined, w) {
+export function namedKeys(defined, w) {
   const { name, args } = objectFunction(w);
   if (args !== null) return defined.has(`${name}(${args.join(', ')})`) ? [`${name}(${args.join(', ')})`] : [];
   return [...defined.keys()].filter((k) => k.startsWith(name + '('));
 }
 
 /** Moves each function an `ObjectWithArgs` names to the name `rename` gives it, keeping its definition: a rename or a schema move keeps the body. */
-function moveFunctions(defined, w, rename) {
+export function moveFunctions(defined, w, rename) {
   for (const key of namedKeys(defined, w)) {
     const at = key.indexOf('(');
     const entry = defined.get(key);
@@ -99,7 +99,7 @@ function moveFunctions(defined, w, rename) {
   }
 }
 
-const ROUTINES = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
+export const ROUTINES = ['OBJECT_FUNCTION', 'OBJECT_PROCEDURE', 'OBJECT_ROUTINE'];
 
 /** Every DELETE or UPDATE under a parse tree with no WHERE, as "DELETE from t". */
 export function bareWrites(tree) {

@@ -94,6 +94,8 @@ export const STEPS = [
   'node tools/check-extension-settings.mjs',
   'node tools/test-qualified-writes.mjs',
   'node tools/check-qualified-writes.mjs',
+  'node tools/test-owner-reads.mjs',
+  'node tools/check-owner-reads.mjs',
   'node tools/test-migration-order.mjs',
   'node tools/test-edge-functions.mjs',
   'node tools/check-edge-functions.mjs',
