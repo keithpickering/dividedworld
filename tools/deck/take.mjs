@@ -4,7 +4,7 @@
  *
  *   postOf(deck, key)                       a post of the run sheet (a snapshot Act id, or a key `writePost` registered) as `{ id, seq, thread }`
  *   writePost(deck, { seat, key, body })    writes a post live, as the seat's character, and registers it under `key`
- *   seatAs(deck, key | null)                changes the seat (a FILM_CAST key or `author:<name>`) in place, as a cut: nothing of the redraw is filmed
+ *   seatAs(deck, key | null)                changes the seat (a DECK_CAST key or `author:<name>`) in place, as a cut: nothing of the redraw is filmed
  *   lookAs(deck, example)                   puts that example's look (the run sheet's `looks`, else the entry's own) on the page, as a cut
  *   scrollToPost(deck, key, top)            brings the post's top `top` px down the view
  *   landed(deck, key, { label, max })       films until the landing on the post hits
@@ -159,7 +159,7 @@ export async function writePost(deck, { seat, key, body, thread = 0 }) {
 const PICTURES = `(() => { const all = [...document.querySelectorAll('img.kb-bb-img')]; for (const i of all) i.loading = 'eager'; return all.every((i) => i.complete && i.naturalWidth > 0); })()`;
 
 /**
- * Changes the seat in place (a FILM_CAST key or `author:<name>`, or null for the reader), as a cut: the sign-in, the redraw and the screen's entrance happen with the film
+ * Changes the seat in place (a DECK_CAST key or `author:<name>`, or null for the reader), as a cut: the sign-in, the redraw and the screen's entrance happen with the film
  * held. Returns once the HUD shows the new seat and the thread is drawn. The page is drawn afresh at its top: scroll after it.
  * @param {any} deck @param {string | null} key
  */

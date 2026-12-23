@@ -1,10 +1,10 @@
 /**
  * The deck's world (docs/plans/2026-12-21-effects-deck-plan.md, Task 7; docs/plans/2026-12-21-effects-deck-design.md, section 2): the threads of a
  * snapshot (tools/deck/snapshot.ts) seeded on the in-memory backend, so the deck's stage draws them as a reader sees them, and the film's five
- * seats beside them, so a take can be played as any of the cast (`FILM_CAST`, the hype stage's).
+ * seats beside them, so a take can be played as any of the cast (`DECK_CAST`: the hype stage's `FILM_CAST`, its `tweener` the Front Door's Reply Guy).
  *
  * Four groups of people, and none shares a player with another:
- *  - the seats: one player for each `FILM_CAST` key, holding that one character, who may play cards as it does;
+ *  - the seats: one player for each `DECK_CAST` key, holding that one character, who may play cards as it does;
  *  - the five real characters of the owner's instance (`PICTURES` names them), each with a player of its own, so a take that sits as one (`authors`) shows
  *    Edit on no other's post and lists no other in the mask picker: nothing on film says who holds a character (#2447);
  *  - `others`: one stand-in player who holds every other character of the snapshot (all of the sample's, who are invented), so a seat is never the author
@@ -26,6 +26,8 @@
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import type { Character, StaffProfile } from '../../../../engine/ui/data/api.ts';
 import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
+import type { FrontDoorCharacter } from '../../../../engine/ui/types.ts';
+import { frontDoor } from '../front-door.ts';
 import sheet from '../front-door/wiggler-sheet.gif?url';
 import { FILM_CAST } from '../hype/stage-world.ts';
 import { PICTURES } from './pictures.ts';
@@ -33,6 +35,13 @@ import { PICTURES } from './pictures.ts';
 const HOUR = 3_600_000;
 /** The Aura each player a take can sit as starts with, in hundredths: a HUD on film shows some, and it is what stage.mjs's `play` gives a caster. */
 const AURA = 500;
+
+/**
+ * The deck's seats: the film's cast, but its `tweener` is Reply Guy as the Front Door has him (#2486). The hype and commentary films find him by his old
+ * name, D-Guy, so `FILM_CAST` keeps it; the key stays `tweener`, which the run sheet and the takes sit as.
+ */
+export const DECK_CAST: readonly FrontDoorCharacter[] = Object.freeze(FILM_CAST.map((c) =>
+  (c.key === 'tweener' ? Object.freeze({ ...frontDoor.cast.find((f) => f.key === 'replyguy')!, key: c.key }) : c)));
 
 /** One play of the snapshot, kept as data: the post it was on, who cast it, and everything a take needs to land it again alike. */
 export interface DeckPlay {
@@ -53,7 +62,7 @@ export interface DeckPlay {
 export interface DeckWorld {
   /** The snapshot's threads, in its order, as seeded. */
   readonly threads: readonly string[];
-  /** Each `FILM_CAST` key's player and character. */
+  /** Each `DECK_CAST` key's player and character. */
   readonly seats: Readonly<Record<string, { readonly account: string; readonly character: string }>>;
   /** The account that holds every snapshot character but the five real ones, who have their own (`authors`). */
   readonly others: string;
@@ -77,7 +86,7 @@ export function seedDeck(fake: Fake, snapshot: DeckSnapshot): DeckWorld {
   fake.seed.season({ number: 1, startsAt: new Date(Math.min(first, now) - 30 * 24 * HOUR).toISOString() });
 
   const seats: Record<string, { account: string; character: string }> = {};
-  FILM_CAST.forEach((c, i) => {
+  DECK_CAST.forEach((c, i) => {
     const account = fake.seed.account(`deck-seat-${c.key}`, { seasoned: true });
     const character = fake.seed.character(account, c.name, c.revealed?.class ?? HIDDEN_CLASS, { at: now - (29 * 24 - i) * HOUR });
     fake.seed.avatar(character, { square: c.avatarSquare, portrait: c.avatarPortrait });

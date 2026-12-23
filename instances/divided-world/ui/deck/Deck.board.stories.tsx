@@ -5,7 +5,7 @@
  * exposes nothing.
  *
  * The address dresses the stage: `look=<theme key>` is the forum's theme as the player's own preference (`default` when absent), and `mode=light|dark`
- * its mode (for `house`, which holds both); `as=<a FILM_CAST key or author:<name>>` is the seat: that seat's player is signed in and its character is the one the HUD plays
+ * its mode (for `house`, which holds both); `as=<a DECK_CAST key or author:<name>>` is the seat: that seat's player is signed in and its character is the one the HUD plays
  * (`author:<name>` is one of the snapshot's own characters, played by the player who holds it; no seat: a reader who holds no character; `seatAs` changes it in place); `view=thread:<id>` shows one of the snapshot's threads (by its index, `0`, `1`, ..., or its id as seeded), or a thread a take wrote on the fake (by its id), and `view=end` the end card's
  * ground (a screen of its own: the glass's air, moving, with the title lockup reading "Divided World" and its fact strip "dw.gripe", and no other words); `world=snapshot` reads `world.json`, and the sample (`world.sample.json`) is read otherwise, and always when `world.json` is absent.
  * The root says which it read in `data-deck-world` (`sample` or `snapshot`), and carries `data-deck-real` while the HUD plays one of the five real characters: the class
@@ -34,7 +34,7 @@ import type { World } from '../../../../engine/ui/story.tsx';
 import type { DeckSnapshot } from '../../../../tools/deck/snapshot.ts';
 import { forceFogLevel } from '../hot-box/ladder.ts';
 import { allowSoftware } from '../steel-chair/solid.ts';
-import { seedDeck, type DeckWorld } from './deck-world.ts';
+import { DECK_CAST, seedDeck, type DeckWorld } from './deck-world.ts';
 import { Label } from './Label.tsx';
 import './end.css';
 import './stage.css';
@@ -44,14 +44,14 @@ interface Deck extends DeckWorld {
   readonly fake: Fake;
   /** The snapshot the stage read: `sample` or `snapshot`. */
   readonly read: 'sample' | 'snapshot';
-  /** The seat the page is signed in as (a `FILM_CAST` key, or `author:<name>`), or null for the reader. */
+  /** The seat the page is signed in as (a `DECK_CAST` key, or `author:<name>`), or null for the reader. */
   readonly seat: string | null;
   /**
    * Changes the seat in place (null for the reader): signs in as it, holds its character for the HUD, puts the stage's look and preferences on its account and
    * draws the view again. A key that is no seat is refused, naming it.
    */
   readonly seatAs: (key: string | null) => Promise<void>;
-  /** A seat key's player and character (a `FILM_CAST` key, or `author:<name>` of `authors`). A key that is neither is refused, naming it and those there are. */
+  /** A seat key's player and character (a `DECK_CAST` key, or `author:<name>` of `authors`). A key that is neither is refused, naming it and those there are. */
   readonly seatOf: (key: string) => Seat;
   /**
    * Signs the page back in as its own seat (or the reader), at once, after a take signed in as another to act for it. The seat's character is kept for
@@ -72,7 +72,8 @@ interface Deck extends DeckWorld {
   readonly faces: Readonly<Record<string, { readonly square?: string; readonly portrait?: string }>>;
   /**
    * Makes another player, holding one character named `name` (in the Front Door's picture of that name where it has one, `faces`), and seats it under `key`,
-   * so `seatAs(key)` signs it in as it does a `FILM_CAST` seat: for a take whose players outnumber the film's cast. A key that is a seat already is refused.
+   * so `seatAs(key)` signs it in as it does a `DECK_CAST` seat: for a take whose players outnumber the film's cast. A key that is a seat already is refused, and
+   * so is a name a seat already has.
    */
   readonly addSeat: (key: string, name: string) => { readonly account: string; readonly character: string };
 }
@@ -200,6 +201,8 @@ function Staged() {
 
   useEffect(() => {
     if (!made || !ready) return;
+    /** Every name a seat has, so a take's own player is never a second of one. */
+    const seated = new Set(DECK_CAST.map((c) => c.name));
     const deck: Deck = {
       ...made, fake: api as Fake, read: READ,
       get seat() { return seatNow.current; },
@@ -229,6 +232,8 @@ function Staged() {
       addSeat: (key, name) => {
         const seats = made!.seats as Record<string, { account: string; character: string }>;
         if (seats[key] !== undefined) throw new Error(`the deck has a seat "${key}" already`);
+        if (seated.has(name)) throw new Error(`the deck has a seat named "${name}" already`);
+        seated.add(name);
         const fake = api as Fake;
         const account = fake.seed.account(`deck-seat-${key}`, { seasoned: true });
         /* Its class is never revealed, as a snapshot character's is not (deck-world.ts). */

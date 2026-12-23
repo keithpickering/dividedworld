@@ -933,7 +933,7 @@ const windowOf = (page: Page, title: string) => article(page).locator('.dw-ad').
 const DECOYS = {
   dodge: ['Congratulations!!!', 'Your AI companion'],
   hydra: ['Mod Bot (1 new message)', 'DOWNLOAD MORE RAM', 'Rate your ad experience'],
-  nothanks: ['aura.finance', 'Warning', 'Cookies'],
+  nothanks: ['aura.pyramid', 'Warning', 'Cookies'],
 } as const;
 
 /** Opens the post until the load has dealt a window of the decoy's kind: each load is dealt fresh, and a hand holds at most nine of the eleven. */
