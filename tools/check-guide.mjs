@@ -89,12 +89,14 @@ const RETYPED_WORD = new RegExp(`(?<![\\w-])(double|triple|quadruple|twice|thric
  * and RETYPED_WORD read it. "This place has two halves." is a figure of speech about the board and the glass, not an amount a retune could
  * change (the owner, 2026-11-26, PR #1133). "After nine years, ..." is the owner's reference to Team Fortress 2's developer commentary
  * (2026-12-17, docs/plans/2026-12-17-card-browser-plan.md, Task 1): "nine years" is no amount a retune could change either, so the cut
- * comes before RETYPED too, or the sentence would fire there. An entry is a whole sentence matched exactly, so the same words in any other sentence still fire. A figure of
+ * comes before RETYPED too, or the sentence would fire there. "Loser Leaves Town matches two characters ..." is
+ * the owner's too (2026-12-21, docs/plans/2026-12-21-loser-leaves-town-plan.md, Task 12): a match is between two by what it is, and no setting says it. An entry is a whole sentence matched exactly, so the same words in any other sentence still fire. A figure of
  * speech is never exempted by rule: each one is the owner's to keep.
  */
 const KEPT_SENTENCES = [
   'This place has two halves.',
   'After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it\'s been worth the wait.',
+  'Loser Leaves Town matches two characters for a settlement window, and whichever one earns less Aura gets banned, full warn bar or not.',
 ];
 const withoutKept = (text) => KEPT_SENTENCES.reduce((rest, kept) => rest.split(kept).join(' '), text);
 

@@ -299,7 +299,7 @@ function LogPageView({ doc }: { readonly doc: LogDoc }) {
   const boot = useBoot();
   const { state: carried } = useLocation();
   const opening = openingOf(carried);
-  const { data, older, olderState } = useLog(api, doc, characters, boot?.nextSettlementAt ?? null);
+  const { data, older, olderState } = useLog(api, doc, characters, boot?.nextSettlementAt ?? null, boot?.lastSettledAt ?? null);
   /* Undefined until the player picks: the navigation's choice, else the HUD's character. */
   const [picked, setPicked] = useState<Id | null | undefined>(undefined);
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set(opening.open === undefined ? [] : [opening.open]));

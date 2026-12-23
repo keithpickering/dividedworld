@@ -40,6 +40,7 @@ import { ui as kickMeUi } from './cards/kick-me/ui.ts';
 import { ui as lastWordUi } from './cards/last-word/ui.ts';
 import { ui as laughTrackUi } from './cards/laugh-track/ui.ts';
 import { ui as lineCutterUi } from './cards/line-cutter/ui.ts';
+import { ui as loserLeavesTownUi } from './cards/loser-leaves-town/ui.ts';
 import { ui as mainEventUi } from './cards/main-event/ui.ts';
 import { ui as moochUi } from './cards/mooch/ui.ts';
 import { ui as offDayUi } from './cards/off-day/ui.ts';
@@ -101,6 +102,7 @@ export const cardsUi: readonly CardUi[] = Object.freeze([
   lastWordUi,
   laughTrackUi,
   lineCutterUi,
+  loserLeavesTownUi,
   mainEventUi,
   moochUi,
   offDayUi,
