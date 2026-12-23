@@ -647,11 +647,12 @@ test('every roster persona carries five concessions that pass the instance check
   assert.equal(system.duties.concession, 'filer');
 });
 
-test('Divided World\'s copy is exactly the three thread titles, each with its season, the Banlist entry, and its lines for a duel lost and tied', () => {
-  assert.deepEqual(Object.keys(instance.copy).sort(), ['banlistDuelLost', 'banlistDuelTied', 'banlistEntry', 'banlistThreadTitle', 'meetingsThreadTitle', 'rosterThreadTitle']);
+test('Divided World\'s copy is exactly the four thread titles, each with its season, the Banlist entry, and its lines for a duel lost and tied', () => {
+  assert.deepEqual(Object.keys(instance.copy).sort(), ['banlistDuelLost', 'banlistDuelTied', 'banlistEntry', 'banlistThreadTitle', 'meetingsThreadTitle', 'poundThreadTitle', 'rosterThreadTitle']);
   assert.equal(instance.copy.rosterThreadTitle, 'Season {season}: Roster Report');
   assert.equal(instance.copy.meetingsThreadTitle, 'Season {season}: Staff Meetings');
   assert.equal(instance.copy.banlistThreadTitle, 'Season {season}: Banlist');
+  assert.equal(instance.copy.poundThreadTitle, 'Season {season}: The Pound');
   assert.equal(instance.copy.banlistEntry, 'Banned: {character}, {days} days, {rule}. [url={post}]The post that did it.[/url]');
   assert.equal(instance.copy.banlistDuelLost, 'Banned: {character}, {days} days, for losing {card} to {against}, {amount} Aura to {againstAmount}. [url={post}]The post it was played on.[/url]');
   assert.equal(instance.copy.banlistDuelTied, 'Banned: {character}, {days} days, for tying {card} with {against} at {amount} Aura. [url={post}]The post it was played on.[/url]');

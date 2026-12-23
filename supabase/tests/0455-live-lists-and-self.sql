@@ -493,7 +493,7 @@ declare
   infraction uuid;
   moved uuid;
   theirs_post uuid;
-  fixtures text[] := array['infraction', 'ban', 'move', 'move_end', 'card_end', 'appeal_ruling', 'unmask', 'spring', 'open_gift'];
+  fixtures text[] := array['infraction', 'ban', 'move', 'move_end', 'card_end', 'appeal_ruling', 'unmask', 'spring', 'open_gift', 'give_up', 'reclaim'];
 begin
   insert into characters (id, name, staff, staff_kind, debuted_at) values (gen_random_uuid(), 'Poke Mod', 'poke-mod', 'persona', now()) returning id into staff;
   -- The guards on the writers' own shapes stand down for these inserts (a rollback gives them back): this file asks what a poke does with an Act of a kind, not whether the Act's writer is allowed to write it.
@@ -530,6 +530,9 @@ begin
     elsif k = 'unmask' then
       delete from broadcasts_due where true;
       insert into acts (character, kind, thread, payload) values (mine, 'unmask', t, '{"class": "alpha", "message": "", "via": "act"}');
+    elsif k in ('give_up', 'reclaim') then
+      delete from broadcasts_due where true;
+      insert into acts (character, kind, thread, payload) values (mine, k, t, '{}');
     elsif k = 'spring' then
       delete from broadcasts_due where true;
       insert into acts (character, kind, thread, target_act_id, payload) values (theirs, 'spring', t, theirs_post, pg_temp.lockout_of(mine));

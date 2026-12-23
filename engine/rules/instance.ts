@@ -1647,7 +1647,7 @@ function copyProblems(copy: Instance['copy'], duels: boolean): string[] {
   const at = copy as unknown as Partial<Record<string, unknown>> | undefined;
   const absent = (v: unknown): boolean => v === undefined || v === null;
   if (absent(at?.['banlistThreadTitle']) !== absent(at?.['banlistEntry'])) out.push('the copy for banlistThreadTitle and banlistEntry come as a pair: the Banlist needs both, or neither');
-  for (const key of ['rosterThreadTitle', 'meetingsThreadTitle', 'banlistThreadTitle'] as const) {
+  for (const key of ['rosterThreadTitle', 'meetingsThreadTitle', 'banlistThreadTitle', 'poundThreadTitle'] as const) {
     const title = at?.[key];
     // The meetings title is optional (Copy.meetingsThreadTitle?; 0439 posts no minutes without it): absent is whole, present is held to the same words. The Banlist's is held in the pair above.
     if (key !== 'rosterThreadTitle' && absent(title)) continue;
