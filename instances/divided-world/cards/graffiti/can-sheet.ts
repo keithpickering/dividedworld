@@ -5,3 +5,15 @@
  */
 export const CAN_SHEET = { n: 5, cell: 72, tip: { x: 0.5, y: 0.12 } } as const;
 export const CAN_UPRIGHT = { col: 2, row: 4 } as const;
+
+/** The sheet's cell for a point at (u, v), shares of a post's width and height: the nearest, held to the sheet. A cell is its row times n plus its column. */
+export function poseAt(u: number, v: number): number {
+  const at = (s: number) => Math.round(Math.min(1, Math.max(0, s)) * (CAN_SHEET.n - 1));
+  return at(v) * CAN_SHEET.n + at(u);
+}
+
+/** `--kb-can-pos` for a cell (graffiti.css, `.kb-graffiti-canart`). */
+export function canPosition(cell: number): string {
+  const share = (n: number) => `${(n / (CAN_SHEET.n - 1)) * 100}%`;
+  return `${share(cell % CAN_SHEET.n)} ${share(Math.floor(cell / CAN_SHEET.n))}`;
+}
