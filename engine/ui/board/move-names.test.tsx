@@ -127,3 +127,100 @@ describe('the names of moved threads are read once for a page', () => {
     expect(screen.queryByText(/Best bread/u)).toBeNull();
   });
 });
+
+describe('the slots of machine moves', () => {
+  const slotOf = async (fake: Fake) => (await fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!.id;
+  const machineMove = (fake: Fake, kind: string, params: Record<string, unknown>) => fake.seed.move('director', { board: '', name: '', lasting: { kind, params } });
+  const said = (h: HTMLElement) => sentence(h);
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 50); });
+
+  test('the queue and the log each read a page of machine moves with one call', async () => {
+    const { fake, w } = world();
+    const slot = await slotOf(fake);
+    machineMove(fake, 'flashSale', { slot, hours: 24 });
+    machineMove(fake, 'pullSlot', { slot });
+    fake.seed.queueMove('director', { board: '', name: '', goLiveAt: fake.clock.now() + 3_600_000, lasting: { kind: 'repriceSlot', params: { slot, percent: 50 } } });
+    const spy = vi.spyOn(fake, 'moveSlots');
+    const queue = renderIn(fake, <LoadedQueue now={fake.clock.now()} />, { path: '/admin/queue' });
+    await screen.findByText(/^Opened a flash sale on$/u);
+    await settle();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0]![0]).toHaveLength(3);
+    queue.unmount();
+    spy.mockClear();
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}` });
+    const log = await screen.findByRole('table', { name: 'Moderation log' });
+    await waitFor(() => expect(within(log).getAllByRole('cell').map(sentence)).toContain('Pulled Whoops! from the machine'));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  test('more than 50 moves take a second call', async () => {
+    const { fake } = world();
+    const slot = await slotOf(fake);
+    const acts = Array.from({ length: 51 }, () => machineMove(fake, 'pullSlot', { slot }));
+    const spy = vi.spyOn(fake, 'moveSlots');
+    const view = renderIn(fake, <>{acts.map((act) => <p key={act}><MoveSentence kind="pullSlot" params={{ slot }} boards={[]} tense="done" act={act} /></p>)}</>);
+    await waitFor(() => expect([...view.container.querySelectorAll('p')].map(said)).toEqual(acts.map(() => 'Pulled Whoops! from the machine')));
+    expect(spy.mock.calls.map((c) => c[0].length)).toEqual([50, 1]);
+  });
+
+  for (const failing of ['moveSlots', 'moveThreadNames'] as const) {
+    test(`${failing} failing, even at once, leaves the other read's answer`, async () => {
+      const { fake, w, thread } = world();
+      const slot = await slotOf(fake);
+      const { move } = landed(fake, w, thread);
+      const pull = machineMove(fake, 'pullSlot', { slot });
+      const boards = await fake.boardNames();
+      const to = boards.find((b) => b.slug === 'minus-world')!.id;
+      vi.spyOn(fake, failing).mockImplementation(() => { throw new Error('refused'); });
+      const view = renderIn(fake, <>
+        <p><MoveSentence kind="moveThread" params={{ thread, board: to }} boards={boards} tense="done" act={move} /></p>
+        <p><MoveSentence kind="pullSlot" params={{ slot }} boards={[]} tense="done" act={pull} /></p>
+      </>);
+      await waitFor(() => expect([...view.container.querySelectorAll('p')].map(said)).toEqual(failing === 'moveSlots'
+        ? ['Moved Best bread, ranked from Pointless Toast Palace to Minus World', 'Pulled a slot from the machine']
+        : ['Moved a thread to Minus World', 'Pulled Whoops! from the machine']));
+    });
+  }
+
+  test('a sentence handed another move never shows the slot of the one before', async () => {
+    const { fake } = world();
+    const slot = await slotOf(fake);
+    const one = machineMove(fake, 'pullSlot', { slot });
+    const two = machineMove(fake, 'pullSlot', { slot: '00000000-0000-4000-9000-0000000000ff' });
+    function Swap() {
+      const [n, setN] = useState(0);
+      return <><button type="button" onClick={() => setN(1)}>swap</button><p><MoveSentence kind="pullSlot" params={{ slot: n === 0 ? slot : '00000000-0000-4000-9000-0000000000ff' }} boards={[]} tense="done" act={n === 0 ? one : two} /></p></>;
+    }
+    const view = renderIn(fake, <Swap />, { path: '/' });
+    await waitFor(() => expect(said(view.container.querySelector('p')!)).toBe('Pulled Whoops! from the machine'));
+    await userEvent.click(screen.getByRole('button', { name: 'swap' }));
+    expect(said(view.container.querySelector('p')!)).toBe('Pulled a slot from the machine');
+    await settle();
+    expect(said(view.container.querySelector('p')!)).toBe('Pulled a slot from the machine');
+  });
+
+  test('a card or a pack this build does not list is a slot, with no price', async () => {
+    const { fake } = world();
+    const slot = await slotOf(fake);
+    const act = machineMove(fake, 'repriceSlot', { slot, percent: 50 });
+    for (const item of [{ card: 'gone', pack: null }, { card: null, pack: 'gone' }]) {
+      const spy = vi.spyOn(fake, 'moveSlots').mockResolvedValue({ [act]: { ...item, was: 100, price: 50 } });
+      const view = renderIn(fake, <p><MoveSentence kind="repriceSlot" params={{ slot, percent: 50 }} boards={[]} tense="done" act={act} /></p>);
+      await waitFor(() => expect(spy).toHaveBeenCalled());
+      await settle();
+      expect(said(view.container)).toBe('Repriced a slot to 50% of its price');
+      view.unmount();
+      spy.mockRestore();
+    }
+  });
+
+  test('a move from before the stamp names the card and says no price', async () => {
+    const { fake } = world();
+    const slot = await slotOf(fake);
+    const act = machineMove(fake, 'flashSale', { slot, hours: 24 });
+    vi.spyOn(fake, 'moveSlots').mockResolvedValue({ [act]: { card: 'whoops', pack: null, was: null, price: null } });
+    const view = renderIn(fake, <p><MoveSentence kind="flashSale" params={{ slot, hours: 24 }} boards={[]} tense="done" act={act} /></p>);
+    await waitFor(() => expect(said(view.container)).toBe('Opened a flash sale on Whoops! for 24 hours'));
+  });
+});

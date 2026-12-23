@@ -1093,7 +1093,7 @@ export type Tally = Readonly<Record<string, number>>;
 
 /* ------------------------------------------------------------------- the moves ---- */
 
-/** STUB (the move announcement voice, Task 2): what a machine move's slot sells, and its price before and after. */
+/** What a machine move's slot sells (a card's key or a pack's), and its price in hundredths as the move landed: `was` the admins' own and `price` the one the move set, both null where the move has no stamp or has not landed. */
 export interface MoveSlot {
   readonly card: string | null;
   readonly pack: string | null;
@@ -3250,7 +3250,10 @@ export interface KayfaApi {
   moveNotice(act: Id): Promise<MoveNotice | null>;
   /** STUB (the move band, Task 2). */
   movesNow(acts: readonly Id[]): Promise<readonly MoveNow[]>;
-  /** STUB (the move announcement voice, Task 2). */
+  /**
+   * The slots the machine moves are about (move_slots, 0523), keyed by the move's Act when it has landed, else by the slot. A landed move answers any signed-in caller; a slot by itself
+   * (a waiting move's) answers only an admin, with no prices. What cannot be read is left out, and the sentence says "a slot".
+   */
   moveSlots(items: readonly { readonly act: Id | null; readonly slot: Id }[]): Promise<Readonly<Record<Id, MoveSlot>>>;
   /**
    * The caller's own character's apologies, newest first (`my_apologies`, 0133): each one's move, state and when it was written, and when the next may be. Another

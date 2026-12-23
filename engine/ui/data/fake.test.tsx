@@ -17,6 +17,7 @@ import type { CardUi } from '../cards/types.ts';
 import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
 import type { Act, Refusal, Slot, Tally, SurfaceActs } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
+import { buildWorld } from '../test-world.tsx';
 import { createFake, FAKE_BACKEND_MARKER, TRADE_SCAN_MOST, START, TEST_CODE, TEST_LINK } from './fake.ts';
 import { cutLog, LOG_ROWS, micros } from './log-page.ts';
 import { targetOf as targetOf2 } from '../cards/land.ts';
@@ -10119,5 +10120,65 @@ describe('a rewind\'s picture of a wall and a drive, as of its point (0518_rewin
     const rewind = await s.rewind(point);
     const then = (await s.fake.rewindView(rewind))!.picture!.layers.find((l) => l.act.id === on)!.past as SurfaceActs;
     expect(then.acts.map((a) => (a.kind === 'draw' ? a.places : null))).toEqual([[{ grp: 0, place: { ...anchor, at: anchor.at + 4 } }]]);
+  });
+});
+
+describe('a machine move\'s slot (move_slots, 0523_move_slot_facts.sql)', () => {
+  async function machine() {
+    const fake = buildWorld();
+    fake.seed.staff('director', 'The Director', 'boss');
+    const admin = fake.seed.account('ms-admin', { admin: true });
+    fake.signInAs(admin);
+    const slot = (await fake.machine()).find((s) => 'card' in s.item && s.item.card === 'whoops')!.id;
+    const move = (kind: string, params: Record<string, unknown>) => fake.seed.move('director', { board: '', name: '', lasting: { kind, params } });
+    return { fake, slot, move };
+  }
+  const sold = { card: 'whoops', pack: null };
+
+  test('the stamp is the price as the move landed, and a later change of the slot\'s price changes nothing', async () => {
+    const { fake, slot, move } = await machine();
+    const act = move('repriceSlot', { slot, percent: 50 });
+    fake.seed.slot({ card: 'whoops' }, { price: 900 });
+    expect((await fake.moveSlots([{ act, slot }]))[act]).toEqual({ ...sold, was: 100, price: 50 });
+  });
+
+  test('a reprice is rounded to a whole hundredth, a half up, and never under 0.01', async () => {
+    const { fake, slot, move } = await machine();
+    fake.seed.slot({ card: 'whoops' }, { price: 25 });
+    const half = move('repriceSlot', { slot, percent: 50 });
+    fake.seed.slot({ card: 'whoops' }, { price: 1 });
+    const floor = move('repriceSlot', { slot, percent: 10 });
+    const got = await fake.moveSlots([{ act: half, slot }, { act: floor, slot }]);
+    expect([got[half]!.price, got[floor]!.price]).toEqual([13, 1]);
+  });
+
+  test('the stamp takes the admins\' own price, not one another move made', async () => {
+    const { fake, slot, move } = await machine();
+    fake.seed.slot({ card: 'whoops' }, { price: 50, move: { act: 'a', kind: 'repriceSlot', was: 100 } as never });
+    const act = move('flashSale', { slot, hours: 24 });
+    expect((await fake.moveSlots([{ act, slot }]))[act]).toEqual({ ...sold, was: 100, price: 100 });
+  });
+
+  test('a pull, and a slot that is not there, have no stamp', async () => {
+    const { fake, slot, move } = await machine();
+    const pull = move('pullSlot', { slot });
+    const gone = move('flashSale', { slot: '00000000-0000-4000-9000-0000000000ff', hours: 24 });
+    expect(await fake.moveSlots([{ act: pull, slot }, { act: gone, slot }])).toEqual({ [pull]: { ...sold, was: null, price: null }, [gone]: { card: null, pack: null, was: null, price: null } });
+  });
+
+  test('only a machine move answers by its Act, to anyone signed in; other ids add nothing', async () => {
+    const { fake, slot, move } = await machine();
+    const act = move('pullSlot', { slot });
+    const other = fake.seed.move('director', { board: 'general', name: 'Toast' });
+    fake.signInAs(fake.seed.account('ms-player'));
+    expect(Object.keys(await fake.moveSlots([{ act: other, slot }, { act: 'nope', slot }, { act, slot }]))).toEqual([act]);
+    fake.signInAs(null);
+    await expect(Promise.resolve().then(() => fake.moveSlots([{ act, slot }]))).rejects.toThrow();
+  });
+
+  test('a call reads its first 50 items', async () => {
+    const { fake, slot, move } = await machine();
+    const acts = Array.from({ length: 51 }, () => move('pullSlot', { slot }));
+    expect(Object.keys(await fake.moveSlots(acts.map((act) => ({ act, slot }))))).toEqual(acts.slice(0, 50));
   });
 });
