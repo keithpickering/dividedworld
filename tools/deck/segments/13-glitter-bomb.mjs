@@ -1,5 +1,5 @@
 /**
- * Glitter Bomb (segment 13): D-Guy bombs Spritey's mask from Spritey's first post, on D-Guy's own screen. The thread is Spritey's two posts and nothing
+ * Glitter Bomb (segment 13): Reply Guy bombs Spritey's mask from Spritey's first post, on Reply Guy's own screen. The thread is Spritey's two posts and nothing
  * else. It opens at its top with both posts' words readable and no glitter; the burst goes off on the first, the pointer sweeps through it and carries
  * glitter off down the page over the second, where it bursts again.
  *
@@ -41,7 +41,7 @@ export async function take(deck) {
   await deck.check('neither post has glitter yet', `${hosts(one)} === 0 && ${hosts(two)} === 0`);
   deck.still("start: Spritey's two posts, no glitter yet");
 
-  /* The bomb: D-Guy casts it on Spritey, from the first post. */
+  /* The bomb: Reply Guy casts it on Spritey, from the first post. */
   const said = await ev(`(async () => {
     const d = window.__kbDeck, fake = d.fake, s = d.seatOf('tweener');
     const [act] = await fake.acts(d.threads[${one.thread}], ${one.seq}, ${one.seq});

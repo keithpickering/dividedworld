@@ -1,6 +1,6 @@
 /**
  * THIS (Effects Deck segment 14-this), on Snuckles's post about filling an administrator's shoes. Chadluminum points at "hooves" through the play form,
- * the highlighter swipe and the note land, two more THISes (D-Guy, Serious Deer) land live until three are on the one post, then a reader who cast none of them (Hotel Mario) sees the post.
+ * the highlighter swipe and the note land, two more THISes (Reply Guy, Serious Deer) land live until three are on the one post, then a reader who cast none of them (Hotel Mario) sees the post.
  * The three phrases stand on three lines of the post. The play goes through the hand and the play form (take.mjs's `playThroughForm`): the film shows
  * the phrase selected and the button pressed, and the typing is cut from it.
  */

@@ -24,7 +24,7 @@ const WIG = 'Hot Wigglers in your thread';
 /** The deal's titles, in the order the windows arrive. */
 const DEALT = ['DOWNLOAD MORE RAM', WIG, 'Warning', 'Sponsored', 'Congratulations!!!', 'Cookies', 'Mod Bot (1 new message)', 'Rate your ad experience', 'Doctors HATE this card'];
 /** The titles that are never on film. */
-const NEVER = ['AuraGen_v1.3_cracked.exe', 'PUNCH THE MOD BOT & WIN!!!', 'Catch the Duck!', 'Your AI companion', 'aura.finance'];
+const NEVER = ['AuraGen_v1.3_cracked.exe', 'PUNCH THE MOD BOT & WIN!!!', 'Catch the Duck!', 'Your AI companion', 'aura.pyramid'];
 
 export async function take(deck) {
   const { cam } = deck;
