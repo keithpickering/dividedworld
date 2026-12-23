@@ -60,6 +60,18 @@ export function bodyBox(host: HTMLElement, body: HTMLElement | null): BodyBox {
   return { left: b.left + body.clientLeft - h.left, top: b.top + body.clientTop - h.top, w: body.clientWidth, h: body.clientHeight };
 }
 
+/**
+ * What `read` answers with every post row around `el` laid flat. A fold turns a row as it swings (thread/fold.tsx `useFoldMotion`), and a rect read then is the box as it is drawn: nearly edge on as the row
+ * begins to open, a sliver high. That is also when a post opened from a fold first has a size, so an effect that watches its size measures then, and the swing's end changes no size, so it is not asked again
+ * (#2435). Each turn is given back before this returns, so nothing is painted flat; a row at rest is not written to.
+ */
+export function unturned<T>(el: Element, read: () => T): T {
+  const rows: { readonly row: HTMLElement; readonly turn: string }[] = [];
+  for (let row = el.closest<HTMLElement>('[data-kb-post-row]'); row; row = row.parentElement?.closest<HTMLElement>('[data-kb-post-row]') ?? null) if (row.style.transform) rows.push({ row, turn: row.style.transform });
+  for (const { row } of rows) row.style.transform = 'none';
+  try { return read(); } finally { for (const { row, turn } of rows) row.style.transform = turn; }
+}
+
 /** Whether two boxes are the same, to the px's hundredth: a measure that moved nothing changes nothing. */
 export function sameBox(a: BodyBox, b: BodyBox): boolean {
   const near = (x: number, y: number) => Math.abs(x - y) < 0.01;
