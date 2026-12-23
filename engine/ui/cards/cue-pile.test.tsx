@@ -209,6 +209,19 @@ describe('the store: marks of one pile', () => {
     expect(store.showing()).toBe('smoke');
   });
 
+  test.each(['told of its new place', 'offered again'])('an effect up again and finished before its tip shows waits behind the live ones, as any does: the mark is %s', (how) => {
+    const store = made();
+    mark(store, 'smoke', at(0));
+    wait(CUE_DELAY_MS);
+    store.setPlace('smoke', over());
+    if (how === 'offered again') mark(store, 'smoke', at(0)); else store.setPlace('smoke', at(0));
+    wait(CUE_DELAY_MS - 100);
+    expect(store.showing()).toBeNull();
+    store.setPlace('smoke', over());
+    wait(100);
+    expect(store.showing()).toBe('smoke');
+  });
+
   test('one that finished before its tip was up still has it after the live ones\', and one that is only not drawn keeps the tip that is up', () => {
     const store = made();
     mark(store, 'live', at(0)); mark(store, 'smoke', at(1));
@@ -496,6 +509,16 @@ describe('a post wearing a pile', () => {
       await press('open drape');
       await shows('wall');
       expect(at()).toHaveAttribute('data-kb-card', 'wall');
+    });
+
+    test('the tip at "+N" goes when its effect is cleared for everyone, and the next one\'s comes (#2450)', async () => {
+      const { clear } = await pile(FOLDED);
+      await shows('telly');
+      expect(at()).toBe(more());
+      await clear(FOLDED.indexOf('telly'));
+      await soon(100);
+      expect(tip()).toBeNull();
+      expect(more()).not.toHaveAttribute('data-kb-cued');
     });
 
     test('closed at "+N" it gives focus back there, and does not come again at the mark', async () => {
