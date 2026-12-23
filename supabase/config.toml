@@ -33,14 +33,31 @@ token_refresh = 150
 # Sign-in is passwordless (the owner's answer 13, on #4): a code, and a link beside it, sent by
 # email (supabase/functions/account/core.ts). Auth has no setting that turns its password
 # sign-in off on its own, so supabase/migrations/0012_passwordless.sql keeps every login's
-# password empty, and password sign-in fails for every address. Whether Auth's own endpoints
-# answer an address it knows as they answer one it does not is measured on the owner's test
-# project (#3).
+# password empty, and password sign-in fails for every address. Auth's own endpoints, asked
+# directly, answer an address it knows unlike one it does not (measured on a local stack, #3);
+# its CAPTCHA, below, refuses every such ask alike before any lookup.
 enable_signup = true
 # A login is confirmed by its first code before it can open an account.
 enable_confirmations = true
 otp_length = 6
 otp_expiry = 3600
+
+[auth.captcha]
+# On in the live project since 2026-12-23 (#2319, #3): Auth refuses a code, a sign-up, a password
+# or a recovery asked with no CAPTCHA token, alike for every address, so its own endpoints say
+# nothing about which addresses have a login. No client shows a CAPTCHA: the account function
+# asks for a code with the secret key, which Auth's CAPTCHA does not check
+# (supabase/functions/_shared/gotrue.ts), and checks a code or a link, which Auth's CAPTCHA does
+# not cover, with the publishable key. Written here so a `supabase config push` keeps it on.
+# The provider's secret is never written in this file. Set SUPABASE_AUTH_CAPTCHA_SECRET to the
+# live project's Turnstile secret before any `supabase config push`. With it unset or empty, the
+# CLI (2.122.0) keeps the text `env(...)` as the secret, so `db push` and `functions deploy` in the
+# release still load this file; a push would then send that text as the secret, which leaves the
+# CAPTCHA on and refusing every token, and no client sends one. A secret written as "" stops every
+# command that loads this file ("Missing required field in config: auth.captcha.secret").
+enabled = true
+provider = "turnstile"
+secret = "env(SUPABASE_AUTH_CAPTCHA_SECRET)"
 
 # The emails carry the code ({{ .Token }}) as well as the link, since the account function signs
 # in with the code. Their words are plain, never in character ("The fiction may lie; the log
@@ -59,8 +76,9 @@ content_path = "./supabase/templates/sign-up.html"
 # use. settle, meet, chatter, write, mail, conceal and seed accept only the secret key named kayfabb_jobs, in apikey
 # (fromTheService, supabase/functions/_shared/serve.ts); staff runs the filing run for that key alone and takes a player's
 # report only after open_report, called with the player's own session, has taken it; act, avatar and estimate do nothing as
-# the service before whoami(), read with the caller's session, names an account (wardrobe the same; trophy-art, before is_admin(), read the same way, says it is an admin's); account calls
-# Auth with the publishable key, as any visitor may.
+# the service before whoami(), read with the caller's session, names an account (wardrobe the same; trophy-art, before is_admin(), read the same way, says it is an admin's); account asks
+# Auth for a code with the secret key, which Auth's CAPTCHA does not check, and checks a code or a link with the publishable
+# key, as any visitor may ([auth.captcha] above; supabase/functions/_shared/gotrue.ts).
 # tools/check-edge-functions.mjs holds this list to the folders under supabase/functions/ and to the jobs that call
 # them: a function with no table here deploys with the platform's check on, and its job is refused (issue #646).
 [functions.account]
