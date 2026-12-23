@@ -231,6 +231,18 @@ describe('the other cards of a picture', () => {
     expect(moments(post, 'pen')).toEqual(['then']);
   });
 
+  test('a writing card draws no words where the version the rewind shows is one an admin has hidden (#2515)', async () => {
+    const w = await world(['pen']);
+    w.fake.seed.hide(w.to, 'hideUntilEdited');
+    const read = vi.spyOn(w.fake, 'tails');
+    await open(w);
+    const post = await post1();
+    await waitFor(() => expect(moments(post, 'pen').length + post.querySelectorAll('[data-kb-tail]').length).toBeGreaterThan(0));
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await new Promise((r) => { setTimeout(r, 20); });
+    expect(post).not.toHaveTextContent('then tail');
+  });
+
   test('a card that draws the reactions is given the live deck where it stands in the picture', async () => {
     const w = await world(['chips']);
     await open(w);
