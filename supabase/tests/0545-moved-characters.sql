@@ -124,7 +124,7 @@ declare
   t uuid := tests.thread('Mv hidden');
   m uuid := pg_temp.mask(a, 'E M'); own uuid := pg_temp.mask(a, 'E Own');
   refusal constant text := '42501 | An admin hid this post, so it can''t be edited. Only an admin can bring it back. | kayfabb.refusal';
-  early uuid; late uuid; plain uuid; outcome text; why text; before bigint;
+  early uuid; late uuid; plain uuid; the_edit uuid; outcome text; why text; before bigint;
 begin
   foreach outcome in array array['hide', 'hideUntilEdited'] loop
     early := tests.post(m, t, 'hidden before the move ' || outcome, now() - interval '3 days');
@@ -149,6 +149,13 @@ begin
   why := pg_temp.as_player(adm, format('select decide(null, %L, ''unhide'')', early));
   why := pg_temp.as_player(b, format('select edit_post(%L, %L, ''after the unhide'')', early, m));
   perform pg_temp.expect(why is null, 'after an admin''s unhide: ' || why);
+  -- What counts is who wrote the version that shows: here the old player's edit, of a post whose first version was never hidden.
+  late := tests.post(m, t, 'edited before the move', now() - interval '3 days');
+  the_edit := tests.act(m, 'edit', t, '{"body": "the edit an admin hid"}', late, now() - interval '3 days' + interval '1 hour');
+  why := pg_temp.as_player(adm, format('select decide(null, %L, ''hideUntilEdited'')', the_edit));
+  perform pg_temp.expect(why is null, 'the hide of an edit: ' || why);
+  why := pg_temp.as_player(b, format('select edit_post(%L, %L, ''new words'')', late, m));
+  perform pg_temp.expect(why = refusal, 'the new player''s edit of a post whose edit is hidden: ' || coalesce(why, 'it was taken'));
   -- A version the new player wrote is theirs to edit, hidden or not.
   late := tests.post(m, t, 'the new player''s', now() - interval '1 day');
   perform pg_temp.as_player(adm, format('select decide(null, %L, ''hideUntilEdited'')', late));

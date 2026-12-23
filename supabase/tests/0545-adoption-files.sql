@@ -132,6 +132,16 @@ begin
   perform pg_temp.expect(got = 'ERR that character is not in the Pound' and not exists (select 1 from adoption_letters l where l.account = w), 'a letter behind a reclaim: ' || coalesce(got, 'null'));
 end $$;
 
+-- ---- A letter against the writer's own spending: the price is charged on what is left ----
+do $$
+declare g uuid := gen_random_uuid(); w uuid := gen_random_uuid(); m uuid := gen_random_uuid(); got text;
+begin
+  perform pg_temp.committed_waiting(g, m);
+  perform pg_temp.committed_writer(w);
+  got := pg_temp.behind(null, format('select wallet_move(%L, -490, ''play'', null, null)', w), w, pg_temp.letter_sql(m), 'a letter behind a spend');
+  perform pg_temp.expect(got = 'ERR your wallet holds less than that' and (select balance = 10 from wallets where account = w), 'a letter behind a spend: ' || coalesce(got, 'null'));
+end $$;
+
 -- ---- A letter against the close ----
 do $$
 declare g uuid := gen_random_uuid(); w uuid := gen_random_uuid(); w2 uuid := gen_random_uuid(); m uuid := gen_random_uuid(); got text; first_file uuid;
@@ -178,6 +188,45 @@ begin
   perform pg_temp.expect(got like '%"why": "ruled"%', 'a close behind a retirement: ' || got);
   perform pg_temp.expect((select count(*) = 1 and bool_and(r.verdict = 'failed') from adoption_rulings r join adoption_files f on f.id = r.file join pound_stays s on s.id = f.stay where s.character = m), 'a retired mask''s file has another ruling');
   perform pg_temp.expect((select balance = 500 from wallets where account = w), 'the price did not come back');
+end $$;
+
+-- ---- A first letter, a retirement and the giver's reclaim at once: none deadlocks ----
+do $$
+declare
+  adm uuid := gen_random_uuid(); g uuid := gen_random_uuid(); w uuid := gen_random_uuid(); m uuid := gen_random_uuid();
+  url text := current_setting('kayfabb.scratch_url'); conn text; stmt text; who uuid; tries integer; got text;
+begin
+  perform pg_temp.committed_writer(adm);
+  perform tests.commit(format('insert into admins (account) values (%L)', adm));
+  perform pg_temp.committed_waiting(g, m);
+  perform pg_temp.committed_writer(w);
+  perform extensions.dblink_connect('af_h', url);
+  perform extensions.dblink_exec('af_h', 'begin');
+  perform 1 from extensions.dblink('af_h', format('select 1 from characters where id = %L for no key update', m)) as x(n integer);
+  -- Each is seen to wait before the next is sent, so the letter is first at the mask's row and the retirement second.
+  for conn, who, stmt in values ('af_1', w, pg_temp.letter_sql(m)), ('af_2', adm, format('select retire_character(%L)', m)), ('af_3', g, format('select reclaim(%L)', m)) loop
+    perform extensions.dblink_connect(conn, url);
+    perform extensions.dblink_send_query(conn, format('select /* %s */ tests.af_racer(%L, %L)', conn, who, stmt));
+    tries := 0;
+    loop
+      perform pg_stat_clear_snapshot();
+      exit when exists (select 1 from pg_stat_activity where query like '%' || conn || '%' and pid <> pg_backend_pid() and wait_event_type = 'Lock');
+      tries := tries + 1;
+      if tries > 1200 then raise exception '% never waited', conn; end if;
+      perform pg_sleep(0.025);
+    end loop;
+  end loop;
+  perform extensions.dblink_exec('af_h', 'commit');
+  foreach conn in array array['af_1', 'af_2', 'af_3'] loop
+    select r into got from extensions.dblink_get_result(conn) as x(r text);
+    perform pg_temp.expect(case conn when 'af_3' then got = 'ERR that character is not yours to take back' else got not like 'ERR %' end, format('%s of a letter, a retirement and a reclaim: %s', conn, got));
+    perform * from extensions.dblink_get_result(conn) as x(r text);
+    perform extensions.dblink_disconnect(conn);
+  end loop;
+  perform extensions.dblink_disconnect('af_h');
+  -- The file the letter opened was closed by the retirement, and the price came back.
+  perform pg_temp.expect((select balance = 500 from wallets where account = w) and not exists (select 1 from adoption_files_open o join adoption_files f on f.id = o.file join pound_stays s on s.id = f.stay where s.character = m),
+    'the file opened before the retirement took the mask was left open');
 end $$;
 
 -- ---- Two adoptions filling one roster ----
@@ -240,7 +289,7 @@ begin
   perform pg_temp.expect((select count(*) = 1 from acts a where a.kind = 'placement' and a.target_act_id = (select s.act from pound_stays s where s.character = m)), 'two closes wrote two placements');
 end $$;
 
--- ---- The sweep closes several stale files at once, beside a letter ----
+-- ---- The sweep closes several stale files at once ----
 do $$
 declare g uuid; w uuid; m uuid; got text; i integer; masks uuid[] := '{}'; writers uuid[] := '{}';
 begin
@@ -256,16 +305,6 @@ begin
     $sql$, m));
     masks := masks || m; writers := writers || w;
   end loop;
-  w := gen_random_uuid();
-  perform pg_temp.committed_writer(w);
-  got := pg_temp.behind(w, pg_temp.letter_sql(masks[3]), null, 'select refund_stale_files(100)', 'a sweep behind a letter');
-  perform pg_temp.expect(got = 'ERR this file has closed' or got not like 'ERR %', 'a sweep behind a letter: ' || got);
-exception when others then
-  -- The letter was for a closed file, so the holder raised: run the sweep alone.
-  if sqlerrm not like '%the holder raised%' then raise; end if;
-  perform extensions.dblink_disconnect('af_h');
-  perform extensions.dblink_disconnect('af_c');
-  got := null;
   select n into got from extensions.dblink(current_setting('kayfabb.scratch_url'), 'select refund_stale_files(100)::text') as x(n text);
   perform pg_temp.expect(got = '3', 'the sweep of three stale files answered ' || coalesce(got, 'null'));
   perform pg_temp.expect((select count(*) = 3 from wallets x where x.account = any (writers) and x.balance = 500), 'the sweep did not give every price back');
@@ -390,6 +429,32 @@ begin
   perform pg_temp.expect(got -> 'reclaim' ->> 'kind' = 'reclaim' and not waiting(m), 'the reclaim asked again did not land');
 end $$;
 
+-- ---- A reclaim dropped by a failed file: with no Act to say so, the giver's screen is told to read again ----
+do $$
+declare g uuid := pg_temp.writer('af-drop-g'); w uuid := pg_temp.writer('af-drop-w'); m uuid;
+begin
+  m := tests.character(g, 'Af Drop', 'alpha', now() - interval '10 days');
+  perform pg_temp.give_up_as(g, m);
+  perform pg_temp.letter(w, m, 'beta', 'One.');
+  perform pg_temp.reclaim_as(g, m);
+  perform pg_temp.fill(g);
+  delete from broadcasts_due where true;
+  perform close_file(open_file_of(m), 'failed', null, null, null);
+  perform pg_temp.expect(waiting(m) and exists (select 1 from broadcasts_due where topic = 'account:' || g and event = 'self'), 'the giver was not told to read again');
+end $$;
+
+-- ---- The class asked for starts at the adoption even where the mask already holds it, so the Turn's cooldown runs from it ----
+do $$
+declare g uuid := pg_temp.writer('af-held-g'); w uuid := pg_temp.writer('af-held-w'); m uuid;
+begin
+  m := tests.character(g, 'Af Held', 'beta', now() - interval '10 days');
+  perform pg_temp.give_up_as(g, m);
+  perform pg_temp.letter(w, m, 'beta', 'One.');
+  perform pg_temp.lapse(m);
+  perform close_file(open_file_of(m), 'placed', pg_temp.letter_of(w, m), 'x', 'af-agency');
+  perform pg_temp.expect((select max(started_at) = now() from class_history where character = m), 'the class the mask already held did not start again at the adoption');
+end $$;
+
 -- ---- What a placement clears, and what it pokes ----
 do $$
 declare g uuid := pg_temp.writer('af-left-g'); w uuid := pg_temp.writer('af-left-w'); m uuid; t uuid := tests.thread('Af leftovers'); before_ bigint;
@@ -476,6 +541,7 @@ begin
   insert into adoption_files (stay, closes_at) select its_stay, now() - interval '100 days' from generate_series(1, 3000);
   insert into settlements (starts_at, ends_at, season) select now() + interval '1 hour', now() + interval '2 hours', max(id) from seasons;
   perform pg_temp.letter(w, m, 'beta', 'One.');
+  perform pg_temp.expect(not exists (select 1 from files_due(1000) d where d.character = m), 'a file still open to letters is due');
   perform pg_temp.lapse(m, 30);
   analyze adoption_files;
   analyze adoption_files_open;

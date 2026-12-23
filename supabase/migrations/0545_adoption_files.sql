@@ -440,6 +440,8 @@ begin
   -- An open file is closed before the mask's row is taken: its letters' accounts come first in the lock order (close_file). A waiting reclaim lands or drops as it closes.
   file := open_file_of(of_character);
   if file is not null then perform close_file(file, 'failed', null, null, null); end if;
+  -- The player's account before the mask, as everywhere: a file that opens before the row is taken is closed below with the giver's account already held, so their reclaim cannot wait on the mask while this waits on them.
+  perform 1 from accounts a where a.id = (select c.owner from characters c where c.id = of_character) for no key update;
   perform 1 from characters where id = of_character for no key update;
   if not found then raise exception 'there is no such character' using hint = 'kayfabb.refusal', errcode = 'P0002'; end if;
   if exists (select 1 from characters where id = of_character and retired_at is not null) then
